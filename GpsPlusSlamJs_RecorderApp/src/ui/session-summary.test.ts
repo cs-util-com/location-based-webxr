@@ -42,8 +42,39 @@ import {
   showSessionSummary,
   hideSessionSummary,
   formatFileSize,
+  renderSessionExport,
+  shareSessionZip,
   type SessionSummaryData,
 } from './session-summary.js';
+import { describeSessionExport } from './session-export-view';
+import {
+  packagingFailed,
+  packagingProgressed,
+  packagingStarted,
+  packagingSucceeded,
+  sessionExportReducer,
+  type SessionExportState,
+} from '../state/session-export-slice';
+
+/** A sessionExport state reached through the real reducer. */
+function exportState(
+  ...actions: Parameters<typeof sessionExportReducer>[1][]
+): SessionExportState {
+  return actions.reduce<SessionExportState>(
+    (st, a) => sessionExportReducer(st, a),
+    sessionExportReducer(undefined, { type: '@@init' })
+  );
+}
+const startedExport = packagingStarted({
+  sessionName: 'rec',
+  zipFilename: 'test-scenario-2026-02-06.zip',
+});
+function readyExport(zipSizeBytes: number, zipFileCount: number) {
+  return exportState(
+    startedExport,
+    packagingSucceeded({ zipSizeBytes, zipFileCount, qrAnchors: [] })
+  );
+}
 
 /**
  * Creates DOM structure required for session summary panel.
@@ -66,6 +97,7 @@ function setupSummaryDOM(): void {
       <div id="summary-zip-files"></div>
       <button id="btn-share-session"></button>
       <button id="btn-new-recording"></button>
+      <p id="summary-footnote"></p>
       <button id="btn-view-logs"></button>
       <div id="summary-map-container"></div>
     </div>
@@ -463,13 +495,10 @@ describe('Session Summary - ZIP Stats Display (Issue #3, 2026-02-06)', () => {
     document.body.innerHTML = '';
   });
 
-  it('should display human-readable ZIP size when zipSizeBytes is provided', () => {
+  it('should display human-readable ZIP size once the zip is ready', () => {
     // Why: User needs quick sense of recording size (e.g., "23.4 MB")
-    showSessionSummary({
-      ...baseSummaryData,
-      zipSizeBytes: 23_500_000,
-      zipFileCount: 1247,
-    });
+    showSessionSummary(baseSummaryData);
+    renderSessionExport(describeSessionExport(readyExport(23_500_000, 1247)));
 
     const zipSizeEl = document.getElementById('summary-zip-size');
     expect(zipSizeEl).not.toBeNull();
@@ -477,40 +506,92 @@ describe('Session Summary - ZIP Stats Display (Issue #3, 2026-02-06)', () => {
     expect(zipSizeEl?.textContent).toMatch(/22\.4\s*MB/);
   });
 
-  it('should display ZIP file count when zipFileCount is provided', () => {
+  it('should display ZIP file count once the zip is ready', () => {
     // Why: File count helps validate recording completeness
-    showSessionSummary({
-      ...baseSummaryData,
-      zipSizeBytes: 10_000_000,
-      zipFileCount: 503,
-    });
+    showSessionSummary(baseSummaryData);
+    renderSessionExport(describeSessionExport(readyExport(10_000_000, 503)));
 
     const zipFilesEl = document.getElementById('summary-zip-files');
     expect(zipFilesEl).not.toBeNull();
     expect(zipFilesEl?.textContent).toContain('503');
   });
 
-  it('should show placeholder when ZIP stats are not provided', () => {
-    // Why: ZIP stats are optional — handle gracefully for sessions without sync
+  it('should show placeholders while the zip is still packaging', () => {
+    // Why: the summary shows before the zip exists; its tiles must not show
+    // stale or invented numbers until it does.
     showSessionSummary(baseSummaryData);
+    renderSessionExport(
+      describeSessionExport(
+        exportState(
+          startedExport,
+          packagingProgressed({ filesDone: 1, filesTotal: 4 })
+        )
+      )
+    );
 
-    const zipSizeEl = document.getElementById('summary-zip-size');
-    const zipFilesEl = document.getElementById('summary-zip-files');
-    // Should show dash or "N/A" when data is missing
-    expect(zipSizeEl?.textContent).toMatch(/--|N\/A|—/);
-    expect(zipFilesEl?.textContent).toMatch(/--|N\/A|—/);
+    expect(document.getElementById('summary-zip-size')?.textContent).toBe('—');
+    expect(document.getElementById('summary-zip-files')?.textContent).toBe('—');
   });
 
   it('should format small ZIP sizes in KB', () => {
     // Why: Short sessions produce small ZIPs
-    showSessionSummary({
-      ...baseSummaryData,
-      zipSizeBytes: 51200, // 50 KB
-      zipFileCount: 3,
-    });
+    showSessionSummary(baseSummaryData);
+    renderSessionExport(describeSessionExport(readyExport(51200, 3)));
 
     const zipSizeEl = document.getElementById('summary-zip-size');
     expect(zipSizeEl?.textContent).toMatch(/50\.0\s*KB/);
+  });
+
+  // Why (async-ui in-progress state): while packaging, the zip button is
+  // visibly busy and not tappable, New Recording is disabled, and the
+  // footnote asks the user to keep the page open.
+  it('shows a busy, disabled zip button and disables New Recording while packaging', () => {
+    showSessionSummary(baseSummaryData);
+    renderSessionExport(
+      describeSessionExport(
+        exportState(
+          startedExport,
+          packagingProgressed({ filesDone: 2, filesTotal: 9 })
+        )
+      )
+    );
+    const share = document.getElementById(
+      'btn-share-session'
+    ) as HTMLButtonElement;
+    expect(share.classList.contains('hidden')).toBe(false);
+    expect(share.disabled).toBe(true);
+    expect(share.getAttribute('aria-busy')).toBe('true');
+    expect(share.textContent).toBe('Packaging 2 / 9 files…');
+    expect(
+      (document.getElementById('btn-new-recording') as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+    expect(document.getElementById('summary-footnote')?.textContent).toContain(
+      'Keep this page open'
+    );
+  });
+
+  // Why (async-ui failure state): a failed zip turns the button into an
+  // enabled retry and names the reason; New Recording is usable again.
+  it('turns the zip button into Retry and names the reason when packaging failed', () => {
+    showSessionSummary(baseSummaryData);
+    renderSessionExport(
+      describeSessionExport(
+        exportState(startedExport, packagingFailed({ error: 'disk full' }))
+      )
+    );
+    const share = document.getElementById(
+      'btn-share-session'
+    ) as HTMLButtonElement;
+    expect(share.disabled).toBe(false);
+    expect(share.textContent).toContain('Retry packaging');
+    expect(document.getElementById('summary-footnote')?.textContent).toContain(
+      'disk full'
+    );
+    expect(
+      (document.getElementById('btn-new-recording') as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
   });
 });
 
@@ -536,11 +617,18 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
     firstGps: { lat: 50.0, lng: 8.0 },
     lastGps: { lat: 50.001, lng: 8.001 },
     totalDistanceMeters: 150.5,
-    zipSizeBytes: 5_000_000,
-    zipFileCount: 100,
-    zipBlob,
-    zipFilename: 'test-scenario-2026-02-06.zip',
   };
+
+  /** The summary with a ready zip whose button shares `zipBlob`. */
+  function showReadySummary(): void {
+    initSessionSummary({
+      onNewRecording: vi.fn(),
+      onSharePressed: () =>
+        void shareSessionZip(zipBlob, 'test-scenario-2026-02-06.zip'),
+    });
+    showSessionSummary(shareableSummaryData);
+    renderSessionExport(describeSessionExport(readyExport(5_000_000, 100)));
+  }
 
   beforeEach(() => {
     setupSummaryDOM();
@@ -551,10 +639,9 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
     vi.restoreAllMocks();
   });
 
-  it('should show share button when zipBlob is provided', () => {
+  it('should show share button when the zip is ready', () => {
     // Why: Share button only makes sense when there's data to share
-    initSessionSummary({ onNewRecording: vi.fn() });
-    showSessionSummary(shareableSummaryData);
+    showReadySummary();
 
     const shareBtn = document.getElementById(
       'btn-share-session'
@@ -563,9 +650,10 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
     expect(shareBtn.classList.contains('hidden')).toBe(false);
   });
 
-  it('should hide share button when no zipBlob is provided', () => {
+  it('should hide share button when nothing is being packaged', () => {
     // Why: No point sharing if there's no ZIP data
     initSessionSummary({ onNewRecording: vi.fn() });
+    renderSessionExport(describeSessionExport(exportState()));
     showSessionSummary({
       duration: { startTime: 0, endTime: 60000 },
       gpsEventCount: 0,
@@ -620,8 +708,7 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
       configurable: true,
     });
 
-    initSessionSummary({ onNewRecording: vi.fn() });
-    showSessionSummary(shareableSummaryData);
+    showReadySummary();
 
     const shareBtn = document.getElementById(
       'btn-share-session'
@@ -691,8 +778,7 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
       revokeObjectURL: vi.fn(),
     });
 
-    initSessionSummary({ onNewRecording: vi.fn() });
-    showSessionSummary(shareableSummaryData);
+    showReadySummary();
     (document.getElementById('btn-share-session') as HTMLButtonElement).click();
 
     await vi.waitFor(() => {
@@ -737,8 +823,7 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
       revokeObjectURL: vi.fn(),
     });
 
-    initSessionSummary({ onNewRecording: vi.fn() });
-    showSessionSummary(shareableSummaryData);
+    showReadySummary();
 
     const shareBtn = document.getElementById(
       'btn-share-session'
@@ -788,8 +873,7 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
       revokeObjectURL: vi.fn(),
     });
 
-    initSessionSummary({ onNewRecording: vi.fn() });
-    showSessionSummary(shareableSummaryData);
+    showReadySummary();
 
     const shareBtn = document.getElementById(
       'btn-share-session'

@@ -1,0 +1,153 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  packagingFailed,
+  packagingProgressed,
+  packagingStarted,
+  packagingSucceeded,
+  sessionExportReducer,
+  stopStepReached,
+  type SessionExportState,
+} from '../state/session-export-slice';
+import { createStoreRef } from '../state/store-ref';
+import {
+  RETRY_LABEL,
+  SHARE_LABEL,
+  describeSessionExport,
+  stopStepLabel,
+  summaryExitDecision,
+  wireSessionExportView,
+  type SessionExportView,
+} from './session-export-view';
+
+const reduce = (...actions: Parameters<typeof sessionExportReducer>[1][]) =>
+  actions.reduce<SessionExportState>(
+    (s, a) => sessionExportReducer(s, a),
+    sessionExportReducer(undefined, { type: '@@init' })
+  );
+const started = packagingStarted({ sessionName: 'r', zipFilename: 'r.zip' });
+
+describe('describeSessionExport', () => {
+  // Why: while packaging, Share must be visibly busy and not tappable, and
+  // say how far it is; leaving the summary is blocked.
+  it('shows a busy, disabled Share with the file count while packaging', () => {
+    const v = describeSessionExport(
+      reduce(started, packagingProgressed({ filesDone: 12, filesTotal: 340 }))
+    );
+    expect(v.share).toEqual({
+      hidden: false,
+      disabled: true,
+      busy: true,
+      label: 'Packaging 12 / 340 files…',
+    });
+    expect(v.newRecordingDisabled).toBe(true);
+    expect(v.zipSize).toBe('—');
+  });
+
+  // Why: after the last session file the contributors still run; the label
+  // must not sit at "340 / 340" looking stuck.
+  it('says finishing once every session file is in', () => {
+    const v = describeSessionExport(
+      reduce(started, packagingProgressed({ filesDone: 3, filesTotal: 3 }))
+    );
+    expect(v.share.label).toBe('Finishing zip…');
+  });
+
+  // Why: ready is the durable final state: Share enabled, real stats, QR
+  // verdicts handed to the summary.
+  it('enables Share with the stats when ready', () => {
+    const v = describeSessionExport(
+      reduce(
+        started,
+        packagingSucceeded({
+          zipSizeBytes: 2048,
+          zipFileCount: 9,
+          qrAnchors: [],
+        })
+      )
+    );
+    expect(v.share).toEqual({
+      hidden: false,
+      disabled: false,
+      busy: false,
+      label: SHARE_LABEL,
+    });
+    expect(v.zipFiles).toBe('9');
+    expect(v.zipSize).not.toBe('—');
+    expect(v.qrAnchors).toEqual([]);
+  });
+
+  // Why: a failure is surfaced with its reason and turns Share into Retry;
+  // the footnote says the recording itself is not lost.
+  it('offers a retry and names the reason when packaging failed', () => {
+    const v = describeSessionExport(
+      reduce(started, packagingFailed({ error: 'quota exceeded' }))
+    );
+    expect(v.share.label).toBe(RETRY_LABEL);
+    expect(v.share.disabled).toBe(false);
+    expect(v.footnote).toContain('quota exceeded');
+    expect(v.footnote).toContain('still stored on this device');
+  });
+
+  // Why: with nothing packaged (the no-AR harness) Share stays hidden.
+  it('hides Share when idle', () => {
+    expect(describeSessionExport(reduce()).share.hidden).toBe(true);
+  });
+});
+
+describe('stopStepLabel and summaryExitDecision', () => {
+  // Why: each awaited stop step gets its own label; done has none (the
+  // controls are hidden by then).
+  it('labels every step but done', () => {
+    expect(stopStepLabel('stopping')).toContain('Stopping');
+    expect(stopStepLabel('saving')).toContain('Saving');
+    expect(stopStepLabel('closingAr')).toContain('Closing AR');
+    expect(stopStepLabel('done')).toBeNull();
+  });
+
+  // Why: leaving the summary mid-packaging would abandon the zip; after a
+  // failure the user decides, knowingly.
+  it('blocks while packaging, confirms after a failure, allows otherwise', () => {
+    expect(summaryExitDecision(reduce(started))).toBe('block');
+    expect(
+      summaryExitDecision(reduce(started, packagingFailed({ error: 'x' })))
+    ).toBe('confirm');
+    expect(summaryExitDecision(reduce())).toBe('allow');
+  });
+});
+
+describe('wireSessionExportView', () => {
+  function makeStore() {
+    return configureStore({ reducer: { sessionExport: sessionExportReducer } });
+  }
+
+  // Why: the views must follow the slice live, and re-attach to the new
+  // store when a new recording swaps it (a stale store would freeze them).
+  it('renders on change and follows a store swap', () => {
+    const first = makeStore();
+    const ref = createStoreRef(first);
+    const renderSummary = vi.fn<(view: SessionExportView) => void>();
+    const renderStopStep = vi.fn();
+    const dispose = wireSessionExportView(ref, {
+      renderSummary,
+      renderStopStep,
+    });
+    expect(renderSummary).toHaveBeenCalledTimes(1);
+
+    first.dispatch(stopStepReached('saving'));
+    expect(renderStopStep).toHaveBeenLastCalledWith('⏹ Saving data…');
+    first.dispatch(started);
+    expect(renderSummary.mock.calls.at(-1)?.[0].share.busy).toBe(true);
+
+    const second = makeStore();
+    ref.set(second);
+    expect(renderSummary.mock.calls.at(-1)?.[0].share.hidden).toBe(true);
+    const calls = renderSummary.mock.calls.length;
+    first.dispatch(packagingFailed({ error: 'late' }));
+    expect(renderSummary).toHaveBeenCalledTimes(calls);
+
+    dispose();
+    second.dispatch(started);
+    expect(renderSummary).toHaveBeenCalledTimes(calls);
+  });
+});

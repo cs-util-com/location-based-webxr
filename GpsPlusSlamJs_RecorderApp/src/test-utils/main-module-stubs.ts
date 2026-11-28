@@ -46,6 +46,8 @@ vi.mock('../ui/session-summary', () => ({
   initSessionSummary: vi.fn(),
   showSessionSummary: vi.fn(),
   hideSessionSummary: vi.fn(),
+  renderSessionExport: vi.fn(),
+  shareSessionZip: vi.fn(),
 }));
 
 vi.mock('../ui/log-panel', () => ({

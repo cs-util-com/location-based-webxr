@@ -159,8 +159,6 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           alignmentSnapshotNuePositions: [],
           refPoints: selectRefPointEntries(state.refPoints),
           phaseMarkerCount: selectPhaseMarkerCount(state),
-          syncResult: null,
-          zipFilename: undefined,
         })
       );
     },

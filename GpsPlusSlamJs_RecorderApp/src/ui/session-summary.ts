@@ -13,7 +13,6 @@ import { qrAnchorSummaryLines } from '../qr/qr-anchor-summary';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 import type { RefPointMarkerInput } from './draw-ref-point-markers';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
-import { formatFileSize } from 'gps-plus-slam-app-framework/utils/format-file-size';
 import { getRequiredElement } from '../utils/dom-helpers';
 import {
   shareOrDownloadBlob,
@@ -21,6 +20,7 @@ import {
 } from 'gps-plus-slam-app-framework/storage';
 import { showError } from './hud';
 import { showToast } from './toast';
+import type { SessionExportView } from './session-export-view';
 import { formatDistance } from 'gps-plus-slam-app-framework/utils/format-distance';
 import type {
   GpsCoord,
@@ -39,6 +39,11 @@ interface SessionSummaryCallbacks {
   onNewRecording: () => void;
   /** Called when user clicks "View Logs" - optional */
   onViewLogs?: () => void;
+  /**
+   * Called when the user taps the zip button: it shares a ready zip or
+   * retries a failed packaging, depending on the store's state.
+   */
+  onSharePressed?: () => void;
 }
 
 export interface SessionSummaryData {
@@ -99,26 +104,6 @@ export interface SessionSummaryData {
    */
   readonly referencePointsForMap?: RefPointMarkerInput[];
   /**
-   * ZIP blob size in bytes for display on summary.
-   * User Feedback Issue #3 (2026-02-06): Show ZIP stats.
-   */
-  readonly zipSizeBytes?: number;
-  /**
-   * Number of files in the exported ZIP.
-   * User Feedback Issue #3 (2026-02-06): Show ZIP stats.
-   */
-  readonly zipFileCount?: number;
-  /**
-   * The ZIP blob for sharing via Web Share API.
-   * User Feedback Issue #2 (2026-02-06): Share session button.
-   */
-  readonly zipBlob?: Blob;
-  /**
-   * Suggested filename for the ZIP when sharing/downloading.
-   * User Feedback Issue #2 (2026-02-06): Share session button.
-   */
-  readonly zipFilename?: string;
-  /**
    * GPS coordinates of alignment snapshot positions.
    * User Feedback Issue #1 (2026-03-21): Red dots on summary map at
    * the system's best GPS estimate at each alignment update.
@@ -147,6 +132,7 @@ let cachedElements: {
   zipSize: HTMLElement | null;
   zipFiles: HTMLElement | null;
   btnShare: HTMLButtonElement | null;
+  footnote: HTMLElement | null;
 } | null = null;
 
 /** Track active map instance for cleanup */
@@ -300,6 +286,7 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
   const btnShare = document.getElementById(
     'btn-share-session'
   ) as HTMLButtonElement | null;
+  const footnote = document.getElementById('summary-footnote');
 
   cachedElements = {
     panel,
@@ -320,7 +307,14 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
     zipSize,
     zipFiles,
     btnShare,
+    footnote,
   };
+
+  // One listener for the zip button; what a tap does (share or retry)
+  // follows the store, so it is decided by the callback, not here.
+  btnShare?.addEventListener('click', () => {
+    callbacks.onSharePressed?.();
+  });
 
   // Wire up New Recording button
   btnNewRecording.addEventListener('click', () => {
@@ -384,38 +378,8 @@ export function showSessionSummary(data: SessionSummaryData): void {
     data.totalDistanceMeters
   );
 
-  // User Feedback Issue #3 (2026-02-06): Display ZIP statistics
-  if (cachedElements.zipSize) {
-    cachedElements.zipSize.textContent =
-      data.zipSizeBytes != null ? formatFileSize(data.zipSizeBytes) : '—';
-  }
-  if (cachedElements.zipFiles) {
-    cachedElements.zipFiles.textContent =
-      data.zipFileCount != null ? String(data.zipFileCount) : '—';
-  }
-
-  // User Feedback Issue #2 (2026-02-06): Share session button
-  if (cachedElements.btnShare) {
-    // Release previous closure's blob reference before reassignment
-    cachedElements.btnShare.onclick = null;
-    if (data.zipBlob) {
-      cachedElements.btnShare.classList.remove('hidden');
-      // Store blob reference for the click handler via closure
-      const blob = data.zipBlob;
-      const filename = data.zipFilename ?? 'session.zip';
-      cachedElements.btnShare.onclick = () => {
-        // `downloadBlob` can reject (a failing write, a revoked handle) and
-        // the old synchronous fallback could not, so an unhandled rejection
-        // is a NEW way for this button to fail silently (M2 review #9).
-        handleShareSession(blob, filename).catch((err: unknown) => {
-          log.warn('Sharing the session failed:', err);
-          showError('Could not share the recording - see logs.');
-        });
-      };
-    } else {
-      cachedElements.btnShare.classList.add('hidden');
-    }
-  }
+  // The zip tiles, the Share button and the footnote are drawn by
+  // renderSessionExport from the store: the zip is built after this shows.
 
   // User Feedback Issue #4: Create summary map with GPS paths
   if (cachedElements.mapContainer) {
@@ -452,6 +416,45 @@ export function showSessionSummary(data: SessionSummaryData): void {
 
   // Show the panel
   cachedElements.panel.classList.remove('hidden');
+}
+
+/**
+ * Share (or download) a finished session zip. Never rejects: a failure is
+ * logged and shown, since `downloadBlob` can reject (a failing write, a
+ * revoked handle) and an unhandled rejection would be a silent dead button.
+ */
+export async function shareSessionZip(
+  blob: Blob,
+  filename: string
+): Promise<void> {
+  try {
+    await handleShareSession(blob, filename);
+  } catch (err) {
+    log.warn('Sharing the session failed:', err);
+    showError('Could not share the recording - see logs.');
+  }
+}
+
+/**
+ * Draw the zip state (tiles, Share or Retry button, footnote, New Recording
+ * availability) from the store-derived view. Before initSessionSummary it
+ * does nothing: the store follower may fire first.
+ */
+export function renderSessionExport(view: SessionExportView): void {
+  if (!cachedElements) return;
+  const { zipSize, zipFiles, btnShare, footnote, btnNewRecording } =
+    cachedElements;
+  if (zipSize) zipSize.textContent = view.zipSize;
+  if (zipFiles) zipFiles.textContent = view.zipFiles;
+  if (btnShare) {
+    btnShare.classList.toggle('hidden', view.share.hidden);
+    btnShare.toggleAttribute('disabled', view.share.disabled);
+    btnShare.setAttribute('aria-busy', view.share.busy ? 'true' : 'false');
+    btnShare.textContent = view.share.label;
+  }
+  if (footnote) footnote.textContent = view.footnote;
+  btnNewRecording.toggleAttribute('disabled', view.newRecordingDisabled);
+  if (view.qrAnchors !== null) renderQrAnchors(view.qrAnchors);
 }
 
 /**

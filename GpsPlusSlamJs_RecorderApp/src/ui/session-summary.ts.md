@@ -17,6 +17,7 @@ This component addresses user feedback Issues #3 and #4:
 interface SessionSummaryCallbacks {
   onNewRecording: () => void; // Called when user clicks "New Recording" - should reload page
   onViewLogs?: () => void; // Called when user clicks "View Logs" (optional)
+  onSharePressed?: () => void; // The zip button: share when ready, retry when failed
 }
 
 interface SessionSummaryData {
@@ -35,21 +36,19 @@ interface SessionSummaryData {
   fusedPath?: GpsCoord[]; // from types/geo-types
   referencePointsForMap?: RefPointMarkerInput[]; // from ./draw-ref-point-markers; carries timestamp for prior/current classification
   alignmentSnapshotPath?: GpsCoord[]; // Red dot positions from alignment snapshots
-  zipSizeBytes?: number; // Issue #3 (2026-02-06): ZIP file size in bytes
-  zipFileCount?: number; // Issue #3 (2026-02-06): Number of files in ZIP
-  zipBlob?: Blob; // Issue #2 (2026-02-06): ZIP blob for sharing
-  zipFilename?: string; // Issue #2 (2026-02-06): Suggested filename
 }
 ```
 
 ### Functions
 
-| Function                        | Description                                                                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `initSessionSummary(callbacks)` | Initialize the panel and wire up button handlers. Must be called once at startup. Throws if required DOM elements are missing. |
-| `showSessionSummary(data)`      | Display the summary panel with the provided data. Throws if `initSessionSummary` was not called.                               |
-| `hideSessionSummary()`          | Hide the summary panel and destroy the Leaflet map instance if active (Bug 11 fix). Safe to call before init (no-op).          |
-| `formatFileSize(bytes)`         | Re-exported from `utils/format-file-size`. Converts byte count to human-readable string.                                       |
+| Function                          | Description                                                                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initSessionSummary(callbacks)`   | Initialize the panel and wire up button handlers. Must be called once at startup. Throws if required DOM elements are missing.                                                                            |
+| `showSessionSummary(data)`        | Display the summary panel with the provided data. Throws if `initSessionSummary` was not called.                                                                                                          |
+| `hideSessionSummary()`            | Hide the summary panel and destroy the Leaflet map instance if active (Bug 11 fix). Safe to call before init (no-op).                                                                                     |
+| `renderSessionExport(view)`       | Draw the zip state from the store-derived view (`session-export-view.ts`): the zip tiles, the Share / busy / Retry button, the footnote, and New Recording disabled while packaging. A no-op before init. |
+| `shareSessionZip(blob, filename)` | Share (or download) a finished zip via the framework's `shareOrDownloadBlob`. Never rejects: a failure is logged and shown.                                                                               |
+| `formatFileSize(bytes)`           | Re-exported from `utils/format-file-size`. Converts byte count to human-readable string.                                                                                                                  |
 
 ## Invariants & Assumptions
 
@@ -81,6 +80,8 @@ interface SessionSummaryData {
   <button id="btn-share-session"></button>
   <!-- optional, Issue #2 -->
   <button id="btn-new-recording"></button>
+  <p id="summary-footnote"></p>
+  <!-- optional: keep-open / stored-on-device / failure note -->
   <button id="btn-view-logs"></button>
   <!-- optional -->
   <div id="summary-map-container"></div>
@@ -128,7 +129,8 @@ Unit tests are in `session-summary.test.ts` and cover:
 - **Edge cases**: Empty GPS data, many errors, zero counts
 - **Visibility**: Panel shown/hidden correctly
 - **Failed writes**: Count display, warning highlighting (Issue #1 Part B)
-- **ZIP stats**: Human-readable size, file count, placeholder for missing data (Issue #3)
+- **ZIP stats**: Human-readable size, file count, placeholder while packaging (Issue #3)
+- **Zip states**: busy and disabled button with New Recording disabled while packaging; Retry with the reason after a failure
 - **Share session**: Button visibility, and the hand-off itself. The
   Web-Share-then-download dance is NOT implemented here any more - it is the
   framework's `shareOrDownloadBlob` (`storage/share-or-download.ts`), which

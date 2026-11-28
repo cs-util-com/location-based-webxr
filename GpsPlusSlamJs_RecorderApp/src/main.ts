@@ -48,8 +48,18 @@ import {
   updateRefPointHint,
   updateTrackingQuality,
   showUnsupportedPlatformNotice,
+  setStopButtonBusy,
 } from './ui/hud';
-import { initSessionSummary, hideSessionSummary } from './ui/session-summary';
+import {
+  initSessionSummary,
+  hideSessionSummary,
+  renderSessionExport,
+} from './ui/session-summary';
+import {
+  summaryExitDecision,
+  wireSessionExportView,
+} from './ui/session-export-view';
+import { selectSessionExport } from './state/session-export-slice';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -372,6 +382,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   collectTrackerErrors,
   applyAlignmentMatrix: (matrix: readonly number[]) =>
     arSessionResources.alignmentLerper?.setTarget(matrix),
+  endArSession: () => endARSession(),
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -727,6 +738,37 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
  *
  * Issue 4 (2026-02-06 user feedback): Retain read permission on new recording.
  */
+/**
+ * Leave the summary (New Recording, or Back). Not while the zip is being
+ * built: the summary stays and says why. After a failed packaging only on
+ * confirmation, as no zip exists yet (the recording stays in OPFS). On Back
+ * the navigation already moved to setup, so staying re-pushes the summary.
+ */
+async function leaveSummary(via: 'button' | 'back'): Promise<void> {
+  const decision = summaryExitDecision(selectSessionExport(store.getState()));
+  const stay = (): void => {
+    if (via === 'back') pushScreenState('summary');
+  };
+  if (decision === 'block') {
+    showToast('Still packaging the recording - wait until Share is ready.');
+    stay();
+    return;
+  }
+  if (decision === 'confirm') {
+    const leave = await showConfirmDialog({
+      message:
+        'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.',
+      confirmLabel: 'Leave',
+      cancelLabel: 'Stay',
+    });
+    if (!leave) {
+      stay();
+      return;
+    }
+  }
+  await resetForNewRecording();
+}
+
 export async function resetForNewRecording(): Promise<void> {
   log.info('Soft reset: starting new recording...');
 
@@ -941,7 +983,7 @@ async function main(): Promise<void> {
       },
       onBackFromSummary: () => {
         log.info('Back from summary — triggering soft reset');
-        void resetForNewRecording();
+        void leaveSummary('back');
       },
       onBackDuringRecording: () => {
         void recordingSessionHandlers.handleBackDuringRecording();
@@ -1015,12 +1057,22 @@ async function main(): Promise<void> {
   initSessionSummary({
     onNewRecording: () => {
       // Issue 4: Soft reset instead of page reload to retain read folder permission
-      void resetForNewRecording();
+      void leaveSummary('button');
     },
     onViewLogs: () => {
       // Issue #5: Show log panel from summary screen
       showLogPanel();
     },
+    onSharePressed: () => {
+      void recordingSessionHandlers.handleSharePressed();
+    },
+  });
+
+  // The Stop button's step label and the summary's zip controls follow the
+  // store's sessionExport slice (and every store swap).
+  wireSessionExportView(storeRef, {
+    renderSummary: renderSessionExport,
+    renderStopStep: (label) => setStopButtonBusy(true, label),
   });
 
   // Initialize log panel (tap status to show, or from summary)

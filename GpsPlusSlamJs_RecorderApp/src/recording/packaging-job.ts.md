@@ -1,0 +1,57 @@
+# `recording/packaging-job.ts`
+
+## Purpose
+
+Runs one background packaging of a finished recording into its zip and
+reports it through the store (`state/session-export-slice.ts`): started,
+throttled progress, ready with the zip's stats, or failed with the reason.
+Stop shows the summary first and starts this job after it.
+
+## Public API
+
+- `runPackagingJob(deps): Promise<boolean>`: `true` when the zip is ready.
+  Never rejects.
+- `PackagingJobDeps`:
+  - `dispatch`: the store's dispatch.
+  - `sessionName`, `zipFilename`: the recording and the name its zip gets.
+  - `build(onProgress)`: builds the zip (the external file or an OPFS
+    export); returns `{ blob, fileCount }`.
+  - `keepBlob(sessionName, blob)`: keeps the Blob outside the store.
+  - `takeQrAnchors()`: the QR verdicts the build produced, shown when ready.
+  - `onReady()`, `onFailed(message)`: side effects of the two outcomes
+    (lift the leave-page warning; show the error).
+  - `now?`, `progressIntervalMs?`: the clock and the throttle, for tests.
+- `PACKAGING_PROGRESS_INTERVAL_MS` (200): the progress throttle.
+
+## Invariants and defensive measures
+
+- Never rejects, even when a callback throws: the call site is
+  fire-and-forget, and an unhandled rejection would be a silent failure.
+- A build that resolves without a Blob counts as a failure, so Share is never
+  enabled on nothing.
+- Progress dispatches are throttled; the last file is always reported, so
+  the label reaches "N / N".
+- A retry is the same call again; the slice accepts `packagingStarted` from
+  `failed` and resets the counts.
+
+## Example
+
+```ts
+void runPackagingJob({
+  dispatch: store.dispatch,
+  sessionName,
+  zipFilename,
+  build: (onProgress) =>
+    exportScenarioSessionAsZip(scenario, sessionName, { onProgress }),
+  keepBlob: (_name, blob) => (runtime.zipBlob = blob),
+  takeQrAnchors: () => [],
+  onReady: disableBeforeUnloadWarning,
+  onFailed: (msg) => showError(msg),
+});
+```
+
+## Tests
+
+`packaging-job.test.ts`, on a real `configureStore`: success path, failure
+path, a result without a Blob, a throwing callback, the progress throttle
+with its last report, and a retry after a failure.

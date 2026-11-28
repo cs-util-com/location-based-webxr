@@ -1181,3 +1181,72 @@ describe('Recorder Store', () => {
     });
   });
 });
+
+describe('Stop-phase support', () => {
+  /**
+   * Why this test matters: Stop packages the session's folder. A frame whose
+   * write is still in flight when the zip lists `images/` is missing from the
+   * zip, silently. The store tracks every
+   * writeFrame and the stop flow awaits this drain before packaging.
+   */
+  it('flushPendingFrameWrites waits for every in-flight frame write, failed ones included', async () => {
+    const releases: Array<(ok: boolean) => void> = [];
+    const backend = new NullStorageBackend();
+    backend.writeFrame = () =>
+      new Promise<void>((resolve, reject) => {
+        releases.push((ok) => (ok ? resolve() : reject(new Error('full'))));
+      });
+    const s = createRecorderStore({ storageBackend: backend });
+
+    const first = s.writeFrame(new Blob(['a']), 0);
+    const second = s.writeFrame(new Blob(['b']), 1);
+    first.catch(() => {});
+    second.catch(() => {});
+    let drained = false;
+    const drain = s.flushPendingFrameWrites().then(() => {
+      drained = true;
+    });
+
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    releases[0]!(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    releases[1]!(false);
+    await drain;
+    expect(drained).toBe(true);
+    // The caller still sees its own write fail; the drain does not swallow it.
+    await expect(second).rejects.toThrow('full');
+  });
+
+  /**
+   * Why this test matters: some sessionExport actions (the Stop steps) are
+   * dispatched while isRecording is still true. They describe the app, not
+   * the recording, and must never be written into it: a new slice prefix is
+   * only persisted when whitelisted, and this pins that it is not.
+   */
+  it('never persists sessionExport actions, even while recording', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const { stopStepReached, packagingStarted } =
+      await import('./session-export-slice');
+    const s = createRecorderStore();
+    s.dispatch(
+      startSession({
+        contextTag: 'Test',
+        sessionName: 'test-session',
+        startTime: Date.now(),
+      })
+    );
+    vi.mocked(writeAction).mockClear();
+
+    s.dispatch(stopStepReached('saving'));
+    s.dispatch(
+      packagingStarted({ sessionName: 'test-session', zipFilename: 'a.zip' })
+    );
+
+    expect(s.getState().sessionExport.stopStep).toBe('saving');
+    expect(writeAction).not.toHaveBeenCalled();
+  });
+});
