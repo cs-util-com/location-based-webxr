@@ -11,7 +11,7 @@ every view reads one source.
 ## Public API
 
 - `STOP_STEPS` / `StopStep`: `'stopping' | 'saving' | 'closingAr' | 'done'`.
-- `PackagingStatus`: `'idle' | 'packaging' | 'ready' | 'failed'`.
+- `PackagingStatus` (module-private type): `'idle' | 'packaging' | 'ready' | 'failed'`.
 - `SessionExportState`: `stopStep`, `packaging`, `sessionName`, `zipFilename`,
   `filesDone`, `filesTotal`, `zipSizeBytes`, `zipFileCount`, `qrAnchors`,
   `error`.

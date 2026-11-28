@@ -36,7 +36,7 @@ import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 export const STOP_STEPS = ['stopping', 'saving', 'closingAr', 'done'] as const;
 export type StopStep = (typeof STOP_STEPS)[number];
 
-export type PackagingStatus = 'idle' | 'packaging' | 'ready' | 'failed';
+type PackagingStatus = 'idle' | 'packaging' | 'ready' | 'failed';
 
 export interface SessionExportState {
   /** The Stop step in progress, or null when no stop has started. */

@@ -714,31 +714,6 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
 }
 
 /**
- * Soft reset for starting a new recording without a page reload.
- *
- * Preserves:
- * - Read folder handle (so user doesn't re-select the folder)
- * - Imported reference points (loaded from the read folder)
- * - Recording options (user settings from localStorage)
- * - OPFS root/scenarios directory handles (storage stays initialized)
- * - Logger subscribers and buffer
- *
- * Resets:
- * - AR/WebXR session (ended — the setup screen requires Enter AR again, and
- *   initAR() throws on a live session, so a preserved session would make the
- *   first Enter AR after the reset fail; see
- *   GpsPlusSlamJs_Docs docs/2026-07-04-2319-soft-reset-end-ar-session-plan.md)
- * - Store (fresh Redux store for new session)
- * - Session/scenario names
- * - Sync manager, trackers, map overlay
- * - OPFS session-level handles (actions/frames dirs)
- * - External save file handle (new ZIP per session)
- * - HUD state (shows setup modal, clears save location status)
- * - Session summary panel (hidden)
- *
- * Issue 4 (2026-02-06 user feedback): Retain read permission on new recording.
- */
-/**
  * Leave the summary (New Recording, or Back). Not while the zip is being
  * built: the summary stays and says why. After a failed packaging only on
  * confirmation, as no zip exists yet (the recording stays in OPFS). On Back
@@ -769,6 +744,31 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
   await resetForNewRecording();
 }
 
+/**
+ * Soft reset for starting a new recording without a page reload.
+ *
+ * Preserves:
+ * - Read folder handle (so user doesn't re-select the folder)
+ * - Imported reference points (loaded from the read folder)
+ * - Recording options (user settings from localStorage)
+ * - OPFS root/scenarios directory handles (storage stays initialized)
+ * - Logger subscribers and buffer
+ *
+ * Resets:
+ * - AR/WebXR session (ended — the setup screen requires Enter AR again, and
+ *   initAR() throws on a live session, so a preserved session would make the
+ *   first Enter AR after the reset fail; see
+ *   GpsPlusSlamJs_Docs docs/2026-07-04-2319-soft-reset-end-ar-session-plan.md)
+ * - Store (fresh Redux store for new session)
+ * - Session/scenario names
+ * - Sync manager, trackers, map overlay
+ * - OPFS session-level handles (actions/frames dirs)
+ * - External save file handle (new ZIP per session)
+ * - HUD state (shows setup modal, clears save location status)
+ * - Session summary panel (hidden)
+ *
+ * Issue 4 (2026-02-06 user feedback): Retain read permission on new recording.
+ */
 export async function resetForNewRecording(): Promise<void> {
   log.info('Soft reset: starting new recording...');
 

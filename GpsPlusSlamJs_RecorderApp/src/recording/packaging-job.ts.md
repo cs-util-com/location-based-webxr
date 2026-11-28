@@ -21,7 +21,7 @@ Stop shows the summary first and starts this job after it.
   - `onReady()`, `onFailed(message)`: side effects of the two outcomes
     (lift the leave-page warning; show the error).
   - `now?`, `progressIntervalMs?`: the clock and the throttle, for tests.
-- `PACKAGING_PROGRESS_INTERVAL_MS` (200): the progress throttle.
+- The progress throttle defaults to 200 ms (`PACKAGING_PROGRESS_INTERVAL_MS`, module-private).
 
 ## Invariants and defensive measures
 

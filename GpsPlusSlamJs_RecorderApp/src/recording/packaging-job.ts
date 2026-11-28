@@ -28,7 +28,7 @@ import {
 const log = createLogger('PackagingJob');
 
 /** At most one progress dispatch per this many ms (the last file always). */
-export const PACKAGING_PROGRESS_INTERVAL_MS = 200;
+const PACKAGING_PROGRESS_INTERVAL_MS = 200;
 
 export interface PackagingJobDeps {
   readonly dispatch: (action: UnknownAction) => unknown;
