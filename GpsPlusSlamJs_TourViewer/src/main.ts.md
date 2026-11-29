@@ -257,7 +257,9 @@ sidecars name the unit tests beneath each concern.
 
 ## Leaving with an unsaved tour file (UI round 1, U2)
 
-`hooks.confirmLeaveTour` asks `setup.leaveQuestion()` (`finish-guard.ts`)
+The open's `confirmLeaveTour` call (an `ArchiveOpenCalls` member built
+by `wireTourEvents` in `tour-events.ts`) asks `setup.leaveQuestion()`
+(`finish-guard.ts`)
 before another tour replaces the open one while the creator's rebuilt file
 was not saved, and a `beforeunload` handler asks the browser's own question
 before the page goes (partial on Android; the draft survives the rest).

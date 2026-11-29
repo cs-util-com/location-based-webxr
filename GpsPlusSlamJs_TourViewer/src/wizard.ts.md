@@ -133,13 +133,14 @@ const wizard = wireWizard({
   ...(stepStore === undefined ? {} : { stepStore }),
 });
 if (mode === "creator") linkInput.value ||= wizard.rememberedTourUrl() ?? "";
-hooks.presentTourForPrint = (url, origin) => {
+// One of the `ArchiveOpenCalls` that `wireTourEvents` (`tour-events.ts`) builds:
+presentTourForPrint: (url, origin) => {
   print.presentTour(url);
   wizard.presentTour(
     url,
     origin === "measure-step" ? { prefer: "measure" } : {},
   );
-};
+},
 ```
 
 ## Tests

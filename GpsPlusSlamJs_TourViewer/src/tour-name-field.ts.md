@@ -45,8 +45,8 @@ kept the old title.
   (`input-text.ts`), as every other typed text of the creator pages; the
   kept copy in the store holds the field as typed.
 - Every `present` starts untouched again, unless a kept name applies;
-  `main.ts` presents on every open and close (`hooks.presentTourInfo`,
-  creator mode).
+  the open presents it on every open and close (its `presentTourInfo`
+  call, built by `wireTourEvents` in `tour-events.ts`, creator mode).
 - A store that throws (site data blocked) or holds a damaged value keeps
   nothing; the name then lasts this page.
 
@@ -57,7 +57,10 @@ const field = wireTourNameField(element("tour-name-input"), localStorage, {
   apply: (name) => setup.renameTour(name),
   error: element("tour-name-error"),
 });
-hooks.presentTourInfo = (tour) => field.present(tour?.manifest?.title ?? null);
+// One of the `ArchiveOpenCalls` that `wireTourEvents` (`tour-events.ts`)
+// builds, the creator's (`page.tourNameField` is this field):
+presentTourInfo: (tour) =>
+  field.present(tour?.manifest?.title ?? null, tour === null ? null : tourKey()),
 ```
 
 ## Tests
