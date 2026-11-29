@@ -97,7 +97,7 @@ describe('wirePerfSampleFrames', () => {
     expect(window.frame).toHaveBeenCalledWith(16, {
       drawCalls: 5,
       triangles: 10,
-      programs: 0,
+      programs: null,
     });
   });
 

@@ -45,7 +45,7 @@ export function readRenderStats(
   return {
     drawCalls,
     triangles,
-    programs: Array.isArray(info.programs) ? info.programs.length : 0,
+    programs: Array.isArray(info.programs) ? info.programs.length : null,
   };
 }
 

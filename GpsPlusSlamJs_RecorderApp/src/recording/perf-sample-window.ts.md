@@ -35,14 +35,20 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
 
 - the scene counts from `sources.readSceneCounts`, by name;
 - `windowMs`, `final`;
-- `frames`, `p50Ms`, `p95Ms`, `maxMs`, `over33Ms`, `over50Ms`, `over100Ms`,
-  `droppedFrames`, `refreshIntervalMs`, from the framework's
-  `createFrameHistogram` (`utils/frame-histogram`), one per window;
-- `drawCalls`, `triangles`, `programs`: the last frame's main render;
+- `frames`, `p50Ms`, `p95Ms`, `maxMs` (rounded to 0.1), `over33Ms`,
+  `over50Ms`, `over100Ms`, `droppedFrames`, `refreshIntervalMs`, from the
+  framework's `createFrameHistogram` (`utils/frame-histogram`), one per
+  window;
+- `drawCalls`, `triangles`, `programs`: the last frame's main render
+  (`programs` null when the renderer does not list them);
 - `heapUsedMb`, `heapLimitMb`, rounded to 0.1;
 - `qrCaptures`, `qrCaptureMs`;
 - `qualityChecked`, `qualityRejected` and one `rejected:<reason>` per
-  reason seen in the window.
+  reason seen in the window;
+- `qualityFailOpen` and one `failOpen:<reason>` per reason: accepted
+  verdicts that never judged the frame (`fail-open`, `decode-failed`,
+  `analyze-error`). They are not in `qualityChecked`, so that counts only
+  frames actually judged.
 
 ## Invariants and defensive measures
 

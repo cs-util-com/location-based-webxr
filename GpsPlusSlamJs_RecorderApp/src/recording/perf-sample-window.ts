@@ -30,12 +30,23 @@ export const PERF_SAMPLE_WINDOW_MS = 10_000;
 const HISTOGRAM_RANGE_MS = 250;
 /** A quality-rejection reason kept as its own key; others count as `other`. */
 const REASON_SLUG = /^[a-z0-9-]{1,32}$/;
+/**
+ * Accepted verdicts that never analysed the frame (the worker was missing,
+ * the frame did not decode, the analysis threw): counted apart, so
+ * `qualityChecked` means frames actually judged.
+ */
+const FAIL_OPEN_REASONS: ReadonlySet<string> = new Set([
+  'fail-open',
+  'decode-failed',
+  'analyze-error',
+]);
 
 /** The main render's cost, from `renderer.info`. */
 export interface PerfRenderStats {
   readonly drawCalls: number;
   readonly triangles: number;
-  readonly programs: number;
+  /** Null when the renderer does not list its programs. */
+  readonly programs: number | null;
 }
 
 /** The JS heap, where the browser reports it (`performance.memory`). */
@@ -74,8 +85,8 @@ export interface PerfSampleWindow {
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
-const orNull = (value: number): number | null =>
-  Number.isFinite(value) ? round1(value) : null;
+const orNull = (value: number | null): number | null =>
+  value !== null && Number.isFinite(value) ? round1(value) : null;
 
 function safeRead<T>(read: (() => T) | undefined, what: string): T | null {
   if (read === undefined) return null;
@@ -104,17 +115,19 @@ function heapFields(heap: PerfHeapStats | null): DetailFields {
   };
 }
 
-/** The rejection total and one `rejected:<reason>` field per reason. */
-function rejectionFields(
-  rejections: ReadonlyMap<string, number>
+/** A total named `total` and one `<prefix>:<reason>` field per reason. */
+function countFields(
+  total: string,
+  prefix: string,
+  counts: ReadonlyMap<string, number>
 ): DetailFields {
-  let qualityRejected = 0;
+  let sum = 0;
   const fields: DetailFields = {};
-  for (const [reason, count] of rejections) {
-    fields[`rejected:${reason}`] = count;
-    qualityRejected += count;
+  for (const [reason, count] of counts) {
+    fields[`${prefix}:${reason}`] = count;
+    sum += count;
   }
-  return { qualityRejected, ...fields };
+  return { [total]: sum, ...fields };
 }
 
 /** Starts the 10 s windows; call `finish()` at Stop. */
@@ -138,6 +151,7 @@ export function createPerfSampleWindow(
   let qrCaptureMs = 0;
   let qualityChecked = 0;
   const rejections = new Map<string, number>();
+  const failOpens = new Map<string, number>();
 
   function emit(final: boolean): void {
     const now = deps.nowEpochMs();
@@ -149,9 +163,9 @@ export function createPerfSampleWindow(
       windowMs: Math.max(0, now - windowStart),
       final,
       frames: stats.count,
-      p50Ms: stats.p50Ms,
-      p95Ms: stats.p95Ms,
-      maxMs: stats.maxMs,
+      p50Ms: orNull(stats.p50Ms),
+      p95Ms: orNull(stats.p95Ms),
+      maxMs: orNull(stats.maxMs),
       // The histogram's default thresholds: one missed frame at 30 Hz,
       // about two at 60 Hz, and a visible stall.
       over33Ms: histogram.countOver(33),
@@ -164,7 +178,8 @@ export function createPerfSampleWindow(
       qrCaptures,
       qrCaptureMs: round1(qrCaptureMs),
       qualityChecked,
-      ...rejectionFields(rejections),
+      ...countFields('qualityRejected', 'rejected', rejections),
+      ...countFields('qualityFailOpen', 'failOpen', failOpens),
     };
     try {
       deps.dispatchNote({ kind: PERF_SAMPLE_KIND, atMs: now, detail });
@@ -183,6 +198,7 @@ export function createPerfSampleWindow(
     qrCaptureMs = 0;
     qualityChecked = 0;
     rejections.clear();
+    failOpens.clear();
   }
 
   const timer = setInterval(() => emit(false), PERF_SAMPLE_WINDOW_MS);
@@ -201,6 +217,14 @@ export function createPerfSampleWindow(
     },
     qualityVerdict(verdict) {
       if (finished) return;
+      if (
+        verdict.accept &&
+        typeof verdict.reason === 'string' &&
+        FAIL_OPEN_REASONS.has(verdict.reason)
+      ) {
+        failOpens.set(verdict.reason, (failOpens.get(verdict.reason) ?? 0) + 1);
+        return;
+      }
       qualityChecked++;
       if (verdict.accept) return;
       const reason =

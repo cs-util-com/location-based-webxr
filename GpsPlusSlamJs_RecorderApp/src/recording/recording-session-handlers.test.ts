@@ -1406,21 +1406,43 @@ describe('handleStopRecording', () => {
 
   // Why: logs.txt and Copy log read this text after Stop (the zip builds in
   // the background, the summary stays up); it must hold the session's start,
-  // end at Stop, and be gone once the summary is left.
-  it('keeps the session log from Start to Stop, readable until the summary is left', async () => {
+  // keep collecting after Stop so a packaging failure shows in Copy log, and
+  // be gone once the summary is left.
+  it('keeps the session log from Start until the summary is left', async () => {
     handlers = createRecordingSessionHandlers(deps);
     expect(handlers.getSessionLogText()).toBeNull();
     await handlers.handleStartRecording();
     expect(handlers.getSessionLogText()).toContain('Start recording');
 
     await handlers.handleStopRecording();
-    const atStop = handlers.getSessionLogText();
-    createLogger('AfterStop').info('a line after the stop');
-    expect(handlers.getSessionLogText()).toBe(atStop);
-    expect(atStop).not.toContain('a line after the stop');
+    createLogger('AfterStop').info('a packaging failure after the stop');
+    expect(handlers.getSessionLogText()).toContain(
+      'a packaging failure after the stop'
+    );
 
     handlers.cleanupForNewRecording();
     expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: the frame feed and the QR capture hook read the window through
+  // this getter; it must be the window Start created, and null after Stop
+  // so the frame callback stops reading render stats between recordings.
+  it('exposes the perf sample window from Start until Stop', async () => {
+    const perf = {
+      frame: vi.fn(),
+      qrCapture: vi.fn(),
+      qualityVerdict: vi.fn(),
+      finish: vi.fn(),
+    };
+    handlers = createRecordingSessionHandlers({
+      ...deps,
+      startPerfSamples: () => perf,
+    });
+    expect(handlers.getPerfSampleWindow()).toBeNull();
+    await handlers.handleStartRecording();
+    expect(handlers.getPerfSampleWindow()).toBe(perf);
+    await handlers.handleStopRecording();
+    expect(handlers.getPerfSampleWindow()).toBeNull();
   });
 
   // Why: a recording must be offered again even when the page dies while it

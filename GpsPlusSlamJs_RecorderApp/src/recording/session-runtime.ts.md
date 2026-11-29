@@ -30,8 +30,8 @@ scenario name used when it has none.
     (`perf-sample-window.ts`), started after `startSession` and finished
     by `stopLiveFeeds`; `null` between recordings.
   - `logCollector`: the recording's log (`session-log-collector.ts`),
-    opened at Start, closed at Stop and kept readable for the zip build and
-    the summary's Copy log; dropped when the summary is left.
+    opened at Start and collecting until the summary is left (so a
+    packaging failure after Stop is in it), then closed and dropped.
 - `FALLBACK_SCENARIO` — the single fallback scenario name, aliasing
   `session-zip-naming.DEFAULT_SCENARIO`.
 

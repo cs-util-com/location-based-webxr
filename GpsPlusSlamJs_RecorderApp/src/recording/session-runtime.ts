@@ -94,8 +94,8 @@ export interface SessionRuntime {
   perfSamples: PerfSampleWindow | null;
   /**
    * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
-   * Opened at Start, closed at Stop but kept readable for the zip build and
-   * the summary; dropped when the summary is left.
+   * Opened at Start and collecting until the summary is left (so a
+   * packaging failure after Stop is in it), then closed and dropped.
    */
   logCollector: SessionLogCollector | null;
 }

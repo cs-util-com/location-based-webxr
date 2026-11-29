@@ -203,6 +203,11 @@ export interface RecordingSessionHandlers {
    * null outside a recording.
    */
   getSessionLogText(): string | null;
+  /**
+   * The current recording's perf samples, for the frame feed and the QR
+   * capture hook, which outlive single recordings; null between recordings.
+   */
+  getPerfSampleWindow(): PerfSampleWindow | null;
   /** Set the current session name. */
   setCurrentSessionName(name: string): void;
 
@@ -783,6 +788,7 @@ export function createRecordingSessionHandlers(
     isStopInProgress: () => stopInProgress,
     getCurrentSessionName: () => runtime.currentSessionName,
     getSessionLogText: () => runtime.logCollector?.text() ?? null,
+    getPerfSampleWindow: () => runtime.perfSamples,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;
     },

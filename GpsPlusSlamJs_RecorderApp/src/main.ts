@@ -85,10 +85,7 @@ import {
   type DepthSample,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocalization-feed';
-import {
-  createPerfSampleWindow,
-  type PerfSampleWindow,
-} from './recording/perf-sample-window';
+import { createPerfSampleWindow } from './recording/perf-sample-window';
 import {
   RECORDER_PERF_SOURCES,
   wirePerfSampleFrames,
@@ -330,11 +327,6 @@ type ImageQualityAnalyzerFn = NonNullable<
 >;
 let activeImageQualityAnalyzer: ImageQualityAnalyzerFn | null = null;
 
-// The CURRENT recording's perf samples (null between recordings), for the
-// frame loop and the QR capture hook, which outlive single recordings.
-// recording-session-handlers starts and finishes it.
-let activePerfSampleWindow: PerfSampleWindow | null = null;
-
 // The UA-CH model and platform version, read once at init (async) for the
 // device-info note; null until it resolves.
 let uaChPrefetch: UaChPrefetch = { read: () => null };
@@ -381,14 +373,12 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
       })
     );
   },
-  startPerfSamples: (dispatchNote) => {
-    activePerfSampleWindow = createPerfSampleWindow({
+  startPerfSamples: (dispatchNote) =>
+    createPerfSampleWindow({
       dispatchNote,
       nowEpochMs: () => Date.now(),
       sources: RECORDER_PERF_SOURCES,
-    });
-    return activePerfSampleWindow;
-  },
+    }),
   createNewStore,
   getRecordingOptions: () => recordingOptions,
   getMapOverlay: () => arSessionResources.mapOverlay,
@@ -1229,7 +1219,7 @@ async function handleEnterAR(): Promise<void> {
     // whole AR session.
     arSessionScope.wire('Perf samples', true, () =>
       wirePerfSampleFrames({
-        getWindow: () => activePerfSampleWindow,
+        getWindow: () => recordingSessionHandlers.getPerfSampleWindow(),
         getRendererInfo: () => getRenderer()?.info ?? null,
       })
     );
@@ -1406,9 +1396,9 @@ async function handleEnterAR(): Promise<void> {
         // capture veto pauses frames while a level fetch is in flight.
         onQrStateChanged: refreshQrStatus,
         onQrCaptureTiming: (timing) =>
-          activePerfSampleWindow?.qrCapture(
-            timing.blitReadbackMs + timing.flipCopyMs
-          ),
+          recordingSessionHandlers
+            .getPerfSampleWindow()
+            ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {

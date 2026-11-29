@@ -209,21 +209,12 @@ describe('Session Summary Panel', () => {
           expect(toast()).toContain('The clipboard refused the copy')
         );
 
-        showSessionSummary({
-          duration: { startTime: 0, endTime: 1000 },
-          gpsEventCount: 0,
-          refPointCount: 0,
-          imageCount: 0,
-          depthSampleCount: 0,
-          errors: [],
-          firstGps: null,
-          lastGps: null,
-          totalDistanceMeters: 0,
-          qrAnchors: [],
-        });
+        // Leaving the summary clears the box: it holds this recording's log.
+        hideSessionSummary();
         expect(
           document.querySelector('#summary-log-fallback textarea')
         ).toBeNull();
+        expect(btn.textContent).toBe('📋 Copy Log');
       });
     });
   });

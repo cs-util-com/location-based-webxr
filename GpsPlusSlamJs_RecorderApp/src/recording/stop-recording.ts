@@ -325,9 +325,9 @@ export async function performStop(
     refPoints,
   });
 
+  // The session log stays open until the summary is left, so a packaging
+  // failure after this point is in Copy log too.
   log.info('Session summary:', summaryData);
-  // The session log ends here: the zip build that follows reads it.
-  runtime.logCollector?.close();
 
   hideRecordingControls();
   replaceScreenState('summary');

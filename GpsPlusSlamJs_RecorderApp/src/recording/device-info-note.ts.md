@@ -38,9 +38,9 @@ without `session.json` still name its build.
 - XR: `xrEnabledFeatures` (`session.enabledFeatures` comma-joined),
   `xrDepthUsage`, `xrDepthFormat`, `xrFramebufferWidth`,
   `xrFramebufferHeight` (the base layer's) and `xrNativeFramebufferScale`
-  (`XRWebGLLayer.getNativeFramebufferScaleFactor`). The scale three.js
-  requested has no getter; the framebuffer size against the canvas size
-  shows it.
+  (`XRWebGLLayer.getNativeFramebufferScaleFactor`). The recorder requests
+  the default scale 1.0, and in XR three.js sizes the canvas to the
+  framebuffer, so the framebuffer size is the size actually rendered.
 - Build: `buildCommit`, `appVersion`, `libraryVersion`, `frameworkVersion`,
   `buildTime` (`getBuildInfo()`).
 - URL: see `describeUrlParams`.

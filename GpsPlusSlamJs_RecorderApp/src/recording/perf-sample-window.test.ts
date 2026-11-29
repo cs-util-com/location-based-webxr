@@ -170,6 +170,28 @@ describe('createPerfSampleWindow', () => {
     });
   });
 
+  // Why: a verdict that never analysed the frame (no worker, a frame that
+  // did not decode, an analysis that threw) is accepted to keep recording;
+  // counted as checked it would make a broken gate look like a lenient one.
+  it('counts fail-open verdicts apart from the checked ones, per reason', () => {
+    const { notes, sampler } = setup();
+    sampler.qualityVerdict({ accept: true });
+    sampler.qualityVerdict({ accept: true, reason: 'fail-open' });
+    sampler.qualityVerdict({ accept: true, reason: 'decode-failed' });
+    sampler.qualityVerdict({ accept: true, reason: 'decode-failed' });
+    sampler.qualityVerdict({ accept: true, reason: 'analyze-error' });
+    sampler.finish();
+
+    expect(notes[0]!.detail).toMatchObject({
+      qualityChecked: 1,
+      qualityRejected: 0,
+      qualityFailOpen: 4,
+      'failOpen:fail-open': 1,
+      'failOpen:decode-failed': 2,
+      'failOpen:analyze-error': 1,
+    });
+  });
+
   // A first frame after a tracking reset reports dt 0, and a broken clock
   // can report NaN or a negative interval: neither is a frame time.
   it('ignores zero, negative and non-finite frame intervals', () => {

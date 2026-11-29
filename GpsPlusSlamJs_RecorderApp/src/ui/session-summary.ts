@@ -367,8 +367,6 @@ export function showSessionSummary(data: SessionSummaryData): void {
   if (!cachedElements) {
     throw new Error('showSessionSummary called before initSessionSummary()');
   }
-  // A manual-copy box from an earlier summary is not this recording's log.
-  copyLogButton?.reset();
 
   // Populate the summary data
   cachedElements.duration.textContent = formatDuration(
@@ -508,5 +506,7 @@ export function hideSessionSummary(): void {
     currentMapInstance = null;
   }
 
+  // A manual-copy box from this summary is not the next recording's log.
+  copyLogButton?.reset();
   cachedElements.panel.classList.add('hidden');
 }

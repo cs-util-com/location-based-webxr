@@ -2,7 +2,8 @@
 
 ## Purpose
 
-The recording's own log: every framework log line from Start to Stop, for
+The recording's own log: every framework log line from Start until the
+summary is left, for
 `diagnostics/logs.txt` in the zip and for the summary's Copy log. The
 logger's ring holds only the last 100 lines, so a session's start, where
 setup problems show, was lost by the time anyone looked.
@@ -11,13 +12,21 @@ setup problems show, was lost by the time anyone looked.
 
 - `SESSION_LOG_ZIP_SUBDIR` (`'diagnostics'`), `SESSION_LOG_FILE_NAME`
   (`'logs.txt'`).
-- `createSessionLogCollector({ subscribe?, maxLines? })`: subscribes to the
-  framework logger (`subscribeToLogs`) now. Returns:
-  - `text()`: a header line (`# N log lines`, plus `, M older lines dropped`
-    once over the cap), then one line per entry.
+- `SESSION_LOG_MAX_LINE_CHARS` (4096): a longer line is cut there and ends
+  in `[cut: N more characters]`.
+- `createSessionLogCollector({ subscribe?, maxLines?, headLines? })`:
+  subscribes to the framework logger (`subscribeToLogs`) now. `maxLines`
+  (5000) bounds all kept lines; `headLines` (a tenth of it, so 500) of the
+  first are always kept, at most `maxLines - 1`. Returns:
+  - `text()`: a header line (`# N log lines`, plus
+    `, M lines dropped after the first H` once over the cap), then the
+    head lines, the marker `# ... M lines dropped here ...` at the gap,
+    and the newest lines.
   - `close()`: unsubscribes; the text stays readable. Idempotent.
 - `formatLogLine(entry)`: `ISO-time LEVEL [tag] message` (`?` for a broken
   time).
+- `capLogLine(line)`, `droppedMarkerLine(dropped)`: the line cut and the
+  gap marker, exported for the tests.
 - `loggerRingText(entries?)`: the logger's ring (its last 100 lines) in the
   same format, without a dropped count: what Copy log copies when there is
   no session log.
@@ -28,13 +37,18 @@ setup problems show, was lost by the time anyone looked.
 
 ## Invariants and defensive measures
 
-- **Bounded**: at most 5000 lines; the oldest go first and the header counts
-  them, so a reader knows the file is not the whole session.
+- **Bounded, both ends kept**: at most 5000 lines of at most 4096
+  characters. The first 500 stay (setup problems show at the start), the
+  newest 4500 are a ring (what led to Stop), and the lines between go; the
+  header and a marker line at the gap count them, so a reader knows the
+  file is not the whole session. The ring is circular, so a long session
+  never shifts thousands of lines per entry.
 - **Lifetime**: `recording-session-handlers.ts` opens it first thing in
-  `handleStartRecording`, `performStop` closes it once the summary data is
-  logged, and leaving the summary (`cleanupForNewRecording`) drops it. The
-  zip build after Stop and the crash-safety syncs during the recording read
-  it through `runtime.logCollector`.
+  `handleStartRecording`; it keeps collecting after Stop, so a background
+  packaging failure is in Copy log; leaving the summary
+  (`cleanupForNewRecording`) closes and drops it. The crash-safety syncs
+  and the zip build read it through `runtime.logCollector` when they run,
+  so the zip holds the log up to its build.
 - **No collector, no file**: a recording packaged by the recovery list after
   a reload has no collector and gets no `logs.txt`; the recovery row's note
   (`ui/pending-exports-view.ts`) says the session log is not in that zip.
@@ -47,17 +61,19 @@ setup problems show, was lost by the time anyone looked.
 
 ```ts
 runtime.logCollector = createSessionLogCollector(); // at Start
-runtime.logCollector.close(); // at Stop
+runtime.logCollector.close(); // when the summary is left
 const contributor = createSessionLogZipContributor(() => runtime.logCollector);
 ```
 
 ## Tests
 
 - `session-log-collector.test.ts`: the first lines survive past 100 log
-  lines, the 5000-line cap with its dropped count, close stops collecting and
-  keeps the text, the line format, the contributor's file and its no-collector
-  case.
-- `session-log-collector.property.test.ts`: for any session length and cap,
-  the newest lines in order and an exact dropped count.
+  lines, the default cap keeping the first 500 and the newest 4500 with the
+  marker, the line cut, close stops collecting and keeps the text, the line
+  format, the contributor's file and its no-collector case.
+- `session-log-collector.property.test.ts`: for any session length, cap and
+  head size, the head and the newest lines in order, the marker, and an
+  exact dropped count.
 - `recording-session-handlers.test.ts`: the log is readable from Start until
-  the summary is left and ends at Stop.
+  the summary is left and still collects after Stop.
+- `zip-contributors.test.ts`: the session's contributors include it.

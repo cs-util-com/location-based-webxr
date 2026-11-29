@@ -4,6 +4,8 @@
  * was lost. The collector must keep the early lines, stay bounded with an
  * honest dropped count, stop at close, and write nothing for a recording
  * packaged after a reload (no collector).
+ * Over the cap it keeps both ends: the start (setup problems) and the
+ * newest lines (what led to Stop), with the gap marked.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +16,7 @@ import {
 } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   SESSION_LOG_FILE_NAME,
+  SESSION_LOG_MAX_LINE_CHARS,
   SESSION_LOG_ZIP_SUBDIR,
   createSessionLogCollector,
   createSessionLogZipContributor,
@@ -51,19 +54,33 @@ describe('createSessionLogCollector', () => {
     expect(text.startsWith('# 151 log lines\n')).toBe(true);
   });
 
-  it('drops the oldest lines over the cap and counts them in the header', () => {
+  it('keeps the first 500 and the newest 4500 lines over the default cap and marks the gap', () => {
     const f = feed();
-    const collector = createSessionLogCollector({
-      subscribe: f.subscribe,
-      maxLines: 5000,
-    });
+    const collector = createSessionLogCollector({ subscribe: f.subscribe });
     for (let i = 0; i < 5003; i++) f.emit(`m${i}`);
 
     const lines = collector.text().trimEnd().split('\n');
-    expect(lines[0]).toBe('# 5000 log lines, 3 older lines dropped');
-    expect(lines).toHaveLength(5001);
-    expect(lines[1]).toContain('m3');
-    expect(lines.at(-1)).toContain('m5002');
+    expect(lines[0]).toBe(
+      '# 5000 log lines, 3 lines dropped after the first 500'
+    );
+    expect(lines).toHaveLength(5002);
+    expect(lines[1]).toMatch(/ m0$/);
+    expect(lines[500]).toMatch(/ m499$/);
+    expect(lines[501]).toBe('# ... 3 lines dropped here ...');
+    expect(lines[502]).toMatch(/ m503$/);
+    expect(lines.at(-1)).toMatch(/ m5002$/);
+  });
+
+  // Why: one runaway line (a dumped object, a data URL) must not fill the
+  // zip or the clipboard; the cut says how much went.
+  it('cuts a line over the character cap and says how much was cut', () => {
+    const f = feed();
+    const collector = createSessionLogCollector({ subscribe: f.subscribe });
+    f.emit('x'.repeat(SESSION_LOG_MAX_LINE_CHARS + 100));
+
+    const line = collector.text().trimEnd().split('\n')[1]!;
+    expect(line.length).toBeLessThan(SESSION_LOG_MAX_LINE_CHARS + 40);
+    expect(line).toMatch(/ \[cut: \d+ more characters\]$/);
   });
 
   it('stops collecting at close and keeps its text', () => {

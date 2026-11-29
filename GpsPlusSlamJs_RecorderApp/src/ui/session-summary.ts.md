@@ -17,7 +17,7 @@ This component addresses user feedback Issues #3 and #4:
 interface SessionSummaryCallbacks {
   onNewRecording: () => void; // Called when user clicks "New Recording" - should reload page
   onViewLogs?: () => void; // Called when user clicks "View Logs" (optional)
-  getLogText?: () => string; // The text Copy Log copies (optional; empty without it)
+  getLogText?: () => string; // The text Copy Log copies (optional; without it the button stays unwired)
   onSharePressed?: () => void; // The zip button: share when ready, retry when failed
 }
 
@@ -56,8 +56,8 @@ interface SessionSummaryData {
 2. **DOM DEPENDENCY**: Requires specific HTML elements in `index.html` (see below).
 3. **Fail-fast**: Throws immediately if required DOM elements are missing during init.
 4. **Data immutability**: The `SessionSummaryData` passed to `showSessionSummary` is not stored; UI is populated immediately.
-5. **Copy Log**: `#btn-copy-log` copies `getLogText()` through `copy-log-button.ts` (busy label, then Copied or Copy failed, plus a toast). A refused clipboard shows the text pre-selected in `#summary-log-fallback`. Each `showSessionSummary` resets the button and removes that box; a second `initSessionSummary` disposes the old wiring first.
-6. **Map cleanup on hide**: `hideSessionSummary()` destroys `currentMapInstance` immediately to free Leaflet resources and avoid stale map state after soft reset (Bug 11 fix).
+5. **Copy Log**: `#btn-copy-log` copies `getLogText()` through `copy-log-button.ts` (busy label, then Copied or Copy failed, plus a toast). A refused clipboard shows the text pre-selected in `#summary-log-fallback`. Leaving the summary (`hideSessionSummary`) resets the button and removes that box; a second `initSessionSummary` disposes the old wiring first.
+6. **Map cleanup on hide**: `hideSessionSummary()` destroys `currentMapInstance` immediately to free Leaflet resources and avoid stale map state after soft reset.
 
 ### Required HTML Elements
 
@@ -141,7 +141,7 @@ Unit tests are in `session-summary.test.ts` and cover:
   also owns the `<a download>` fallback this file used to carry a second
   copy of. Its four outcomes are tested there; this file is only the button
   wiring (Issue #2).
-- **Copy Log**: a resolved clipboard write shows Copied and the toast; a refused one shows Copy failed, the toast and the manual-copy box, which the next summary removes
+- **Copy Log**: a resolved clipboard write shows Copied and the toast; a refused one shows Copy failed, the toast and the manual-copy box, which leaving the summary removes
 - **Map cleanup**: Map destroyed immediately on hide, not deferred (Bug 11 regression)
 - **formatFileSize**: Re-exported utility sanity tests
 

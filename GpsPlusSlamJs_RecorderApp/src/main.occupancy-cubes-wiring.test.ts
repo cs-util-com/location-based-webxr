@@ -23,6 +23,7 @@ const {
   mockVisualizerInstance,
   mockWireOccupancyGridSubscribers,
   occupancyGridDisposers,
+  perfSampleWindowSentinel,
 } = vi.hoisted(() => {
   const mockOccupancyGridInstance = {
     addSample: vi.fn(),
@@ -34,6 +35,13 @@ const {
     dispose: vi.fn(),
   };
   const occupancyGridDisposers: Array<() => void> = [];
+  // What the mocked session handlers report as the current perf window.
+  const perfSampleWindowSentinel = {
+    frame: () => {},
+    qrCapture: () => {},
+    qualityVerdict: () => {},
+    finish: () => {},
+  };
   // Constructor mocks need `function` implementations — arrow functions
   // are not constructable, so `new OccupancyGrid()` would throw (silently
   // swallowed by main.ts's best-effort try/catch).
@@ -52,6 +60,7 @@ const {
       return dispose;
     }),
     occupancyGridDisposers,
+    perfSampleWindowSentinel,
   };
 });
 
@@ -376,6 +385,7 @@ vi.mock('./ref-points/ref-point-handlers', () => ({
 }));
 vi.mock('./recording/recording-session-handlers', () => ({
   createRecordingSessionHandlers: vi.fn().mockReturnValue({
+    getPerfSampleWindow: () => perfSampleWindowSentinel,
     handleStartRecording: vi.fn(),
     handleStopRecording: vi.fn(),
     recordCaptureFailure: vi.fn(),
@@ -412,6 +422,7 @@ import {
   type CapturedImage,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { add2dImage } from 'gps-plus-slam-app-framework/state';
+import { wirePerfSampleFrames } from './recording/perf-sample-sources';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 
@@ -433,6 +444,17 @@ describe('Occupancy-grid cube wiring in live AR', () => {
       <div id="replay-controls" class="hidden"></div>
       <div id="ref-point-picker-modal"></div>
     `;
+  });
+
+  // Why: the perf samples get their frames only through this wiring; a
+  // feed that is not registered, or that reads a window other than the
+  // session handlers' current one, records notes with zero frames.
+  it("registers the perf frame feed on Enter AR, reading the handlers' window", async () => {
+    await handleEnterARForTesting();
+
+    expect(wirePerfSampleFrames).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(wirePerfSampleFrames).mock.calls[0]![0];
+    expect(deps.getWindow()).toBe(perfSampleWindowSentinel);
   });
 
   it('creates the grid + cube visualizer on the AR world group and wires them after AR init', async () => {

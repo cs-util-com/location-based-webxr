@@ -33,9 +33,10 @@ This module is the entry point that runs on page load. It also exports the follo
    `rebindTrackingStore` (store swap per recording) and main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
-   null). A third ref, `activePerfSampleWindow`, holds the current
-   recording's perf samples: the `startPerfSamples` dep creates it, the
-   "Perf samples" block of the AR session scope feeds it every frame
+   null). The current recording's perf samples live in the
+   session handlers (`getPerfSampleWindow()`, null between recordings):
+   the `startPerfSamples` dep creates them, the
+   "Perf samples" block of the AR session scope feeds them every frame
    (`wirePerfSampleFrames`, renderer read lazily through `getRenderer`), and
    `wireArScene`'s `onQrCaptureTiming` adds each QR capture's blit, readback
    and copy time. A finished window ignores late frames. `uaChPrefetch`

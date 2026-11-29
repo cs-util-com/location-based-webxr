@@ -146,8 +146,11 @@ export function describeUrlParams(search: string): DetailFields {
   for (const [name, value] of params) {
     if (URL_PARAM_VALUE_ALLOW_LIST.has(name)) {
       fields[`url:${name}`] = value.slice(0, MAX_PARAM_VALUE_CHARS);
-    } else if (!others.includes(name)) {
-      others.push(name.slice(0, MAX_PARAM_NAME_CHARS));
+    } else {
+      // Compared after the cut, so two long names sharing their first
+      // characters are listed once.
+      const cut = name.slice(0, MAX_PARAM_NAME_CHARS);
+      if (!others.includes(cut)) others.push(cut);
     }
   }
   const kept = others.slice(0, MAX_OTHER_PARAM_NAMES);
