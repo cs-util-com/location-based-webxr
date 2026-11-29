@@ -116,17 +116,23 @@ None. Entry point only, loaded by `index.html`.
   renderer; `BuildingView` is suspended).
 - **The building shadows** are off by default. **`?cityShadows=`** seeds
   the store's choice at boot (`parseCityShadows`: `1` or `on` for `auto`,
-  or a tier; an unknown value warns once and stays off). The same store
-  subscription as the AO calls `buildingView.setCityShadows` with
-  `selectEffectiveShadowTier` for the device class (a coarse pointer is a
-  phone, as for the woods governor). The light dialog's "Building shadows"
-  switch turns on the link's tier when it named one (a forced tier for
-  testing), else `auto`; it is unavailable where `auto` gives `off` on this
-  device class. Its `onChange` lets the view switch first
-  (`switchCityShadows`, frames held over the recompile) and dispatches
-  `cityShadowsChanged` only once the programs linked, so the store never
-  holds a choice the view could not draw; a failure rejects with the
-  view's message, which the dialog reports.
+  or a tier; an unknown value warns once and stays off).
+  `followCityShadows` (`city-shadows.ts`) calls `buildingView.setCityShadows`
+  with `selectEffectiveShadowTier` for the device class (a coarse pointer is
+  a phone, as for the woods governor), only when that tier changes: a
+  timelapse dispatches every frame, also while the switch compiles, and an
+  echo of the old tier then would undo the switch. The boot tier is set
+  with no link check, because the city's materials do not exist yet; a
+  tier whose programs failed can still be switched off. The light dialog's
+  "Building shadows" switch turns on the link's tier when it named one (a
+  forced tier for testing), else `auto`; it is unavailable (and unchecked)
+  where `auto` gives `off` on this device class. Its `onChange` lets the
+  view switch first (`switchCityShadows`, frames held over the recompile)
+  and dispatches `cityShadowsChanged` only once the programs linked, so the
+  store never holds a choice the view could not draw; a failure rejects
+  with the view's message, which the dialog reports. The switch's pending
+  state is the dialog's transient UI, not store state: nothing but the
+  switch itself reads it.
 - **A RE-ANCHOR clears the route; an ordinary publish does not.** Every point on
   the drawn polyline is expressed in the scene's ENU frame, and round 5B's whole
   guarantee is that an ordinary step leaves that frame alone. So the route

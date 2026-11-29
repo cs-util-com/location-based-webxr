@@ -28,8 +28,10 @@ import {
   CITY_LAYER_KEY,
   CITY_SHADOW_LAYERS,
   createCityShadows,
+  followCityShadows,
   parseCityShadows,
 } from "./city-shadows.js";
+import { cityShadowsChanged, createDemoStore, sunMoved } from "./osm-store.js";
 
 const DEG = Math.PI / 180;
 const sunAt = (azDeg: number, elDeg: number): [number, number, number] => [
@@ -347,6 +349,39 @@ describe("createCityShadows: the sun and the shadow check", () => {
     expect(() =>
       createCityShadows({ ...config, sun: base.sun, groundHalfExtentM: 0 }),
     ).toThrow(RangeError);
+  });
+});
+
+describe("followCityShadows", () => {
+  // Why this test matters: a timelapse dispatches a sun step every frame,
+  // and while the switch compiles the store still holds the old choice. A
+  // follower that re-applied the store's tier on every dispatch would undo
+  // the switch mid-compile and re-create the controller; it must reach the
+  // view only when the tier in effect changes.
+  it("tells the view only when the tier in effect changes", () => {
+    const { store } = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+      cityShadows: "off",
+    });
+    const shown: ShadowTier[] = [];
+    const stop = followCityShadows(store, "desktop", {
+      setCityShadows: (tier) => shown.push(tier),
+    });
+    expect(shown).toEqual(["off"]);
+    for (let i = 1; i <= 5; i++) {
+      store.dispatch(sunMoved(Date.UTC(2026, 5, 21, 6, i)));
+    }
+    expect(shown).toEqual(["off"]);
+    store.dispatch(cityShadowsChanged("auto"));
+    store.dispatch(sunMoved(Date.UTC(2026, 5, 21, 7)));
+    expect(shown).toEqual(["off", "high"]);
+    // `high` is `auto`'s tier on a desktop: the same tier, no call.
+    store.dispatch(cityShadowsChanged("high"));
+    expect(shown).toEqual(["off", "high"]);
+    stop();
+    store.dispatch(cityShadowsChanged("off"));
+    expect(shown).toEqual(["off", "high"]);
   });
 });
 

@@ -54,8 +54,8 @@ WebGL.
     reason goes to `showError` ("Could not switch the building shadows:
     ..."). Either way the box is enabled again, the note hidden and the
     brightness re-read while open. `available` false (the device's tier is
-    off): the box is disabled and the note reads "Not available on this
-    device". Not a light setting either: Copy, Reset and the link never
+    off): the box is disabled and unchecked whatever `initial` says, and
+    the note reads "Not available on this device". Not a light setting either: Copy, Reset and the link never
     carry it.
 - `LightDialog`:
   - `open`, `toggle()` and `close()`. Opening shows the settings in force

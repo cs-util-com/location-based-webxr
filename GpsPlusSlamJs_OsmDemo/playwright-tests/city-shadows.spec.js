@@ -63,6 +63,22 @@ async function setShadows(page, on) {
   await expect(dialog).toBeHidden();
 }
 
+/**
+ * One orbit drag across the scene's middle: MapControls rotates on the
+ * right button (a left drag is a pan), so the target and the distance stay
+ * and no map has a reason to render.
+ */
+async function rotate(page, dx) {
+  const box = await page.locator("#scene canvas").boundingBox();
+  if (box === null) throw new Error("no canvas box");
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(cx + dx, cy, { steps: 4 });
+  await page.mouse.up({ button: "right" });
+}
+
 /** The map renders so far (`data-city-shadow-renders`). */
 const renders = (page) =>
   page.locator("#scene").getAttribute("data-city-shadow-renders").then(Number);
@@ -219,15 +235,7 @@ test.describe("the building shadows", () => {
       await settledFrame(page, "__shOrbit");
       const atOrbit = await renders(page);
       const framesAtOrbit = Number(await view.getAttribute("data-frames"));
-      const box = await page.locator("#scene canvas").boundingBox();
-      if (box === null) throw new Error("no canvas box");
-      const cx = box.x + box.width / 2;
-      const cy = box.y + box.height / 2;
-      // MapControls: the right button rotates (a left drag is a pan).
-      await page.mouse.move(cx, cy);
-      await page.mouse.down({ button: "right" });
-      await page.mouse.move(cx + 80, cy);
-      await page.mouse.up({ button: "right" });
+      await rotate(page, 80);
       await untilQuiet(page);
       expect(Number(await view.getAttribute("data-frames"))).toBeGreaterThan(
         framesAtOrbit,
@@ -239,7 +247,12 @@ test.describe("the building shadows", () => {
   // WHY THIS TEST MATTERS: the time-of-day look changes its weights as a
   // timelapse plays; a map that re-rendered on a weight change or per frame
   // would cost a shadow pass every frame on the phone. The maps may render
-  // only on sun steps: two maps a step at most.
+  // only on sun steps: two maps a step at most. A timelapse alone draws
+  // about one frame per sun step (a CI run read 5 frames for 4 steps), and
+  // then per-step and per-frame renders give the same count; so the test
+  // orbits while the timelapse runs (an orbit renders no map, the test
+  // above) and requires at least 3 more frames than steps, which puts
+  // per-frame renders at least 6 over the bound.
   test("in a timelapse the maps render only on sun steps", async ({ page }) => {
     await stubNetwork(page);
     await page.goto(
@@ -254,10 +267,17 @@ test.describe("the building shadows", () => {
       renders: await renders(page),
     });
     const start = await read();
+    let dx = 40;
     await expect
-      .poll(async () => (await read()).renders - start.renders, {
-        timeout: 30_000,
-      })
+      .poll(
+        async () => {
+          // Frames between sun steps: each drag eases out over a few.
+          dx = -dx;
+          await rotate(page, dx);
+          return (await read()).renders - start.renders;
+        },
+        { timeout: 30_000 },
+      )
       .toBeGreaterThan(6);
     const end = await read();
     const frames = end.frames - start.frames;
@@ -267,6 +287,10 @@ test.describe("the building shadows", () => {
       `timelapse with shadows: ${frames} frames, ${steps} sun steps, ${mapRenders} map renders`,
     );
     expect(steps).toBeGreaterThan(0);
+    expect(
+      frames,
+      "frames between sun steps, so per-frame renders would show",
+    ).toBeGreaterThanOrEqual(steps + 3);
     expect(mapRenders).toBeLessThanOrEqual(2 * steps);
   });
 });

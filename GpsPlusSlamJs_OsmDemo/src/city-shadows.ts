@@ -22,6 +22,7 @@ import {
   type MapRenderPlan,
   type ShadowCastingMode,
   type ShadowChoice,
+  type ShadowDeviceClass,
   type ShadowFlags,
   type ShadowTier,
 } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
@@ -32,6 +33,7 @@ import {
 } from "gps-plus-slam-app-framework/visualization/two-map-sun-shadow";
 
 import { AR_SHADOW_CASTER, AR_SHADOW_PLANE_LAYER } from "./ar-sun-shadow.js";
+import { selectEffectiveShadowTier, type DemoRootState } from "./osm-store.js";
 
 /** The layer of an object tagged by the AR shadow prototype (pins, beacons, pole). */
 const AR_CASTER_LAYER = "arCaster";
@@ -111,6 +113,32 @@ export function parseCityShadows(
     `cityShadows=${raw} is not off, auto, low, phone or high; shadows stay off`,
   );
   return "off";
+}
+
+/**
+ * Tells `view` the store's tier in effect now and whenever it changes,
+ * never on a dispatch that left it as it was: a timelapse dispatches every
+ * frame, and while the light dialog's switch compiles the store still
+ * holds the old choice, whose echo would undo the switch. Returns the
+ * unsubscribe.
+ */
+export function followCityShadows(
+  store: {
+    getState(): DemoRootState;
+    subscribe(listener: () => void): () => void;
+  },
+  deviceClass: ShadowDeviceClass,
+  view: { setCityShadows(tier: ShadowTier): void },
+): () => void {
+  let shown: ShadowTier | undefined;
+  const follow = (): void => {
+    const tier = selectEffectiveShadowTier(store.getState(), deviceClass);
+    if (tier === shown) return;
+    shown = tier;
+    view.setCityShadows(tier);
+  };
+  follow();
+  return store.subscribe(follow);
 }
 
 let chunkInstalled = false;

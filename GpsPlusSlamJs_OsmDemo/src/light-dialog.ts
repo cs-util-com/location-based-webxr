@@ -189,7 +189,8 @@ function shadowsSwitch(
   const box = document.createElement("input");
   box.type = "checkbox";
   box.id = "light-shadows";
-  box.checked = config.initial;
+  // Unavailable is never shown on: the view draws no shadow there.
+  box.checked = config.initial && config.available;
   box.disabled = !config.available;
   const text = document.createElement("span");
   text.textContent = "Building shadows";

@@ -347,10 +347,17 @@ map scored.
   switch. Moves to `tier` (`setCityShadows`) and compiles every program for
   it with the framework's `compileAndCheckPrograms` while frames are HELD
   (`requestFrame` schedules nothing; the view keeps its last frame), so the
-  recompile never lands in a frame. Resolves `null` once compiled, or the
-  failure's message after going back to the tier before. The hold always
-  ends with one requested frame. `building-view-city-shadows.test.ts` runs
-  the real methods on a minimal view.
+  recompile never lands in a frame. A frame already scheduled when the hold
+  starts is cancelled (`cancelFrame`, as `suspend` does); a queued
+  `atNextFrame` task stays queued and runs in the frame the hold ends with.
+  Resolves `null` once compiled, or the failure's message after going back
+  to the tier before. The check reads only the programs the scene's
+  materials use now, so leaving a tier whose programs failed (three keeps
+  those until the material is disposed) succeeds, while a retry of that
+  tier still fails; a compile past the check's 15 s timeout is a failure,
+  so the hold always ends, with one requested frame.
+  `building-view-city-shadows.test.ts` runs the real methods on a minimal
+  view.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,

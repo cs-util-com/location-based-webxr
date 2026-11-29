@@ -104,7 +104,7 @@ import {
 import { startArMode, type ArMode } from "./ar-mode.js";
 import { autoElevationEnabled } from "./ar-elevation-auto.js";
 import { shadowCheckEnabled, sunShadowEnabled } from "./ar-sun-shadow.js";
-import { parseCityShadows } from "./city-shadows.js";
+import { followCityShadows, parseCityShadows } from "./city-shadows.js";
 import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
@@ -201,7 +201,6 @@ import {
   inventedRoofsChanged,
   markingsChanged,
   selectAmbientOcclusion,
-  selectEffectiveShadowTier,
   selectCityShadows,
   cityShadowsChanged,
   selectColourScheme,
@@ -788,15 +787,18 @@ async function main(): Promise<void> {
       },
     },
   });
-  // The view follows the store's AO switch: one redraw, no rebuild; and the
-  // building shadows' tier in effect on this device class.
+  // The view follows the store's AO switch: one redraw, no rebuild.
   const followViewSettings = (): void => {
-    const state = store.getState();
-    buildingView.setAmbientOcclusion(selectAmbientOcclusion(state));
-    buildingView.setCityShadows(selectEffectiveShadowTier(state, shadowDevice));
+    buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
   };
   followViewSettings();
   store.subscribe(followViewSettings);
+  // And the building shadows' tier in effect on this device class, only
+  // when it changes (a timelapse dispatches every frame, also while the
+  // switch compiles). The link's tier is set here with no link check: the
+  // city's materials do not exist yet at boot, and the switch can always
+  // turn a tier that failed off.
+  followCityShadows(store, shadowDevice, buildingView);
   // THE SUN FOLLOWER (`sun-follow.ts`): the one place the view follows the
   // store's sun (the sun step, its light, the look weights) and the holder
   // of the drivers' timers. Whether the drawn city is the blend is the

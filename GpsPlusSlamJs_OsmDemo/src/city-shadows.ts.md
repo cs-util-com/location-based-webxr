@@ -29,6 +29,13 @@ the globe city can wire the same pieces with its own table.
 - `parseCityShadows(search, warn = console.warn)`: `?cityShadows=` as a
   `ShadowChoice`: a tier (`off`, `low`, `phone`, `high`), `auto`, or `1` /
   `on` / `true` for `auto`; absent, `off`; unknown, `off` with one warning.
+- `followCityShadows(store, deviceClass, view) -> unsubscribe`: tells
+  `view.setCityShadows` the store's tier in effect
+  (`selectEffectiveShadowTier`) at once and then only when it changes. A
+  timelapse dispatches a sun step every frame, and while the light
+  dialog's switch compiles the store still holds the old choice; calling
+  on every dispatch would undo the switch mid-compile. The last tier told
+  is a cache of what the view was given, not app state.
 - `createCityShadows(config) -> CityShadows`, with `config` `{ renderer,
 sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
   that is not a child of `scene` or a ground half extent that is not > 0.
@@ -98,4 +105,5 @@ suspend releases (intensity 0, no map) and resume renders both once; the
 order "resume, then AR dispose" keeps the city casting; random event orders
 match `applyShadowCasting(castingMode(held))`; the tier off leaves the sun
 alone; the shadow check together with a tier; the refusals;
-`parseCityShadows`.
+`parseCityShadows`; `followCityShadows` reaches the view once per change of
+the tier in effect, never on a sun step.

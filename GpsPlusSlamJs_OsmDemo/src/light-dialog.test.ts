@@ -701,18 +701,20 @@ describe("createLightDialog", () => {
 
   // Why this test matters: on a device whose tier is off the switch would
   // promise shadows the view never draws; it is shown, disabled, with the
-  // reason.
+  // reason, and unchecked even when the link asked for shadows (a checked
+  // disabled box would claim shadows the view does not draw).
   it("is disabled with its reason where the device has no tier", () => {
     const onShadows = vi.fn<(on: boolean) => Promise<void>>();
     const { $ } = setup({
       buildingShadows: {
-        initial: false,
+        initial: true,
         available: false,
         onChange: onShadows,
       },
     });
     const box = $<HTMLInputElement>("light-shadows");
     expect(box.disabled).toBe(true);
+    expect(box.checked).toBe(false);
     const note = $<HTMLElement>("light-shadows-note");
     expect(note.hidden).toBe(false);
     expect(note.textContent).toBe("Not available on this device");

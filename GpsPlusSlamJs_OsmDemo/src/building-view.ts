@@ -1951,10 +1951,7 @@ export class BuildingView {
     this.suspended = true;
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
-    if (this.frame !== undefined) {
-      cancelAnimationFrame(this.frame);
-      this.frame = undefined;
-    }
+    this.cancelFrame();
     // A task queued for the cancelled frame runs now, as `atNextFrame`
     // runs one on a suspended view.
     this.runFrameTask();
@@ -2027,6 +2024,12 @@ export class BuildingView {
         }
       }
     });
+  }
+
+  /** Cancels a frame already scheduled; a queued `frameTask` stays queued. */
+  private cancelFrame(): void {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
   }
 
   /**
@@ -2739,14 +2742,18 @@ export class BuildingView {
   /**
    * The light dialog's switch: moves to `tier` and compiles every program
    * for it (`compileAndCheckPrograms`) while frames are held, so the
-   * recompile never lands in a frame. Resolves `null` once compiled, or the
-   * failure's message after going back to the tier before. Either way one
-   * frame is drawn after.
+   * recompile never lands in a frame. A frame already scheduled is
+   * cancelled too (its queued task waits for the frame the hold ends
+   * with). Resolves `null` once compiled, or the failure's message after
+   * going back to the tier before (a compile past the check's timeout is
+   * a failure, so the hold always ends). Either way one frame is drawn
+   * after.
    */
   async switchCityShadows(tier: ShadowTier): Promise<string | null> {
     const before = (this.container.dataset["cityShadows"] ??
       "off") as ShadowTier;
     this.framesHeld = true;
+    this.cancelFrame();
     try {
       this.setCityShadows(tier);
       const failure = await compileAndCheckPrograms(
@@ -2890,9 +2897,8 @@ export class BuildingView {
   dispose(): void {
     // Cancelled FIRST: a frame already queued would otherwise fire against a
     // disposed context, which crashes rather than leaks.
-    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.cancelFrame();
     this.frameTask = undefined;
-    this.frame = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
     // never sees them, and `quest-beacon.test.ts` exercises `dispose()` in
