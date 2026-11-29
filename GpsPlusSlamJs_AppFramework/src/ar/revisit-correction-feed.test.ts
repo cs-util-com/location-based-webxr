@@ -132,8 +132,8 @@ describe('createRevisitCorrectionFeed', () => {
   // size, or the next solve straddles two frames.
   it('resets on every segmenting action, even with no pose jump', () => {
     const { worker, store, setClock, feed } = setup();
-    const q = { x: 0, y: 0, z: 0, w: 1 };
-    const p = { x: 0, y: 0, z: 0 };
+    const q = [0, 0, 0, 1] as const;
+    const p = [0, 0, 0] as const;
     // Small render poses only: the client's jump rule never fires.
     feed.renderPose(60_900, [0, 1.5, 0], PROJECTION);
     feed.renderPose(60_950, [0.01, 1.5, 0]);
@@ -149,7 +149,7 @@ describe('createRevisitCorrectionFeed', () => {
     store.dispatch(
       arLoopClosureDetected({
         lastPos: p,
-        newPos: { x: 0.2, y: 0, z: 0 },
+        newPos: [0.2, 0, 0],
         lastRot: q,
         newRot: q,
       })
