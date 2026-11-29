@@ -600,6 +600,8 @@ const entryFiles = [
   'src/visualization/shadow-fit.ts',
   'src/visualization/two-map-shadow-rig.ts',
   'src/visualization/shadow-casting.ts',
+  // The compile-and-link check behind a switch that recompiles programs.
+  'src/visualization/program-compile-check.ts',
   // Shared canvas-text sprite helper (2026-07-17 wayfinding graduation).
   'src/visualization/text-sprite.ts',
   'src/visualization/three-dispose.ts',
