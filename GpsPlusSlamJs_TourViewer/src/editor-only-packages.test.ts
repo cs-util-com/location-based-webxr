@@ -193,7 +193,7 @@ describe("the editor's heavy packages", () => {
     // a visitor's yet, and a part is carved out only with a reason.
     expect(EDITOR_ONLY.test("osm-h3")).toBe(true);
     expect(EDITOR_ONLY.test("osm-h3/tiles")).toBe(true);
-    expect(EDITOR_ONLY.test("gps-plus-slam-osmosis")).toBe(false);
+    expect(EDITOR_ONLY.test("osm-h3x")).toBe(false);
     expect(EDITOR_ONLY.test("gps-plus-slam-globetrotter")).toBe(false);
   });
 });

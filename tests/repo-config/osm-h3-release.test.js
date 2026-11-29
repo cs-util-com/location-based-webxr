@@ -12,7 +12,7 @@
 // with the section 2.2 disclaimer in its README. A `.github/**` change is
 // checked locally only by tests like this one.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +49,36 @@ describe('osm-h3 package identity', () => {
     }
   });
 
+  // Why: no file of the package may still send or expect the old name (a
+  // User-Agent is how an Overpass operator tells clients apart, so two names for
+  // one client mislead them). The CHANGELOG names it on purpose, and the other
+  // two `gps-plus-slam-osm-*` packages are different packages.
+  it('no file of the package uses the old name, outside the CHANGELOG', () => {
+    const OLD_NAME = /gps-plus-slam-osm(?!-tiles|-demo)/;
+    const offenders = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (!['node_modules', 'dist', 'coverage'].includes(entry.name)) walk(path);
+        } else if (path !== `${PACKAGE_DIR}/CHANGELOG.md` && OLD_NAME.test(read(path))) {
+          offenders.push(path);
+        }
+      }
+    };
+    walk(PACKAGE_DIR);
+    expect(offenders).toEqual([]);
+  });
+
+  // Why: package.json declares Apache-2.0, and that licence asks for its text to
+  // travel with every copy. npm would pack a LICENSE file by itself, but naming it
+  // in `files` keeps the tarball's content visible in one place.
+  it('ships the root Apache-2.0 LICENSE text', () => {
+    expect(manifest.license).toBe('Apache-2.0');
+    expect(manifest.files).toContain('LICENSE');
+    expect(read(`${PACKAGE_DIR}/LICENSE`)).toBe(read('LICENSE'));
+  });
+
   it('the README carries the OSMF trademark disclaimer (policy section 2.2)', () => {
     const readme = read(`${PACKAGE_DIR}/README.md`);
     expect(readme.split('\n')[0]).toBe('# osm-h3');
@@ -80,6 +110,23 @@ describe('publish-osm-h3 workflow', () => {
     expect(verify['working-directory']).toBe(PACKAGE_DIR);
     expect(verify.run).toContain(`${TAG_PREFIX}$(node -p "require('./package.json').version")`);
     expect(verify.run).toContain('exit 1');
+    // The tag reaches the shell as data, never pasted into the script.
+    expect(verify.env.TAG).toBe('${{ github.event.release.tag_name }}');
+    expect(verify.run).toContain('"$TAG"');
+  });
+
+  // Why: npm lets a new trusted-publisher entry wait only 2 days for its first
+  // publish before it expires, and the entry can only be made once the package
+  // exists. Someone setting up the first release reads the README or this
+  // header, so both must say it.
+  it('the README and the workflow header say how the first release goes', () => {
+    const readme = read(`${PACKAGE_DIR}/README.md`);
+    const releasing = readme.slice(readme.indexOf('## Releasing'), readme.indexOf('## License'));
+    const header = read(WORKFLOW_FILE).split('\non:')[0];
+    for (const text of [releasing, header]) {
+      expect(text).toMatch(/first version is published by hand/);
+      expect(text).toMatch(/2 days/);
+    }
   });
 
   it('publishes the Osm package with pnpm and no token', () => {

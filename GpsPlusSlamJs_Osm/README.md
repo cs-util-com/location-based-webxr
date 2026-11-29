@@ -233,6 +233,16 @@ marked as a pre-release lands on the `next` dist-tag. Releases of the app
 framework use `app-framework@` tags and `publish.yml`, so the two streams
 never trigger each other.
 
+The first version is published by hand (`pnpm publish --access public` in
+this folder), because npm offers the trusted-publisher settings only for a
+package that already exists. Then register the trusted publisher on npmjs.com
+(osm-h3, Settings, Trusted Publisher: GitHub Actions, organization
+`cs-util-com`, repository `location-based-webxr`, workflow
+`publish-osm-h3.yml`, no environment). A new trusted-publisher entry must see
+its first successful publish within 2 days, or it expires and has to be set up
+again ([npm docs](https://docs.npmjs.com/trusted-publishers)), so register it
+only when the next release is ready to go out.
+
 ## License
 
 Apache-2.0 for the code in this package. The OpenStreetMap **data** it retrieves
