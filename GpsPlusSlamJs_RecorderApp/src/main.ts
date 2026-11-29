@@ -1773,6 +1773,10 @@ export function setReplayModeForTesting(value: boolean): void {
  * Wraps handleBackDuringRecording to test the back-button confirmation flow.
  * Issue 5 (2026-02-27 user feedback).
  */
+export function leaveSummaryForTesting(via: 'button' | 'back'): Promise<void> {
+  return leaveSummary(via);
+}
+
 export function handleBackDuringRecordingForTesting(): Promise<void> {
   return recordingSessionHandlers.handleBackDuringRecording();
 }

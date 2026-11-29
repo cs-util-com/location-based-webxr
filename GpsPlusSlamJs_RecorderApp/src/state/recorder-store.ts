@@ -238,7 +238,10 @@ export function createRecorderStore(
       return write;
     },
     flushPendingFrameWrites: async () => {
-      await Promise.all([...framesInFlight]);
+      // A write started while waiting is waited for too.
+      while (framesInFlight.size > 0) {
+        await Promise.all([...framesInFlight]);
+      }
     },
     writeSessionMetadata: store.writeSessionMetadata,
     flushPendingActionWrites: store.flushPendingActionWrites,

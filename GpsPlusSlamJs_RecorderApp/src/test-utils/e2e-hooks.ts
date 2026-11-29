@@ -175,6 +175,7 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
       const store = getStore();
       void runPackagingJob({
         dispatch: store.dispatch,
+        getState: store.getState,
         sessionName: 'e2e',
         zipFilename: 'e2e.zip',
         build: (onProgress) =>

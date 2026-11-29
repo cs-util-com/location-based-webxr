@@ -2,9 +2,12 @@
 
 ## Purpose
 
-The durable list of recordings whose zip was never finished. Stop adds the
-recording before the summary shows and removes it when the zip is ready, so
-a page that closes or crashes while packaging leaves the recording listed.
+The durable list of recordings whose zip has not left the device. Start
+adds the recording when its folder exists, Stop refreshes it before the
+summary shows, and it is removed only when the zip is safe (shared, written
+to the picked save file, or its ready summary left; see
+`recording/pending-export-marks.ts`). A page that closes or crashes while
+recording, packaging or before the share leaves the recording listed.
 The setup screen reads it (`recording/pending-export-recovery.ts`).
 
 The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
@@ -45,7 +48,7 @@ await pendingExportStore.add({
   scenarioName,
   recordedAt: endTime,
 });
-// ... later, when the zip is ready:
+// ... later, when the zip was shared:
 await pendingExportStore.remove(sessionName);
 ```
 

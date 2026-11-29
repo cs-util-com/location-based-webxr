@@ -35,7 +35,7 @@ This module is the entry point that runs on page load. It also exports the follo
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
    null).
 6. **Handle recording controls** - Start/stop recording, mark reference points, drop phase markers ([phase-marker-handler.ts](recording/phase-marker-handler.ts.md), wired to `onMarkPhase` with the same `getStore` / `isStopInProgress` as the reference-point handlers)
-7. **Handle stop recording** - Collects summary data and shows Session Summary panel; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging, else the soft reset.
+7. **Handle stop recording** - Collects summary data and shows Session Summary panel; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging (the recording stays on the recovery list), else the soft reset, which takes a recording with a ready zip off the list. `leaveSummaryForTesting(via)` drives it in tests.
 8. **Offer recordings that were never packaged** - `createPendingExportRecovery` plus `initPendingExportsView` / `wirePendingExportsView` draw the setup screen's "Not packaged yet" list (`#pending-exports`), reloaded into every fresh store; each row packages and shares, or is removed after a confirmation. Its errors are toasts, since the HUD status line sits under the setup screen.
 
 ## Invariants & Assumptions

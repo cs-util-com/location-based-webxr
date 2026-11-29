@@ -11,9 +11,10 @@ flow that persists, packages and summarises what it produced.
   (below). It ends with the summary on screen; it does NOT build the zip.
 - `startPackaging(runtime, deps): Promise<boolean>`: the background zip
   build that follows (`packaging-job.ts`): to the chosen external file on
-  desktop, else an OPFS export. Keeps the Blob in `runtime.zipBlob`, lifts
-  the leave-page warning only when the zip is ready, and shows the error on
-  a failure. Never rejects. The factory calls it after `performStop` and
+  desktop, else an OPFS export. Keeps the Blob with its session name in
+  `runtime.keptZip`, releases the recording (warning lifted, list entry
+  removed, `pending-export-marks.ts`) only when the zip went to the picked
+  save file, and shows a failure as an error toast. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
   feeds-a-recording cluster: captures, sensor watches, the off-thread quality
@@ -80,13 +81,16 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   metadata write, settling the sync and ending AR each catch and log, so one
   failing does not cost the user the others, or the summary.
 - **No recording is lost silently.** The leave-page warning stays on from
-  Start until the zip is ready; a failed packaging is shown and offers a
+  Start until the zip is safe: shared or downloaded, written to the picked
+  save file, or the user left its ready summary. A failed packaging is shown
+  (a toast, since the HUD status line sits under the summary) and offers a
   retry, and the summary cannot be left while the zip is being built
   (`main.ts`'s `leaveSummary`). The recording itself stays in OPFS in every
   case.
-- **A page that dies while packaging loses nothing.** The recording goes on
-  the not-yet-packaged list before the summary shows, and comes off it only
-  when the zip is ready (`onReady`). The setup screen offers every listed
+- **A page that dies before the zip is out loses nothing.** The recording
+  goes on the recovery list when its folder is created (Start), again at
+  Stop before the summary shows, and comes off it only when it is released
+  (see above); a zip that is merely ready lives only in the page. The setup screen offers every listed
   recording (`recording/pending-export-recovery.ts`). A failed removal is
   only logged: the row shows once more and can be removed there.
 - **`latestQrAnchorOutcomes` is taken (and cleared) when the zip is ready.**
@@ -126,8 +130,9 @@ async function handleStopRecording(): Promise<void> {
 
 `recording-session-handlers.test.ts`: the characterisation tests, which all
 drive this through `createRecordingSessionHandlers` (the stop-phase order,
-the leave-page warning kept until the zip is ready, the failure shown, share
-and retry). **None of them was edited
+the leave-page warning and the list entry kept until the zip is shared or
+written to the save file, the failure toast, share, the session-mismatch
+refusal and retry). **None of them was edited
 when this module was extracted**, which is what makes them evidence that the
 extraction preserved behaviour rather than a description of it.
 

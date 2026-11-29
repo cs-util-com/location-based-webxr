@@ -64,6 +64,11 @@ import {
   pushScreenState,
 } from '../ui/navigation';
 import { shareSessionZip } from '../ui/session-summary';
+import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
+import {
+  noteRecordingNotDelivered,
+  releaseRecording,
+} from './pending-export-marks';
 import { selectSessionExport, stopReset } from '../state/session-export-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
@@ -215,7 +220,7 @@ export function createRecordingSessionHandlers(
     currentSessionName: '',
     syncManager: null,
     latestQrAnchorOutcomes: [],
-    zipBlob: null,
+    keptZip: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -361,6 +366,15 @@ export function createRecordingSessionHandlers(
       showError('Failed to create session folder. Check folder permissions.');
       return;
     }
+
+    // List the recording the moment its folder exists: a crash while
+    // recording, or in the first part of Stop, must still leave it offered
+    // on the setup screen.
+    await noteRecordingNotDelivered({
+      sessionName: runtime.currentSessionName,
+      scenarioName,
+      recordedAt: now.getTime(),
+    });
 
     // Subscribe to state updates AFTER storage is successfully initialized.
     // Use a late-binding proxy so the map overlay created lazily (on button
@@ -610,17 +624,23 @@ export function createRecordingSessionHandlers(
       return;
     }
     if (state.packaging !== 'ready') return;
-    const blob = runtime.zipBlob;
-    if (!blob || state.sessionName !== runtime.currentSessionName) {
+    const kept = runtime.keptZip;
+    if (!kept || kept.sessionName !== state.sessionName) {
       // The kept zip belongs to another recording or is gone; never share
-      // a wrong file.
-      showError('The zip is no longer available - see logs.');
+      // a wrong file. A toast: the HUD status line sits under the summary.
+      showToast('The zip is no longer available - see logs.', {
+        severity: 'error',
+        duration: TOAST_DURATION_ERROR,
+      });
       log.error(
-        `No kept zip for ${state.sessionName ?? '(none)'}; runtime has ${runtime.currentSessionName}`
+        `No kept zip for ${state.sessionName ?? '(none)'}; kept one is for ${kept?.sessionName ?? '(none)'}`
       );
       return;
     }
-    await shareSessionZip(blob, state.zipFilename ?? 'session.zip');
+    // Only a zip that left the page releases the recording.
+    if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
+      releaseRecording(kept.sessionName);
+    }
   }
 
   // --- Lifecycle ---
@@ -637,6 +657,13 @@ export function createRecordingSessionHandlers(
    * just confirmed leaving. The recording itself stays in OPFS.
    */
   function cleanupForNewRecording(): void {
+    // Leaving a summary whose zip is ready is the user's visible choice not
+    // to share it: take it off the recovery list. A failed packaging the
+    // user left stays listed.
+    const exported = selectSessionExport(deps.getStore().getState());
+    if (exported.packaging === 'ready' && exported.sessionName) {
+      releaseRecording(exported.sessionName);
+    }
     // Teardown parity with performStop: this path must also stop the
     // captures/watches/analyzer, not only the bookkeeping.
     stopLiveFeeds(runtime, deps);
@@ -658,7 +685,7 @@ export function createRecordingSessionHandlers(
       runtime.syncManager.stop();
       runtime.syncManager = null;
     }
-    runtime.zipBlob = null;
+    runtime.keptZip = null;
     disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
     // a session with QR off writes no outcomes, so a stale list would be

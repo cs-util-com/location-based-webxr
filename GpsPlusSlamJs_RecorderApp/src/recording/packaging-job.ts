@@ -23,6 +23,8 @@ import {
   packagingProgressed,
   packagingStarted,
   packagingSucceeded,
+  selectSessionExport,
+  type SessionExportState,
 } from '../state/session-export-slice';
 
 const log = createLogger('PackagingJob');
@@ -32,7 +34,9 @@ const PACKAGING_PROGRESS_INTERVAL_MS = 200;
 
 export interface PackagingJobDeps {
   readonly dispatch: (action: UnknownAction) => unknown;
-  /** The recording's OPFS folder name; keys the kept Blob. */
+  /** The store's state, to see whether the start was accepted. */
+  readonly getState: () => { sessionExport?: SessionExportState };
+  /** The recording's OPFS folder name; the kept Blob is tagged with it. */
   readonly sessionName: string;
   /** The name the zip is shared or saved under. */
   readonly zipFilename: string;
@@ -40,7 +44,7 @@ export interface PackagingJobDeps {
   readonly build: (
     onProgress: (progress: ZipExportProgress) => void
   ) => Promise<ZipExportResult>;
-  /** Keep the finished zip for the Share button (a side table, not the store). */
+  /** Keep the finished zip, with its session, for the Share button (outside the store). */
   readonly keepBlob: (sessionName: string, blob: Blob) => void;
   /** The QR verdicts the build's contributor produced, read once on success. */
   readonly takeQrAnchors: () => readonly QrAnchorOutcome[];
@@ -88,6 +92,16 @@ export async function runPackagingJob(
         zipFilename: deps.zipFilename,
       })
     );
+    // The reducer refuses a start over a running or ready job (or for
+    // another session); building anyway would report into that job.
+    const started = selectSessionExport(deps.getState());
+    if (
+      started.packaging !== 'packaging' ||
+      started.sessionName !== deps.sessionName
+    ) {
+      log.warn(`Packaging ${deps.sessionName} was not started; not building`);
+      return false;
+    }
     const result = await deps.build(onProgress);
     if (!(result?.blob instanceof Blob)) {
       throw new Error('Packaging produced no zip');

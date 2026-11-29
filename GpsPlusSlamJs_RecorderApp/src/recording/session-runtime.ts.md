@@ -17,10 +17,11 @@ scenario name used when it has none.
   - `latestQrAnchorOutcomes` — what the last contributor run decided per QR
     code, so a DECLINED anchor is visible on the summary rather than just
     absent.
-  - `zipBlob`: the finished zip of this recording (external or
-    OPFS-generated), kept for the summary's Share button. A Blob is not
-    serialisable, so it lives here and not in the store; the store's
-    `sessionExport` slice names the session it belongs to.
+  - `keptZip`: the finished zip of this recording (external or
+    OPFS-generated) with the session it was built from, kept for the
+    summary's Share button. A Blob is not serialisable, so it lives here and
+    not in the store; Share uses it only when its session matches the
+    `sessionExport` slice's.
   - `unsubscribeStore` — teardown for this recording's store subscriptions.
   - `imageQualityClient` — the off-thread analyzer worker, `null` when the
     quality gate is off.
@@ -65,7 +66,7 @@ const runtime: SessionRuntime = {
   currentSessionName: '',
   syncManager: null,
   latestQrAnchorOutcomes: [],
-  zipBlob: null,
+  keptZip: null,
   unsubscribeStore: null,
   imageQualityClient: null,
   absCompassHudTimer: null,

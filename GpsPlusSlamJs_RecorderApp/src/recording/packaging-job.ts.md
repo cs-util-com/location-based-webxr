@@ -12,14 +12,19 @@ Stop shows the summary first and starts this job after it.
 - `runPackagingJob(deps): Promise<boolean>`: `true` when the zip is ready.
   Never rejects.
 - `PackagingJobDeps`:
-  - `dispatch`: the store's dispatch.
+  - `dispatch`, `getState`: the store's. After `packagingStarted` the
+    job reads the slice back; when the reducer refused the start (another
+    job running or ready, or another session) it returns `false` without
+    building or calling either callback.
   - `sessionName`, `zipFilename`: the recording and the name its zip gets.
   - `build(onProgress)`: builds the zip (the external file or an OPFS
     export); returns `{ blob, fileCount }`.
-  - `keepBlob(sessionName, blob)`: keeps the Blob outside the store.
+  - `keepBlob(sessionName, blob)`: keeps the Blob, tagged with its
+    session, outside the store.
   - `takeQrAnchors()`: the QR verdicts the build produced, shown when ready.
   - `onReady()`, `onFailed(message)`: side effects of the two outcomes
-    (lift the leave-page warning; show the error).
+    (release the recording when the zip went to a save file; show the
+    error).
   - `now?`, `progressIntervalMs?`: the clock and the throttle, for tests.
 - The progress throttle defaults to 200 ms (`PACKAGING_PROGRESS_INTERVAL_MS`, module-private).
 
@@ -39,14 +44,15 @@ Stop shows the summary first and starts this job after it.
 ```ts
 void runPackagingJob({
   dispatch: store.dispatch,
+  getState: store.getState,
   sessionName,
   zipFilename,
   build: (onProgress) =>
     exportScenarioSessionAsZip(scenario, sessionName, { onProgress }),
-  keepBlob: (_name, blob) => (runtime.zipBlob = blob),
+  keepBlob: (name, blob) => (runtime.keptZip = { sessionName: name, blob }),
   takeQrAnchors: () => [],
-  onReady: disableBeforeUnloadWarning,
-  onFailed: (msg) => showError(msg),
+  onReady: () => {},
+  onFailed: (msg) => showToast(msg, { severity: 'error' }),
 });
 ```
 

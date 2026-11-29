@@ -22,8 +22,8 @@
  * NOT PERSISTED. The slice prefix is not in the recorder store's persisted
  * whitelist, so these actions never enter a recording even though some are
  * dispatched while `isRecording` is still true (pinned in
- * `recorder-store.test.ts`). The zip Blob is not here either: the handler
- * factory keeps it in a side table keyed by session name.
+ * `recorder-store.test.ts`). The zip Blob is not here either: the recorder
+ * runtime keeps it (`runtime.keptZip`) tagged with its session's name.
  *
  * @see session-export-slice.ts.md
  */

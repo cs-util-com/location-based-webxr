@@ -35,14 +35,14 @@ import {
   hideQrStatus,
   hideRecordingControls,
   hideTrackingQuality,
-  showError,
 } from '../ui/hud';
-import {
-  disableBeforeUnloadWarning,
-  replaceScreenState,
-} from '../ui/navigation';
+import { replaceScreenState } from '../ui/navigation';
+import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import { showSessionSummary } from '../ui/session-summary';
-import { pendingExportStore } from '../storage/pending-exports';
+import {
+  noteRecordingNotDelivered,
+  releaseRecording,
+} from './pending-export-marks';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import {
@@ -237,14 +237,14 @@ export async function performStop(
     getBuildInfo,
   });
 
-  // Note the recording as not yet packaged BEFORE the summary appears: if
-  // the page dies while the zip builds, the setup screen offers it on the
-  // next start. Removed when the zip is ready.
-  await notePendingExport(
-    runtime.currentSessionName,
-    scenarioNameOf(store),
-    endTime
-  );
+  // List the recording again, now with its end time, BEFORE the summary
+  // appears (Start listed it first): if the page dies while the zip builds
+  // or before it is shared, the setup screen offers it on the next start.
+  await noteRecordingNotDelivered({
+    sessionName: runtime.currentSessionName,
+    scenarioName: scenarioNameOf(store),
+    recordedAt: endTime,
+  });
 
   // Stop the periodic sync and wait for a sync already running: the final
   // zip goes to the same file. Claim the manager (null the shared field)
@@ -336,25 +336,6 @@ function scenarioNameOf(store: ReturnType<StopRecordingDeps['getStore']>) {
   return store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
 }
 
-/**
- * Put the recording on the durable not-yet-packaged list. A failure is shown
- * but does not stop the flow: the recording's files are already saved.
- */
-async function notePendingExport(
-  sessionName: string,
-  scenarioName: string,
-  recordedAt: number
-): Promise<void> {
-  try {
-    await pendingExportStore.add({ sessionName, scenarioName, recordedAt });
-  } catch (err) {
-    log.error('Could not note the recording as not yet packaged:', err);
-    showError(
-      'Could not note this recording for later packaging - see logs. Its files are saved.'
-    );
-  }
-}
-
 function zipFilenameForSession(): string {
   try {
     return getSaveFileName() ?? generateSessionFilename();
@@ -370,8 +351,10 @@ function zipFilenameForSession(): string {
  * zip is written to that file too.
  *
  * Never rejects; the outcome lands in the store as `ready` or `failed`.
- * Only `ready` lifts the leave-page warning: until the zip exists, closing
- * the page must still ask first.
+ * A ready zip that only lives in this page is not safe yet: the leave-page
+ * warning and the recovery list stay until it is shared (or the user leaves
+ * the summary). Only a zip written to the picked save file releases the
+ * recording here.
  */
 export function startPackaging(
   runtime: SessionRuntime,
@@ -379,8 +362,10 @@ export function startPackaging(
 ): Promise<boolean> {
   const store = deps.getStore();
   const sessionName = runtime.currentSessionName;
+  let wroteSaveFile = false;
   return runPackagingJob({
     dispatch: store.dispatch,
+    getState: store.getState,
     sessionName,
     zipFilename: zipFilenameForSession(),
     build: (onProgress) => {
@@ -390,17 +375,21 @@ export function startPackaging(
         onProgress,
       };
       const saveHandle = getSaveFileHandle();
-      return saveHandle
-        ? syncScenarioSessionToExternalZip(
-            saveHandle,
-            scenarioName,
-            sessionName,
-            options
-          )
-        : exportScenarioSessionAsZip(scenarioName, sessionName, options);
+      if (!saveHandle) {
+        return exportScenarioSessionAsZip(scenarioName, sessionName, options);
+      }
+      return syncScenarioSessionToExternalZip(
+        saveHandle,
+        scenarioName,
+        sessionName,
+        options
+      ).then((result) => {
+        wroteSaveFile = true;
+        return result;
+      });
     },
-    keepBlob: (_sessionName, blob) => {
-      runtime.zipBlob = blob;
+    keepBlob: (name, blob) => {
+      runtime.keptZip = { sessionName: name, blob };
     },
     takeQrAnchors: () => {
       // Never carry these verdicts into a later recording's summary.
@@ -409,16 +398,14 @@ export function startPackaging(
       return outcomes;
     },
     onReady: () => {
-      disableBeforeUnloadWarning();
-      pendingExportStore.remove(sessionName).catch((err: unknown) => {
-        // Harmless: the setup screen lists it once more, and it can be
-        // removed there.
-        log.warn('Could not take the packaged recording off the list:', err);
-      });
+      // The picked file holds the zip: nothing is left to lose.
+      if (wroteSaveFile) releaseRecording(sessionName);
     },
+    // A toast: the HUD status line sits under the summary.
     onFailed: (message) =>
-      showError(
-        `Packaging the recording failed: ${message}. Tap Retry packaging.`
+      showToast(
+        `Packaging the recording failed: ${message}. Tap Retry packaging.`,
+        { severity: 'error', duration: TOAST_DURATION_ERROR }
       ),
   });
 }

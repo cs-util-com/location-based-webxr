@@ -101,6 +101,16 @@ const {
         };
       } else if (action?.type === 'refPoints/resetRefPoints') {
         mockState.refPoints = { entries: [] };
+      } else if (action?.type?.startsWith('sessionExport/')) {
+        // The packaging job reads its own start back, so the slice runs its
+        // real reducer here (wired in after the imports).
+        const reduce = mockSessionExportReducer.current;
+        if (reduce) {
+          (mockState as Record<string, unknown>).sessionExport = reduce(
+            (mockState as Record<string, unknown>).sessionExport,
+            action
+          );
+        }
       } else if (action?.type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
@@ -148,13 +158,21 @@ const {
   };
 });
 
+const mockSessionExportReducer = vi.hoisted(() => ({
+  current: null as ((state: unknown, action: unknown) => unknown) | null,
+}));
+
 vi.mock('./state/recorder-store', async () => {
   const actual: typeof StoreModule = await vi.importActual(
     './state/recorder-store'
   );
   return {
     ...actual,
-    createRecorderStore: () => mockStore,
+    // A new store starts with a fresh packaging slice, like the real one.
+    createRecorderStore: () => {
+      delete (mockState as Record<string, unknown>).sessionExport;
+      return mockStore;
+    },
   };
 });
 
@@ -506,6 +524,7 @@ import {
   handleOpenFolderForTesting,
   setCachedOpfsScenariosForTesting,
   handleBackDuringRecordingForTesting,
+  leaveSummaryForTesting,
   setReplayModeForTesting,
   handleReplayScenarioChangeForTesting,
   getReplaySessionEntriesForTesting,
@@ -536,6 +555,18 @@ import {
 } from './storage/recording-discovery';
 import { showConfirmDialog } from './ui/confirm-dialog';
 import { pushScreenState } from './ui/navigation';
+import { pendingExportStore } from './storage/pending-exports';
+import {
+  packagingFailed,
+  packagingStarted,
+  packagingSucceeded,
+  sessionExportReducer,
+} from './state/session-export-slice';
+
+mockSessionExportReducer.current = sessionExportReducer as (
+  state: unknown,
+  action: unknown
+) => unknown;
 import { requestOrientationPermission } from 'gps-plus-slam-app-framework/sensors/gps';
 import { loadRecordingOptions } from './state/recording-options';
 
@@ -2653,6 +2684,81 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
     expect(lastCall).toContain('2 scenario');
   });
 });
+// =============================================================================
+// Leaving the summary: what happens to a recording whose zip is not out yet
+// =============================================================================
+
+describe('leaveSummary', () => {
+  const state = mockState as unknown as Record<string, unknown>;
+  const started = sessionExportReducer(
+    undefined,
+    packagingStarted({ sessionName: 'rec-leave', zipFilename: 'rec.zip' })
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(showConfirmDialog).mockReset();
+  });
+
+  afterEach(() => {
+    delete state.sessionExport;
+  });
+
+  // Why: while the zip is still being built, leaving would drop the only
+  // in-page copy of the job; the summary stays, says why, and Back
+  // re-pushes it.
+  it('stays on the summary while packaging and says why', async () => {
+    state.sessionExport = started;
+    await leaveSummaryForTesting('back');
+    expect(showToast).toHaveBeenCalledWith(
+      expect.stringContaining('Still packaging')
+    );
+    expect(pushScreenState).toHaveBeenCalledWith('summary');
+    expect(hideSessionSummary).not.toHaveBeenCalled();
+  });
+
+  // Why: after a failed packaging no zip exists; leaving needs a yes, and
+  // a no keeps the summary (and its Retry button).
+  it('asks after a failed packaging and stays on Stay', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingFailed({ error: 'quota' })
+    );
+    vi.mocked(showConfirmDialog).mockResolvedValue(false);
+    await leaveSummaryForTesting('back');
+    expect(showConfirmDialog).toHaveBeenCalledOnce();
+    expect(pushScreenState).toHaveBeenCalledWith('summary');
+    expect(hideSessionSummary).not.toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: a confirmed leave after a failure resets, but keeps the recording
+  // on the recovery list (no zip ever left the device).
+  it('leaves after a confirmed failure and keeps the recording listed', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingFailed({ error: 'quota' })
+    );
+    vi.mocked(showConfirmDialog).mockResolvedValue(true);
+    await leaveSummaryForTesting('button');
+    expect(hideSessionSummary).toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: leaving a ready summary is the user's visible choice not to
+  // share; the recording comes off the recovery list then.
+  it('takes a ready recording off the recovery list on leave', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+    );
+    await leaveSummaryForTesting('button');
+    expect(showConfirmDialog).not.toHaveBeenCalled();
+    expect(hideSessionSummary).toHaveBeenCalled();
+    expect(pendingExportStore.remove).toHaveBeenCalledWith('rec-leave');
+  });
+});
+
 // =============================================================================
 // Issue 5: Back Button During Recording (2026-02-27 user feedback)
 // =============================================================================

@@ -62,11 +62,12 @@ export interface SessionRuntime {
    */
   latestQrAnchorOutcomes: readonly QrAnchorOutcome[];
   /**
-   * The finished zip, kept for the summary's Share button. A Blob, so it is
-   * not in the store; the store's `sessionExport` slice says whether it is
-   * ready and for which session.
+   * The finished zip and the session it was built from, kept for the
+   * summary's Share button. A Blob, so it is not in the store; the store's
+   * `sessionExport` slice says whether it is ready and for which session,
+   * and Share uses it only when the two names agree.
    */
-  zipBlob: Blob | null;
+  keptZip: { readonly sessionName: string; readonly blob: Blob } | null;
   /** Teardown for this recording's store subscriptions. */
   unsubscribeStore: (() => void) | null;
   /**

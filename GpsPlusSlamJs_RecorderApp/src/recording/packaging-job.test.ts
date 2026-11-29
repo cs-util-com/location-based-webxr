@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
 import type { ZipExportProgress } from 'gps-plus-slam-app-framework/storage/zip-export';
 import {
+  packagingStarted,
   selectSessionExport,
   sessionExportReducer,
 } from '../state/session-export-slice';
@@ -14,6 +15,7 @@ function setup(overrides: Partial<PackagingJobDeps> = {}) {
   const kept = new Map<string, Blob>();
   const deps: PackagingJobDeps = {
     dispatch: store.dispatch,
+    getState: store.getState,
     sessionName: 'rec-1',
     zipFilename: 'rec-1.zip',
     build: vi.fn(() =>
@@ -30,6 +32,23 @@ function setup(overrides: Partial<PackagingJobDeps> = {}) {
 }
 
 describe('runPackagingJob', () => {
+  // Why: the reducer refuses a start over a running or ready job; building
+  // anyway would report another job's outcome and run its onReady.
+  it('does not build or call onReady when the start was refused', async () => {
+    const { deps, store, view } = setup();
+    store.dispatch(
+      packagingStarted({ sessionName: 'rec-0', zipFilename: 'rec-0.zip' })
+    );
+
+    const ok = await runPackagingJob(deps);
+
+    expect(ok).toBe(false);
+    expect(deps.build).not.toHaveBeenCalled();
+    expect(deps.onReady).not.toHaveBeenCalled();
+    expect(deps.onFailed).not.toHaveBeenCalled();
+    expect(view().sessionName).toBe('rec-0');
+  });
+
   // Why: the success path is the durable final state - the zip is kept for
   // Share, the store says ready with real stats, and onReady (which lifts
   // the leave-page warning) runs only now, never before the zip exists.

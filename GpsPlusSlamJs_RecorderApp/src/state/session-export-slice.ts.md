@@ -35,8 +35,8 @@ every view reads one source.
 - `ready` is reachable only from `packaging`: Share is never enabled for a
   zip that was not built in this run.
 - The Blob is NOT in the store (not serialisable); it lives in
-  `SessionRuntime.zipBlob`, and the slice carries the `sessionName` it
-  belongs to so the share handler can refuse a mismatch.
+  `SessionRuntime.keptZip` tagged with the session it was built from, and
+  the share handler refuses it when that name differs from the slice's.
 - The slice is not persisted (not in the store's persisted prefixes): it
   describes this page's work, and a reload has no job in flight. Pinned by a
   test in `recorder-store.test.ts`.

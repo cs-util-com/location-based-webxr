@@ -639,6 +639,39 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
     vi.restoreAllMocks();
   });
 
+  // Why: the share can fail (a revoked URL, a failing write); the user
+  // must see it over the summary and the setup screen (a toast, not the
+  // covered HUD status line), and the caller must hear "not delivered" so
+  // the recording stays on the recovery list.
+  it('shows a failed share as an error toast and resolves false', async () => {
+    Object.defineProperty(navigator, 'share', {
+      value: undefined,
+      writable: true,
+      configurable: true,
+    });
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => {
+        throw new Error('revoked');
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+
+    await expect(shareSessionZip(zipBlob, 'x.zip')).resolves.toBe(false);
+
+    // The toast's text lands one task after its element (live region).
+    await vi.waitFor(() =>
+      expect(document.getElementById('toast-container')?.textContent).toContain(
+        'Could not share the recording'
+      )
+    );
+    expect(
+      document
+        .getElementById('toast-container')
+        ?.classList.contains('toast-error')
+    ).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it('should show share button when the zip is ready', () => {
     // Why: Share button only makes sense when there's data to share
     showReadySummary();

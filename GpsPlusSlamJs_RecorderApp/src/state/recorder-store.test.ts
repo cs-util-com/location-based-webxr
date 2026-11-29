@@ -1221,6 +1221,33 @@ describe('Stop-phase support', () => {
   });
 
   /**
+   * Why this test matters: a frame write can start while the drain waits
+   * (a capture callback that fired just before Stop stopped it). The drain
+   * must wait for that one too, or its image is missing from the zip.
+   */
+  it('flushPendingFrameWrites also waits for a write started during the drain', async () => {
+    const releases: Array<() => void> = [];
+    const backend = new NullStorageBackend();
+    backend.writeFrame = () =>
+      new Promise<void>((resolve) => releases.push(resolve));
+    const s = createRecorderStore({ storageBackend: backend });
+
+    void s.writeFrame(new Blob(['a']), 0);
+    let drained = false;
+    const drain = s.flushPendingFrameWrites().then(() => {
+      drained = true;
+    });
+    const late = s.writeFrame(new Blob(['b']), 1);
+    releases[0]!();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(drained).toBe(false);
+    releases[1]!();
+    await drain;
+    await late;
+    expect(drained).toBe(true);
+  });
+
+  /**
    * Why this test matters: some sessionExport actions (the Stop steps) are
    * dispatched while isRecording is still true. They describe the app, not
    * the recording, and must never be written into it: a new slice prefix is

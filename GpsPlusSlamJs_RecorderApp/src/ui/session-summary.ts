@@ -18,8 +18,7 @@ import {
   shareOrDownloadBlob,
   ZIP_FILE_TYPE,
 } from 'gps-plus-slam-app-framework/storage';
-import { showError } from './hud';
-import { showToast } from './toast';
+import { showToast, TOAST_DURATION_ERROR } from './toast';
 import type { SessionExportView } from './session-export-view';
 import { formatDistance } from 'gps-plus-slam-app-framework/utils/format-distance';
 import type {
@@ -436,7 +435,12 @@ export async function shareSessionZip(
     return await handleShareSession(blob, filename);
   } catch (err) {
     log.warn('Sharing the session failed:', err);
-    showError('Could not share the recording - see logs.');
+    // A toast: the HUD status line sits under the summary and the setup
+    // screen, where this is called from.
+    showToast('Could not share the recording - see logs.', {
+      severity: 'error',
+      duration: TOAST_DURATION_ERROR,
+    });
     return false;
   }
 }

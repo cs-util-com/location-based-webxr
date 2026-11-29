@@ -33,7 +33,7 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 ## Public API
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
-- `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once every frame write started so far has settled (Stop drains it before the zip lists the folder).
+- `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
   `trackingQuality`, `arSpaceCorrection`, `refPoints`, `phaseMarkers`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `pendingExports`.
