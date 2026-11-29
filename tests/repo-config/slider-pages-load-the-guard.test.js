@@ -69,8 +69,19 @@ import { readTracked, repoRoot, trackedFiles } from './tracked-tree.js';
  *   the draft's own readouts, nothing is stored or sent, and a swipe that
  *   moved one is undone by moving it back. They stay standalone pages by
  *   the prototype rule rather than import the framework module.
+ * - The recorder's HUD menu prototypes are standalone drafts linked from
+ *   nothing: their slider (a mock debug panel's compass weight) moves only
+ *   the draft's own readout, and nothing is stored or sent.
  */
 const EXEMPT = new Map([
+  [
+    'GpsPlusSlamJs_RecorderApp/public/prototypes/hud-overflow-menu-1-corner/index.html',
+    'HUD menu prototype, linked from nothing; its slider moves only its own readout',
+  ],
+  [
+    'GpsPlusSlamJs_RecorderApp/public/prototypes/hud-overflow-menu-3-pill/index.html',
+    'HUD menu prototype, linked from nothing; its slider moves only its own readout',
+  ],
   ['GpsPlusSlamJs_DesignSystem/index.html', 'undeployed specimen sheet over file://'],
   [
     'GpsPlusSlamJs_OsmDemo/public/prototypes/a-command-bar/index.html',
