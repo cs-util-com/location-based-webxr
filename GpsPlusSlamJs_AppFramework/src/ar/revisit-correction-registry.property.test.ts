@@ -89,12 +89,14 @@ describe('revisit correction registry properties', () => {
           store.dispatch(revisitCorrectionReceived(c));
           const after = rawPose(object, group);
           expect(replacementError(c, t1, before, after)).toBeLessThan(1e-7);
-          if (t1 >= last) {
-            const moved = Math.hypot(
-              ...after.position.map((v, i) => v - before.position[i]!)
-            );
-            expect(moved).toBeLessThan(1e-9);
-          }
+          // At or after the last node: not moved at all.
+          const moved =
+            t1 >= last
+              ? Math.hypot(
+                  ...after.position.map((v, i) => v - before.position[i]!)
+                )
+              : 0;
+          expect(moved).toBeLessThan(1e-9);
         }
       ),
       { numRuns: 200 }

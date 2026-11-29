@@ -204,7 +204,7 @@ export function createRevisitCorrectionRegistry(options: {
    */
   function place(object: THREE.Object3D, entry: Entry, c: InForce): void {
     const p = new THREE.Matrix4().fromArray(
-      parentToGroupOf(object.parent, group) as unknown as number[]
+      parentToGroupOf(object.parent, group)
     );
     const raw = new THREE.Matrix4()
       .copy(GROUP_TO_WEBXR)

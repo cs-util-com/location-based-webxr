@@ -326,7 +326,7 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
         session: {} as XRSession,
         dt: 0.033,
         elapsed: elapsedS,
-      } as Parameters<typeof runXrFrameUpdates>[0]);
+      });
     tick(10, 0);
     tick(10.033, 0.01);
     tick(10.066, 8); // an 8 m jump in one frame
