@@ -28,4 +28,8 @@ export {
   type TreeClickMemory,
   type TreeGroup,
 } from "./tree-click.js";
-export { createSceneMenu, type GroundPlace } from "./scene-menu.js";
+export {
+  createSceneMenu,
+  type GroundPlace,
+  type SceneMenuOffer,
+} from "./scene-menu.js";

@@ -2,47 +2,59 @@
 
 ## Purpose
 
-The 3D view's ground menu: a right click (a long press on a touch
-screen) on the scene opens it where the pointer was, with one command:
-the app's item (the Tour Viewer's
-"New station here"). The 3D view's input reports the press and the ground
-under it (the Tour Viewer's `editor3d-input.ts`, `groundMenu`); its shell opens this menu.
+The 3D view's context menus: a right click (a long press on a touch
+screen) on the scene, or on a row that names something in it, opens a
+menu where the pointer was, of the app's items. Each opening says what
+every item does now: a command, or why it cannot act. The Tour Viewer
+has two: the ground menu ("New station here", "Paste here") and the
+object menu (Copy, Cut, Paste, Duplicate, Delete) for a pressed object
+or a tree row. The 3D view's input reports the press and what is under
+it (the Tour Viewer's `editor3d-input.ts`, `groundMenu` and
+`objectMenu`); its shell opens the menus.
 
 ## Public API
 
-- `createSceneMenu({ box, menu, item, returnFocus, choose })` ->
+- `createSceneMenu({ box, menu, items, label, returnFocus })` ->
   `SceneMenu`:
   - `box` - the view's box, the menu's positioned parent;
-  - `menu` / `item` - the menu and its one item, the app's elements and
-    words (the Tour Viewer's `#scene-menu` and `#scene-new-station` in
-    `edit.html`); the kit adds only the `.why` line;
-  - `returnFocus` - where the focus goes back after Escape or a choice;
-  - `choose(place)` - the app's action at a `GroundPlace` (the Tour
-    Viewer starts a station there)
-    (`{ lat, lon, alt }`, the ground's ellipsoidal height).
-- `SceneMenu.openAt(point, place)` - open at `point` (px from the view's
-  top left) for `place`, or for none (`null`: no ground has loaded
-  there); `close()`; `isOpen()`.
+  - `menu` / `items` - the menu and its items, the app's elements and
+    words (the Tour Viewer's `#scene-menu` and `#object-menu` in
+    `edit.html`); the kit adds only each item's `.why` line;
+  - `label` - the menu's accessible name;
+  - `returnFocus` - where the focus goes back after Escape or a choice,
+    unless an opening names another.
+- `SceneMenu.openAt(point, offers, returnFocus?)` - open at `point` (px
+  from the view's top left) with one `SceneMenuOffer` per item, in the
+  items' order: `{ run, title? }` (the command, and a title saying what
+  it would do) or `{ why }` (the reason it cannot act). `returnFocus` is
+  asked when the menu closes (a draw may have replaced the element it
+  names); null or none: the menu's own. `close()`; `isOpen()`.
+- `GroundPlace` - a spot on the ground (`{ lat, lon, alt }`, the
+  ground's ellipsoidal height): what a ground menu's commands act at.
 
 ## Invariants & assumptions
 
-- A menu by the WAI-ARIA pattern: `role="menu"` named "The ground here",
-  its item a `menuitem` (`tabindex="-1"`), focused on opening.
+- A menu by the WAI-ARIA pattern: `role="menu"` named `label`, its items
+  `menuitem`s (`tabindex="-1"`); the first item takes the focus on
+  opening. The arrows walk the items, disabled ones included (a screen
+  reader says they are there), wrapping; Home and End jump to the ends;
+  those keys go no further.
 - The menu stays 8 px inside the view's box at every edge.
-- With no place the item is disabled the menu pattern's way
-  (`aria-disabled`, `setItemDisabled`), says why in a visible line of
-  its own (`.why`, part of its accessible name: a title never shows on a
-  touch screen), and its click does nothing; the menu stays open.
-- A choice closes the menu (focus back on the view) before it runs the
-  app's action, once.
-- Escape closes it with the focus back on the view and goes no further
-  (the page's own Escape would deselect); Tab closes it and lets the focus
-  move on; a press outside it closes it (a capture listener while open),
-  and so does a wheel over the view (a zoom: the ground offered is no
-  longer under the spot). Every other camera move starts with a press on
-  the view, which is outside the menu; the page's camera keys stand back
-  while the focus is in the menu.
-  Its keys never reach the scene: `key-target.ts`'s `inMenu`.
+- An item with no command at this opening is disabled the menu pattern's
+  way (`aria-disabled`, `setItemDisabled`), its click does nothing and the
+  menu stays open. Its reason shows in a visible line of its own (`.why`,
+  part of its accessible name: a title never shows on a touch screen) and
+  as its title. An item past the offers given is disabled with no line:
+  a command from an earlier opening never stays clickable.
+- A choice closes the menu (the focus back) before it runs the app's
+  command, once.
+- Escape closes it with the focus back and goes no further (the page's
+  own Escape would deselect); Tab closes it and lets the focus move on; a
+  press outside it closes it (a capture listener while open), and so does
+  a wheel over the view (a zoom: the spot offered is no longer under it).
+  Every other camera move starts with a press on the view, which is
+  outside the menu. Its keys never reach the scene: `key-target.ts`'s
+  `inMenu`.
 
 ## Examples
 
@@ -50,18 +62,27 @@ under it (the Tour Viewer's `editor3d-input.ts`, `groundMenu`); its shell opens 
 const ground = createSceneMenu({
   box,
   menu,
-  item,
+  items: [newStation, pasteHere],
+  label: "The ground here",
   returnFocus: canvas,
-  choose: (place) => deps.stations.add(place, "here"),
 });
-ground.openAt({ x: 120, y: 80 }, { lat: 48.1, lon: 11.5, alt: 561 });
+ground.openAt({ x: 120, y: 80 }, [
+  { run: () => deps.stations.add(place, "here") },
+  { why: "Nothing to paste - copy something first" },
+]);
 ```
 
 ## Tests
 
-`scene-menu.test.ts` (jsdom, stubbed boxes): the roles; the place and the
-focus on opening; the edges; a choice runs the app's action once and
-closes; an app's own item keeps its label and gets the place; no
-ground: disabled, said in visible text, nothing started; a wheel closes
-it; Escape; Tab and a press outside;
-a press inside. End to end (the Tour Viewer's): `playwright-tests/editor3d-tree.spec.js`.
+- `scene-menu.test.ts` (jsdom, stubbed boxes): the roles and the name;
+  the place and the focus on opening; the edges; a choice runs its
+  command once, after closing; a disabled item says why in visible text
+  and in its title, does nothing, and loses both when offered again; an
+  item past the offers; the arrows, Home and End; a wheel; Escape; the
+  focus back where the opening asked; Tab and a press outside; a press
+  inside; an app's own label.
+- `scene-menu.property.test.ts` (fast-check): inside the view wherever it
+  opens; exactly the offered items enabled, a line exactly on those with
+  a reason, exactly the clicked item's command run; n ArrowDowns land on
+  item n modulo the count.
+- End to end (the Tour Viewer's): `playwright-tests/editor3d-tree.spec.js`.

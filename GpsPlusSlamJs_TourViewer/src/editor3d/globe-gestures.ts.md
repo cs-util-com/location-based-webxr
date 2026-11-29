@@ -69,7 +69,7 @@ const route = routeGlobeInput({
   on: "ground",
   movedPx,
 });
-if (route === "menu") shell.groundMenu(point, place);
+if (route === "menu") shell.groundMenu(point, place, station);
 ```
 
 ## Tests
