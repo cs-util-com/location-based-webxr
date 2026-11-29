@@ -740,6 +740,29 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(ns.files(OLD).has(objectKey("a"))).toBe(true);
   });
 
+  // Why: the same edit, with the tour reopened in this page before its
+  // write ran. The reopen gets a new store object for the same namespace,
+  // reads the meta still rejecting the id (the claim has not run yet) and
+  // queues its own sweep of the id behind the edit: the edit claimed the
+  // id by the old store's meta and landed, then the reopen's sweep, still
+  // holding the id as rejected, removed it - a write reported landed,
+  // gone.
+  it("an edit that runs after the same tour reopened is kept and offered", async () => {
+    const { ns, page } = await deleted(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    page.draft.present(OLD);
+    await flush();
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
+    // The reopen's next meta write must not reject the id again either.
+    expect(await page.draft.saveMeta()).toBe(true);
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+  });
+
   // Why: the same edit, run once a Finish moved the draft to the saved
   // file's key: it landed in the old namespace under the rejection, the
   // copy carried it, and the new meta rejected the id again.
