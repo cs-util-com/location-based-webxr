@@ -572,6 +572,45 @@ test("Ctrl+K adds a kind to a place named in one query, and leaves the long-text
   await expect(palette).toBeHidden();
 });
 
+// Why: the object menu is the Edit menu at the pointer: a right click on
+// a tree row selects it and offers the same commands, and the page's own
+// Copy and Paste run from it, as one step each, the focus back on the row.
+test("a tree row's context menu copies a station and pastes it after another", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await answerHosts(page);
+  await openSampleIn3d(page);
+  const [first, , third] = await order(page);
+  const menu = page.locator("#object-menu");
+  const row = (/** @type {string} */ id) =>
+    page.locator(`#tree-body [data-select="station:${id}"]`).first();
+
+  await row(first ?? "").click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await expect(page.locator("#object-copy")).toBeFocused();
+  expect(await selected(page)).toBe(`station:${first ?? ""}`);
+  await expect(page.locator("#object-paste")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.locator("#object-copy").click();
+  await expect(menu).toBeHidden();
+  await expect(row(first ?? "")).toBeFocused();
+
+  await row(third ?? "").click({ button: "right" });
+  await expect(menu).toBeVisible();
+  const paste = page.locator("#object-paste");
+  await expect(paste).not.toHaveAttribute("aria-disabled", "true");
+  await expect(paste).toHaveAttribute("title", /^Paste after /);
+  await paste.click();
+  await expect.poll(async () => (await order(page)).length).toBe(4);
+  // The copy goes after the station the menu was opened on, the last.
+  const now = await order(page);
+  expect(now.slice(0, 3)).toEqual([first, now[1], third]);
+});
+
 test("New station here: a right click on the ground starts a station where it was pressed", async ({
   page,
 }) => {

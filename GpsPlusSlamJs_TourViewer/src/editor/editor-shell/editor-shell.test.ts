@@ -40,6 +40,7 @@ import {
 } from "./editor-shell.js";
 import { createFolderCommands, NOTHING_TO_GROUP } from "../folder-commands.js";
 import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
+import { PASTE_HERE_NO_STATION } from "./edit-commands.js";
 import {
   NOTHING_COPIED,
   NOTHING_SELECTED,
@@ -3279,6 +3280,165 @@ describe("the Edit menu's Copy, Paste, Duplicate and Delete", () => {
     );
     expect(disabled("edit-paste")).toBe(false);
     expect(disabled("edit-duplicate")).toBe(false);
+    shell.hide();
+  });
+});
+
+describe("the context menus", () => {
+  const item = (id: string) => document.getElementById(id) as HTMLElement;
+  const disabled = (id: string) =>
+    item(id).getAttribute("aria-disabled") === "true";
+  const why = (id: string) =>
+    item(id).querySelector<HTMLElement>(".why")?.textContent ?? "";
+  const open = (id: string) => !item(id).hidden;
+  const row = (id: string) =>
+    document.querySelector<HTMLElement>(
+      `#tree-body [data-select="${id}"]`,
+    ) as HTMLElement;
+  const rightClick = (on: Element) => {
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 40,
+      clientY: 30,
+    });
+    on.dispatchEvent(event);
+    return event;
+  };
+
+  // Why: a right click on a tree row is the object menu for that row: it
+  // selects the row (so the menu and the inspector speak of the same
+  // thing) and offers what the Edit menu offers for it, each command the
+  // page's own.
+  it("opens the object menu for a right-clicked row, selected, with the Edit menu's states", () => {
+    const { shell, store, deps } = setUp();
+    const event = rightClick(row("station:b"));
+    expect(event.defaultPrevented).toBe(true);
+    expect(open("object-menu")).toBe(true);
+    expect(store.getState().editorView.selected).toBe("station:b");
+    expect(document.activeElement).toBe(item("object-copy"));
+    expect(disabled("object-copy")).toBe(false);
+    expect(disabled("object-paste")).toBe(true);
+    expect(why("object-paste")).toBe(NOTHING_COPIED);
+    item("object-duplicate").click();
+    expect(open("object-menu")).toBe(false);
+    expect(deps.stations.duplicate).toHaveBeenCalledWith("station:b");
+    shell.hide();
+  });
+
+  // Why: with several rows picked the menu acts on the pick, as the Edit
+  // menu does; a right click on one of them must not narrow it to one.
+  it("keeps the pick when the row right-clicked is among it", () => {
+    const { shell, store } = setUp();
+    store.dispatch(
+      editorViewActions.picked({ ids: ["station:a", "station:b"] }),
+    );
+    rightClick(row("station:a"));
+    expect(store.getState().editorView.picked).toEqual([
+      "station:a",
+      "station:b",
+    ]);
+    expect(open("object-menu")).toBe(true);
+    shell.hide();
+  });
+
+  // Why: a finger's long press on a row is the Select mode's; the menu
+  // the browser raises for it must not open the object menu over the
+  // ticks.
+  it("opens nothing for a touch's contextmenu on a row", () => {
+    const { shell } = setUp();
+    row("station:b").dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 4,
+        pointerType: "touch",
+      }),
+    );
+    rightClick(row("station:b"));
+    expect(open("object-menu")).toBe(false);
+    shell.hide();
+  });
+
+  // Why: the keyboard's right click (the context-menu key, Shift+F10)
+  // opens the focused row's menu; the contextmenu event the same key
+  // raises next must not open it a second time somewhere else, and
+  // Escape gives the focus back to the row.
+  it("opens a row's menu from the context-menu key and Shift+F10", () => {
+    const { shell, store } = setUp();
+    for (const init of [
+      { key: "ContextMenu" },
+      { key: "F10", shiftKey: true },
+    ]) {
+      const target = row("station:a");
+      target.focus();
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        }),
+      );
+      expect(open("object-menu")).toBe(true);
+      expect(store.getState().editorView.selected).toBe("station:a");
+      // The selection drew the tree again: the row is a new element.
+      expect(rightClick(row("station:a")).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(item("object-copy"));
+      item("object-menu").dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+      );
+      expect(open("object-menu")).toBe(false);
+      expect(document.activeElement).toBe(row("station:a"));
+    }
+    shell.hide();
+  });
+
+  // Why: the 3D view's object menu is the same menu for the object
+  // pressed there.
+  it("opens the object menu for an object pressed in the 3D view", () => {
+    const { shell, store, deps } = setUp();
+    shell.objectMenu({ x: 10, y: 10 }, "pa");
+    expect(store.getState().editorView.selected).toBe("pa");
+    expect(disabled("object-delete")).toBe(false);
+    item("object-copy").click();
+    expect(deps.clipboard.copy).toHaveBeenCalledOnce();
+    shell.hide();
+  });
+
+  // Why: the ground menu's Paste here pastes into the station whose
+  // circle was pressed, whatever was selected; outside every circle, and
+  // while a paste still runs, it says why it cannot. New station here
+  // still needs the ground loaded.
+  it("offers Paste here into the station pressed, and says why not elsewhere", () => {
+    const { shell, store, select, deps } = setUp();
+    store.dispatch(editorViewActions.copied({ ids: ["pa"] }));
+    select("pa");
+    shell.groundMenu({ x: 5, y: 5 }, null, "station:b");
+    expect(open("scene-menu")).toBe(true);
+    expect(disabled("scene-new-station")).toBe(true);
+    expect(why("scene-new-station")).toBe(
+      "There is no ground loaded under that spot yet",
+    );
+    expect(disabled("scene-paste")).toBe(false);
+    expect(item("scene-paste").title).toBe("Paste into Station b (Ctrl+V)");
+    item("scene-paste").click();
+    expect(store.getState().editorView.selected).toBe("station:b");
+    expect(deps.clipboard.paste).toHaveBeenCalledOnce();
+
+    shell.groundMenu({ x: 5, y: 5 }, { lat: 48, lon: 11, alt: 500 }, null);
+    expect(disabled("scene-new-station")).toBe(false);
+    expect(disabled("scene-paste")).toBe(true);
+    expect(why("scene-paste")).toBe(PASTE_HERE_NO_STATION);
+    item("scene-new-station").click();
+    expect(deps.stations.add).toHaveBeenCalledWith(
+      { lat: 48, lon: 11, alt: 500 },
+      "here",
+    );
+
+    store.dispatch(editorViewActions.duplicatingChanged({ duplicating: true }));
+    shell.groundMenu({ x: 5, y: 5 }, null, "station:b");
+    expect(why("scene-paste")).toBe(EDIT_STILL_RUNNING);
+    item("scene-paste").click();
+    expect(deps.clipboard.paste).toHaveBeenCalledOnce();
     shell.hide();
   });
 });

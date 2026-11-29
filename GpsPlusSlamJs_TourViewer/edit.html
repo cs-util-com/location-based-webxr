@@ -548,8 +548,9 @@
            inspector's Earlier and Later). -->
       <p id="shell-said" class="said" role="status" aria-live="polite"></p>
       <!-- The ground menu (scene-menu.ts): a right click or a long press on
-           the scene opens it where it was pressed. -->
-      <div id="scene-menu" class="menu" hidden>
+           the scene's ground opens it where it was pressed. "Paste here"
+           pastes into the station whose found circle was pressed. -->
+      <div id="scene-menu" class="menu scene-menu" hidden>
         <button
           role="menuitem"
           type="button"
@@ -558,6 +559,61 @@
         >
           <i data-icon="plus"></i>
           New station here
+        </button>
+        <button role="menuitem" type="button" id="scene-paste" tabindex="-1">
+          <i data-icon="paste"></i>
+          Paste here
+        </button>
+      </div>
+      <!-- The object menu (scene-menu.ts): a right click or a long press on
+           an object in the scene, or a right click (the context-menu key,
+           Shift+F10) on a tree row, opens it for that object: the Edit
+           menu's selection commands. -->
+      <div id="object-menu" class="menu scene-menu" hidden>
+        <button
+          role="menuitem"
+          type="button"
+          id="object-copy"
+          tabindex="-1"
+          aria-keyshortcuts="Control+C"
+        >
+          Copy<kbd aria-hidden="true">Ctrl+C</kbd>
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          id="object-cut"
+          tabindex="-1"
+          aria-keyshortcuts="Control+X"
+        >
+          Cut<kbd aria-hidden="true">Ctrl+X</kbd>
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          id="object-paste"
+          tabindex="-1"
+          aria-keyshortcuts="Control+V"
+        >
+          Paste<kbd aria-hidden="true">Ctrl+V</kbd>
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          id="object-duplicate"
+          tabindex="-1"
+          aria-keyshortcuts="Control+D"
+        >
+          Duplicate<kbd aria-hidden="true">Ctrl+D</kbd>
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          id="object-delete"
+          tabindex="-1"
+          aria-keyshortcuts="Delete"
+        >
+          Delete<kbd aria-hidden="true">Del</kbd>
         </button>
       </div>
       <!-- The debug layer (debug-capture-layer.ts): the walk's camera

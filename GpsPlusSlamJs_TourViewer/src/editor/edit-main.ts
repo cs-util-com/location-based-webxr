@@ -5839,8 +5839,11 @@ const view3d = createView3dOpener({
         say: (text) => {
           toast(text);
         },
-        groundMenu: (point, place) => {
-          shell.groundMenu(point, place);
+        groundMenu: (point, place, station) => {
+          shell.groundMenu(point, place, station);
+        },
+        objectMenu: (point, id) => {
+          shell.objectMenu(point, id);
         },
         model: (id, edit) =>
           writeInspectorEdit((e) => e.editModel(id, edit)) === "written",
