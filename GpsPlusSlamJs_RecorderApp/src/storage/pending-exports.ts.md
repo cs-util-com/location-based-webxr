@@ -51,7 +51,10 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 - The list is capped at 200 entries, far above any real backlog. Dropping
   the oldest at the cap (on a note, or on reading an oversized file) is
   never silent: one warning names every dropped session; its files stay in
-  OPFS.
+  OPFS. Reading does not rewrite the file, so an oversized file warns again
+  on every read (each store swap reloads the list) until the next note
+  rewrites it capped. A file over the cap is not expected in practice, so
+  the repeat is accepted rather than tracked.
 - Writes go through the framework's `writeFileOrAbort`, which aborts the
   writable on failure so no half-written file replaces the old one.
 
