@@ -3,9 +3,10 @@
  * from this slice while a zip packs in the background. For ANY sequence of
  * actions (out of order, duplicated, malformed), the slice must never show
  * more files done than the total, never count down within one attempt,
- * reach `ready` only through `packaging`, mark a zip delivered only while it
- * is ready, and keep the step label moving forward. A slice that broke one of these would show a wrong or stuck
- * state for a recording the user is waiting to share.
+ * reach `ready` only through `packaging`, mark a zip delivered only while
+ * it is ready, and keep the step label moving forward. A slice that broke
+ * one of these would show a wrong or stuck state for a recording the user is
+ * waiting to share.
  */
 
 import fc from 'fast-check';
