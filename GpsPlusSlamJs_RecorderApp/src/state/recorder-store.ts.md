@@ -59,7 +59,7 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 - Older recordings may hold `phaseMarkers/phaseMarked` (a removed annotation
   button). No reducer knows that type, so replaying such a recording through
   this store ignores it; `gpsData/arLoopClosureDetected` from older
-  recordings still reaches the library and the QR fold. Pinned by the
+  recordings still moves the QR slice's frame epoch. Pinned by the
   "Replaying recordings made with removed recorder features" test.
 
 ## Examples

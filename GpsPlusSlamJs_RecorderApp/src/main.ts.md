@@ -80,12 +80,12 @@ This module is the entry point that runs on page load. It also exports the follo
   **Wiring-internal handles are closure-locals** (2026-07-18 simplify-loop
   Area 6): a resource read only inside its own wire factory + disposer
   (visualizer instances, unsubscribe functions, frame-loop unregisters) lives
-  as a `const` in that closure — never as a module-level `let` with a
+  as a `const` in that closure, never as a module-level `let` with a
   `x?.dispose(); x = null` teardown mirror. The handles genuinely read across
   functions live in ONE record,
-  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md) — `mapOverlay`,
+  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md): `mapOverlay`,
   `cameraFollower`, `alignmentLerper`, `statsOverlay`, `relocalizationFeed`,
-  `qrProducer`, `qrSightingFeeder`, `refPointViews` — read at FIRE time through
+  `qrProducer`, `qrSightingFeeder`, `refPointViews`, read at FIRE time through
   `arSessionResources.<slot>`. Holding them together is what lets the scene
   wiring live outside this file; the per-RECORDING
   `activeImageQualityAnalyzer` stays a module `let` here because it is

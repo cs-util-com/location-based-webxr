@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources` — interface with eight nullable slots:
+- `ArSessionResources`: interface with eight nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and
@@ -76,4 +76,4 @@ const onFrame = () => resources.statsOverlay?.update();
   each call returns an independent record.
 - The behaviour that actually depends on this record is covered by the
   `main.*-wiring.test.ts` suites (follower, occupancy cubes, visualization
-  toggles, loop closure, map toggle, QR), which drive full Enter-AR cycles.
+  toggles, relocalization, map toggle, QR), which drive full Enter-AR cycles.

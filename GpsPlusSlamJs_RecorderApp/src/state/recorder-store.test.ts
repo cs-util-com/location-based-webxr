@@ -1314,7 +1314,7 @@ describe('Replaying recordings made with removed recorder features', () => {
    * (from the removed loop-closure switch). The recorder no longer produces
    * either, but its replay must still run through such an action log: the
    * unknown phase action is ignored by every reducer, and the loop closure
-   * still reaches the library and moves the QR fold to its next frame epoch.
+   * still moves the QR slice to its next frame epoch.
    */
   it('replays an action log holding both legacy actions without throwing', () => {
     const replayStore = createRecorderStore({
