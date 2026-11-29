@@ -15,10 +15,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createFusedPoseTally } from "gps-plus-slam-app-framework/ar/qr";
 import { createQrVoteBudget } from "gps-plus-slam-app-framework/ar/qr/qr-vote-budget";
 import { wireArchiveOpen, type ArchiveOpenDom } from "./archive-open.js";
-import {
-  createTourViewerSession,
-  createUnwiredHooks,
-} from "./tour-viewer-session.js";
+import { createTourViewerSession } from "./tour-viewer-session.js";
+import { quietArchiveOpenCalls } from "./test-support/fake-tour-session.js";
 
 vi.mock("./tour-session.js", () => ({
   openTourSession: () => Promise.reject(new Error("offline")),
@@ -80,7 +78,7 @@ function creatorWork(ctx: ReturnType<typeof createTourViewerSession>) {
  *  fails after the teardown (the mocked `openTourSession`). */
 function openAnotherTour(
   ctx: ReturnType<typeof createTourViewerSession>,
-  hooks = createUnwiredHooks(),
+  calls = quietArchiveOpenCalls(),
 ) {
   const dom = {
     form: el(),
@@ -107,7 +105,7 @@ function openAnotherTour(
     cacheStore: undefined,
     corsProxyBaseUrl: "https://proxy.test",
     mode: "creator",
-    hooks,
+    calls,
   });
   dom.linkInput.value = "https://example.com/other-tour.zip";
   dom.form.fire("submit");
@@ -206,9 +204,9 @@ describe("a tour switch stops the closing tour's stations", () => {
     for (const open of [true, false]) {
       const ctx = createTourViewerSession();
       if (open) ctx.session = openTour();
-      const hooks = createUnwiredHooks();
-      const stopStations = vi.spyOn(hooks, "stopStations");
-      const dom = openAnotherTour(ctx, hooks);
+      const calls = quietArchiveOpenCalls();
+      const stopStations = vi.spyOn(calls, "stopStations");
+      const dom = openAnotherTour(ctx, calls);
       await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));
       expect(stopStations).toHaveBeenCalledTimes(open ? 1 : 0);
     }
@@ -223,9 +221,9 @@ describe("a tour switch stops the closing tour's stations", () => {
     for (const open of [true, false]) {
       const ctx = createTourViewerSession();
       if (open) ctx.session = openTour();
-      const hooks = createUnwiredHooks();
-      const release = vi.spyOn(hooks, "releaseTourMedia");
-      const dom = openAnotherTour(ctx, hooks);
+      const calls = quietArchiveOpenCalls();
+      const release = vi.spyOn(calls, "releaseTourMedia");
+      const dom = openAnotherTour(ctx, calls);
       await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));
       expect(release).toHaveBeenCalledTimes(open ? 1 : 0);
     }
@@ -246,9 +244,9 @@ describe("the teardown clears tour-scoped state only when a tour closes", () => 
   it("keeps work made with no tour open", async () => {
     const ctx = createTourViewerSession();
     const { reset } = creatorWork(ctx);
-    const hooks = createUnwiredHooks();
-    const resetFinishStep = vi.spyOn(hooks, "resetFinishStep");
-    const dom = openAnotherTour(ctx, hooks);
+    const calls = quietArchiveOpenCalls();
+    const resetFinishStep = vi.spyOn(calls, "resetFinishStep");
+    const dom = openAnotherTour(ctx, calls);
     await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));
     // The creator's step (the code in hand, the book) is not reset.
     expect(resetFinishStep).not.toHaveBeenCalled();
@@ -264,9 +262,9 @@ describe("the teardown clears tour-scoped state only when a tour closes", () => 
     ctx.session = openTour();
     const { reset } = creatorWork(ctx);
     const generation = ctx.mintGeneration;
-    const hooks = createUnwiredHooks();
-    const resetFinishStep = vi.spyOn(hooks, "resetFinishStep");
-    const dom = openAnotherTour(ctx, hooks);
+    const calls = quietArchiveOpenCalls();
+    const resetFinishStep = vi.spyOn(calls, "resetFinishStep");
+    const dom = openAnotherTour(ctx, calls);
     await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));
     // The creator's step is reset: the code in hand and the book go
     // (`creator-setup.ts`, whose own test holds that).
@@ -277,24 +275,24 @@ describe("the teardown clears tour-scoped state only when a tour closes", () => 
     expect(reset).toHaveBeenCalledOnce();
   });
 
-  // Why: the teardown's hooks dispose three.js objects, voices and sheets,
+  // Why: the teardown's calls dispose three.js objects, voices and sheets,
   // and any of them can throw. The closing session was let go only at the
   // end, so a throw left it current: every later reader of the session
   // (the leave guard, the next open's teardown) saw a tour half torn down.
-  it("lets the closing session go before its hooks run, so a throwing one cannot keep it", async () => {
+  it("lets the closing session go before its close steps run, so a throwing one cannot keep it", async () => {
     const ctx = createTourViewerSession();
     const close = vi.fn(() => Promise.resolve());
     ctx.session = { close } as never;
-    const hooks = createUnwiredHooks();
+    const calls = quietArchiveOpenCalls();
     let sessionInHook: unknown = "not called";
-    vi.spyOn(hooks, "stopStations").mockImplementation(() => {
+    vi.spyOn(calls, "stopStations").mockImplementation(() => {
       sessionInHook = ctx.session;
       throw new Error("a disposal failed");
     });
-    const resetFinishStep = vi.spyOn(hooks, "resetFinishStep");
+    const resetFinishStep = vi.spyOn(calls, "resetFinishStep");
     ctx.saves = {} as never;
     ctx.placement = { kind: "placing" } as never;
-    const dom = openAnotherTour(ctx, hooks);
+    const dom = openAnotherTour(ctx, calls);
     await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));
     expect(sessionInHook).toBeNull();
     // The rest of the teardown still ran: with the session gone, no later
@@ -318,8 +316,8 @@ describe("opening another tour asks first while the creator's file is unsaved (U
     const close = vi.fn(() => Promise.resolve());
     ctx.session = { close } as never;
     const generation = ctx.openGeneration;
-    const hooks = createUnwiredHooks();
-    hooks.confirmLeaveTour = () => false;
+    const calls = quietArchiveOpenCalls();
+    calls.confirmLeaveTour = () => false;
     const dom = {
       form: el(),
       linkInput: el(),
@@ -345,7 +343,7 @@ describe("opening another tour asks first while the creator's file is unsaved (U
       dom: dom as unknown as ArchiveOpenDom,
       cacheStore: undefined,
       corsProxyBaseUrl: "https://proxy.test",
-      hooks,
+      calls,
       mode: "creator",
     });
     dom.linkInput.value = "https://example.com/other-tour.zip";
@@ -391,7 +389,7 @@ describe("isOpening reports an open still in flight", () => {
       dom: dom as unknown as ArchiveOpenDom,
       cacheStore: undefined,
       corsProxyBaseUrl: "https://proxy.test",
-      hooks: createUnwiredHooks(),
+      calls: quietArchiveOpenCalls(),
       mode: "creator",
     });
     expect(archive.isOpening()).toBe(false);

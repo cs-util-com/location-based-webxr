@@ -15,7 +15,6 @@ import type {
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import type { QrVoteBudget } from "gps-plus-slam-app-framework/ar/qr/qr-vote-budget";
 import type { createFusedQrPoseSource } from "gps-plus-slam-app-framework/ar/qr/qr-fused-pose-source";
-import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { AUTHOR_DEFAULT_SIZE_M } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import {
   createListenerMiddleware,
@@ -213,11 +212,12 @@ export type ArController = ReturnType<typeof createEnableGpsArController>;
 
 /**
  * Cross-module calls, late-bound: the modules are wired in an order that
- * cannot satisfy every dependency at construction (the archive open needs
- * the AR status renderer, which needs the viewer pipeline, which needs the
- * status renderer). `main.ts` creates this object with no-op members and
- * fills each in as its owner module is wired; callers read it at call time.
- * This is what keeps the modules free of import cycles (`check:cycles`).
+ * cannot satisfy every dependency at construction (the AR entry needs the
+ * viewer pipeline, which needs the AR status renderer). `main.ts` creates
+ * this object with no-op members and fills each in as its owner module is
+ * wired; callers read it at call time. This is what keeps the modules free
+ * of import cycles (`check:cycles`). The open path, wired last, takes its
+ * calls at construction instead (`ArchiveOpenCalls`, `tour-events.ts`).
  */
 export interface TourViewerHooks {
   renderArStatus(): void;
@@ -246,40 +246,6 @@ export interface TourViewerHooks {
    *  shown again) and keeps AR unstarted (`creator-draft.ts`'s
    *  `readyForAr`). */
   creatorDraftDecided(): boolean;
-  /** Present the open tour's link in the print panel (M3's prefill), and
-   *  advance the wizard. `origin` says which form the creator submitted
-   *  from: an open started in step 4 must not answer by jumping to step 2
-   *  and collapsing step 4, whose content is the AR overlay root. */
-  presentTourForPrint(url: string, origin?: "host-step" | "measure-step"): void;
-  /** A tour opened from a FILE (tour kit plan K0): it has no link to
-   *  print, so the print step keeps asking for one, and the wizard moves on
-   *  as for a link (`origin` as above) without remembering a link. */
-  presentLocalTour(origin?: "host-step" | "measure-step"): void;
-  /** Step 2's link could not be confirmed but may still work - its file is
-   *  not uploaded yet, or the device is offline (polish round M2, A16): the
-   *  print step takes it, marked unverified, and the wizard moves on. */
-  presentUnverifiedLink(url: string): void;
-  /** The open tour's codes arrived: the print step continues their
-   *  numbering (polish round M0b). */
-  presentTourCodes(): void;
-  /** The open tour's levels settled - read, or their read failed
-   *  (`levelsUnreadable`): the visitor screen's line and its "needs no
-   *  GPS" start follow whether a code can place the tour (r857 review #4,
-   *  #5). */
-  presentTourLevels(): void;
-  /** The open tour's manifest settled (`manifest` null: the zip has no
-   *  `tour.json`), or no tour is open any more (`tour` null): the
-   *  visitor's start page leads with the tour itself - its name, its
-   *  subline and its cover, read from the zip by its archive path through
-   *  `loadImage` - or says that it is not finished yet. */
-  presentTourInfo(
-    tour: {
-      readonly manifest: TourManifest | null;
-      readonly loadImage: (path: string) => Promise<Blob>;
-    } | null,
-  ): void;
-  /** A tour closed: the finish step's page-side state is stale. */
-  resetFinishStep(): void;
   /** A creator's AR visit is running (its world group exists): show the
    *  earlier visits' objects (authoring plan 2026-09-28-0953 §3.2, M2c). */
   beginAuthorVisit(): void;
@@ -294,35 +260,9 @@ export interface TourViewerHooks {
   /** A visitor's tap in AR (an XR select the overlay did not cancel):
    *  the pin sheet (station blocks plan B2b, `pin-sheet.ts`). */
   visitorTap(tap: SelectTargetRay | null): void;
-  /** No tour is open any more (one closed, or an open failed): the panels
-   *  that show a tour's link go back to ASKING for one. Without this, the
-   *  print step keeps showing the previous tour's link as immutable text
-   *  and step 4 stops offering to open a tour at all - for the rest of the
-   *  page's life (M3 milestone review #3). */
-  presentNoTour(): void;
-  /** Before another tour replaces the open one: false when the creator
-   *  declined to leave an unsaved rebuilt file (UI round 1, U2). */
-  confirmLeaveTour(): boolean;
-  /** A tour opened AND its manifest settled: offer any unsaved work this
-   *  device still holds for it, or delete a draft the hosted zip has
-   *  already absorbed. It waits for the manifest because "spent" is
-   *  defined against it. */
-  presentDraftForTour(tourUrl: string): void;
-  /** A tour refused as an older format (`TourManifestOlderFormatError`):
-   *  delete the draft this device holds for it (its creator-facing url),
-   *  which has nothing left to be restored into. True when there was one.
-   *  Never rejects. */
-  forgetRefusedDraft(tourUrl: string): Promise<boolean>;
   /** A session reached running, or a tour opened into a running session:
    *  derive the scan gate (idle when no session runs). */
   startScanGate(): void;
-  /** A tour closed: the gate belongs to it (idle, clock cancelled). */
-  resetScanGate(): void;
-  /** The tour's levels arrived (or could not be read): a scanning gate may
-   *  be waived. */
-  reconsiderScanGate(
-    levels: ReadonlyMap<string, QrLevel> | "unavailable",
-  ): void;
   /** The visitor's stations (tour kit plan K4): re-judge after a store
    *  change or a camera frame. */
   tickStations(): void;
@@ -337,16 +277,12 @@ export interface TourViewerHooks {
   /** The AR session ended or the tour closed: the story stops, the HUD
    *  goes; the progress stays with the open tour. */
   stopStations(): void;
-  /** The tour closed: what was loaded from its files and outlives an AR
-   *  session (a narration's audio element and blob URL) goes. */
-  releaseTourMedia(): void;
 }
 
 export function createUnwiredHooks(): TourViewerHooks {
   return {
     renderArStatus: () => undefined,
     renderArEntry: () => undefined,
-    confirmLeaveTour: () => true,
     renderAuthorReadout: () => undefined,
     tryPlaceTour: () => undefined,
     startAuthorPipeline: () => false,
@@ -354,30 +290,17 @@ export function createUnwiredHooks(): TourViewerHooks {
     storedCodeVotes: () => null,
     creatorCanStartOnCodes: () => false,
     creatorDraftDecided: () => true,
-    presentTourForPrint: () => undefined,
-    presentLocalTour: () => undefined,
-    presentUnverifiedLink: () => undefined,
-    presentTourCodes: () => undefined,
-    presentTourLevels: () => undefined,
-    presentTourInfo: () => undefined,
     finishFromAr: () => false,
-    resetFinishStep: () => undefined,
     beginAuthorVisit: () => undefined,
     endAuthorVisit: () => undefined,
     selectInView: () => undefined,
     visitorTap: () => undefined,
-    presentNoTour: () => undefined,
-    presentDraftForTour: () => undefined,
-    forgetRefusedDraft: () => Promise.resolve(false),
     startScanGate: () => undefined,
-    resetScanGate: () => undefined,
-    reconsiderScanGate: () => undefined,
     tickStations: () => undefined,
     tickModelViews: () => undefined,
     stationCodeLocked: () => undefined,
     unlockStationAudio: () => undefined,
     stopStations: () => undefined,
-    releaseTourMedia: () => undefined,
   };
 }
 
