@@ -10,6 +10,10 @@ import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
  * one; only a real page shows that the store reaches the summary's buttons,
  * that the durable list survives a reload, and that a failure on the setup
  * screen is actually seen (the HUD status line sits under it).
+ *
+ * Only the not-packaged list is in the per-PR tier: it is the safety net
+ * against a lost recording and a known error path. The two summary tests
+ * run on the full set; unit tests cover the same states per module.
  */
 
 const PHONE = { width: 390, height: 844 };
@@ -39,7 +43,7 @@ test.describe('summary while the zip packages', () => {
     await expect(footnote(page)).toContainText('Keep this page open');
   });
 
-  test('enables Share once the zip is ready @pr', async ({ page }) => {
+  test('enables Share once the zip is ready', async ({ page }) => {
     await page.evaluate(() => window.testHooks.finishPackagingWithoutAr(true));
     await expect(share(page)).toBeEnabled();
     await expect(share(page)).toHaveAttribute('aria-busy', 'false');
@@ -48,7 +52,7 @@ test.describe('summary while the zip packages', () => {
     await expect(footnote(page)).toContainText('Zip ready');
   });
 
-  test('offers a retry and says the recording is kept when packaging fails @pr', async ({
+  test('offers a retry and says the recording is kept when packaging fails', async ({
     page,
   }) => {
     await page.evaluate(() => window.testHooks.finishPackagingWithoutAr(false));
