@@ -141,7 +141,16 @@ describe("BuildingView routes AR content through the content root", () => {
     // interleave, but a guard that pins the call may as well pin the order
     // the docs promise.
     expect(SOURCE).toMatch(
-      /dispose\(\): void \{[\s\S]*?this\.frame = undefined;[\s\S]*?this\.questBeacons\.dispose\(\)/,
+      /dispose\(\): void \{[\s\S]*?this\.cancelFrame\(\);[\s\S]*?this\.questBeacons\.dispose\(\)/,
+    );
+  });
+
+  it("cancels the scheduled frame in the one helper every canceller calls", () => {
+    // Teardown, suspend and the shadow switch's hold cancel through
+    // `cancelFrame`; the guards around this one pin the calls, this one pins
+    // that the helper really cancels and forgets the id.
+    expect(SOURCE).toMatch(
+      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*\}/,
     );
   });
 });
@@ -175,7 +184,7 @@ describe("suspend/resume — the desktop renderer's AR lifecycle (M5)", () => {
     // AR starts. Left alone it renders the desktop scene once, on the frame
     // after the session began, for nothing.
     expect(SOURCE).toMatch(
-      /suspend\(\): void \{[\s\S]{0,400}?cancelAnimationFrame\(this\.frame\)/,
+      /suspend\(\): void \{[\s\S]{0,400}?this\.cancelFrame\(\)/,
     );
   });
 

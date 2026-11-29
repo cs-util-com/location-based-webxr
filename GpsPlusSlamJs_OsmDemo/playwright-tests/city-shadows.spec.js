@@ -272,6 +272,15 @@ test.describe("the building shadows", () => {
       steps: Number(await view.getAttribute("data-sun-steps")),
       renders: await renders(page),
     });
+    // One orbit before the window: the view's first orbit rendered one
+    // pair of maps more than its sun steps (measured 2026-11-29: 18 renders
+    // for 8 steps, then exactly 2 a step over 24 more), a single event and
+    // not a per-frame render, so the window starts after it.
+    await rotate(page, 40);
+    const warm = await read();
+    await expect
+      .poll(async () => (await read()).steps, REPAINT)
+      .toBeGreaterThan(warm.steps + 2);
     const start = await read();
     let dx = 40;
     await expect

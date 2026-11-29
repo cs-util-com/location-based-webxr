@@ -12,7 +12,7 @@ what "the state before" is), so the helper stays generic.
 ## Public API
 
 - `compileAndCheckPrograms(renderer, scene, camera, { timeoutMs? }) ->
-  Promise<string | null>`: `null` when every current program linked;
+Promise<string | null>`: `null` when every current program linked;
   otherwise a message naming the first program that did not link (with
   its program log), a shader error reported during the compile, a compile
   that threw, or a compile that did not finish within `timeoutMs`. Never
