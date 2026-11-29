@@ -8,7 +8,7 @@ The entire app-side worker code for the revisit correction: a shell that hands t
 
 - Vite bundles this module when referenced as `new Worker(new URL('../workers/revisit-correction.worker.ts', import.meta.url), { type: 'module' })` (see `../ar/wire-revisit-correction.ts`).
 - `runRevisitWorker(self)` does nothing until the client's first message brings a valid license key; the client then posts captures, render poses and resets, and the worker posts check records and corrections back.
-- `self` satisfies the library's `RevisitWorkerScope` (`postMessage`, `onmessage`) as it is.
+- `self` satisfies the scope `runRevisitWorker` takes (`postMessage`, `onmessage`) as it is.
 
 ## Invariants & assumptions
 

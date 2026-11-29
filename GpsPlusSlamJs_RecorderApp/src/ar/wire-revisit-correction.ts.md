@@ -12,7 +12,7 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
   - `onDepth(sample)`: keep the latest depth sample.
   - `logText()`: the feed's log, for the copy button. It stays readable after `dispose`; it is `''` when the switch is off, and gives the reason when the worker did not start.
   - `dispose()`: the session end. It stops following store swaps, terminates the worker (the feed logs `session end`) and freezes the tiles. It is idempotent.
-- `createRevisitWorker()`: the module worker from `../workers/revisit-correction.worker.ts`, or `null` where `Worker` is undefined. This is the default `createWorker`.
+- The default `createWorker` (module-private) makes the module worker from `../workers/revisit-correction.worker.ts`, or returns `null` where `Worker` is undefined.
 - `DEPTH_PAIR_WINDOW_MS` (500): a depth sample further than this from a capture is not passed with it.
 - `licenseKey` defaults to the bundled community key.
 

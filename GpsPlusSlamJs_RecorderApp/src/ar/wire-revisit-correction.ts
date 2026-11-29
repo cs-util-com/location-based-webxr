@@ -78,7 +78,7 @@ export interface WireRevisitCorrectionDeps {
 }
 
 /** The app's revisit correction worker, or null where there are no workers. */
-export function createRevisitWorker(): RevisitWorkerLike | null {
+function createRevisitWorker(): RevisitWorkerLike | null {
   if (typeof Worker === 'undefined') return null;
   // The client assigns its own onerror, typed for any event; a Worker's
   // property is typed for an ErrorEvent only, which the client accepts.

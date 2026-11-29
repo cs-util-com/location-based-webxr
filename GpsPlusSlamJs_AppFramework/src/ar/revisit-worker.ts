@@ -8,7 +8,4 @@
  *
  * Sidecar: `revisit-worker.ts.md`.
  */
-export {
-  runRevisitWorker,
-  type RevisitWorkerScope,
-} from 'gps-plus-slam-js/revisit-worker';
+export { runRevisitWorker } from 'gps-plus-slam-js/revisit-worker';

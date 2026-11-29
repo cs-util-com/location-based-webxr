@@ -7,7 +7,7 @@ The worker side of the revisit correction for an app's worker shell. It re-expor
 ## Public API
 
 - `runRevisitWorker(scope)`: makes the calling worker the revisit correction worker. An app's module worker calls it once with `self`. It does nothing until the client's first message brings a valid license key.
-- `RevisitWorkerScope`: the part of a worker's global scope it uses (`postMessage`, `onmessage`).
+- The scope it takes is the part of a worker's global scope it uses (`postMessage`, `onmessage`); `self` in a module worker satisfies it as it is.
 
 ## Invariants & assumptions
 
