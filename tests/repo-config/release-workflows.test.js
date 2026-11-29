@@ -13,7 +13,7 @@
 //   sees a token. And the raw token response is never echoed into the log.
 // A `.github/**` change is checked locally only by tests like this one.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,11 +21,22 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const WORKFLOW_DIR = '.github/workflows';
 
-const RELEASE_WORKFLOWS = ['.github/workflows/publish-osm-h3.yml'];
+// Every workflow that may mint an OIDC token, so a third release workflow is
+// held to the same rules without anyone remembering to list it.
+const RELEASE_WORKFLOWS = readdirSync(join(ROOT, WORKFLOW_DIR))
+  .filter((name) => /\.ya?ml$/.test(name))
+  .map((name) => ({ name, workflow: parse(readFileSync(join(ROOT, WORKFLOW_DIR, name), 'utf8')) }))
+  .filter(({ workflow }) => workflow.permissions?.['id-token'] === 'write');
 
-describe.each(RELEASE_WORKFLOWS)('%s', (file) => {
-  const workflow = parse(readFileSync(join(ROOT, file), 'utf8'));
+it('finds both npm release workflows', () => {
+  expect(RELEASE_WORKFLOWS.map((w) => w.name)).toEqual(
+    expect.arrayContaining(['publish.yml', 'publish-osm-h3.yml'])
+  );
+});
+
+describe.each(RELEASE_WORKFLOWS)('$name', ({ workflow }) => {
   const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
 
   it('pastes no expression into a shell script', () => {
