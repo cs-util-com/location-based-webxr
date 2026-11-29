@@ -7,7 +7,7 @@
  * title); the Tour Viewer's ground menu offers "New station here" only
  * where its ground has loaded, its object menu Paste only with something
  * copied. A wheel over the view (a zoom) closes it: the spot it was
- * opened for is no longer under it.
+ * opened for is no longer under it; a wheel over the menu scrolls it.
  *
  * A menu by the WAI-ARIA pattern, as the bar's (`menu-button.ts`): the
  * focus goes to its first item on opening; the arrows walk the items
@@ -86,10 +86,8 @@ export function createSceneMenu(deps: {
 
   const isOpen = (): boolean => !menu.hidden;
 
-  const onWheel = (): void => {
-    close(false);
-  };
-
+  /** A press outside the menu, or a wheel over the view but not over the
+   *  menu (there it scrolls a menu taller than the view), closes it. */
   const onOutside = (event: Event): void => {
     if (event.target instanceof Node && menu.contains(event.target)) return;
     close(false);
@@ -100,7 +98,7 @@ export function createSceneMenu(deps: {
     menu.hidden = true;
     commands = items.map(() => null);
     document.removeEventListener("pointerdown", onOutside, true);
-    box.removeEventListener("wheel", onWheel, true);
+    box.removeEventListener("wheel", onOutside, true);
     if (returnFocus) (focusBack?.() ?? deps.returnFocus).focus();
   }
 
@@ -188,7 +186,10 @@ export function createSceneMenu(deps: {
       menu.style.left = `${String(left)}px`;
       menu.style.top = `${String(top)}px`;
       document.addEventListener("pointerdown", onOutside, true);
-      box.addEventListener("wheel", onWheel, { capture: true, passive: true });
+      box.addEventListener("wheel", onOutside, {
+        capture: true,
+        passive: true,
+      });
       items[0]?.focus();
     },
     close() {

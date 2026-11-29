@@ -51,7 +51,9 @@ it (the Tour Viewer's `editor3d-input.ts`, `groundMenu` and
 - Escape closes it with the focus back and goes no further (the page's
   own Escape would deselect); Tab closes it and lets the focus move on; a
   press outside it closes it (a capture listener while open), and so does
-  a wheel over the view (a zoom: the spot offered is no longer under it).
+  a wheel over the view (a zoom: the spot offered is no longer under it),
+  but not one over the menu itself: a menu taller than a short view
+  scrolls (the app's CSS caps its height), and that wheel is its scroll.
   Every other camera move starts with a press on the view, which is
   outside the menu. Its keys never reach the scene: `key-target.ts`'s
   `inMenu`.
@@ -82,7 +84,8 @@ ground.openAt({ x: 120, y: 80 }, [
   the place and the focus on opening; the edges; a choice runs its
   command once, after closing; a disabled item says why in visible text
   and in its title, does nothing, and loses both when offered again; an
-  item past the offers; the arrows, Home and End; a wheel; Escape; the
+  item past the offers; the arrows, Home and End; a wheel over the view,
+  and one over the menu that leaves it open; Escape; the
   focus back where the opening asked; Tab and a press outside; a press
   inside; a contextmenu on an item kept from the browser's menu, the
   menu still open; an app's own label.

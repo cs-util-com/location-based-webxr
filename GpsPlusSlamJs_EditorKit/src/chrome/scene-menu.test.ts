@@ -189,6 +189,16 @@ describe("createSceneMenu", () => {
     expect(scene.isOpen()).toBe(false);
   });
 
+  // Why: a menu taller than a short view overflows and scrolls; a wheel
+  // over the menu itself is that scroll, not a zoom of the scene, so it
+  // must leave the menu open.
+  it("a wheel over the menu itself leaves it open", () => {
+    const { scene, two } = setUp();
+    scene.openAt({ x: 50, y: 60 }, []);
+    two.dispatchEvent(new Event("wheel", { bubbles: true }));
+    expect(scene.isOpen()).toBe(true);
+  });
+
   it("Escape closes it, the focus back on the view, and goes no further", () => {
     const { scene, one, canvas } = setUp();
     const page = vi.fn();
