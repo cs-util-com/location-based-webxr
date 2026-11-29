@@ -170,7 +170,6 @@ vi.mock('./state/recording-options', () => ({
       gpsAlignmentMarkers: true,
       compassCubes: false,
     },
-    loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
     arCrashIsolation: {
       enableDomOverlay: true,

@@ -44,7 +44,6 @@ import {
   releaseRecording,
 } from './pending-export-marks';
 import { selectRefPointEntries } from '../state/ref-points-slice';
-import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import {
   generateSessionFilename,
   getSaveFileHandle,
@@ -320,7 +319,6 @@ export async function performStop(
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,
     alignmentSnapshotNuePositions,
     refPoints,
-    phaseMarkerCount: selectPhaseMarkerCount(state),
   });
 
   log.info('Session summary:', summaryData);

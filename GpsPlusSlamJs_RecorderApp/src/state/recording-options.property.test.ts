@@ -88,7 +88,6 @@ const inputArb = fc.record(
       'rotationPrior',
       'webXRConsistency',
     ]),
-    loopClosureDebug: groupArb(['detectorEnabled']),
     arSpaceCorrection: groupArb(['applyEnabled']),
   },
   { requiredKeys: [] }

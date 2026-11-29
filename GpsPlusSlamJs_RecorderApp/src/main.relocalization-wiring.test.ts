@@ -1,20 +1,14 @@
 // @vitest-environment jsdom
 /**
- * Integration tests for the live loop-closure capture wiring in main.ts
- * (2026-07-06 recorder wiring plan, W3).
+ * Integration tests for the relocalization feed wiring in main.ts.
  *
  * Why these tests matter:
- * The recorder is the ONLY producer of `arLoopClosureDetected` actions in
- * field recordings — the whole corpus is loop-closure-free because nothing
- * ever wired the library detector in. These tests pin:
- *  - the wiring is strictly opt-in (`loopClosureDebug.detectorEnabled`,
- *    default OFF ⇒ no handler, no per-frame callback, zero cost),
- *  - when ON, each XR frame's RAW WebXR pose is converted to tuples and fed
- *    into the handler bound to the CURRENT store,
- *  - tracking loss / origin resets clear the handler's last-pose memory so a
- *    recovery jump is never recorded as a loop closure,
- *  - the per-frame registration is disposed on re-enter and on resetMainState
- *    (no leaked callbacks across enter-AR cycles).
+ * The feed is what records every ARCore relocalization into the recording,
+ * so it is wired on every Enter AR, with no setting that can switch it off.
+ * These tests pin that it follows the current store, forgets across
+ * tracking loss and origin resets, is torn down with the AR session (also
+ * when a later Enter-AR step throws), and never keeps Enter AR from
+ * finishing.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -22,37 +16,8 @@ import './test-utils/main-module-stubs';
 
 // ---------- hoisted mocks (need to be available before vi.mock factories) ----------
 
-const {
-  mockCreateLoopClosureHandler,
-  mockLoopClosureHandler,
-  mockRegisterXrFrameUpdate,
-  xrFrameUnregisterSpies,
-  registeredXrFrameCallbacks,
-} = vi.hoisted(() => {
-  const mockLoopClosureHandler = {
-    processPose: vi.fn(),
-    setTrackingActive: vi.fn(),
-  };
-  const xrFrameUnregisterSpies: Array<() => void> = [];
-  const registeredXrFrameCallbacks: Array<(ctx: unknown) => void> = [];
-  return {
-    mockLoopClosureHandler,
-    mockCreateLoopClosureHandler: vi.fn(() => mockLoopClosureHandler),
-    xrFrameUnregisterSpies,
-    registeredXrFrameCallbacks,
-    mockRegisterXrFrameUpdate: vi.fn((cb: (ctx: unknown) => void) => {
-      registeredXrFrameCallbacks.push(cb);
-      const unregister = vi.fn();
-      xrFrameUnregisterSpies.push(unregister);
-      return unregister;
-    }),
-  };
-});
-
-const { mockGetCurrentArPose, mockRecordingOptions } = vi.hoisted(() => ({
-  mockGetCurrentArPose: vi.fn().mockReturnValue(null),
-  // Shared mutable options object — main.ts keeps the returned reference, so
-  // tests flip `loopClosureDebug.detectorEnabled` between enter-AR calls.
+const { mockRecordingOptions } = vi.hoisted(() => ({
+  // Shared mutable options object: main.ts keeps the returned reference.
   mockRecordingOptions: {
     qr: { enabled: false, intervalMs: 125, captureSize: 1024 },
     images: { enabled: false, intervalMs: 1000, quality: 0.8 },
@@ -65,13 +30,12 @@ const { mockGetCurrentArPose, mockRecordingOptions } = vi.hoisted(() => ({
       gpsAlignmentMarkers: true,
       compassCubes: true,
     },
-    loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
   },
 }));
 
-// The store instance handed to createRecorderStore consumers — the handler
-// must be bound to exactly this object.
+// The store instance handed to createRecorderStore consumers; the feed must
+// dispatch into exactly this object.
 const { mockStore } = vi.hoisted(() => ({
   mockStore: {
     dispatch: vi.fn(),
@@ -100,7 +64,7 @@ vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
 }));
 
 vi.mock('gps-plus-slam-app-framework/ar/xr-frame-loop', () => ({
-  registerXrFrameUpdate: mockRegisterXrFrameUpdate,
+  registerXrFrameUpdate: vi.fn(() => vi.fn()),
 }));
 
 vi.mock('gps-plus-slam-app-framework/core', () => ({
@@ -108,13 +72,12 @@ vi.mock('gps-plus-slam-app-framework/core', () => ({
     type: 'gpsData/odometryTrackingRestarted',
     payload,
   })),
-  createLoopClosureHandler: mockCreateLoopClosureHandler,
 }));
 
 vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   initAR: vi.fn().mockResolvedValue(undefined),
   isWebXRSupported: vi.fn().mockResolvedValue(true),
-  getCurrentArPose: mockGetCurrentArPose,
+  getCurrentArPose: vi.fn().mockReturnValue(null),
   applyAlignmentMatrix: vi.fn(),
   startImageCapture: vi.fn(),
   stopImageCapture: vi.fn(),
@@ -330,168 +293,6 @@ const setupDom = () => {
   `;
 };
 
-const lastFrameCallback = () =>
-  registeredXrFrameCallbacks[registeredXrFrameCallbacks.length - 1]!;
-
-describe('loop-closure capture wiring (opt-in)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    registeredXrFrameCallbacks.length = 0;
-    xrFrameUnregisterSpies.length = 0;
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = false;
-    mockGetCurrentArPose.mockReturnValue(null);
-    resetMainState();
-    setupDom();
-  });
-
-  it('OFF (default): no handler is created and no per-frame callback registered', async () => {
-    await handleEnterARForTesting();
-
-    expect(mockCreateLoopClosureHandler).not.toHaveBeenCalled();
-    expect(mockRegisterXrFrameUpdate).not.toHaveBeenCalled();
-  });
-
-  it('ON: feeds the current raw WebXR pose into a handler bound to the session store', async () => {
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-
-    expect(mockRegisterXrFrameUpdate).toHaveBeenCalledTimes(1);
-
-    // First frame: handler is created lazily against the CURRENT store and
-    // fed the pose converted to tuples (raw WebXR — the reducer converts).
-    mockGetCurrentArPose.mockReturnValue({
-      position: { x: 1, y: 2, z: 3 },
-      orientation: { x: 0, y: 0, z: 0, w: 1 },
-    });
-    lastFrameCallback()({});
-
-    expect(mockCreateLoopClosureHandler).toHaveBeenCalledTimes(1);
-    // The handler is given a store that FORWARDS to the session store rather
-    // than the store object itself: it dispatches `arLoopClosureDetected`
-    // internally, and that action moves the odometry frame — the QR sighting
-    // fold has to be told, and there is no callback for it. Asserting the
-    // forwarding is the property that matters; asserting object identity
-    // would forbid the interception without protecting anything.
-    const handed = (
-      mockCreateLoopClosureHandler.mock.calls as unknown as {
-        dispatch: (a: unknown) => unknown;
-        getState: unknown;
-      }[][]
-    )[0]?.[0];
-    expect(handed).toBeDefined();
-    if (handed === undefined) return;
-    expect(handed.getState).toBe(mockStore.getState);
-    handed.dispatch({ type: 'gpsData/arLoopClosureDetected' });
-    expect(mockStore.dispatch).toHaveBeenCalledWith({
-      type: 'gpsData/arLoopClosureDetected',
-    });
-    expect(mockLoopClosureHandler.processPose).toHaveBeenCalledWith(
-      [1, 2, 3],
-      [0, 0, 0, 1]
-    );
-
-    // Second frame: the handler is reused (not re-created per frame).
-    lastFrameCallback()({});
-    expect(mockCreateLoopClosureHandler).toHaveBeenCalledTimes(1);
-    expect(mockLoopClosureHandler.processPose).toHaveBeenCalledTimes(2);
-  });
-
-  it('ON: skips frames without a pose (tracking lost ⇒ getCurrentArPose null)', async () => {
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-
-    mockGetCurrentArPose.mockReturnValue(null);
-    lastFrameCallback()({});
-
-    expect(mockLoopClosureHandler.processPose).not.toHaveBeenCalled();
-  });
-
-  it('ON: tracking loss deactivates, recovery reactivates the handler', async () => {
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-
-    // Materialize the handler with one posed frame.
-    mockGetCurrentArPose.mockReturnValue({
-      position: { x: 0, y: 0, z: 0 },
-      orientation: { x: 0, y: 0, z: 0, w: 1 },
-    });
-    lastFrameCallback()({});
-
-    // Simulate the framework firing the tracking callbacks.
-    const tracking = getTrackingCallbacks();
-    tracking.onLost!();
-    expect(mockLoopClosureHandler.setTrackingActive).toHaveBeenCalledWith(
-      false
-    );
-
-    tracking.onRecovered!();
-    expect(mockLoopClosureHandler.setTrackingActive).toHaveBeenLastCalledWith(
-      true
-    );
-  });
-
-  it('ON: an origin-reset restart clears the last-pose memory before reactivating', async () => {
-    // Why this matters: a reference-space reset jumps the pose by design — the
-    // handler must forget its pre-reset pose (deactivate ⇒ reset) and only
-    // then re-arm, or the recovery jump would be recorded as a loop closure.
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-
-    mockGetCurrentArPose.mockReturnValue({
-      position: { x: 0, y: 0, z: 0 },
-      orientation: { x: 0, y: 0, z: 0, w: 1 },
-    });
-    lastFrameCallback()({});
-    mockLoopClosureHandler.setTrackingActive.mockClear();
-
-    const restartCb = getTrackingCallbacks().onRestarted! as (
-      payload: unknown
-    ) => void;
-    restartCb({});
-
-    const calls = mockLoopClosureHandler.setTrackingActive.mock.calls.map(
-      (c) => c[0] as boolean
-    );
-    expect(calls).toEqual([false, true]);
-  });
-
-  it('disposes the per-frame registration on re-enter and on resetMainState', async () => {
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-    expect(xrFrameUnregisterSpies).toHaveLength(1);
-    expect(xrFrameUnregisterSpies[0]).not.toHaveBeenCalled();
-
-    await handleEnterARForTesting();
-    expect(xrFrameUnregisterSpies).toHaveLength(2);
-    // First registration torn down before the second is wired.
-    expect(xrFrameUnregisterSpies[0]).toHaveBeenCalledTimes(1);
-    expect(xrFrameUnregisterSpies[1]).not.toHaveBeenCalled();
-
-    resetMainState();
-    expect(xrFrameUnregisterSpies[1]).toHaveBeenCalledTimes(1);
-  });
-
-  it('tears down the per-frame registration when a later Enter-AR step throws', async () => {
-    // Why this test matters: the catch in handleEnterAR ends the XR session,
-    // but the resources registered BEFORE the throw (here the loop-closure
-    // frame feed) live in arSessionScope, which endARSession knows nothing
-    // about. Left registered, the feed keeps running against a dead session
-    // until the NEXT Enter AR disposes it - the "broken half-initialized
-    // state" the catch's own comment says it prevents.
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    const { subscribeHudToTrackingQuality } =
-      await import('./ui/hud-tracking-quality-subscriber');
-    vi.mocked(subscribeHudToTrackingQuality).mockImplementationOnce(() => {
-      throw new Error('post-init failure');
-    });
-
-    await handleEnterARForTesting();
-
-    expect(xrFrameUnregisterSpies).toHaveLength(1);
-    expect(xrFrameUnregisterSpies[0]).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('relocalization feed wiring', () => {
   // Why these tests matter: the feed is what records every ARCore
   // relocalization into the recording, so it runs by default; it must
@@ -503,9 +304,6 @@ describe('relocalization feed wiring', () => {
     // is not counted here.
     resetMainState();
     vi.clearAllMocks();
-    registeredXrFrameCallbacks.length = 0;
-    xrFrameUnregisterSpies.length = 0;
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = false;
     mockStartRelocalizationFeed.mockImplementation(() => mockFeed);
     setupDom();
   });
@@ -535,10 +333,21 @@ describe('relocalization feed wiring', () => {
     expect(mockStartRelocalizationFeed).toHaveBeenCalledTimes(1);
   });
 
-  it('is not started while the legacy loop-closure detector is on (one producer of frame jumps)', async () => {
-    mockRecordingOptions.loopClosureDebug.detectorEnabled = true;
-    await handleEnterARForTesting();
-    expect(mockStartRelocalizationFeed).not.toHaveBeenCalled();
+  it('starts even when the options still hold the removed loop-closure switch ON', async () => {
+    // Why this test matters: the removed "Detect + record loop closures"
+    // switch used to suppress the feed while on. Options saved with it on
+    // must never keep the feed off now, or those phones would silently
+    // record no relocalizations.
+    const legacy = mockRecordingOptions as typeof mockRecordingOptions & {
+      loopClosureDebug?: { detectorEnabled: boolean };
+    };
+    legacy.loopClosureDebug = { detectorEnabled: true };
+    try {
+      await handleEnterARForTesting();
+      expect(mockStartRelocalizationFeed).toHaveBeenCalledTimes(1);
+    } finally {
+      delete legacy.loopClosureDebug;
+    }
   });
 
   it('forgets the earlier poses on tracking loss, recovery and an origin reset', async () => {
@@ -556,6 +365,24 @@ describe('relocalization feed wiring', () => {
     expect(mockFeed.dispose).toHaveBeenCalledTimes(1);
     resetMainState();
     expect(mockFeed.dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it('is torn down when a later Enter-AR step throws', async () => {
+    // Why this test matters: the catch in handleEnterAR ends the XR session,
+    // but the resources registered BEFORE the throw (here the feed) live in
+    // arSessionScope, which endARSession knows nothing about. Left running,
+    // the feed would keep going against a dead session until the next Enter
+    // AR disposed it.
+    const { subscribeHudToTrackingQuality } =
+      await import('./ui/hud-tracking-quality-subscriber');
+    vi.mocked(subscribeHudToTrackingQuality).mockImplementationOnce(() => {
+      throw new Error('post-init failure');
+    });
+
+    await handleEnterARForTesting();
+
+    expect(mockStartRelocalizationFeed).toHaveBeenCalledTimes(1);
+    expect(mockFeed.dispose).toHaveBeenCalledTimes(1);
   });
 
   it('a feed that fails to start never stops Enter AR', async () => {

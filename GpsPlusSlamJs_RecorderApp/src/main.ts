@@ -76,7 +76,6 @@ import {
   initAR,
   endARSession,
   rebindTrackingStore,
-  getCurrentArPose,
   getScene,
   getCamera,
   getArWorldGroup,
@@ -84,7 +83,6 @@ import {
   type CapturedImage,
   type DepthSample,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
-import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
 import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocalization-feed';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
@@ -106,7 +104,6 @@ import {
   hasReadFolderPermission,
 } from './storage/external-file-storage';
 import { createRecordingSessionHandlers } from './recording/recording-session-handlers';
-import { createPhaseMarkerHandler } from './recording/phase-marker-handler';
 import { createSystemSessionEndHandler } from './recording/system-session-end';
 import {
   createFolderManager,
@@ -131,10 +128,7 @@ import {
   replaceScreenState,
   getCurrentScreen,
 } from './ui/navigation';
-import {
-  createRecorderStore,
-  type RecorderStore,
-} from './state/recorder-store';
+import { createRecorderStore } from './state/recorder-store';
 import { add2dImage } from 'gps-plus-slam-app-framework/state';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import {
@@ -149,11 +143,7 @@ import {
 } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 
 import type { LatLong } from 'gps-plus-slam-app-framework/core';
-import {
-  createLoopClosureHandler,
-  odometryTrackingRestarted,
-} from 'gps-plus-slam-app-framework/core';
-import { isSegmentingActionType } from 'gps-plus-slam-app-framework/state/segmenting-actions';
+import { odometryTrackingRestarted } from 'gps-plus-slam-app-framework/core';
 import { createStoreRef } from './state/store-ref';
 import { debugUiEnabledFromSearch } from 'gps-plus-slam-app-framework/utils/debug-flag';
 import { createDebugWheel, type DebugWheel } from './ui/hud-debug-wheel';
@@ -262,30 +252,6 @@ const arSessionResources = createArSessionResources();
  * code against a fresh accumulator.
  */
 const qrHud = createQrHudState({ hashId: qrCodeId });
-
-/**
- * Wrap a store so a frame-moving action also tells the QR sighting fold.
- *
- * The loop-closure handler dispatches `arLoopClosureDetected` from inside
- * itself and offers no callback, so the only place to notice it is the store
- * it was handed. Without this the segmentation gate exists but can never fire
- * for a loop closure, and the mint would average two odometry frames into a
- * plausible-looking anchor.
- */
-function segmentAwareStore(target: RecorderStore): RecorderStore {
-  return {
-    ...target,
-    dispatch: ((action: unknown) => {
-      const type = (action as { type?: unknown }).type;
-      if (typeof type === 'string' && isSegmentingActionType(type)) {
-        arSessionResources.qrSightingFeeder?.noteFrameChange();
-      }
-      return target.dispatch(
-        action as Parameters<RecorderStore['dispatch']>[0]
-      );
-    }) as RecorderStore['dispatch'],
-  };
-}
 
 /**
  * Refresh the HUD's QR row. Called from the camera-frame callback, which is
@@ -406,13 +372,6 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
 const refPointHandlers = createRefPointHandlers({
   getStore: () => store,
   getCurrentSessionName: () => recordingSessionHandlers.getCurrentSessionName(),
-  isStopInProgress: () => recordingSessionHandlers.isStopInProgress(),
-});
-
-// Phase markers: one tap drops the next numbered test-protocol marker into
-// the running recording (annotation only, read by nothing in fusion).
-const phaseMarkerHandler = createPhaseMarkerHandler({
-  getStore: () => store,
   isStopInProgress: () => recordingSessionHandlers.isStopInProgress(),
 });
 
@@ -543,64 +502,6 @@ export function getCurrentScenarioName(): string {
  */
 export function setCurrentScenarioName(name: string): void {
   folderManager.setCurrentScenarioName(name);
-}
-
-/**
- * Wire the live loop-closure capture (recording-options `loopClosureDebug`,
- * default OFF). Feeds each frame's RAW WebXR pose (the reducer converts
- * frames itself) into the library handler, so an AR relocalization jump
- * (>1 m between consecutive frames) dispatches `arLoopClosureDetected` into
- * the session store — and therefore into the recording. This is the corpus
- * producer the pair-refresh T5 verdict is blocked on; see
- * GpsPlusSlamJs_Docs/docs/2026-07-06-2228-recorder-loop-closure-detector-wiring-plan.md.
- *
- * Returns the teardown (unregister the frame feed + drop the handler), for
- * registration in `arSessionScope`.
- */
-function wireLoopClosureCapture(): () => void {
-  // Scratch tuples reused per frame (quality-review F-11): `processPose`
-  // snapshots the VALUES and never retains the arrays (guaranteed + pinned
-  // by test since quality-review H-3), so feeding reused scratch is safe and
-  // avoids two allocations per XR frame while the detector is enabled.
-  const scratchPos: [number, number, number] = [0, 0, 0];
-  const scratchRot: [number, number, number, number] = [0, 0, 0, 1];
-  let boundStore: unknown = null;
-  const unregisterFrame = registerXrFrameUpdate(() => {
-    // Lazy (re)bind to the CURRENT store: `store` swaps per recording
-    // session, and dispatching into a stale store would silently drop the
-    // closures from the recording. A rebind starts with empty last-pose
-    // memory — correct for a fresh session/frame.
-    if (boundStore !== store) {
-      // The handler dispatches `arLoopClosureDetected` itself, which rewrites
-      // stored trajectory — another odometry-frame change that stored QR
-      // poses do not follow. There is no callback for it, so the segmentation
-      // gate is told through the store the handler is given.
-      arSessionResources.loopClosureHandler = createLoopClosureHandler(
-        segmentAwareStore(store)
-      );
-      boundStore = store;
-    }
-    // `getCurrentArPose()` is nulled by the framework on tracking loss and
-    // only repopulated AFTER this callback ran on the recovery frame, so the
-    // first pose the handler sees after a reset is genuinely fresh — a
-    // recovery jump can never be misread as a loop closure.
-    const pose = getCurrentArPose();
-    if (!pose) {
-      return;
-    }
-    scratchPos[0] = pose.position.x;
-    scratchPos[1] = pose.position.y;
-    scratchPos[2] = pose.position.z;
-    scratchRot[0] = pose.orientation.x;
-    scratchRot[1] = pose.orientation.y;
-    scratchRot[2] = pose.orientation.z;
-    scratchRot[3] = pose.orientation.w;
-    arSessionResources.loopClosureHandler!.processPose(scratchPos, scratchRot);
-  });
-  return () => {
-    unregisterFrame();
-    arSessionResources.loopClosureHandler = null;
-  };
 }
 
 /**
@@ -1021,9 +922,6 @@ async function main(): Promise<void> {
     onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
     onMarkNewRefPoint: () =>
       refPointHandlers.handleMarkRefPoint({ forceNew: true }),
-    onMarkPhase: () => {
-      phaseMarkerHandler.markPhase();
-    },
     onToggleMap: handleToggleMap,
     onMapZoomIn: handleMapZoomIn,
     onMapZoomOut: handleMapZoomOut,
@@ -1269,22 +1167,12 @@ async function handleEnterAR(): Promise<void> {
       );
     }
 
-    // Live loop-closure capture (experimental, default OFF): the per-frame
-    // feed is registered only when the operator opted in — OFF keeps the
-    // frame loop untouched (zero cost).
-    arSessionScope.wire(
-      'Loop-closure capture',
-      recordingOptions.loopClosureDebug.detectorEnabled,
-      () => wireLoopClosureCapture()
-    );
-    // The relocalization feed runs by default. While the legacy loop-closure
-    // detector is on it stays off, so one frame jump is never recorded
-    // twice (as a loop closure and as a relocalization). A start failure is
-    // logged by the scope and never stops Enter AR.
-    arSessionScope.wire(
-      'Relocalization feed',
-      !recordingOptions.loopClosureDebug.detectorEnabled,
-      () => wireRelocalizationFeed()
+    // The relocalization feed runs on every Enter AR: it is the only
+    // producer of the recording's relocalization actions, so no setting
+    // switches it off. A start failure is logged by the scope and never
+    // stops Enter AR.
+    arSessionScope.wire('Relocalization feed', true, () =>
+      wireRelocalizationFeed()
     );
 
     // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back
@@ -1357,19 +1245,13 @@ async function handleEnterAR(): Promise<void> {
           // An origin reset is not a relocalization: the feed starts over.
           arSessionResources.relocalizationFeed?.forget();
           store.dispatch(odometryTrackingRestarted(payload));
-          // Origin reset: clear the loop-closure handler's last-pose memory
-          // (deactivate ⇒ reset) before re-arming — the reference-space jump
-          // is an origin correction, not a relocalization loop closure.
-          arSessionResources.loopClosureHandler?.setTrackingActive(false);
-          arSessionResources.loopClosureHandler?.setTrackingActive(true);
           updateArInfo('');
           log.info('AR tracking restarted — alignment correction dispatched');
         },
         onLost: () => {
           updateArInfo('⚠️ LOST');
-          // Stop feeding poses + forget the last pose: the pose jump across a
-          // loss must never be recorded as a loop closure.
-          arSessionResources.loopClosureHandler?.setTrackingActive(false);
+          // Forget the last pose: the pose jump across a loss must never be
+          // recorded as a relocalization.
           arSessionResources.relocalizationFeed?.forget();
           showError(
             'AR tracking lost. Try moving to a well-lit area with more visual features.'
@@ -1378,7 +1260,6 @@ async function handleEnterAR(): Promise<void> {
         // Seamless recovery (Case 1: same coordinate frame) — clears the
         // "LOST" UI warning without dispatching an alignment correction.
         onRecovered: () => {
-          arSessionResources.loopClosureHandler?.setTrackingActive(true);
           arSessionResources.relocalizationFeed?.forget();
           updateArInfo('');
           log.info('AR tracking recovered (same coordinate frame)');

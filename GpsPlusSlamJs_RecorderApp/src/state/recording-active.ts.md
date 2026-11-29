@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One predicate for "will an action dispatched now reach the recording's `actions/`?", shared by every recorder handler that records something on a tap: the reference-point mark ([ref-point-handlers.ts](../ref-points/ref-point-handlers.ts.md)) and the phase marker ([phase-marker-handler.ts](../recording/phase-marker-handler.ts.md)).
+One predicate for "will an action dispatched now reach the recording's `actions/`?", shared by every recorder handler that records something on a tap: today the reference-point mark ([ref-point-handlers.ts](../ref-points/ref-point-handlers.ts.md)).
 
 ## Public API
 
@@ -24,4 +24,4 @@ if (!isRecordingActive(store.getState(), deps.isStopInProgress())) {
 ## Tests
 
 - [recording-active.test.ts](recording-active.test.ts): the true case, the stop window, and the malformed states.
-- Exercised through [ref-point-handlers.test.ts](../ref-points/ref-point-handlers.test.ts) and [phase-marker-handler.property.test.ts](../recording/phase-marker-handler.property.test.ts).
+- Exercised through [ref-point-handlers.test.ts](../ref-points/ref-point-handlers.test.ts).

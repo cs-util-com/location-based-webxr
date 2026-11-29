@@ -43,7 +43,6 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import { selectRefPointEntries } from '../state/ref-points-slice';
-import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
 import { runPackagingJob } from '../recording/packaging-job';
 
@@ -161,7 +160,6 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           alignmentMatrix: null,
           alignmentSnapshotNuePositions: [],
           refPoints: selectRefPointEntries(state.refPoints),
-          phaseMarkerCount: selectPhaseMarkerCount(state),
         })
       );
     },

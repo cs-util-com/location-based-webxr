@@ -113,7 +113,7 @@ vi.mock('gps-plus-slam-app-framework/ar/depth-occluder', () => ({
   DepthOccluder: mockDepthOccluderCtor,
 }));
 // The relocalization feed registers its own frame callback; it is covered
-// in main.loop-closure-wiring.test.ts and kept out of the counts here.
+// in main.relocalization-wiring.test.ts and kept out of the counts here.
 vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
   startRelocalizationFeed: vi.fn(() => ({
     frame: vi.fn(),
@@ -282,7 +282,6 @@ vi.mock('./state/recording-options', () => ({
       gpsAlignmentMarkers: true,
       compassCubes: true,
     },
-    loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
   }),
 }));
