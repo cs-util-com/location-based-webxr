@@ -74,7 +74,7 @@ describe("no clock produces a negative duration", () => {
         }),
         async (readings) => {
           const source = new OverpassSource({
-            userAgent: "gps-plus-slam-osm-tests/1.0 (+https://example.invalid)",
+            userAgent: "osm-h3-tests/1.0 (+https://example.invalid)",
             fetchImpl: () =>
               Promise.resolve(
                 new Response(JSON.stringify(OK_BODY), {

@@ -36,8 +36,8 @@ actually looks like at real scale.
 - **No store, no worker, no Overpass, no terrain.** `POI_MODELS` is pure data
   from the package. If this page ever needs a network stub in its e2e, it has
   grown a dependency it exists to avoid.
-- **Ranking order, not alphabetical.** `poi-ranking.ts` chose these fifty by
-  global usage, so reading top-left to bottom-right is reading most-common to
+- **Ranking order, not alphabetical.** These fifty were chosen by global usage
+  (checked in the osm-h3 package's `scripts/poi-usage-counts.test.mjs`), so reading top-left to bottom-right is reading most-common to
   least — the order in which a wrong model matters most.
 - **THE RETURNED DISPOSER MUST BE HELD BY THE CALLER.** It closes over the
   renderer; drop it and nothing references the `WebGLRenderer` any more. The
@@ -80,6 +80,6 @@ window.addEventListener("pagehide", dispose, { once: true });
 - `playwright-tests/` › _"the POI model gallery"_ — the page
   loads, reports fifty from the data rather than a hard-coded number, draws
   non-background pixels, and logs no error.
-- `gps-plus-slam-osm`'s `poi-models.contract.test.ts` — that the models
+- `osm-h3`'s `poi-models.contract.test.ts` — that the models
   themselves are non-degenerate. That is the other half of F28 and it lives with
   the data.

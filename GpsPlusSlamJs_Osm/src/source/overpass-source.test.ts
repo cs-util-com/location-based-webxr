@@ -59,7 +59,7 @@ function makeSource(
 ) {
   const sleeps: number[] = [];
   const source = new OverpassSource({
-    userAgent: "gps-plus-slam-osm-tests/1.0 (+https://example.invalid)",
+    userAgent: "osm-h3-tests/1.0 (+https://example.invalid)",
     fetchImpl: fetchImpl as unknown as typeof fetch,
     // `random` drives TWO things since M6: the backoff jitter and the per-tile
     // endpoint draw. Zero pins both deterministically — zero jitter, and a draw
@@ -119,8 +119,8 @@ describe("the request itself", () => {
     const [url, init] = fetchImpl.mock.calls[0]!;
     expect(url).toBe(DEFAULT_OVERPASS_ENDPOINTS[0]);
     expect(init.method).toBe("POST");
-    expect(init.headers["User-Agent"]).toMatch(/gps-plus-slam-osm-tests/);
-    expect(init.headers["Referer"]).toMatch(/gps-plus-slam-osm-tests/);
+    expect(init.headers["User-Agent"]).toMatch(/osm-h3-tests/);
+    expect(init.headers["Referer"]).toMatch(/osm-h3-tests/);
 
     const body = new URLSearchParams(init.body as string).get("data")!;
     expect(body).toContain("[out:json]");

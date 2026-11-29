@@ -513,15 +513,15 @@ importers:
       gps-plus-slam-app-framework:
         specifier: workspace:*
         version: link:../GpsPlusSlamJs_AppFramework
-      gps-plus-slam-osm:
-        specifier: workspace:*
-        version: link:../GpsPlusSlamJs_Osm
       h3-js:
         specifier: ^4.5.0
         version: 4.5.0
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
+      osm-h3:
+        specifier: workspace:*
+        version: link:../GpsPlusSlamJs_Osm
       three:
         specifier: ^0.185.1
         version: 0.185.1
@@ -598,12 +598,12 @@ importers:
 
   GpsPlusSlamJs_OsmTiles:
     dependencies:
-      gps-plus-slam-osm:
-        specifier: workspace:*
-        version: link:../GpsPlusSlamJs_Osm
       h3-js:
         specifier: ^4.5.0
         version: 4.5.0
+      osm-h3:
+        specifier: workspace:*
+        version: link:../GpsPlusSlamJs_Osm
     devDependencies:
       '@types/node':
         specifier: ^25.9.5
@@ -926,12 +926,12 @@ importers:
       gps-plus-slam-globe:
         specifier: workspace:*
         version: link:../GpsPlusSlamJs_Globe
-      gps-plus-slam-osm:
-        specifier: workspace:*
-        version: link:../GpsPlusSlamJs_Osm
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
+      osm-h3:
+        specifier: workspace:*
+        version: link:../GpsPlusSlamJs_Osm
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4

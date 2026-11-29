@@ -41,7 +41,7 @@ import {
   type ShadowDeviceClass,
   type ShadowTier,
 } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
-import type { GeoEvent, LatLng } from "gps-plus-slam-osm";
+import type { GeoEvent, LatLng } from "osm-h3";
 
 import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
