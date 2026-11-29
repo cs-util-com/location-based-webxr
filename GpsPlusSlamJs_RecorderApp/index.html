@@ -499,12 +499,20 @@ No errors</pre>
               📜 View Full Logs
             </button>
             <button
+              id="btn-copy-log"
+              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 disabled:opacity-60 disabled:cursor-wait text-white rounded-lg font-medium transition-all"
+            >
+              📋 Copy Log
+            </button>
+            <button
               id="btn-new-recording"
               class="flex-1 px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-all"
             >
               🔄 New Recording
             </button>
           </div>
+          <!-- Copy Log's manual-copy box, shown when the clipboard refuses. -->
+          <div id="summary-log-fallback" class="hidden"></div>
 
           <p
             id="summary-footnote"

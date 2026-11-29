@@ -19,6 +19,7 @@ import {
   ZIP_FILE_TYPE,
 } from 'gps-plus-slam-app-framework/storage';
 import { showToast, TOAST_DURATION_ERROR } from './toast';
+import { wireCopyLogButton, type CopyLogButton } from './copy-log-button';
 import type { SessionExportView } from './session-export-view';
 import { formatDistance } from 'gps-plus-slam-app-framework/utils/format-distance';
 import type {
@@ -38,6 +39,11 @@ interface SessionSummaryCallbacks {
   onNewRecording: () => void;
   /** Called when user clicks "View Logs" - optional */
   onViewLogs?: () => void;
+  /**
+   * The log text the Copy Log button copies, read at the tap; without it
+   * the button does nothing.
+   */
+  getLogText?: () => string;
   /**
    * Called when the user taps the zip button: it shares a ready zip or
    * retries a failed packaging, depending on the store's state.
@@ -106,6 +112,9 @@ export interface SessionSummaryData {
 }
 
 // --- Cached DOM Elements ---
+
+/** The Copy Log button's wiring; reset each time a summary is shown. */
+let copyLogButton: CopyLogButton | null = null;
 
 let cachedElements: {
   panel: HTMLElement;
@@ -322,6 +331,30 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
       callbacks.onViewLogs?.();
     });
   }
+
+  // Copy Log, beside View Logs: the outcome on the button and as a toast,
+  // and the text pre-selected below the buttons when the clipboard refuses.
+  copyLogButton?.dispose();
+  copyLogButton = null;
+  const btnCopyLog = document.getElementById(
+    'btn-copy-log'
+  ) as HTMLButtonElement | null;
+  const logFallback = document.getElementById('summary-log-fallback');
+  const getLogText = callbacks.getLogText;
+  if (btnCopyLog && logFallback && getLogText) {
+    copyLogButton = wireCopyLogButton({
+      button: btnCopyLog,
+      fallbackHost: logFallback,
+      getText: getLogText,
+      notify: (message, severity) =>
+        showToast(
+          message,
+          severity === 'error'
+            ? { severity, duration: TOAST_DURATION_ERROR }
+            : { severity }
+        ),
+    });
+  }
 }
 
 /**
@@ -334,6 +367,8 @@ export function showSessionSummary(data: SessionSummaryData): void {
   if (!cachedElements) {
     throw new Error('showSessionSummary called before initSessionSummary()');
   }
+  // A manual-copy box from an earlier summary is not this recording's log.
+  copyLogButton?.reset();
 
   // Populate the summary data
   cachedElements.duration.textContent = formatDuration(

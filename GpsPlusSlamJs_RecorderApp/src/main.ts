@@ -93,6 +93,7 @@ import {
   RECORDER_PERF_SOURCES,
   wirePerfSampleFrames,
 } from './recording/perf-sample-sources';
+import { loggerRingText } from './recording/session-log-collector';
 import {
   prefetchUaCh,
   readLiveDeviceInfo,
@@ -1017,6 +1018,9 @@ async function main(): Promise<void> {
       // Issue #5: Show log panel from summary screen
       showLogPanel();
     },
+    // The recording's own log; the logger's last lines outside one.
+    getLogText: () =>
+      recordingSessionHandlers.getSessionLogText() ?? loggerRingText(),
     onSharePressed: () => {
       void recordingSessionHandlers.handleSharePressed();
     },
