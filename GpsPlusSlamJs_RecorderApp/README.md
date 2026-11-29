@@ -766,6 +766,12 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles when you walk back to a place seen earlier.
+  1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
+  2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
+  3. Open `http://localhost:5173` in Chrome on the phone.
+  4. In Settings, keep "Capture images during recording" on, tick "Correct drift on revisits", save, and enter AR. Walk a loop that comes back to its start.
+  5. After the session, open Settings and press "Copy revisit correction log" to copy the per-check log for a bug report.
 
 ### Tech Stack
 
