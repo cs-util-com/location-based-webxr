@@ -60,10 +60,10 @@ describe('readPerfDevice (properties)', () => {
           device.hardwareConcurrency,
           device.deviceMemoryGb,
         ]) {
-          if (value !== null) {
-            expect(value).toBeGreaterThan(0);
-            expect(Number.isFinite(value)).toBe(true);
-          }
+          // Null, or a positive finite number: never 0, NaN or Infinity.
+          expect(value === null || (Number.isFinite(value) && value > 0)).toBe(
+            true
+          );
         }
         expect(device.gpuRenderer).toBeNull();
       })
@@ -74,14 +74,15 @@ describe('readPerfDevice (properties)', () => {
     fc.assert(
       fc.property(anyEnv, (env) => {
         const device = readPerfDevice(env);
-        if (device.screenCss === null) {
-          expect(device.screenDevice).toBeNull();
-          return;
-        }
-        expect(device.screenDevice).toEqual({
-          width: Math.round(device.screenCss.width * device.devicePixelRatio),
-          height: Math.round(device.screenCss.height * device.devicePixelRatio),
-        });
+        const css = device.screenCss;
+        expect(device.screenDevice).toEqual(
+          css === null
+            ? null
+            : {
+                width: Math.round(css.width * device.devicePixelRatio),
+                height: Math.round(css.height * device.devicePixelRatio),
+              }
+        );
       })
     );
   });
