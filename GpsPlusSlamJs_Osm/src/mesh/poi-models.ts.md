@@ -72,7 +72,7 @@ totals are a **range of roughly 2.1–2.5 m** rather than a flat 2.5 (DEC-S21).
 
 ## Invariants & assumptions
 
-- **Fifty, chosen by data rather than taste** (DEC-R4-7). The ranking runs
+- **Fifty, chosen by data rather than taste.** The ranking runs
   over the captured usage counts in `scripts/poi-usage-counts.test.mjs`, which
   asserts the registry still equals it — a ranked
   kind with no model is a marker that silently falls back to a cone, and a model

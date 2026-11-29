@@ -1,10 +1,11 @@
 /**
  * Projects the rule sheet's `Count` column (worldwide usage per tag, from
- * taginfo) into the test-only file `scripts/poi-usage-counts.csv`.
+ * taginfo) into the test-only file
+ * `scripts/__test-fixtures__/poi-usage-counts.csv`.
  *
  * The counts decide which POI kinds get their own 3D model: the fifty most
  * common eligible kinds. They are OSM-derived, so they stay out of the shipped
- * package; the importer writes them here, next to the scripts, and
+ * package; the importer writes them beside the scripts, and
  * `poi-usage-counts.test.mjs` checks the committed model registry against a
  * ranking of them. A re-import that moves a kind in or out of the fifty fails
  * that test until the models follow.

@@ -28,7 +28,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "rules", "default-rules.ts");
 // Test-only, outside the published files: the usage counts that decide which
 // POI kinds get a model (see poi-usage-counts.mjs).
-const COUNTS_OUT = join(HERE, "poi-usage-counts.csv");
+const COUNTS_OUT = join(HERE, "__test-fixtures__", "poi-usage-counts.csv");
 
 const response = await fetch(CSV_URL, {
   headers: { "User-Agent": "osm-h3 import-rule-table" },

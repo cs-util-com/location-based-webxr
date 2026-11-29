@@ -8,7 +8,7 @@ import { POI_KEYS } from "../src/mesh/poi.ts";
 import { parseUsageCount, toUsageCountsCsv } from "./poi-usage-counts.mjs";
 
 const COUNTS_CSV = readFileSync(
-  new URL("./poi-usage-counts.csv", import.meta.url),
+  new URL("./__test-fixtures__/poi-usage-counts.csv", import.meta.url),
   "utf8",
 );
 

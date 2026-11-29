@@ -26,7 +26,7 @@ import { parseCsv } from "../src/rules/csv.ts";
  *
  * `Count` holds worldwide usage per tag, from taginfo. It only decides which
  * POI kinds get a 3D model: the importer projects it into the test-only
- * `scripts/poi-usage-counts.csv` (see `poi-usage-counts.mjs`), where a test
+ * `scripts/__test-fixtures__/poi-usage-counts.csv` (see `poi-usage-counts.mjs`), where a test
  * checks the model registry against it, so nothing in the package reads it.
  */
 export const SHIPPED_EXCLUDED_COLUMNS = Object.freeze([

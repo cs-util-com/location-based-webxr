@@ -35,7 +35,7 @@ bottom tier, and the only one that works with no network and no cache.
   (`Count`) and the id-less rows (a
   pasted block of tag-usage statistics) at generation; the Google Sheet keeps
   every column. `Count` (worldwide usage per tag, from taginfo) is stripped too;
-  the importer writes it to the test-only `scripts/poi-usage-counts.csv`, the
+  the importer writes it to the test-only `scripts/__test-fixtures__/poi-usage-counts.csv`, the
   one place it is read. A hand edit that brought a stripped column back fails
   `default-rules.test.ts`.
 - **Regenerating changes behaviour.** The captured sheet decides what every

@@ -34,7 +34,7 @@ replaced, so the strip happens here, at generation.
 - **Nothing OSM-derived ships.** `Description` is OpenStreetMap wiki text,
   `w` its wiki-page marker and `Count` taginfo usage counts. The counts still
   decide which POI kinds get a model, so the importer projects them into the
-  test-only `poi-usage-counts.csv` (`poi-usage-counts.mjs`) instead.
+  test-only `__test-fixtures__/poi-usage-counts.csv` (`poi-usage-counts.mjs`) instead.
 - `serializeCsv(parseCsv(text))` reproduces a sheet export byte for byte, so a
   re-import changes only what it strips.
 

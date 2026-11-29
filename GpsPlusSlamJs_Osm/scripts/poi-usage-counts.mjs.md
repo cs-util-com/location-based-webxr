@@ -3,9 +3,9 @@
 ## Purpose
 
 Projects the rule sheet's `Count` column (worldwide usage per tag, from
-taginfo) into `scripts/poi-usage-counts.csv`. Used by `import-rule-table.mjs`
-(`pnpm run import:rule-table`), which writes that file next to the shipped
-snapshot.
+taginfo) into `scripts/__test-fixtures__/poi-usage-counts.csv`. Used by
+`import-rule-table.mjs` (`pnpm run import:rule-table`), which writes that file
+alongside the shipped snapshot.
 
 The counts decide which POI kinds get their own 3D model: the
 `POI_MODEL_LIMIT` (50) most common kinds of the keys a POI marker is placed for
