@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The package is named `osm-h3`** (was `gps-plus-slam-osm`, never
+  published). Imports change from `gps-plus-slam-osm` and
+  `gps-plus-slam-osm/<entry>` to `osm-h3` and `osm-h3/<entry>`; the entry
+  points are unchanged. The README states that the project is not endorsed by
+  or affiliated with the OpenStreetMap Foundation, and the package is released
+  by `.github/workflows/publish-osm-h3.yml` on an `osm-h3@<version>` tag.
+
 ### Added
 
 - **Buildings, roads and trees can draw a mix of their looks** (`three`):
