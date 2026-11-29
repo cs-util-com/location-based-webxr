@@ -57,7 +57,15 @@ dismiss }`, all `Promise<void>` that never reject.
   The error toast is app-global, so it shows only under the same two
   conditions as a kept zip (the claiming store is still current and its
   busy row is still this recording); a failure of a row no longer on
-  screen is only logged.
+  screen is only logged, with the reason `rowGone` gives (the store was
+  swapped, or the row left the list), so a row the user was not told about
+  can be explained from the logs. Logging only is deliberate for now: every
+  store swap today is the user leaving the setup screen (Start or a
+  replay), and on return the row is listed again and looks untouched, so a
+  plain retry is what the user would do anyway. The one case where that
+  retry cannot help is `RecordingNotFoundError` (the folder is gone): the
+  next tap fails again on screen and that toast points to "Remove from
+  list".
 - One job at a time per store: a tap while any row of the current store is
   busy is ignored. A job outlives a store swap (Enter AR and Start are not
   disabled while a row packages), so after a swap a new store may run its
@@ -94,7 +102,8 @@ dismiss }`, all `Promise<void>` that never reject.
   an earlier store kept off the current store's job, a
   cancelled share keeps the row ready, another row drops the kept zip, the
   gone-files text, the export failure (shown for the row on screen, only
-  logged after a store swap or once the row left the list), the list
+  logged, with the reason, after a store swap or once the row left the
+  list), the list
   reload reaching a store swapped in during the removal (share and
   dismiss), the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.

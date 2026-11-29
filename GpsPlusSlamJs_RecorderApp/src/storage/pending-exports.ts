@@ -126,7 +126,8 @@ export function corruptCopyName(at: number): string {
  * The newest MAX_ENTRIES of `list`. Dropping the oldest is never silent: one
  * warning names the newest dropped sessions (just below the cut, the likeliest
  * still wanted) and counts the older ones (their files stay in OPFS), so its
- * length stays bounded however large the file was.
+ * length stays bounded however large the file was. The count comes before
+ * the names, oldest first, so it cannot be read as "older than the last name".
  */
 function capped(list: PendingExport[]): PendingExport[] {
   if (list.length <= MAX_ENTRIES) return list;
@@ -137,7 +138,7 @@ function capped(list: PendingExport[]): PendingExport[] {
     .join(', ');
   const older = dropped.length - MAX_NAMED_IN_WARNING;
   log.warn(
-    `The recovery list is over ${MAX_ENTRIES} entries; no longer listing the oldest ${dropped.length} (their files stay on this device): ${named}${older > 0 ? ` and ${older} older` : ''}`
+    `The recovery list is over ${MAX_ENTRIES} entries; no longer listing the oldest ${dropped.length} (their files stay on this device): ${older > 0 ? `${older} older not named, then ` : ''}${named}`
   );
   return list.slice(-MAX_ENTRIES);
 }

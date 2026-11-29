@@ -169,11 +169,18 @@ export function createPendingExportRecovery(
       kept = { sessionName, blob };
       store.dispatch(recoveryReady(sessionName));
     } catch (err) {
-      log.error(`Packaging ${sessionName} from the list failed:`, err);
-      // The toast is app-global: it names only a row still on screen.
-      if (!rowGone(store, sessionName)) {
-        deps.showError(packagingErrorText(sessionName, err));
+      // The toast is app-global: it names only a row still on screen. A row
+      // gone is only logged, with the reason, so the silence is explainable.
+      const gone = rowGone(store, sessionName);
+      if (gone) {
+        log.error(
+          `Packaging ${sessionName} from the list failed (not shown: ${gone}):`,
+          err
+        );
+        return;
       }
+      log.error(`Packaging ${sessionName} from the list failed:`, err);
+      deps.showError(packagingErrorText(sessionName, err));
     }
   }
 
