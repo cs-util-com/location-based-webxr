@@ -55,11 +55,8 @@ import {
   pickQueryKnobs,
   type PerfRecorder,
 } from "./perf-log.js";
-import {
-  mountPerfLogPanel,
-  readBrowserDevice,
-  type PerfLogPanel,
-} from "./perf-log-panel.js";
+import { mountPerfLogPanel, type PerfLogPanel } from "./perf-log-panel.js";
+import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 import {
   DEFAULT_CELL_PRESET,
   cellPreset,

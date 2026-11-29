@@ -469,6 +469,9 @@ const entryFiles = [
   // The one copy-to-clipboard-with-feedback sequence (Tour Viewer
   // follow-up F7), deep-imported by the Tour Viewer.
   'src/utils/copy-with-feedback.ts',
+  // The device probe, deep-imported by OsmDemo's perf log and the
+  // Recorder's diagnostics notes.
+  'src/utils/perf-device.ts',
   // Its text encoding: the Tour Viewer previews the poster text as the PDF
   // prints it (M0c review).
   'src/utils/qr-payload/pdf-text.ts',

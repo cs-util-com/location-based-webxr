@@ -4,6 +4,12 @@
 
 ### Added
 
+- **`utils/perf-device`** (deep import): the device probe, `readPerfDevice(env)`
+  and `readBrowserDevice(canvas, gl)` return the user agent, pixel ratio,
+  screen and canvas sizes, cores, memory, GPU names and pointer kind, null
+  wherever the browser hides one. Moved from the OsmDemo perf log, so the
+  Recorder's diagnostics describe a device with the same fields.
+
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,
 wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
