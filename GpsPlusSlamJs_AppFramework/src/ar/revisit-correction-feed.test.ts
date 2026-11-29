@@ -2,10 +2,13 @@ import '../test-setup';
 import { afterEach, describe, expect, it } from 'vitest';
 import { configureStore, type UnknownAction } from '@reduxjs/toolkit';
 import {
+  arLoopClosureDetected,
   gpsDataReducer,
+  odometryTrackingRestarted,
   setZeroPos,
   type RevisitWorkerLike,
 } from 'gps-plus-slam-js';
+import { SEGMENTING_ACTION_TYPES } from '../state/segmenting-actions';
 import {
   createRevisitCorrectionFeed,
   startRevisitCorrectionFeed,
@@ -120,6 +123,49 @@ describe('createRevisitCorrectionFeed', () => {
     store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 })); // no move
     expect(resets(worker)).toHaveLength(1);
     expect(feed.logText()).toMatch(/reset: odometry frame moved/);
+  });
+
+  // Why: the library's client starts a segment by itself only on a raw pose
+  // jump of 1 m or more; an AR loop closure, a tracking restart or a
+  // relocalization that moves the frame less is seen only by the app. The
+  // library requires the app to reset on every one of them, whatever its
+  // size, or the next solve straddles two frames.
+  it('resets on every segmenting action, even with no pose jump', () => {
+    const { worker, store, setClock, feed } = setup();
+    const q = { x: 0, y: 0, z: 0, w: 1 };
+    const p = { x: 0, y: 0, z: 0 };
+    // Small render poses only: the client's jump rule never fires.
+    feed.renderPose(60_900, [0, 1.5, 0], PROJECTION);
+    feed.renderPose(60_950, [0.01, 1.5, 0]);
+    setClock(61_000);
+    store.dispatch(
+      odometryTrackingRestarted({
+        lastValidOdomPos: p,
+        lastValidOdomRot: q,
+        newOdomRot: q,
+      })
+    );
+    setClock(62_000);
+    store.dispatch(
+      arLoopClosureDetected({
+        lastPos: p,
+        newPos: { x: 0.2, y: 0, z: 0 },
+        lastRot: q,
+        newRot: q,
+      })
+    );
+    setClock(63_000);
+    store.dispatch({
+      type: 'arSpaceCorrection/relocalizationObserved',
+      payload: {},
+    });
+    expect(resets(worker)).toEqual([
+      { type: 'reset', reason: 'odometry frame moved', t: 61_000 },
+      { type: 'reset', reason: 'odometry frame moved', t: 62_000 },
+      { type: 'reset', reason: 'odometry frame moved', t: 63_000 },
+    ]);
+    // One reset per segmenting action type, none missed.
+    expect(resets(worker)).toHaveLength(SEGMENTING_ACTION_TYPES.length);
   });
 
   // Why: a correction solved before the reset arrives after it; dispatched,
