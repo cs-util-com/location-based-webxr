@@ -209,7 +209,7 @@ describe('wireRevisitCorrection', () => {
   // Why: the worker can only scale what it recognises with depth of the
   // same moment; a sample from another second, or one without its view's
   // projection, would mislead it and must not go along.
-  it('passes the latest depth sample only within the pairing window and with a projection', () => {
+  it('passes the nearest depth sample only within the pairing window and with a projection', () => {
     const { worker, wiring: w } = setup();
     const t = T0 + 10_000;
     tick(t - 16);
