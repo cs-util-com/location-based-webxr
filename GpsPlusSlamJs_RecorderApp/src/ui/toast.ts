@@ -58,8 +58,12 @@ const TOAST_CONTAINER_ID = 'toast-container';
  */
 const AR_OVERLAY_ROOT_ID = 'app';
 
-/** Layout classes, applied to every message regardless of severity. */
+/**
+ * Layout classes, applied to every message regardless of severity. The toast
+ * carries no action, so taps pass through it to the control underneath.
+ */
 const LAYOUT_CLASSES = [
+  'pointer-events-none',
   'fixed',
   'bottom-20',
   'left-1/2',

@@ -84,6 +84,7 @@ Remove the toast system from DOM. Primarily for testing cleanup.
 - **Hiding cancels a queued text write**, so a dismissed toast cannot be repopulated and announced a moment later
 - Container is positioned at bottom-center of viewport
 - z-index 100 ensures visibility over most content
+- **Taps pass through it** (`pointer-events-none`): it carries no action, and over the HUD it can land on a control (the HUD menu's manual-copy Done in landscape), which a tap must still reach
 - **AR overlay nesting:** the container is a descendant of the `#app` overlay root so it composites over the AR camera in immersive-ar; it degrades to `document.body` only when `#app` is absent.
 - **Tailwind utility classes:** All styling (layout + severity colors) uses Tailwind utility classes via `classList`, consistent with the rest of the Recorder App UI. Severity-specific classes are declared in the `SEVERITY_CLASSES` constant map.
 

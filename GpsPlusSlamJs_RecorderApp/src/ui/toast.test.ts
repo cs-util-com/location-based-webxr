@@ -243,6 +243,16 @@ describe('Toast Notification', () => {
       expect(container!.style.bottom).toBe('');
     });
 
+    // Why: the toast floats over the HUD (z 100) and carries no action. In
+    // landscape it lands on the HUD menu's manual-copy Done button; a tap
+    // there must reach the control, not die on a message.
+    it('lets taps through to whatever is under it', () => {
+      show('Anything');
+      expect(toastElement()!.classList.contains('pointer-events-none')).toBe(
+        true
+      );
+    });
+
     it('applies severity colors via Tailwind classes not inline styles', () => {
       show('Info', { severity: 'info' });
       expect(toastElement()!.className).toContain('bg-blue-500/90');
