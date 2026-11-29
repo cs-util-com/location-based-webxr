@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>HUD Overflow Menu - Corner</title>
+    <style>
+      :root {
+        --red-600: #dc2626;
+        --red-500: #ef4444;
+        --blue-600: #2563eb;
+        --green-600: #16a34a;
+        --amber-600: #d97706;
+        --gray-400: #9ca3af;
+        --gray-600: #4b5563;
+        --gray-700a: rgb(55 65 81 / 80%);
+        --yellow-400: #facc15;
+        --green-400: #4ade80;
+        --pad: 1rem;
+        --safe-t: env(safe-area-inset-top, 0px);
+        --safe-r: env(safe-area-inset-right, 0px);
+        --safe-b: env(safe-area-inset-bottom, 0px);
+        --safe-l: env(safe-area-inset-left, 0px);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #fff;
+        font-family:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          'Noto Sans', sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        cursor: pointer;
+      }
+
+      /* ---------- Mock camera feed ---------- */
+      #camera-frame {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+      }
+      #camera {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(
+            ellipse 60% 40% at 70% 18%,
+            rgb(255 250 230 / 55%),
+            transparent 70%
+          ),
+          linear-gradient(
+            180deg,
+            #8fb6d8 0%,
+            #b9d3e6 38%,
+            #9aa28e 39%,
+            #7f8a6e 52%,
+            #5d5f55 70%,
+            #3f4038 100%
+          );
+        overflow: hidden;
+        animation: sway 9s ease-in-out infinite alternate;
+      }
+      #camera::before {
+        /* buildings */
+        content: '';
+        position: absolute;
+        left: -5%;
+        right: -5%;
+        top: 22%;
+        height: 18%;
+        background:
+          linear-gradient(90deg, transparent 0 6%, #6b6e70 6% 14%, transparent 14% 18%,
+            #7d7a72 18% 31%, transparent 31% 36%, #5f6466 36% 44%, transparent 44% 58%,
+            #84807a 58% 70%, transparent 70% 75%, #676b6c 75% 88%, transparent 88%);
+        clip-path: polygon(0 40%, 6% 40%, 6% 10%, 14% 10%, 14% 55%, 18% 55%, 18% 0, 31% 0, 31% 45%,
+          36% 45%, 36% 20%, 44% 20%, 44% 60%, 58% 60%, 58% 15%, 70% 15%, 70% 50%, 75% 50%, 75% 5%,
+          88% 5%, 88% 55%, 100% 55%, 100% 100%, 0 100%);
+        opacity: 0.85;
+      }
+      #camera::after {
+        /* sensor noise */
+        content: '';
+        position: absolute;
+        inset: -50%;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+        mix-blend-mode: overlay;
+        animation: grain 0.6s steps(3) infinite;
+      }
+      @keyframes sway {
+        from { transform: translate(-1.5%, 0.5%) scale(1.04) rotate(-0.4deg); }
+        to { transform: translate(1.5%, -0.5%) scale(1.04) rotate(0.4deg); }
+      }
+      @keyframes grain {
+        0% { transform: translate(0, 0); }
+        33% { transform: translate(-3%, 2%); }
+        66% { transform: translate(2%, -3%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #camera, #camera::after { animation: none; }
+      }
+
+      /* ---------- HUD (mirrors the recorder's #hud / #controls) ---------- */
+      #hud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: calc(var(--pad) + var(--safe-t)) calc(var(--pad) + var(--safe-r)) 0
+          calc(var(--pad) + var(--safe-l));
+        pointer-events: none;
+        z-index: 10;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+      #hud > * {
+        pointer-events: auto;
+      }
+      .status-pill {
+        background: rgb(0 0 0 / 60%);
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+      }
+      .status-pill .row + .row {
+        margin-top: 0.25rem;
+      }
+      .muted { color: var(--gray-400); }
+      .yellow { color: var(--yellow-400); }
+      .green { color: var(--green-400); }
+      .red { color: #f87171; }
+
+      #controls {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 0 calc(var(--pad) + var(--safe-r)) calc(var(--pad) + var(--safe-b))
+          calc(var(--pad) + var(--safe-l));
+        pointer-events: none;
+        z-index: 10;
+      }
+      #controls > * {
+        pointer-events: auto;
+      }
+      #phase-row {
+        margin-left: auto;
+        width: fit-content;
+      }
+      .bottom-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+      }
+      .group {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .group-end {
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-end;
+      }
+      .pill-btn {
+        font-weight: 700;
+        padding: 0.75rem 1.5rem;
+        border-radius: 9999px;
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / 30%);
+        line-height: 1.5rem;
+      }
+      .btn-red { background: var(--red-600); }
+      .btn-blue { background: var(--blue-600); padding: 0.75rem 1rem; }
+      .btn-amber { background: var(--amber-600); padding: 0.75rem 1rem; margin-bottom: 0.5rem; }
+      .btn-green-sq {
+        background: var(--green-600);
+        font-size: 0.75rem;
+        padding: 0.5rem;
+        border-radius: 0.5rem;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .hidden { display: none !important; }
+      #rec-dot {
+        width: 0.75rem;
+        height: 0.75rem;
+        border-radius: 9999px;
+        background: var(--red-500);
+        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      @keyframes pulse { 50% { opacity: 0.5; } }
+      .map-pill {
+        display: flex;
+        flex-direction: column;
+        background: var(--gray-700a);
+        border-radius: 0.75rem;
+        overflow: hidden;
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / 30%);
+      }
+      .map-pill button {
+        background: transparent;
+        font-weight: 700;
+        padding: 0.5rem 0.75rem;
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+        min-width: 44px;
+      }
+      .map-pill button + button { border-top: 1px solid var(--gray-600); }
+
+      /* ---------- Direction 1: the corner kebab ---------- */
+      .kebab-wrap {
+        position: relative;
+        flex: none;
+        margin-left: 0.5rem;
+      }
+      #kebab {
+        /* 44 px hit target, a smaller, quieter visual disc inside it */
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        background: transparent;
+        border-radius: 9999px;
+        touch-action: manipulation;
+      }
+      #kebab .disc {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: rgb(0 0 0 / 38%);
+        display: grid;
+        place-items: center;
+        transition: background 120ms, box-shadow 120ms;
+      }
+      #kebab svg { opacity: 0.72; transition: opacity 120ms; }
+      #kebab:hover svg,
+      #kebab:focus-visible svg,
+      #kebab[aria-expanded='true'] svg { opacity: 1; }
+      #kebab[aria-expanded='true'] .disc {
+        background: rgb(0 0 0 / 78%);
+        box-shadow: 0 0 0 2px rgb(255 255 255 / 55%);
+      }
+      #kebab:focus-visible { outline: none; }
+      #kebab:focus-visible .disc { box-shadow: 0 0 0 2px #93c5fd; }
+      #kebab .dbg-badge {
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        background: #f59e0b;
+        border: 1.5px solid rgb(0 0 0 / 60%);
+      }
+
+      #menu {
+        position: fixed;
+        z-index: 70;
+        min-width: 220px;
+        max-width: min(300px, calc(100vw - 2rem));
+        background: rgb(17 17 20 / 92%);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 0.75rem;
+        box-shadow: 0 16px 32px rgb(0 0 0 / 45%);
+        padding: 0.25rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        transform-origin: top right;
+        animation: pop 120ms ease-out;
+      }
+      #menu[hidden] { display: none; }
+      @keyframes pop {
+        from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+        to { opacity: 1; transform: none; }
+      }
+      .menu-head {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.75rem 0.4rem;
+        font-size: 0.75rem;
+        color: var(--gray-400);
+        border-bottom: 1px solid rgb(255 255 255 / 8%);
+        margin-bottom: 0.2rem;
+      }
+      .menu-head .live-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--red-500);
+        animation: pulse 2s infinite;
+        flex: none;
+      }
+      .menu-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        min-height: 48px;
+        padding: 0.5rem 0.75rem;
+        background: transparent;
+        border-radius: 0.5rem;
+        text-align: left;
+        font-size: 0.95rem;
+      }
+      .menu-item:hover,
+      .menu-item:focus-visible {
+        background: rgb(255 255 255 / 10%);
+        outline: none;
+      }
+      .menu-item .ico { width: 1.4rem; text-align: center; flex: none; }
+      .menu-item .lbl { flex: 1; }
+      .menu-item .tag {
+        font-size: 0.65rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #fbbf24;
+        border: 1px solid rgb(251 191 36 / 45%);
+        border-radius: 0.3rem;
+        padding: 0 0.3rem;
+      }
+      .menu-item[aria-busy='true'] { opacity: 0.7; cursor: progress; }
+      .menu-item[aria-busy='true'] .ico::after {
+        content: '';
+        display: inline-block;
+        width: 0.9rem;
+        height: 0.9rem;
+        border: 2px solid rgb(255 255 255 / 35%);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 700ms linear infinite;
+        vertical-align: middle;
+      }
+      .menu-item[aria-busy='true'] .ico span { display: none; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      #toast {
+        position: fixed;
+        z-index: 80;
+        right: calc(var(--pad) + var(--safe-r));
+        max-width: calc(100vw - 2rem);
+        background: rgb(20 83 45 / 95%);
+        border: 1px solid rgb(74 222 128 / 50%);
+        color: #fff;
+        font-size: 0.875rem;
+        padding: 0.6rem 0.9rem;
+        border-radius: 0.6rem;
+        box-shadow: 0 8px 20px rgb(0 0 0 / 40%);
+        pointer-events: none;
+        transition: opacity 180ms, transform 180ms;
+      }
+      #toast[data-show='false'] { opacity: 0; transform: translateY(-6px); }
+
+      /* Sheets that open from the menu (clipboard fallback, debug panel stand-in) */
+      .sheet {
+        position: fixed;
+        z-index: 75;
+        display: flex;
+        flex-direction: column;
+        background: rgb(0 0 0 / 88%);
+        border: 1px solid rgb(255 255 255 / 14%);
+        border-radius: 0.75rem;
+        box-shadow: 0 16px 32px rgb(0 0 0 / 45%);
+        overflow: hidden;
+      }
+      .sheet[hidden] { display: none; }
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0 0 0 0.9rem;
+        background: rgb(30 30 30 / 95%);
+        border-bottom: 1px solid rgb(255 255 255 / 10%);
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: #d1d5db;
+        flex: none;
+      }
+      .sheet-close {
+        min-width: 44px;
+        min-height: 44px;
+        background: transparent;
+        color: var(--gray-400);
+        font-size: 1.5rem;
+      }
+      .sheet-body {
+        padding: 0.6rem 0.9rem 0.8rem;
+        font-size: 0.85rem;
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .sheet-body p { margin: 0; }
+      #fallback-text {
+        flex: 1;
+        min-height: 4.5rem;
+        width: 100%;
+        resize: none;
+        background: #0b0b0d;
+        color: #e5e7eb;
+        border: 1px solid #fbbf24;
+        border-radius: 0.4rem;
+        font: 0.72rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+        padding: 0.5rem;
+      }
+      .warn-line { color: #fbbf24; }
+      .dbg-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        min-height: 36px;
+      }
+      .dbg-row select,
+      .dbg-row input[type='range'] {
+        background: #1f2937;
+        color: #fff;
+        border: 0;
+        border-radius: 0.25rem;
+        padding: 0.25rem 0.5rem;
+        min-height: 32px;
+      }
+      .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.72rem; color: #d1d5db; }
+
+      /* ---------- Prototype controls (not part of the design) ---------- */
+      #proto {
+        position: fixed;
+        z-index: 200;
+        left: calc(0.5rem + var(--safe-l));
+        top: 50%;
+        transform: translateY(-50%);
+        font: 12px/1.35 ui-sans-serif, system-ui, sans-serif;
+        color: #111;
+      }
+      #proto-toggle {
+        background: repeating-linear-gradient(45deg, #fde047 0 8px, #facc15 8px 16px);
+        color: #111;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        font-size: 11px;
+        border: 2px dashed #111;
+        border-radius: 0.4rem;
+        min-height: 44px;
+        padding: 0 0.6rem;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+      }
+      #proto[data-open='true'] #proto-toggle { display: none; }
+      #proto-panel {
+        display: none;
+        width: 268px;
+        max-height: calc(100vh - 1rem);
+        overflow: auto;
+        background: #fefce8;
+        border: 2px dashed #111;
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.6rem 0.6rem;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+      }
+      #proto[data-open='true'] #proto-panel { display: block; }
+      .proto-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        font-size: 11px;
+        margin-bottom: 0.3rem;
+      }
+      .proto-title button {
+        background: #111;
+        color: #fde047;
+        border-radius: 0.3rem;
+        padding: 0 0.6rem;
+        min-height: 32px;
+        font-weight: 700;
+      }
+      .proto-group { margin-top: 0.45rem; }
+      .proto-group .g-label { font-weight: 700; margin-bottom: 0.15rem; }
+      .seg { display: flex; border: 1.5px solid #111; border-radius: 0.35rem; overflow: hidden; }
+      .seg button {
+        flex: 1;
+        background: #fff;
+        color: #111;
+        min-height: 32px;
+        font-size: 12px;
+        padding: 0 0.3rem;
+      }
+      .seg button + button { border-left: 1.5px solid #111; }
+      .seg button[aria-pressed='true'] { background: #111; color: #fde047; font-weight: 700; }
+      .proto-note { margin-top: 0.4rem; color: #444; }
+      #proto-check { margin-top: 0.45rem; font-weight: 700; }
+      #proto-check.ok { color: #166534; }
+      #proto-check.bad { color: #b91c1c; }
+      #proto-events {
+        margin-top: 0.3rem;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 0.3rem;
+        padding: 0.3rem;
+        height: 5.2rem;
+        overflow: auto;
+        font: 11px/1.3 ui-monospace, Consolas, monospace;
+        color: #333;
+      }
+      /* Short landscape phones: keep the prototype panel compact */
+      @media (max-height: 480px) {
+        #proto-panel { width: 250px; }
+        #proto-events { height: 3rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="camera-frame" aria-hidden="true"><div id="camera"></div></div>
+
+    <!-- HUD: status pill top-left, overflow button top-right -->
+    <div id="hud">
+      <div class="status-pill" id="status-pill">
+        <div class="row" id="status-row">
+          <span class="muted">📋 Status:</span>
+          <span id="status-text" class="yellow">AR ready</span>
+        </div>
+        <div class="row">
+          <span class="muted">GPS:</span> <span class="green" id="gps-acc">±4.1 m</span>
+        </div>
+        <div class="row">
+          <span class="muted">AR:</span> <span class="green">tracking</span>
+        </div>
+        <div class="row" id="frames-row">
+          <span class="muted">📷 Frames:</span> <span class="green" id="frames">0</span>
+        </div>
+      </div>
+
+      <div class="kebab-wrap" id="kebab-wrap">
+        <button
+          id="kebab"
+          type="button"
+          aria-label="More actions"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="menu"
+          title="More actions"
+        >
+          <span class="disc">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="4" r="1.9" fill="#fff" />
+              <circle cx="10" cy="10" r="1.9" fill="#fff" />
+              <circle cx="10" cy="16" r="1.9" fill="#fff" />
+            </svg>
+          </span>
+          <span class="dbg-badge hidden" id="dbg-badge" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- The dropdown card, anchored to the button by script -->
+    <div id="menu" role="menu" aria-labelledby="kebab" hidden>
+      <div class="menu-head" id="menu-head"></div>
+      <div id="menu-items"></div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite" data-show="false"></div>
+
+    <!-- Clipboard fallback: the log, pre-selected, to copy by hand -->
+    <section class="sheet" id="fallback" role="dialog" aria-labelledby="fallback-title" hidden>
+      <div class="sheet-head">
+        <span id="fallback-title">Copy log by hand</span>
+        <button class="sheet-close" type="button" data-close="fallback" aria-label="Close">×</button>
+      </div>
+      <div class="sheet-body">
+        <p class="warn-line">The clipboard was not available. The log is selected below - long-press it and choose Copy.</p>
+        <textarea id="fallback-text" readonly spellcheck="false" aria-label="Log text"></textarea>
+      </div>
+    </section>
+
+    <!-- Stand-in for the alignment debug panel -->
+    <section class="sheet" id="dbg-panel" role="dialog" aria-labelledby="dbg-title" hidden>
+      <div class="sheet-head">
+        <span id="dbg-title">Alignment debug panel</span>
+        <button class="sheet-close" type="button" data-close="dbg-panel" aria-label="Close">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="mono" id="dbg-readout">yaw 212.4° · churn 0.31°/fix (30) · compass 0.10 trusted · 142 fixes</div>
+        <label class="dbg-row"><span>preset</span>
+          <select><option>shipped</option><option>robust solver</option><option>compass heavy</option></select>
+        </label>
+        <label class="dbg-row"><span>compass</span>
+          <input type="range" min="0" max="1" step="0.05" value="0.1" />
+        </label>
+        <label class="dbg-row"><span>trust gate</span>
+          <select><option>binary</option><option>soft</option></select>
+        </label>
+        <label class="dbg-row"><span>heading penalty</span><input type="checkbox" /></label>
+        <p class="muted" style="font-size: 0.75rem">Stand-in content. Changes apply on the next GPS fix; the recording keeps running.</p>
+      </div>
+    </section>
+
+    <!-- Controls: same structure as the recorder's #controls -->
+    <div id="controls">
+      <div id="phase-row">
+        <button id="btn-phase" class="pill-btn btn-amber hidden" type="button" data-protected>🏁 Phase</button>
+      </div>
+      <div class="bottom-row">
+        <div class="group">
+          <button id="btn-start" class="pill-btn btn-red" type="button" data-protected>Start Recording</button>
+          <button id="btn-stop" class="pill-btn btn-red hidden" type="button" data-protected aria-label="Stop Recording">⏹ Stop</button>
+          <span id="rec-dot" class="hidden" aria-label="Recording in progress" data-protected></span>
+        </div>
+        <div class="group-end">
+          <div class="group" style="gap: 0.25rem">
+            <button id="btn-mark" class="pill-btn btn-blue hidden" type="button" data-protected>📍 Mark Point</button>
+            <button id="btn-plus" class="btn-green-sq hidden" type="button" data-protected aria-label="Add new ref point">➕</button>
+          </div>
+          <div class="map-pill" id="map-pill" data-protected>
+            <button type="button" aria-label="Map Zoom In">+</button>
+            <button type="button" aria-label="Map Zoom Out">−</button>
+            <button type="button" aria-label="Toggle Map">🗺️</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Prototype controls (not part of the design) ===== -->
+    <aside id="proto" data-open="false" aria-label="Prototype controls">
+      <button id="proto-toggle" type="button" aria-expanded="false">PROTOTYPE</button>
+      <div id="proto-panel">
+        <div class="proto-title">
+          <span>PROTOTYPE CONTROLS</span>
+          <button type="button" id="proto-hide">Hide</button>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">HUD state</div>
+          <div class="seg" data-key="hud">
+            <button data-v="ready">Ready</button><button data-v="recording">Recording</button><button data-v="stopped">Stopped</button>
+          </div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Debug mode</div>
+          <div class="seg" data-key="debug"><button data-v="off">Off</button><button data-v="on">On</button></div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Three-dot button shown</div>
+          <div class="seg" data-key="vis"><button data-v="everyone">For everyone</button><button data-v="debug">Debug only</button></div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Entries in the item list</div>
+          <div class="seg" data-key="count"><button data-v="2">2</button><button data-v="4">4</button></div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Clipboard</div>
+          <div class="seg" data-key="clip"><button data-v="ok">Works</button><button data-v="fail">Fails</button></div>
+        </div>
+        <div class="proto-note" id="proto-note"></div>
+        <div id="proto-check"></div>
+        <div id="proto-events" aria-live="off"></div>
+      </div>
+    </aside>
+
+    <script>
+      'use strict';
+      (() => {
+        // ------------------------------------------------------------------
+        // The one item list. A later item is one more entry here.
+        // ------------------------------------------------------------------
+        const ITEMS = [
+          { id: 'copy-log', icon: '📋', label: 'Copy log', debugOnly: false, run: copyLog },
+          { id: 'align-debug', icon: '🧭', label: 'Alignment debug panel', debugOnly: true, run: () => openSheet('dbg-panel') },
+          { id: 'copy-revisit', icon: '🔁', label: 'Copy revisit correction log', debugOnly: true, run: copyRevisitLog },
+          { id: 'log-panel', icon: '📜', label: 'Show log panel', debugOnly: false, run: () => { note('Log panel shown (stand-in)'); showToast('Log panel would open here'); } },
+        ];
+
+        const state = { hud: 'ready', debug: 'on', vis: 'everyone', count: '2', clip: 'ok', open: false };
+        const $ = (id) => document.getElementById(id);
+        const kebab = $('kebab');
+        const menu = $('menu');
+        const menuItems = $('menu-items');
+        const menuHead = $('menu-head');
+        const toast = $('toast');
+        let recStart = 0;
+        let frames = 0;
+
+        // ------------------------------------------------------------------
+        // Prototype controls
+        // ------------------------------------------------------------------
+        const params = new URLSearchParams(location.search);
+        for (const k of Object.keys(state)) if (params.has(k)) state[k] = params.get(k);
+        const protoEl = $('proto');
+        const setProtoOpen = (v) => {
+          protoEl.dataset.open = String(v);
+          $('proto-toggle').setAttribute('aria-expanded', String(v));
+        };
+        setProtoOpen(params.get('controls') === 'open' || (params.get('controls') !== 'closed' && window.innerWidth >= 1000));
+        $('proto-toggle').addEventListener('click', () => setProtoOpen(true));
+        $('proto-hide').addEventListener('click', () => setProtoOpen(false));
+        document.querySelectorAll('.seg').forEach((seg) => {
+          seg.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            state[seg.dataset.key] = b.dataset.v;
+            if (seg.dataset.key === 'hud') onHudState();
+            render();
+          });
+        });
+
+        function note(msg) {
+          const el = $('proto-events');
+          const t = new Date().toLocaleTimeString([], { hour12: false });
+          el.insertAdjacentHTML('afterbegin', `<div>${t} ${msg.replace(/</g, '&lt;')}</div>`);
+        }
+
+        // ------------------------------------------------------------------
+        // HUD state
+        // ------------------------------------------------------------------
+        function onHudState() {
+          if (state.hud === 'recording') { recStart = Date.now(); frames = 0; }
+          note(`HUD state: ${state.hud}`);
+        }
+        function fmt(ms) {
+          const s = Math.floor(ms / 1000);
+          return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+        }
+        setInterval(() => {
+          if (state.hud === 'recording') {
+            frames += 3;
+            $('frames').textContent = String(frames);
+            $('status-text').textContent = `Recording ${fmt(Date.now() - recStart)}`;
+            if (state.open) renderMenuHead();
+          }
+          $('gps-acc').textContent = `±${(3.6 + Math.random() * 1.2).toFixed(1)} m`;
+        }, 1000);
+
+        const debugOn = () => state.debug === 'on';
+        const buttonVisible = () => state.vis === 'everyone' || debugOn();
+        const visibleItems = () => ITEMS.slice(0, Number(state.count)).filter((it) => !it.debugOnly || debugOn());
+
+        function render() {
+          document.querySelectorAll('.seg').forEach((seg) => {
+            seg.querySelectorAll('button').forEach((b) =>
+              b.setAttribute('aria-pressed', String(state[seg.dataset.key] === b.dataset.v))
+            );
+          });
+          const rec = state.hud === 'recording';
+          $('btn-start').classList.toggle('hidden', rec);
+          $('btn-stop').classList.toggle('hidden', !rec);
+          $('rec-dot').classList.toggle('hidden', !rec);
+          $('btn-mark').classList.toggle('hidden', !rec);
+          $('btn-plus').classList.toggle('hidden', !rec);
+          $('btn-phase').classList.toggle('hidden', !rec);
+          $('frames-row').classList.toggle('hidden', state.hud === 'ready');
+          if (state.hud === 'ready') {
+            $('status-text').textContent = 'AR ready';
+            $('status-text').className = 'yellow';
+          } else if (state.hud === 'stopped') {
+            $('status-text').textContent = 'Saved - 3:12 recorded';
+            $('status-text').className = 'green';
+          } else {
+            $('status-text').textContent = `Recording ${fmt(Date.now() - recStart)}`;
+            $('frames').textContent = String(frames);
+            $('status-text').className = 'red';
+          }
+          $('btn-start').textContent = state.hud === 'stopped' ? 'Start New Recording' : 'Start Recording';
+
+          $('kebab-wrap').classList.toggle('hidden', !buttonVisible());
+          $('dbg-badge').classList.toggle('hidden', !debugOn());
+          if (!buttonVisible()) setMenuOpen(false);
+          renderMenu();
+
+          const n = visibleItems().length;
+          const hiddenDbg = ITEMS.slice(0, Number(state.count)).length - n;
+          $('proto-note').textContent = !buttonVisible()
+            ? 'Debug-only: with debug mode off, the three-dot button is not there at all.'
+            : `Menu shows ${n} item${n === 1 ? '' : 's'}${hiddenDbg ? ` (${hiddenDbg} debug-only hidden)` : ''}. The amber dot on the button marks debug mode.`;
+          requestAnimationFrame(layoutAll);
+        }
+
+        // ------------------------------------------------------------------
+        // Menu
+        // ------------------------------------------------------------------
+        function renderMenuHead() {
+          if (state.hud === 'recording') {
+            menuHead.innerHTML = `<span class="live-dot"></span><span>Recording keeps running - ${fmt(Date.now() - recStart)}</span>`;
+          } else {
+            menuHead.innerHTML = `<span>More actions${debugOn() ? ' - debug mode' : ''}</span>`;
+          }
+        }
+        function renderMenu() {
+          renderMenuHead();
+          menuItems.replaceChildren(
+            ...visibleItems().map((it) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'menu-item';
+              b.setAttribute('role', 'menuitem');
+              b.dataset.item = it.id;
+              b.innerHTML = `<span class="ico"><span>${it.icon}</span></span><span class="lbl">${it.label}</span>${it.debugOnly ? '<span class="tag">debug</span>' : ''}`;
+              b.addEventListener('click', () => {
+                if (b.getAttribute('aria-busy') === 'true') return;
+                note(`Menu: ${it.label}`);
+                it.run(b);
+              });
+              return b;
+            })
+          );
+        }
+
+        function setMenuOpen(next, { focusFirst = false } = {}) {
+          if (state.open === next) return;
+          state.open = next;
+          menu.hidden = !next;
+          kebab.setAttribute('aria-expanded', String(next));
+          if (next) {
+            renderMenu();
+            layoutMenu();
+            if (focusFirst) menuItems.querySelector('.menu-item')?.focus();
+            note('Menu opened');
+          } else {
+            note('Menu closed');
+          }
+        }
+
+        // Accidental-open guard: a tap opens; a touch that slides (pocket,
+        // brushing the screen while walking) does not.
+        let downAt = null;
+        kebab.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+        kebab.addEventListener('click', (e) => {
+          if (downAt && e.detail > 0) {
+            const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+            downAt = null;
+            if (moved > 10) { note('Ignored a sliding touch on the button'); return; }
+          }
+          setMenuOpen(!state.open, { focusFirst: e.detail === 0 });
+        });
+
+        // Outside tap closes in one tap. It is not swallowed: a tap on Stop
+        // or Mark Point still does its job, because the menu never covers them.
+        document.addEventListener(
+          'pointerdown',
+          (e) => {
+            if (!state.open) return;
+            if (menu.contains(e.target) || kebab.contains(e.target) || $('proto').contains(e.target)) return;
+            setMenuOpen(false);
+          },
+          true
+        );
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (state.open) { setMenuOpen(false); kebab.focus(); }
+            else closeSheets();
+          }
+          if (state.open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            const list = [...menuItems.querySelectorAll('.menu-item')];
+            const i = list.indexOf(document.activeElement);
+            const n = e.key === 'ArrowDown' ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+            list[n]?.focus();
+          }
+        });
+
+        // ------------------------------------------------------------------
+        // Layout: keep every floating card clear of the protected controls
+        // (Stop, Mark Point, +, map pill, recording dot, Phase).
+        // ------------------------------------------------------------------
+        const GAP = 8;
+        function protectedRects() {
+          return [...document.querySelectorAll('[data-protected]')]
+            .filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none')
+            .map((el) => ({ el, r: el.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0 && r.height > 0);
+        }
+        const overlapsX = (a, b) => a.left < b.right + GAP && a.right > b.left - GAP;
+
+        /** Height available below `top` within the x-range [left, right]. */
+        function roomBelow(top, left, right) {
+          let limit = window.innerHeight - GAP;
+          for (const { r } of protectedRects()) {
+            if (overlapsX({ left, right }, r) && r.bottom > top) limit = Math.min(limit, r.top - GAP);
+          }
+          return limit - top;
+        }
+
+        /**
+         * Pick a horizontal slot for a card of width `w` hanging below `top`:
+         * first right-aligned at `preferredRight`, then slid left past each
+         * protected control in turn. Returns the first slot with `need` px of
+         * room, else the roomiest one.
+         */
+        function placeBelow(top, w, need, preferredRight) {
+          const rights = [preferredRight];
+          for (const { r } of protectedRects()) {
+            const edge = r.left - GAP;
+            if (edge < preferredRight && edge - w >= GAP) rights.push(edge);
+          }
+          rights.sort((a, b) => b - a);
+          const slots = rights.map((right) => {
+            const left = Math.max(GAP, right - w);
+            return { left, right: left + w, room: roomBelow(top, left, left + w) };
+          });
+          return slots.find((c) => c.room >= need) ?? slots.reduce((a, c) => (c.room > a.room ? c : a));
+        }
+
+        function layoutMenu() {
+          if (menu.hidden) return;
+          const b = kebab.getBoundingClientRect();
+          const top = b.bottom + 4;
+          menu.style.maxHeight = 'none';
+          menu.style.top = `${top}px`;
+          const w = menu.offsetWidth;
+          const pick = placeBelow(top, w, menu.scrollHeight, b.right);
+          menu.style.left = `${pick.left}px`;
+          menu.style.right = 'auto';
+          menu.style.maxHeight = `${Math.max(96, pick.room)}px`;
+          menu.style.transformOrigin = pick.right >= b.right - 1 ? 'top right' : 'top center';
+        }
+
+        function layoutSheet(sheet) {
+          if (sheet.hidden) return;
+          const b = kebab.getBoundingClientRect();
+          const top = Math.max(b.bottom, 0) + 6;
+          const margin = 16;
+          const vw = window.innerWidth;
+          const width = Math.min(vw - 2 * margin, 520);
+          const want = Math.min(420, window.innerHeight * 0.55);
+          // Prefer the right side, under the button the user just used.
+          const pick = placeBelow(top, width, Math.min(want, 240), vw - margin);
+          sheet.style.top = `${top}px`;
+          sheet.style.left = `${pick.left}px`;
+          sheet.style.width = `${width}px`;
+          sheet.style.height = `${Math.max(100, Math.min(pick.room, want))}px`;
+        }
+
+        function layoutToast() {
+          const b = kebab.getBoundingClientRect();
+          toast.style.top = `${(buttonVisible() ? b.bottom : 16) + 6}px`;
+        }
+
+        function layoutAll() {
+          layoutMenu();
+          layoutSheet($('fallback'));
+          layoutSheet($('dbg-panel'));
+          layoutToast();
+          checkOverlap();
+        }
+        window.addEventListener('resize', () => requestAnimationFrame(layoutAll));
+
+        /** Exposed for the headless check: every overlap of a floating card with a protected control. */
+        function overlapReport() {
+          const floating = [menu, $('fallback'), $('dbg-panel'), toast, $('kebab-wrap')].filter(
+            (el) => !el.hidden && !el.classList.contains('hidden') && !(el === toast && toast.dataset.show === 'false')
+          );
+          const hits = [];
+          for (const f of floating) {
+            const a = f.getBoundingClientRect();
+            if (!a.width) continue;
+            for (const { el, r } of protectedRects()) {
+              if (a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top) {
+                hits.push(`${f.id} covers ${el.id}`);
+              }
+            }
+          }
+          return hits;
+        }
+        window.__overlapReport = overlapReport;
+        function checkOverlap() {
+          const hits = overlapReport();
+          const el = $('proto-check');
+          el.className = hits.length ? 'bad' : 'ok';
+          el.textContent = hits.length ? `Overlap: ${hits.join(', ')}` : 'Overlap check: nothing covers Stop, Mark Point or the map pill';
+        }
+        setInterval(checkOverlap, 700);
+
+        // ------------------------------------------------------------------
+        // Actions
+        // ------------------------------------------------------------------
+        let toastTimer = 0;
+        function showToast(msg) {
+          layoutToast();
+          toast.textContent = msg;
+          toast.dataset.show = 'true';
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => (toast.dataset.show = 'false'), 2600);
+        }
+
+        function fakeLog(kind) {
+          const lines = [];
+          const t0 = Date.now() - 190000;
+          const tags = kind === 'revisit'
+            ? ['Revisit', 'Revisit', 'LoopClosure', 'Revisit']
+            : ['GPS', 'AR', 'Recorder', 'Alignment', 'Sync', 'QR'];
+          for (let i = 0; i < 40; i++) {
+            const tag = tags[i % tags.length];
+            const ts = new Date(t0 + i * 4700).toISOString().slice(11, 23);
+            const msg = kind === 'revisit'
+              ? `candidate #${i} score ${(0.4 + (i % 7) * 0.07).toFixed(2)} offset ${(i % 5) * 0.3 + 0.1} m`
+              : `[${tag}] fix ${i} acc ${(3 + (i % 4) * 0.6).toFixed(1)} m yaw ${(210 + (i % 9) * 0.4).toFixed(1)}°`;
+            lines.push(`${ts} INFO ${msg}`);
+          }
+          return lines.join('\n');
+        }
+
+        async function copyText(btn, text, label) {
+          // In-progress state on the item, then a final state that reflects
+          // what actually happened.
+          btn.setAttribute('aria-busy', 'true');
+          btn.querySelector('.lbl').textContent = 'Copying...';
+          await new Promise((r) => setTimeout(r, 350));
+          let ok = state.clip === 'ok';
+          if (ok) {
+            try { await navigator.clipboard?.writeText(text); } catch { /* simulated success stands */ }
+          }
+          btn.removeAttribute('aria-busy');
+          setMenuOpen(false);
+          if (ok) {
+            const kb = (new Blob([text]).size / 1024).toFixed(1);
+            showToast(`✓ ${label} copied (${kb} kB)`);
+            note(`${label} copied`);
+          } else {
+            const ta = $('fallback-text');
+            ta.value = text;
+            $('fallback-title').textContent = `Copy ${label.toLowerCase()} by hand`;
+            openSheet('fallback');
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            note(`Clipboard failed, ${label.toLowerCase()} shown selected`);
+          }
+        }
+        function copyLog(btn) { return copyText(btn, fakeLog('log'), 'Log'); }
+        function copyRevisitLog(btn) { return copyText(btn, fakeLog('revisit'), 'Revisit correction log'); }
+
+        function openSheet(id) {
+          closeSheets();
+          setMenuOpen(false);
+          const s = $(id);
+          s.hidden = false;
+          layoutSheet(s);
+          checkOverlap();
+        }
+        function closeSheets() {
+          ['fallback', 'dbg-panel'].forEach((id) => ($(id).hidden = true));
+        }
+        document.querySelectorAll('[data-close]').forEach((b) =>
+          b.addEventListener('click', () => { $(b.dataset.close).hidden = true; note('Sheet closed'); })
+        );
+
+        // The real controls in the mock: they keep working while the menu is open.
+        $('btn-start').addEventListener('click', () => { state.hud = 'recording'; onHudState(); render(); });
+        $('btn-stop').addEventListener('click', () => { state.hud = 'stopped'; onHudState(); render(); });
+        $('btn-mark').addEventListener('click', () => { note('Mark Point tapped'); showToast('📍 Point marked'); });
+        $('btn-plus').addEventListener('click', () => note('+ tapped'));
+        $('btn-phase').addEventListener('click', () => note('Phase tapped'));
+        $('map-pill').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) note(`${b.getAttribute('aria-label')} tapped`); });
+
+        if (state.hud === 'recording') recStart = Date.now();
+        render();
+        if (params.get('open') === '1') setMenuOpen(true);
+        if (params.get('sheet')) openSheet(params.get('sheet'));
+      })();
+    </script>
+  </body>
+</html>
