@@ -22,7 +22,7 @@ the globe city can wire the same pieces with its own table.
     tagged AR casters (`AR_CASTER_LAYER`) cast in `ar` only, the AR shadow
     plane (`AR_SHADOW_PLANE_LAYER`) receives in every mode, everything else
     neither.
-- `cityShadowLayerOf(object)`: the layer of a mesh: the AR caster tag first
+- (module-internal) `cityShadowLayerOf(object)`, the table's `layerOf`: the layer of a mesh: the AR caster tag first
   (a ground POI pin is an AR caster whatever layer built it), then the
   nearest `userData.cityLayer` up the parents (`drawMeshLayers` tags every
   layer object; the ground is tagged by `createCityShadows`).

@@ -34,9 +34,9 @@ import {
 import { AR_SHADOW_CASTER, AR_SHADOW_PLANE_LAYER } from "./ar-sun-shadow.js";
 
 /** The layer of an object tagged by the AR shadow prototype (pins, beacons, pole). */
-export const AR_CASTER_LAYER = "arCaster";
+const AR_CASTER_LAYER = "arCaster";
 /** The ground plane (tagged by `createCityShadows`). */
-export const GROUND_LAYER = "ground";
+const GROUND_LAYER = "ground";
 /** The userData key a mesh layer's objects carry (`drawMeshLayers`). */
 export const CITY_LAYER_KEY = "cityLayer";
 
@@ -75,7 +75,7 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
  * A mesh's layer: the AR tags first (a POI pin is an AR caster whatever
  * layer built it), then the nearest `cityLayer` tag up the parents.
  */
-export function cityShadowLayerOf(object: THREE.Object3D): string | undefined {
+function cityShadowLayerOf(object: THREE.Object3D): string | undefined {
   for (let o: THREE.Object3D | null = object; o !== null; o = o.parent) {
     if (o.userData[AR_SHADOW_CASTER] === true) return AR_CASTER_LAYER;
     const layer: unknown = o.userData[CITY_LAYER_KEY];
@@ -138,7 +138,7 @@ export interface CityShadowsConfig {
 }
 
 /** What the view knows in a frame, in the scene's frame. */
-export interface CityShadowView {
+interface CityShadowView {
   readonly target: Vec3;
   readonly cameraDistanceM: number;
 }
