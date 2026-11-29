@@ -45,6 +45,7 @@ import {
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
+import { runPackagingJob } from '../recording/packaging-job';
 
 /** A fixture tour: a named GPS path Playwright hands in as plain JSON. */
 interface FixtureTour {
@@ -93,6 +94,8 @@ export interface E2eHookDeps {
  */
 export function installE2eTestHooks(deps: E2eHookDeps): void {
   const { ensureMapBrowserRoot, getDebugWheel, getStore, setStore } = deps;
+  // Settles the zip build that `packageRecordingWithoutAr` started.
+  let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
     populateScenarios,
     // The in-recording settings wheel (2026-09-02): lets a spec read what the
@@ -161,6 +164,41 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           phaseMarkerCount: selectPhaseMarkerCount(state),
         })
       );
+    },
+    /**
+     * Package that recording through the real `runPackagingJob` and the
+     * real `sessionExport` slice, with a stand-in zip build that reports 1
+     * of 3 files and then waits for `finishPackagingWithoutAr`. Lets a spec
+     * see the summary while it packages, then ready or failed.
+     */
+    packageRecordingWithoutAr: () => {
+      const store = getStore();
+      void runPackagingJob({
+        dispatch: store.dispatch,
+        sessionName: 'e2e',
+        zipFilename: 'e2e.zip',
+        build: (onProgress) =>
+          new Promise((resolve, reject) => {
+            onProgress({ filesDone: 1, filesTotal: 3, bytesDone: 1 });
+            finishPackaging = (ok) => {
+              finishPackaging = null;
+              if (!ok) {
+                reject(new Error('disk full'));
+                return;
+              }
+              onProgress({ filesDone: 3, filesTotal: 3, bytesDone: 3 });
+              resolve({ blob: new Blob(['e2e']), fileCount: 3 });
+            };
+          }),
+        keepBlob: () => {},
+        takeQrAnchors: () => [],
+        onReady: () => {},
+        onFailed: () => {},
+      });
+    },
+    /** Let that build finish: `true` gives the zip, `false` fails it. */
+    finishPackagingWithoutAr: (ok: boolean) => {
+      finishPackaging?.(ok);
     },
     updatePermissionStatus,
     setPermissionsReady,

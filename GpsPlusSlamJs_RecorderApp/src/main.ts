@@ -1091,7 +1091,9 @@ async function main(): Promise<void> {
     exportZip: exportScenarioSessionAsZip,
     share: shareSessionZip,
     confirm: showConfirmDialog,
-    showError,
+    // A toast: the HUD status line sits under the setup screen.
+    showError: (message) =>
+      showToast(message, { severity: 'error', duration: TOAST_DURATION_ERROR }),
   });
   wirePendingExportsView(
     storeRef,
