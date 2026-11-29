@@ -30,7 +30,9 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 - `corruptCopyName(at)`: `pending-exports.corrupt-<at>.json`.
 - `withPendingExport(list, entry)` / `withoutPendingExport(list, name)`:
   pure updates (one entry per session, newest last, at most 200).
-  Reading a file keeps at most 200 too.
+  Reading a file keeps at most 200 too, and dedupes the same way (the last
+  note of a session wins and sits at its position) in one linear pass, so
+  a file of any size reads quickly.
 - `createPendingExportStore(getAppDir, now?)`: `{ list, add, remove }` over
   a directory handle. `add` rejects an invalid entry.
 - `pendingExportStore`: the app's instance over the OPFS root.
@@ -50,7 +52,8 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
   would otherwise be the one lost).
 - The list is capped at 200 entries, far above any real backlog. Dropping
   the oldest at the cap (on a note, or on reading an oversized file) is
-  never silent: one warning names every dropped session; its files stay in
+  never silent: one warning names the first 10 dropped sessions and counts
+  the rest ("and N more"), so its length stays bounded; their files stay in
   OPFS. Reading does not rewrite the file, so an oversized file warns again
   on every read (each store swap reloads the list) until the next note
   rewrites it capped. A file over the cap is not expected in practice, so
@@ -73,8 +76,11 @@ await pendingExportStore.remove(sessionName);
 ## Tests
 
 - `pending-exports.test.ts`: parsing drops malformed entries, one entry per
-  session, the cap and its one warning naming the dropped entries, add / list / remove through a fake directory, concurrent writes,
+  session, the last note of a session wins on read, a 20 000-entry file
+  read fast and capped with a bounded warning, the cap and its one warning
+  naming the dropped entries, add / list / remove through a fake directory, concurrent writes,
   a failed write, an invalid entry, a corrupt or foreign file kept aside
   (and the write when the copy fails), the intact flag.
 - `pending-exports.property.test.ts`: one entry per session against a
-  reference set, round-trips; parse never throws on arbitrary text.
+  reference set, round-trips; reading a file equals noting its entries in
+  order; parse never throws on arbitrary text.
