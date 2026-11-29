@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Runs the library's revisit correction client (`createRevisitCorrectionClient`) on a module worker for one AR session: it feeds the session's captures and every XR frame's raw camera position, starts a new segment whenever the app knows the raw frame moved, and dispatches each correction the worker posts into the store as `revisitCorrectionReceived`. That action is in the `gpsData` slice, so it is recorded with the session, and the revisit correction registry ([revisit-correction-registry.ts.md](revisit-correction-registry.ts.md)) re-places content from it. Every check record the worker reports also goes into the store as a `diagnostics/note` of kind `revisit-check` (`REVISIT_CHECK_NOTE_KIND`), so a recording carries the stage times, lag and counts of each check. Live only today: only the RecorderApp's live AR session runs it.
+Runs the library's revisit correction client (`createRevisitCorrectionClient`) on a module worker for one AR session: it feeds the session's captures and every XR frame's raw camera position, starts a new segment whenever the app knows the raw frame moved, and dispatches each correction the worker posts into the store as `revisitCorrectionReceived`. That action is in the `gpsData` slice, so it is recorded with the session, and the revisit correction registry ([revisit-correction-registry.ts.md](revisit-correction-registry.ts.md)) re-places content from it. Every check record the worker reports also goes into the store as a `diagnostics/note` of kind `revisit-check` (a module constant), so a recording carries the stage times, lag and counts of each check. Live only today: only the RecorderApp's live AR session runs it.
 
 ## Public API
 

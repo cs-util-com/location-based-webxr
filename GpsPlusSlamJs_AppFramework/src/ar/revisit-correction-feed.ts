@@ -64,7 +64,7 @@ const log = createLogger('RevisitCorrection');
 const REVISIT_LOG_MAX_LINES = 3000;
 
 /** The `diagnostics/note` kind of a recorded check record. */
-export const REVISIT_CHECK_NOTE_KIND = 'revisit-check';
+const REVISIT_CHECK_NOTE_KIND = 'revisit-check';
 
 /** The store surface the feed uses. */
 interface RevisitFeedStore {

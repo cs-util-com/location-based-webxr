@@ -9,12 +9,12 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
 - `wireRevisitCorrection({ arWorldGroup, storeRef, enabled, licenseKey?, createWorker? })` returns a `RevisitCorrectionWiring`:
   - `onPlaced(object, capturedAt?)`: register a frame tile whose raw pose was just written, dated by its capture time. It is `undefined` when off. A call without `capturedAt` is ignored. A tile the registry refuses (not under the group, for example) is skipped with one warning per wiring.
   - `onCapture(image)`: offer a captured image (`timestamp`, `blob`, raw `position` and `rotation`) to the worker. The image goes with the last render frame's view projection, and with the recent depth sample nearest its own time when one pairs with it.
-  - `onDepth(sample)`: keep the sample among the last `DEPTH_RING_SIZE`.
+  - `onDepth(sample)`: keep the sample among the last eight.
   - `logText`: the feed's log function itself, for the copy button, so a caller that keeps it holds the feed's text only, not the session's scene. It stays readable after `dispose`; it is `''` when the switch is off, and gives the reason when the worker did not start.
   - `dispose()`: the session end (`main.ts` calls it from the session-end callback; the AR scope calls it again at the next Enter AR). It stops following store swaps, terminates the worker (the feed logs `session end`) and freezes the tiles. It is idempotent.
 - The default `createWorker` (module-private) makes the module worker from `../workers/revisit-correction.worker.ts`, or returns `null` where `Worker` is undefined.
 - `DEPTH_PAIR_WINDOW_MS` (500): a depth sample further than this from a capture is not passed with it.
-- `DEPTH_RING_SIZE` (8): depth samples kept for pairing (1.6 s at the default 200 ms depth interval).
+- Module-private `DEPTH_RING_SIZE` (8): depth samples kept for pairing (1.6 s at the default 200 ms depth interval).
 - `licenseKey` defaults to the bundled community key.
 
 ## Invariants & assumptions

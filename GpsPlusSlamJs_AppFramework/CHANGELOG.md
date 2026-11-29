@@ -11,7 +11,7 @@
     `startRevisitCorrectionFeed` (the worker client on one AR session; posts
     corrections into the store as `revisitCorrectionReceived`, records every
     check record as a `diagnostics/note` of kind `revisit-check`, and keeps
-    a bounded copyable log), `REVISIT_CHECK_NOTE_KIND`.
+    a bounded copyable log).
   - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
     (re-places registered scene objects from the store's correction; frozen
     by a frame move), `selectRevisitCorrection`.

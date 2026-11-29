@@ -57,7 +57,7 @@ export const DEPTH_PAIR_WINDOW_MS = 500;
  * encode, while depth keeps arriving; eight samples at 200 ms cover 1.6 s
  * of that latency.
  */
-export const DEPTH_RING_SIZE = 8;
+const DEPTH_RING_SIZE = 8;
 
 export interface RevisitCorrectionWiring {
   /** Register a frame tile whose raw pose was just written; `undefined` when off. */
