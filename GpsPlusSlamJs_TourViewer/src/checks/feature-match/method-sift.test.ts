@@ -106,11 +106,28 @@ describe("siftMethod", () => {
 // of the pinned URL; if the pin moves here alone, the probe's evidence would
 // be about another version of the descriptor.
 describe("sift-bin-order-probe", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8");
+
   it("probes the same pinned sift.js as the bench", () => {
-    const script = readFileSync(
-      new URL("../../../scripts/sift-bin-order-probe.mjs", import.meta.url),
-      "utf8",
-    );
+    const script = read("../../../scripts/sift-bin-order-probe.mjs");
     expect(script).toContain(`"${SIFT_URL}"`);
+  });
+
+  // Why this test matters: the dated result in the probe's sidecar (and the
+  // reorder resting on it) holds only for the file it was measured on; the
+  // probe's hash must equal the one recorded beside that result, so moving
+  // the pin forces the result to be measured and written again.
+  it("records its dated result against the probe's pinned hash", () => {
+    const script = read("../../../scripts/sift-bin-order-probe.mjs");
+    const pinned = /const SIFT_SHA256 =\s*"([0-9a-f]{64})"/.exec(script)?.[1];
+    expect(pinned).toBeDefined();
+    const sidecar = read("../../../scripts/sift-bin-order-probe.mjs.md");
+    const result =
+      /^## Result \(\d{4}-\d{2}-\d{2}\)\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(
+        sidecar,
+      )?.[1];
+    expect(result).toBeDefined();
+    expect(result!.match(/\b[0-9a-f]{64}\b/g)).toEqual([pinned]);
   });
 });

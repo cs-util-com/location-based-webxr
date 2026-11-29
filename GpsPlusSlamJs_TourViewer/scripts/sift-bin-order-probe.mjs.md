@@ -31,9 +31,11 @@ sift.js's descriptor loop uses the same rotation (`u = ct*dx + st*dy`, `v = -st*
 
 ## Result (2026-11-29)
 
+Measured on the sift.js with SHA-256 `4c75e5a2110a046ba957f415696d63eada1b460f449098f96fc1a6bfa65b2f59` (the probe's `SIFT_SHA256`; `method-sift.test.ts` checks the two agree, so moving the pin means measuring again and updating this section).
+
 24 of 24 keypoints (two per image, theta spread round the circle: about 11, 79, 101, 168, 191, 259, 281 and 348 deg) follow VLFeat's order: cosine about 0.956 to the VLFeat prediction, about 0.59 to the UBC one, at every brightness. So sift.js writes VLFeat's order and the reorder to UBC before LightGlue is needed.
 
 ## Invariants
 
-- The URL is the one in `src/checks/feature-match/method-sift.ts` (`method-sift.test.ts` checks it), and the hash pins its content.
+- The URL is the one in `src/checks/feature-match/method-sift.ts` (`method-sift.test.ts` checks it), and the hash pins its content. The Result section records that same hash (`method-sift.test.ts` checks this too).
 - Production code never imports this script.
