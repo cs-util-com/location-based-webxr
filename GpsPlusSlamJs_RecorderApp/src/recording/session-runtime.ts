@@ -18,6 +18,7 @@ import type { SyncManager } from '../storage/sync-manager';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 import type { ImageQualityClient } from './image-quality-client';
 import type { PerfSampleWindow } from './perf-sample-window';
+import type { SessionLogCollector } from './session-log-collector';
 
 /**
  * Single fallback used everywhere a scenario name is needed but unavailable.
@@ -91,4 +92,10 @@ export interface SessionRuntime {
    * when the live feeds stop.
    */
   perfSamples: PerfSampleWindow | null;
+  /**
+   * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
+   * Opened at Start, closed at Stop but kept readable for the zip build and
+   * the summary; dropped when the summary is left.
+   */
+  logCollector: SessionLogCollector | null;
 }

@@ -88,6 +88,7 @@ import {
 } from './stop-recording';
 import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import type { PerfSampleWindow } from './perf-sample-window';
+import { createSessionLogCollector } from './session-log-collector';
 import type { LatLong, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { magneticHeadingFromEnuQuat } from 'gps-plus-slam-app-framework/core';
 import type { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
@@ -197,6 +198,11 @@ export interface RecordingSessionHandlers {
 
   /** Get the current session name. */
   getCurrentSessionName(): string;
+  /**
+   * The current or last recording's log as text, until the summary is left;
+   * null outside a recording.
+   */
+  getSessionLogText(): string | null;
   /** Set the current session name. */
   setCurrentSessionName(name: string): void;
 
@@ -245,6 +251,7 @@ export function createRecordingSessionHandlers(
     imageQualityClient: null,
     absCompassHudTimer: null,
     perfSamples: null,
+    logCollector: null,
   };
 
   /**
@@ -378,6 +385,9 @@ export function createRecordingSessionHandlers(
   }
 
   async function handleStartRecording(): Promise<void> {
+    // The session log opens first, so it holds the whole start.
+    runtime.logCollector?.close();
+    runtime.logCollector = createSessionLogCollector();
     log.info('Start recording');
 
     resetCoordinatorState();
@@ -752,6 +762,8 @@ export function createRecordingSessionHandlers(
     // a session with QR off writes no outcomes, so a stale list would be
     // shown as if it described the recording just finished.
     runtime.latestQrAnchorOutcomes = [];
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
 
     runtime.currentSessionName = '';
   }
@@ -770,6 +782,7 @@ export function createRecordingSessionHandlers(
     handleSharePressed,
     isStopInProgress: () => stopInProgress,
     getCurrentSessionName: () => runtime.currentSessionName,
+    getSessionLogText: () => runtime.logCollector?.text() ?? null,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;
     },

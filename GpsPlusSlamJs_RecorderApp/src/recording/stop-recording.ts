@@ -326,6 +326,8 @@ export async function performStop(
   });
 
   log.info('Session summary:', summaryData);
+  // The session log ends here: the zip build that follows reads it.
+  runtime.logCollector?.close();
 
   hideRecordingControls();
   replaceScreenState('summary');

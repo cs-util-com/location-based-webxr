@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
 import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   DEFAULT_RECORDING_OPTIONS,
   type RecordingOptions,
@@ -384,14 +385,41 @@ vi.mock('gps-plus-slam-app-framework/utils/build-info', () => ({
   getBuildInfo: mockGetBuildInfo,
 }));
 
-vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
-  createLogger: () => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  }),
-}));
+// A silent logger that still feeds its subscribers, so the session log
+// collector sees the lines these handlers write.
+vi.mock('gps-plus-slam-app-framework/utils/logger', () => {
+  type Entry = {
+    timestamp: number;
+    level: number;
+    tag: string;
+    message: string;
+  };
+  const listeners = new Set<(entry: Entry) => void>();
+  const emit =
+    (level: number) =>
+    (...args: unknown[]): void => {
+      const entry = {
+        timestamp: 0,
+        level,
+        tag: 'Test',
+        message: args.map(String).join(' '),
+      };
+      for (const listener of listeners) listener(entry);
+    };
+  return {
+    LogLevel: { 0: 'DEBUG', 1: 'INFO', 2: 'WARN', 3: 'ERROR' },
+    subscribeToLogs: (listener: (entry: Entry) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    createLogger: () => ({
+      info: vi.fn(emit(1)),
+      warn: vi.fn(emit(2)),
+      error: vi.fn(emit(3)),
+      debug: vi.fn(emit(0)),
+    }),
+  };
+});
 
 // ── Imports (after mocks) ──────────────────────────────────────────────
 
@@ -1374,6 +1402,25 @@ describe('handleStopRecording', () => {
     expect(perf.finish.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
     );
+  });
+
+  // Why: logs.txt and Copy log read this text after Stop (the zip builds in
+  // the background, the summary stays up); it must hold the session's start,
+  // end at Stop, and be gone once the summary is left.
+  it('keeps the session log from Start to Stop, readable until the summary is left', async () => {
+    handlers = createRecordingSessionHandlers(deps);
+    expect(handlers.getSessionLogText()).toBeNull();
+    await handlers.handleStartRecording();
+    expect(handlers.getSessionLogText()).toContain('Start recording');
+
+    await handlers.handleStopRecording();
+    const atStop = handlers.getSessionLogText();
+    createLogger('AfterStop').info('a line after the stop');
+    expect(handlers.getSessionLogText()).toBe(atStop);
+    expect(atStop).not.toContain('a line after the stop');
+
+    handlers.cleanupForNewRecording();
+    expect(handlers.getSessionLogText()).toBeNull();
   });
 
   // Why: a recording must be offered again even when the page dies while it

@@ -11,6 +11,9 @@ points, the QR anchor level, and the COLMAP reconstruction tree.
   - `runtime` — a `SessionRuntime`. Read for `currentSessionName`; **written**
     for `latestQrAnchorOutcomes` (see below).
   - `deps` — anything satisfying `ZipContributorDeps`.
+- The contributors: reference points, QR levels, COLMAP, and the session
+  log (`diagnostics/logs.txt` from `runtime.logCollector`, nothing without
+  one; see `session-log-collector.ts.md`).
 - `ZipContributorDeps` — the narrow slice of `RecordingSessionDeps` this needs:
   `getStore`, `getQrSightingFeeder`, `getRecordingOptions`.
 

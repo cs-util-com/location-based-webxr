@@ -59,7 +59,9 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    competing with the zip build.
 8. Dispatch `endSession` and drain that write too, so the session's own end
    is in the zip.
-9. Build the summary, hide the recording controls, show the summary screen,
+9. Build the summary and log it, close the session log
+   (`runtime.logCollector`, read by the zip build that follows), hide the
+   recording controls, show the summary screen,
    `done`. The factory then starts `startPackaging` in the background; the
    summary shows its progress and enables Share when it is ready.
 
