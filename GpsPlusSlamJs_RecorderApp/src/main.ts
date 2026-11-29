@@ -79,11 +79,20 @@ import {
   getScene,
   getCamera,
   getArWorldGroup,
+  getRenderer,
   type ArSessionCallbacks,
   type CapturedImage,
   type DepthSample,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocalization-feed';
+import {
+  createPerfSampleWindow,
+  type PerfSampleWindow,
+} from './recording/perf-sample-window';
+import {
+  RECORDER_PERF_SOURCES,
+  wirePerfSampleFrames,
+} from './recording/perf-sample-sources';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -314,6 +323,11 @@ type ImageQualityAnalyzerFn = NonNullable<
 >;
 let activeImageQualityAnalyzer: ImageQualityAnalyzerFn | null = null;
 
+// The CURRENT recording's perf samples (null between recordings), for the
+// frame loop and the QR capture hook, which outlive single recordings.
+// recording-session-handlers starts and finishes it.
+let activePerfSampleWindow: PerfSampleWindow | null = null;
+
 // Replay mode handlers — encapsulates all replay state and event handlers
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
 const replayHandlers = createReplayHandlers({
@@ -345,6 +359,14 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   // initAR (`imageCapture.qualityAnalyzer`) delegates to.
   setImageQualityAnalyzer: (analyzer) => {
     activeImageQualityAnalyzer = analyzer;
+  },
+  startPerfSamples: (dispatchNote) => {
+    activePerfSampleWindow = createPerfSampleWindow({
+      dispatchNote,
+      nowEpochMs: () => Date.now(),
+      sources: RECORDER_PERF_SOURCES,
+    });
+    return activePerfSampleWindow;
   },
   createNewStore,
   getRecordingOptions: () => recordingOptions,
@@ -1174,6 +1196,15 @@ async function handleEnterAR(): Promise<void> {
     arSessionScope.wire('Relocalization feed', true, () =>
       wireRelocalizationFeed()
     );
+    // The perf samples' frame feed. It reads the current recording's window
+    // each frame (a finished window ignores late frames), so it runs for the
+    // whole AR session.
+    arSessionScope.wire('Perf samples', true, () =>
+      wirePerfSampleFrames({
+        getWindow: () => activePerfSampleWindow,
+        getRendererInfo: () => getRenderer()?.info ?? null,
+      })
+    );
 
     // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back
     // gesture ends the XRSession directly — uncancelable). Mid-recording this
@@ -1346,6 +1377,10 @@ async function handleEnterAR(): Promise<void> {
         // The row follows recorded detections too, not only camera frames: the
         // capture veto pauses frames while a level fetch is in flight.
         onQrStateChanged: refreshQrStatus,
+        onQrCaptureTiming: (timing) =>
+          activePerfSampleWindow?.qrCapture(
+            timing.blitReadbackMs + timing.flipCopyMs
+          ),
       });
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {

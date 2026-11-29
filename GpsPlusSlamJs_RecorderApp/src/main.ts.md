@@ -33,7 +33,12 @@ This module is the entry point that runs on page load. It also exports the follo
    `rebindTrackingStore` (store swap per recording) and main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
-   null).
+   null). A third ref, `activePerfSampleWindow`, holds the current
+   recording's perf samples: the `startPerfSamples` dep creates it, the
+   "Perf samples" block of the AR session scope feeds it every frame
+   (`wirePerfSampleFrames`, renderer read lazily through `getRenderer`), and
+   `wireArScene`'s `onQrCaptureTiming` adds each QR capture's blit, readback
+   and copy time. A finished window ignores late frames.
 6. **Handle recording controls** - Start/stop recording, mark reference points
 7. **Handle stop recording** - Collects summary data and shows Session Summary panel; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a delivered or saved zip does. `leaveSummaryForTesting(via)` drives it in tests.
 8. **Offer recordings whose zip never left the device** - `createPendingExportRecovery` (exporting with `exportStoredRecordingAsZip`, so the zip carries the session's reference points) plus `initPendingExportsView` / `wirePendingExportsView` draw the setup screen's "Not shared yet" list (`#pending-exports`), reloaded into every fresh store; each row packages, then shares on a second tap, or is removed after a confirmation. Its errors are toasts, since the HUD status line sits under the setup screen.

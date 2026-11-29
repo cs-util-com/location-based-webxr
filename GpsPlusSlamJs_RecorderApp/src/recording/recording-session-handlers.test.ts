@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import {
   DEFAULT_RECORDING_OPTIONS,
   type RecordingOptions,
@@ -465,6 +466,16 @@ const defaultOptions: RecordingOptions = {
   arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
 };
 
+/** A perf-sample window whose calls the tests read. */
+function fakePerfSamples() {
+  return {
+    frame: vi.fn(),
+    qrCapture: vi.fn(),
+    qualityVerdict: vi.fn(),
+    finish: vi.fn(),
+  };
+}
+
 function createMockDeps(
   overrides?: Partial<RecordingSessionDeps>
 ): RecordingSessionDeps {
@@ -485,6 +496,7 @@ function createMockDeps(
     applyAlignmentMatrix: vi.fn(),
     rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
+    startPerfSamples: () => null,
     endArSession: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -842,9 +854,99 @@ describe('handleStartRecording', () => {
     expect(mockCreateImageQualityAnalyzer).toHaveBeenCalledWith(
       opts.images.qualityFilter
     );
-    expect(mockSetImageQualityAnalyzer).toHaveBeenCalledWith(
-      mockImageQualityClientInstance.analyze
+    // The injected analyzer forwards to the client and returns its verdict
+    // unchanged; it also counts the verdict into the perf sample.
+    const injected = mockSetImageQualityAnalyzer.mock.calls.at(-1)?.[0] as (
+      frame: unknown
+    ) => Promise<unknown>;
+    mockImageQualityClientInstance.analyze.mockResolvedValueOnce({
+      accept: false,
+      reason: 'blurry',
+    });
+    await expect(injected({ frame: 1 })).resolves.toEqual({
+      accept: false,
+      reason: 'blurry',
+    });
+    expect(mockImageQualityClientInstance.analyze).toHaveBeenCalledWith({
+      frame: 1,
+    });
+  });
+
+  // Why: the perf samples' rejection counts come from this wrapper; a
+  // verdict that did not reach the window would read as "nothing rejected".
+  it('counts each quality verdict into the perf samples', async () => {
+    const perf = fakePerfSamples();
+    const opts: RecordingOptions = {
+      ...defaultOptions,
+      images: {
+        ...defaultOptions.images,
+        enabled: true,
+        qualityFilter: {
+          ...DEFAULT_RECORDING_OPTIONS.images.qualityFilter,
+          enabled: true,
+        },
+      },
+    };
+    deps = createMockDeps({
+      getRecordingOptions: () => opts,
+      startPerfSamples: () => perf,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const injected = mockSetImageQualityAnalyzer.mock.calls.at(-1)?.[0] as (
+      frame: unknown
+    ) => Promise<unknown>;
+    await injected({ frame: 1 });
+
+    expect(perf.qualityVerdict).toHaveBeenCalledWith({
+      accept: true,
+      reason: null,
+    });
+  });
+
+  // Why: the perf samples go into the recording's own store, starting with
+  // its first seconds; a note dispatched elsewhere never reaches the zip.
+  it('starts the perf samples after startSession, writing notes into the new store', async () => {
+    const perf = fakePerfSamples();
+    const store = createMockStore();
+    const startPerfSamples = vi.fn(
+      (_dispatchNote: (note: DiagnosticNote) => void) => perf
     );
+    deps = createMockDeps({
+      createNewStore: vi.fn().mockReturnValue(store),
+      startPerfSamples,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+
+    expect(startPerfSamples).toHaveBeenCalledTimes(1);
+    const dispatched = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(dispatched).toContain('recording/startSession');
+    const dispatchNote = startPerfSamples.mock.calls[0][0];
+    dispatchNote({ kind: 'perf-sample', atMs: 1, detail: { frames: 0 } });
+    expect(store.dispatch).toHaveBeenLastCalledWith({
+      type: 'diagnostics/note',
+      payload: { kind: 'perf-sample', atMs: 1, detail: { frames: 0 } },
+    });
+    expect(
+      vi.mocked(store.dispatch).mock.invocationCallOrder[
+        dispatched.indexOf('recording/startSession')
+      ]
+    ).toBeLessThan(startPerfSamples.mock.invocationCallOrder[0]!);
+  });
+
+  // Why: a perf-sample failure must cost the samples, never the recording.
+  it('keeps recording when the perf samples cannot start', async () => {
+    deps = createMockDeps({
+      startPerfSamples: () => {
+        throw new Error('no timers');
+      },
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await expect(handlers.handleStartRecording()).resolves.toBeUndefined();
+    expect(handlers.getCurrentSessionName()).not.toBe('');
   });
 
   it('cleanupForNewRecording stops the live feeds too — captures, watches, analyzer worker (teardown parity with performStop)', async () => {
@@ -1214,6 +1316,25 @@ describe('handleStopRecording', () => {
 
   /** The store's packaging state (the mock store runs the real reducer). */
   const packaging = () => selectSessionExport(mockStore.getState()).packaging;
+
+  // Why: the last perf window (all of a recording under 10 s) is written
+  // at Stop; written after the action writes drain, it would miss the zip.
+  it('finishes the perf samples before the action writes drain', async () => {
+    const perf = fakePerfSamples();
+    deps = createMockDeps({
+      getStore: () => mockStore,
+      createNewStore: vi.fn().mockReturnValue(mockStore),
+      startPerfSamples: () => perf,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    await handlers.handleStopRecording();
+
+    expect(perf.finish).toHaveBeenCalledTimes(1);
+    expect(perf.finish.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
+    );
+  });
 
   // Why: a recording must be offered again even when the page dies while it
   // records or in the first part of Stop, so it is listed the moment its

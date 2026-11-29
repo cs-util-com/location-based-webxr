@@ -17,6 +17,7 @@ import {
   updateDeviceOrientation,
 } from 'gps-plus-slam-app-framework/state/gps-event-coordinator';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
+import { recordDiagnostic } from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
@@ -85,6 +86,8 @@ import {
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import type { PerfSampleWindow } from './perf-sample-window';
 import type { LatLong, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { magneticHeadingFromEnuQuat } from 'gps-plus-slam-app-framework/core';
 import type { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
@@ -157,6 +160,14 @@ export interface RecordingSessionDeps {
    * when none is running.
    */
   endArSession: () => Promise<void>;
+  /**
+   * Start this recording's perf samples, writing each note through
+   * `dispatchNote` into the recording's store. Main owns the window's
+   * sources (frames, renderer, scene counts); null starts none.
+   */
+  startPerfSamples: (
+    dispatchNote: (note: DiagnosticNote) => void
+  ) => PerfSampleWindow | null;
 }
 
 export interface RecordingSessionHandlers {
@@ -228,6 +239,7 @@ export function createRecordingSessionHandlers(
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
+    perfSamples: null,
   };
 
   /**
@@ -461,6 +473,18 @@ export function createRecordingSessionHandlers(
       })
     );
 
+    // The perf samples start with the session, so the first window covers
+    // the recording's first seconds; a failure costs the samples only.
+    runtime.perfSamples?.finish();
+    try {
+      runtime.perfSamples = deps.startPerfSamples((note) =>
+        store.dispatch(recordDiagnostic(note))
+      );
+    } catch (err) {
+      runtime.perfSamples = null;
+      log.warn('Perf samples unavailable for this recording:', err);
+    }
+
     // Load and visualize prior reference points from this scenario
     loadPriorReferencePoints().catch((err) => {
       log.error('Unhandled error loading prior ref points:', err);
@@ -505,10 +529,14 @@ export function createRecordingSessionHandlers(
           // previous recording's Worker can't leak, matching this block's
           // stated contract.
           runtime.imageQualityClient?.dispose();
-          runtime.imageQualityClient = createImageQualityAnalyzer(
-            imageConfig.qualityFilter
-          );
-          deps.setImageQualityAnalyzer(runtime.imageQualityClient.analyze);
+          const client = createImageQualityAnalyzer(imageConfig.qualityFilter);
+          runtime.imageQualityClient = client;
+          // Each verdict also counts into the perf sample's rejections.
+          deps.setImageQualityAnalyzer(async (frame) => {
+            const verdict = await client.analyze(frame);
+            runtime.perfSamples?.qualityVerdict(verdict);
+            return verdict;
+          });
           log.info('Image-quality gate enabled (off-thread blur/blackness)');
         } catch (err) {
           // The worker is constructed synchronously; on a locked-down

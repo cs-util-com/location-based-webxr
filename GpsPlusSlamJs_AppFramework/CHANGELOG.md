@@ -4,6 +4,11 @@
 
 ### Added
 
+- **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
+  `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
+  (p50, p95, max, hitch counts, dropped-frame estimate), now built as an
+  entry so the Recorder's perf samples use the same percentiles.
+
 - **`utils/perf-device`** (deep import): the device probe, `readPerfDevice(env)`
   and `readBrowserDevice(canvas, gl)` return the user agent, pixel ratio,
   screen and canvas sizes, cores, memory, GPU names and pointer kind, null

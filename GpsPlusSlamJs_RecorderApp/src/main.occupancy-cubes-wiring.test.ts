@@ -126,6 +126,12 @@ vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
 vi.mock('gps-plus-slam-app-framework/ar/xr-frame-loop', () => ({
   registerXrFrameUpdate: mockRegisterXrFrameUpdate,
 }));
+// The perf samples' frame feed registers its own frame callback on every
+// Enter AR; kept out so the frame registry here holds only the occluder's.
+vi.mock('./recording/perf-sample-sources', () => ({
+  RECORDER_PERF_SOURCES: {},
+  wirePerfSampleFrames: vi.fn(() => () => {}),
+}));
 
 // ---------- mocks for the modules under test ----------
 

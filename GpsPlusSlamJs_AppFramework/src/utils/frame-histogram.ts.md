@@ -9,6 +9,9 @@ Globe zoom performance plan
 `GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
 §4.1 ("Whole-run statistics"), PERF-0, review Minor 9.
 
+The Recorder's perf samples (`recording/perf-sample-window.ts`) use one
+per 10 s window, through the deep import `utils/frame-histogram`.
+
 A run is 10,000-26,000 frames; the live ring (`frame-times.ts`) holds 300.
 This holds any run in constant memory (about 64 KB at the defaults).
 

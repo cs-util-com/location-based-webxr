@@ -1,0 +1,218 @@
+/**
+ * Why these tests matter: the perf samples are the only record of how the
+ * app ran during a field recording (frame times, render cost, what the scene
+ * held). A window that is not reset double-counts, a missed Stop flush loses
+ * the last seconds (all of a short recording), and a mode without frames or
+ * a renderer must still say so instead of writing zeros that look measured.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import {
+  PERF_SAMPLE_KIND,
+  PERF_SAMPLE_WINDOW_MS,
+  createPerfSampleWindow,
+  type PerfSampleSources,
+} from './perf-sample-window';
+
+function setup(sources: PerfSampleSources = {}) {
+  const notes: DiagnosticNote[] = [];
+  const sampler = createPerfSampleWindow({
+    dispatchNote: (note) => notes.push(note),
+    nowEpochMs: () => Date.now(),
+    sources,
+  });
+  return { notes, sampler };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_700_000_000_000);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('createPerfSampleWindow', () => {
+  it('writes one note per 10 s window with the frame statistics of that window', () => {
+    const { notes, sampler } = setup();
+    for (let i = 0; i < 100; i++) sampler.frame(16, null);
+    sampler.frame(120, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+
+    expect(notes).toHaveLength(1);
+    const [note] = notes;
+    expect(note!.kind).toBe(PERF_SAMPLE_KIND);
+    expect(note!.atMs).toBe(1_700_000_000_000 + PERF_SAMPLE_WINDOW_MS);
+    expect(note!.detail).toMatchObject({
+      windowMs: PERF_SAMPLE_WINDOW_MS,
+      frames: 101,
+      p50Ms: 16,
+      maxMs: 120,
+      over33Ms: 1,
+      over50Ms: 1,
+      over100Ms: 1,
+      final: false,
+    });
+  });
+
+  // A reader infers the frame rate from p50; the first window has no
+  // earlier p50, so its dropped-frame estimate is null rather than a guess.
+  it('estimates dropped frames from the previous window p50', () => {
+    const { notes, sampler } = setup();
+    for (let i = 0; i < 10; i++) sampler.frame(16, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    for (let i = 0; i < 10; i++) sampler.frame(16, null);
+    sampler.frame(64, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+
+    expect(notes[0]!.detail['droppedFrames']).toBeNull();
+    expect(notes[1]!.detail['refreshIntervalMs']).toBe(16);
+    expect(notes[1]!.detail['droppedFrames']).toBe(3);
+  });
+
+  it('resets the counts after each window', () => {
+    const { notes, sampler } = setup();
+    for (let i = 0; i < 5; i++) sampler.frame(20, null);
+    sampler.qrCapture(4);
+    sampler.qualityVerdict({ accept: false, reason: 'blurry' });
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+
+    expect(notes[1]!.detail).toMatchObject({
+      frames: 0,
+      p50Ms: null,
+      qrCaptures: 0,
+      qrCaptureMs: 0,
+      qualityChecked: 0,
+      qualityRejected: 0,
+    });
+    expect(notes[1]!.detail['rejected:blurry']).toBeUndefined();
+  });
+
+  it('flushes the partial window once at finish, and writes nothing after', () => {
+    const { notes, sampler } = setup();
+    sampler.frame(16, null);
+    vi.advanceTimersByTime(3_000);
+    sampler.finish();
+    sampler.finish();
+    sampler.frame(16, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS * 3);
+
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.detail).toMatchObject({
+      windowMs: 3_000,
+      frames: 1,
+      final: true,
+    });
+  });
+
+  // The no-AR mode: no frames, no renderer, no heap API. The note still
+  // comes, and says "nothing measured" with nulls instead of zeros.
+  it('writes frames 0 and null fields without frames, renderer or heap', () => {
+    const { notes, sampler } = setup();
+    sampler.finish();
+
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.detail).toMatchObject({
+      frames: 0,
+      p50Ms: null,
+      p95Ms: null,
+      maxMs: null,
+      droppedFrames: null,
+      drawCalls: null,
+      triangles: null,
+      programs: null,
+      heapUsedMb: null,
+      heapLimitMb: null,
+    });
+  });
+
+  it('reports the last render statistics, the heap and the scene counts', () => {
+    const { notes, sampler } = setup({
+      readHeap: () => ({ usedMb: 80.04, limitMb: 4096 }),
+      readSceneCounts: () => ({ gpsMarkers: 12, occupancyCells: null }),
+    });
+    sampler.frame(16, { drawCalls: 10, triangles: 1000, programs: 4 });
+    sampler.frame(16, { drawCalls: 30, triangles: 5000, programs: 6 });
+    sampler.finish();
+
+    expect(notes[0]!.detail).toMatchObject({
+      drawCalls: 30,
+      triangles: 5000,
+      programs: 6,
+      heapUsedMb: 80,
+      heapLimitMb: 4096,
+      gpsMarkers: 12,
+      occupancyCells: null,
+    });
+  });
+
+  it('counts QR captures with their total time and quality rejections per reason', () => {
+    const { notes, sampler } = setup();
+    sampler.qrCapture(3.25);
+    sampler.qrCapture(4.5);
+    sampler.qualityVerdict({ accept: true });
+    sampler.qualityVerdict({ accept: false, reason: 'blurry' });
+    sampler.qualityVerdict({ accept: false, reason: 'blurry' });
+    sampler.qualityVerdict({ accept: false, reason: 'Not A Slug!' });
+    sampler.qualityVerdict({ accept: false });
+    sampler.finish();
+
+    expect(notes[0]!.detail).toMatchObject({
+      qrCaptures: 2,
+      qrCaptureMs: 7.8,
+      qualityChecked: 5,
+      qualityRejected: 4,
+      'rejected:blurry': 2,
+      'rejected:other': 2,
+    });
+  });
+
+  // A first frame after a tracking reset reports dt 0, and a broken clock
+  // can report NaN or a negative interval: neither is a frame time.
+  it('ignores zero, negative and non-finite frame intervals', () => {
+    const { notes, sampler } = setup();
+    sampler.frame(0, null);
+    sampler.frame(-5, null);
+    sampler.frame(Number.NaN, null);
+    sampler.frame(Number.POSITIVE_INFINITY, null);
+    sampler.frame(16, null);
+    sampler.finish();
+
+    expect(notes[0]!.detail['frames']).toBe(1);
+  });
+
+  // A source that throws (a lost context, a visualizer mid-teardown) costs
+  // its fields, never the sample.
+  it('keeps writing when a source throws', () => {
+    const { notes, sampler } = setup({
+      readHeap: () => {
+        throw new Error('gone');
+      },
+      readSceneCounts: () => {
+        throw new Error('gone');
+      },
+    });
+    sampler.finish();
+
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.detail['heapUsedMb']).toBeNull();
+  });
+
+  it('keeps its timer when a dispatch throws', () => {
+    let calls = 0;
+    const sampler = createPerfSampleWindow({
+      dispatchNote: () => {
+        calls++;
+        throw new Error('store gone');
+      },
+      nowEpochMs: () => Date.now(),
+    });
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS * 2);
+    sampler.finish();
+
+    expect(calls).toBe(3);
+  });
+});
