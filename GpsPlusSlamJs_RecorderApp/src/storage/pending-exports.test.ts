@@ -196,6 +196,8 @@ describe('withPendingExport / withoutPendingExport', () => {
     expect(parsed[0]!.sessionName).toBe('r-3');
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('r-0, r-1, r-2');
+    // Three dropped, all named: no count of unnamed older ones at all.
+    expect(warnings[0]).not.toContain('older');
   });
 
   it('removes by session name and leaves the others', () => {

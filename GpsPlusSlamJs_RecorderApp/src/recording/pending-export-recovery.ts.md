@@ -60,8 +60,8 @@ dismiss }`, all `Promise<void>` that never reject.
   screen is only logged, with the reason `rowGone` gives (the store was
   swapped, or the row left the list), so a row the user was not told about
   can be explained from the logs. Logging only is deliberate for now: every
-  store swap today is the user leaving the setup screen (Enter AR or
-  Start), and on return the row is listed again and looks untouched, so a
+  store swap today is the user leaving the setup screen (Start or a
+  replay), and on return the row is listed again and looks untouched, so a
   plain retry is what the user would do anyway. The one case where that
   retry cannot help is `RecordingNotFoundError` (the folder is gone): the
   next tap fails again on screen and that toast points to "Remove from
