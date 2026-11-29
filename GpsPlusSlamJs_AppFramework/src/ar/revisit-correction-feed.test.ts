@@ -1,6 +1,6 @@
 import '../test-setup';
 import { afterEach, describe, expect, it } from 'vitest';
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, type UnknownAction } from '@reduxjs/toolkit';
 import {
   gpsDataReducer,
   setZeroPos,
@@ -41,6 +41,10 @@ function fakeWorker() {
   };
   return worker;
 }
+
+/** The log lines without the stats line `logText` appends. */
+const eventLines = (text: string) =>
+  text.split('\n').filter((l) => !l.startsWith('stats:'));
 
 function newStore() {
   const store = configureStore({
@@ -312,7 +316,162 @@ describe('createRevisitCorrectionFeed', () => {
     expect(text).toMatch(/reset by the worker, segment 1: pose jump/);
     expect(text).toMatch(/refused at [0-9:.]+: node count mismatch/);
     expect(text).toMatch(/dropped capture at [0-9:.]+: queue full/);
-    expect(text.split('\n')).toHaveLength(4);
+    expect(text).toMatch(/stored at [0-9:.]+ seg 0/);
+    expect(eventLines(text)).toHaveLength(5);
+  });
+
+  const RECORD = {
+    t: 30_000,
+    segment: 0,
+    decodeMs: 31.4,
+    extractMs: 52.1,
+    matchMs: 80.25,
+    solveMs: 0,
+    features: 412,
+    eligible: 9,
+    candidates: 6,
+    skipped: 1,
+    accepted: 2,
+    lagMs: 140,
+  };
+
+  // Why: the field test reads the stage times, the lag and the counts of
+  // every check from the log; a log of switches only cannot give them.
+  it('logs one compact line per checked, throttled and solved record', () => {
+    const { worker, feed } = setup();
+    worker.emit({ type: 'check', record: { ...RECORD, kind: 'checked' } });
+    worker.emit({ type: 'check', record: { ...RECORD, kind: 'throttled' } });
+    worker.emit({
+      type: 'check',
+      record: { ...RECORD, kind: 'solved', switch: 'held', solveMs: 12.5 },
+    });
+    worker.emit({
+      type: 'check',
+      record: {
+        ...RECORD,
+        kind: 'solved',
+        switch: 'switched',
+        jumpM: 1.234,
+        generation: 3,
+        solveMs: 20,
+      },
+    });
+    const lines = eventLines(feed.logText());
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toMatch(
+      /checked at [0-9:.]+ seg 0: decode 31\.4 extract 52\.1 match 80\.3 solve 0\.0 ms, lag 140 ms, 412 features, 9 eligible 6 compared 1 skipped, 2 accepted/
+    );
+    expect(lines[1]).toMatch(/throttled at [0-9:.]+ seg 0: decode 31\.4/);
+    expect(lines[2]).toMatch(
+      /solved \(held\) at [0-9:.]+ seg 0: .*solve 12\.5 ms/
+    );
+    expect(lines[3]).toMatch(/solved \(switched, generation 3, jump 1\.23 m\)/);
+  });
+
+  // Why: the M7 Investigation test reads the records out of the zip; they
+  // reach it only as recorded actions, JSON-safe and flat.
+  it('records every check record into the store as a diagnostics note', () => {
+    const { worker, store, setClock } = setup();
+    const seen: UnknownAction[] = [];
+    const dispatch = store.dispatch;
+    store.dispatch = ((a: UnknownAction) => {
+      seen.push(a);
+      return dispatch(a);
+    }) as typeof store.dispatch;
+    setClock(30_500);
+    worker.emit({
+      type: 'check',
+      record: { ...RECORD, kind: 'solved', switch: 'held' },
+    });
+    const notes = seen.filter((a) => a.type === 'diagnostics/note');
+    expect(notes).toHaveLength(1);
+    const payload = (
+      notes[0] as unknown as {
+        payload: {
+          kind: string;
+          atMs: number;
+          detail: Record<string, unknown>;
+        };
+      }
+    ).payload;
+    expect(payload.kind).toBe('revisit-check');
+    expect(payload.atMs).toBe(30_500);
+    expect(payload.detail).toEqual({
+      ...RECORD,
+      kind: 'solved',
+      switch: 'held',
+    });
+    expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
+  });
+
+  // Why: posted, throttled and skipped captures are what tell a dead
+  // feature from a quiet one; the copy log must carry them.
+  it('appends a stats line with the client counters and the skips', () => {
+    const { feed } = setup();
+    const depth = {
+      cameraPosition: [1, 1.5, -2],
+      cameraRotation: [0, 0, 0, 1],
+      projection: PROJECTION,
+      points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+    };
+    expect(feed.offerCapture(capture(39_000))).toBe(false); // no projection yet
+    expect(
+      feed.offerCapture(capture(40_000), { projection: PROJECTION, depth })
+    ).toBe(true);
+    expect(feed.offerCapture(capture(40_500), { projection: PROJECTION })).toBe(
+      false
+    ); // throttled
+    expect(feed.offerCapture(capture(43_000), { projection: PROJECTION })).toBe(
+      true
+    );
+    feed.offerCapture(capture(46_000), { projection: [1, 2, 3] });
+    feed.offerCapture(capture(49_000), { projection: [1, 2, 3] });
+    const text = feed.logText();
+    const stats = text.split('\n').at(-1)!;
+    expect(stats).toBe(
+      'stats: posted 2, throttled 1, corrections 0, worker resets 0, ' +
+        'posted with depth 1, without depth 1, ' +
+        'skipped: no projection yet 1, malformed 2'
+    );
+    // A malformed capture is logged once, not once per capture.
+    expect(text.match(/skipped capture \(malformed\)/g)).toHaveLength(1);
+  });
+
+  // Why: the reducer ignores a correction while the store has no GPS zero;
+  // the log must not claim a switch the store never took.
+  it('says so when the store did not take a correction', () => {
+    const worker = fakeWorker();
+    const feed = createRevisitCorrectionFeed({
+      createWorker: () => worker,
+      licenseKey: 'k',
+      now: () => 50_000,
+    });
+    worker.emit({ type: 'ready' });
+    const store = configureStore({
+      reducer: { gpsData: gpsDataReducer, odometryFrame: odometryFrameReducer },
+      middleware: (d) => d({ serializableCheck: false, immutableCheck: false }),
+    });
+    feed.attach(store);
+    const { source: _s, ...wire } = CORRECTION;
+    worker.emit({ type: 'correction', correction: wire });
+    expect(selectRevisitCorrection(store.getState())).toBeNull();
+    expect(feed.logText()).toMatch(
+      /switch 1 .*\n.*not stored: no GPS zero yet/
+    );
+  });
+
+  // Why: the XR view's projection array is the platform's; a reference kept
+  // past the frame may change under the next capture.
+  it('keeps its own copy of the render frame projection', () => {
+    const { worker, feed } = setup();
+    const live = new Float32Array(PROJECTION);
+    feed.renderPose(40_100, [0, 1.5, 0], live);
+    live[0] = 9;
+    expect(feed.offerCapture(capture(40_150))).toBe(true);
+    const frame = worker.posted.find((m) => m.type === 'frame')!.frame as {
+      projection: number[];
+    };
+    expect(frame.projection[0]).toBe(1);
   });
 
   // Why: the log is bounded; a long session must not grow it without end.
@@ -327,7 +486,17 @@ describe('createRevisitCorrectionFeed', () => {
     const store = newStore();
     feed.attach(store);
     for (let i = 0; i < 5; i++) store.dispatch(originReset(null));
-    expect(feed.logText().split('\n')).toHaveLength(2);
+    expect(eventLines(feed.logText())).toHaveLength(2);
+    // The default holds a long session's check lines (one per 2 s capture).
+    const roomy = createRevisitCorrectionFeed({
+      createWorker: () => fakeWorker(),
+      licenseKey: 'k',
+      now: () => 1,
+    });
+    const busy = newStore();
+    roomy.attach(busy);
+    for (let i = 0; i < 3100; i++) busy.dispatch(originReset(null));
+    expect(eventLines(roomy.logText())).toHaveLength(3000);
     expect(() =>
       createRevisitCorrectionFeed({
         createWorker: () => worker,
