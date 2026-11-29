@@ -1523,6 +1523,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (selected !== lastSelected) {
       const was = lastSelected;
       lastSelected = selected;
+      // The object menu's commands act on the live selection: one that
+      // moved on while it shows (a paste landing selects its copy) is
+      // not the one the menu was opened for, so the menu goes.
+      objects.close();
       positionOpen = false;
       radius.cancel();
       fieldSliders.cancel();
