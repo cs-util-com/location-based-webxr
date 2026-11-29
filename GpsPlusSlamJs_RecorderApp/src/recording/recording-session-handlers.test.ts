@@ -497,6 +497,7 @@ function createMockDeps(
     rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
     startPerfSamples: () => null,
+    recordDeviceInfo: () => {},
     endArSession: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -947,6 +948,45 @@ describe('handleStartRecording', () => {
     handlers = createRecordingSessionHandlers(deps);
     await expect(handlers.handleStartRecording()).resolves.toBeUndefined();
     expect(handlers.getCurrentSessionName()).not.toBe('');
+  });
+
+  // Why: the device-info note names the device and build of THIS recording;
+  // written before startSession or into the old store, it would miss the zip.
+  it('writes the device-info note once, after startSession, into the new store', async () => {
+    const store = createMockStore();
+    const recordDeviceInfo = vi.fn(
+      (dispatchNote: (note: DiagnosticNote) => void) =>
+        dispatchNote({ kind: 'device-info', atMs: 2, detail: { model: null } })
+    );
+    deps = createMockDeps({
+      createNewStore: vi.fn().mockReturnValue(store),
+      recordDeviceInfo,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+
+    expect(recordDeviceInfo).toHaveBeenCalledTimes(1);
+    const types = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(types.filter((t) => t === 'diagnostics/note')).toHaveLength(1);
+    expect(types.indexOf('recording/startSession')).toBeLessThan(
+      types.indexOf('diagnostics/note')
+    );
+  });
+
+  // Why: a device API that throws must cost the note, never the recording.
+  it('keeps recording when the device-info note cannot be read', async () => {
+    const startPerfSamples = vi.fn(() => null);
+    deps = createMockDeps({
+      recordDeviceInfo: () => {
+        throw new Error('no navigator');
+      },
+      startPerfSamples,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await expect(handlers.handleStartRecording()).resolves.toBeUndefined();
+    expect(startPerfSamples).toHaveBeenCalledTimes(1);
   });
 
   it('cleanupForNewRecording stops the live feeds too — captures, watches, analyzer worker (teardown parity with performStop)', async () => {

@@ -168,6 +168,11 @@ export interface RecordingSessionDeps {
   startPerfSamples: (
     dispatchNote: (note: DiagnosticNote) => void
   ) => PerfSampleWindow | null;
+  /**
+   * Write this recording's one `device-info` note through `dispatchNote`.
+   * Main reads the device, the XR session and the build.
+   */
+  recordDeviceInfo: (dispatchNote: (note: DiagnosticNote) => void) => void;
 }
 
 export interface RecordingSessionHandlers {
@@ -473,13 +478,20 @@ export function createRecordingSessionHandlers(
       })
     );
 
-    // The perf samples start with the session, so the first window covers
-    // the recording's first seconds; a failure costs the samples only.
+    // The diagnostics notes start with the session: the device-info note
+    // once, the perf samples' first window covering the first seconds. A
+    // failure costs that note or the samples only.
+    const dispatchNote = (note: DiagnosticNote): void => {
+      store.dispatch(recordDiagnostic(note));
+    };
+    try {
+      deps.recordDeviceInfo(dispatchNote);
+    } catch (err) {
+      log.warn('Device info unavailable for this recording:', err);
+    }
     runtime.perfSamples?.finish();
     try {
-      runtime.perfSamples = deps.startPerfSamples((note) =>
-        store.dispatch(recordDiagnostic(note))
-      );
+      runtime.perfSamples = deps.startPerfSamples(dispatchNote);
     } catch (err) {
       runtime.perfSamples = null;
       log.warn('Perf samples unavailable for this recording:', err);

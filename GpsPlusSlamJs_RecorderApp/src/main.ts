@@ -93,6 +93,12 @@ import {
   RECORDER_PERF_SOURCES,
   wirePerfSampleFrames,
 } from './recording/perf-sample-sources';
+import {
+  prefetchUaCh,
+  readLiveDeviceInfo,
+  type UaChPrefetch,
+} from './recording/device-info-note';
+import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -328,6 +334,10 @@ let activeImageQualityAnalyzer: ImageQualityAnalyzerFn | null = null;
 // recording-session-handlers starts and finishes it.
 let activePerfSampleWindow: PerfSampleWindow | null = null;
 
+// The UA-CH model and platform version, read once at init (async) for the
+// device-info note; null until it resolves.
+let uaChPrefetch: UaChPrefetch = { read: () => null };
+
 // Replay mode handlers — encapsulates all replay state and event handlers
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
 const replayHandlers = createReplayHandlers({
@@ -359,6 +369,16 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   // initAR (`imageCapture.qualityAnalyzer`) delegates to.
   setImageQualityAnalyzer: (analyzer) => {
     activeImageQualityAnalyzer = analyzer;
+  },
+  recordDeviceInfo: (dispatchNote) => {
+    dispatchNote(
+      readLiveDeviceInfo({
+        renderer: getRenderer(),
+        uaCh: uaChPrefetch,
+        getBuildInfo,
+        nowEpochMs: () => Date.now(),
+      })
+    );
   },
   startPerfSamples: (dispatchNote) => {
     activePerfSampleWindow = createPerfSampleWindow({
@@ -865,6 +885,10 @@ async function main(): Promise<void> {
   // runtime (the HUD debug wheel): a vertical swipe that starts on one
   // scrolls instead of editing it (2026-07-27 feedback, 2026-09-30 report).
   guardSlidersIn(document);
+
+  // The device-info note's UA-CH values resolve async; start now so a
+  // recording started a few seconds later has them.
+  uaChPrefetch = prefetchUaCh(globalThis.navigator);
 
   // Load recording options from localStorage (before any other init)
   recordingOptions = loadRecordingOptions();
