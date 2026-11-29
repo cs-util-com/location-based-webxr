@@ -97,12 +97,11 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
   let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
     populateScenarios,
-    // The in-recording settings wheel (2026-09-02): lets a spec read what the
-    // wheel holds after a tap, and prove the gear is absent without the flag
-    // (null) - dispatch itself is unit-tested, e2e proves gating + wiring.
+    // The in-recording settings wheel: lets a spec read what the wheel holds
+    // after a tap, and prove it is absent without the flag (null) - dispatch
+    // itself is unit-tested, e2e proves gating + wiring.
     // Hide the setup modal the way Enter AR does, so a spec can reach the HUD
-    // controls the modal covers (the debug wheel's gear) without a real AR
-    // session.
+    // controls the modal covers (the HUD menu) without a real AR session.
     hideSetupModal,
     getDebugWheelValues: () => {
       const wheel = getDebugWheel();
