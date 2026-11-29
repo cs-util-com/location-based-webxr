@@ -393,8 +393,6 @@ export function wireCreatorDraft(deps: {
         draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
       ) {
         draftRejected = draftRejected.filter((rejected) => rejected !== id);
-        if (wrote)
-          diskRejected = new Set([...diskRejected].filter((r) => r !== id));
       }
       return wrote;
     });
