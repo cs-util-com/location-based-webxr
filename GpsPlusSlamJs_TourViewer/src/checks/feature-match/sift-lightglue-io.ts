@@ -36,10 +36,22 @@ export const LIGHTGLUE_SIFT_INPUTS = [
 ] as const;
 
 /**
- * Unit-length RootSIFT rows from sift.js bytes. sift.js root-normalizes
- * before it quantizes, so only the quantization scale is undone (an L2
- * normalization, as COLMAP does); rooting again would distort it. An
- * all-zero row stays zero.
+ * Where VLFeat bin `k` lands in COLMAP's UBC layout: the orientation bin
+ * within its cell reversed, the cell unchanged.
+ */
+function ubcBin(k: number): number {
+  return (k & ~7) | ((8 - (k & 7)) & 7);
+}
+
+/**
+ * Unit-length RootSIFT rows from sift.js bytes, in the bin order COLMAP's
+ * model was fed. sift.js root-normalizes before it quantizes, so only the
+ * quantization scale is undone (an L2 normalization, as COLMAP's LightGlue
+ * matcher does); rooting again would distort it. sift.js writes VLFeat's
+ * layout (16 cells of 8 orientation bins); COLMAP stores SIFT in the UBC
+ * layout, which reverses the bins within each cell (bin k moves to
+ * (8 - k) % 8) and keeps the cells in place, so the same reorder is applied
+ * here. An all-zero row stays zero.
  *
  * @throws RangeError when `desc` holds fewer than `n` rows.
  */
@@ -61,7 +73,7 @@ export function rootSiftFloat(desc: Uint8Array, n: number): Float32Array {
     }
     const inv = 1 / Math.sqrt(ss);
     for (let k = 0; k < DIM; k++) {
-      out[i * DIM + k] = desc[i * DIM + k]! * inv;
+      out[i * DIM + ubcBin(k)] = desc[i * DIM + k]! * inv;
     }
   }
   return out;
