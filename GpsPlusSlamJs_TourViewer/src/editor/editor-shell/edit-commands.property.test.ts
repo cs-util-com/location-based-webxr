@@ -20,7 +20,9 @@ import {
   pasteHereState,
   pasteState,
   pasteTitle,
+  SEVERAL_PICKED,
 } from "./edit-commands.js";
+import type { InspectorModel } from "./inspector-model.js";
 import { editCommandsDoc } from "../../test-support/edit-commands-doc.js";
 
 const IDS = [
@@ -80,6 +82,39 @@ describe("editCommandStates (properties)", () => {
         // With no model there is nothing to duplicate or delete.
         expect(states.duplicate.enabled).toBe(false);
         expect(states.delete.enabled).toBe(false);
+      }),
+    );
+  });
+
+  // Why: Duplicate and Delete act on one thing, the selection (the last
+  // row picked); with several rows picked a menu offering them would act
+  // on a row other than the one the creator pressed. For any pick of two
+  // or more, both are off whatever the selection, Duplicate saying a run
+  // first, else the pick; with fewer, the pick never turns them off.
+  it("never offers Duplicate or Delete with several rows picked", () => {
+    const doc = editCommandsDoc();
+    const note = {
+      kind: "item",
+      offset: { northM: 0, eastM: 0, upM: 0 },
+      headingDeg: 0,
+    } as unknown as InspectorModel;
+    fc.assert(
+      fc.property(viewArb, (parts) => {
+        const view: EditorViewState = { ...initialEditorViewState, ...parts };
+        const states = editCommandStates(doc, view, note, (id) => id);
+        if (view.picked.length > 1) {
+          expect(states.delete).toEqual({
+            enabled: false,
+            title: SEVERAL_PICKED,
+          });
+          expect(states.duplicate).toEqual({
+            enabled: false,
+            title: view.duplicating ? EDIT_STILL_RUNNING : SEVERAL_PICKED,
+          });
+        } else {
+          expect(states.delete.enabled).toBe(true);
+          expect(states.duplicate.enabled).toBe(!view.duplicating);
+        }
       }),
     );
   });

@@ -2709,15 +2709,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const openRowMenu = (id: string, at: { x: number; y: number }) => {
     openObjectMenu(id, inBox(at), () => rowOf(id));
   };
-  /** When a key last opened a row's menu: the contextmenu event the same
-   *  key raises next opens nothing more. */
-  let rowMenuKeyAt = Number.NEGATIVE_INFINITY;
   tree.body.addEventListener("contextmenu", (event) => {
-    if (performance.now() - rowMenuKeyAt < 1000) {
-      rowMenuKeyAt = Number.NEGATIVE_INFINITY;
-      event.preventDefault();
-      return;
-    }
     // A finger's long press on a row is the Select mode's (its ticks).
     if (treePointer !== "mouse") return;
     const id = (event.target as Element).closest<HTMLElement>("[data-select]")
@@ -2727,7 +2719,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     openRowMenu(id, { x: event.clientX, y: event.clientY });
   });
   // The context-menu key and Shift+F10 (the keyboard's right click) open
-  // the focused row's menu, below the row.
+  // the focused row's menu, below the row. The focus is then in the menu,
+  // so the contextmenu event the same key raises next is the menu's
+  // (`scene-menu.ts` keeps the browser's own menu off it).
   tree.body.addEventListener("keydown", (event) => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
       return;
@@ -2736,7 +2730,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (row === null || id === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    rowMenuKeyAt = performance.now();
     const r = row.getBoundingClientRect();
     openRowMenu(id, { x: r.left + 16, y: r.bottom });
   });

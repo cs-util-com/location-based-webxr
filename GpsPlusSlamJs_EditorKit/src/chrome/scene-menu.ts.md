@@ -55,6 +55,10 @@ it (the Tour Viewer's `editor3d-input.ts`, `groundMenu` and
   Every other camera move starts with a press on the view, which is
   outside the menu. Its keys never reach the scene: `key-target.ts`'s
   `inMenu`.
+- A contextmenu event on the menu (a right click on it, or the event of
+  the key that opened it, which lands on the focused item) has its
+  default prevented: the browser's own menu never opens over the app's,
+  and an app needs no time window to swallow that event.
 
 ## Examples
 
@@ -80,7 +84,8 @@ ground.openAt({ x: 120, y: 80 }, [
   and in its title, does nothing, and loses both when offered again; an
   item past the offers; the arrows, Home and End; a wheel; Escape; the
   focus back where the opening asked; Tab and a press outside; a press
-  inside; an app's own label.
+  inside; a contextmenu on an item kept from the browser's menu, the
+  menu still open; an app's own label.
 - `scene-menu.property.test.ts` (fast-check): inside the view wherever it
   opens; exactly the offered items enabled, a line exactly on those with
   a reason, exactly the clicked item's command run; n ArrowDowns land on

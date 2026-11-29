@@ -243,6 +243,24 @@ describe("createSceneMenu", () => {
     scene.close();
     expect(scene.isOpen()).toBe(false);
   });
+
+  // Why: a key that opens the menu (the context-menu key, Shift+F10)
+  // moves the focus into it, so the contextmenu event the same key raises
+  // next lands on an item: the browser's own menu must not open over the
+  // app's, and the app's must stay as it is.
+  it("keeps the browser's menu off a contextmenu on its items", () => {
+    const { scene, menu, one } = setUp();
+    scene.openAt({ x: 50, y: 60 }, [{ run: vi.fn() }]);
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    });
+    one.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(scene.isOpen()).toBe(true);
+    expect(menu.style.left).toBe("50px");
+    expect(document.activeElement).toBe(one);
+  });
 });
 
 describe("an app's own items", () => {

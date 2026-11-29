@@ -37,6 +37,11 @@ export interface EditCommandState {
 export const NOTHING_TO_DUPLICATE = "Select something to duplicate it";
 /** Said by Delete with nothing it deletes selected (none, or a code). */
 export const NOTHING_TO_DELETE = "Select something to delete it";
+/** Said by Duplicate and Delete with several rows picked: each acts on
+ *  the selection alone (the last row picked), which need not be the row
+ *  a menu was opened on. */
+export const SEVERAL_PICKED =
+  "Several rows are picked - select one to duplicate or delete it";
 
 /** What a Paste that `pasteOf` allows would do, as its title, the
  *  stations by their titles (`titleOf`). */
@@ -97,7 +102,8 @@ export function pasteHereState(
  * Every command for `view`'s selection in `doc`, `model` the selection's
  * inspector model (null: none): Copy, Cut and Paste as `clipboard.ts`
  * says; Duplicate as the bottom bar offers it; Delete for anything but a
- * code; Paste and Duplicate off while one of them still runs.
+ * code; Paste and Duplicate off while one of them still runs; Duplicate
+ * and Delete off with several rows picked.
  */
 export function editCommandStates(
   doc: TourDocumentState,
@@ -107,6 +113,7 @@ export function editCommandStates(
 ): Readonly<Record<EditCommand, EditCommandState>> {
   const copy = copyOf(doc, view);
   const cut = cutOf(doc, view);
+  const several = view.picked.length > 1;
   const duplicable = barActions(model).some((a) => a.action === "duplicate");
   const deletable = model !== null && model.kind !== "code";
   return {
@@ -121,11 +128,15 @@ export function editCommandStates(
     paste: pasteState(doc, view, titleOf),
     duplicate: view.duplicating
       ? { enabled: false, title: EDIT_STILL_RUNNING }
-      : duplicable
-        ? { enabled: true, title: "Duplicate the selection (Ctrl+D)" }
-        : { enabled: false, title: NOTHING_TO_DUPLICATE },
-    delete: deletable
-      ? { enabled: true, title: "Delete the selection (Del)" }
-      : { enabled: false, title: NOTHING_TO_DELETE },
+      : several
+        ? { enabled: false, title: SEVERAL_PICKED }
+        : duplicable
+          ? { enabled: true, title: "Duplicate the selection (Ctrl+D)" }
+          : { enabled: false, title: NOTHING_TO_DUPLICATE },
+    delete: several
+      ? { enabled: false, title: SEVERAL_PICKED }
+      : deletable
+        ? { enabled: true, title: "Delete the selection (Del)" }
+        : { enabled: false, title: NOTHING_TO_DELETE },
   };
 }

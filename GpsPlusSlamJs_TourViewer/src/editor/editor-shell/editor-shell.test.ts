@@ -40,7 +40,7 @@ import {
 } from "./editor-shell.js";
 import { createFolderCommands, NOTHING_TO_GROUP } from "../folder-commands.js";
 import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
-import { PASTE_HERE_NO_STATION } from "./edit-commands.js";
+import { PASTE_HERE_NO_STATION, SEVERAL_PICKED } from "./edit-commands.js";
 import {
   NOTHING_COPIED,
   NOTHING_SELECTED,
@@ -3328,8 +3328,11 @@ describe("the context menus", () => {
 
   // Why: with several rows picked the menu acts on the pick, as the Edit
   // menu does; a right click on one of them must not narrow it to one.
+  // Duplicate and Delete act on one thing (the last row picked, not the
+  // one pressed), so with a pick they are off and say why: a Delete
+  // offered on A that deleted B would lose the wrong part of the tour.
   it("keeps the pick when the row right-clicked is among it", () => {
-    const { shell, store } = setUp();
+    const { shell, store, deps } = setUp();
     store.dispatch(
       editorViewActions.picked({ ids: ["station:a", "station:b"] }),
     );
@@ -3338,6 +3341,16 @@ describe("the context menus", () => {
       "station:a",
       "station:b",
     ]);
+    expect(open("object-menu")).toBe(true);
+    expect(disabled("object-copy")).toBe(false);
+    for (const id of ["object-duplicate", "object-delete"]) {
+      expect(disabled(id)).toBe(true);
+      expect(why(id)).toBe(SEVERAL_PICKED);
+    }
+    item("object-delete").click();
+    item("object-duplicate").click();
+    expect(deps.stations.remove).not.toHaveBeenCalled();
+    expect(deps.stations.duplicate).not.toHaveBeenCalled();
     expect(open("object-menu")).toBe(true);
     shell.hide();
   });
@@ -3360,9 +3373,11 @@ describe("the context menus", () => {
   });
 
   // Why: the keyboard's right click (the context-menu key, Shift+F10)
-  // opens the focused row's menu; the contextmenu event the same key
-  // raises next must not open it a second time somewhere else, and
-  // Escape gives the focus back to the row.
+  // opens the focused row's menu with the focus in it, so the
+  // contextmenu event the same key raises next lands on the menu's
+  // focused item: the browser's own menu must not open over the app's,
+  // and the app's stays open with the focus where it was. Escape gives
+  // the focus back to the row.
   it("opens a row's menu from the context-menu key and Shift+F10", () => {
     const { shell, store } = setUp();
     for (const init of [
@@ -3380,15 +3395,40 @@ describe("the context menus", () => {
       );
       expect(open("object-menu")).toBe(true);
       expect(store.getState().editorView.selected).toBe("station:a");
-      // The selection drew the tree again: the row is a new element.
-      expect(rightClick(row("station:a")).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(item("object-copy"));
+      expect(rightClick(item("object-copy")).defaultPrevented).toBe(true);
+      expect(open("object-menu")).toBe(true);
       expect(document.activeElement).toBe(item("object-copy"));
       item("object-menu").dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
       );
       expect(open("object-menu")).toBe(false);
+      // The selection drew the tree again: the row is a new element.
       expect(document.activeElement).toBe(row("station:a"));
     }
+    shell.hide();
+  });
+
+  // Why: a key-open leaves no window in which the row's own right click
+  // is ignored: a mouse right click on another row straight after it
+  // opens that row's menu.
+  it("opens a right-clicked row's menu straight after a key opened one", () => {
+    const { shell, store } = setUp();
+    const target = row("station:a");
+    target.focus();
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "ContextMenu",
+      }),
+    );
+    item("object-menu").dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+    );
+    expect(rightClick(row("station:b")).defaultPrevented).toBe(true);
+    expect(open("object-menu")).toBe(true);
+    expect(store.getState().editorView.selected).toBe("station:b");
     shell.hide();
   });
 

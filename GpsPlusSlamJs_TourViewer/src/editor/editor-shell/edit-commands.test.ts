@@ -24,6 +24,7 @@ import {
   NOTHING_TO_DUPLICATE,
   PASTE_HERE_NO_STATION,
   pasteHereState,
+  SEVERAL_PICKED,
   pasteState,
   pasteTitle,
 } from "./edit-commands.js";
@@ -94,6 +95,22 @@ describe("editCommandStates", () => {
         editCommandStates(doc, view("story:t"), model(kind), titleOf).duplicate,
       ).toEqual({ enabled: true, title: "Duplicate the selection (Ctrl+D)" });
     }
+  });
+
+  // Why: Duplicate and Delete act on the selection alone (the last row
+  // picked), while Copy and Cut act on the whole pick: with several rows
+  // picked a menu must not offer a Delete that removes one of them, which
+  // need not be the row pressed.
+  it("turns Duplicate and Delete off with several rows picked, Copy still on", () => {
+    const states = editCommandStates(
+      editCommandsDoc(),
+      view("e", { picked: ["n", "e"] }),
+      NOTE,
+      titleOf,
+    );
+    expect(states.copy.enabled).toBe(true);
+    expect(states.duplicate).toEqual({ enabled: false, title: SEVERAL_PICKED });
+    expect(states.delete).toEqual({ enabled: false, title: SEVERAL_PICKED });
   });
 
   // Why: a second Paste or Duplicate while one still reads its pictures

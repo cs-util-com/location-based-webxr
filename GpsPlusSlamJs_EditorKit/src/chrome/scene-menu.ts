@@ -15,7 +15,8 @@
  * Escape closes it with the focus back where it was opened from (and goes
  * no further), Tab closes it and lets the focus move on, a press outside
  * closes it. Its keys are its own: the page's key rules leave a
- * `[role="menu"]` alone (`key-target.ts`).
+ * `[role="menu"]` alone (`key-target.ts`); a contextmenu event on it (a
+ * right click, or the opening key's own) opens no browser menu over it.
  *
  * @see scene-menu.ts.md
  */
@@ -110,6 +111,12 @@ export function createSceneMenu(deps: {
       close(true);
       run();
     });
+  });
+  // A right click on the menu, or the contextmenu event of the key that
+  // opened it (the focus is on an item by then), opens no browser menu
+  // over it.
+  menu.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
   });
   menu.addEventListener("keydown", (event) => {
     const at = items.indexOf(document.activeElement as HTMLElement);

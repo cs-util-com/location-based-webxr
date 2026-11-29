@@ -98,7 +98,9 @@ running the same commands) for an object pressed in the 3D view and for
 a tree row (a mouse's right click; the context-menu key or Shift+F10 on
 a focused row, opened below it, the focus back to the row; a finger's
 long press stays the Select mode's); the target is selected first unless
-it is the selection or among the rows picked; a card's grip reorders the tour by drag
+it is the selection or among the rows picked (Copy and Cut then act on
+the pick, Duplicate and Delete are off and say why, as in the Edit
+menu); a card's grip reorders the tour by drag
 (`tree-drag.ts`), the inspector's Earlier and Later by the keyboard; the
 inspector's Delete and "Move to a new station"; the bottom bar's power
 actions (`bar-actions.ts`: Duplicate, Align to station, Copy position)
@@ -603,9 +605,12 @@ else shell.hide();
 
 - "the context menus" in `editor-shell.test.ts`: a row's right click
   selects it and offers the Edit menu's states, its click running the
-  page's command; a pick kept when its row is right-clicked; a touch's
+  page's command; a pick kept when its row is right-clicked, Duplicate
+  and Delete off for it and their clicks doing nothing; a touch's
   contextmenu opening nothing; the context-menu key and Shift+F10, the
-  key's own contextmenu swallowed, Escape back to the row; the 3D view's
+  contextmenu event on the menu's focused item kept from the browser's
+  menu with the menu still open, Escape back to the row; a right click on
+  another row straight after a key-open opening its menu; the 3D view's
   object menu; Paste here into the pressed station, refused outside every
   circle and while a paste runs, New station here without ground.
 - "the Edit menu's Copy, Paste, Duplicate and Delete" in

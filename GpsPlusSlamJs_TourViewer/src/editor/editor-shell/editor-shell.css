@@ -3424,6 +3424,9 @@ body[data-view="3d"] #view3d .view3d-canvas {
   top: auto;
   left: auto;
   min-width: 0;
+  /* A short view (a phone held sideways) scrolls the menu, not past it. */
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
 }
 
 /* Four actions (a note's three and Paste) need about 1110 px of bar for
