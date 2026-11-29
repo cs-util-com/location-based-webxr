@@ -1,5 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  LogLevel,
+  subscribeToLogs,
+} from 'gps-plus-slam-app-framework/utils/logger';
 import type {
   ZipExportProgress,
   ZipExportResult,
@@ -173,7 +177,7 @@ describe('createPendingExportRecovery', () => {
   });
 
   /** Two stores, swapped mid-job, and every export held until released. */
-  function swappedStores() {
+  function swappedStores(overrides: Partial<PendingExportRecoveryDeps> = {}) {
     const jobs: {
       report: (p: ZipExportProgress) => void;
       release: () => void;
@@ -213,6 +217,7 @@ describe('createPendingExportRecovery', () => {
       exportZip,
       share,
       list,
+      ...overrides,
     });
     const swap = (entries: PendingExport[]) => {
       current = fresh();
@@ -297,6 +302,99 @@ describe('createPendingExportRecovery', () => {
     await second;
     expect(view().busySession).toBeNull();
     expect(view().readySession).toBe('recording-7');
+  });
+
+  // Why: a dismiss confirm still open from an earlier store must, when it
+  // closes, end only its own store's claim. The current store may be
+  // packaging the same recording; idling that row mid-build would let a
+  // second build start on top of it.
+  it('keeps a dismiss from an earlier store off the same row of the current one', async () => {
+    let answer!: (ok: boolean) => void;
+    const confirm = vi.fn(
+      () => new Promise<boolean>((resolve) => (answer = resolve))
+    );
+    const { jobs, recovery, swap, view } = swappedStores({ confirm });
+    swap([entry]);
+    const dismissing = recovery.dismiss('recording-7');
+    swap([entry]);
+    const packaging = recovery.packageOrShare('recording-7');
+    expect(view().busySession).toBe('recording-7');
+    answer(false);
+    await dismissing;
+    expect(view().busySession).toBe('recording-7');
+    jobs[0]!.release();
+    await packaging;
+    expect(view().busySession).toBeNull();
+    expect(view().readySession).toBe('recording-7');
+  });
+
+  // Why: a share from an earlier store can take a row off the current list
+  // while the current store packages that same row, which frees the store
+  // for another row. The older build finishing last must not replace the
+  // newer row's kept zip (its Share would package again), and the dropped
+  // zip leaves a log line so a row that went idle can be explained.
+  it('drops a zip whose row left the list while it was built', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const { jobs, recovery, swap, view, share, exportZip } = swappedStores();
+    const infos: string[] = [];
+    const off = subscribeToLogs((e) => {
+      if (e.level === LogLevel.INFO && e.tag === 'PendingExportRecovery') {
+        infos.push(e.message);
+      }
+    });
+    try {
+      let deliver!: (ok: boolean) => void;
+      share.mockImplementationOnce(
+        () => new Promise<boolean>((resolve) => (deliver = resolve))
+      );
+      swap([entry, other]);
+      const packaged = recovery.packageOrShare('recording-7');
+      jobs[0]!.release();
+      await packaged;
+      const sharing = recovery.packageOrShare('recording-7');
+      swap([entry, other]);
+      const rebuilding = recovery.packageOrShare('recording-7');
+      deliver(true);
+      await sharing;
+      expect(view().busySession).toBeNull();
+      const third = recovery.packageOrShare('recording-8');
+      jobs[2]!.release();
+      await third;
+      jobs[1]!.release();
+      await rebuilding;
+      expect(view().readySession).toBe('recording-8');
+      const fourth = recovery.packageOrShare('recording-8');
+      expect(exportZip).toHaveBeenCalledTimes(3);
+      await fourth;
+      expect(share.mock.calls[1]![1]).toBe('recording-8.zip');
+      expect(infos.some((m) => m.includes('recording-7'))).toBe(true);
+    } finally {
+      off();
+    }
+  });
+
+  // Why: a zip built for a store that was swapped away is dropped; the drop
+  // is logged, so "my row went idle" in a user report can be explained.
+  it('logs the zip it drops because its store was swapped away', async () => {
+    const { jobs, recovery, swap } = swappedStores();
+    const infos: string[] = [];
+    const off = subscribeToLogs((e) => {
+      if (e.level === LogLevel.INFO && e.tag === 'PendingExportRecovery') {
+        infos.push(e.message);
+      }
+    });
+    try {
+      swap([entry]);
+      const first = recovery.packageOrShare('recording-7');
+      swap([entry]);
+      jobs[0]!.release();
+      await first;
+      expect(infos).toHaveLength(1);
+      expect(infos[0]).toContain('recording-7');
+      expect(infos[0]).toContain('swapped');
+    } finally {
+      off();
+    }
   });
 
   // Why: the list must show what the file holds on every (re)load.

@@ -38,9 +38,12 @@ dismiss }`, all `Promise<void>` that never reject.
   download. The packaged row turns its button into "Share zip".
 - One kept Blob, in a closure (not the store): starting another row drops
   it (the slice clears `readySession`, and the closure follows). A zip
-  built for a store that was swapped away meanwhile is dropped, never
-  kept over the current row's, and a delivered share clears the kept Blob
-  only if it is still its own zip.
+  built for a store that was swapped away meanwhile, or whose row is no
+  longer its store's busy row (a share of an earlier store delivered and
+  took the row off the list, which frees the store for another row), is
+  dropped, never kept over the current row's, and the drop is logged at
+  info level so a row that went idle can be explained from the logs. A
+  delivered share clears the kept Blob only if it is still its own zip.
 - Follows the async-ui rule: the row is busy (and every row disabled) while
   the zip builds, counting the files like the summary does, or while the
   sheet is open; the final state is the ready row or
@@ -59,8 +62,11 @@ dismiss }`, all `Promise<void>` that never reject.
   that claimed its row, never to whichever store is current, and the slice
   ignores reports for a session that is not its busy row: a late job from
   an earlier store never shows its count on, marks ready, or idles a row of
-  the current store, even one for the same recording. Only the list reload
-  after a delivered share goes to the current store.
+  the current store, even one for the same recording. A dismiss ends its
+  claim in the store that took it too, so a confirm closing after a swap
+  never idles the current store's job for the same recording. Only the
+  list reloads (after a delivered share or a confirmed dismiss) go to the
+  current store, since that is the list on screen.
 - "Remove from list" asks first; it removes only the list entry, never the
   recording's files.
 - A failing list read at startup is logged and leaves the store as it was;
@@ -78,7 +84,9 @@ dismiss }`, all `Promise<void>` that never reject.
   failure), the progress throttle with the last file passed, a late job
   from an earlier store kept off the current busy row (also for the same
   recording), a late job or share of an earlier store leaving the current
-  row's kept zip shareable, a
+  row's kept zip shareable, a zip whose row left the list while it built
+  dropped (and logged) so the next row's kept zip survives, a dismiss of
+  an earlier store kept off the current store's job, a
   cancelled share keeps the row ready, another row drops the kept zip, the
   gone-files text, the export failure, the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.
