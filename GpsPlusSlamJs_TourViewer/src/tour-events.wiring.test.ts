@@ -16,7 +16,10 @@
  * store are the real ones.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { selectManifestStatus } from "./viewer-session-slice.js";
+import {
+  selectIsOpening,
+  selectManifestStatus,
+} from "./viewer-session-slice.js";
 import {
   createEmptyTourManifest,
   type TourManifest,
@@ -556,22 +559,48 @@ describe("the close", () => {
     });
   });
 
+  // Why: a closed tour's manifest read can land after the next tour
+  // opened; its settle must not mark the new tour's manifest read (the
+  // finish would then write over a placement nobody read). Only the open
+  // tour's own read settles it.
+  it("a closed tour's manifest landing late settles nothing for the next", async () => {
+    const h = harness("creator");
+    const a = heldSession(A);
+    const b = heldSession(B);
+    mocks.openTourSession
+      .mockResolvedValueOnce(a.session)
+      .mockResolvedValueOnce(b.session);
+    expect((await h.archive.openLink(A)).kind).toBe("opened");
+    expect((await h.archive.openLink(B)).kind).toBe("opened");
+    take(h.log);
+
+    a.manifest.resolve(TITLED);
+    await settle();
+    expect(take(h.log)).not.toContain("viewerSession/settled");
+    expect(h.status()).toBe("pending");
+
+    b.manifest.resolve(TITLED);
+    await settle();
+    expect(take(h.log)).toContain("viewerSession/settled");
+    expect(h.status()).toBe("settled");
+  });
+
   it("an open is still opening while it closes the tour before it", async () => {
     let openingSeen: boolean | null = null;
     const h = harness("creator", () => ({
       stopStations: () => {
-        openingSeen = h.archive.isOpening();
+        openingSeen = selectIsOpening(h.ctx.store.getState());
       },
     }));
     mocks.openTourSession.mockResolvedValueOnce(fakeSession(A));
     await h.archive.openLink(A);
-    expect(h.archive.isOpening()).toBe(false);
+    expect(selectIsOpening(h.ctx.store.getState())).toBe(false);
 
     mocks.openTourSession.mockResolvedValueOnce(fakeSession(B));
     await h.archive.openLink(B);
 
     // A code read during the close must not start a third open.
     expect(openingSeen).toBe(true);
-    expect(h.archive.isOpening()).toBe(false);
+    expect(selectIsOpening(h.ctx.store.getState())).toBe(false);
   });
 });

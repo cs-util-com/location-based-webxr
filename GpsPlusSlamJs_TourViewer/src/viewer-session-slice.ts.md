@@ -22,6 +22,8 @@ and the desktop editor's store both have it; only the phone's open path
     absent) / did not read. Ignored unless a tour is open with its
     manifest pending.
   - `tourClosed()` - no tour open; an open still running keeps running.
+    With no tour open it returns the state unchanged (every open closes
+    the tour before it, most often none).
 - `type ViewerSessionState` - `{ opening, status: "none" | "open",
 manifest: ManifestStatus, label }`; `type ManifestStatus` -
   `"pending" | "settled" | "broken"`.
@@ -29,8 +31,8 @@ manifest: ManifestStatus, label }`; `type ManifestStatus` -
   - `selectManifestStatus` - the finish, the placement, the readout, the
     AR entry, the visitor's stations and the content placement wait on it;
   - `selectTourLabel` - the creator's readout ("Tour: ...");
-  - `selectIsOpening` - `ArchiveOpen.isOpening()`, which step 4's
-    scan-to-open reads (a scan never starts a second open);
+  - `selectIsOpening` - an open in flight, which step 4's scan-to-open
+    reads (a scan never starts a second open);
   - `selectTourOpenOrOpening` - the start question's `tourOpen` (the
     starter is not saved over a tour being opened);
   - `selectSettledTourOpen` - a tour open with its manifest read: the
@@ -60,12 +62,14 @@ selectManifestStatus(store.getState()); // "settled"
 
 ## Tests
 
-- `viewer-session-slice.test.ts` - each action's rule, the selectors.
+- `viewer-session-slice.test.ts` - each action's rule, the selectors; a
+  close of no tour keeping the state object.
 - `viewer-session-slice.property.test.ts` - over any sequence of the six
   actions: `settled` and `broken` change the state only while open and
   pending; a close gives the empty state except `opening`; `opening`
   holds exactly between an `opening` and the next `opened` or `failed`;
   a label is held only while a tour is open.
 - `tour-events.wiring.test.ts` - the open path's dispatches in order
-  among the views' calls; `test-support/open-tour.ts` (`tourManifestIs`)
+  among the views' calls, and a closed tour's late manifest settling
+  nothing for the next tour; `test-support/open-tour.ts` (`tourManifestIs`)
   is how other tests put a tour into a status.

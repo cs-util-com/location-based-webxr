@@ -82,5 +82,6 @@ store before their readers, the scan gate before the status line, the
 document closed before the start page clears, the story stopped before
 its media go), a broken manifest and unreadable levels, a declined leave,
 a superseded open, a close step that throws (every later step runs, both
-the open's and the integrity check's reports name it) and the open still
-"opening" while it closes the tour before it.
+the open's and the integrity check's reports name it), a closed tour's
+manifest landing after the next open settling nothing for it, and the
+open still "opening" while it closes the tour before it.

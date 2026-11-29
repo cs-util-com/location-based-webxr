@@ -58,19 +58,13 @@ lives here.
     code, r857 review #4), `openGeneration`; `currentLevelTexts` and
     `levelsUnreadable` are VIEWS of the store since the debug-captures
     plan M3a, and `currentLevels` since M3b (accessors over the tour
-    document's hosted levels, `hostedLevels` for the parsed ones; assigning
-    one dispatches `levelsArrived` / `levelsCleared` / `levelsUnreadable`
-    / `levelsParsed` for the current open). The three are read-only: a
-    test puts levels in through `test-support/open-tour.ts`, which
-    dispatches what an open does. The parsed levels enter the
-    store and so are frozen there, as everything it holds is; nothing
-    writes into a level after its parse. **The setters are a test seam with no
-    production writer:** `archive-open.ts` dispatches those actions
-    itself, with its own open's generation (an open's answer must name the
-    open it belongs to, and a setter can only name the current one), and
-    production code only reads the getters. The setters keep the tests
-    that assign these fields, and the codes' model-based property, as they
-    were; `store`, the page's store
+    document's hosted levels, `hostedLevels` for the parsed ones). The
+    three are read-only: `archive-open.ts` dispatches the level actions
+    itself, with its own open's generation, and a test puts levels in
+    through `test-support/open-tour.ts`, which dispatches what an open
+    does. The parsed levels enter the store and so are frozen there, as
+    everything it holds is; nothing writes into a level after its parse;
+    `store`, the page's store
     (`TourViewerPageStore`), through which `creator-codes.ts` reaches the
     codes;
   - shared AR session state (`ar-entry.ts`): `qrController`, `qrDebugView`,

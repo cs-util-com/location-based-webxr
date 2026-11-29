@@ -73,6 +73,13 @@ const viewerSessionSlice = createSlice({
     /** The tour closed (or there was none): an open still running keeps
      *  running. */
     tourClosed(state) {
+      if (
+        state.status === "none" &&
+        state.manifest === "settled" &&
+        state.label === null
+      ) {
+        return state;
+      }
       return { ...noTour, opening: state.opening };
     },
   },

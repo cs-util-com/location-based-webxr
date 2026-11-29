@@ -90,4 +90,13 @@ describe("viewerSession", () => {
     expect(s).toEqual({ ...run(), opening: true });
     expect(selectIsOpening(state(s))).toBe(true);
   });
+
+  // Why: every open closes the tour before it, most often when there is
+  // none; a close of nothing must leave the state as it is, so selectors
+  // and subscribers comparing by reference see no change.
+  it("a close with no tour open keeps the state object", () => {
+    for (const before of [run(), run(act.opening())]) {
+      expect(viewerSessionReducer(before, act.tourClosed())).toBe(before);
+    }
+  });
 });

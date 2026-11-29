@@ -17,6 +17,7 @@ import { createFusedPoseTally } from "gps-plus-slam-app-framework/ar/qr";
 import { createQrVoteBudget } from "gps-plus-slam-app-framework/ar/qr/qr-vote-budget";
 import { wireArchiveOpen, type ArchiveOpenDom } from "./archive-open.js";
 import { createTourViewerSession } from "./tour-viewer-session.js";
+import { selectIsOpening } from "./viewer-session-slice.js";
 import { quietArchiveOpenCalls } from "./test-support/fake-tour-session.js";
 
 vi.mock("./tour-session.js", () => ({
@@ -357,13 +358,13 @@ describe("opening another tour asks first while the creator's file is unsaved (U
   });
 });
 
-describe("isOpening reports an open still in flight", () => {
+describe("the store's opening reports an open still in flight", () => {
   // Why: `ctx.session` stays null across an open's teardown and session
   // awaits, so "is a tour open?" read from the session alone misses an
   // open in flight. "Start on this phone now" tapped then would save the
   // empty starter and open it over the tour being opened, which returns
-  // superseded: the creator lands on the empty tour. The surface's
-  // `isOpening` is what the start question reads besides the session.
+  // superseded: the creator lands on the empty tour. The store's
+  // `opening` is what the start question reads besides the session.
   it("is true from the open's start until it settles, while no session is set", async () => {
     const ctx = createTourViewerSession();
     const dom = {
@@ -393,12 +394,12 @@ describe("isOpening reports an open still in flight", () => {
       calls: quietArchiveOpenCalls(),
       mode: "creator",
     });
-    expect(archive.isOpening()).toBe(false);
+    expect(selectIsOpening(ctx.store.getState())).toBe(false);
     const open = archive.openLink("https://example.com/a-tour.zip");
     expect(ctx.session).toBeNull();
-    expect(archive.isOpening()).toBe(true);
+    expect(selectIsOpening(ctx.store.getState())).toBe(true);
     // The mocked `openTourSession` rejects: the open settles as failed.
     expect((await open).kind).toBe("failed");
-    expect(archive.isOpening()).toBe(false);
+    expect(selectIsOpening(ctx.store.getState())).toBe(false);
   });
 });
