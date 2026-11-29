@@ -32,16 +32,29 @@ casterGeneration }`, what the app knows this frame. `city.centre[1]` is
     places the sun light along the current sun, requests the renders the
     rule asks for and returns the `MapRenderPlan` (`again` asks the caller
     for one more frame when `split` deferred the far map).
-  - `release()`: frees both maps' GPU memory; `update` renders nothing
-    until `restore()`, after which the next `update` renders both once.
+  - `release()`: frees both maps' GPU memory and sets the shadow intensity
+    to 0. Released is hands-off: `update` only remembers its input and
+    touches neither the light nor a map.
+  - `restore()`: re-aims the light along the newest sun, sets its strength
+    and requests both maps at once (an `update` with the last input); a
+    no-op when not released.
   - `setTier(tier)`: rebuilds the maps for the tier; `off` stops casting
     and removes the far light. A release stays in force.
   - `renders`: map renders requested so far, both maps together.
   - `farLight`: the far light, or `undefined` with one map.
-  - `dispose()`: drops the maps and the far light and restores the sun's
-    shadow intensity; idempotent, and nothing works after it.
+  - `dispose()`: drops the maps and the far light and gives the sun back
+    its cast flag and shadow intensity as found, aimed along the newest
+    sun; idempotent, and nothing works after it.
+- `RangeError` at creation for a sun that is not a child of `parent` or a
+  `marginM` that is not > 0; from `update` for a non-finite input, a camera
+  distance <= 0 or a sun direction that is not a unit vector (1e-6).
 
 ## Invariants & assumptions
+
+- **Preconditions**: no other shadow-casting directional light comes
+  before the sun in the scene (the rewrite takes shadow 0 as the near
+  map), and in the `off` tier the controller never writes the sun's cast
+  flag, so a caller that set it keeps owning it.
 
 - **When maps render**: a sun step or a caster change renders both; a pan
   past the re-centre threshold (a quarter of R) or a zoom across a half
@@ -63,14 +76,18 @@ casterGeneration }`, what the app knows this frame. `city.centre[1]` is
 - **Depth bias is 0 on both lights**; the one-texel normal bias in metres
   carries the offset.
 - **The far light has no intensity**: it exists only to carry a map.
-- **The light always shades from the newest sun**: off, released, below
-  the floor, after `setTier` and after `dispose`, the sun light is placed
+- **The light always shades from the newest sun**: off, below the floor,
+  after `restore`, after `setTier` and after `dispose`, the sun light is
+  placed
   along the last input's sun direction (from the last near render's
   centre). Disposing a `createSunShadow` restores the light's
   creation-time pose, so the controller re-aims it right after.
-- **The far map re-renders on any move of the city centre** (its
-  re-centre fraction is 0); a quarter of a city-sized square would ignore
-  re-anchors of several hundred metres.
+- **A whole-city map re-renders on any move of the city box**: its caster
+  key carries the box's centre (the height too), half extent and tallest
+  caster on a 1 cm grid, in both the far map and the `low` tier's one map.
+  The near map ignores the box (it follows the target).
+- **A deferred map does not render**: in a split frame that gives the
+  turn to the far map, the near map only follows the sun (`follow`).
 - **Split frames alternate**: after a frame deferred the far map, the next
   frame that wants both renders the far map first, so continuous sun steps
   cannot starve it.
@@ -101,7 +118,10 @@ if (plan.again) requestRender();
   map for a sun step and none for the same state; split frames; orbit,
   pan, zoom and caster cases; the floor and the horizon; the light order
   in every tier; bias 0; each shadow camera's projection matrix against
-  its bounds; release and restore; `setTier('off')`; dispose; refusals.
+  its bounds; release (hands-off, intensity 0) and restore (re-aim and
+  render at once); a tier switched while released; whole-city re-renders
+  for a vertical move and a `low` re-anchor; `setTier('off')`; dispose;
+  refusals (non-finite input, a non-unit sun, a margin <= 0).
 - `two-map-sun-shadow.property.test.ts`: over random event sequences, each
   frame requests exactly the renders the rule names and the total matches;
   over random sun steps (below and above the render threshold), jumps

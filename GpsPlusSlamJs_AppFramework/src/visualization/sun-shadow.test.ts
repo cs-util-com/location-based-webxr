@@ -306,4 +306,76 @@ describe('createSunShadow (cached map)', () => {
     expect(light.shadow.needsUpdate).toBe(true);
     expect(shadow.renders).toBe(2);
   });
+
+  // A release must cancel a pending render and free the VSM blur target,
+  // or three reallocates the map it was asked to free on the next frame.
+  it('cancels a pending render and frees the blur target on release', () => {
+    const light = new THREE.DirectionalLight();
+    const shadow = createSunShadow({ light });
+    shadow.update(state());
+    expect(light.shadow.needsUpdate).toBe(true);
+    const pass = new THREE.WebGLRenderTarget(4, 4);
+    let disposed = 0;
+    pass.dispose = () => {
+      disposed += 1;
+    };
+    light.shadow.mapPass = pass;
+    shadow.release();
+    expect(light.shadow.needsUpdate).toBe(false);
+    expect(light.shadow.mapPass).toBeNull();
+    expect(disposed).toBe(1);
+  });
+});
+
+describe('createSunShadow: follow', () => {
+  // The two-map controller defers a map to the next frame; the light must
+  // still shade from the current sun, without a render being requested.
+  it('places the light along the sun without rendering', () => {
+    const light = new THREE.DirectionalLight();
+    const shadow = createSunShadow({ light, lightFollowsSun: true });
+    expect(shadow.follow(sunNue(200, 40))).toBe(false);
+    shadow.update(state(30));
+    light.shadow.needsUpdate = false;
+    const later = sunNue(250, 20);
+    expect(shadow.follow(later)).toBe(true);
+    expect(light.shadow.needsUpdate).toBe(false);
+    expect(shadow.renders).toBe(1);
+    const dir = light.position.clone().sub(light.target.position).normalize();
+    for (const [i, v] of dir.toArray().entries()) {
+      expect(v).toBeCloseTo(later[i]!, 9);
+    }
+    shadow.dispose();
+    expect(shadow.follow(later)).toBe(false);
+  });
+
+  // three draws a pending map with the light's pose at draw time: if the
+  // light followed the sun before the draw, the map holds the NEWER sun,
+  // and the update rule must compare against that, not the requested one.
+  it('takes the newest sun as the rendered one while a render is pending', () => {
+    const light = new THREE.DirectionalLight();
+    const shadow = createSunShadow({
+      light,
+      lightFollowsSun: true,
+      thresholds: { sunDeg: 5 },
+    });
+    shadow.update(state(30));
+    // Still pending (not consumed): the light moves to 34 degrees.
+    shadow.follow(state(34).sunDir);
+    light.shadow.needsUpdate = false;
+    // 38 is 4 degrees from what the map holds, 8 from what was requested.
+    expect(shadow.wouldUpdate(state(38))).toBe(false);
+    expect(shadow.wouldUpdate(state(40))).toBe(true);
+
+    // Once drawn, a follow no longer moves the baseline.
+    const drawn = new THREE.DirectionalLight();
+    const after = createSunShadow({
+      light: drawn,
+      lightFollowsSun: true,
+      thresholds: { sunDeg: 5 },
+    });
+    after.update(state(30));
+    drawn.shadow.needsUpdate = false;
+    after.follow(state(34).sunDir);
+    expect(after.wouldUpdate(state(36))).toBe(true);
+  });
 });
