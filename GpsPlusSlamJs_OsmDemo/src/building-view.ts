@@ -86,6 +86,7 @@ import {
 import { rigLightOf } from "./look-light.js";
 import { measureLightReadouts } from "./light-measure.js";
 import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
+import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 import { createCityShadows, type CityShadows } from "./city-shadows.js";
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -1882,6 +1883,10 @@ export class BuildingView {
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
+    // A monotonic counter, like `data-frames`: a timelapse test holds the
+    // map renders to the sun steps, never to the frames.
+    this.sunSteps += 1;
+    this.container.dataset["sunSteps"] = String(this.sunSteps);
     // ONE VECTOR, TWO CONSUMERS, and it now comes back from the rig rather than
     // being derived twice: `setSun` points the sky shader and returns the same
     // unit direction the light is placed along. Two independently-derived sun
@@ -2002,6 +2007,9 @@ export class BuildingView {
     // still be driven down — a terrain load landing, a snapshot publishing, a
     // resize — so refusing here is the only place that covers them all.
     if (this.suspended) return;
+    // The building shadows' recompile holds frames (the view keeps its last
+    // one); `switchCityShadows` requests one when it ends.
+    if (this.framesHeld) return;
     if (this.frame !== undefined) return;
     this.queuedChained = this.inFrame;
     this.frame = requestAnimationFrame((atMs) => {
@@ -2720,6 +2728,38 @@ export class BuildingView {
     this.cityShadows.setTier(tier);
     this.container.dataset["cityShadows"] = tier;
     this.requestFrame();
+  }
+
+  /** Sun steps taken so far (`data-sun-steps`). */
+  private sunSteps = 0;
+
+  /** True while `switchCityShadows` compiles; `requestFrame` waits. */
+  private framesHeld = false;
+
+  /**
+   * The light dialog's switch: moves to `tier` and compiles every program
+   * for it (`compileAndCheckPrograms`) while frames are held, so the
+   * recompile never lands in a frame. Resolves `null` once compiled, or the
+   * failure's message after going back to the tier before. Either way one
+   * frame is drawn after.
+   */
+  async switchCityShadows(tier: ShadowTier): Promise<string | null> {
+    const before = (this.container.dataset["cityShadows"] ??
+      "off") as ShadowTier;
+    this.framesHeld = true;
+    try {
+      this.setCityShadows(tier);
+      const failure = await compileAndCheckPrograms(
+        this.renderer,
+        this.scene,
+        this.camera,
+      );
+      if (failure !== null) this.setCityShadows(before);
+      return failure;
+    } finally {
+      this.framesHeld = false;
+      this.requestFrame();
+    }
   }
 
   /**

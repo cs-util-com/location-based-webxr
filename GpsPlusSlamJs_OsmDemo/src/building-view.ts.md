@@ -343,6 +343,16 @@ map scored.
   woods governor's step count as caster events, `suspend` releases the maps
   and `resume` renders them once. `?perf=1`'s log carries the tier, the
   map renders and the CPU ms of the last frame that rendered a map.
+- `switchCityShadows(tier) -> Promise<string | null>`: the light dialog's
+  switch. Moves to `tier` (`setCityShadows`) and compiles every program for
+  it with the framework's `compileAndCheckPrograms` while frames are HELD
+  (`requestFrame` schedules nothing; the view keeps its last frame), so the
+  recompile never lands in a frame. Resolves `null` once compiled, or the
+  failure's message after going back to the tier before. The hold always
+  ends with one requested frame. `building-view-city-shadows.test.ts` runs
+  the real methods on a minimal view.
+- `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
+  `data-frames`; the timelapse e2e holds the map renders to it.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
   tagged casters on. With a city tier on, the city's controller keeps the

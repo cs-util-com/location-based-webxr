@@ -105,6 +105,7 @@ import { startArMode, type ArMode } from "./ar-mode.js";
 import { autoElevationEnabled } from "./ar-elevation-auto.js";
 import { shadowCheckEnabled, sunShadowEnabled } from "./ar-sun-shadow.js";
 import { parseCityShadows } from "./city-shadows.js";
+import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
@@ -201,6 +202,8 @@ import {
   markingsChanged,
   selectAmbientOcclusion,
   selectEffectiveShadowTier,
+  selectCityShadows,
+  cityShadowsChanged,
   selectColourScheme,
   selectInventedRoofs,
   selectMarkings,
@@ -714,6 +717,14 @@ async function main(): Promise<void> {
     writeLight(lightUrl, value);
   }, LIGHT_URL_SAMPLE_MS);
   const lightOpen = el("light-open");
+  // The building shadows' device class (a coarse pointer is a phone, as for
+  // the woods governor) and the choice the switch turns on: the link's tier
+  // when it named one (a forced tier for testing), else `auto`.
+  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
+    ? "phone"
+    : "desktop";
+  const bootShadows = selectCityShadows(store.getState());
+  const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
   const lightDialog = createLightDialog({
     parent: el("scene"),
     opener: lightOpen,
@@ -762,12 +773,23 @@ async function main(): Promise<void> {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
     },
+    // The view switches first (it holds frames over the recompile); the
+    // store takes the choice only once the programs linked.
+    buildingShadows: {
+      initial: bootShadows !== "off",
+      available: effectiveShadowTier(shadowOn, shadowDevice) !== "off",
+      onChange: async (on) => {
+        const choice = on ? shadowOn : "off";
+        const failure = await buildingView.switchCityShadows(
+          effectiveShadowTier(choice, shadowDevice),
+        );
+        if (failure !== null) throw new Error(failure);
+        store.dispatch(cityShadowsChanged(choice));
+      },
+    },
   });
   // The view follows the store's AO switch: one redraw, no rebuild; and the
   // building shadows' tier in effect on this device class.
-  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
-    ? "phone"
-    : "desktop";
   const followViewSettings = (): void => {
     const state = store.getState();
     buildingView.setAmbientOcclusion(selectAmbientOcclusion(state));

@@ -644,4 +644,82 @@ describe("createLightDialog", () => {
     const { $ } = setup();
     expect($("light-ao")).toBeNull();
   });
+
+  // Why this test matters (the async-UI rule): turning the building shadows
+  // on or off recompiles every lit program, which can take long on a phone.
+  // The switch must paint its in-progress state BEFORE that work starts,
+  // stay disabled while it runs, and end in the state the view really has.
+  it("paints the pending state first, then ends switched on a success", async () => {
+    let finish!: () => void;
+    const onShadows = vi.fn<(on: boolean) => Promise<void>>(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const { frames, showError, $ } = setup({
+      buildingShadows: { initial: false, available: true, onChange: onShadows },
+    });
+    const box = $<HTMLInputElement>("light-shadows");
+    const note = $<HTMLElement>("light-shadows-note");
+    expect(box.closest("label")?.textContent).toContain("Building shadows");
+    expect(box.checked).toBe(false);
+    box.click();
+    expect(box.disabled).toBe(true);
+    expect(note.textContent).toBe("Compiling shaders…");
+    expect(onShadows).not.toHaveBeenCalled();
+    frames.shift()!();
+    expect(onShadows).toHaveBeenCalledWith(true);
+    expect(box.disabled).toBe(true);
+    finish();
+    await vi.waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(true);
+    expect(note.hidden).toBe(true);
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: three reports a failed link without rejecting,
+  // so the page turns it into a rejection; the switch must then go back to
+  // the state the view returned to and say why on the error channel, never
+  // show "on" for shadows that are not drawn.
+  it("reverts and reports when the switch fails", async () => {
+    const onShadows = vi.fn<(on: boolean) => Promise<void>>(() =>
+      Promise.reject(new Error("the MeshStandardMaterial shader did not link")),
+    );
+    const { frames, showError, $ } = setup({
+      buildingShadows: { initial: true, available: true, onChange: onShadows },
+    });
+    const box = $<HTMLInputElement>("light-shadows");
+    box.click();
+    expect(box.checked).toBe(false);
+    frames.shift()!();
+    await vi.waitFor(() => expect(box.disabled).toBe(false));
+    expect(onShadows).toHaveBeenCalledWith(false);
+    expect(box.checked).toBe(true);
+    expect($<HTMLElement>("light-shadows-note").hidden).toBe(true);
+    expect(showError).toHaveBeenCalledWith(
+      "Could not switch the building shadows: the MeshStandardMaterial shader did not link",
+    );
+  });
+
+  // Why this test matters: on a device whose tier is off the switch would
+  // promise shadows the view never draws; it is shown, disabled, with the
+  // reason.
+  it("is disabled with its reason where the device has no tier", () => {
+    const onShadows = vi.fn<(on: boolean) => Promise<void>>();
+    const { $ } = setup({
+      buildingShadows: {
+        initial: false,
+        available: false,
+        onChange: onShadows,
+      },
+    });
+    const box = $<HTMLInputElement>("light-shadows");
+    expect(box.disabled).toBe(true);
+    const note = $<HTMLElement>("light-shadows-note");
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe("Not available on this device");
+  });
+
+  it("has no building shadows switch when the page offers none", () => {
+    const { $ } = setup();
+    expect($("light-shadows")).toBeNull();
+  });
 });
