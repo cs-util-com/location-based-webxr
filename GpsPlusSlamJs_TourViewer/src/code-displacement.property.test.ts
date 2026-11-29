@@ -223,4 +223,38 @@ describe("code displacement (properties)", () => {
       { numRuns: 200 },
     );
   });
+
+  // Why this test matters: a counterexample fast-check found (three fixes
+  // within a micrometre of each other, 50 m from the code). With raw sums
+  // the spread read 0 in one order and 0.67 um in the other: the
+  // cancellation lost about sqrt(eps) times the distance, far more than
+  // the float noise an order change may cost.
+  it("the order of the fixes does not matter for nearly coincident fixes far from the code", () => {
+    const w: World = {
+      odomYawDeg: 0,
+      odomShift: [0, 0],
+      stored: [0, 0, 0],
+      headingErrDeg: 0,
+      move: [0, 0],
+      turnDeg: 0,
+      walk: [
+        [0, -49.99999999988117],
+        [0, -49.99999999996895],
+        [0, -49.999998929350724],
+      ],
+      bias: [0, 0],
+    };
+    const built = build(w)!;
+    const shuffled = [...built.samples].sort(
+      (a, b) => ((a.tMs * 12) % 97) - ((b.tMs * 12) % 97),
+    );
+    const a = estimateCodeDisplacement(built.samples, built.pin, {
+      kind: "rigid",
+    })!;
+    const b = estimateCodeDisplacement(shuffled, built.pin, {
+      kind: "rigid",
+    })!;
+    expect(Math.abs(b.spreadM - a.spreadM)).toBeLessThan(1e-12);
+    expect(a.spreadM).toBeCloseTo(spread(w.walk), 9);
+  });
 });
