@@ -11,7 +11,8 @@ bottom tier, and the only one that works with no network and no cache.
 
 - `DEFAULT_RULE_TABLE_VERSION` — the capture date, `YYYY-MM-DD`. Surfaced so a
   demo can say how old the fallback it is running on is.
-- `DEFAULT_RULE_TABLE_CSV` — the sheet verbatim, as CSV. Parsed by
+- `DEFAULT_RULE_TABLE_CSV`: the sheet as CSV, minus the columns that never
+  ship (`w`, `Description`) and minus the rows without an `id`. Parsed by
   `parseRuleTable` like any other tier, so the snapshot cannot take a shortcut
   the live path does not have.
 
@@ -28,6 +29,13 @@ bottom tier, and the only one that works with no network and no cache.
   months-old snapshot measures elapsed time instead. `rule-table-loader.ts` says
   so at length; the baseline is the cache, which is why the demo passing a
   `store` is load-bearing (raised in review on #233).
+- **It ships inside the npm package, so it carries only what the package
+  needs.** `scripts/rule-table-snapshot.mjs` strips the OpenStreetMap-wiki text
+  (`Description`, CC BY-SA), the wiki-page marker (`w`) and the id-less rows (a
+  pasted block of tag-usage statistics) at generation; the Google Sheet keeps
+  every column. `Count` (worldwide usage per tag) still ships because
+  `mesh/poi-ranking.ts` reads it. A hand edit that brought a stripped column
+  back fails `default-rules.test.ts`.
 - **Regenerating changes behaviour.** The captured sheet decides what every
   offline run scores, so a re-import is a behavioural change and belongs in its
   own commit with the capture date in the message.
@@ -46,7 +54,9 @@ const table = parseRuleTable(DEFAULT_RULE_TABLE_CSV, {
 `rule-table-loader.test.ts` exercises the tier this file backs — the snapshot is
 returned when the live fetch fails and no cache exists, and the returned
 `tier`/`degradedBecause` say so rather than presenting it as current data.
-`rule-table.test.ts` covers the parser it must survive.
+`rule-table.test.ts` covers the parser it must survive. `default-rules.test.ts`
+pins what may ship: no `Description` or `w` column, no id-less row, every row
+as wide as the header.
 
 **No sidecar existed until #233's review asked whether the omission was
 deliberate.** It was not: the repo's rule has two named exemptions — test files

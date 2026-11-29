@@ -14,6 +14,12 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  renderSnapshotModule,
+  SHIPPED_EXCLUDED_COLUMNS,
+  toShippedCsv,
+} from "./rule-table-snapshot.mjs";
+
 const CSV_URL =
   "https://docs.google.com/spreadsheets/d/e/2PACX-1vRWD-aZgPzMYThZhVNkUomlhjq88MU9XnumlmFw4nYiiHB0VavFAtVrWKWjbB-nrjCsXo--CoWZW47k/pub?gid=0&single=true&output=csv";
 
@@ -53,42 +59,15 @@ if (csv.length < 10_000) {
 }
 
 const version = new Date().toISOString().slice(0, 10);
-const rowEstimate = lines.filter((line) =>
-  /^[a-z][a-z0-9_:]*_/.test(line),
-).length;
+// Stripped HERE, at generation: the sheet keeps every column, the shipped
+// snapshot only the ones the package needs.
+const shipped = toShippedCsv(csv);
 
-const module = `/**
- * Checked-in snapshot of the published affordance rule sheet.
- *
- * GENERATED — do not hand-edit. Regenerate with \`pnpm run import:rule-table\`.
- *
- * Source: ${CSV_URL}
- * Captured: ${version}
- * Bytes: ${csv.length}
- * Rule-looking rows: ~${rowEstimate}
- *
- * **Why this file exists.** The rule table is fetched at runtime by owner
- * decision (plan §2.1), which makes it a live, unversioned, externally-editable
- * network dependency. This snapshot is the floor under that: tests are
- * deterministic and offline, a first run with no network still produces sensible
- * results, and \`checkDrift\` has something to compare a fetched table against.
- *
- * It is **vendored data, not a dependency** — a table we own and version, which
- * is categorically different from executing someone else's code (§4.2).
- *
- * Stored as raw CSV rather than a pre-parsed object on purpose: the parser is
- * then exercised by every test that uses the snapshot, so a parser regression
- * cannot hide behind pre-digested data.
- */
-
-/** ISO date on which the snapshot was captured. */
-export const DEFAULT_RULE_TABLE_VERSION = ${JSON.stringify(version)};
-
-/** The published sheet, verbatim. */
-export const DEFAULT_RULE_TABLE_CSV = ${JSON.stringify(csv)};
-`;
-
-writeFileSync(OUT, module, "utf8");
+writeFileSync(
+  OUT,
+  renderSnapshotModule({ csv: shipped, version, sourceUrl: CSV_URL }),
+  "utf8",
+);
 console.log(
-  `Wrote ${OUT}\n  ${csv.length} bytes, ~${rowEstimate} rule rows, version ${version}`,
+  `Wrote ${OUT}\n  ${shipped.length} bytes (sheet: ${csv.length}), version ${version}, dropped ${SHIPPED_EXCLUDED_COLUMNS.join(", ")}`,
 );

@@ -58,7 +58,8 @@ describe("the checked-in snapshot is always usable", () => {
   it("parses, and carries the real sheet's shape", () => {
     // 467 SCORING rules, not the 721 quoted throughout this project's docs.
     // The sheet has 721 rows with ids, of which 254 carry a Key, a Value and a
-    // Description but NO scores — documentation, not rules. Pinned because the
+    // Description (not shipped in the snapshot) but NO scores — documentation,
+    // not rules. Pinned because the
     // discrepancy otherwise looks like a parser bug.
     expect(Object.keys(table.rules).length).toBe(467);
     expect(
@@ -88,8 +89,11 @@ describe("the checked-in snapshot is always usable", () => {
     expect(ruleValue(table, "wheelchair_yes", "battleArea")).toBe(4);
   });
 
-  it("counts the 8 id-less rows the live sheet contains rather than hiding them", () => {
-    expect(table.skipped.filter((s) => s.id === "(empty)")).toHaveLength(8);
+  // Why this test matters: the live sheet has 8 id-less rows (spacers and a
+  // pasted block of usage statistics); the snapshot generator drops them so
+  // they never ship. The parser still counts any it meets: rule-table.test.ts.
+  it("ships none of the live sheet's id-less rows", () => {
+    expect(table.skipped.filter((s) => s.id === "(empty)")).toHaveLength(0);
   });
 
   it("is stored as raw CSV, so every test using it exercises the parser", () => {
