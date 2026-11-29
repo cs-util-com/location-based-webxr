@@ -246,6 +246,20 @@ const arSessionResources = createArSessionResources();
  */
 let revisitLog: (() => string) | null = null;
 
+/** Wires the settings modal's "Copy revisit correction log" button, if present. */
+function wireRevisitLogButton(): void {
+  const button = document.getElementById('btn-copy-revisit-log');
+  if (!(button instanceof HTMLButtonElement)) return;
+  wireRevisitLogCopy({
+    button,
+    getLog: () => revisitLog?.() ?? null,
+    copyText: navigator.clipboard
+      ? (text) => navigator.clipboard.writeText(text)
+      : undefined,
+    showError,
+  });
+}
+
 /**
  * The QR HUD row's per-session state. It lives in its own module because it
  * MUST be cleared when an AR session starts: as three module-level values here
@@ -925,17 +939,7 @@ async function main(): Promise<void> {
     },
     () => handleClearRefPointCache()
   );
-  const revisitLogButton = document.getElementById('btn-copy-revisit-log');
-  if (revisitLogButton instanceof HTMLButtonElement) {
-    wireRevisitLogCopy({
-      button: revisitLogButton,
-      getLog: () => revisitLog?.() ?? null,
-      copyText: navigator.clipboard
-        ? (text) => navigator.clipboard.writeText(text)
-        : undefined,
-      showError,
-    });
-  }
+  wireRevisitLogButton();
 
   // Initialize ref point picker modal content BEFORE WebXR check
   // This allows E2E tests to work even without WebXR support

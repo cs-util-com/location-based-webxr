@@ -127,6 +127,7 @@ const {
       },
       loopClosureDebug: { detectorEnabled: false },
       arSpaceCorrection: { applyEnabled: false },
+      revisitCorrection: { enabled: false },
     },
   };
 });
