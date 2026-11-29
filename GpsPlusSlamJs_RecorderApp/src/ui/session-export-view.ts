@@ -38,11 +38,19 @@ export interface SessionExportView {
   readonly qrAnchors: readonly QrAnchorOutcome[] | null;
 }
 
-function packagingLabel(s: SessionExportState): string {
-  if (s.filesTotal > 0 && s.filesDone < s.filesTotal) {
-    return `Packaging ${s.filesDone} / ${s.filesTotal} files…`;
+/**
+ * The busy label of a zip build: the file count while files are added, then
+ * "Finishing zip…"; plain "Packaging…" before the first report. Shared by
+ * the summary and the setup screen's recovery rows.
+ */
+export function packagingProgressLabel(
+  filesDone: number,
+  filesTotal: number
+): string {
+  if (filesTotal > 0 && filesDone < filesTotal) {
+    return `Packaging ${filesDone} / ${filesTotal} files…`;
   }
-  return s.filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
+  return filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
 }
 
 export function describeSessionExport(
@@ -57,7 +65,7 @@ export function describeSessionExport(
           hidden: false,
           disabled: true,
           busy: true,
-          label: packagingLabel(s),
+          label: packagingProgressLabel(s.filesDone, s.filesTotal),
         },
         footnote:
           'Packaging the zip. Keep this page open until Share is ready.',

@@ -7,12 +7,16 @@
  * See pending-export-recovery.ts.md.
  */
 
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
+import type {
+  ZipExportProgress,
+  ZipExportResult,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { PendingExportStore } from '../storage/pending-exports';
 import {
   pendingExportsLoaded,
   recoveryEnded,
+  recoveryProgressed,
   recoveryReady,
   recoveryStarted,
   selectPendingExports,
@@ -30,10 +34,14 @@ export interface PendingExportRecoveryDeps {
   readonly list: PendingExportStore;
   /** The current store (it is swapped per recording). */
   readonly getStore: () => RecoveryStore;
-  /** Build the zip from the recording's OPFS folder (with its ref points). */
+  /**
+   * Build the zip from the recording's OPFS folder (with its ref points),
+   * reporting each file added through `onProgress`.
+   */
   readonly exportZip: (
     scenarioName: string,
-    sessionName: string
+    sessionName: string,
+    options: { onProgress: (progress: ZipExportProgress) => void }
   ) => Promise<ZipExportResult>;
   /** Share or download; resolves true when the file left the page. */
   readonly share: (blob: Blob, filename: string) => Promise<boolean>;
@@ -115,7 +123,12 @@ export function createPendingExportRecovery(
     sessionName: string
   ): Promise<void> {
     try {
-      const { blob } = await deps.exportZip(scenarioName, sessionName);
+      const { blob } = await deps.exportZip(scenarioName, sessionName, {
+        onProgress: ({ filesDone, filesTotal }) =>
+          deps
+            .getStore()
+            .dispatch(recoveryProgressed({ filesDone, filesTotal })),
+      });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
       kept = { sessionName, blob };
       deps.getStore().dispatch(recoveryReady(sessionName));

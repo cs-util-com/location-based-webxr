@@ -11,7 +11,10 @@ is pure; the DOM part only draws it.
 ## Public API
 
 - `PACKAGE_LABEL`, `PACKAGE_BUSY_LABEL`, `SHARE_LABEL`,
-  `SHARE_BUSY_LABEL`, `DISMISS_LABEL`: the button texts.
+  `SHARE_BUSY_LABEL`, `DISMISS_LABEL`: the button texts. `PACKAGE_BUSY_LABEL`
+  is the busy label before the first progress report; after it the row
+  shows `packagingProgressLabel` from `ui/session-export-view.ts`
+  ("Packaging N / M files…", then "Finishing zip…"), the summary's label.
 - `RECOVERED_ZIP_NOTE`: the line on every row saying the zip holds the
   recording and its reference points, not the COLMAP points or QR levels.
 - `describePendingExports(state)`: `{ hidden, rows }`; each row has the
@@ -36,7 +39,7 @@ is pure; the DOM part only draws it.
 ## Tests
 
 - `pending-exports-view.test.ts` (jsdom): hidden when empty, busy and
-  disabled rows, taps routed with the session, names drawn as text, store
+  disabled rows, the file count on the busy row, taps routed with the session, names drawn as text, store
   swaps.
 - `pending-exports-view.property.test.ts`: at most one busy row, all
   disabled while busy, hidden iff empty.

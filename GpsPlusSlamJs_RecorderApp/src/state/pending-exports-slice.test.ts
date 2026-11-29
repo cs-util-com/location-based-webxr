@@ -3,6 +3,7 @@ import {
   pendingExportsLoaded,
   pendingExportsReducer,
   recoveryEnded,
+  recoveryProgressed,
   recoveryReady,
   recoveryStarted,
   selectPendingExports,
@@ -65,11 +66,40 @@ describe('pendingExports slice', () => {
   });
 
   // Why: test stores and early reads may lack the slice.
+  // Why: a whole stored recording can take minutes to package; the busy row
+  // shows how far it is, and a late or malformed report must not show a
+  // wrong or backwards count, nor one on a row that is not packaging.
+  it('tracks the packaging progress of the busy row only', () => {
+    const p = (filesDone: number, filesTotal: number) =>
+      recoveryProgressed({ filesDone, filesTotal });
+    let s = pendingExportsReducer(init(), pendingExportsLoaded([a, b]));
+    s = pendingExportsReducer(s, p(1, 3));
+    expect(s.progress).toBeNull();
+    s = pendingExportsReducer(s, recoveryStarted('r-1'));
+    expect(s.progress).toBeNull();
+    s = pendingExportsReducer(s, p(2, 3));
+    expect(s.progress).toEqual({ filesDone: 2, filesTotal: 3 });
+    for (const bad of [
+      p(1, 3),
+      p(4, 3),
+      p(-1, 3),
+      p(2.5, 3),
+      p(Number.NaN, 3),
+    ]) {
+      expect(pendingExportsReducer(s, bad)).toBe(s);
+    }
+    s = pendingExportsReducer(s, recoveryEnded());
+    expect(s.progress).toBeNull();
+    s = pendingExportsReducer(s, recoveryStarted('r-2'));
+    expect(s.progress).toBeNull();
+  });
+
   it('selects the empty list when the slice is missing', () => {
     expect(selectPendingExports({})).toEqual({
       entries: [],
       busySession: null,
       readySession: null,
+      progress: null,
     });
   });
 });

@@ -11,6 +11,9 @@ and every store swap. The DOM writes themselves are in
 ## Public API
 
 - `SHARE_LABEL`, `RETRY_LABEL`: the zip button's two actionable labels.
+- `packagingProgressLabel(filesDone, filesTotal)`: the busy label of a zip
+  build ("Packaging N / M files…", "Finishing zip…", or "Packaging…" before
+  the first report); also used by the setup screen's recovery rows.
 - `describeSessionExport(state): SessionExportView`:
   - `share`: `{ hidden, disabled, busy, label }`. Hidden when idle; busy and
     disabled while packaging, labelled "Packaging N / M files…" (or

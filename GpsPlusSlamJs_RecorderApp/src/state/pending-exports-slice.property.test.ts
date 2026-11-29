@@ -4,6 +4,7 @@ import {
   pendingExportsLoaded,
   pendingExportsReducer,
   recoveryEnded,
+  recoveryProgressed,
   recoveryStarted,
   type PendingExportsState,
 } from './pending-exports-slice';
@@ -17,7 +18,13 @@ const entry = fc.record({
 const action = fc.oneof(
   fc.array(entry, { maxLength: 4 }).map((l) => pendingExportsLoaded(l)),
   name.map((n) => recoveryStarted(n)),
-  fc.constant(recoveryEnded())
+  fc.constant(recoveryEnded()),
+  fc
+    .record({
+      filesDone: fc.integer({ min: -1, max: 6 }),
+      filesTotal: fc.integer({ min: -1, max: 6 }),
+    })
+    .map((p) => recoveryProgressed(p))
 );
 
 describe('pendingExports slice (properties)', () => {
@@ -38,6 +45,12 @@ describe('pendingExports slice (properties)', () => {
           expect(names.every((n) => n.length > 0 && !n.includes('/'))).toBe(
             true
           );
+          // A count is shown only on a busy row, and is always in range.
+          const pr = s.progress;
+          expect(pr === null || s.busySession !== null).toBe(true);
+          expect(
+            pr === null || (pr.filesDone >= 0 && pr.filesDone <= pr.filesTotal)
+          ).toBe(true);
         }
       }),
       { numRuns: 300 }

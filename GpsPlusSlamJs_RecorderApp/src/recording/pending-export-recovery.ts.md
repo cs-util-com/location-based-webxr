@@ -18,8 +18,10 @@ dismiss }`, all `Promise<void>` that never reject.
   (`recoveryReady`); when the row is ready it shares the kept zip.
 - `deps.list`: the durable list.
 - `deps.getStore()`: the current store (it is swapped per recording).
-- `deps.exportZip(scenarioName, sessionName)`: build the zip from OPFS, with
-  the session's reference points (`exportStoredRecordingAsZip`).
+- `deps.exportZip(scenarioName, sessionName, { onProgress })`: build the zip
+  from OPFS, with the session's reference points
+  (`exportStoredRecordingAsZip`); each progress report becomes a
+  `recoveryProgressed`, so the row counts the files.
 - `deps.share(blob, filename)`: resolves `true` when the file left the page;
   never rejects and shows its own failure.
 - `deps.confirm(options)`, `deps.showError(message)`.
@@ -33,7 +35,8 @@ dismiss }`, all `Promise<void>` that never reject.
 - One kept Blob, in a closure (not the store): starting another row drops
   it (the slice clears `readySession`, and the closure follows).
 - Follows the async-ui rule: the row is busy (and every row disabled) while
-  the zip builds or the sheet is open; the final state is the ready row or
+  the zip builds, counting the files like the summary does, or while the
+  sheet is open; the final state is the ready row or
   the durable list reloaded; a failure is shown and the row returns to idle.
 - A recording leaves the list only after its zip was delivered. A failed
   export or a cancelled share keeps it listed (a cancelled share keeps it
@@ -54,7 +57,8 @@ dismiss }`, all `Promise<void>` that never reject.
 
 ## Tests
 
-- `pending-export-recovery.test.ts`: package then share then removal, a
+- `pending-export-recovery.test.ts`: package then share then removal, the
+  progress reported into the store and cleared at the end, a
   cancelled share keeps the row ready, another row drops the kept zip, the
   gone-files text, the export failure, the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.

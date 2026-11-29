@@ -7,6 +7,7 @@ import {
   pendingExportsLoaded,
   pendingExportsReducer,
   recoveryEnded,
+  recoveryProgressed,
   recoveryReady,
   recoveryStarted,
   type PendingExportsState,
@@ -62,6 +63,23 @@ describe('describePendingExports', () => {
     ]);
     expect(v.rows.every((r) => r.disabled)).toBe(true);
     expect(v.rows[1]!.busy).toBe(true);
+  });
+});
+
+describe('describePendingExports (progress)', () => {
+  // Why (async-ui in-progress): packaging a whole stored recording takes
+  // minutes on a phone; the busy row counts the files like the summary
+  // does, so it does not read as a hung button.
+  it('shows the packaging count on the busy row', () => {
+    const v = describePendingExports(
+      stateOf(
+        pendingExportsLoaded([a, b]),
+        recoveryStarted('recording-2'),
+        recoveryProgressed({ filesDone: 2, filesTotal: 5 })
+      )
+    );
+    expect(v.rows[1]!.packageLabel).toBe('Packaging 2 / 5 files…');
+    expect(v.rows[0]!.packageLabel).toBe(PACKAGE_LABEL);
   });
 });
 

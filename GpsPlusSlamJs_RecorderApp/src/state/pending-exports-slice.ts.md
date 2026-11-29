@@ -9,7 +9,9 @@ persisted into a recording.
 
 ## Public API
 
-- `PendingExportsState`: `{ entries, busySession, readySession }`.
+- `PendingExportsState`: `{ entries, busySession, readySession, progress }`.
+  `progress` is `{ filesDone, filesTotal }` of the busy row's zip build, or
+  null.
   `readySession` is the row whose zip was packaged and waits for Share (the
   Blob is kept outside the store).
 - `pendingExportsLoaded(entries)`: replace the entries (invalid ones are
@@ -20,7 +22,11 @@ persisted into a recording.
   the ready one clears `readySession` (one kept zip at a time).
 - `recoveryReady(sessionName)`: the busy row's zip is built; ignored for a
   row that is not busy.
-- `recoveryEnded()`: clear the busy row.
+- `recoveryProgressed({ filesDone, filesTotal })`: the busy row's zip build
+  moved on. Integers only, `0 <= filesDone <= filesTotal`, never backwards,
+  ignored when no row is busy. `recoveryStarted`, `recoveryEnded` and a
+  busy row leaving the list clear it.
+- `recoveryEnded()`: clear the busy row and its progress.
 - `selectPendingExports(state)`: the slice, or its initial state when the
   store has none.
 - `pendingExportsReducer`.
@@ -35,4 +41,5 @@ persisted into a recording.
 
 - `pending-exports-slice.test.ts`: each action and its guards.
 - `pending-exports-slice.property.test.ts`: over random action sequences,
-  the busy row is null or listed, and every entry is valid.
+  the busy row is null or listed, every entry is valid, and a progress is
+  shown only on a busy row and always in range.

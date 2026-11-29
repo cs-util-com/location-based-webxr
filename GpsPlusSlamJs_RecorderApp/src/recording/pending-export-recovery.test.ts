@@ -1,6 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
+import type {
+  ZipExportProgress,
+  ZipExportResult,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
 import {
   pendingExportsLoaded,
   pendingExportsReducer,
@@ -51,6 +54,34 @@ function setup(overrides: Partial<PendingExportRecoveryDeps> = {}) {
 }
 
 describe('createPendingExportRecovery', () => {
+  // Why (async-ui in-progress): the zip build reports its progress into the
+  // store, so the row counts files instead of a frozen label; the count is
+  // gone once the job ends.
+  it('reports the packaging progress of the row into the store', async () => {
+    let report!: (p: ZipExportProgress) => void;
+    let release!: () => void;
+    const { recovery, view } = setup({
+      exportZip: vi.fn(
+        (
+          _scenario: string,
+          _session: string,
+          options?: { onProgress?: (p: ZipExportProgress) => void }
+        ) =>
+          new Promise<ZipExportResult>((resolve) => {
+            report = (p) => options?.onProgress?.(p);
+            release = () => resolve({ blob: new Blob(['zip']), fileCount: 3 });
+          })
+      ),
+    });
+    await recovery.refresh();
+    const done = recovery.packageOrShare('recording-7');
+    report({ filesDone: 1, filesTotal: 3, bytesDone: 10 });
+    expect(view().progress).toEqual({ filesDone: 1, filesTotal: 3 });
+    release();
+    await done;
+    expect(view().progress).toBeNull();
+  });
+
   // Why: the list must show what the file holds on every (re)load.
   it('refresh loads the durable list into the store', async () => {
     const { recovery, view } = setup();
@@ -85,7 +116,9 @@ describe('createPendingExportRecovery', () => {
     expect(view().busySession).toBe('recording-7');
     release();
     await run;
-    expect(deps.exportZip).toHaveBeenCalledWith('Park', 'recording-7');
+    expect(deps.exportZip).toHaveBeenCalledWith('Park', 'recording-7', {
+      onProgress: expect.any(Function),
+    });
     expect(deps.share).not.toHaveBeenCalled();
     expect(view().readySession).toBe('recording-7');
     expect(view().busySession).toBeNull();
