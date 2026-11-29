@@ -115,6 +115,39 @@ describe('parsePendingExports', () => {
     });
     expect(parsePendingExports(text)).toEqual([a, b]);
   });
+
+  // Why: a session noted twice keeps only its newest note, and that note
+  // moves to the end (the newest last), exactly as withPendingExport does.
+  it('keeps the last note of a session, at its position', () => {
+    const later = { ...a, recordedAt: 3000 };
+    const text = JSON.stringify({ version: 1, entries: [a, b, later] });
+    expect(parsePendingExports(text)).toEqual([b, later]);
+  });
+
+  // Why: the file is read on every store swap; a file that grew huge (by a
+  // bug or by hand) must read in linear time, not stall the setup screen
+  // with a per-entry rescan, and must still come out capped.
+  it('reads a very large file quickly and caps it', () => {
+    const entries = Array.from({ length: 20_000 }, (_, i) => ({
+      ...a,
+      sessionName: `r-${i}`,
+    }));
+    const text = JSON.stringify({ version: 1, entries });
+    let parsed: PendingExport[] = [];
+    const warnings = captureWarnings(() => {
+      const start = performance.now();
+      parsed = parsePendingExports(text);
+      expect(performance.now() - start).toBeLessThan(500);
+    });
+    expect(parsed).toHaveLength(200);
+    expect(parsed[0]!.sessionName).toBe('r-19800');
+    expect(parsed[199]!.sessionName).toBe('r-19999');
+    // One warning of bounded length: the first names, then a count.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('r-0, r-1');
+    expect(warnings[0]).toContain('r-9 and 19790 more');
+    expect(warnings[0]).not.toContain('r-10,');
+  });
 });
 
 describe('withPendingExport / withoutPendingExport', () => {

@@ -143,9 +143,20 @@ export function createPendingExportRecovery(
         ),
       });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
-      // A store swapped away while the zip built shows its row no more: the
-      // zip is dropped rather than overwrite the current row's kept one.
-      if (deps.getStore() !== store) return;
+      // A store swapped away while the zip built shows its row no more, and
+      // a row that left the list meanwhile (a share of an earlier store
+      // delivered) may have freed the store for another row: either way
+      // the zip is dropped rather than overwrite the current row's kept one.
+      const swapped = deps.getStore() !== store;
+      if (
+        swapped ||
+        selectPendingExports(store.getState()).busySession !== sessionName
+      ) {
+        log.info(
+          `Dropped the zip of ${sessionName}: ${swapped ? 'the store was swapped while it was built' : 'its row left the list while it was built'}`
+        );
+        return;
+      }
       kept = { sessionName, blob };
       store.dispatch(recoveryReady(sessionName));
     } catch (err) {
@@ -179,6 +190,9 @@ export function createPendingExportRecovery(
   async function dismiss(sessionName: string): Promise<void> {
     if (!state().entries.some((e) => e.sessionName === sessionName)) return;
     if (!claim(sessionName)) return;
+    // The claim ends in the store that took it: the current store may be
+    // packaging the same recording by the time the confirm closes.
+    const store = deps.getStore();
     try {
       const ok = await deps.confirm({
         message: `Remove ${sessionName} from this list? Its files stay on this device, but the app will no longer offer to package it.`,
@@ -186,6 +200,7 @@ export function createPendingExportRecovery(
         cancelLabel: 'Keep',
       });
       if (!ok) return;
+      // The reload goes to the current store: that is the list on screen.
       deps
         .getStore()
         .dispatch(pendingExportsLoaded(await deps.list.remove(sessionName)));
@@ -195,7 +210,7 @@ export function createPendingExportRecovery(
         `Could not remove ${sessionName} from the list - see logs.`
       );
     } finally {
-      deps.getStore().dispatch(recoveryEnded(sessionName));
+      store.dispatch(recoveryEnded(sessionName));
     }
   }
 

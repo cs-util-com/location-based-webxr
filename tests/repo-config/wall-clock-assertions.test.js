@@ -77,6 +77,10 @@ const ALLOWLIST = new Map([
     'GpsPlusSlamJs_AppFramework/src/ar/occupancy-grid.perf.test.ts',
     'Ratio WITH an absolute floor — max(4 * smallMs, 5) — so it degrades to a plain 5 ms ceiling exactly when the ratio would misfire. The model for option 3.',
   ],
+  [
+    'GpsPlusSlamJs_RecorderApp/src/storage/pending-exports.test.ts',
+    'Absolute budget separating linear from quadratic reading: a 20000-entry file read in 20-40 ms (map dedupe) vs 4300 ms (per-entry rescan, measured before the fix) against a 500 ms bound: 12x headroom below it, 8x above it. The cap and the last-wins order are asserted without a clock.',
+  ],
 
   [
     'GpsPlusSlamJs_Globe/src/globe-speed-dust-pass.test.ts',

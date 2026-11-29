@@ -55,4 +55,17 @@ describe('pending exports (properties)', () => {
       { numRuns: 300 }
     );
   });
+  // Why: reading a file must give the same list as noting its entries one
+  // by one (one per session, the last note last, capped), whatever repeats
+  // the file holds; the reader dedupes with a map, the reference by refold.
+  it('reading a file equals noting its entries in order', () => {
+    fc.assert(
+      fc.property(fc.array(entry, { maxLength: 300 }), (entries) => {
+        let expected: PendingExport[] = [];
+        for (const e of entries) expected = withPendingExport(expected, e);
+        const text = JSON.stringify({ version: 1, entries });
+        expect(parsePendingExports(text)).toEqual(expected);
+      })
+    );
+  });
 });

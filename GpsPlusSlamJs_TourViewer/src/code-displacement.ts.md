@@ -97,7 +97,7 @@ carry 5 m; §7j #3).
 - The fold keeps running means and CENTRED sums (Welford's update), never
   raw sums: raw |p|^2 sums cancel catastrophically and lose about
   sqrt(eps) times the fixes' distance from the code (0.7 um at 50 m,
-  25 um at 1.2 km). That made the spread order-dependent by up to 1e-6 m
+  18 um at 1.2 km). That made the spread order-dependent by up to 1e-6 m
   and could lift fixes coinciding within the 1 um guard over it, fitting
   a turn from rounding (-172 degrees in the unit test). Centred, an order
   change moves the spread by about 1e-14 m (40,000 property cases).

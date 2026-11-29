@@ -41,6 +41,8 @@ const FILE_VERSION = 1;
 /** A bound on the file, far above any real backlog (see {@link capped}). */
 const MAX_ENTRIES = 200;
 const MAX_NAME_LENGTH = 200;
+/** How many dropped sessions the cap warning names before it only counts. */
+const MAX_NAMED_IN_WARNING = 10;
 
 /** A name that is safe as one OPFS path part. */
 function isPathPart(value: unknown): value is string {
@@ -99,13 +101,15 @@ export function readPendingExportsFile(text: string | null): {
       ? (data as { entries?: unknown }).entries
       : undefined;
   if (!Array.isArray(entries)) return { entries: [], intact: false };
-  let list: PendingExport[] = [];
+  // Last note wins and moves to the end (delete, then set), in one pass:
+  // a file of any size reads in linear time.
+  const bySession = new Map<string, PendingExport>();
   for (const e of entries) {
     if (!isPendingExport(e)) continue;
-    list = withoutPendingExport(list, e.sessionName);
-    list.push(clean(e));
+    bySession.delete(e.sessionName);
+    bySession.set(e.sessionName, clean(e));
   }
-  return { entries: capped(list), intact: true };
+  return { entries: capped([...bySession.values()]), intact: true };
 }
 
 /** The entries of a file's text (see {@link readPendingExportsFile}). */
@@ -119,14 +123,20 @@ export function corruptCopyName(at: number): string {
 }
 
 /**
- * The newest MAX_ENTRIES of `list`. Dropping the oldest is never silent: the
- * dropped sessions are named in one warning (their files stay in OPFS).
+ * The newest MAX_ENTRIES of `list`. Dropping the oldest is never silent: one
+ * warning names the first dropped sessions and counts the rest (their files
+ * stay in OPFS), so its length stays bounded however large the file was.
  */
 function capped(list: PendingExport[]): PendingExport[] {
   if (list.length <= MAX_ENTRIES) return list;
   const dropped = list.slice(0, list.length - MAX_ENTRIES);
+  const named = dropped
+    .slice(0, MAX_NAMED_IN_WARNING)
+    .map((e) => e.sessionName)
+    .join(', ');
+  const unnamed = dropped.length - MAX_NAMED_IN_WARNING;
   log.warn(
-    `The recovery list is over ${MAX_ENTRIES} entries; no longer listing the oldest ${dropped.length} (their files stay on this device): ${dropped.map((e) => e.sessionName).join(', ')}`
+    `The recovery list is over ${MAX_ENTRIES} entries; no longer listing the oldest ${dropped.length} (their files stay on this device): ${named}${unnamed > 0 ? ` and ${unnamed} more` : ''}`
   );
   return list.slice(-MAX_ENTRIES);
 }

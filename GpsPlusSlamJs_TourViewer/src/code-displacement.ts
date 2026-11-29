@@ -148,7 +148,7 @@ export type DisplacementEstimator =
  *
  * Centred (Welford's update), never raw: raw sums of |p|^2 minus n |mean
  * p|^2 cancel catastrophically and lose about sqrt(eps) times the fixes'
- * distance from the code (0.7 um at 50 m, 25 um at 1.2 km), enough to
+ * distance from the code (0.7 um at 50 m, 18 um at 1.2 km), enough to
  * lift a coincident walk over the yaw guard and fit a turn from rounding.
  */
 export interface DisplacementStats {
