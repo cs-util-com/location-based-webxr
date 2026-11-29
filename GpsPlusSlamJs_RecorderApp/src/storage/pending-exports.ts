@@ -1,17 +1,19 @@
 /**
- * The durable list of recordings whose zip was never finished.
+ * The durable list of recordings whose zip has not left the device.
  *
- * Stop notes the recording here before the summary appears, and a finished
- * packaging removes it. Whatever stops the packaging in between (the tab
- * closed, the app killed, a failure the user left) leaves the recording on
- * this list, so the setup screen can offer to package it on the next start:
- * a recording is never silently lost. The loose files themselves are already
- * in OPFS; this list only makes them reachable.
+ * Start notes the recording here once its folder exists, Stop refreshes it,
+ * and it is removed only when its zip is safe (`recording/pending-export-marks.ts`).
+ * Whatever happens in between (the tab closed, the app killed, a failure
+ * the user left, a zip never shared) leaves the recording on this list, so
+ * the setup screen can offer it on the next start: a recording is never
+ * silently lost. The loose files themselves are already in OPFS; this list
+ * only makes them reachable.
  *
  * Stored as one small JSON file in the app's OPFS folder. Every read is
- * defensive (a missing or corrupt file is an empty list) and every write is
- * a serialised read-modify-write, so a note and a removal racing each other
- * never lose one another. See pending-exports.ts.md.
+ * defensive (a missing or corrupt file is an empty list), a corrupt file is
+ * copied aside before it is replaced, and every write is a serialised
+ * read-modify-write, so a note and a removal racing each other never lose
+ * one another. See pending-exports.ts.md.
  */
 
 import { writeFileOrAbort } from 'gps-plus-slam-app-framework/storage/write-file-or-abort';
@@ -70,28 +72,43 @@ function clean(e: PendingExport): PendingExport {
 }
 
 /**
- * Parse the file's text. Never throws: a missing, corrupt or foreign file is
- * an empty list, and malformed entries are dropped.
+ * Read the file's text. Never throws. `intact` is false when the text is
+ * there but is not a list file (not JSON, or not `{ entries: [...] }`): its
+ * entries cannot be read, so the file must not simply be overwritten.
+ * Malformed entries inside an intact file are dropped.
  */
-export function parsePendingExports(text: string | null): PendingExport[] {
-  if (!text) return [];
+export function readPendingExportsFile(text: string | null): {
+  entries: PendingExport[];
+  intact: boolean;
+} {
+  if (!text) return { entries: [], intact: true };
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     log.warn('pending-exports.json is not valid JSON; treating it as empty');
-    return [];
+    return { entries: [], intact: false };
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    return [];
-  }
-  const entries = (data as { entries?: unknown }).entries;
-  if (!Array.isArray(entries)) return [];
+  const entries =
+    typeof data === 'object' && data !== null && !Array.isArray(data)
+      ? (data as { entries?: unknown }).entries
+      : undefined;
+  if (!Array.isArray(entries)) return { entries: [], intact: false };
   let list: PendingExport[] = [];
   for (const e of entries) {
     if (isPendingExport(e)) list = withPendingExport(list, e);
   }
-  return list;
+  return { entries: list, intact: true };
+}
+
+/** The entries of a file's text (see {@link readPendingExportsFile}). */
+export function parsePendingExports(text: string | null): PendingExport[] {
+  return readPendingExportsFile(text).entries;
+}
+
+/** Where a corrupt list is copied before a write replaces it. */
+export function corruptCopyName(at: number): string {
+  return `pending-exports.corrupt-${at}.json`;
 }
 
 /** The list with `entry` noted (once per session; the newest note last). */
@@ -126,7 +143,8 @@ export interface PendingExportStore {
  * in call order; a failed one does not block the next.
  */
 export function createPendingExportStore(
-  getAppDir: () => Promise<FileSystemDirectoryHandle>
+  getAppDir: () => Promise<FileSystemDirectoryHandle>,
+  now: () => number = Date.now
 ): PendingExportStore {
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -136,19 +154,38 @@ export function createPendingExportStore(
     return run;
   }
 
-  async function read(): Promise<PendingExport[]> {
+  async function readFile(): Promise<{ text: string | null }> {
     const dir = await getAppDir();
-    let text: string;
     try {
       const handle = await dir.getFileHandle(PENDING_EXPORTS_FILE);
-      text = await (await handle.getFile()).text();
+      return { text: await (await handle.getFile()).text() };
     } catch (err) {
       if (err instanceof DOMException && err.name === 'NotFoundError') {
-        return [];
+        return { text: null };
       }
       throw err;
     }
-    return parsePendingExports(text);
+  }
+
+  async function read(): Promise<PendingExport[]> {
+    return parsePendingExports((await readFile()).text);
+  }
+
+  /**
+   * Copy an unreadable list aside before it is replaced, so its entries can
+   * still be found by hand. A failed copy is logged and does not block the
+   * write: the recording being noted matters more than the old file.
+   */
+  async function keepCorruptCopy(text: string): Promise<void> {
+    const name = corruptCopyName(now());
+    try {
+      const dir = await getAppDir();
+      const handle = await dir.getFileHandle(name, { create: true });
+      await writeFileOrAbort(handle, text);
+      log.warn(`pending-exports.json was unreadable; kept a copy as ${name}`);
+    } catch (err) {
+      log.error(`Could not keep a copy of the unreadable list (${name}):`, err);
+    }
   }
 
   async function write(list: PendingExport[]): Promise<void> {
@@ -166,7 +203,10 @@ export function createPendingExportStore(
     change: (list: PendingExport[]) => PendingExport[]
   ): Promise<PendingExport[]> {
     return serial(async () => {
-      const next = change(await read());
+      const { text } = await readFile();
+      const file = readPendingExportsFile(text);
+      if (!file.intact && text !== null) await keepCorruptCopy(text);
+      const next = change(file.entries);
       await write(next);
       return next;
     });

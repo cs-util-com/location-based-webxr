@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   pendingExportsLoaded,
   pendingExportsReducer,
+  recoveryEnded,
+  recoveryReady,
   recoveryStarted,
   type PendingExportsState,
 } from '../state/pending-exports-slice';
@@ -14,6 +16,9 @@ import {
   DISMISS_LABEL,
   PACKAGE_BUSY_LABEL,
   PACKAGE_LABEL,
+  RECOVERED_ZIP_NOTE,
+  SHARE_BUSY_LABEL,
+  SHARE_LABEL,
   describePendingExports,
   initPendingExportsView,
   wirePendingExportsView,
@@ -60,7 +65,45 @@ describe('describePendingExports', () => {
   });
 });
 
+describe('describePendingExports (ready to share)', () => {
+  // Why: a share sheet needs a fresh tap, so a packaged row turns its
+  // button into Share (and says Sharing while the sheet is open).
+  it('labels a packaged row Share, and Sharing while busy', () => {
+    const ready = stateOf(
+      pendingExportsLoaded([a, b]),
+      recoveryStarted('recording-1'),
+      recoveryReady('recording-1'),
+      recoveryEnded()
+    );
+    expect(
+      describePendingExports(ready).rows.map((r) => r.packageLabel)
+    ).toEqual([SHARE_LABEL, PACKAGE_LABEL]);
+    const sharing = pendingExportsReducer(
+      ready,
+      recoveryStarted('recording-1')
+    );
+    expect(describePendingExports(sharing).rows[0]!.packageLabel).toBe(
+      SHARE_BUSY_LABEL
+    );
+  });
+});
+
 describe('initPendingExportsView', () => {
+  // Why: a zip rebuilt from the stored files lacks what only live AR made;
+  // every row says so before the user shares it.
+  it('says what a recovered zip holds on every row', () => {
+    const render = initPendingExportsView(
+      document.getElementById('pending-exports'),
+      { onPackage: vi.fn(), onDismiss: vi.fn() }
+    );
+    render(describePendingExports(stateOf(pendingExportsLoaded([a, b]))));
+    const rows = document.querySelectorAll('#pending-exports-list li');
+    expect(rows).toHaveLength(2);
+    rows.forEach((li) => expect(li.textContent).toContain(RECOVERED_ZIP_NOTE));
+    expect(RECOVERED_ZIP_NOTE).toMatch(/reference points/);
+    expect(RECOVERED_ZIP_NOTE).toMatch(/not the COLMAP points or QR levels/);
+  });
+
   // Why: the rows carry the session in data attributes; a tap must reach
   // the handler with that session, and a disabled button must not.
   it('draws the rows and routes taps to the handlers', () => {

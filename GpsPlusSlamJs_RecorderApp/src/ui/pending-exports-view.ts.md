@@ -2,17 +2,22 @@
 
 ## Purpose
 
-Draws the setup screen's "Not packaged yet" section (`#pending-exports` in
-`index.html`): one row per recording whose zip was never finished, each
-with "📤 Package & share" and "Remove from list". The mapping from the store
+Draws the setup screen's "Not shared yet" section (`#pending-exports` in
+`index.html`): one row per recording whose zip never left the device, each
+with "📦 Package zip" (then "📤 Share zip" once packaged, for a fresh tap)
+and "Remove from list", and a note of what a recovered zip holds. The mapping from the store
 is pure; the DOM part only draws it.
 
 ## Public API
 
-- `PACKAGE_LABEL`, `PACKAGE_BUSY_LABEL`, `DISMISS_LABEL`: the button texts.
+- `PACKAGE_LABEL`, `PACKAGE_BUSY_LABEL`, `SHARE_LABEL`,
+  `SHARE_BUSY_LABEL`, `DISMISS_LABEL`: the button texts.
+- `RECOVERED_ZIP_NOTE`: the line on every row saying the zip holds the
+  recording and its reference points, not the COLMAP points or QR levels.
 - `describePendingExports(state)`: `{ hidden, rows }`; each row has the
-  session name, a detail line (scenario and time), the package label, `busy`
-  and `disabled`.
+  session name, a detail line (scenario and time), the main button's
+  label (Package or Share by `readySession`, busy variants while busy),
+  `busy` and `disabled`.
 - `initPendingExportsView(root, { onPackage, onDismiss })`: binds one
   delegated click handler and returns the renderer. Without the section it
   returns a no-op.

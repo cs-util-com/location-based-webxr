@@ -2,30 +2,45 @@
 
 ## Purpose
 
-The setup screen's actions on the not-yet-packaged list: load it into the
-current store, package one recording and hand its zip to the share sheet,
-or remove one from the list after a confirmation. The list is
-`storage/pending-exports.ts`; the rows are `ui/pending-exports-view.ts`.
+The setup screen's actions on the recovery list (recordings whose zip never
+left the device): load it into the current store, package one recording,
+share its zip on a second tap, or remove one from the list after a
+confirmation. The list is `storage/pending-exports.ts`; the rows are
+`ui/pending-exports-view.ts`.
 
 ## Public API
 
-`createPendingExportRecovery(deps)` returns `{ refresh, packageAndShare,
+`createPendingExportRecovery(deps)` returns `{ refresh, packageOrShare,
 dismiss }`, all `Promise<void>` that never reject.
 
+- `packageOrShare(sessionName)`: the row's main button. When the row has no
+  packaged zip yet it builds one, keeps the Blob and marks the row ready
+  (`recoveryReady`); when the row is ready it shares the kept zip.
 - `deps.list`: the durable list.
 - `deps.getStore()`: the current store (it is swapped per recording).
-- `deps.exportZip(scenarioName, sessionName)`: build the zip from OPFS.
-- `deps.share(blob, filename)`: resolves `true` when the file left the page.
+- `deps.exportZip(scenarioName, sessionName)`: build the zip from OPFS, with
+  the session's reference points (`exportStoredRecordingAsZip`).
+- `deps.share(blob, filename)`: resolves `true` when the file left the page;
+  never rejects and shows its own failure.
 - `deps.confirm(options)`, `deps.showError(message)`.
 
 ## Invariants and defensive measures
 
+- Packaging and sharing are two taps. A share sheet (`navigator.share`)
+  needs a recent tap, and packaging a long recording takes longer than the
+  browser waits, so a share right after packaging would fall back to a
+  download. The packaged row turns its button into "Share zip".
+- One kept Blob, in a closure (not the store): starting another row drops
+  it (the slice clears `readySession`, and the closure follows).
 - Follows the async-ui rule: the row is busy (and every row disabled) while
-  the zip builds; the final state is the durable list reloaded; a failure is
-  shown and the row returns to idle.
+  the zip builds or the sheet is open; the final state is the ready row or
+  the durable list reloaded; a failure is shown and the row returns to idle.
 - A recording leaves the list only after its zip was delivered. A failed
-  export, a cancelled share or a failed removal keeps it listed, and the
-  error says it is still stored on this device.
+  export or a cancelled share keeps it listed (a cancelled share keeps it
+  ready). A failed removal after a delivered share is only logged.
+- A failed packaging says the recording is still stored on this device,
+  except when its folder is gone (`RecordingNotFoundError`): then it says
+  the files are no longer on this device and points to Remove from list.
 - One job at a time: a tap while any row is busy is ignored.
 - "Remove from list" asks first; it removes only the list entry, never the
   recording's files.
@@ -34,11 +49,12 @@ dismiss }`, all `Promise<void>` that never reject.
 
 ## Gaps
 
-- The zip is built from the recording's folder alone; extras the live
-  packaging adds at Stop time are not rebuilt here.
+- The COLMAP points and the QR levels are built from live AR state at Stop
+  and are not in a recovered zip; each row says so.
 
 ## Tests
 
-- `pending-export-recovery.test.ts`: the success path, the export and share
-  failure, an undelivered share, the double tap, dismiss after confirmation,
-  a failed dismissal, a failing read.
+- `pending-export-recovery.test.ts`: package then share then removal, a
+  cancelled share keeps the row ready, another row drops the kept zip, the
+  gone-files text, the export failure, the double tap, dismiss after
+  confirmation, a failed dismissal, a failing read.

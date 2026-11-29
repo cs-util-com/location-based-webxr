@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   PENDING_EXPORTS_FILE,
+  corruptCopyName,
   createPendingExportStore,
   parsePendingExports,
+  readPendingExportsFile,
   withPendingExport,
   withoutPendingExport,
   type PendingExport,
@@ -157,12 +159,61 @@ describe('createPendingExportStore', () => {
     expect(fake.files.has(PENDING_EXPORTS_FILE)).toBe(false);
   });
 
-  // Why: a corrupt file must not stop the next Stop from noting its
-  // recording; the new list replaces what could not be read.
-  it('overwrites a corrupt file on the next add', async () => {
+  // Why: a corrupt file must not stop the next recording from being
+  // noted, but the entries it may still hold must not be destroyed: the
+  // file is copied aside, then the new list replaces it.
+  it('keeps a corrupt file aside, then writes the new list', async () => {
     const fake = fakeDir({ [PENDING_EXPORTS_FILE]: '{corrupt' });
-    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    const store = createPendingExportStore(
+      () => Promise.resolve(fake.dir),
+      () => 42
+    );
     expect(await store.list()).toEqual([]);
     expect(await store.add(a)).toEqual([a]);
+    expect(fake.files.get(corruptCopyName(42))).toBe('{corrupt');
+    expect(parsePendingExports(fake.files.get(PENDING_EXPORTS_FILE)!)).toEqual([
+      a,
+    ]);
+  });
+
+  // Why: a file in another shape (valid JSON, no entries array) is just as
+  // unreadable and is kept aside the same way; an intact file is not copied.
+  it('copies only an unreadable file, not an intact one', async () => {
+    const foreign = fakeDir({ [PENDING_EXPORTS_FILE]: '{"version":9}' });
+    await createPendingExportStore(
+      () => Promise.resolve(foreign.dir),
+      () => 7
+    ).add(a);
+    expect(foreign.files.get(corruptCopyName(7))).toBe('{"version":9}');
+
+    const intact = fakeDir();
+    const store = createPendingExportStore(
+      () => Promise.resolve(intact.dir),
+      () => 7
+    );
+    await store.add(a);
+    await store.add(b);
+    expect([...intact.files.keys()]).toEqual([PENDING_EXPORTS_FILE]);
+  });
+
+  // Why: when the copy itself cannot be written, noting the recording still
+  // wins (it is the one that would be lost otherwise).
+  it('still writes the new list when the copy fails', async () => {
+    const fake = fakeDir({ [PENDING_EXPORTS_FILE]: 'nope' });
+    fake.failNextWrite();
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    expect(await store.add(a)).toEqual([a]);
+    expect(parsePendingExports(fake.files.get(PENDING_EXPORTS_FILE)!)).toEqual([
+      a,
+    ]);
+  });
+
+  // Why: the reader must tell "empty" from "unreadable"; only the latter is
+  // copied aside.
+  it('reports whether the text is a readable list', () => {
+    expect(readPendingExportsFile(null)).toEqual({ entries: [], intact: true });
+    expect(readPendingExportsFile('{x').intact).toBe(false);
+    expect(readPendingExportsFile('[]').intact).toBe(false);
+    expect(readPendingExportsFile('{"entries":[]}').intact).toBe(true);
   });
 });

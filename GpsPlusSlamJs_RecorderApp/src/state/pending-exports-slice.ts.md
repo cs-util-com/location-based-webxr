@@ -9,11 +9,17 @@ persisted into a recording.
 
 ## Public API
 
-- `PendingExportsState`: `{ entries, busySession }`.
+- `PendingExportsState`: `{ entries, busySession, readySession }`.
+  `readySession` is the row whose zip was packaged and waits for Share (the
+  Blob is kept outside the store).
 - `pendingExportsLoaded(entries)`: replace the entries (invalid ones are
-  dropped). Clears `busySession` when that session is no longer listed.
+  dropped). Clears `busySession` and `readySession` when that session is
+  no longer listed.
 - `recoveryStarted(sessionName)`: mark one row busy. Ignored while another
-  row is busy or when the session is not listed.
+  row is busy or when the session is not listed. Starting a row other than
+  the ready one clears `readySession` (one kept zip at a time).
+- `recoveryReady(sessionName)`: the busy row's zip is built; ignored for a
+  row that is not busy.
 - `recoveryEnded()`: clear the busy row.
 - `selectPendingExports(state)`: the slice, or its initial state when the
   store has none.
@@ -21,7 +27,7 @@ persisted into a recording.
 
 ## Invariants and defensive measures
 
-- At most one row is busy, and only a listed one.
+- At most one row is busy, and only a listed one; at most one is ready.
 - The payload is checked with `isPendingExport`, so a bad file never puts a
   bad row on screen.
 

@@ -56,7 +56,7 @@ import {
   renderSessionExport,
   shareSessionZip,
 } from './ui/session-summary';
-import { exportScenarioSessionAsZip } from './storage/scenario-zip-export';
+import { exportStoredRecordingAsZip } from './storage/scenario-zip-export';
 import {
   summaryExitDecision,
   wireSessionExportView,
@@ -1083,12 +1083,13 @@ async function main(): Promise<void> {
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
 
-  // The setup screen lists recordings whose zip was never finished, so a
-  // page that died while packaging loses nothing.
+  // The setup screen lists recordings whose zip never left the device, so
+  // a page that died while recording, packaging or before the share loses
+  // nothing. Its zips carry the scenario's ref points for the session.
   const pendingExportRecovery = createPendingExportRecovery({
     list: pendingExportStore,
     getStore: () => store,
-    exportZip: exportScenarioSessionAsZip,
+    exportZip: exportStoredRecordingAsZip,
     share: shareSessionZip,
     confirm: showConfirmDialog,
     // A toast: the HUD status line sits under the setup screen.
@@ -1098,7 +1099,7 @@ async function main(): Promise<void> {
   wirePendingExportsView(
     storeRef,
     initPendingExportsView(document.getElementById('pending-exports'), {
-      onPackage: (name) => void pendingExportRecovery.packageAndShare(name),
+      onPackage: (name) => void pendingExportRecovery.packageOrShare(name),
       onDismiss: (name) => void pendingExportRecovery.dismiss(name),
     }),
     () => void pendingExportRecovery.refresh()

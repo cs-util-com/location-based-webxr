@@ -13,11 +13,20 @@ import {
 
 export interface PendingExportsState {
   readonly entries: readonly PendingExport[];
-  /** The session being packaged or dismissed from the list, if any. */
+  /** The session being packaged, shared or dismissed from the list, if any. */
   readonly busySession: string | null;
+  /**
+   * The session whose zip was packaged from the list and waits for a tap on
+   * Share (a share needs a fresh tap). The Blob is kept outside the store.
+   */
+  readonly readySession: string | null;
 }
 
-const initialState: PendingExportsState = { entries: [], busySession: null };
+const initialState: PendingExportsState = {
+  entries: [],
+  busySession: null,
+  readySession: null,
+};
 
 const pendingExportsSlice = createSlice({
   name: 'pendingExports',
@@ -31,10 +40,11 @@ const pendingExportsSlice = createSlice({
       const list = action.payload as readonly unknown[] | undefined;
       if (!Array.isArray(list)) return;
       state.entries = list.filter(isPendingExport).map((e) => ({ ...e }));
-      // A busy row that left the list is no longer busy.
-      if (!state.entries.some((e) => e.sessionName === state.busySession)) {
-        state.busySession = null;
-      }
+      // A busy or ready row that left the list is neither any more.
+      const listed = (name: string | null) =>
+        state.entries.some((e) => e.sessionName === name);
+      if (!listed(state.busySession)) state.busySession = null;
+      if (!listed(state.readySession)) state.readySession = null;
     },
     /** Only for a listed session, and only one at a time. */
     recoveryStarted(state, action: PayloadAction<string>) {
@@ -42,6 +52,13 @@ const pendingExportsSlice = createSlice({
       const name = action.payload;
       if (!state.entries.some((e) => e.sessionName === name)) return;
       state.busySession = name;
+      // Only one zip is kept: working on another row drops the ready one.
+      if (state.readySession !== name) state.readySession = null;
+    },
+    /** The busy row's zip is built and waits for Share. */
+    recoveryReady(state, action: PayloadAction<string>) {
+      if (state.busySession !== action.payload) return;
+      state.readySession = action.payload;
     },
     recoveryEnded(state) {
       state.busySession = null;
@@ -49,8 +66,12 @@ const pendingExportsSlice = createSlice({
   },
 });
 
-export const { pendingExportsLoaded, recoveryStarted, recoveryEnded } =
-  pendingExportsSlice.actions;
+export const {
+  pendingExportsLoaded,
+  recoveryStarted,
+  recoveryReady,
+  recoveryEnded,
+} = pendingExportsSlice.actions;
 export const pendingExportsReducer = pendingExportsSlice.reducer;
 
 /** The slice, or the empty list when a store does not carry it. */

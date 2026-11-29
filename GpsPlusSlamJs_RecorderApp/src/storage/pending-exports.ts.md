@@ -20,13 +20,16 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 - `isPendingExport(value)`: the shape check (names are non-empty path parts
   of at most 200 characters with no slash and no leading `..`; `recordedAt`
   is a finite epoch ms, at least 0).
-- `parsePendingExports(text | null)`: the entries of a file's text. Never
-  throws: a missing, broken or foreign file reads as empty, and invalid
-  entries are dropped.
+- `readPendingExportsFile(text | null)`: `{ entries, intact }`. Never
+  throws. `intact` is false when text is there but is not a list file (not
+  JSON, or no `entries` array); invalid entries inside an intact file are
+  dropped.
+- `parsePendingExports(text | null)`: just the entries.
+- `corruptCopyName(at)`: `pending-exports.corrupt-<at>.json`.
 - `withPendingExport(list, entry)` / `withoutPendingExport(list, name)`:
   pure updates (one entry per session, newest last, at most 200).
-- `createPendingExportStore(getAppDir)`: `{ list, add, remove }` over a
-  directory handle. `add` rejects an invalid entry.
+- `createPendingExportStore(getAppDir, now?)`: `{ list, add, remove }` over
+  a directory handle. `add` rejects an invalid entry.
 - `pendingExportStore`: the app's instance over the OPFS root.
 
 ## Invariants and defensive measures
@@ -37,6 +40,11 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
   caller can show them instead of silently treating the list as empty.
 - Names are validated before they are trusted as folder names, since the
   file can be edited or left over from another build.
+- An unreadable file is not silently overwritten: before the next write
+  replaces it, its text is copied to `corruptCopyName(now())` and a warning
+  is logged, so entries it may hold can still be found. A failed copy is
+  logged as an error and the write goes ahead (the recording being noted
+  would otherwise be the one lost).
 - Writes go through the framework's `writeFileOrAbort`, which aborts the
   writable on failure so no half-written file replaces the old one.
 
@@ -56,6 +64,7 @@ await pendingExportStore.remove(sessionName);
 
 - `pending-exports.test.ts`: parsing drops malformed entries, one entry per
   session, add / list / remove through a fake directory, concurrent writes,
-  a failed write, an invalid entry, a corrupt file.
+  a failed write, an invalid entry, a corrupt or foreign file kept aside
+  (and the write when the copy fails), the intact flag.
 - `pending-exports.property.test.ts`: one entry per session against a
   reference set, round-trips; parse never throws on arbitrary text.

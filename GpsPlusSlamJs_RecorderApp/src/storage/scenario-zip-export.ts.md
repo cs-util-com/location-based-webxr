@@ -18,6 +18,10 @@ knows what a "scenario" is. See
 - `exportScenarioSessionAsZip(scenarioName, sessionName, options?): Promise<ZipExportResult>`
   - Resolves the session handle, then delegates to the framework exporter.
   - **Throws** `Scenario "X" not found in OPFS storage` or `Session "Y" not found in scenario "X"` — deliberately layer-specific messages, not the raw `NotFoundError`.
+- `exportStoredRecordingAsZip(scenarioName, sessionName, options?): Promise<ZipExportResult>`
+  - The recovery list's export: the session tree plus the session's reference points from the scenario's `refPoints/` (`createRefPointsZipContributor`). The COLMAP points and QR levels are built from live AR state and are not included.
+  - **Throws** `RecordingNotFoundError` (same messages) when the scenario or session is gone.
+- `RecordingNotFoundError`: the typed not-found error (`name === 'RecordingNotFoundError'`), thrown by every export here, so a caller can tell "the files are gone" from a failed build.
 - `syncScenarioSessionToExternalZip(fileHandle, scenarioName, sessionName, options?): Promise<ZipExportResult>`
   - Same export, then writes the blob to an external `FileSystemFileHandle`. Used for the periodic crash-safety sync during recording and the final sync at stop.
   - **Throws** the resolution errors above, or the underlying write error.

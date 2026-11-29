@@ -1,7 +1,8 @@
 /**
- * The setup screen's recovery for recordings that were never packaged:
- * load the durable list into the store, package one and hand it to the
- * share sheet, or drop it from the list on confirmation. The list itself is
+ * The setup screen's recovery for recordings whose zip never left the
+ * device: load the durable list into the store, package one, share it on a
+ * second tap (a share sheet needs a fresh tap, and packaging takes longer
+ * than the browser waits), or drop it from the list on confirmation. The list itself is
  * `storage/pending-exports.ts`; the view is `ui/pending-exports-view.ts`.
  * See pending-export-recovery.ts.md.
  */
@@ -12,6 +13,7 @@ import type { PendingExportStore } from '../storage/pending-exports';
 import {
   pendingExportsLoaded,
   recoveryEnded,
+  recoveryReady,
   recoveryStarted,
   selectPendingExports,
   type PendingExportsState,
@@ -28,7 +30,7 @@ export interface PendingExportRecoveryDeps {
   readonly list: PendingExportStore;
   /** The current store (it is swapped per recording). */
   readonly getStore: () => RecoveryStore;
-  /** Build the zip from the recording's OPFS folder. */
+  /** Build the zip from the recording's OPFS folder (with its ref points). */
   readonly exportZip: (
     scenarioName: string,
     sessionName: string
@@ -46,8 +48,11 @@ export interface PendingExportRecoveryDeps {
 export interface PendingExportRecovery {
   /** Read the list from OPFS into the current store. Never rejects. */
   refresh(): Promise<void>;
-  /** Package a listed recording and share it. Never rejects. */
-  packageAndShare(sessionName: string): Promise<void>;
+  /**
+   * The row's main button: package a listed recording, or share its zip
+   * when it is already packaged. Never rejects.
+   */
+  packageOrShare(sessionName: string): Promise<void>;
   /** Remove a listed recording from the list, after confirmation. Never rejects. */
   dismiss(sessionName: string): Promise<void>;
 }
@@ -56,17 +61,30 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The text for a failed packaging; a vanished folder gets its own. */
+function packagingErrorText(sessionName: string, err: unknown): string {
+  if (err instanceof Error && err.name === 'RecordingNotFoundError') {
+    return `${sessionName} is no longer on this device: its files are gone. Tap Remove from list.`;
+  }
+  return `Could not package ${sessionName}: ${messageOf(err)}. It is still stored on this device.`;
+}
+
 export function createPendingExportRecovery(
   deps: PendingExportRecoveryDeps
 ): PendingExportRecovery {
   const state = () => selectPendingExports(deps.getStore().getState());
+  /** The one packaged zip waiting for Share (a Blob, so not in the store). */
+  let kept: { readonly sessionName: string; readonly blob: Blob } | null = null;
 
   /** Mark the row busy; false when a row is already busy or it is not listed. */
   function claim(sessionName: string): boolean {
     // Already busy (this row too): a second tap must not run it twice.
     if (state().busySession !== null) return false;
     deps.getStore().dispatch(recoveryStarted(sessionName));
-    return state().busySession === sessionName;
+    if (state().busySession !== sessionName) return false;
+    // The store dropped any other ready row; drop its Blob too.
+    if (kept && kept.sessionName !== state().readySession) kept = null;
+    return true;
   }
 
   async function refresh(): Promise<void> {
@@ -77,27 +95,54 @@ export function createPendingExportRecovery(
     }
   }
 
-  async function packageAndShare(sessionName: string): Promise<void> {
+  async function packageOrShare(sessionName: string): Promise<void> {
     const entry = state().entries.find((e) => e.sessionName === sessionName);
     if (!entry || !claim(sessionName)) return;
+    const ready =
+      state().readySession === sessionName && kept?.sessionName === sessionName
+        ? kept
+        : null;
     try {
-      const { blob } = await deps.exportZip(entry.scenarioName, sessionName);
-      if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
-      const delivered = await deps.share(blob, `${sessionName}.zip`);
-      // Off the list only once the zip left the page: a cancelled share
-      // keeps the recording reachable.
-      if (delivered) {
-        deps
-          .getStore()
-          .dispatch(pendingExportsLoaded(await deps.list.remove(sessionName)));
-      }
-    } catch (err) {
-      log.error(`Packaging ${sessionName} from the list failed:`, err);
-      deps.showError(
-        `Could not package ${sessionName}: ${messageOf(err)}. It is still stored on this device.`
-      );
+      if (ready) await shareKept(ready);
+      else await packageOne(entry.scenarioName, sessionName);
     } finally {
       deps.getStore().dispatch(recoveryEnded());
+    }
+  }
+
+  async function packageOne(
+    scenarioName: string,
+    sessionName: string
+  ): Promise<void> {
+    try {
+      const { blob } = await deps.exportZip(scenarioName, sessionName);
+      if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
+      kept = { sessionName, blob };
+      deps.getStore().dispatch(recoveryReady(sessionName));
+    } catch (err) {
+      log.error(`Packaging ${sessionName} from the list failed:`, err);
+      deps.showError(packagingErrorText(sessionName, err));
+    }
+  }
+
+  async function shareKept(zip: {
+    readonly sessionName: string;
+    readonly blob: Blob;
+  }): Promise<void> {
+    // `share` never rejects and shows its own failure.
+    if (!(await deps.share(zip.blob, `${zip.sessionName}.zip`))) return;
+    // Off the list only once the zip left the page: a cancelled share
+    // keeps the row ready for another tap.
+    kept = null;
+    try {
+      deps
+        .getStore()
+        .dispatch(
+          pendingExportsLoaded(await deps.list.remove(zip.sessionName))
+        );
+    } catch (err) {
+      // Harmless: the zip is out; the row shows again and can be removed.
+      log.warn(`Could not take ${zip.sessionName} off the list:`, err);
     }
   }
 
@@ -124,5 +169,5 @@ export function createPendingExportRecovery(
     }
   }
 
-  return { refresh, packageAndShare, dismiss };
+  return { refresh, packageOrShare, dismiss };
 }

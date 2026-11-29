@@ -3,6 +3,7 @@ import {
   pendingExportsLoaded,
   pendingExportsReducer,
   recoveryEnded,
+  recoveryReady,
   recoveryStarted,
   selectPendingExports,
   type PendingExportsState,
@@ -41,11 +42,34 @@ describe('pendingExports slice', () => {
     expect(s.busySession).toBeNull();
   });
 
+  // Why: a packaged row waits for a fresh tap on Share. Only the busy row
+  // can become ready, only one row is ready at a time (one kept Blob), and
+  // a row that left the list is not ready any more.
+  it('marks one packaged row ready until another row starts or it leaves the list', () => {
+    let s = pendingExportsReducer(init(), pendingExportsLoaded([a, b]));
+    s = pendingExportsReducer(s, recoveryReady('r-1'));
+    expect(s.readySession).toBeNull();
+    s = pendingExportsReducer(s, recoveryStarted('r-1'));
+    s = pendingExportsReducer(s, recoveryReady('r-1'));
+    s = pendingExportsReducer(s, recoveryEnded());
+    expect(s.readySession).toBe('r-1');
+    s = pendingExportsReducer(s, recoveryStarted('r-1'));
+    expect(s.readySession).toBe('r-1');
+    s = pendingExportsReducer(s, recoveryEnded());
+    s = pendingExportsReducer(s, recoveryStarted('r-2'));
+    expect(s.readySession).toBeNull();
+    s = pendingExportsReducer(s, recoveryReady('r-2'));
+    s = pendingExportsReducer(s, recoveryEnded());
+    s = pendingExportsReducer(s, pendingExportsLoaded([a]));
+    expect(s.readySession).toBeNull();
+  });
+
   // Why: test stores and early reads may lack the slice.
   it('selects the empty list when the slice is missing', () => {
     expect(selectPendingExports({})).toEqual({
       entries: [],
       busySession: null,
+      readySession: null,
     });
   });
 });

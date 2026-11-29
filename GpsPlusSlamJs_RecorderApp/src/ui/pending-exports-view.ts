@@ -1,7 +1,7 @@
 /**
- * The setup screen's "Not packaged yet" list: one row per recording whose
- * zip was never finished, each with "Package & share" and "Remove from
- * list". The mapping from the store is pure (`describePendingExports`); the
+ * The setup screen's "Not shared yet" list: one row per recording whose
+ * zip never left the device, each with "Package zip" (then "Share zip"
+ * once packaged) and "Remove from list". The mapping from the store is pure (`describePendingExports`); the
  * DOM part draws it into `#pending-exports`. See pending-exports-view.ts.md.
  */
 
@@ -11,9 +11,14 @@ import {
 } from '../state/pending-exports-slice';
 import { followStore, type StoreRef } from '../state/store-ref';
 
-export const PACKAGE_LABEL = '📤 Package & share';
+export const PACKAGE_LABEL = '📦 Package zip';
 export const PACKAGE_BUSY_LABEL = 'Packaging…';
+export const SHARE_LABEL = '📤 Share zip';
+export const SHARE_BUSY_LABEL = 'Sharing…';
 export const DISMISS_LABEL = 'Remove from list';
+/** What a zip rebuilt from the stored files holds, and what it cannot. */
+export const RECOVERED_ZIP_NOTE =
+  'The zip holds the recording and its reference points, not the COLMAP points or QR levels.';
 
 interface PendingExportRow {
   readonly sessionName: string;
@@ -42,11 +47,14 @@ export function describePendingExports(
     hidden: state.entries.length === 0,
     rows: state.entries.map((e) => {
       const busy = e.sessionName === state.busySession;
+      const ready = e.sessionName === state.readySession;
       const when = formatWhen(e.recordedAt);
+      const idleLabel = ready ? SHARE_LABEL : PACKAGE_LABEL;
+      const busyLabel = ready ? SHARE_BUSY_LABEL : PACKAGE_BUSY_LABEL;
       return {
         sessionName: e.sessionName,
         detail: when ? `${e.scenarioName} · ${when}` : e.scenarioName,
-        packageLabel: busy ? PACKAGE_BUSY_LABEL : PACKAGE_LABEL,
+        packageLabel: busy ? busyLabel : idleLabel,
         busy,
         disabled: anyBusy,
       };
@@ -92,13 +100,16 @@ function rowElement(row: PendingExportRow): HTMLLIElement {
   const detail = document.createElement('p');
   detail.className = 'text-xs text-gray-300';
   detail.textContent = row.detail;
+  const note = document.createElement('p');
+  note.className = 'text-xs text-gray-400';
+  note.textContent = RECOVERED_ZIP_NOTE;
   const actions = document.createElement('div');
   actions.className = 'flex gap-2';
   actions.append(
     button('package', row.packageLabel, row),
     button('dismiss', DISMISS_LABEL, row)
   );
-  li.append(name, detail, actions);
+  li.append(name, detail, note, actions);
   return li;
 }
 
