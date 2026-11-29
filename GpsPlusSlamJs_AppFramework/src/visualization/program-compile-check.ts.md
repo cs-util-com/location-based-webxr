@@ -17,15 +17,16 @@ what "the state before" is), so the helper stays generic.
   its program log), a shader error reported during the compile, a compile
   that threw, or a compile that did not finish within `timeoutMs`. Never
   rejects.
-- `COMPILE_TIMEOUT_MS` (15 000): the default timeout. The slowest compile
+- The default `timeoutMs` (`COMPILE_TIMEOUT_MS`, module-private): 15 000 ms. The slowest compile
   measured for a city tier switch was about 1.9 s (desktop, without
   `compileAsync`); a phone may be several times slower. 15 s leaves that
   room, while a compile that never resolves still gives the caller's held
   frames back. A value under the phone's real compile time would revert a
   switch that would have worked.
-- `CheckedRenderer`, `CheckedProgram`: the parts of a `WebGLRenderer` and a
-  `WebGLProgram` it reads (`debug`, `properties`, `compileAsync`; `name`,
-  `diagnostics`, `getUniforms`), so unit tests pass a fake.
+- `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
+  `properties`, `compileAsync`), so unit tests pass a fake. The program it
+  finds through `properties` needs `name`, `diagnostics` and `getUniforms`
+  (a module-private `CheckedProgram`).
 
 ## Invariants and defensive measures
 

@@ -11,7 +11,7 @@
 import type * as THREE from 'three';
 
 /** The part of a three `WebGLProgram` the check reads. */
-export interface CheckedProgram {
+interface CheckedProgram {
   readonly name: string;
   readonly diagnostics?: {
     readonly runnable: boolean;
@@ -38,7 +38,7 @@ export interface CheckedRenderer {
  * that room while a compile that never resolves still hands the caller its
  * frames back within a wait a user puts up with.
  */
-export const COMPILE_TIMEOUT_MS = 15_000;
+const COMPILE_TIMEOUT_MS = 15_000;
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);

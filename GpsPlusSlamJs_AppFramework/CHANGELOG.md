@@ -24,11 +24,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
     `estimateQrSizeFromDepthDense`.
 
 - **A compile-and-link check for a switch that recompiles programs**
-  (**`visualization/program-compile-check`**, deep import):
+  **`visualization/program-compile-check`** (deep import):
   `compileAndCheckPrograms(renderer, scene, camera, { timeoutMs? })`
   runs `compileAsync` and resolves `null` when every program the scene's
   materials now use linked, otherwise a message naming the failure; a
-  compile past `timeoutMs` (`COMPILE_TIMEOUT_MS`, 15 s) is a failure.
+  compile past `timeoutMs` (15 s by default) is a failure.
   Never rejects, and the renderer's debug settings come back. Older
   programs three keeps for a material (a failed tier's) do not count.
 - **`SunShadow.follow(sunDir)`** (`visualization/sun-shadow`): places the
