@@ -142,11 +142,13 @@ describe('parsePendingExports', () => {
     expect(parsed).toHaveLength(200);
     expect(parsed[0]!.sessionName).toBe('r-19800');
     expect(parsed[199]!.sessionName).toBe('r-19999');
-    // One warning of bounded length: the first names, then a count.
+    // One warning of bounded length: it names the newest dropped (just
+    // below the cut, the likeliest still wanted) and counts the older ones.
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('r-0, r-1');
-    expect(warnings[0]).toContain('r-9 and 19790 more');
-    expect(warnings[0]).not.toContain('r-10,');
+    expect(warnings[0]).toContain('r-19790, r-19791');
+    expect(warnings[0]).toContain('r-19799 and 19790 older');
+    expect(warnings[0]).not.toContain('r-19789');
+    expect(warnings[0]).not.toContain('r-0');
   });
 });
 
