@@ -25,10 +25,10 @@ button that competes for the thumb.
 sheet`) and `nextMenuView(view, event)`, the pure open/close logic.
 - `PressPoint` and `isDeliberateTap(down, up, slop?, maxMs?)`: same pointer,
   within the slop, within the time.
-- `HudMenuItem { id, label, icon, group?, visible(), run(ctx) }`, with
-  `HudMenuIcon` (`copy | sliders`) and `HudMenuRunContext { row, close(),
-showManualCopy(title, text) }`. `row` is a `CopyButton` view of the menu
-  row, so the framework's busy handling works on it.
+- `HudMenuItem { id, label, icon, group?, visible(), run(ctx) }`: `icon`
+  is `copy` or `sliders`, and `ctx` is `{ row, close, showManualCopy }`.
+  `row` is a `CopyButton` view of the menu row, so the framework's busy
+  handling works on it.
 - `visibleMenuRows(items)` → `{ normal, debug }`.
 - `RectLike` and `pillHeightLimit({ pillTop, pillLeft, viewportWidth,
 viewportHeight, keepOut })`: the tallest the pill may get.

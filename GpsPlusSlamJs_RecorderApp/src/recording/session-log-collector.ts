@@ -60,7 +60,7 @@ export function formatLogLine(entry: LogEntry): string {
 }
 
 /** Cuts a line over the cap and says how many characters went. */
-export function capLogLine(line: string): string {
+function capLogLine(line: string): string {
   if (line.length <= SESSION_LOG_MAX_LINE_CHARS) return line;
   const cut = line.length - SESSION_LOG_MAX_LINE_CHARS;
   return `${line.slice(0, SESSION_LOG_MAX_LINE_CHARS)} [cut: ${cut} more characters]`;

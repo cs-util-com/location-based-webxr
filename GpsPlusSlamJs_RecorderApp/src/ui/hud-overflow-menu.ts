@@ -80,10 +80,10 @@ export function isDeliberateTap(
   );
 }
 
-export type HudMenuIcon = 'copy' | 'sliders';
+type HudMenuIcon = 'copy' | 'sliders';
 
 /** What an item's `run` can do with the menu. */
-export interface HudMenuRunContext {
+interface HudMenuRunContext {
   /** The tapped row as a copy target: busy label and state while copying. */
   readonly row: CopyButton;
   readonly close: () => void;

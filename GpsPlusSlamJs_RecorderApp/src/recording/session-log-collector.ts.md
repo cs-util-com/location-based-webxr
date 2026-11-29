@@ -25,8 +25,8 @@ setup problems show, was lost by the time anyone looked.
   - `close()`: unsubscribes; the text stays readable. Idempotent.
 - `formatLogLine(entry)`: `ISO-time LEVEL [tag] message` (`?` for a broken
   time).
-- `capLogLine(line)`, `droppedMarkerLine(dropped)`: the line cut and the
-  gap marker, exported for the tests.
+- `droppedMarkerLine(dropped)`: the gap marker, exported for the tests.
+  The line cut itself (`capLogLine`) is module-private.
 - `loggerRingText(entries?)`: the logger's ring (its last 100 lines) in the
   same format, without a dropped count: what Copy log copies when there is
   no session log.

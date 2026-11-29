@@ -13,7 +13,7 @@ import { copyLogWithFeedback, type CopyLogDeps } from './copy-log-button';
 import type { HudMenuItem } from './hud-overflow-menu';
 
 export const HUD_MENU_COPY_LOG_LABEL = 'Copy log';
-export const HUD_MENU_DEBUG_PANEL_LABEL = 'Alignment debug panel';
+const HUD_MENU_DEBUG_PANEL_LABEL = 'Alignment debug panel';
 
 /** The part of the debug wheel the menu opens and closes. */
 export interface HudMenuDebugPanel {

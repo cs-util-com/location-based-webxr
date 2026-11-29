@@ -9,8 +9,9 @@ adding one object here; the menu only lays the list out.
 
 ## Public API
 
-- `HUD_MENU_COPY_LOG_LABEL` (`Copy log`) and `HUD_MENU_DEBUG_PANEL_LABEL`
-  (`Alignment debug panel`).
+- `HUD_MENU_COPY_LOG_LABEL` (`Copy log`), the title of the manual-copy
+  sheet as well. The debug entry's label (`Alignment debug panel`) is
+  module-private.
 - `HudMenuDebugPanel`: the `toggle()` the debug entry calls (the debug
   wheel's).
 - `createHudMenuItems({ copyLog, getDebugPanel })`:
