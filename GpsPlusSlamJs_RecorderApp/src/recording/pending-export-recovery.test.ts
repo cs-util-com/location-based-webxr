@@ -483,7 +483,13 @@ describe('createPendingExportRecovery', () => {
       build.fail('disk gone');
       await job;
       expect(showError).not.toHaveBeenCalled();
-      expect(build.errors.some((m) => m.includes('recording-7'))).toBe(true);
+      // The log says why the user was not told, so a silent row can be
+      // explained from the logs alone.
+      expect(
+        build.errors.some(
+          (m) => m.includes('recording-7') && m.includes('swapped')
+        )
+      ).toBe(true);
     } finally {
       build.off();
     }
@@ -501,7 +507,12 @@ describe('createPendingExportRecovery', () => {
       build.fail('disk gone');
       await job;
       expect(deps.showError).not.toHaveBeenCalled();
-      expect(build.errors.some((m) => m.includes('recording-7'))).toBe(true);
+      // The log names the reason the toast was suppressed.
+      expect(
+        build.errors.some(
+          (m) => m.includes('recording-7') && m.includes('left the list')
+        )
+      ).toBe(true);
     } finally {
       build.off();
     }

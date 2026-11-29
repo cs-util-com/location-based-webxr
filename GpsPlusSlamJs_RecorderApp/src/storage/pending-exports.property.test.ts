@@ -19,6 +19,67 @@ const op = fc.oneof(
   name.map((n) => ({ kind: 'remove' as const, n }))
 );
 
+/** Values the validator must refuse as a name (a path part). */
+const badName = fc.constantFrom<unknown>(
+  '',
+  '.',
+  '..',
+  '..x',
+  '../up',
+  'a/b',
+  'a\\b',
+  'x'.repeat(201),
+  7,
+  null,
+  undefined
+);
+/** Values the validator must refuse as `recordedAt`. */
+const badTime = fc.constantFrom<unknown>(
+  -1,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  '5',
+  null,
+  undefined
+);
+/**
+ * A valid entry with exactly one field broken (a bad value, or the field
+ * missing when the bad value is `undefined`), so each of the validator's
+ * per-field checks is exercised on its own, next to entries that pass all
+ * the others.
+ */
+const broken: fc.Arbitrary<Record<string, unknown>> = fc
+  .tuple(
+    entry,
+    fc.oneof(
+      badName.map((v) => ['sessionName', v] as const),
+      badName.map((v) => ['scenarioName', v] as const),
+      badTime.map((v) => ['recordedAt', v] as const)
+    )
+  )
+  .map(([e, [field, value]]) => {
+    const out: Record<string, unknown> = { ...e };
+    if (value === undefined) delete out[field];
+    else out[field] = value;
+    return out;
+  });
+const item = fc.oneof(
+  { arbitrary: entry, weight: 4 },
+  { arbitrary: broken, weight: 1 },
+  { arbitrary: fc.anything(), weight: 1 }
+);
+
+/** A file of `entries`, and the reference read of it: its valid entries noted in order. */
+function fileAndReference(entries: unknown[]) {
+  const text = JSON.stringify({ version: 1, entries });
+  // The reference sees what the file holds, as the reader does.
+  const onDisk = (JSON.parse(text) as { entries: unknown[] }).entries;
+  const valid = onDisk.filter(isPendingExport);
+  let expected: PendingExport[] = [];
+  for (const e of valid) expected = withPendingExport(expected, e);
+  return { text, valid, expected };
+}
+
 describe('pending exports (properties)', () => {
   // Why: whatever sequence of notes and removals runs, the list holds each
   // session at most once, holds exactly the sessions added and not removed
@@ -56,34 +117,61 @@ describe('pending exports (properties)', () => {
       { numRuns: 300 }
     );
   });
-  // Why: reading a file must give the same list as noting its valid entries
-  // one by one (one per session, the last note last, capped), whatever
-  // repeats and junk the file holds; the reader dedupes with a map, the
-  // reference by refold. `size: 'max'` lets the length spread up to the
-  // maximum, so many runs hold more than 200 valid entries and the cap is
-  // exercised (checked below, so a narrower generator fails loudly).
-  it('reading a file equals noting its valid entries in order', () => {
-    let pastCap = 0;
-    const item = fc.oneof(
-      { arbitrary: entry, weight: 4 },
-      { arbitrary: fc.anything(), weight: 1 }
-    );
+
+  // Why: the validator guards names later used as OPFS path parts; an
+  // entry that is valid except for one field must still be refused, and a
+  // file holding it must read as the valid entries around it only.
+  it('refuses a valid entry broken in exactly one field', () => {
     fc.assert(
-      fc.property(
-        fc.array(item, { maxLength: 500, size: 'max' }),
-        (entries) => {
-          const text = JSON.stringify({ version: 1, entries });
-          // The reference sees what the file holds, as the reader does.
-          const onDisk = (JSON.parse(text) as { entries: unknown[] }).entries;
-          const valid = onDisk.filter(isPendingExport);
-          let expected: PendingExport[] = [];
-          for (const e of valid) expected = withPendingExport(expected, e);
-          if (new Set(valid.map((e) => e.sessionName)).size > 200) pastCap++;
-          expect(parsePendingExports(text)).toEqual(expected);
-        }
-      ),
-      { numRuns: 60 }
+      fc.property(entry, broken, (good, bad) => {
+        expect(isPendingExport(bad)).toBe(false);
+        const text = JSON.stringify({ version: 1, entries: [bad, good, bad] });
+        expect(parsePendingExports(text)).toEqual([good]);
+      }),
+      { numRuns: 300 }
     );
-    expect(pastCap).toBeGreaterThan(0);
+  });
+
+  // Why: reading a file must give the same list as noting its valid entries
+  // one by one (one per session, the last note last), whatever repeats,
+  // broken entries and junk the file holds; the reader dedupes with a map,
+  // the reference by refold. Short files, where repeats are likely.
+  it('reading a short file equals noting its valid entries in order', () => {
+    fc.assert(
+      fc.property(fc.array(item, { maxLength: 60 }), (entries) => {
+        const { text, expected } = fileAndReference(entries);
+        expect(parsePendingExports(text)).toEqual(expected);
+      }),
+      { numRuns: 200 }
+    );
+  });
+
+  // Why: the same equality past the 200-entry cap. The valid part holds
+  // more than 200 distinct sessions by construction, so every run crosses
+  // the cap (no statistical guard on how the generator happens to spread),
+  // and the extra items land at arbitrary positions among them.
+  it('reading a file past the cap equals noting its valid entries in order', () => {
+    const distinct = fc.uniqueArray(entry, {
+      selector: (e) => e.sessionName,
+      minLength: 201,
+      maxLength: 260,
+    });
+    const extras = fc.array(fc.tuple(fc.nat(), item), { maxLength: 60 });
+    fc.assert(
+      fc.property(distinct, extras, (base, extra) => {
+        const entries: unknown[] = [...base];
+        for (const [at, value] of extra) {
+          entries.splice(at % (entries.length + 1), 0, value);
+        }
+        const { text, valid, expected } = fileAndReference(entries);
+        expect(new Set(valid.map((e) => e.sessionName)).size).toBeGreaterThan(
+          200
+        );
+        const read = parsePendingExports(text);
+        expect(read).toEqual(expected);
+        expect(read).toHaveLength(200);
+      }),
+      { numRuns: 40 }
+    );
   });
 });

@@ -144,9 +144,13 @@ describe('parsePendingExports', () => {
     expect(parsed[199]!.sessionName).toBe('r-19999');
     // One warning of bounded length: it names the newest dropped (just
     // below the cut, the likeliest still wanted) and counts the older ones.
+    // The count comes first, so it cannot be read as "older than the last
+    // name": the unnamed ones are the oldest of all.
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('r-19790, r-19791');
-    expect(warnings[0]).toContain('r-19799 and 19790 older');
+    expect(warnings[0]).toContain(
+      '19790 older not named, then r-19790, r-19791'
+    );
+    expect(warnings[0]).toMatch(/r-19799$/);
     expect(warnings[0]).not.toContain('r-19789');
     expect(warnings[0]).not.toContain('r-0');
   });
