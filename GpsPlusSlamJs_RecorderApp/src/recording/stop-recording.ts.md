@@ -81,10 +81,11 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   metadata write, settling the sync and ending AR each catch and log, so one
   failing does not cost the user the others, or the summary.
 - **No recording is lost silently.** The leave-page warning stays on from
-  Start until the zip is safe: shared or downloaded, written to the picked
-  save file, or the user left its ready summary. A failed packaging is shown
+  Start until the zip is safe: shared or downloaded, or written to the picked
+  save file (which also records `zipDelivered`). A failed packaging is shown
   (a toast, since the HUD status line sits under the summary) and offers a
-  retry, and the summary cannot be left while the zip is being built
+  retry, and the summary cannot be left while the zip is being built, nor
+  without a confirmation after a failure or with a zip never shared
   (`main.ts`'s `leaveSummary`). The recording itself stays in OPFS in every
   case.
 - **A page that dies before the zip is out loses nothing.** The recording

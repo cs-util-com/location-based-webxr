@@ -8,6 +8,7 @@ import {
   sessionExportReducer,
   stopReset,
   stopStepReached,
+  zipDelivered,
   type SessionExportState,
 } from './session-export-slice';
 
@@ -186,6 +187,51 @@ describe('sessionExport slice: packaging', () => {
       packagingFailed({ error: 'x' })
     );
     expect(fromIdle.packaging).toBe('idle');
+  });
+
+  // Why: leaving a summary skips the question only once the zip has left
+  // the page, so a delivery is recorded for a built zip and nothing else.
+  it('records a delivery only for a ready zip', () => {
+    expect(init().delivered).toBe(false);
+    expect(sessionExportReducer(init(), zipDelivered('rec-1')).delivered).toBe(
+      false
+    );
+    expect(
+      sessionExportReducer(packaging(), zipDelivered('rec-1')).delivered
+    ).toBe(false);
+    const failed = sessionExportReducer(
+      packaging(),
+      packagingFailed({ error: 'x' })
+    );
+    expect(sessionExportReducer(failed, zipDelivered('rec-1')).delivered).toBe(
+      false
+    );
+    const ready = sessionExportReducer(
+      packaging(),
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    expect(ready.delivered).toBe(false);
+    expect(sessionExportReducer(ready, zipDelivered('rec-1')).delivered).toBe(
+      true
+    );
+  });
+
+  // Why: a share resolves long after its tap. A share of an earlier zip
+  // that resolves once another recording's zip is ready must not mark
+  // that one delivered, or leaving its summary would skip the question for
+  // a zip that never left the device.
+  it('records a delivery only for the zip of the session that was shared', () => {
+    const ready = sessionExportReducer(
+      packaging(),
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    expect(sessionExportReducer(ready, zipDelivered('rec-0')).delivered).toBe(
+      false
+    );
+    expect(
+      sessionExportReducer(ready, zipDelivered(undefined as unknown as string))
+        .delivered
+    ).toBe(false);
   });
 
   // Why: views read the slice through this selector; a store without the

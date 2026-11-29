@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LogLevel,
+  subscribeToLogs,
+} from 'gps-plus-slam-app-framework/utils/logger';
+import {
   PENDING_EXPORTS_FILE,
   corruptCopyName,
   createPendingExportStore,
@@ -54,6 +58,22 @@ function fakeDir(initial: Record<string, string> = {}) {
   };
 }
 
+/** The warnings logged while `run` runs. */
+function captureWarnings(run: () => void): string[] {
+  const warnings: string[] = [];
+  const off = subscribeToLogs((e) => {
+    if (e.level === LogLevel.WARN && e.tag === 'PendingExports') {
+      warnings.push(e.message);
+    }
+  });
+  try {
+    run();
+  } finally {
+    off();
+  }
+  return warnings;
+}
+
 const a: PendingExport = {
   sessionName: 'recording-1',
   scenarioName: 'Default Scenario',
@@ -102,6 +122,41 @@ describe('withPendingExport / withoutPendingExport', () => {
   it('replaces an entry of the same session instead of adding a second', () => {
     const later = { ...a, recordedAt: 3000 };
     expect(withPendingExport([a, b], later)).toEqual([b, later]);
+  });
+
+  // Why: the list is capped far above any real backlog, but a recording
+  // dropped at the cap must leave a trace naming it, never vanish silently.
+  it('keeps the newest 200 entries and warns naming the dropped ones', () => {
+    const warnings = captureWarnings(() => {
+      let list: PendingExport[] = [];
+      for (let i = 0; i < 200; i++) {
+        list = withPendingExport(list, { ...a, sessionName: `r-${i}` });
+      }
+      expect(list).toHaveLength(200);
+      list = withPendingExport(list, { ...a, sessionName: 'r-200' });
+      expect(list).toHaveLength(200);
+      expect(list[0]!.sessionName).toBe('r-1');
+      expect(list[199]!.sessionName).toBe('r-200');
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('r-0');
+  });
+
+  // Why: a file that somehow grew past the cap loses its oldest entries on
+  // read; that must be one warning naming them all, not one per entry.
+  it('warns once naming every entry an oversized file loses on read', () => {
+    const entries = Array.from({ length: 203 }, (_, i) => ({
+      ...a,
+      sessionName: `r-${i}`,
+    }));
+    let parsed: PendingExport[] = [];
+    const warnings = captureWarnings(() => {
+      parsed = parsePendingExports(JSON.stringify({ version: 1, entries }));
+    });
+    expect(parsed).toHaveLength(200);
+    expect(parsed[0]!.sessionName).toBe('r-3');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('r-0, r-1, r-2');
   });
 
   it('removes by session name and leaves the others', () => {

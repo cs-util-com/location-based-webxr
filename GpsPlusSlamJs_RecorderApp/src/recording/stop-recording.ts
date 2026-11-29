@@ -54,7 +54,7 @@ import {
   exportScenarioSessionAsZip,
   syncScenarioSessionToExternalZip,
 } from '../storage/scenario-zip-export';
-import { stopStepReached } from '../state/session-export-slice';
+import { stopStepReached, zipDelivered } from '../state/session-export-slice';
 import { runPackagingJob } from './packaging-job';
 import { buildSessionSummary } from './build-session-summary';
 import {
@@ -352,9 +352,9 @@ function zipFilenameForSession(): string {
  *
  * Never rejects; the outcome lands in the store as `ready` or `failed`.
  * A ready zip that only lives in this page is not safe yet: the leave-page
- * warning and the recovery list stay until it is shared (or the user leaves
- * the summary). Only a zip written to the picked save file releases the
- * recording here.
+ * warning stays until it is shared (or the user confirms leaving the
+ * summary), the recovery list entry until it is shared. Only a zip written
+ * to the picked save file is delivered and released here.
  */
 export function startPackaging(
   runtime: SessionRuntime,
@@ -399,7 +399,9 @@ export function startPackaging(
     },
     onReady: () => {
       // The picked file holds the zip: nothing is left to lose.
-      if (wroteSaveFile) releaseRecording(sessionName);
+      if (!wroteSaveFile) return;
+      store.dispatch(zipDelivered(sessionName));
+      releaseRecording(sessionName);
     },
     // A toast: the HUD status line sits under the summary.
     onFailed: (message) =>

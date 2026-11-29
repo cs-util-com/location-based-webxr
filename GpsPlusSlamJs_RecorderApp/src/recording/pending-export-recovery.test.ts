@@ -1,6 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
+import type {
+  ZipExportProgress,
+  ZipExportResult,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
 import {
   pendingExportsLoaded,
   pendingExportsReducer,
@@ -51,6 +54,251 @@ function setup(overrides: Partial<PendingExportRecoveryDeps> = {}) {
 }
 
 describe('createPendingExportRecovery', () => {
+  // Why (async-ui in-progress): the zip build reports its progress into the
+  // store, so the row counts files instead of a frozen label; the count is
+  // gone once the job ends.
+  it('reports the packaging progress of the row into the store', async () => {
+    let report!: (p: ZipExportProgress) => void;
+    let release!: () => void;
+    const { recovery, view } = setup({
+      exportZip: vi.fn(
+        (
+          _scenario: string,
+          _session: string,
+          options?: { onProgress?: (p: ZipExportProgress) => void }
+        ) =>
+          new Promise<ZipExportResult>((resolve) => {
+            report = (p) => options?.onProgress?.(p);
+            release = () => resolve({ blob: new Blob(['zip']), fileCount: 3 });
+          })
+      ),
+    });
+    await recovery.refresh();
+    const done = recovery.packageOrShare('recording-7');
+    report({ filesDone: 1, filesTotal: 3, bytesDone: 10 });
+    expect(view().progress).toEqual({ filesDone: 1, filesTotal: 3 });
+    release();
+    await done;
+    expect(view().progress).toBeNull();
+  });
+
+  // Why: a stored recording reports once per file, and every dispatch
+  // rebuilds the rows (destroying the focused busy button); the reports are
+  // throttled like the summary's, and the last file always shows.
+  it('throttles the progress reports but always passes the last file', async () => {
+    let report!: (p: ZipExportProgress) => void;
+    let release!: () => void;
+    let t = 0;
+    const { recovery, view, store } = setup({
+      now: () => t,
+      progressIntervalMs: 100,
+      exportZip: vi.fn(
+        (
+          _scenario: string,
+          _session: string,
+          options?: { onProgress?: (p: ZipExportProgress) => void }
+        ) =>
+          new Promise<ZipExportResult>((resolve) => {
+            report = (p) => options?.onProgress?.(p);
+            release = () => resolve({ blob: new Blob(['zip']), fileCount: 5 });
+          })
+      ),
+    });
+    const dispatched = vi.spyOn(store, 'dispatch');
+    await recovery.refresh();
+    const done = recovery.packageOrShare('recording-7');
+    for (let i = 1; i <= 4; i++) {
+      t += 10;
+      report({ filesDone: i, filesTotal: 5, bytesDone: i });
+    }
+    expect(view().progress).toEqual({ filesDone: 1, filesTotal: 5 });
+    t += 10;
+    report({ filesDone: 5, filesTotal: 5, bytesDone: 5 });
+    expect(view().progress).toEqual({ filesDone: 5, filesTotal: 5 });
+    const progressDispatches = dispatched.mock.calls.filter(
+      ([a]) =>
+        (a as { type: string }).type === 'pendingExports/recoveryProgressed'
+    );
+    expect(progressDispatches).toHaveLength(2);
+    release();
+    await done;
+  });
+
+  // Why: the store is swapped per recording, and the setup screen's Enter AR
+  // and Start stay usable while a row packages. A job from an earlier store
+  // that finishes while another row packages in the current one must not
+  // show its count on that row, nor set it idle mid-job.
+  it('keeps a late job from an earlier store off the busy row of the current one', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const jobs: {
+      report: (p: ZipExportProgress) => void;
+      release: () => void;
+    }[] = [];
+    let current = configureStore({
+      reducer: { pendingExports: pendingExportsReducer },
+    });
+    const { recovery } = setup({
+      getStore: () => current,
+      exportZip: vi.fn(
+        (
+          _scenario: string,
+          _session: string,
+          options?: { onProgress?: (p: ZipExportProgress) => void }
+        ) =>
+          new Promise<ZipExportResult>((resolve) => {
+            jobs.push({
+              report: (p) => options?.onProgress?.(p),
+              release: () => resolve({ blob: new Blob(['z']), fileCount: 3 }),
+            });
+          })
+      ),
+    });
+    current.dispatch(pendingExportsLoaded([entry, other]));
+    const first = recovery.packageOrShare('recording-7');
+    current = configureStore({
+      reducer: { pendingExports: pendingExportsReducer },
+    });
+    current.dispatch(pendingExportsLoaded([entry, other]));
+    const second = recovery.packageOrShare('recording-8');
+    const view = () => selectPendingExports(current.getState());
+    expect(view().busySession).toBe('recording-8');
+    jobs[0]!.report({ filesDone: 3, filesTotal: 3, bytesDone: 3 });
+    expect(view().progress).toBeNull();
+    jobs[0]!.release();
+    await first;
+    expect(view().busySession).toBe('recording-8');
+    jobs[1]!.release();
+    await second;
+    expect(view().busySession).toBeNull();
+  });
+
+  /** Two stores, swapped mid-job, and every export held until released. */
+  function swappedStores() {
+    const jobs: {
+      report: (p: ZipExportProgress) => void;
+      release: () => void;
+    }[] = [];
+    const fresh = () =>
+      configureStore({ reducer: { pendingExports: pendingExportsReducer } });
+    let current = fresh();
+    const share = vi.fn((_blob: Blob, _name: string) => Promise.resolve(true));
+    const exportZip = vi.fn(
+      (
+        _scenario: string,
+        session: string,
+        options?: { onProgress?: (p: ZipExportProgress) => void }
+      ) =>
+        new Promise<ZipExportResult>((resolve) => {
+          jobs.push({
+            report: (p) => options?.onProgress?.(p),
+            release: () =>
+              resolve({ blob: new Blob([`zip of ${session}`]), fileCount: 3 }),
+          });
+        })
+    );
+    let onFile: PendingExport[] = [
+      entry,
+      { ...entry, sessionName: 'recording-8' },
+    ];
+    const list: PendingExportStore = {
+      list: vi.fn(() => Promise.resolve(onFile)),
+      add: vi.fn(),
+      remove: vi.fn((name: string) => {
+        onFile = onFile.filter((e) => e.sessionName !== name);
+        return Promise.resolve(onFile);
+      }),
+    };
+    const { recovery } = setup({
+      getStore: () => current,
+      exportZip,
+      share,
+      list,
+    });
+    const swap = (entries: PendingExport[]) => {
+      current = fresh();
+      current.dispatch(pendingExportsLoaded(entries));
+    };
+    const view = () => selectPendingExports(current.getState());
+    return { jobs, recovery, swap, view, share, exportZip };
+  }
+
+  // Why: a job from an earlier store that finishes after the current
+  // store's job must not overwrite the current row's kept zip; otherwise
+  // the ready row's Share tap finds a zip of another recording, drops it
+  // and silently packages again.
+  it('keeps the current row shareable when a job from an earlier store finishes later', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const { jobs, recovery, swap, view, share, exportZip } = swappedStores();
+    swap([entry, other]);
+    const first = recovery.packageOrShare('recording-7');
+    swap([entry, other]);
+    const second = recovery.packageOrShare('recording-8');
+    jobs[1]!.release();
+    await second;
+    jobs[0]!.release();
+    await first;
+    expect(view().readySession).toBe('recording-8');
+    // The export starts synchronously, so a re-package shows here at once.
+    const third = recovery.packageOrShare('recording-8');
+    expect(exportZip).toHaveBeenCalledTimes(2);
+    await third;
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share.mock.calls[0]![1]).toBe('recording-8.zip');
+    expect(await share.mock.calls[0]![0].text()).toBe('zip of recording-8');
+  });
+
+  // Why: the same overwrite from the share side. A share sheet still open
+  // from an earlier store must, when it delivers, drop only its own zip,
+  // not the zip a newer store's row packaged meanwhile.
+  it('keeps the current row shareable when a share from an earlier store delivers later', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const { jobs, recovery, swap, view, share, exportZip } = swappedStores();
+    let deliver!: (ok: boolean) => void;
+    share.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (deliver = resolve))
+    );
+    swap([entry, other]);
+    const packaged = recovery.packageOrShare('recording-7');
+    jobs[0]!.release();
+    await packaged;
+    const sharing = recovery.packageOrShare('recording-7');
+    swap([entry, other]);
+    const second = recovery.packageOrShare('recording-8');
+    jobs[1]!.release();
+    await second;
+    deliver(true);
+    await sharing;
+    expect(view().readySession).toBe('recording-8');
+    const third = recovery.packageOrShare('recording-8');
+    expect(exportZip).toHaveBeenCalledTimes(2);
+    await third;
+    expect(share.mock.calls[1]![1]).toBe('recording-8.zip');
+  });
+
+  // Why: the slice matches a job only by its session name, so a job that
+  // dispatches into whichever store is current would drive the current
+  // store's job for the SAME recording: its count, and its end, which
+  // would idle the row mid-build and allow a second concurrent build.
+  it('keeps a job for the same recording from an earlier store off the current one', async () => {
+    const { jobs, recovery, swap, view } = swappedStores();
+    swap([entry]);
+    const first = recovery.packageOrShare('recording-7');
+    swap([entry]);
+    const second = recovery.packageOrShare('recording-7');
+    expect(view().busySession).toBe('recording-7');
+    jobs[1]!.report({ filesDone: 1, filesTotal: 9, bytesDone: 1 });
+    jobs[0]!.report({ filesDone: 3, filesTotal: 3, bytesDone: 3 });
+    expect(view().progress).toEqual({ filesDone: 1, filesTotal: 9 });
+    jobs[0]!.release();
+    await first;
+    expect(view().busySession).toBe('recording-7');
+    expect(view().readySession).toBeNull();
+    jobs[1]!.release();
+    await second;
+    expect(view().busySession).toBeNull();
+    expect(view().readySession).toBe('recording-7');
+  });
+
   // Why: the list must show what the file holds on every (re)load.
   it('refresh loads the durable list into the store', async () => {
     const { recovery, view } = setup();
@@ -85,7 +333,9 @@ describe('createPendingExportRecovery', () => {
     expect(view().busySession).toBe('recording-7');
     release();
     await run;
-    expect(deps.exportZip).toHaveBeenCalledWith('Park', 'recording-7');
+    expect(deps.exportZip).toHaveBeenCalledWith('Park', 'recording-7', {
+      onProgress: expect.any(Function),
+    });
     expect(deps.share).not.toHaveBeenCalled();
     expect(view().readySession).toBe('recording-7');
     expect(view().busySession).toBeNull();
@@ -151,7 +401,17 @@ describe('createPendingExportRecovery', () => {
   // and is usable again.
   it('shows a failed packaging and reverts the row', async () => {
     const { recovery, view, store, deps } = setup({
-      exportZip: vi.fn(() => Promise.reject(new Error('Session not found'))),
+      exportZip: vi.fn(
+        (
+          _scenario: string,
+          _session: string,
+          options?: { onProgress?: (p: ZipExportProgress) => void }
+        ) => {
+          // A count already shown must not outlive the failed job.
+          options?.onProgress?.({ filesDone: 1, filesTotal: 3, bytesDone: 1 });
+          return Promise.reject(new Error('Session not found'));
+        }
+      ),
     });
     store.dispatch(pendingExportsLoaded([entry]));
     await recovery.packageOrShare('recording-7');
@@ -164,6 +424,7 @@ describe('createPendingExportRecovery', () => {
     expect(view().readySession).toBeNull();
     expect(view().entries).toEqual([entry]);
     expect(view().busySession).toBeNull();
+    expect(view().progress).toBeNull();
   });
 
   // Why: a second tap while one row is busy must not start a second job.

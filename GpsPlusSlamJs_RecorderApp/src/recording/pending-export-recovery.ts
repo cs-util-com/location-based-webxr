@@ -7,12 +7,17 @@
  * See pending-export-recovery.ts.md.
  */
 
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
+import type {
+  ZipExportProgress,
+  ZipExportResult,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { PendingExportStore } from '../storage/pending-exports';
+import { throttleProgress } from './progress-throttle';
 import {
   pendingExportsLoaded,
   recoveryEnded,
+  recoveryProgressed,
   recoveryReady,
   recoveryStarted,
   selectPendingExports,
@@ -30,10 +35,14 @@ export interface PendingExportRecoveryDeps {
   readonly list: PendingExportStore;
   /** The current store (it is swapped per recording). */
   readonly getStore: () => RecoveryStore;
-  /** Build the zip from the recording's OPFS folder (with its ref points). */
+  /**
+   * Build the zip from the recording's OPFS folder (with its ref points),
+   * reporting each file added through `onProgress`.
+   */
   readonly exportZip: (
     scenarioName: string,
-    sessionName: string
+    sessionName: string,
+    options: { onProgress: (progress: ZipExportProgress) => void }
   ) => Promise<ZipExportResult>;
   /** Share or download; resolves true when the file left the page. */
   readonly share: (blob: Blob, filename: string) => Promise<boolean>;
@@ -43,6 +52,9 @@ export interface PendingExportRecoveryDeps {
     cancelLabel?: string;
   }) => Promise<boolean>;
   readonly showError: (message: string) => void;
+  /** The clock and the progress throttle interval, for tests. */
+  readonly now?: () => number;
+  readonly progressIntervalMs?: number;
 }
 
 export interface PendingExportRecovery {
@@ -98,27 +110,44 @@ export function createPendingExportRecovery(
   async function packageOrShare(sessionName: string): Promise<void> {
     const entry = state().entries.find((e) => e.sessionName === sessionName);
     if (!entry || !claim(sessionName)) return;
+    // The job reports to the store that claimed its row, not to whichever
+    // is current when it reports: the slice matches a job by session name
+    // only, so a job of an earlier store would otherwise drive a newer
+    // store's job for the same recording.
+    const store = deps.getStore();
     const ready =
       state().readySession === sessionName && kept?.sessionName === sessionName
         ? kept
         : null;
     try {
       if (ready) await shareKept(ready);
-      else await packageOne(entry.scenarioName, sessionName);
+      else await packageOne(store, entry.scenarioName, sessionName);
     } finally {
-      deps.getStore().dispatch(recoveryEnded());
+      store.dispatch(recoveryEnded(sessionName));
     }
   }
 
   async function packageOne(
+    store: RecoveryStore,
     scenarioName: string,
     sessionName: string
   ): Promise<void> {
     try {
-      const { blob } = await deps.exportZip(scenarioName, sessionName);
+      const { blob } = await deps.exportZip(scenarioName, sessionName, {
+        onProgress: throttleProgress(
+          ({ filesDone, filesTotal }) =>
+            store.dispatch(
+              recoveryProgressed({ sessionName, filesDone, filesTotal })
+            ),
+          { now: deps.now, intervalMs: deps.progressIntervalMs }
+        ),
+      });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
+      // A store swapped away while the zip built shows its row no more: the
+      // zip is dropped rather than overwrite the current row's kept one.
+      if (deps.getStore() !== store) return;
       kept = { sessionName, blob };
-      deps.getStore().dispatch(recoveryReady(sessionName));
+      store.dispatch(recoveryReady(sessionName));
     } catch (err) {
       log.error(`Packaging ${sessionName} from the list failed:`, err);
       deps.showError(packagingErrorText(sessionName, err));
@@ -132,8 +161,9 @@ export function createPendingExportRecovery(
     // `share` never rejects and shows its own failure.
     if (!(await deps.share(zip.blob, `${zip.sessionName}.zip`))) return;
     // Off the list only once the zip left the page: a cancelled share
-    // keeps the row ready for another tap.
-    kept = null;
+    // keeps the row ready for another tap. Only this zip: another row may
+    // have been packaged since.
+    if (kept === zip) kept = null;
     try {
       deps
         .getStore()
@@ -165,7 +195,7 @@ export function createPendingExportRecovery(
         `Could not remove ${sessionName} from the list - see logs.`
       );
     } finally {
-      deps.getStore().dispatch(recoveryEnded());
+      deps.getStore().dispatch(recoveryEnded(sessionName));
     }
   }
 

@@ -10,9 +10,11 @@ import {
   type PendingExportsState,
 } from '../state/pending-exports-slice';
 import { followStore, type StoreRef } from '../state/store-ref';
+import { packagingProgressLabel } from './session-export-view';
 
 export const PACKAGE_LABEL = '📦 Package zip';
-export const PACKAGE_BUSY_LABEL = 'Packaging…';
+/** The busy label before the first progress report. */
+export const PACKAGE_BUSY_LABEL = packagingProgressLabel(0, 0);
 export const SHARE_LABEL = '📤 Share zip';
 export const SHARE_BUSY_LABEL = 'Sharing…';
 export const DISMISS_LABEL = 'Remove from list';
@@ -50,7 +52,14 @@ export function describePendingExports(
       const ready = e.sessionName === state.readySession;
       const when = formatWhen(e.recordedAt);
       const idleLabel = ready ? SHARE_LABEL : PACKAGE_LABEL;
-      const busyLabel = ready ? SHARE_BUSY_LABEL : PACKAGE_BUSY_LABEL;
+      const busyLabel = ready
+        ? SHARE_BUSY_LABEL
+        : state.progress
+          ? packagingProgressLabel(
+              state.progress.filesDone,
+              state.progress.filesTotal
+            )
+          : PACKAGE_BUSY_LABEL;
       return {
         sessionName: e.sessionName,
         detail: when ? `${e.scenarioName} · ${when}` : e.scenarioName,

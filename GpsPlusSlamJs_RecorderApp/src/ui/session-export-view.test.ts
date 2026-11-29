@@ -7,6 +7,7 @@ import {
   packagingSucceeded,
   sessionExportReducer,
   stopStepReached,
+  zipDelivered,
   type SessionExportState,
 } from '../state/session-export-slice';
 import { createStoreRef } from '../state/store-ref';
@@ -15,6 +16,7 @@ import {
   SHARE_LABEL,
   describeSessionExport,
   stopStepLabel,
+  summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
   type SessionExportView,
@@ -106,13 +108,40 @@ describe('stopStepLabel and summaryExitDecision', () => {
   });
 
   // Why: leaving the summary mid-packaging would abandon the zip; after a
-  // failure the user decides, knowingly.
-  it('blocks while packaging, confirms after a failure, allows otherwise', () => {
+  // failure, or with a built zip that never left the device, the user
+  // decides, knowingly. Only a delivered zip (or none started) leaves freely.
+  it('blocks while packaging, confirms after a failure or for an unshared zip, allows otherwise', () => {
+    const built = packagingSucceeded({
+      zipSizeBytes: 1,
+      zipFileCount: 1,
+      qrAnchors: [],
+    });
     expect(summaryExitDecision(reduce(started))).toBe('block');
     expect(
       summaryExitDecision(reduce(started, packagingFailed({ error: 'x' })))
     ).toBe('confirm');
+    expect(summaryExitDecision(reduce(started, built))).toBe('confirm');
+    expect(summaryExitDecision(reduce(started, built, zipDelivered('r')))).toBe(
+      'allow'
+    );
     expect(summaryExitDecision(reduce())).toBe('allow');
+  });
+
+  // Why: the question must say what is at stake: no zip at all after a
+  // failure, an unshared zip that is dropped (the recording stays listed).
+  it('words the leave question for a failed and for an unshared zip', () => {
+    const failed = summaryExitConfirmMessage(
+      reduce(started, packagingFailed({ error: 'x' }))
+    );
+    const unshared = summaryExitConfirmMessage(
+      reduce(
+        started,
+        packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+      )
+    );
+    expect(failed).toContain('could not be built');
+    expect(unshared).toContain('not been shared');
+    expect(unshared).toContain('Not shared yet');
   });
 });
 

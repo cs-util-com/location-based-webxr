@@ -26,7 +26,7 @@ Stop shows the summary first and starts this job after it.
     (release the recording when the zip went to a save file; show the
     error).
   - `now?`, `progressIntervalMs?`: the clock and the throttle, for tests.
-- The progress throttle defaults to 200 ms (`PACKAGING_PROGRESS_INTERVAL_MS`, module-private).
+- The progress throttle is the shared `throttleProgress` (`progress-throttle.ts`, 200 ms by default), the same one the setup screen's recovery uses.
 
 ## Invariants and defensive measures
 

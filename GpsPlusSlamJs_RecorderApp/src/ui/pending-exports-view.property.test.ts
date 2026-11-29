@@ -19,7 +19,7 @@ const action = fc.oneof(
       )
     ),
   name.map((n) => recoveryStarted(n)),
-  fc.constant(recoveryEnded())
+  name.map((n) => recoveryEnded(n))
 );
 
 describe('describePendingExports (properties)', () => {

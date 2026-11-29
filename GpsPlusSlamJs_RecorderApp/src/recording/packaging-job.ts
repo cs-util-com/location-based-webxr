@@ -18,6 +18,7 @@ import type {
   ZipExportResult,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
+import { throttleProgress } from './progress-throttle';
 import {
   packagingFailed,
   packagingProgressed,
@@ -28,9 +29,6 @@ import {
 } from '../state/session-export-slice';
 
 const log = createLogger('PackagingJob');
-
-/** At most one progress dispatch per this many ms (the last file always). */
-const PACKAGING_PROGRESS_INTERVAL_MS = 200;
 
 export interface PackagingJobDeps {
   readonly dispatch: (action: UnknownAction) => unknown;
@@ -68,22 +66,11 @@ function safely(label: string, fn: () => void): void {
 export async function runPackagingJob(
   deps: PackagingJobDeps
 ): Promise<boolean> {
-  const now = deps.now ?? Date.now;
-  const interval = deps.progressIntervalMs ?? PACKAGING_PROGRESS_INTERVAL_MS;
-  let lastReportAt = -Infinity;
-
-  const onProgress = (progress: ZipExportProgress): void => {
-    const last = progress.filesDone >= progress.filesTotal;
-    const t = now();
-    if (!last && t - lastReportAt < interval) return;
-    lastReportAt = t;
-    deps.dispatch(
-      packagingProgressed({
-        filesDone: progress.filesDone,
-        filesTotal: progress.filesTotal,
-      })
-    );
-  };
+  const onProgress = throttleProgress(
+    ({ filesDone, filesTotal }) =>
+      deps.dispatch(packagingProgressed({ filesDone, filesTotal })),
+    { now: deps.now, intervalMs: deps.progressIntervalMs }
+  );
 
   try {
     deps.dispatch(

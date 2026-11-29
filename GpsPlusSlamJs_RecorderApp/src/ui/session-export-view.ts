@@ -38,11 +38,19 @@ export interface SessionExportView {
   readonly qrAnchors: readonly QrAnchorOutcome[] | null;
 }
 
-function packagingLabel(s: SessionExportState): string {
-  if (s.filesTotal > 0 && s.filesDone < s.filesTotal) {
-    return `Packaging ${s.filesDone} / ${s.filesTotal} files…`;
+/**
+ * The busy label of a zip build: the file count while files are added, then
+ * "Finishing zip…"; plain "Packaging…" before the first report. Shared by
+ * the summary and the setup screen's recovery rows.
+ */
+export function packagingProgressLabel(
+  filesDone: number,
+  filesTotal: number
+): string {
+  if (filesTotal > 0 && filesDone < filesTotal) {
+    return `Packaging ${filesDone} / ${filesTotal} files…`;
   }
-  return s.filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
+  return filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
 }
 
 export function describeSessionExport(
@@ -57,7 +65,7 @@ export function describeSessionExport(
           hidden: false,
           disabled: true,
           busy: true,
-          label: packagingLabel(s),
+          label: packagingProgressLabel(s.filesDone, s.filesTotal),
         },
         footnote:
           'Packaging the zip. Keep this page open until Share is ready.',
@@ -121,14 +129,24 @@ export function stopStepLabel(step: StopStep): string | null {
 /**
  * May the user leave the summary (New Recording, Back)? Not while the zip is
  * being built: that would end the job's page state and lose the zip. After a
- * failure only with a confirmation, since no zip exists yet.
+ * failure, or while a built zip has not left the device, only with a
+ * confirmation ({@link summaryExitConfirmMessage}).
  */
 export function summaryExitDecision(
   s: SessionExportState
 ): 'allow' | 'block' | 'confirm' {
   if (s.packaging === 'packaging') return 'block';
   if (s.packaging === 'failed') return 'confirm';
+  if (s.packaging === 'ready' && !s.delivered) return 'confirm';
   return 'allow';
+}
+
+/** The question asked when {@link summaryExitDecision} says `confirm`. */
+export function summaryExitConfirmMessage(s: SessionExportState): string {
+  if (s.packaging === 'ready') {
+    return 'The zip of this recording has not been shared yet. Leave anyway? The recording stays stored on this device, under Not shared yet on the setup screen.';
+  }
+  return 'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.';
 }
 
 interface ExportViewStore {

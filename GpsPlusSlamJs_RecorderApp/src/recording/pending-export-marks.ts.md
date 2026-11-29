@@ -21,13 +21,13 @@ safe is written once.
 - A share or download of its zip resolved as delivered (the summary's Share
   button).
 - Its zip was written to the save file the user picked (desktop).
-- The user left a summary whose zip was ready (leaving is the visible
-  choice not to share it).
 
 Not on "packaging finished" alone: a zip that only lives in the page is lost
 with the page (Android discards a backgrounded tab holding a large Blob), so
 the recording stays listed and the warning stays on until one of the above.
-A failed packaging the user leaves stays listed.
+A summary the user leaves (after a failed packaging, or with a zip that was
+built but never shared, both only after a confirmation) keeps the recording
+listed: the zip never left the device.
 
 ## Invariants and defensive measures
 
