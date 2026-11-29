@@ -383,7 +383,20 @@ export function wireCreatorDraft(deps: {
         claimedElsewhere.set(store, claimed);
       }
       claimed.add(id);
-      return writeMetaWithout(store, id);
+      const wrote = await writeMetaWithout(store, id);
+      // The same tour reopened meanwhile, through a new store object: its
+      // read may predate this claim, so its lists still reject the id, and
+      // its sweep (queued behind this write) would remove the edit and its
+      // next meta write reject the id again.
+      if (
+        draftTourUrl !== null &&
+        draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
+      ) {
+        draftRejected = draftRejected.filter((rejected) => rejected !== id);
+        if (wrote)
+          diskRejected = new Set([...diskRejected].filter((r) => r !== id));
+      }
+      return wrote;
     });
   }
 
