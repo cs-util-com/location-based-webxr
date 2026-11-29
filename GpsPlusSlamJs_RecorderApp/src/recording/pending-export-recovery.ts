@@ -13,6 +13,7 @@ import type {
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { PendingExportStore } from '../storage/pending-exports';
+import { throttleProgress } from './progress-throttle';
 import {
   pendingExportsLoaded,
   recoveryEnded,
@@ -51,6 +52,9 @@ export interface PendingExportRecoveryDeps {
     cancelLabel?: string;
   }) => Promise<boolean>;
   readonly showError: (message: string) => void;
+  /** The clock and the progress throttle interval, for tests. */
+  readonly now?: () => number;
+  readonly progressIntervalMs?: number;
 }
 
 export interface PendingExportRecovery {
@@ -114,7 +118,7 @@ export function createPendingExportRecovery(
       if (ready) await shareKept(ready);
       else await packageOne(entry.scenarioName, sessionName);
     } finally {
-      deps.getStore().dispatch(recoveryEnded());
+      deps.getStore().dispatch(recoveryEnded(sessionName));
     }
   }
 
@@ -124,10 +128,15 @@ export function createPendingExportRecovery(
   ): Promise<void> {
     try {
       const { blob } = await deps.exportZip(scenarioName, sessionName, {
-        onProgress: ({ filesDone, filesTotal }) =>
-          deps
-            .getStore()
-            .dispatch(recoveryProgressed({ filesDone, filesTotal })),
+        onProgress: throttleProgress(
+          ({ filesDone, filesTotal }) =>
+            deps
+              .getStore()
+              .dispatch(
+                recoveryProgressed({ sessionName, filesDone, filesTotal })
+              ),
+          { now: deps.now, intervalMs: deps.progressIntervalMs }
+        ),
       });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
       kept = { sessionName, blob };
@@ -178,7 +187,7 @@ export function createPendingExportRecovery(
         `Could not remove ${sessionName} from the list - see logs.`
       );
     } finally {
-      deps.getStore().dispatch(recoveryEnded());
+      deps.getStore().dispatch(recoveryEnded(sessionName));
     }
   }
 

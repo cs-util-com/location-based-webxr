@@ -18,14 +18,30 @@ const entry = fc.record({
 const action = fc.oneof(
   fc.array(entry, { maxLength: 4 }).map((l) => pendingExportsLoaded(l)),
   name.map((n) => recoveryStarted(n)),
-  fc.constant(recoveryEnded()),
+  name.map((n) => recoveryEnded(n)),
   fc
     .record({
+      sessionName: name,
       filesDone: fc.integer({ min: -1, max: 6 }),
       filesTotal: fc.integer({ min: -1, max: 6 }),
     })
     .map((p) => recoveryProgressed(p))
 );
+
+/** An end or a progress that names another session than the busy one. */
+function isForeignJobAction(
+  a:
+    | ReturnType<typeof recoveryEnded>
+    | ReturnType<typeof recoveryProgressed>
+    | { type: string; payload?: unknown },
+  before: PendingExportsState
+): boolean {
+  if (recoveryEnded.match(a)) return a.payload !== before.busySession;
+  if (recoveryProgressed.match(a)) {
+    return a.payload.sessionName !== before.busySession;
+  }
+  return false;
+}
 
 describe('pendingExports slice (properties)', () => {
   // Why: whatever the file held and whatever was tapped, the busy row is
@@ -37,7 +53,12 @@ describe('pendingExports slice (properties)', () => {
           type: '@@init',
         });
         for (const a of actions) {
+          const before = s;
           s = pendingExportsReducer(s, a);
+          // A job's end or progress only ever touches its own busy row: a
+          // late report from another session (an earlier store's job)
+          // leaves the state as it was.
+          expect(!isForeignJobAction(a, before) || s === before).toBe(true);
           const names = s.entries.map((e) => e.sessionName);
           expect(s.busySession === null || names.includes(s.busySession)).toBe(
             true

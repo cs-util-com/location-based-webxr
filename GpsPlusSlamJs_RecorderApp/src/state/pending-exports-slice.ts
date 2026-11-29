@@ -74,21 +74,32 @@ const pendingExportsSlice = createSlice({
       state.readySession = action.payload;
     },
     /**
-     * The busy row's zip build moved on. Integers only, in range, never
-     * backwards, and only while a row is busy.
+     * The busy row's zip build moved on. Only for the busy session (a late
+     * report from a job of an earlier store names another one), integers
+     * only, in range, never backwards.
      */
     recoveryProgressed(
       state,
-      action: PayloadAction<{ filesDone: number; filesTotal: number }>
+      action: PayloadAction<{
+        sessionName: string;
+        filesDone: number;
+        filesTotal: number;
+      }>
     ) {
-      if (state.busySession === null) return;
-      const { filesDone, filesTotal } = action.payload ?? {};
+      const { sessionName, filesDone, filesTotal } = action.payload ?? {};
+      if (state.busySession === null || sessionName !== state.busySession) {
+        return;
+      }
       if (!isCount(filesDone) || !isCount(filesTotal)) return;
       if (filesDone > filesTotal) return;
       if (state.progress && filesDone < state.progress.filesDone) return;
       state.progress = { filesDone, filesTotal };
     },
-    recoveryEnded(state) {
+    /** Only the busy session's own job ends it (see recoveryProgressed). */
+    recoveryEnded(state, action: PayloadAction<string>) {
+      if (state.busySession === null || action.payload !== state.busySession) {
+        return;
+      }
       state.busySession = null;
       state.progress = null;
     },

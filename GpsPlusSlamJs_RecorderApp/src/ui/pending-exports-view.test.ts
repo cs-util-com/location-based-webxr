@@ -75,7 +75,11 @@ describe('describePendingExports (progress)', () => {
       stateOf(
         pendingExportsLoaded([a, b]),
         recoveryStarted('recording-2'),
-        recoveryProgressed({ filesDone: 2, filesTotal: 5 })
+        recoveryProgressed({
+          sessionName: 'recording-2',
+          filesDone: 2,
+          filesTotal: 5,
+        })
       )
     );
     expect(v.rows[1]!.packageLabel).toBe('Packaging 2 / 5 files…');
@@ -91,7 +95,7 @@ describe('describePendingExports (ready to share)', () => {
       pendingExportsLoaded([a, b]),
       recoveryStarted('recording-1'),
       recoveryReady('recording-1'),
-      recoveryEnded()
+      recoveryEnded('recording-1')
     );
     expect(
       describePendingExports(ready).rows.map((r) => r.packageLabel)

@@ -20,11 +20,15 @@ dismiss }`, all `Promise<void>` that never reject.
 - `deps.getStore()`: the current store (it is swapped per recording).
 - `deps.exportZip(scenarioName, sessionName, { onProgress })`: build the zip
   from OPFS, with the session's reference points
-  (`exportStoredRecordingAsZip`); each progress report becomes a
-  `recoveryProgressed`, so the row counts the files.
+  (`exportStoredRecordingAsZip`); its progress reports pass through the
+  shared `throttleProgress` (`progress-throttle.ts`, at most one per 200 ms,
+  the last file always) and become a `recoveryProgressed` naming the
+  session, so the row counts the files without being rebuilt per file.
 - `deps.share(blob, filename)`: resolves `true` when the file left the page;
   never rejects and shows its own failure.
 - `deps.confirm(options)`, `deps.showError(message)`.
+- `deps.now?`, `deps.progressIntervalMs?`: the throttle's clock and
+  interval, for tests.
 
 ## Invariants and defensive measures
 
@@ -45,6 +49,11 @@ dismiss }`, all `Promise<void>` that never reject.
   except when its folder is gone (`RecordingNotFoundError`): then it says
   the files are no longer on this device and points to Remove from list.
 - One job at a time: a tap while any row is busy is ignored.
+- A job outlives a store swap (Enter AR and Start are not disabled while a
+  row packages), so its progress and its end name its session and the slice
+  ignores them unless that session is the current store's busy row: a late
+  job from an earlier store never shows its count on, or idles, another
+  row.
 - "Remove from list" asks first; it removes only the list entry, never the
   recording's files.
 - A failing list read at startup is logged and leaves the store as it was;
@@ -58,7 +67,9 @@ dismiss }`, all `Promise<void>` that never reject.
 ## Tests
 
 - `pending-export-recovery.test.ts`: package then share then removal, the
-  progress reported into the store and cleared at the end, a
+  progress reported into the store and cleared at the end (also after a
+  failure), the progress throttle with the last file passed, a late job
+  from an earlier store kept off the current busy row, a
   cancelled share keeps the row ready, another row drops the kept zip, the
   gone-files text, the export failure, the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.
