@@ -51,6 +51,7 @@ import { wireOccupancyStack } from '../visualization/occupancy-stack';
 import { setOccupancyGrid } from '../state/occupancy-grid-provider';
 import { wireQrRecording } from '../qr/wire-qr-recording';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
+import { wireRevisitCorrection } from './wire-revisit-correction';
 import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-extent-tracker';
 
 export interface WireArSceneDeps {
@@ -143,6 +144,32 @@ export function wireArScene({
   });
   scope.add('AR-space correction', () => correction.dispose());
   const { arContent, onPlaced } = correction;
+
+  // Revisit correction (`revisitCorrection.enabled`, default off, read once
+  // here): a worker recognises revisited places in the captures and
+  // corrects the drift of the raw odometry; each correction is recorded and
+  // the frame tiles placed before it are re-placed. `main.ts` hands it the
+  // captures and depth samples through `resources.revisitCorrection`.
+  scope.wire('Revisit correction', options.revisitCorrection.enabled, () => {
+    resources.revisitCorrection = wireRevisitCorrection({
+      arWorldGroup,
+      storeRef,
+      enabled: true,
+    });
+    return () => {
+      resources.revisitCorrection?.dispose();
+      resources.revisitCorrection = null;
+    };
+  });
+  const revisitPlaced = resources.revisitCorrection?.onPlaced;
+  // Both corrections see each tile; either may be off.
+  const tilePlaced =
+    onPlaced && revisitPlaced
+      ? (tile: THREE.Object3D, capturedAt: number | undefined) => {
+          onPlaced(tile, capturedAt);
+          revisitPlaced(tile, capturedAt);
+        }
+      : (onPlaced ?? revisitPlaced);
   if (arContent !== null) {
     gpsEventVisualizer.setSceneSource({
       getScene,
@@ -186,7 +213,7 @@ export function wireArScene({
         Promise.resolve(liveFrameBlobs.get(imageFile) ?? null),
       divisor: options.frameTileDisplay.divisor,
       maxTiles: options.frameTileDisplay.maxTiles,
-      ...(onPlaced ? { onPlaced } : {}),
+      ...(tilePlaced ? { onPlaced: tilePlaced } : {}),
     })
   );
 

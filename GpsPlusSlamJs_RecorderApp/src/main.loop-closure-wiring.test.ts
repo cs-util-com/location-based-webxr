@@ -67,6 +67,7 @@ const { mockGetCurrentArPose, mockRecordingOptions } = vi.hoisted(() => ({
     },
     loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
+    revisitCorrection: { enabled: false },
   },
 }));
 

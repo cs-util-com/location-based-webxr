@@ -20,6 +20,7 @@ npm run test:e2e
 | `settings-modal.spec.js`          | Settings modal interactions and persistence        |
 | `ref-point-picker.spec.js`        | Reference point picker modal interactions          |
 | `test-hooks-verification.spec.js` | Keeps the hook list equal to the exposed testHooks |
+| `revisit-log-copy.spec.js`        | Revisit correction log copy, success and failure   |
 
 ## Testing Guidelines
 

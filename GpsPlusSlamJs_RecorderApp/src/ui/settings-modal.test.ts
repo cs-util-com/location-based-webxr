@@ -1579,6 +1579,37 @@ describe('settings-modal', () => {
       ).toBe(false);
     });
 
+    it('the revisit correction toggle defaults OFF, persists an opt-in and populates it', () => {
+      // Why: the revisit correction is experimental and runs a worker, so a
+      // fresh install must start with it off; an operator who switches it on
+      // must find it on again when the settings reopen.
+      initSettingsModal();
+      showSettingsModal();
+      const cb = document.getElementById(
+        'revisit-correction-enabled'
+      ) as HTMLInputElement | null;
+      expect(cb).not.toBeNull();
+      expect(cb!.checked).toBe(false);
+
+      cb!.checked = true;
+      cb!.dispatchEvent(new Event('change'));
+      document.getElementById('btn-settings-save')?.click();
+      expect(loadRecordingOptions().revisitCorrection.enabled).toBe(true);
+
+      localStorageMock.getItem.mockReturnValueOnce(
+        JSON.stringify({ revisitCorrection: { enabled: true } })
+      );
+      initSettingsModal();
+      showSettingsModal();
+      expect(
+        (
+          document.getElementById(
+            'revisit-correction-enabled'
+          ) as HTMLInputElement
+        ).checked
+      ).toBe(true);
+    });
+
     it('populates compass-cold-start-override UNCHECKED from a saved OFF value (opt-out round-trip)', () => {
       // The recorder off-toggle: a persisted coldStartOverride:false must survive
       // load → populate as an unchecked box so the operator can disable Stage 0.

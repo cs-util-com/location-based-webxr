@@ -167,6 +167,7 @@ import {
   type RecordingOptions,
 } from './state/recording-options';
 import { initSettingsModal } from './ui/settings-modal';
+import { wireRevisitLogCopy } from './ui/revisit-log-copy';
 import { guardSlidersIn } from 'gps-plus-slam-app-framework/utils/slider-scroll-guard';
 
 import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter';
@@ -235,6 +236,15 @@ const arSessionScope = createArSessionScope();
 // contract is documented in ar/ar-session-resources.ts; holding them together
 // is what lets the wiring below live outside this file.
 const arSessionResources = createArSessionResources();
+
+/**
+ * The log of the current or last AR session's revisit correction, for the
+ * settings modal's copy button. A handle to a diagnostic text buffer, not
+ * app state: nothing renders from it, replays it or undoes it, and it must
+ * outlive the session (the tester copies it after leaving AR), which the
+ * AR-scoped resource slot does not.
+ */
+let revisitLog: (() => string) | null = null;
 
 /**
  * The QR HUD row's per-session state. It lives in its own module because it
@@ -915,6 +925,17 @@ async function main(): Promise<void> {
     },
     () => handleClearRefPointCache()
   );
+  const revisitLogButton = document.getElementById('btn-copy-revisit-log');
+  if (revisitLogButton instanceof HTMLButtonElement) {
+    wireRevisitLogCopy({
+      button: revisitLogButton,
+      getLog: () => revisitLog?.() ?? null,
+      copyText: navigator.clipboard
+        ? (text) => navigator.clipboard.writeText(text)
+        : undefined,
+      showError,
+    });
+  }
 
   // Initialize ref point picker modal content BEFORE WebXR check
   // This allows E2E tests to work even without WebXR support
@@ -1382,6 +1403,8 @@ async function handleEnterAR(): Promise<void> {
         // capture veto pauses frames while a level fetch is in flight.
         onQrStateChanged: refreshQrStatus,
       });
+      const revisit = arSessionResources.revisitCorrection;
+      if (revisit) revisitLog = () => revisit.logText();
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(
@@ -1504,6 +1527,9 @@ function handleImageCaptured(image: CapturedImage): void {
     })
   );
 
+  // The revisit correction (when on) checks the capture on its worker.
+  arSessionResources.revisitCorrection?.onCapture(image);
+
   // Write the image blob to disk asynchronously
   // Track failures to warn user if storage becomes unavailable
   // A1 fix: route through store.writeFrame() so NullStorageBackend works in replay
@@ -1528,6 +1554,7 @@ function handleDepthSampleCaptured(sample: DepthSample): void {
   // 2026-06-12-1130-payload-rebuild-field-drop-audit.md F1) — without it the
   // occupancy grid cannot unproject the sample's points.
   store.dispatch(recordDepthSample(sample));
+  arSessionResources.revisitCorrection?.onDepth(sample);
   log.info(`Recorded depth sample with ${sample.points.length} points`);
 }
 
@@ -1714,6 +1741,9 @@ if (
       setStore: (newStore) => {
         store = newStore;
         storeRef.set(newStore);
+      },
+      setRevisitLog: (text) => {
+        revisitLog = text === null ? null : () => text;
       },
     })
   );

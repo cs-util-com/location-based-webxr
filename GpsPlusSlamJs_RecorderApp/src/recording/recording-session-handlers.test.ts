@@ -432,6 +432,7 @@ const defaultOptions: RecordingOptions = {
   compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
   loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
   arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+  revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
 };
 
 function createMockDeps(
@@ -761,6 +762,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -804,6 +806,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -845,6 +848,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -887,6 +891,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -927,6 +932,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -963,6 +969,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -1004,6 +1011,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
@@ -1045,6 +1053,7 @@ describe('handleStartRecording', () => {
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
       loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+      revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
     deps = createMockDeps({ getRecordingOptions: () => opts });
     handlers = createRecordingSessionHandlers(deps);
