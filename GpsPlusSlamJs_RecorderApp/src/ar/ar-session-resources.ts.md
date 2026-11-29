@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources` — interface with nullable slots:
+- `ArSessionResources` - interface with nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and

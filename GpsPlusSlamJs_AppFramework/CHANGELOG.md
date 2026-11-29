@@ -4,6 +4,29 @@
 
 ### Added
 
+- **Revisit correction** (experimental): corrects the drift of the raw
+  odometry when the camera comes back to a place seen earlier, from the
+  library's revisit worker. Four new deep entries:
+  - **`ar/revisit-correction-feed`**: `createRevisitCorrectionFeed`,
+    `startRevisitCorrectionFeed` (the worker client on one AR session; posts
+    corrections into the store as `revisitCorrectionReceived`, records every
+    check record as a `diagnostics/note` of kind `revisit-check`, and keeps
+    a bounded copyable log), `REVISIT_CHECK_NOTE_KIND`.
+  - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
+    (re-places registered scene objects from the store's correction; frozen
+    by a frame move), `selectRevisitCorrection`.
+  - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
+    worker file.
+  - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
+    `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
+    frame (relocalization, origin reset, tracking restart).
+- **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
+  app's `extraReducers.odometryFrame` now throws, as for the other built-in
+  slices.
+- **Needs the `gps-plus-slam-js` release that ships
+  `gps-plus-slam-js/revisit-worker`**: the dependency range is raised to it
+  when that release is published (the range still reads `^1.26.2`).
+
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,
 wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
