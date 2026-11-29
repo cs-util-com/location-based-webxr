@@ -135,9 +135,9 @@ const capture = (t: number) => ({
   rotation: { x: 0, y: 0, z: 0, w: 1 },
 });
 
-const depth = (t: number, withProjection = true): DepthSample => ({
+const depth = (t: number, withProjection = true, x = 0): DepthSample => ({
   timestamp: t,
-  cameraPos: [0, 1.5, 0],
+  cameraPos: [x, 1.5, 0],
   cameraRot: [0, 0, 0, 1],
   points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
   ...(withProjection ? { projectionMatrix: PROJECTION as never } : {}),
@@ -167,7 +167,7 @@ function setup(store: RecorderStore = recordingStore()) {
 
 const frames = (w: ReturnType<typeof fakeWorker>) =>
   w.posted.filter((m) => m.type === 'frame') as unknown as {
-    frame: { depth: unknown; t: number };
+    frame: { depth: { cameraPosition: number[] } | null; t: number };
   }[];
 
 describe('wireRevisitCorrection', () => {
@@ -226,6 +226,24 @@ describe('wireRevisitCorrection', () => {
     expect(posted[2]!.frame.depth ?? null).toBeNull();
   });
 
+  // Why: a capture reaches the wiring only after its encode, while depth
+  // keeps arriving every 200 ms; the latest sample at delivery is from a
+  // later camera pose than the image. The sample nearest the image's own
+  // time must go along.
+  it('pairs the depth sample nearest the capture time, not the latest', () => {
+    const { worker, wiring: w } = setup();
+    const t = T0 + 10_000;
+    tick(t - 16);
+    // Samples every 200 ms from 1 s before to 400 ms after the image; the
+    // capture is delivered after the last of them (400 ms of latency).
+    for (let i = 0; i <= 7; i++) w.onDepth(depth(t - 1_000 + i * 200, true, i));
+    w.onCapture(capture(t + 10));
+    const posted = frames(worker);
+    expect(posted).toHaveLength(1);
+    // Sample 5 is at t, the nearest to t + 10; sample 7 is the latest.
+    expect(posted[0]!.frame.depth?.cameraPosition[0]).toBe(5);
+  });
+
   // Why: the correction must be recorded with the session (the zip is the
   // action log) and must move the tiles placed before it, while a tile
   // placed after its last node stays where it is.
@@ -258,6 +276,29 @@ describe('wireRevisitCorrection', () => {
       .map(([a]) => a as { type: string; payload: unknown })
       .filter((a) => a.type === 'gpsData/revisitCorrectionReceived');
     expect(recorded).toHaveLength(1);
+    // The check records travel in the zip too, as diagnostics notes.
+    worker.emit({
+      type: 'check',
+      record: {
+        kind: 'checked',
+        t: T0 + 21_000,
+        segment: 0,
+        decodeMs: 1,
+        extractMs: 2,
+        matchMs: 3,
+        solveMs: 0,
+        features: 100,
+        eligible: 2,
+        candidates: 2,
+        skipped: 0,
+        accepted: 0,
+      },
+    });
+    await live.flushPendingActionWrites();
+    const notes = writeAction.mock.calls
+      .map(([a]) => a as { type: string; payload: { kind: string } })
+      .filter((a) => a.type === 'diagnostics/note');
+    expect(notes.map((a) => a.payload.kind)).toContain('revisit-check');
     // The recorded payload replays into the same correction.
     const replay = recordingStore();
     replay.dispatch(JSON.parse(JSON.stringify(recorded[0])) as never);

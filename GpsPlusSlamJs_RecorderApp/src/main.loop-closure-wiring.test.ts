@@ -96,6 +96,24 @@ const { mockFeed, mockStartRelocalizationFeed } = vi.hoisted(() => {
   };
 });
 
+const { mockRevisitWiring, mockWireRevisitCorrection } = vi.hoisted(() => {
+  const mockRevisitWiring = {
+    onPlaced: undefined,
+    onCapture: vi.fn(),
+    onDepth: vi.fn(),
+    logText: vi.fn(() => 'revisit log'),
+    dispose: vi.fn(),
+  };
+  return {
+    mockRevisitWiring,
+    mockWireRevisitCorrection: vi.fn((_deps: unknown) => mockRevisitWiring),
+  };
+});
+
+vi.mock('./ar/wire-revisit-correction', () => ({
+  wireRevisitCorrection: mockWireRevisitCorrection,
+}));
+
 vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
   startRelocalizationFeed: mockStartRelocalizationFeed,
 }));
@@ -567,5 +585,31 @@ describe('relocalization feed wiring', () => {
     // Enter AR went on to wire the tracking hooks, and they still work.
     const tracking = getTrackingCallbacks();
     expect(() => tracking.onLost!()).not.toThrow();
+  });
+});
+
+describe('revisit correction session end', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRecordingOptions.loopClosureDebug.detectorEnabled = false;
+    mockRecordingOptions.revisitCorrection.enabled = true;
+    resetMainState();
+    setupDom();
+  });
+
+  // Why: the worker and the re-placed tiles must stop when the AR session
+  // ends (an Android back gesture included), not only at the next Enter AR,
+  // which may never come.
+  it('is disposed when the session ends', async () => {
+    try {
+      await handleEnterARForTesting();
+      expect(mockWireRevisitCorrection).toHaveBeenCalledTimes(1);
+      expect(mockRevisitWiring.dispose).not.toHaveBeenCalled();
+      const callbacks = vi.mocked(initAR).mock.calls[0]?.[3];
+      callbacks!.onSessionEnd!({ requestedByApp: false });
+      expect(mockRevisitWiring.dispose).toHaveBeenCalledTimes(1);
+    } finally {
+      mockRecordingOptions.revisitCorrection.enabled = false;
+    }
   });
 });

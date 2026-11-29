@@ -130,8 +130,8 @@ export interface RevisitCorrectionFeed {
     position: readonly number[],
     projection?: ArrayLike<number>
   ): void;
-  /** The log, one line per event, oldest first. */
-  logText(): string;
+  /** The log, one line per event, oldest first, then the stats line. */
+  readonly logText: () => string;
   /** The client's counters, or null when the feature never started. */
   stats(): RevisitClientStats | null;
   /** Session end: log it, detach and terminate the worker. Idempotent. */

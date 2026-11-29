@@ -9,13 +9,14 @@
  * caller). Off, or without a worker, nothing runs: no worker, no frame hook,
  * `onPlaced` is `undefined`, and the capture hooks do nothing.
  *
- * Depth: the latest depth sample is passed with a capture when it was taken
- * within `DEPTH_PAIR_WINDOW_MS` of it and carries its view's projection; the
- * worker uses it to scale what it recognises. Without one the capture still
- * goes, without depth.
+ * Depth: of the last `DEPTH_RING_SIZE` depth samples, the one nearest the
+ * capture's own time is passed with it, when it lies within
+ * `DEPTH_PAIR_WINDOW_MS` and carries its view's projection; the worker uses
+ * it to scale what it recognises. Without one the capture still goes,
+ * without depth.
  *
  * The feed and the registry follow the store a new recording swaps in. The
- * feed, the registry and the last depth sample are imperative per-session
+ * feed, the registry and the recent depth samples are imperative per-session
  * state (a worker, three.js objects, a sensor sample), outside the store;
  * the corrections themselves are store actions.
  *
@@ -44,11 +45,19 @@ type RevisitWorkerLike = NonNullable<
 
 /**
  * A depth sample further than this from a capture is not passed with it, ms.
- * Depth and images are sampled about once a second each, on their own
- * schedules; half that interval pairs a capture with the sample of its own
- * second. The field test decides whether it should be wider.
+ * Depth is sampled about every 200 ms and images every 2 s, on their own
+ * schedules, so the nearest sample is normally within 100 ms; the window
+ * leaves room for a slower depth interval. The field test decides whether
+ * it should be narrower.
  */
 export const DEPTH_PAIR_WINDOW_MS = 500;
+
+/**
+ * Depth samples kept for pairing. A capture reaches the wiring after its
+ * encode, while depth keeps arriving; eight samples at 200 ms cover 1.6 s
+ * of that latency.
+ */
+export const DEPTH_RING_SIZE = 8;
 
 export interface RevisitCorrectionWiring {
   /** Register a frame tile whose raw pose was just written; `undefined` when off. */
@@ -56,10 +65,10 @@ export interface RevisitCorrectionWiring {
     ((object: THREE.Object3D, capturedAt?: number) => void) | undefined;
   /** Offer a captured image to the worker. */
   onCapture(image: RevisitCaptureLike): void;
-  /** Keep the latest depth sample for the next capture. */
+  /** Keep a depth sample for the next captures to pair with. */
   onDepth(sample: DepthSample): void;
   /** The session's log (what the copy button copies); kept after dispose. */
-  logText(): string;
+  readonly logText: () => string;
   /** Session end: stop the worker, freeze the tiles, follow no store. Idempotent. */
   dispose(): void;
 }
@@ -96,11 +105,21 @@ const OFF: RevisitCorrectionWiring = {
   dispose: () => {},
 };
 
-/** The sample's depth as the worker takes it, or null when it cannot be used. */
-function depthFor(sample: DepthSample | null, t: number) {
-  if (sample === null) return null;
-  if (!(Math.abs(sample.timestamp - t) <= DEPTH_PAIR_WINDOW_MS)) return null;
-  if (sample.projectionMatrix === undefined) return null;
+/**
+ * The depth nearest `t` among `samples` as the worker takes it, or null
+ * when none lies within the window with its view's projection.
+ */
+function depthFor(samples: readonly DepthSample[], t: number) {
+  let sample: DepthSample | null = null;
+  let best = DEPTH_PAIR_WINDOW_MS;
+  for (const s of samples) {
+    const gap = Math.abs(s.timestamp - t);
+    if (s.projectionMatrix !== undefined && gap <= best) {
+      sample = s;
+      best = gap;
+    }
+  }
+  if (sample?.projectionMatrix === undefined) return null;
   return {
     cameraPosition: sample.cameraPos,
     cameraRotation: sample.cameraRot,
@@ -120,7 +139,7 @@ export function wireRevisitCorrection({
   const feed = startRevisitCorrectionFeed({ createWorker, licenseKey });
   if (!feed.isEnabled()) {
     feed.dispose();
-    return { ...OFF, logText: () => feed.logText() };
+    return { ...OFF, logText: feed.logText };
   }
   const registry = createRevisitCorrectionRegistry({ group: arWorldGroup });
   const attach = (store: RecorderStore) => {
@@ -130,7 +149,7 @@ export function wireRevisitCorrection({
   attach(storeRef.get());
   const unsubscribeSwap = storeRef.subscribe(attach);
 
-  let lastDepth: DepthSample | null = null;
+  const recentDepth: DepthSample[] = [];
   let warned = false;
   let disposed = false;
   return {
@@ -148,19 +167,23 @@ export function wireRevisitCorrection({
     },
     onCapture(image) {
       if (disposed) return;
-      feed.offerCapture(image, { depth: depthFor(lastDepth, image.timestamp) });
+      feed.offerCapture(image, {
+        depth: depthFor(recentDepth, image.timestamp),
+      });
     },
     onDepth(sample) {
-      if (!disposed) lastDepth = sample;
+      if (disposed) return;
+      recentDepth.push(sample);
+      if (recentDepth.length > DEPTH_RING_SIZE) recentDepth.shift();
     },
-    logText: () => feed.logText(),
+    logText: feed.logText,
     dispose() {
       if (disposed) return;
       disposed = true;
       unsubscribeSwap();
       feed.dispose();
       registry.dispose();
-      lastDepth = null;
+      recentDepth.length = 0;
     },
   };
 }

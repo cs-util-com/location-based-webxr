@@ -1364,6 +1364,9 @@ async function handleEnterAR(): Promise<void> {
       // Fire-and-forget: the handler resolves its own errors (showError); the
       // framework callback contract is synchronous.
       onSessionEnd: (info) => {
+        // The revisit worker and its tiles stop with the session, not at
+        // the next Enter AR; the log stays readable for the copy button.
+        arSessionResources.revisitCorrection?.dispose();
         void systemSessionEndHandler(info);
       },
     };
@@ -1408,7 +1411,8 @@ async function handleEnterAR(): Promise<void> {
         onQrStateChanged: refreshQrStatus,
       });
       const revisit = arSessionResources.revisitCorrection;
-      if (revisit) revisitLog = () => revisit.logText();
+      // The log function only, so the session's scene is not kept alive.
+      if (revisit) revisitLog = revisit.logText;
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(
