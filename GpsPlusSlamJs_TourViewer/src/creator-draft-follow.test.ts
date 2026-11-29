@@ -763,6 +763,73 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
   });
 
+  // Why: the reopen's own meta writes, issued when its read still
+  // rejected the id, may land after the old store's claim rewrote the
+  // meta without it. Nothing ordered the two, so a late write re-rejected
+  // the id on disk and the next open hid the claimed edit. Held at its
+  // put, the reopen's first write already holds its list (the run-time
+  // list must drop the claimed id), and its last has no later write to
+  // mend the disk (the claim must wait for it).
+  it.each([
+    ["first", 1],
+    ["last", 2],
+  ])(
+    "a reopen's %s meta write held past the claim does not reject the id again",
+    async (_which, nth) => {
+      const { ns, page } = await deleted(true);
+      const wrote = page.draft.writeObject(pin("a", "edited"));
+      page.draft.reset();
+      let openGate: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        openGate = resolve;
+      });
+      let metaPuts = 0;
+      ns.beforePut = async (key) => {
+        if (key !== META_KEY) return;
+        metaPuts += 1;
+        if (metaPuts < nth) return;
+        ns.beforePut = null;
+        await gate;
+      };
+      page.draft.present(OLD);
+      await flush();
+      ns.releasePuts();
+      await flush();
+      openGate();
+      expect(await wrote).toBe(true);
+      await flush();
+      const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+        rejected?: string[];
+      };
+      expect(meta.rejected ?? []).not.toContain("a");
+      const next = await wired(ns);
+      expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+    },
+  );
+
+  // Why: the claim lands and the disk no longer rejects the id, but the
+  // reopened page still counted it among the disk's rejections, so its
+  // next edit of that id "claimed" it again: it removed the files the
+  // claimed edit had written, its photo among them.
+  it("an edit of the id after the claim landed keeps the claimed edit's photo", async () => {
+    const { ns, page } = await deleted(true);
+    const picture = new Blob(["JPEG"], { type: "image/jpeg" });
+    const wrote = page.draft.writeObject(pin("a", "edited"), picture);
+    page.draft.reset();
+    page.draft.present(OLD);
+    await flush();
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(ns.files(OLD).has(photoKey("a")), "the claimed photo").toBe(true);
+    expect(await page.draft.writeObject(pin("a", "edited again"))).toBe(true);
+    await flush();
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain(
+      "edited again",
+    );
+    expect(ns.files(OLD).has(photoKey("a")), "the photo stays").toBe(true);
+  });
+
   // Why: the same edit, run once a Finish moved the draft to the saved
   // file's key: it landed in the old namespace under the rejection, the
   // copy carried it, and the new meta rejected the id again.

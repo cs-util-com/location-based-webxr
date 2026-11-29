@@ -358,7 +358,9 @@ export function wireCreatorDraft(deps: {
    * later rewrite put the other's entry back. Not `draftWrites`: a
    * `follow` holds all of its queues (`exclusive`) until the claiming
    * write ends, so a claim queued there would wait for the move while the
-   * move waits for it.
+   * move waits for it. The open tour's own meta writes (`recordMeta`) run
+   * here as well, inside their `draftWrites` turn: a task of this queue
+   * never waits for `draftWrites`, so that nesting cannot close a cycle.
    */
   const claims = createKeyedChain();
 
@@ -386,13 +388,22 @@ export function wireCreatorDraft(deps: {
       const wrote = await writeMetaWithout(store, id);
       // The same tour reopened meanwhile, through a new store object: its
       // read may predate this claim, so its lists still reject the id, and
-      // its sweep (queued behind this write) would remove the edit and its
-      // next meta write reject the id again.
+      // its sweep (queued behind this write) would remove the edit, its
+      // next meta write reject the id again, and its next edit of the id
+      // claim it again (removing this edit's files, its photo among them).
+      // Its meta writes run in this same queue (`recordMeta`), so one
+      // issued before this claim either landed before it or runs after
+      // this filter and leaves the id out.
       if (
         draftTourUrl !== null &&
         draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
       ) {
         draftRejected = draftRejected.filter((rejected) => rejected !== id);
+        if (wrote) {
+          diskRejected = new Set(
+            [...diskRejected].filter((rejected) => rejected !== id),
+          );
+        }
       }
       return wrote;
     });
@@ -869,15 +880,25 @@ export function wireCreatorDraft(deps: {
     };
     // Values captured NOW, write ordered by call within this tour. The
     // chain keeps one refused write from breaking the queue behind it.
-    return draftWrites
-      .run(metaChainKey(tourUrl), () => writeDraftMeta(store, meta))
-      .then((wrote) => {
+    // The write itself runs in the namespace's claims queue too, so it
+    // never overlaps a claim's rewrite of the same meta (`claimElsewhere`:
+    // a claim by an earlier store object of this namespace, once the tour
+    // reopened). When it runs, the list drops what this page has stopped
+    // rejecting since the call (a claim landed meanwhile); it never gains
+    // an id, so no rejection is committed before its own write.
+    return draftWrites.run(metaChainKey(tourUrl), () =>
+      claims.run(draftKeyForTour(tourUrl), async () => {
+        const rejected =
+          draftStore === store
+            ? meta.rejected.filter((id) => draftRejected.includes(id))
+            : meta.rejected;
+        const wrote = await writeDraftMeta(store, { ...meta, rejected });
         // In call order (one chain per meta), so the last landed is the
         // disk's list.
-        if (wrote && draftStore === store)
-          diskRejected = new Set(meta.rejected);
+        if (wrote && draftStore === store) diskRejected = new Set(rejected);
         return wrote;
-      });
+      }),
+    );
   }
 
   async function follow(tourUrl: string): Promise<boolean> {
