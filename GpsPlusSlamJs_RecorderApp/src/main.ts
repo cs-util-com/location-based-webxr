@@ -160,6 +160,11 @@ import { odometryTrackingRestarted } from 'gps-plus-slam-app-framework/core';
 import { createStoreRef } from './state/store-ref';
 import { debugUiEnabledFromSearch } from 'gps-plus-slam-app-framework/utils/debug-flag';
 import { createDebugWheel, type DebugWheel } from './ui/hud-debug-wheel';
+import {
+  createHudOverflowMenu,
+  type HudOverflowMenu,
+} from './ui/hud-overflow-menu';
+import { createHudMenuItems } from './ui/hud-menu-items';
 import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
@@ -242,6 +247,9 @@ const storeRef = createStoreRef(store);
 // the tester touched. `null` for every ordinary user - the flag is the only
 // surface change (see ui/hud-debug-wheel.ts.md).
 let debugWheel: DebugWheel | null = null;
+// The HUD's overflow menu, mounted once at init (its open state is
+// transient UI, kept inside it).
+let hudMenu: HudOverflowMenu | null = null;
 /** The AR sun check (sun-overlay plan M3), `?debug=1` only, like the wheel. */
 let sunCheckUi: SunCheckUi | null = null;
 
@@ -869,6 +877,53 @@ export function collectTrackerErrors(
 
 // --- End testing exports ---
 
+/** The log text Copy log copies: the recording's, else the logger's last lines. */
+const currentLogText = (): string =>
+  recordingSessionHandlers.getSessionLogText() ?? loggerRingText();
+
+/** Mounts the HUD menu into the status pill; null without the pill. */
+function mountHudMenu(): HudOverflowMenu | null {
+  const pill = document.getElementById('hud-pill');
+  const head = pill?.querySelector<HTMLElement>('.hud-pill-head');
+  const info = document.getElementById('hud-info');
+  const status = document.getElementById('status');
+  if (!pill || !head || !info || !status) return null;
+  // The controls the open pill must never cover.
+  const keepOutIds = [
+    'btn-start',
+    'btn-stop',
+    'recording-indicator',
+    'btn-ref-point',
+    'btn-new-ref-point',
+    'map-pill',
+  ];
+  return createHudOverflowMenu({
+    pill,
+    head,
+    info,
+    status,
+    items: createHudMenuItems({
+      copyLog: {
+        getText: currentLogText,
+        notify: (message, severity) =>
+          showToast(
+            message,
+            severity === 'error'
+              ? { severity, duration: TOAST_DURATION_ERROR }
+              : { severity }
+          ),
+      },
+      getDebugPanel: () => debugWheel,
+    }),
+    isRecording: () => storeRef.get().getState().recording.isRecording,
+    keepOut: () =>
+      keepOutIds.flatMap((id) => {
+        const el = document.getElementById(id);
+        return el ? [el] : [];
+      }),
+  });
+}
+
 async function main(): Promise<void> {
   log.info('Initializing...');
 
@@ -972,9 +1027,8 @@ async function main(): Promise<void> {
   // the e2e harness, which never enters a real AR session. It follows
   // `storeRef` itself and dispatches nothing until touched.
   if (debugUiEnabledFromSearch(window.location.search) && !debugWheel) {
-    const controlsRoot = document.getElementById('controls');
     const overlayRoot = document.getElementById('app');
-    if (controlsRoot && overlayRoot) {
+    if (overlayRoot) {
       sunCheckUi = createRecorderSunCheck({
         storeRef,
         appContainer: overlayRoot,
@@ -990,13 +1044,16 @@ async function main(): Promise<void> {
       const sunCheck = sunCheckUi;
       debugWheel = createDebugWheel({
         storeRef,
-        controlsRoot,
         overlayRoot,
         onSunCheckChange: (on) => sunCheck.setEnabled(on),
       });
       debugWheel.attach();
     }
   }
+
+  // The HUD menu, for everyone in every HUD state: Copy log, and the debug
+  // panel above when `?debug=1` mounted it.
+  if (!hudMenu) hudMenu = mountHudMenu();
 
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
@@ -1009,8 +1066,7 @@ async function main(): Promise<void> {
       showLogPanel();
     },
     // The recording's own log; the logger's last lines outside one.
-    getLogText: () =>
-      recordingSessionHandlers.getSessionLogText() ?? loggerRingText(),
+    getLogText: currentLogText,
     onSharePressed: () => {
       void recordingSessionHandlers.handleSharePressed();
     },

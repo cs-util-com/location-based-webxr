@@ -1,0 +1,100 @@
+# `ui/hud-overflow-menu.ts`
+
+## Purpose
+
+The HUD's overflow menu. Three dots at the end of the status pill's first
+row unfold the pill downward into a drawer of extra actions (the items of
+`hud-menu-items.ts`). Shown to everyone in every HUD state: before Start,
+while recording, and over the session summary. The pill is already top left,
+away from Stop, Mark Point and the map pill, so the menu adds no floating
+button that competes for the thumb.
+
+## Public API
+
+- Thresholds, exported so the tests and the layout e2e read the same values:
+  - `TAP_SLOP_PX` (12) and `TAP_MAX_MS` (700): the most a press may move
+    and last and still count as a tap on the dots.
+  - `KEEP_OUT_GAP_PX` (8): the least gap between the open pill and a
+    control below it.
+  - `VIEWPORT_GAP_PX` (16): the least gap to the viewport's bottom.
+  - `MIN_PILL_HEIGHT_PX` (88): the height cap never goes under this (the
+    head plus one row), so the menu stays reachable on a tiny screen.
+  - `MAX_PILL_WIDTH_PX` (440): the widest the pill gets (the sheet); the
+    horizontal band in which a control counts as below the pill.
+- `MenuView` (`closed | menu | sheet`), `MenuEvent` (`toggle | dismiss |
+sheet`) and `nextMenuView(view, event)`, the pure open/close logic.
+- `PressPoint` and `isDeliberateTap(down, up, slop?, maxMs?)`: same pointer,
+  within the slop, within the time.
+- `HudMenuItem { id, label, icon, group?, visible(), run(ctx) }`, with
+  `HudMenuIcon` (`copy | sliders`) and `HudMenuRunContext { row, close(),
+showManualCopy(title, text) }`. `row` is a `CopyButton` view of the menu
+  row, so the framework's busy handling works on it.
+- `visibleMenuRows(items)` → `{ normal, debug }`.
+- `RectLike` and `pillHeightLimit({ pillTop, pillLeft, viewportWidth,
+viewportHeight, keepOut })`: the tallest the pill may get.
+- `createHudOverflowMenu({ pill, head, info, status, items, isRecording,
+keepOut })` → `HudOverflowMenu { view(), open(), close(),
+showManualCopy(title, text), layout(), dispose() }`.
+  - `pill`, `head`, `info`, `status`: the pill in `index.html` and its
+    parts.
+  - `isRecording()`: picks the drawer's caption ("Recording keeps running"
+    with a pulsing dot, else "More actions").
+  - `keepOut()`: the controls the open pill must never cover, read at each
+    layout.
+
+## Invariants and defensive measures
+
+- **One width open or folded** (`.has-more` sets a minimum width and the
+  drawer has `contain: inline-size`), so the dots never move and a second
+  tap on the same spot closes the menu.
+- **The press guard**: the press is judged at pointerup and the toggle runs
+  at the click. A slide or a held press (a brushing palm, a scroll that
+  started on the dots) does nothing. A keyboard click (detail 0) always
+  toggles.
+- **Closing takes one tap anywhere**: the dots, the status, Escape (focus
+  goes back to the dots), the sheet's Done, or any tap outside the pill. The
+  outside tap is seen in the capture phase and NOT swallowed, so a Stop
+  pressed while the menu is open still stops.
+- **Never covers the bottom controls**: each layout caps the pill's
+  `max-height` with `pillHeightLimit`; when the open drawer would not fit
+  under the info rows, `.compact` folds them away, and the drawer scrolls as
+  a last resort (landscape). The recording indicator is one of the
+  keep-out controls, so it is never hidden.
+- **The rows are re-rendered at each open** from `visibleMenuRows`; an item
+  whose `visible()` throws is hidden rather than breaking the menu.
+- **A busy row ignores taps** (`aria-busy`, a spinner icon) until its `run`
+  settles; a throwing `run` is caught and logged.
+- **The manual-copy sheet** holds the text read-only and fully selected,
+  with Select all and Done; Done or any dismiss removes it.
+- **The open state is transient UI**, kept here and not in the store.
+- **`--hud-pill-bottom`** on the document root tracks the folded pill's
+  bottom (a guarded `ResizeObserver`), so the session summary starts under
+  it.
+- **`dispose()`** removes every node, class and listener it added.
+
+## Example
+
+```ts
+const menu = createHudOverflowMenu({
+  pill,
+  head,
+  info,
+  status,
+  items: createHudMenuItems({ copyLog, getDebugPanel: () => debugWheel }),
+  isRecording: () => store.getState().recording.isRecording,
+  keepOut: () => [stopButton, mapPill],
+});
+```
+
+## Tests
+
+- `hud-overflow-menu.test.ts` (jsdom): `nextMenuView`, `isDeliberateTap`,
+  `visibleMenuRows` and `pillHeightLimit` cases; the dots' aria state, the
+  slid press, the item order and the caption, the outside tap reaching its
+  target, the status and Escape, the busy row, the manual-copy sheet, and
+  dispose.
+- `hud-overflow-menu.property.test.ts`: the height cap keeps its gaps for
+  any viewport and controls, the tap guard is exactly its definition, and
+  one dismiss always closes.
+- `e2e/hud-menu-layout.spec.js`: positions and gaps at phone, landscape and
+  desktop sizes.

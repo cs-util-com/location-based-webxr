@@ -1,0 +1,272 @@
+// @vitest-environment jsdom
+/**
+ * Why these tests matter: the HUD menu is the one way to Copy log during a
+ * recording and the only way into the debug panel. It must open and close
+ * with one tap (the dots, a tap outside, Escape, the status), never let a
+ * slide or a held press toggle it, keep a tap outside working for the
+ * control it lands on, show only the items that say so, and never grow
+ * into the bottom controls.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  KEEP_OUT_GAP_PX,
+  MIN_PILL_HEIGHT_PX,
+  VIEWPORT_GAP_PX,
+  createHudOverflowMenu,
+  isDeliberateTap,
+  nextMenuView,
+  pillHeightLimit,
+  visibleMenuRows,
+  type HudMenuItem,
+  type HudOverflowMenu,
+} from './hud-overflow-menu';
+
+const item = (over: Partial<HudMenuItem> = {}): HudMenuItem => ({
+  id: 'copy-log',
+  label: 'Copy log',
+  icon: 'copy',
+  visible: () => true,
+  run: vi.fn(),
+  ...over,
+});
+
+describe('nextMenuView', () => {
+  it('toggles between closed and the menu, and any open view closes on toggle', () => {
+    expect(nextMenuView('closed', 'toggle')).toBe('menu');
+    expect(nextMenuView('menu', 'toggle')).toBe('closed');
+    expect(nextMenuView('sheet', 'toggle')).toBe('closed');
+  });
+
+  it('closes on dismiss and shows the sheet on a refused copy', () => {
+    expect(nextMenuView('menu', 'dismiss')).toBe('closed');
+    expect(nextMenuView('sheet', 'dismiss')).toBe('closed');
+    expect(nextMenuView('menu', 'sheet')).toBe('sheet');
+  });
+});
+
+describe('isDeliberateTap', () => {
+  const down = { id: 1, x: 100, y: 100, t: 0 };
+  it('accepts a short, still press', () => {
+    expect(isDeliberateTap(down, { id: 1, x: 105, y: 103, t: 120 })).toBe(true);
+  });
+  it('refuses a slide, a held press, another pointer and no press', () => {
+    expect(isDeliberateTap(down, { id: 1, x: 120, y: 100, t: 120 })).toBe(
+      false
+    );
+    expect(isDeliberateTap(down, { id: 1, x: 100, y: 100, t: 900 })).toBe(
+      false
+    );
+    expect(isDeliberateTap(down, { id: 2, x: 100, y: 100, t: 50 })).toBe(false);
+    expect(isDeliberateTap(null, { id: 1, x: 100, y: 100, t: 50 })).toBe(false);
+  });
+});
+
+describe('visibleMenuRows', () => {
+  it('splits shown items into normal and debug, leaving out hidden and throwing ones', () => {
+    const rows = visibleMenuRows([
+      item({ id: 'a' }),
+      item({ id: 'b', visible: () => false }),
+      item({ id: 'c', group: 'debug' }),
+      item({
+        id: 'd',
+        visible: () => {
+          throw new Error('broken');
+        },
+      }),
+    ]);
+    expect(rows.normal.map((r) => r.id)).toEqual(['a']);
+    expect(rows.debug.map((r) => r.id)).toEqual(['c']);
+  });
+});
+
+describe('pillHeightLimit', () => {
+  const base = {
+    pillTop: 16,
+    pillLeft: 16,
+    viewportWidth: 390,
+    viewportHeight: 844,
+  };
+  it('stops a gap above a control in the pill band', () => {
+    expect(
+      pillHeightLimit({
+        ...base,
+        keepOut: [{ top: 780, left: 16, right: 150 }],
+      })
+    ).toBe(780 - KEEP_OUT_GAP_PX - 16);
+  });
+  it('ignores a control outside the band and uses the viewport bottom', () => {
+    expect(
+      pillHeightLimit({
+        ...base,
+        viewportWidth: 1440,
+        keepOut: [{ top: 300, left: 1300, right: 1400 }],
+      })
+    ).toBe(844 - VIEWPORT_GAP_PX - 16);
+  });
+  it('never goes under the minimum', () => {
+    expect(
+      pillHeightLimit({ ...base, keepOut: [{ top: 40, left: 0, right: 400 }] })
+    ).toBe(MIN_PILL_HEIGHT_PX);
+  });
+});
+
+describe('createHudOverflowMenu', () => {
+  let menu: HudOverflowMenu;
+  let items: HudMenuItem[];
+  let recording = false;
+  const pill = () => document.getElementById('hud-pill')!;
+  const dots = () =>
+    document.getElementById('btn-hud-more') as HTMLButtonElement;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div id="hud"><div id="hud-pill" class="hud-pill">
+        <div class="hud-pill-head"><div id="status">Status</div></div>
+        <div id="hud-info"></div>
+      </div></div>
+      <button id="btn-stop">Stop</button>`;
+    items = [
+      item(),
+      item({ id: 'debug', label: 'Debug', group: 'debug', icon: 'sliders' }),
+    ];
+    recording = false;
+    menu = createHudOverflowMenu({
+      pill: pill(),
+      head: pill().querySelector('.hud-pill-head')!,
+      info: document.getElementById('hud-info')!,
+      status: document.getElementById('status')!,
+      items,
+      isRecording: () => recording,
+      keepOut: () => [document.getElementById('btn-stop')!],
+    });
+  });
+  afterEach(() => menu.dispose());
+
+  it('adds the dots with their aria state and opens and closes on them', () => {
+    expect(dots().getAttribute('aria-haspopup')).toBe('menu');
+    expect(pill().classList.contains('has-more')).toBe(true);
+    dots().click(); // a keyboard click (detail 0)
+    expect(menu.view()).toBe('menu');
+    expect(dots().getAttribute('aria-expanded')).toBe('true');
+    expect(pill().classList.contains('is-menu')).toBe(true);
+    dots().click();
+    expect(menu.view()).toBe('closed');
+    expect(dots().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  // Why: a palm brushing the dots, or a scroll that started there, must not
+  // open the menu; only a press judged deliberate at pointerup toggles.
+  it('ignores a pointer click whose press slid', () => {
+    const down = new MouseEvent('pointerdown', { clientX: 10, clientY: 10 });
+    const up = new MouseEvent('pointerup', { clientX: 40, clientY: 10 });
+    dots().dispatchEvent(down);
+    dots().dispatchEvent(up);
+    dots().dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(menu.view()).toBe('closed');
+
+    dots().dispatchEvent(
+      new MouseEvent('pointerdown', { clientX: 10, clientY: 10 })
+    );
+    dots().dispatchEvent(
+      new MouseEvent('pointerup', { clientX: 12, clientY: 11 })
+    );
+    dots().dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(menu.view()).toBe('menu');
+  });
+
+  it('lists the shown items with the debug group last, and the caption follows the recording', () => {
+    recording = true;
+    menu.open();
+    const rows = [...document.querySelectorAll('.hud-menu-item')].map(
+      (r) => (r as HTMLElement).dataset['item']
+    );
+    expect(rows).toEqual(['copy-log', 'debug']);
+    expect(document.querySelector('.hud-menu-group-label')?.textContent).toBe(
+      'Debug'
+    );
+    expect(document.getElementById('hud-menu-caption')?.textContent).toBe(
+      'Recording keeps running'
+    );
+    menu.close();
+    recording = false;
+    menu.open();
+    expect(document.getElementById('hud-menu-caption')?.textContent).toBe(
+      'More actions'
+    );
+  });
+
+  // Why: the tap outside closes the menu but must still reach its target,
+  // so Stop pressed while the menu is open still stops.
+  it('closes on a tap outside without swallowing it, and on the status and Escape', () => {
+    const onStop = vi.fn();
+    document
+      .getElementById('btn-stop')!
+      .addEventListener('pointerdown', onStop);
+    menu.open();
+    document
+      .getElementById('btn-stop')!
+      .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(menu.view()).toBe('closed');
+    expect(onStop).toHaveBeenCalledTimes(1);
+
+    menu.open();
+    document.getElementById('status')!.click();
+    expect(menu.view()).toBe('closed');
+
+    menu.open();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(menu.view()).toBe('closed');
+    expect(document.activeElement).toBe(dots());
+  });
+
+  it('runs a tapped item with the menu context, and ignores taps while a row is busy', () => {
+    const run = vi.fn((ctx: { row: { disabled: boolean } }) => {
+      ctx.row.disabled = true;
+    });
+    items[0] = item({ run });
+    menu.open();
+    const row = document.querySelector<HTMLButtonElement>(
+      '[data-item="copy-log"]'
+    )!;
+    row.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(row.getAttribute('aria-busy')).toBe('true');
+    row.click();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the manual-copy sheet with the text selected, and Done closes it', () => {
+    menu.open();
+    menu.showManualCopy('Copy log', 'line one\nline two');
+    expect(menu.view()).toBe('sheet');
+    expect(pill().classList.contains('is-sheet')).toBe(true);
+    const box = document.getElementById(
+      'hud-menu-manual-text'
+    ) as HTMLTextAreaElement;
+    expect(box.readOnly).toBe(true);
+    expect(box.value).toBe('line one\nline two');
+    expect(box.selectionStart).toBe(0);
+    expect(box.selectionEnd).toBe(box.value.length);
+    document.getElementById('hud-menu-sheet-done')!.click();
+    expect(menu.view()).toBe('closed');
+    expect(document.getElementById('hud-menu-manual-text')).toBeNull();
+  });
+
+  it('caps the pill height and removes everything it added on dispose', () => {
+    expect(pill().style.maxHeight).toMatch(/px$/);
+    menu.dispose();
+    expect(document.getElementById('btn-hud-more')).toBeNull();
+    expect(document.getElementById('hud-menu-drawer')).toBeNull();
+    expect(pill().classList.contains('has-more')).toBe(false);
+    menu = createHudOverflowMenu({
+      pill: pill(),
+      head: pill().querySelector('.hud-pill-head')!,
+      info: document.getElementById('hud-info')!,
+      status: document.getElementById('status')!,
+      items,
+      isRecording: () => false,
+      keepOut: () => [],
+    });
+  });
+});

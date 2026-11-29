@@ -30,61 +30,71 @@
 
       <!-- HUD Overlay -->
       <div id="hud">
-        <div class="bg-black/60 rounded-lg p-3 inline-block">
-          <div id="status" class="text-sm" title="Tap to toggle log panel">
-            <span class="text-gray-400">📋 Status:</span>
-            <span id="status-text" class="text-yellow-400"
-              >Initializing...</span
-            >
-          </div>
-          <div id="gps-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">GPS:</span>
-            <span id="gps-accuracy" class="text-green-400">--</span>
-          </div>
-          <div id="ar-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">AR:</span>
-            <span id="ar-tracking" class="text-green-400">--</span>
-          </div>
-          <div id="sync-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">Sync:</span>
-            <span id="sync-status" class="text-green-400">--</span>
-          </div>
-          <div
-            id="abs-compass-info"
-            class="text-sm mt-1 hidden"
-            role="status"
-            aria-live="polite"
-          >
-            <span class="text-gray-400">🧭 AbsCompass:</span>
-            <span id="abs-compass-status" class="text-green-400">--</span>
-          </div>
-          <div
-            id="qr-info"
-            class="text-sm mt-1 hidden"
-            role="status"
-            aria-live="polite"
-          >
-            <span id="qr-status" class="text-green-400">--</span>
-          </div>
-          <div id="frame-count-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">📷 Frames:</span>
-            <span id="frame-count" class="text-green-400">0</span>
-          </div>
-          <div id="tracking-quality" class="text-sm mt-1 hidden">
+        <!-- The status pill. ui/hud-overflow-menu.ts adds the three dots to
+             its first row and the menu drawer below the info rows. -->
+        <div id="hud-pill" class="hud-pill">
+          <div class="hud-pill-head">
             <div
-              id="tracking-quality-badge"
-              class="text-gray-400 cursor-pointer"
+              id="status"
+              class="hud-status text-sm"
+              title="Tap to toggle log panel"
             >
-              <span id="tq-state"></span>
-              <span id="tq-confidence"></span>
+              <span class="text-gray-400">📋 Status:</span>
+              <span id="status-text" class="text-yellow-400"
+                >Initializing...</span
+              >
             </div>
-            <div id="tracking-quality-details" class="hidden text-xs mt-1">
-              <div id="tq-convergence"></div>
-              <div id="tq-sum-rot"></div>
-              <div id="tq-sum-pos"></div>
-              <div id="tq-residual"></div>
-              <div id="tq-gps-accuracy"></div>
-              <div id="tq-coverage"></div>
+          </div>
+          <div id="hud-info" class="hud-info">
+            <div id="gps-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">GPS:</span>
+              <span id="gps-accuracy" class="text-green-400">--</span>
+            </div>
+            <div id="ar-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">AR:</span>
+              <span id="ar-tracking" class="text-green-400">--</span>
+            </div>
+            <div id="sync-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">Sync:</span>
+              <span id="sync-status" class="text-green-400">--</span>
+            </div>
+            <div
+              id="abs-compass-info"
+              class="text-sm mt-1 hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span class="text-gray-400">🧭 AbsCompass:</span>
+              <span id="abs-compass-status" class="text-green-400">--</span>
+            </div>
+            <div
+              id="qr-info"
+              class="text-sm mt-1 hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span id="qr-status" class="text-green-400">--</span>
+            </div>
+            <div id="frame-count-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">📷 Frames:</span>
+              <span id="frame-count" class="text-green-400">0</span>
+            </div>
+            <div id="tracking-quality" class="text-sm mt-1 hidden">
+              <div
+                id="tracking-quality-badge"
+                class="text-gray-400 cursor-pointer"
+              >
+                <span id="tq-state"></span>
+                <span id="tq-confidence"></span>
+              </div>
+              <div id="tracking-quality-details" class="hidden text-xs mt-1">
+                <div id="tq-convergence"></div>
+                <div id="tq-sum-rot"></div>
+                <div id="tq-sum-pos"></div>
+                <div id="tq-residual"></div>
+                <div id="tq-gps-accuracy"></div>
+                <div id="tq-coverage"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -156,6 +166,7 @@
             </div>
             <!-- Map control pill: +, −, 🗺️ stacked vertically -->
             <div
+              id="map-pill"
               class="flex flex-col bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
             >
               <button
@@ -317,10 +328,12 @@
       <!-- Session Summary Panel (shown after recording stops - TERMINAL state) -->
       <div
         id="session-summary-panel"
-        class="absolute inset-0 bg-black/90 flex items-center justify-center z-50 hidden"
+        class="absolute inset-0 bg-black/90 flex items-start justify-center z-50 hidden"
       >
+        <!-- Starts under the HUD pill (styles/app.css), which stays usable
+             over the summary. -->
         <div
-          class="bg-gray-800 rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+          class="bg-gray-800 rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-full overflow-y-auto"
         >
           <h1 class="text-2xl font-bold mb-4 text-center">
             📊 Recording Complete

@@ -58,6 +58,321 @@ body {
   cursor: pointer;
 }
 
+/* --- HUD status pill and its menu drawer (ui/hud-overflow-menu.ts) ---
+   [BEHAVIORAL] The pill keeps ONE width open or folded (.has-more), so the
+   dots never move and a second tap on the same spot closes it. The drawer
+   never widens the pill (contain: inline-size). The JS caps the pill's
+   max-height so it never reaches the bottom controls; .compact folds the
+   info rows away when the open drawer would not fit, and the drawer
+   scrolls as a last resort. --hud-pill-bottom is the folded pill's bottom,
+   which the session summary starts under. */
+.hud-pill {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  max-width: calc(100vw - 2rem);
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 60%);
+  line-height: 1.25rem;
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.hud-pill.has-more {
+  min-width: min(264px, calc(100vw - 2rem));
+}
+.hud-pill.is-open {
+  background: rgb(0 0 0 / 84%);
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 45%),
+    0 0 0 1px rgb(255 255 255 / 10%);
+}
+.hud-pill.is-sheet {
+  width: min(440px, calc(100vw - 2rem));
+}
+.hud-pill-head {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-height: 44px;
+}
+
+/* [VISUAL] The status wraps rather than clip a long message. */
+.hud-status {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+}
+.hud-pill.has-more .hud-status {
+  padding-right: 0.5rem;
+}
+.hud-head-divider {
+  display: none;
+  align-self: center;
+  width: 1px;
+  height: 24px;
+  background: rgb(255 255 255 / 22%);
+}
+.hud-more-btn {
+  position: relative;
+  display: none;
+  flex: none;
+  width: 48px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0 0.5rem 0 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud-pill.has-more .hud-head-divider,
+.hud-pill.has-more .hud-more-btn {
+  display: block;
+}
+.hud-more-btn:focus-visible,
+.hud-menu-item:focus-visible,
+.hud-sheet-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: -2px;
+}
+.hud-more-btn.pressed {
+  background: rgb(255 255 255 / 14%);
+}
+.hud-pill.is-open .hud-more-btn {
+  background: rgb(255 255 255 / 10%);
+}
+.hud-ico {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity 140ms ease,
+    transform 180ms ease;
+}
+.hud-ico-svg {
+  width: 22px;
+  height: 22px;
+}
+.hud-ico-close {
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.6);
+}
+.hud-pill.is-open .hud-ico-dots {
+  opacity: 0;
+  transform: rotate(45deg) scale(0.6);
+}
+.hud-pill.is-open .hud-ico-close {
+  opacity: 1;
+  transform: none;
+}
+.hud-info {
+  flex: none;
+  margin-top: -0.5rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.hud-pill.compact .hud-info,
+.hud-pill.is-sheet .hud-info {
+  display: none;
+}
+
+/* The drawer unfolds by its grid row, from nothing to its content. */
+.hud-drawer {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  contain: inline-size;
+  transition: grid-template-rows 220ms ease;
+}
+.hud-pill.is-open.is-menu .hud-drawer {
+  grid-template-rows: 1fr;
+}
+.hud-drawer-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.hud-pill.is-open.is-menu .hud-drawer-inner {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hud-drawer-body {
+  padding: 4px 0 6px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+.hud-drawer-caption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px 6px;
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+.hud-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: hud-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+.hud-menu-group-label {
+  margin-top: 4px;
+  padding: 10px 16px 2px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  color: #fbbf24;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hud-menu-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud-menu-item:active {
+  background: rgb(255 255 255 / 12%);
+}
+.hud-menu-ico {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #d1d5db;
+}
+.hud-menu-label {
+  flex: 1 1 auto;
+}
+.hud-menu-item[aria-busy='true'] {
+  color: #9ca3af;
+}
+.hud-menu-item[aria-busy='true'] .hud-menu-ico {
+  animation: hud-spin 0.9s linear infinite;
+}
+
+/* The manual-copy sheet, after a refused clipboard. */
+.hud-sheet {
+  display: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+.hud-pill.is-sheet .hud-sheet {
+  display: flex;
+  flex-direction: column;
+}
+.hud-sheet > * {
+  flex: none;
+}
+.hud-sheet-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.hud-sheet-note {
+  margin: 0 0 10px;
+  color: #d1d5db;
+  font-size: 13px;
+  line-height: 18px;
+}
+.hud-sheet-warn {
+  color: #fbbf24;
+}
+.hud-sheet .hud-sheet-text {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 34vh;
+  min-height: 64px;
+  max-height: 260px;
+  padding: 8px;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  background: #0b0f14;
+  color: #e5e7eb;
+  font:
+    12px/1.45 ui-monospace,
+    Consolas,
+    monospace;
+  resize: none;
+}
+.hud-sheet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.hud-sheet-btn {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: #374151;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hud-sheet-btn.primary {
+  background: #2563eb;
+}
+
+/* [BEHAVIORAL] Over the session summary (z 50) the HUD and its menu stay
+   usable, and the summary starts under the folded pill. */
+#app:has(> #session-summary-panel:not(.hidden)) > #hud {
+  z-index: 55;
+}
+#app:has(> #session-summary-panel:not(.hidden)) .hud-pill.is-open {
+  background: rgb(12 16 22 / 97%);
+}
+#session-summary-panel {
+  padding-top: calc(var(--hud-pill-bottom, 0px) + 12px);
+  padding-bottom: 1rem;
+}
+
+@keyframes hud-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes hud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-pill,
+  .hud-ico,
+  .hud-drawer,
+  .hud-rec-dot,
+  .hud-menu-item[aria-busy='true'] .hud-menu-ico {
+    transition-duration: 0ms;
+    animation-duration: 0ms;
+  }
+}
+
 /* --- Log Panel overlay [BEHAVIORAL] ---
    z-index: 60 places it above HUD (10) and controls (10).
    .hidden override is needed because the default display is flex. */
