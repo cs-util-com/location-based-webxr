@@ -23,6 +23,40 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
     `viewErrorAtRotationPx`, `estimateQrSizeFromDepth` and
     `estimateQrSizeFromDepthDense`.
 
+- **A compile-and-link check for a switch that recompiles programs**
+  (**`visualization/program-compile-check`**, deep import):
+  `compileAndCheckPrograms(renderer, scene, camera, { timeoutMs? })`
+  runs `compileAsync` and resolves `null` when every program the scene's
+  materials now use linked, otherwise a message naming the failure; a
+  compile past `timeoutMs` (`COMPILE_TIMEOUT_MS`, 15 s) is a failure.
+  Never rejects, and the renderer's debug settings come back. Older
+  programs three keeps for a material (a failed tier's) do not count.
+- **`SunShadow.follow(sunDir)`** (`visualization/sun-shadow`): places the
+  light as an `update` that renders nothing would, and never renders, for
+  a caller that already decided this map waits. Returns false before the
+  first render.
+
+### Changed
+
+- **`SunShadow.release()`** also frees the VSM blur target and cancels a
+  render still pending, so nothing reallocates the map before the next
+  `update`. The light keeps casting; a caller that renders while released
+  sets the shadow's intensity to 0.
+- **`TwoMapSunShadow.release()` means hands-off**: both maps freed and the
+  shadow drawn at intensity 0; `update` only remembers its input and
+  touches neither the light nor a map until `restore()`, which re-aims the
+  light along the newest sun and renders both maps once. `dispose()` gives
+  the sun back its cast flag and shadow intensity, aimed along the newest
+  sun.
+- **New refusals in `createTwoMapSunShadow`** (`RangeError`): `update` with
+  a `sunDir` that is not a unit vector (within 1e-6), which would read as
+  a low sun and draw no shadow; and `marginM` that is not > 0, which made
+  the pose throw for a sun near the zenith.
+- **`casterGeneration` encodes layer names** (`encodeURIComponent`), so a
+  name holding `|` or `:` cannot alias another layer set. A key stored
+  from an earlier version differs for such names; it is a cache key, so
+  the only effect is one re-render.
+
 ### Fixed
 
 - **The robust plane fit samples every point count** (`ar/qr/qr-size-from-depth`,
