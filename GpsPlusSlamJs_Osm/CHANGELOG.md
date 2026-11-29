@@ -10,6 +10,13 @@
   points are unchanged. The README states that the project is not endorsed by
   or affiliated with the OpenStreetMap Foundation, and the package is released
   by `.github/workflows/publish-osm-h3.yml` on an `osm-h3@<version>` tag.
+- **The built rule-table snapshot is smaller and carries no wiki text**
+  (`rules`): `DEFAULT_RULE_TABLE_CSV` no longer has the sheet's `Description`
+  (OpenStreetMap wiki text) and `w` columns, nor the id-less rows below the
+  table; the parsed `RuleTable` is unchanged apart from its `skipped` list,
+  which no longer reports those rows. The live sheet keeps every column.
+- **The built JavaScript carries no source comments**; the `.d.ts` files keep
+  their JSDoc, and `@__PURE__` annotations stay.
 
 ### Added
 
