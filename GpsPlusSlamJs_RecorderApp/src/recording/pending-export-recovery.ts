@@ -127,6 +127,22 @@ export function createPendingExportRecovery(
     }
   }
 
+  /**
+   * Why the job's row is no longer on screen, or null when it is. A store
+   * swapped away shows its row no more, and a row that left the list (a
+   * share of an earlier store delivered) may have freed the store for
+   * another row.
+   */
+  function rowGone(store: RecoveryStore, sessionName: string): string | null {
+    if (deps.getStore() !== store) {
+      return 'the store was swapped while it was built';
+    }
+    if (selectPendingExports(store.getState()).busySession !== sessionName) {
+      return 'its row left the list while it was built';
+    }
+    return null;
+  }
+
   async function packageOne(
     store: RecoveryStore,
     scenarioName: string,
@@ -143,25 +159,21 @@ export function createPendingExportRecovery(
         ),
       });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
-      // A store swapped away while the zip built shows its row no more, and
-      // a row that left the list meanwhile (a share of an earlier store
-      // delivered) may have freed the store for another row: either way
-      // the zip is dropped rather than overwrite the current row's kept one.
-      const swapped = deps.getStore() !== store;
-      if (
-        swapped ||
-        selectPendingExports(store.getState()).busySession !== sessionName
-      ) {
-        log.info(
-          `Dropped the zip of ${sessionName}: ${swapped ? 'the store was swapped while it was built' : 'its row left the list while it was built'}`
-        );
+      // A zip for a row no longer on screen is dropped rather than
+      // overwrite the current row's kept one.
+      const gone = rowGone(store, sessionName);
+      if (gone) {
+        log.info(`Dropped the zip of ${sessionName}: ${gone}`);
         return;
       }
       kept = { sessionName, blob };
       store.dispatch(recoveryReady(sessionName));
     } catch (err) {
       log.error(`Packaging ${sessionName} from the list failed:`, err);
-      deps.showError(packagingErrorText(sessionName, err));
+      // The toast is app-global: it names only a row still on screen.
+      if (!rowGone(store, sessionName)) {
+        deps.showError(packagingErrorText(sessionName, err));
+      }
     }
   }
 
@@ -176,11 +188,9 @@ export function createPendingExportRecovery(
     // have been packaged since.
     if (kept === zip) kept = null;
     try {
-      deps
-        .getStore()
-        .dispatch(
-          pendingExportsLoaded(await deps.list.remove(zip.sessionName))
-        );
+      // The store is resolved after the removal: it may be swapped meanwhile.
+      const next = await deps.list.remove(zip.sessionName);
+      deps.getStore().dispatch(pendingExportsLoaded(next));
     } catch (err) {
       // Harmless: the zip is out; the row shows again and can be removed.
       log.warn(`Could not take ${zip.sessionName} off the list:`, err);
@@ -200,10 +210,10 @@ export function createPendingExportRecovery(
         cancelLabel: 'Keep',
       });
       if (!ok) return;
-      // The reload goes to the current store: that is the list on screen.
-      deps
-        .getStore()
-        .dispatch(pendingExportsLoaded(await deps.list.remove(sessionName)));
+      // The reload goes to the store current once the removal is done: that
+      // is the list on screen.
+      const next = await deps.list.remove(sessionName);
+      deps.getStore().dispatch(pendingExportsLoaded(next));
     } catch (err) {
       log.error(`Removing ${sessionName} from the list failed:`, err);
       deps.showError(

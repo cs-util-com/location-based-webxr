@@ -397,6 +397,135 @@ describe('createPendingExportRecovery', () => {
     }
   });
 
+  /** A file list whose removals wait until `release` is called. */
+  function heldRemovals(entries: PendingExport[]) {
+    let onFile = entries;
+    const pending: (() => void)[] = [];
+    const list: PendingExportStore = {
+      list: vi.fn(() => Promise.resolve(onFile)),
+      add: vi.fn(),
+      remove: vi.fn(
+        (name: string) =>
+          new Promise<PendingExport[]>((resolve) => {
+            pending.push(() => {
+              onFile = onFile.filter((e) => e.sessionName !== name);
+              resolve(onFile);
+            });
+          })
+      ),
+    };
+    return { list, release: () => pending.shift()!() };
+  }
+
+  // Why: the reload after a delivered share belongs to the list on screen.
+  // The store is resolved only once the removal returns; a store swapped in
+  // while the removal ran must get the reload, not the store of the tap.
+  it('reloads the current store when it was swapped during the removal after a share', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const held = heldRemovals([entry, other]);
+    const { jobs, recovery, swap, view } = swappedStores({ list: held.list });
+    swap([entry, other]);
+    const packaged = recovery.packageOrShare('recording-7');
+    jobs[0]!.release();
+    await packaged;
+    const sharing = recovery.packageOrShare('recording-7');
+    await vi.waitFor(() => expect(held.list.remove).toHaveBeenCalled());
+    swap([entry, other]);
+    held.release();
+    await sharing;
+    expect(view().entries).toEqual([other]);
+  });
+
+  // Why: the same for a confirmed dismiss; the reload must reach the store
+  // that is current when the removal returns.
+  it('reloads the current store when it was swapped during the removal of a dismiss', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const held = heldRemovals([entry, other]);
+    const { recovery, swap, view } = swappedStores({ list: held.list });
+    swap([entry, other]);
+    const dismissing = recovery.dismiss('recording-7');
+    await vi.waitFor(() => expect(held.list.remove).toHaveBeenCalled());
+    swap([entry, other]);
+    held.release();
+    await dismissing;
+    expect(view().entries).toEqual([other]);
+  });
+
+  /** A packaging that fails when `fail` is called, and the errors logged. */
+  function failingBuild() {
+    let fail!: (err: Error) => void;
+    const exportZip = vi.fn(
+      () => new Promise<ZipExportResult>((_resolve, reject) => (fail = reject))
+    );
+    const errors: string[] = [];
+    const off = subscribeToLogs((e) => {
+      if (e.level === LogLevel.ERROR && e.tag === 'PendingExportRecovery') {
+        errors.push(e.message);
+      }
+    });
+    return { exportZip, errors, off, fail: (m: string) => fail(new Error(m)) };
+  }
+
+  // Why: the error toast is app-global, so a failed build of a row that is
+  // no longer on screen (its store swapped away) would name a recording the
+  // user cannot see; the failure is only logged then.
+  it('logs but does not show a failed build whose store was swapped away', async () => {
+    const build = failingBuild();
+    const showError = vi.fn();
+    try {
+      const { recovery, swap } = swappedStores({
+        exportZip: build.exportZip,
+        showError,
+      });
+      swap([entry]);
+      const job = recovery.packageOrShare('recording-7');
+      swap([entry]);
+      build.fail('disk gone');
+      await job;
+      expect(showError).not.toHaveBeenCalled();
+      expect(build.errors.some((m) => m.includes('recording-7'))).toBe(true);
+    } finally {
+      build.off();
+    }
+  });
+
+  // Why: the same for a row that left its store's list while it built (a
+  // share of an earlier store delivered it): no toast for a row not shown.
+  it('logs but does not show a failed build whose row left the list', async () => {
+    const build = failingBuild();
+    try {
+      const { recovery, store, deps } = setup({ exportZip: build.exportZip });
+      store.dispatch(pendingExportsLoaded([entry]));
+      const job = recovery.packageOrShare('recording-7');
+      store.dispatch(pendingExportsLoaded([]));
+      build.fail('disk gone');
+      await job;
+      expect(deps.showError).not.toHaveBeenCalled();
+      expect(build.errors.some((m) => m.includes('recording-7'))).toBe(true);
+    } finally {
+      build.off();
+    }
+  });
+
+  // Why: the counterpart: a failed build of the row still on screen is
+  // both shown and logged.
+  it('shows and logs a failed build of the row still on screen', async () => {
+    const build = failingBuild();
+    try {
+      const { recovery, store, deps } = setup({ exportZip: build.exportZip });
+      store.dispatch(pendingExportsLoaded([entry]));
+      const job = recovery.packageOrShare('recording-7');
+      build.fail('disk gone');
+      await job;
+      expect(deps.showError).toHaveBeenCalledWith(
+        expect.stringContaining('disk gone')
+      );
+      expect(build.errors.some((m) => m.includes('recording-7'))).toBe(true);
+    } finally {
+      build.off();
+    }
+  });
+
   // Why: the list must show what the file holds on every (re)load.
   it('refresh loads the durable list into the store', async () => {
     const { recovery, view } = setup();

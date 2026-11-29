@@ -31,7 +31,7 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 - `withPendingExport(list, entry)` / `withoutPendingExport(list, name)`:
   pure updates (one entry per session, newest last, at most 200).
   Reading a file keeps at most 200 too, and dedupes the same way (the last
-  note of a session wins and sits at its position) in one linear pass, so
+  note of a session wins and moves to the end, newest last) in one linear pass, so
   a file of any size reads quickly.
 - `createPendingExportStore(getAppDir, now?)`: `{ list, add, remove }` over
   a directory handle. `add` rejects an invalid entry.
@@ -52,9 +52,9 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
   would otherwise be the one lost).
 - The list is capped at 200 entries, far above any real backlog. Dropping
   the oldest at the cap (on a note, or on reading an oversized file) is
-  never silent: one warning names the first 10 dropped sessions and counts
-  the rest ("and N more"), so its length stays bounded; their files stay in
-  OPFS. Reading does not rewrite the file, so an oversized file warns again
+  never silent: one warning names the 10 newest dropped sessions (just
+  below the cut, the likeliest still wanted) and counts the older ones
+  ("and N older"), so its length stays bounded; their files stay in OPFS. Reading does not rewrite the file, so an oversized file warns again
   on every read (each store swap reloads the list) until the next note
   rewrites it capped. A file over the cap is not expected in practice, so
   the repeat is accepted rather than tracked.
@@ -83,4 +83,5 @@ await pendingExportStore.remove(sessionName);
   (and the write when the copy fails), the intact flag.
 - `pending-exports.property.test.ts`: one entry per session against a
   reference set, round-trips; reading a file equals noting its entries in
-  order; parse never throws on arbitrary text.
+  order, with invalid entries mixed in and files past the 200 cap; parse
+  never throws on arbitrary text.

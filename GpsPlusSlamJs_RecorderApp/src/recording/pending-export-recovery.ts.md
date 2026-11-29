@@ -54,6 +54,10 @@ dismiss }`, all `Promise<void>` that never reject.
 - A failed packaging says the recording is still stored on this device,
   except when its folder is gone (`RecordingNotFoundError`): then it says
   the files are no longer on this device and points to Remove from list.
+  The error toast is app-global, so it shows only under the same two
+  conditions as a kept zip (the claiming store is still current and its
+  busy row is still this recording); a failure of a row no longer on
+  screen is only logged.
 - One job at a time per store: a tap while any row of the current store is
   busy is ignored. A job outlives a store swap (Enter AR and Start are not
   disabled while a row packages), so after a swap a new store may run its
@@ -66,7 +70,8 @@ dismiss }`, all `Promise<void>` that never reject.
   claim in the store that took it too, so a confirm closing after a swap
   never idles the current store's job for the same recording. Only the
   list reloads (after a delivered share or a confirmed dismiss) go to the
-  current store, since that is the list on screen.
+  current store, since that is the list on screen; that store is resolved
+  after the removal returns, so a swap during the removal gets the reload.
 - "Remove from list" asks first; it removes only the list entry, never the
   recording's files.
 - A failing list read at startup is logged and leaves the store as it was;
@@ -88,5 +93,8 @@ dismiss }`, all `Promise<void>` that never reject.
   dropped (and logged) so the next row's kept zip survives, a dismiss of
   an earlier store kept off the current store's job, a
   cancelled share keeps the row ready, another row drops the kept zip, the
-  gone-files text, the export failure, the double tap, dismiss after
+  gone-files text, the export failure (shown for the row on screen, only
+  logged after a store swap or once the row left the list), the list
+  reload reaching a store swapped in during the removal (share and
+  dismiss), the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.
