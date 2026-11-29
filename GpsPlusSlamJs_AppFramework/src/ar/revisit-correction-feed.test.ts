@@ -209,6 +209,10 @@ describe('createRevisitCorrectionFeed', () => {
   ])('turns off after %s', (_name, stop) => {
     const { worker, feed, store } = setup();
     stop(worker);
+    // The client reports the stop as one refused record: the feed is off
+    // at once, and the stop is not logged a second time as a refusal.
+    expect(feed.logText()).toMatch(/off: the correction worker stopped/);
+    expect(feed.logText()).not.toMatch(/refused at/);
     feed.renderPose(51_000, [0, 0, 0]);
     expect(feed.isEnabled()).toBe(false);
     expect(feed.offerCapture(capture(52_000), { projection: PROJECTION })).toBe(
@@ -292,11 +296,23 @@ describe('createRevisitCorrectionFeed', () => {
       type: 'check',
       record: { ...base, kind: 'reset', segment: 1, reason: 'pose jump' },
     });
+    // A refusal is not always about a capture: a solve whose node count
+    // does not match is refused too.
+    worker.emit({
+      type: 'check',
+      record: { ...base, kind: 'refused', reason: 'node count mismatch' },
+    });
+    worker.emit({
+      type: 'check',
+      record: { ...base, kind: 'dropped', reason: 'queue full' },
+    });
     worker.emit({ type: 'check', record: { ...base, kind: 'stored' } });
     const text = feed.logText();
     expect(text).toMatch(/refused a switch of 4\.20 m: jump too large/);
     expect(text).toMatch(/reset by the worker, segment 1: pose jump/);
-    expect(text.split('\n')).toHaveLength(2);
+    expect(text).toMatch(/refused at [0-9:.]+: node count mismatch/);
+    expect(text).toMatch(/dropped capture at [0-9:.]+: queue full/);
+    expect(text.split('\n')).toHaveLength(4);
   });
 
   // Why: the log is bounded; a long session must not grow it without end.

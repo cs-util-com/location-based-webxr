@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { configureStore } from '@reduxjs/toolkit';
 import {
   gpsDataReducer,
+  odometryTrackingRestarted,
   revisitCorrectionReceived,
   setZeroPos,
 } from 'gps-plus-slam-js';
@@ -124,6 +125,17 @@ describe('createRevisitCorrectionRegistry', () => {
   it.each([
     ['a relocalization', () => relocalizationObserved(RELOCALIZATION)],
     ['a reference-space reset', () => originReset(null)],
+    // The library also deletes the held corrections on a tracking restart;
+    // the object keeps its corrected pose all the same.
+    [
+      'a tracking restart',
+      () =>
+        odometryTrackingRestarted({
+          lastValidOdomPos: [0, 0, 0],
+          lastValidOdomRot: [0, 0, 0, 1],
+          newOdomRot: [0, 0, 0, 1],
+        }),
+    ],
   ])('freezes and unregisters on %s', (_name, action) => {
     const { group, container, registry, store } = setup();
     const object = placedObject(container);

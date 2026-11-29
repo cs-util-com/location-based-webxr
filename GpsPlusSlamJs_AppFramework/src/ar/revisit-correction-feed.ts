@@ -136,8 +136,12 @@ function describeRecord(r: RevisitCheckRecord): string | null {
   if (r.kind === 'solved' && r.switch === 'refused') {
     return `refused a switch of ${fmt(r.jumpM)} m: ${r.reason ?? 'no reason'}`;
   }
-  if (r.kind === 'refused' || r.kind === 'dropped') {
-    return `${r.kind} capture at ${clockOf(r.t)}: ${r.reason ?? 'no reason'}`;
+  // A refusal may be of a capture or of a solve (a node count mismatch).
+  if (r.kind === 'refused') {
+    return `refused at ${clockOf(r.t)}: ${r.reason ?? 'no reason'}`;
+  }
+  if (r.kind === 'dropped') {
+    return `dropped capture at ${clockOf(r.t)}: ${r.reason ?? 'no reason'}`;
   }
   return null;
 }

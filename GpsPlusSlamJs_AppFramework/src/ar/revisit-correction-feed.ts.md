@@ -20,12 +20,12 @@ Runs the library's revisit correction client (`createRevisitCorrectionClient`) o
 
 ## Invariants & assumptions
 
-- **Off, never synchronous.** A `createWorker` that throws or returns `null`, a client that refuses to start (`TypeError`, `RangeError`, a missing license), and a client that stopped (`stats().stopped`: an init refusal such as a license failure, a worker error) turn the feature off with one log line and one warning. Nothing then runs on the main thread. The stop is checked on every render frame, check record and correction.
+- **Off, never synchronous.** A `createWorker` that throws or returns `null`, a client that refuses to start (`TypeError`, `RangeError`, a missing license), and a client that stopped (`stats().stopped`, which the client also reports once as a `refused` record with a `stopped: ` reason: an init refusal such as a license failure, a worker error) turn the feature off with one log line and one warning. Nothing then runs on the main thread. The stop is checked on every render frame, check record and correction.
 - **App-driven resets carry a capture-clock time** (`resetSegment(reason, now())`): a change of `selectOdometryFrameMoves` (`odometry frame moved`) and a store swap (`new recording`). Pose jumps are the client's own, from `addRenderPose`.
 - **Stale corrections are dropped.** A correction whose first node lies at or before the last app-driven reset was solved in the old frame and was in flight; it is logged and never dispatched (so never recorded). The registry also ignores corrections of segments before a frame move, so a correction the store still holds cannot reach new content.
 - **Frames carry no width or height**; late captures are the worker's to drop.
 - **Never throws into the app:** a dispatch failure is logged; a store listener only compares a counter and posts a message.
-- **The log is a diagnostic buffer** for the copy button, bounded to `maxLogLines`, outside the store on purpose: it is transient text about a worker, not something a view, a replay or an undo reads. Lines: `switch` (generation, segment, jump, kept of all edges, nodes), `refused a switch` (jump, reason), `refused` or `dropped capture`, `reset by the worker` (segment, reason), `reset` (the app's cause), `dropped correction`, `off`, `session end`; each starts with the UTC clock time.
+- **The log is a diagnostic buffer** for the copy button, bounded to `maxLogLines`, outside the store on purpose: it is transient text about a worker, not something a view, a replay or an undo reads. Lines: `switch` (generation, segment, jump, kept of all edges, nodes), `refused a switch` (jump, reason), `refused` (a capture or a solve), `dropped capture`, `reset by the worker` (segment, reason), `reset` (the app's cause), `dropped correction`, `off`, `session end`; each starts with the UTC clock time.
 
 ## Examples
 
