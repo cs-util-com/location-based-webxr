@@ -1,7 +1,8 @@
 /**
  * The revisit correction registry: re-places session-placed scene objects
- * when a new revisit correction of the raw odometry arrives, live and in a
- * replay alike, because it reads the correction from the store only.
+ * when a new revisit correction of the raw odometry arrives. It reads the
+ * correction from the store only, so a replayed correction would place
+ * content as live did; today only the RecorderApp's live session wires it.
  *
  * An object is registered with the time `t1` its raw pose belongs to (the
  * capture clock, epoch ms, as the correction's node times) and the local
@@ -25,7 +26,8 @@
  * The registry writes the local transform like the app would, so it
  * composes with the AR-space correction registry (which keeps every
  * tracked transform in the current raw frame and accepts app writes). It
- * claims nothing.
+ * claims nothing: the AR-space correction may hold the same object, and a
+ * frame move freezes it here before that registry bakes the jump in.
  *
  * The entries are imperative scene state about three.js objects, outside
  * the store; the correction itself is read from the store's selectors only.
@@ -36,11 +38,11 @@ import * as THREE from 'three';
 import {
   getRevisitCorrection,
   revisitCorrectionTransform,
-  webxrToNUE,
   type RevisitCorrection,
   type RevisitCorrectionTransform,
 } from 'gps-plus-slam-js';
 import { parentToGroupOf } from './ar-space-correction-registry';
+import { WEBXR_TO_NUE } from './webxr-nue-basis';
 import {
   selectOdometryFrameMoves,
   type RootWithOdometryFrame,
@@ -106,17 +108,8 @@ export interface RevisitCorrectionRegistry {
   dispose(): void;
 }
 
-/** `B`: raw WebXR to the group's odometry frame, from the library's basis. */
-const WEBXR_TO_GROUP = (() => {
-  const cols = (
-    [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-    ] as const
-  ).map((v) => new THREE.Vector3(...webxrToNUE(v)));
-  return new THREE.Matrix4().makeBasis(cols[0]!, cols[1]!, cols[2]!);
-})();
+/** `B`: raw WebXR to the group's odometry frame (NUE). */
+const WEBXR_TO_GROUP = WEBXR_TO_NUE;
 const GROUP_TO_WEBXR = WEBXR_TO_GROUP.clone().invert();
 const UNIT = new THREE.Vector3(1, 1, 1);
 

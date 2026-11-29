@@ -10,7 +10,12 @@ import {
 } from 'gps-plus-slam-js';
 import { createRevisitCorrectionRegistry } from './revisit-correction-registry';
 import { odometryFrameReducer } from '../state/odometry-frame-slice';
-import { relocalizationObserved } from '../state/ar-space-correction-slice';
+import {
+  arSpaceCorrectionReducer,
+  relocalizationObserved,
+} from '../state/ar-space-correction-slice';
+import { createArSpaceCorrectionRegistry } from './ar-space-correction-registry';
+import { poseCommitterOf } from './pose-committer';
 import { originReset } from '../state/tracking-slice';
 import {
   correctionOf,
@@ -243,6 +248,56 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(registry.size).toBe(0);
     store.dispatch(revisitCorrectionReceived({ ...DRIFT, generation: 5 }));
     expect(probeDistance(pose, rawProbes(object, group))).toBe(0);
+  });
+
+  // Why: a frame tile is held by both corrections at once. The revisit
+  // registry claims no pose, so after a relocalization the AR-space
+  // correction's bake must survive the next revisit correction: the revisit
+  // registry has frozen the tile and never writes its stale raw pose back.
+  it('composes with the AR-space correction on one tile', () => {
+    const { group, container } = sceneWithContainer();
+    const store = configureStore({
+      reducer: {
+        gpsData: gpsDataReducer,
+        odometryFrame: odometryFrameReducer,
+        arSpaceCorrection: arSpaceCorrectionReducer,
+      },
+      middleware: (d) => d({ serializableCheck: false, immutableCheck: false }),
+    });
+    store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
+    const revisit = createRevisitCorrectionRegistry({ group });
+    revisit.attach(store);
+    const arSpace = createArSpaceCorrectionRegistry({ group });
+    arSpace.attach(store);
+    const tile = placedObject(container);
+    const placed = rawProbes(tile, group);
+    arSpace.track(tile);
+    revisit.register(tile, 15_000);
+
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    const corrected = rawProbes(tile, group);
+    expect(probeDistance(placed, corrected)).toBeGreaterThan(0.5);
+
+    store.dispatch(relocalizationObserved(RELOCALIZATION));
+    const baked = rawProbes(tile, group);
+    expect(revisit.has(tile)).toBe(false);
+    expect(probeDistance(corrected, baked)).toBeGreaterThan(1);
+
+    store.dispatch(
+      revisitCorrectionReceived(
+        correctionOf(
+          [
+            [26_000, 0, 0, 0, 0],
+            [36_000, 0.4, 0, 0.3, 2],
+          ],
+          { segment: 1, generation: 2 }
+        )
+      )
+    );
+    expect(probeDistance(baked, rawProbes(tile, group))).toBe(0);
+    expect(poseCommitterOf(tile)).toBe('AR-space correction');
+    arSpace.dispose();
+    revisit.dispose();
   });
 });
 
