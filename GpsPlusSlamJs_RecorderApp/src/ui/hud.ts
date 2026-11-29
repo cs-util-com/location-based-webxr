@@ -530,14 +530,16 @@ const STOP_BUTTON_BUSY_LABEL = '⏹ Stopping…';
  * "Stopping…", and flagged `aria-busy` for assistive tech. Passing `false`
  * restores the idle label and re-enables the button.
  */
-export function setStopButtonBusy(busy: boolean): void {
+export function setStopButtonBusy(busy: boolean, busyLabel?: string): void {
   if (!hudState.cachedElements) {
     throw new Error('setStopButtonBusy called before initUI()');
   }
   const btnStop = hudState.cachedElements.btnStop;
   btnStop.toggleAttribute('disabled', busy);
   btnStop.setAttribute('aria-busy', busy ? 'true' : 'false');
-  btnStop.textContent = busy ? STOP_BUTTON_BUSY_LABEL : STOP_BUTTON_IDLE_LABEL;
+  btnStop.textContent = busy
+    ? (busyLabel ?? STOP_BUTTON_BUSY_LABEL)
+    : STOP_BUTTON_IDLE_LABEL;
 }
 
 /**

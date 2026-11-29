@@ -24,7 +24,6 @@ import {
 } from 'gps-plus-slam-app-framework/core';
 import type { Matrix4, Vector3 } from 'gps-plus-slam-app-framework/core';
 import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
 import type { RefPointEntry } from '../state/ref-points-slice';
 import {
   buildSessionSummary,
@@ -60,8 +59,7 @@ function baseInputs(
     alignmentSnapshotNuePositions: [],
     refPoints: [],
     phaseMarkerCount: 0,
-    syncResult: null,
-    zipFilename: undefined,
+
     ...overrides,
   };
 }
@@ -284,29 +282,5 @@ describe('buildSessionSummary — assembly', () => {
       { lat: 48.1001, lng: 11.5001, name: 'h3-cell-a', timestamp: 111 },
       { lat: 48.2, lng: 11.6, name: 'Door', timestamp: 222 },
     ]);
-  });
-
-  it('exposes ZIP stats, blob, and filename when a sync result exists', () => {
-    const blob = new Blob(['zip-bytes']);
-    const syncResult: ZipExportResult = { blob, fileCount: 12 };
-    const summary = buildSessionSummary(
-      baseInputs({ syncResult, zipFilename: 'session-2026-07-11.zip' })
-    );
-    expect(summary.zipSizeBytes).toBe(blob.size);
-    expect(summary.zipFileCount).toBe(12);
-    expect(summary.zipBlob).toBe(blob);
-    expect(summary.zipFilename).toBe('session-2026-07-11.zip');
-  });
-
-  it('leaves all ZIP fields undefined without a sync result — even if a filename slipped in', () => {
-    // Defensive re-guard: performStop only supplies a filename alongside a
-    // sync result, but the builder must not surface one without a ZIP.
-    const summary = buildSessionSummary(
-      baseInputs({ syncResult: null, zipFilename: 'stray.zip' })
-    );
-    expect(summary.zipSizeBytes).toBeUndefined();
-    expect(summary.zipFileCount).toBeUndefined();
-    expect(summary.zipBlob).toBeUndefined();
-    expect(summary.zipFilename).toBeUndefined();
   });
 });

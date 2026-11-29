@@ -7,7 +7,8 @@ import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
  * assembly) is testable without the recording-lifecycle mock forest. The
  * function is PURE: no store access, no I/O, no module-singleton reads —
  * `performStop` gathers every input (store slices, visualizer snapshot
- * positions, sync result, filename) and passes them in explicitly.
+ * positions) and passes them in explicitly. The zip is not an input: it is
+ * built after the summary shows (see `packaging-job.ts`).
  */
 
 import type {
@@ -18,7 +19,6 @@ import type {
 } from 'gps-plus-slam-app-framework/core';
 import { calcGpsCoords } from 'gps-plus-slam-app-framework/core';
 import { computeFusedPath } from 'gps-plus-slam-app-framework/utils/fused-path';
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { refPointEntriesToMarkerData } from '../ui/ref-point-map-markers';
 import type { RefPointEntry } from '../state/ref-points-slice';
 import type { SessionSummaryData } from '../ui/session-summary';
@@ -72,13 +72,6 @@ export interface SessionSummaryInputs {
   refPoints: readonly RefPointEntry[];
   /** Phase markers dropped this recording (recorder `phaseMarkers` slice). */
   phaseMarkerCount: number;
-  /** Final sync / OPFS ZIP export result, or null when export failed. */
-  syncResult: ZipExportResult | null;
-  /**
-   * Suggested ZIP filename. The caller resolves it (saved-file name or a
-   * generated one) ONLY when `syncResult` exists — `undefined` otherwise.
-   */
-  zipFilename: string | undefined;
 }
 
 /**
@@ -110,8 +103,6 @@ export function buildSessionSummary(
     alignmentSnapshotNuePositions,
     refPoints,
     phaseMarkerCount,
-    syncResult,
-    zipFilename,
   } = inputs;
 
   const firstGps = gpsPositions.length > 0 ? gpsPositions[0] : null;
@@ -144,29 +135,10 @@ export function buildSessionSummary(
     // Shared mapping with the live minimap wirer — both maps must plot
     // identical coordinates/labels (2026-07-05 live-map feedback).
     referencePointsForMap: refPointEntriesToMarkerData(refPoints),
-    ...zipFields(syncResult, zipFilename),
     alignmentSnapshotPath: mapSnapshotsToGps(
       zeroRef,
       alignmentSnapshotNuePositions
     ),
-  };
-}
-
-/** ZIP presentation fields — all `undefined` without a sync result. */
-function zipFields(
-  syncResult: ZipExportResult | null,
-  zipFilename: string | undefined
-): Pick<
-  SessionSummaryData,
-  'zipSizeBytes' | 'zipFileCount' | 'zipBlob' | 'zipFilename'
-> {
-  return {
-    zipSizeBytes: syncResult?.blob?.size,
-    zipFileCount: syncResult?.fileCount,
-    zipBlob: syncResult?.blob,
-    // Defensive re-guard: the caller only supplies a filename alongside a
-    // sync result, but the field must stay undefined without a ZIP.
-    zipFilename: syncResult ? zipFilename : undefined,
   };
 }
 

@@ -611,6 +611,27 @@ describe('Occupancy-grid cube wiring in live AR', () => {
   });
 
   /**
+   * Why this test matters: Stop ends the WebXR session itself (an app
+   * request) before the zip is built, and the zip's COLMAP points and QR
+   * levels read the occupancy grid and the QR feeder of the AR scope. That
+   * end must not dispose the scope (both are released only by its
+   * disposer), or the zip of every recording loses them.
+   */
+  it('keeps the grid and the AR scope through an app-requested session end', async () => {
+    await handleEnterARForTesting();
+    const onSessionEnd = vi.mocked(initAR).mock.calls[0]?.[3]?.onSessionEnd;
+    expect(onSessionEnd).toBeTypeOf('function');
+
+    onSessionEnd!({ requestedByApp: true });
+    // The handler runs its async work detached; let it settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getOccupancyGrid()).toBe(mockOccupancyGridInstance);
+    expect(occupancyGridDisposers[0]).not.toHaveBeenCalled();
+    expect(mockVisualizerInstance.dispose).not.toHaveBeenCalled();
+  });
+
+  /**
    * Why this test matters (re-entry leak guard): handleEnterAR runs again
    * whenever the user goes back to setup and taps Enter AR a second time
    * (main.ts documents this; onBackToSetup does NO teardown, and the only

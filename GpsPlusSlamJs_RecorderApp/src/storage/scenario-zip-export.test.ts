@@ -22,6 +22,8 @@ import {
 } from './scenario-storage';
 import {
   exportScenarioSessionAsZip,
+  exportStoredRecordingAsZip,
+  RecordingNotFoundError,
   syncScenarioSessionToExternalZip,
 } from './scenario-zip-export';
 import type { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
@@ -102,6 +104,51 @@ describe('scenario-zip-export', () => {
     expect(names.has('session.json')).toBe(true);
     expect(names.has('actions/000001.json')).toBe(true);
     expect(names.has('refPoints/8a1.json')).toBe(true);
+  });
+
+  // Why: a recording packaged later from the recovery list must still
+  // carry its reference points, which live outside the session folder (in
+  // the scenario's refPoints/), filtered to this session's observations.
+  it('exports a stored recording with its own reference points', async () => {
+    const sessionName = await seedScenarioSession('StoredSc');
+    const root = await navigator.storage.getDirectory();
+    const refDir = await (
+      await (
+        await (
+          await root.getDirectoryHandle('gps-plus-slam')
+        ).getDirectoryHandle('scenarios')
+      ).getDirectoryHandle('StoredSc')
+    ).getDirectoryHandle('refPoints', { create: true });
+    const write = async (name: string, sessionId: string) => {
+      const w = await (
+        await refDir.getFileHandle(name, { create: true })
+      ).createWritable();
+      await w.write(
+        JSON.stringify({ id: name, observations: [{ sessionId, t: 1 }] })
+      );
+      await w.close();
+    };
+    await write('mine.json', sessionName);
+    await write('other.json', 'recording-someone-else');
+
+    const { blob } = await exportStoredRecordingAsZip('StoredSc', sessionName);
+
+    const names = await unzip(blob);
+    expect(names.has('session.json')).toBe(true);
+    expect(names.has('refPoints/mine.json')).toBe(true);
+    expect(names.has('refPoints/other.json')).toBe(false);
+  });
+
+  // Why: the recovery list tells "the files are gone" apart from a failed
+  // build by this error's type.
+  it('throws RecordingNotFoundError for a missing scenario or session', async () => {
+    await seedScenarioSession('TypedSc');
+    await expect(
+      exportStoredRecordingAsZip('NopeSc', 'recording-x')
+    ).rejects.toBeInstanceOf(RecordingNotFoundError);
+    await expect(
+      exportStoredRecordingAsZip('TypedSc', 'recording-x')
+    ).rejects.toMatchObject({ name: 'RecordingNotFoundError' });
   });
 
   it('throws a clear error for a non-existent scenario', async () => {

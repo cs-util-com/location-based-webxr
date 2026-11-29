@@ -142,6 +142,9 @@ export const REQUIRED_TEST_HOOKS = [
   // A recording without AR, ended into the real summary (phase markers)
   'startRecordingWithoutAr',
   'stopRecordingWithoutAr',
+  // The summary while the zip packages in the background, then ready or failed
+  'packageRecordingWithoutAr',
+  'finishPackagingWithoutAr',
   'validateEnterButton',
   'updatePermissionStatus',
   'setPermissionsReady',

@@ -48,8 +48,27 @@ import {
   updateRefPointHint,
   updateTrackingQuality,
   showUnsupportedPlatformNotice,
+  setStopButtonBusy,
 } from './ui/hud';
-import { initSessionSummary, hideSessionSummary } from './ui/session-summary';
+import {
+  initSessionSummary,
+  hideSessionSummary,
+  renderSessionExport,
+  shareSessionZip,
+} from './ui/session-summary';
+import { exportStoredRecordingAsZip } from './storage/scenario-zip-export';
+import {
+  summaryExitConfirmMessage,
+  summaryExitDecision,
+  wireSessionExportView,
+} from './ui/session-export-view';
+import { selectSessionExport } from './state/session-export-slice';
+import {
+  initPendingExportsView,
+  wirePendingExportsView,
+} from './ui/pending-exports-view';
+import { createPendingExportRecovery } from './recording/pending-export-recovery';
+import { pendingExportStore } from './storage/pending-exports';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -396,6 +415,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   collectTrackerErrors,
   applyAlignmentMatrix: (matrix: readonly number[]) =>
     arSessionResources.alignmentLerper?.setTarget(matrix),
+  endArSession: () => endARSession(),
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -727,6 +747,38 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
 }
 
 /**
+ * Leave the summary (New Recording, or Back). Not while the zip is being
+ * built: the summary stays and says why. After a failed packaging, or with a
+ * zip that never left the device, only on confirmation (the recording stays
+ * in OPFS and on the recovery list). On Back the navigation already moved
+ * to setup, so staying re-pushes the summary.
+ */
+async function leaveSummary(via: 'button' | 'back'): Promise<void> {
+  const exported = selectSessionExport(store.getState());
+  const decision = summaryExitDecision(exported);
+  const stay = (): void => {
+    if (via === 'back') pushScreenState('summary');
+  };
+  if (decision === 'block') {
+    showToast('Still packaging the recording - wait until Share is ready.');
+    stay();
+    return;
+  }
+  if (decision === 'confirm') {
+    const leave = await showConfirmDialog({
+      message: summaryExitConfirmMessage(exported),
+      confirmLabel: 'Leave',
+      cancelLabel: 'Stay',
+    });
+    if (!leave) {
+      stay();
+      return;
+    }
+  }
+  await resetForNewRecording();
+}
+
+/**
  * Soft reset for starting a new recording without a page reload.
  *
  * Preserves:
@@ -966,7 +1018,7 @@ async function main(): Promise<void> {
       },
       onBackFromSummary: () => {
         log.info('Back from summary — triggering soft reset');
-        void resetForNewRecording();
+        void leaveSummary('back');
       },
       onBackDuringRecording: () => {
         void recordingSessionHandlers.handleBackDuringRecording();
@@ -1040,13 +1092,45 @@ async function main(): Promise<void> {
   initSessionSummary({
     onNewRecording: () => {
       // Issue 4: Soft reset instead of page reload to retain read folder permission
-      void resetForNewRecording();
+      void leaveSummary('button');
     },
     onViewLogs: () => {
       // Issue #5: Show log panel from summary screen
       showLogPanel();
     },
+    onSharePressed: () => {
+      void recordingSessionHandlers.handleSharePressed();
+    },
   });
+
+  // The Stop button's step label and the summary's zip controls follow the
+  // store's sessionExport slice (and every store swap).
+  wireSessionExportView(storeRef, {
+    renderSummary: renderSessionExport,
+    renderStopStep: (label) => setStopButtonBusy(true, label),
+  });
+
+  // The setup screen lists recordings whose zip never left the device, so
+  // a page that died while recording, packaging or before the share loses
+  // nothing. Its zips carry the scenario's ref points for the session.
+  const pendingExportRecovery = createPendingExportRecovery({
+    list: pendingExportStore,
+    getStore: () => store,
+    exportZip: exportStoredRecordingAsZip,
+    share: shareSessionZip,
+    confirm: showConfirmDialog,
+    // A toast: the HUD status line sits under the setup screen.
+    showError: (message) =>
+      showToast(message, { severity: 'error', duration: TOAST_DURATION_ERROR }),
+  });
+  wirePendingExportsView(
+    storeRef,
+    initPendingExportsView(document.getElementById('pending-exports'), {
+      onPackage: (name) => void pendingExportRecovery.packageOrShare(name),
+      onDismiss: (name) => void pendingExportRecovery.dismiss(name),
+    }),
+    () => void pendingExportRecovery.refresh()
+  );
 
   // Initialize log panel (tap status to show, or from summary)
   initLogPanel();
@@ -1727,6 +1811,10 @@ export function setReplayModeForTesting(value: boolean): void {
  * Wraps handleBackDuringRecording to test the back-button confirmation flow.
  * Issue 5 (2026-02-27 user feedback).
  */
+export function leaveSummaryForTesting(via: 'button' | 'back'): Promise<void> {
+  return leaveSummary(via);
+}
+
 export function handleBackDuringRecordingForTesting(): Promise<void> {
   return recordingSessionHandlers.handleBackDuringRecording();
 }

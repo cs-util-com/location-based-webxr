@@ -142,19 +142,26 @@ export type DisplacementEstimator =
     };
 
 /**
- * Running sums of the fixes an estimator kept, both points relative to the
- * code: `p` = pinned odometry, `q` = device fix. Opaque to callers; start
- * from {@link EMPTY_DISPLACEMENT_STATS}.
+ * Running means and centred sums of the fixes an estimator kept, both
+ * points relative to the code: `p` = pinned odometry, `q` = device fix.
+ * Opaque to callers; start from {@link EMPTY_DISPLACEMENT_STATS}.
+ *
+ * Centred (Welford's update), never raw: raw sums of |p|^2 minus n |mean
+ * p|^2 cancel catastrophically and lose about sqrt(eps) times the fixes'
+ * distance from the code (0.7 um at 50 m, 18 um at 1.2 km), enough to
+ * lift a coincident walk over the yaw guard and fit a turn from rounding.
  */
 export interface DisplacementStats {
   readonly n: number;
+  /** Means of p and q. */
   readonly pn: number;
   readonly pe: number;
   readonly qn: number;
   readonly qe: number;
-  /** Sum of |p|^2. */
+  /** Sum of |p - mean p|^2. */
   readonly pp: number;
-  /** Sum of p . q and of p x q (north-east cross product). */
+  /** Sum of (p - mean p) . (q - mean q) and of their north-east cross
+   *  product. */
   readonly dot: number;
   readonly cross: number;
   readonly firstMs: number;
@@ -245,15 +252,26 @@ export function addDisplacementSample(
   }
   const qn = gps[0] - pin.code[0];
   const qe = gps[1] - pin.code[1];
+  // Welford: the deviation from the old mean times the one from the new
+  // mean adds exactly this fix's share of each centred sum.
+  const n = stats.n + 1;
+  const dpn = pn - stats.pn;
+  const dpe = pe - stats.pe;
+  const dqn = qn - stats.qn;
+  const dqe = qe - stats.qe;
+  const mpn = stats.pn + dpn / n;
+  const mpe = stats.pe + dpe / n;
+  const mqn = stats.qn + dqn / n;
+  const mqe = stats.qe + dqe / n;
   return {
-    n: stats.n + 1,
-    pn: stats.pn + pn,
-    pe: stats.pe + pe,
-    qn: stats.qn + qn,
-    qe: stats.qe + qe,
-    pp: stats.pp + pn * pn + pe * pe,
-    dot: stats.dot + pn * qn + pe * qe,
-    cross: stats.cross + pn * qe - pe * qn,
+    n,
+    pn: mpn,
+    pe: mpe,
+    qn: mqn,
+    qe: mqe,
+    pp: stats.pp + dpn * (pn - mpn) + dpe * (pe - mpe),
+    dot: stats.dot + dpn * (qn - mqn) + dpe * (qe - mqe),
+    cross: stats.cross + dpn * (qe - mqe) - dpe * (qn - mqn),
     firstMs: Math.min(stats.firstMs, tMs),
     lastMs: Math.max(stats.lastMs, tMs),
   };
@@ -274,16 +292,11 @@ export function displacementEstimate(
   checkEstimator(estimator);
   const { n } = stats;
   if (n === 0) return null;
-  const pn = stats.pn / n;
-  const pe = stats.pe / n;
-  const qn = stats.qn / n;
-  const qe = stats.qe / n;
-  const spreadM = Math.sqrt(Math.max(0, stats.pp / n - pn * pn - pe * pe));
+  const { pn, pe, qn, qe } = stats;
+  const spreadM = Math.sqrt(Math.max(0, stats.pp / n));
   let displacementM: [number, number] = [qn - pn, qe - pe];
   let yaw = 0;
   if (estimator.kind === "rigid") {
-    const sDot = stats.dot - n * (pn * qn + pe * qe);
-    const sCross = stats.cross - n * (pn * qe - pe * qn);
     // Without a spread there is no turn to fit: the cross sums are then
     // noise (rounding, or GPS wander over a visitor's sway), and their angle
     // would swing the estimate by up to twice the distance of the fixes
@@ -292,7 +305,7 @@ export function displacementEstimate(
     yaw =
       spreadM < Math.max(minSpread, DEGENERATE_SPREAD_M)
         ? 0
-        : Math.atan2(sCross, sDot);
+        : Math.atan2(stats.cross, stats.dot);
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     // R(psi) p = (c pn - s pe, s pn + c pe), applied to -mean p.

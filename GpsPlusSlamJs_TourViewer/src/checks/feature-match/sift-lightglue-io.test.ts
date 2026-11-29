@@ -42,19 +42,69 @@ const norm = (v: Float32Array, i: number): number => {
 // raw bytes, leaves the matcher with almost no matches (the known-shift
 // probe dropped from 140 correct to 4 with raw bytes).
 describe("rootSiftFloat", () => {
+  // Bins 0 and 4 of a cell keep their place under COLMAP's bin reversal,
+  // so these two tests see the normalization alone.
   it("undoes the x512 quantization: a row becomes unit length, same direction", () => {
-    const r = result(1, () => [3, 4]);
+    const r = result(1, () => [3, 0, 0, 0, 4]);
     const f = rootSiftFloat(r.desc, 1);
     expect(f[0]).toBeCloseTo(0.6, 6);
-    expect(f[1]).toBeCloseTo(0.8, 6);
-    expect(f[2]).toBe(0);
+    expect(f[4]).toBeCloseTo(0.8, 6);
+    expect(f[1]).toBe(0);
   });
 
   it("does not take a second square root", () => {
-    // [1, 1, 0, ...] normalized is 1/sqrt(2) each; a second root would
-    // weight them differently from [4, 1].
-    const f = rootSiftFloat(result(1, () => [4, 1]).desc, 1);
-    expect(f[0]! / f[1]!).toBeCloseTo(4, 6);
+    // A second root would turn the 4 : 1 ratio into 2 : 1.
+    const f = rootSiftFloat(result(1, () => [4, 0, 0, 0, 1]).desc, 1);
+    expect(f[0]! / f[4]!).toBeCloseTo(4, 6);
+  });
+
+  it("reorders the bins into COLMAP's layout: reversed within each cell, cells in place", () => {
+    // Why this matters: sift.js writes VLFeat's layout (cell-major, 8
+    // orientation bins per cell counted one way), while COLMAP's SIFT
+    // extractor stores, and its LightGlue model was fed, the UBC layout:
+    // bin k of each cell moves to (8 - k) % 8 and the 16 cells keep their
+    // order. A model fed the VLFeat order sees mirrored gradients.
+    const row = Array.from({ length: DIM }, (_, k) => k + 1);
+    const f = rootSiftFloat(result(1, () => row).desc, 1);
+    const inv = 1 / Math.sqrt(row.reduce((s, v) => s + v * v, 0));
+    for (let c = 0; c < 16; c++) {
+      for (let k = 0; k < 8; k++) {
+        expect(f[8 * c + ((8 - k) % 8)]).toBeCloseTo(row[8 * c + k]! * inv, 6);
+      }
+    }
+    // Spot checks of the mapping, written out.
+    expect(f[1]).toBeCloseTo(8 * inv, 6);
+    expect(f[7]).toBeCloseTo(2 * inv, 6);
+    expect(f[8 + 1]).toBeCloseTo(16 * inv, 6);
+    expect(f[120]).toBeCloseTo(121 * inv, 6);
+    expect(norm(f, 0)).toBeCloseTo(1, 6);
+  });
+
+  it("property: each row is the reversed-bin permutation of its own normalized input", () => {
+    // Why this matters: rows must not leak into each other and no value may
+    // be lost or duplicated by the reorder; applying the reversal a second
+    // time (it is its own inverse) must give back the input direction.
+    fc.assert(
+      fc.property(
+        fc.array(fc.uint8Array({ minLength: DIM, maxLength: DIM }), {
+          minLength: 1,
+          maxLength: 4,
+        }),
+        (rows) => {
+          const desc = new Uint8Array(rows.length * DIM);
+          rows.forEach((r, i) => desc.set(r, i * DIM));
+          const f = rootSiftFloat(desc, rows.length);
+          rows.forEach((r, i) => {
+            const ss = r.reduce((s, v) => s + v * v, 0);
+            const inv = ss === 0 ? 0 : 1 / Math.sqrt(ss);
+            for (let k = 0; k < DIM; k++) {
+              const back = 8 * Math.floor(k / 8) + ((8 - (k % 8)) % 8);
+              expect(f[i * DIM + back]).toBeCloseTo(r[k]! * inv, 6);
+            }
+          });
+        },
+      ),
+    );
   });
 
   it("keeps an all-zero row at zero instead of dividing by zero", () => {

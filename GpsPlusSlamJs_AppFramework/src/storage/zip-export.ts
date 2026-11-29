@@ -86,6 +86,23 @@ export interface ZipExportContributor {
 }
 
 /**
+ * One progress report of {@link ExportSessionAsZipOptions.onProgress}.
+ *
+ * Counts only the files of the session directory: the directory is listed
+ * before the first file is added, so `filesTotal` is exact from the first
+ * report. Contributor files are not counted; they are the short tail a
+ * caller can show as "finishing".
+ */
+export interface ZipExportProgress {
+  /** Directory files added to the archive so far (1-based, +1 per report). */
+  readonly filesDone: number;
+  /** All files of the session directory. Constant within one export. */
+  readonly filesTotal: number;
+  /** Sum of the sizes of the files added so far, in bytes. */
+  readonly bytesDone: number;
+}
+
+/**
  * Options for {@link exportSessionAsZip}.
  */
 export interface ExportSessionAsZipOptions {
@@ -95,6 +112,12 @@ export interface ExportSessionAsZipOptions {
    * resulting ZIP central directory but has no semantic effect.
    */
   readonly contributors?: readonly ZipExportContributor[];
+  /**
+   * Called after each session-directory file is added. A throwing listener
+   * is logged and ignored: the archive is the product, the report is
+   * decoration.
+   */
+  readonly onProgress?: (progress: ZipExportProgress) => void;
 }
 
 // ============================================================================
@@ -117,6 +140,38 @@ function getSessionsHandle(): FileSystemDirectoryHandle {
   return sessions;
 }
 
+/** One file of the session directory, found by {@link listDirectoryFiles}. */
+interface DirectoryFile {
+  readonly dirHandle: FileSystemDirectoryHandle;
+  readonly name: string;
+  readonly relativePath: string;
+}
+
+/**
+ * List every file under a directory, depth first, in the directory's own
+ * iteration order (the order the archive used before the list existed).
+ *
+ * LISTED FIRST, ADDED SECOND so a progress report can carry an exact total
+ * without a second walk; holding names and handles costs a few bytes per
+ * file, never file contents.
+ */
+async function listDirectoryFiles(
+  dirHandle: FileSystemDirectoryHandle,
+  basePath: string = '',
+  out: DirectoryFile[] = []
+): Promise<DirectoryFile[]> {
+  for await (const entry of dirHandle.values()) {
+    const relativePath = basePath ? `${basePath}/${entry.name}` : entry.name;
+    if (entry.kind === 'file') {
+      out.push({ dirHandle, name: entry.name, relativePath });
+    } else if (entry.kind === 'directory') {
+      const subDirHandle = await dirHandle.getDirectoryHandle(entry.name);
+      await listDirectoryFiles(subDirHandle, relativePath, out);
+    }
+  }
+  return out;
+}
+
 /**
  * Stream all files from a directory recursively into a ZipWriter.
  * Files are read one at a time and immediately added to the ZIP,
@@ -127,29 +182,28 @@ function getSessionsHandle(): FileSystemDirectoryHandle {
 async function streamDirectoryToZip(
   dirHandle: FileSystemDirectoryHandle,
   zipWriter: ZipWriter<Blob>,
-  basePath: string = ''
+  onProgress?: (progress: ZipExportProgress) => void
 ): Promise<number> {
-  let count = 0;
-
-  for await (const entry of dirHandle.values()) {
-    const relativePath = basePath ? `${basePath}/${entry.name}` : entry.name;
-
-    if (entry.kind === 'file') {
-      const fileHandle = await dirHandle.getFileHandle(entry.name);
-      const file = await fileHandle.getFile();
-      await zipWriter.add(relativePath, new BlobReader(file));
-      count++;
-    } else if (entry.kind === 'directory') {
-      const subDirHandle = await dirHandle.getDirectoryHandle(entry.name);
-      count += await streamDirectoryToZip(
-        subDirHandle,
-        zipWriter,
-        relativePath
-      );
+  const files = await listDirectoryFiles(dirHandle);
+  let bytesDone = 0;
+  for (const [index, entry] of files.entries()) {
+    const fileHandle = await entry.dirHandle.getFileHandle(entry.name);
+    const file = await fileHandle.getFile();
+    await zipWriter.add(entry.relativePath, new BlobReader(file));
+    bytesDone += file.size;
+    if (onProgress) {
+      try {
+        onProgress({
+          filesDone: index + 1,
+          filesTotal: files.length,
+          bytesDone,
+        });
+      } catch (err) {
+        log.warn('ZIP progress listener threw; packaging continues:', err);
+      }
     }
   }
-
-  return count;
+  return files.length;
 }
 
 // Per-session ref-point ZIP filtering moved to the recorder app in Iter 3 of
@@ -216,7 +270,11 @@ export async function exportSessionHandleAsZip(
   const blobWriter = new BlobWriter('application/zip');
   const zipWriter = new ZipWriter(blobWriter, { level: 0 });
 
-  let fileCount = await streamDirectoryToZip(sessionHandle, zipWriter);
+  let fileCount = await streamDirectoryToZip(
+    sessionHandle,
+    zipWriter,
+    options?.onProgress
+  );
 
   // Caller-supplied extension contributors. Each owns a single top-level
   // subdir; the framework prepends that subdir to every file path so the

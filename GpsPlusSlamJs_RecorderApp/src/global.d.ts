@@ -42,6 +42,10 @@ declare global {
       startRecordingWithoutAr: () => void;
       /** End that recording and show the real summary built from the store. */
       stopRecordingWithoutAr: () => void;
+      /** Package that recording with a stand-in build that waits at 1 / 3 files. */
+      packageRecordingWithoutAr: () => void;
+      /** Finish that build: true gives the zip, false fails it. */
+      finishPackagingWithoutAr: (ok: boolean) => void;
       updatePermissionStatus: (result: PermissionCheckResult) => void;
       setPermissionsReady: (ready: boolean) => void;
       /**

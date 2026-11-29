@@ -37,8 +37,7 @@ function baseInputs(
     alignmentSnapshotNuePositions: [],
     refPoints: [],
     phaseMarkerCount: 0,
-    syncResult: null,
-    zipFilename: undefined,
+
     ...overrides,
   };
 }

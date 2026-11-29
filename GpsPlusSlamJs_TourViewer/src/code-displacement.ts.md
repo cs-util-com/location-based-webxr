@@ -94,6 +94,13 @@ carry 5 m; §7j #3).
 
 - Horizontal only (north, east): GPS altitude is not judged.
 - Order-independent (property test); a non-finite sample is skipped.
+- The fold keeps running means and CENTRED sums (Welford's update), never
+  raw sums: raw |p|^2 sums cancel catastrophically and lose about
+  sqrt(eps) times the fixes' distance from the code (0.7 um at 50 m,
+  18 um at 1.2 km). That made the spread order-dependent by up to 1e-6 m
+  and could lift fixes coinciding within the 1 um guard over it, fitting
+  a turn from rounding (-172 degrees in the unit test). Centred, an order
+  change moves the spread by about 1e-14 m (40,000 property cases).
 - Evidence is counted in time span and spatial spread, never in fixes
   (§7j #7): GPS error is autocorrelated.
 - Frames: GPS fixes and the saved pose relative to the same zero
@@ -200,14 +207,17 @@ const { verdict } = judgeCodeDisplacement(est, CODE_MOVE_RULE);
   odometry, a standing visitor's rigid fit equal to the residual mean, a
   swaying visitor's under `CODE_MOVE_ESTIMATOR` too), the estimator
   parameter checks,
-  skipped samples, the fold equal to the list, `displacementSamples`
+  skipped samples, the fold equal to the list, the numerical stability
+  (a sub-micrometre spread read exactly 1 km out, no turn fitted from
+  fixes coinciding within the guard 1.2 km out), `displacementSamples`
   dropping the votes, and the rule's three verdicts and its floor-alone
   bound (the owner-approved values pinned).
 - `code-displacement.property.test.ts` - for any frame, saved pose,
   heading error, turn, move, walk and bias: the rigid fit reads exactly
   move plus bias; the residual estimator leaks at most `2 sin(theta/2) R`
   (every run carries fixes inside R, so none passes without an estimate);
-  the order of the fixes does not matter.
+  the order of the fixes does not matter, plus its pinned counterexample
+  (three fixes within a micrometre, 50 m from the code).
 - `viewer-vote-strength.test.ts` (M5a block) - the default run pins the
   harness frames (exact data reads 0 or exactly the move) and that the
   real store's history, votes present, gives the same estimate as the

@@ -503,4 +503,41 @@ describe('sync-manager', () => {
       expect(manager.getStatus().lastError).toBeNull();
     });
   });
+
+  describe('stopAndSettle', () => {
+    // Why: Stop writes the final zip to the same picked file the periodic
+    // sync writes. It must wait for a sync already running, or the two
+    // writes race on one file; syncNow returns at once in that case.
+    it('stops the timer and resolves only after the in-flight sync settles', async () => {
+      let rejectSync!: (err: Error) => void;
+      const syncFn = vi.fn(
+        () => new Promise<void>((_, reject) => (rejectSync = reject))
+      );
+      const manager = createSyncManager(syncFn, { intervalMs: 1000 });
+      manager.start();
+      void manager.syncNow();
+
+      let settled = false;
+      const done = manager.stopAndSettle().then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      expect(manager.getStatus().state).toBe('idle');
+
+      rejectSync(new Error('disk gone'));
+      await done;
+      expect(settled).toBe(true);
+      // Stopped: the timer never starts another sync.
+      vi.advanceTimersByTime(5000);
+      expect(syncFn).toHaveBeenCalledTimes(1);
+    });
+
+    // Why: with no sync running there is nothing to wait for.
+    it('resolves at once when idle', async () => {
+      const manager = createSyncManager(vi.fn().mockResolvedValue(undefined));
+      manager.start();
+      await expect(manager.stopAndSettle()).resolves.toBeUndefined();
+    });
+  });
 });

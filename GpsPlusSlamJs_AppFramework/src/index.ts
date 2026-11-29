@@ -135,6 +135,7 @@ export {
   type ZipExportContributor,
   type ZipContributorAddFile,
   type ExportSessionAsZipOptions,
+  type ZipExportProgress,
   exportSessionAsZip,
   exportSessionHandleAsZip,
   syncToExternalZip,

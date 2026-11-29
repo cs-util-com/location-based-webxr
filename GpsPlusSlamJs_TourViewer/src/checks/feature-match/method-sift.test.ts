@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { makeFrame } from "./bench-image";
@@ -98,5 +99,18 @@ describe("siftMethod", () => {
     const a = await runner.extract(frame);
     expect(calls[0]!.slice(1)).toEqual([4, 2, SIFT_MAX_FEATURES]);
     expect(Array.from(await runner.match(a, a))).toEqual([0, 0, 1, 1]);
+  });
+});
+
+// Why this test matters: the bin-order probe fetches sift.js by its own copy
+// of the pinned URL; if the pin moves here alone, the probe's evidence would
+// be about another version of the descriptor.
+describe("sift-bin-order-probe", () => {
+  it("probes the same pinned sift.js as the bench", () => {
+    const script = readFileSync(
+      new URL("../../../scripts/sift-bin-order-probe.mjs", import.meta.url),
+      "utf8",
+    );
+    expect(script).toContain(`"${SIFT_URL}"`);
   });
 });

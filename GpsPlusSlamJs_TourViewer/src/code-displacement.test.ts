@@ -361,6 +361,82 @@ describe("the evidence: time span and spatial spread, never a fix count", () => 
   });
 });
 
+describe("numerical stability: the sums are centred, not raw", () => {
+  // Pinned straight: odometry IS the code-relative frame, so the inputs
+  // below are exactly the `p` the estimator sums.
+  const IDENTITY_PIN = {
+    m: [1, 0, 0, 1],
+    t: [0, 0],
+    code: [0, 0],
+  } as const;
+  const at = (
+    i: number,
+    odom: readonly [number, number],
+    gps: readonly [number, number],
+  ): DisplacementSample => ({ tMs: i * 1000, gps, odom });
+
+  /** Two-pass RMS distance from the centroid: the reference value. */
+  function exactSpread(points: readonly (readonly [number, number])[]): number {
+    const cn = points.reduce((s, p) => s + p[0], 0) / points.length;
+    const ce = points.reduce((s, p) => s + p[1], 0) / points.length;
+    return Math.sqrt(
+      points.reduce((s, p) => s + (p[0] - cn) ** 2 + (p[1] - ce) ** 2, 0) /
+        points.length,
+    );
+  }
+
+  // Why this test matters: the spread decides whether a turn is fitted at
+  // all and whether the rule may decide. Raw sums (sum of |p|^2 minus n
+  // |mean p|^2) cancel catastrophically: at a distance d from the code
+  // they lose about sqrt(eps) d of spread (0.7 um at 50 m, 15 um at 1 km),
+  // so fixes in a different order read a different spread.
+  it("reads a sub-micrometre spread 1 km from the code to the rounding of the spread itself", () => {
+    const odom: [number, number][] = [
+      [1000, 0],
+      [1000, 1e-6],
+      [1000, 2e-6],
+      [1000 + 1e-6, 0],
+    ];
+    const est = estimateCodeDisplacement(
+      odom.map((o, i) => at(i, o, o)),
+      IDENTITY_PIN,
+      { kind: "rigid" },
+    );
+    const exact = exactSpread(odom);
+    expect(Math.abs(est!.spreadM - exact)).toBeLessThan(1e-9);
+  });
+
+  // Why this test matters: below the numerical guard no turn is fitted,
+  // because the cross sums are rounding noise and their angle would swing
+  // the estimate by up to twice the distance of the fixes from the code.
+  // With raw sums that rounding also lifts the spread over the guard, and
+  // a turn is fitted from noise: the rigid estimate must stay the
+  // residual mean here.
+  it("fits no turn from fixes that coincide within the guard 1.2 km from the code", () => {
+    const odom: [number, number][] = [
+      [1234.5, 0],
+      [1234.5, 3e-7],
+      [1234.5 + 1e-7, 2e-7],
+    ];
+    const gps: [number, number][] = [
+      [1240, 10],
+      [1240, -10],
+      [1250, 0],
+    ];
+    const samples = odom.map((o, i) => at(i, o, gps[i]!));
+    const rigid = estimateCodeDisplacement(samples, IDENTITY_PIN, {
+      kind: "rigid",
+    });
+    const mean = estimateCodeDisplacement(samples, IDENTITY_PIN, {
+      kind: "residual",
+      radiusM: 1e4,
+    });
+    expect(rigid!.yawDeg).toBe(0);
+    expect(rigid!.displacementM[0]).toBeCloseTo(mean!.displacementM[0], 9);
+    expect(rigid!.displacementM[1]).toBeCloseTo(mean!.displacementM[1], 9);
+  });
+});
+
 describe("displacementSamples (the viewer's history as the estimators read it)", () => {
   // §7j #3: the viewer's history holds its own votes (5 m accuracy, at the
   // code); they must never count as evidence about the code.

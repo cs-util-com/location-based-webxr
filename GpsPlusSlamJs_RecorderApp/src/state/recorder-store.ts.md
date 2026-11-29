@@ -33,10 +33,10 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 ## Public API
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
-- `RecorderStore` — `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata }`.
+- `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `phaseMarkers`, `routing`, `scenario`, `qrDetected`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `phaseMarkers`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `pendingExports`.
 - `RECORDER_QR_MAX_HISTORY` — live QR history cap the recorder opts into.
 - `RootState`, `AppDispatch` — convenience type aliases.
 
@@ -49,6 +49,11 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
   factory; validation always runs and throws on invalid keys.
 - `refPoints`/`phaseMarkers`/`routing`/`scenario`/`qrDetected` are mounted as
   `extraReducers` — the framework factory has no concept of them.
+- `sessionExport` (the stop step and the zip packaging) is NOT persisted: it
+  describes this page's work.
+- `pendingExports` (the setup screen's mirror of the not-yet-packaged list)
+  is NOT persisted either: it would write other sessions' names into a
+  recording.
 - `refPoints/*`, `qrDetected/*` and `phaseMarkers/*` actions are whitelisted for
   persistence via `persistedExtraPrefixes`, derived from the slices' own
   action types (never string literals).

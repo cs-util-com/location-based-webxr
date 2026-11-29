@@ -60,6 +60,13 @@ export interface SyncManager {
   getStatus(): SyncStatus;
   /** Trigger immediate sync (resets interval timer) */
   syncNow(): Promise<void>;
+  /**
+   * Stop, then wait for a sync already in flight to settle (it never
+   * rejects). Stop uses it before writing the final zip to the same file,
+   * so two writes can never race on it; `syncNow` cannot serve here, as it
+   * returns at once while another sync is running.
+   */
+  stopAndSettle(): Promise<void>;
 }
 
 /**
@@ -111,6 +118,9 @@ export function createSyncManager(
   // Visibility change handler
   let visibilityHandler: (() => void) | null = null;
 
+  /** The sync in progress, so `stopAndSettle` can wait for it. */
+  let inFlight: Promise<void> | null = null;
+
   /**
    * Update status and notify listeners.
    */
@@ -138,9 +148,19 @@ export function createSyncManager(
       return;
     }
     updateStatus({ state: 'syncing' });
+    let run: Promise<void>;
+    try {
+      run = syncFn();
+    } catch (err) {
+      run = Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+    inFlight = run.then(
+      () => undefined,
+      () => undefined
+    );
     try {
       log.debug('Starting sync...');
-      await syncFn();
+      await run;
       // Check if stop() was called while we were awaiting
       if (stopped) {
         log.debug('Manager stopped during sync, ignoring completion.');
@@ -194,7 +214,7 @@ export function createSyncManager(
     }
   }
 
-  return {
+  const manager: SyncManager = {
     start(): void {
       if (intervalId !== null) {
         // Already started
@@ -234,6 +254,16 @@ export function createSyncManager(
       updateStatus({ state: 'idle' });
     },
 
+    async stopAndSettle(): Promise<void> {
+      manager.stop();
+      const pending = inFlight;
+      inFlight = null;
+      if (pending) {
+        log.info('Waiting for the sync in progress to finish');
+        await pending;
+      }
+    },
+
     getStatus(): SyncStatus {
       return { ...status };
     },
@@ -248,4 +278,5 @@ export function createSyncManager(
       }
     },
   };
+  return manager;
 }

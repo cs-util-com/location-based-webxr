@@ -74,6 +74,7 @@ const {
   mockUpdateStatus,
   mockHideFrameCount,
   mockShowSessionSummary,
+  mockShareSessionZip,
   mockShowConfirmDialog,
   mockGpsEventVisualizer,
   mockRefPointVisualizer,
@@ -91,6 +92,7 @@ const {
     start: vi.fn(),
     stop: vi.fn(),
     syncNow: vi.fn().mockResolvedValue(undefined),
+    stopAndSettle: vi.fn().mockResolvedValue(undefined),
     getStatus: vi.fn().mockReturnValue({ state: 'idle' }),
   };
 
@@ -161,7 +163,9 @@ const {
       .fn()
       .mockReturnValue('2026-01-01_12-00-00utc.zip'),
     mockCreateSyncManager: vi.fn().mockReturnValue(mockSyncManagerInstance),
-    mockSyncToExternalZip: vi.fn().mockResolvedValue(undefined),
+    mockSyncToExternalZip: vi
+      .fn()
+      .mockResolvedValue({ blob: new Blob(['ext']), fileCount: 1 }),
     mockExportSessionAsZip: vi
       .fn()
       .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
@@ -176,6 +180,7 @@ const {
     mockUpdateStatus: vi.fn(),
     mockHideFrameCount: vi.fn(),
     mockShowSessionSummary: vi.fn(),
+    mockShareSessionZip: vi.fn().mockResolvedValue(undefined),
     mockShowConfirmDialog: vi.fn().mockResolvedValue(false),
     mockGpsEventVisualizer: {
       clearAll: vi.fn(),
@@ -297,6 +302,15 @@ vi.mock('../storage/sync-manager', () => ({
   createSyncManager: mockCreateSyncManager,
 }));
 
+const mockPendingExportStore = vi.hoisted(() => ({
+  list: vi.fn().mockResolvedValue([]),
+  add: vi.fn().mockResolvedValue([]),
+  remove: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../storage/pending-exports', () => ({
+  pendingExportStore: mockPendingExportStore,
+}));
+
 vi.mock('../storage/scenario-zip-export', () => ({
   syncScenarioSessionToExternalZip: mockSyncToExternalZip,
   exportScenarioSessionAsZip: mockExportSessionAsZip,
@@ -325,8 +339,15 @@ vi.mock('../ui/hud', () => ({
   setQrStatus: vi.fn(),
 }));
 
+const mockShowToast = vi.hoisted(() => vi.fn());
+vi.mock('../ui/toast', () => ({
+  showToast: mockShowToast,
+  TOAST_DURATION_ERROR: 8000,
+}));
+
 vi.mock('../ui/session-summary', () => ({
   showSessionSummary: mockShowSessionSummary,
+  shareSessionZip: mockShareSessionZip,
 }));
 
 vi.mock('../ui/confirm-dialog', () => ({
@@ -379,38 +400,50 @@ import {
   type RecordingSessionHandlers,
   type RecordingSessionDeps,
 } from './recording-session-handlers';
+import {
+  selectSessionExport,
+  sessionExportReducer,
+} from '../state/session-export-slice';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function createMockStore(): RecorderStore {
+  // The packaging state runs the real reducer, so the job's own start and
+  // outcome are what the handlers read back.
+  let sessionExport = sessionExportReducer(undefined, { type: '@@init' });
+  const base = {
+    gpsData: {
+      gpsEvents: {
+        gpsPositions: [],
+        odometryPositions: [],
+      },
+      referencePoints: [],
+    },
+    recording: {
+      sessionMetadata: {
+        contextTag: 'TestScenario',
+        sessionName: 'test-session',
+        startTime: 1000000,
+      },
+      failedWriteCount: 0,
+    },
+    scenario: {
+      currentScenarioName: 'TestScenario',
+    },
+    refPoints: { entries: [] },
+  };
   return {
-    getState: vi.fn().mockReturnValue({
-      gpsData: {
-        gpsEvents: {
-          gpsPositions: [],
-          odometryPositions: [],
-        },
-        referencePoints: [],
-      },
-      recording: {
-        sessionMetadata: {
-          contextTag: 'TestScenario',
-          sessionName: 'test-session',
-          startTime: 1000000,
-        },
-        failedWriteCount: 0,
-      },
-      scenario: {
-        currentScenarioName: 'TestScenario',
-      },
-      refPoints: { entries: [] },
-    }),
+    getState: vi.fn(() => ({ ...base, sessionExport })),
     subscribe: vi.fn().mockReturnValue(() => {}),
-    dispatch: vi.fn(),
+    dispatch: vi.fn((action: { type: string }) => {
+      sessionExport = sessionExportReducer(sessionExport, action);
+      return action;
+    }),
     replaceReducer: vi.fn(),
     writeFrame: vi.fn().mockResolvedValue(undefined),
     writeSessionMetadata: vi.fn().mockResolvedValue(undefined),
     flushPendingActionWrites: vi.fn().mockResolvedValue(undefined),
+    flushPendingFrameWrites: vi.fn().mockResolvedValue(undefined),
   } as unknown as RecorderStore;
 }
 
@@ -455,6 +488,7 @@ function createMockDeps(
     applyAlignmentMatrix: vi.fn(),
     rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
+    endArSession: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -1197,10 +1231,213 @@ describe('handleStopRecording', () => {
     vi.clearAllMocks();
   });
 
-  it('should disable beforeunload warning', async () => {
-    // Why: Warning only needed during active recording
+  /** The store's packaging state (the mock store runs the real reducer). */
+  const packaging = () => selectSessionExport(mockStore.getState()).packaging;
+
+  // Why: a recording must be offered again even when the page dies while it
+  // records or in the first part of Stop, so it is listed the moment its
+  // folder exists, not only at Stop.
+  it('lists the recording as soon as its folder exists', async () => {
+    await handlers.handleStartRecording();
+    expect(mockPendingExportStore.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionName: handlers.getCurrentSessionName(),
+        scenarioName: expect.any(String),
+      })
+    );
+  });
+
+  // Why: the Stop-time note refreshes the entry with the end time; it must
+  // land before the summary appears (and so before packaging starts).
+  it('lists the recording again at Stop before the summary shows', async () => {
+    await handlers.handleStartRecording();
+    const name = handlers.getCurrentSessionName();
+    mockPendingExportStore.add.mockClear();
     await handlers.handleStopRecording();
-    expect(mockDisableBeforeUnloadWarning).toHaveBeenCalled();
+    expect(mockPendingExportStore.add).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionName: name })
+    );
+    expect(
+      mockPendingExportStore.add.mock.invocationCallOrder[0]!
+    ).toBeLessThan(mockShowSessionSummary.mock.invocationCallOrder[0]!);
+  });
+
+  // Why: a zip that only lives in this page is lost with the page (Android
+  // discards a backgrounded tab holding a large Blob). Packaging alone must
+  // neither take the recording off the list nor lift the leave warning.
+  it('keeps the recording listed and the warning on when the zip is ready but not shared', async () => {
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(packaging()).toBe('ready'));
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockDisableBeforeUnloadWarning).not.toHaveBeenCalled();
+  });
+
+  // Why: only a zip that left the page releases the recording; a cancelled
+  // share keeps it listed and guarded for the next tap.
+  it('releases the recording on a delivered share, not on a cancelled one', async () => {
+    const zip = new Blob(['zip-bytes']);
+    mockExportSessionAsZip.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
+    await handlers.handleStopRecording();
+    const name = handlers.getCurrentSessionName();
+    await vi.waitFor(() => expect(packaging()).toBe('ready'));
+
+    mockShareSessionZip.mockResolvedValueOnce(false);
+    await handlers.handleSharePressed();
+    expect(mockShareSessionZip).toHaveBeenCalledWith(zip, expect.any(String));
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockDisableBeforeUnloadWarning).not.toHaveBeenCalled();
+
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(false);
+
+    mockShareSessionZip.mockResolvedValueOnce(true);
+    await handlers.handleSharePressed();
+    expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name);
+    expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
+  });
+
+  // Why: on desktop the zip is written to the picked save file, so it is
+  // safe the moment it is ready; the recording is released then.
+  it('releases the recording when the zip was written to the picked save file', async () => {
+    mockGetSaveFileHandle.mockReturnValue({ name: 'picked.zip' });
+    await handlers.handleStopRecording();
+    const name = handlers.getCurrentSessionName();
+    await vi.waitFor(() =>
+      expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name)
+    );
+    expect(mockSyncToExternalZip).toHaveBeenCalled();
+    expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
+    mockGetSaveFileHandle.mockReturnValue(null);
+  });
+
+  // Why: the async-ui failure path - a failed zip is shown where the user
+  // can see it (a toast; the HUD status line sits under the summary), and
+  // the recording stays listed and guarded.
+  it('shows the packaging failure as a toast and keeps the recording listed', async () => {
+    mockExportSessionAsZip.mockRejectedValueOnce(new Error('quota exceeded'));
+    await handlers.handleStopRecording();
+    await vi.waitFor(() =>
+      expect(mockShowToast).toHaveBeenCalledWith(
+        expect.stringContaining('quota exceeded'),
+        expect.objectContaining({ severity: 'error' })
+      )
+    );
+    expect(packaging()).toBe('failed');
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockDisableBeforeUnloadWarning).not.toHaveBeenCalled();
+  });
+
+  // Why: a failed list note is shown as a toast over the summary, but the
+  // recording's files are saved, so the summary still appears.
+  it('shows a failed list note as a toast and still shows the summary', async () => {
+    mockPendingExportStore.add.mockRejectedValueOnce(new Error('no opfs'));
+    await handlers.handleStopRecording();
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.stringContaining('recovery list'),
+      expect.objectContaining({ severity: 'error' })
+    );
+    expect(mockShowSessionSummary).toHaveBeenCalled();
+  });
+
+  // Why: the stop-phase order that keeps the recording whole: frames and
+  // actions drained and session.json written before AR ends, endSession
+  // dispatched (and drained) before the zip lists the folder, so the zip
+  // holds the session's own end.
+  it('drains, writes metadata, ends AR and the session, then packages', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
+    const order = (fn: unknown) =>
+      (fn as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]!;
+    await handlers.handleStopRecording();
+
+    const frames = order(mockStore.flushPendingFrameWrites);
+    const metadata = order(mockStore.writeSessionMetadata);
+    const endAr = order(deps.endArSession);
+    const endSessionAt = order(mockEndSession);
+    const zip = order(mockExportSessionAsZip);
+    expect(frames).toBeLessThan(metadata);
+    expect(metadata).toBeLessThan(endAr);
+    expect(endAr).toBeLessThan(endSessionAt);
+    expect(endSessionAt).toBeLessThan(zip);
+    // endSession's own write is drained again before the zip.
+    const flushes = (
+      mockStore.flushPendingActionWrites as ReturnType<typeof vi.fn>
+    ).mock.invocationCallOrder;
+    expect(flushes.some((at) => at > endSessionAt && at < zip)).toBe(true);
+  });
+
+  // Why: the zip button retries a failed packaging (the same job again)
+  // and shares the kept zip once it is ready.
+  it('retries after a failure and then shares the kept zip', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
+    const zip = new Blob(['zip-bytes']);
+    mockExportSessionAsZip
+      .mockRejectedValueOnce(new Error('first try'))
+      .mockResolvedValueOnce({ blob: zip, fileCount: 4 });
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(packaging()).toBe('failed'));
+
+    await handlers.handleSharePressed();
+    expect(mockExportSessionAsZip).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(packaging()).toBe('ready'));
+
+    await handlers.handleSharePressed();
+    expect(mockShareSessionZip).toHaveBeenCalledWith(zip, expect.any(String));
+  });
+
+  // Why: the kept zip is tagged with its own session; when the store names
+  // another one, sharing it would hand out the wrong recording. The user is
+  // told (a toast, visible over the summary) and nothing is shared.
+  it('never shares a kept zip of another session', async () => {
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(packaging()).toBe('ready'));
+    const real = mockStore.getState() as unknown as Record<string, unknown>;
+    const getState = mockStore.getState as ReturnType<typeof vi.fn>;
+    getState.mockReturnValueOnce({
+      ...real,
+      sessionExport: {
+        ...(real.sessionExport as object),
+        sessionName: 'recording-other',
+      },
+    });
+    await handlers.handleSharePressed();
+    expect(mockShareSessionZip).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.stringContaining('no longer available'),
+      expect.objectContaining({ severity: 'error' })
+    );
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: leaving a summary whose zip never left the device (it failed, or
+  // was built but not shared) must not take the recording off the recovery
+  // list: the page state dies with the summary, and the setup screen is then
+  // the only way back to it.
+  it('keeps a failed and a never-shared recording listed when the summary is left', async () => {
+    mockExportSessionAsZip.mockRejectedValueOnce(new Error('broken'));
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(packaging()).toBe('failed'));
+    handlers.cleanupForNewRecording();
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+
+    await handlers.handleStartRecording();
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(packaging()).toBe('ready'));
+    handlers.cleanupForNewRecording();
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: while the zip is being built, the button does nothing (it is
+  // disabled, and a stray tap must not start a second job).
+  it('ignores the zip button while packaging', async () => {
+    const base = mockStore.getState() as unknown as Record<string, unknown>;
+    (mockStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...base,
+      sessionExport: { packaging: 'packaging', sessionName: 'x' },
+    });
+    await handlers.handleSharePressed();
+    expect(mockExportSessionAsZip).not.toHaveBeenCalled();
+    expect(mockShareSessionZip).not.toHaveBeenCalled();
   });
 
   it('should stop image and depth capture', async () => {
@@ -1348,8 +1585,8 @@ describe('handleStopRecording', () => {
     vi.clearAllMocks();
 
     await handlers.handleStopRecording();
-    expect(mockSyncManagerInstance.syncNow).toHaveBeenCalled();
-    expect(mockSyncManagerInstance.stop).toHaveBeenCalled();
+    // Stopped, and a sync already running awaited.
+    expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalledTimes(1);
   });
 
   it('should generate ZIP from OPFS when no external save location', async () => {
@@ -1381,7 +1618,7 @@ describe('handleStopRecording', () => {
     );
   });
 
-  it('flushes pending action writes BEFORE the final external sync', async () => {
+  it('flushes pending action writes BEFORE the final external zip write', async () => {
     mockGetSaveFileHandle.mockReturnValue({});
     await handlers.handleStartRecording();
     vi.clearAllMocks();
@@ -1392,11 +1629,14 @@ describe('handleStopRecording', () => {
       typeof vi.fn
     >;
     expect(flushMock).toHaveBeenCalled();
-    expect(mockSyncManagerInstance.syncNow).toHaveBeenCalled();
+    expect(mockSyncToExternalZip).toHaveBeenCalled();
     expect(flushMock.mock.invocationCallOrder[0]!).toBeLessThan(
-      (mockSyncManagerInstance.syncNow as ReturnType<typeof vi.fn>).mock
-        .invocationCallOrder[0]!
+      mockSyncToExternalZip.mock.invocationCallOrder[0]!
     );
+    // The periodic sync was settled before that write, so the two never race.
+    expect(
+      mockSyncManagerInstance.stopAndSettle.mock.invocationCallOrder[0]!
+    ).toBeLessThan(mockSyncToExternalZip.mock.invocationCallOrder[0]!);
   });
 
   // ── Re-entrancy & concurrent teardown (Sentry issue 7319627943) ──────────
@@ -1409,12 +1649,6 @@ describe('handleStopRecording', () => {
   // `syncManager.stop()` on the now-null reference →
   // "TypeError: Cannot read properties of null (reading 'stop')".
 
-  /** Resolve after both pending microtask + the next, so a started async fn reaches its first await. */
-  async function flushMicrotasks(): Promise<void> {
-    await Promise.resolve();
-    await Promise.resolve();
-  }
-
   it('does not throw and stops the sync manager once when Stop is tapped twice mid-sync', async () => {
     mockGetSaveFileHandle.mockReturnValue({});
     await handlers.handleStartRecording();
@@ -1426,13 +1660,15 @@ describe('handleStopRecording', () => {
     const firstSync = new Promise<void>((resolve) => {
       releaseFirstSync = resolve;
     });
-    mockSyncManagerInstance.syncNow
+    mockSyncManagerInstance.stopAndSettle
       .mockReturnValueOnce(firstSync)
       .mockResolvedValue(undefined);
 
-    // First Stop tap — suspends at `await syncManager.syncNow()`.
+    // First Stop tap: suspends at `await syncManager.stopAndSettle()`.
     const firstStop = handlers.handleStopRecording();
-    await flushMicrotasks();
+    await vi.waitFor(() =>
+      expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalled()
+    );
 
     // Second Stop tap while the first is still in flight: the re-entrancy guard
     // must make this a no-op rather than a concurrent teardown.
@@ -1446,7 +1682,7 @@ describe('handleStopRecording', () => {
 
     // The single live sync manager is stopped exactly once, and the terminal
     // summary transition happens once — the second tap did nothing.
-    expect(mockSyncManagerInstance.stop).toHaveBeenCalledTimes(1);
+    expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalledTimes(1);
     expect(mockShowSessionSummary).toHaveBeenCalledTimes(1);
   });
 
@@ -1458,7 +1694,7 @@ describe('handleStopRecording', () => {
     mockGetSaveFileHandle.mockReturnValue({});
     await handlers.handleStartRecording();
     vi.clearAllMocks();
-    mockSyncManagerInstance.syncNow.mockRejectedValueOnce(
+    mockSyncManagerInstance.stopAndSettle.mockRejectedValueOnce(
       new Error('network down')
     );
 
@@ -1534,17 +1770,22 @@ describe('handleStopRecording', () => {
     const sync = new Promise<void>((resolve) => {
       releaseSync = resolve;
     });
-    mockSyncManagerInstance.syncNow.mockReturnValueOnce(sync);
+    mockSyncManagerInstance.stopAndSettle.mockReturnValueOnce(sync);
 
     const stop = handlers.handleStopRecording();
-    await flushMicrotasks();
+    // The stop has claimed the manager and is waiting on it.
+    await vi.waitFor(() =>
+      expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalled()
+    );
 
     // XR session-end teardown fires mid-sync.
     handlers.cleanupForNewRecording();
 
     releaseSync();
     await expect(stop).resolves.toBeUndefined();
-    expect(mockSyncManagerInstance.stop).toHaveBeenCalledTimes(1);
+    // Settled once by the stop; cleanup saw the claimed (null) field.
+    expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalledTimes(1);
+    expect(mockSyncManagerInstance.stop).not.toHaveBeenCalled();
   });
 
   it('should call exportSessionAsZip on main thread (Bug 12 — known limitation)', async () => {
@@ -1795,7 +2036,7 @@ describe('handleBackDuringRecording', () => {
     vi.clearAllMocks();
     mockShowConfirmDialog.mockResolvedValueOnce(true);
     await handlers.handleBackDuringRecording();
-    expect(mockDisableBeforeUnloadWarning).toHaveBeenCalled();
+    expect(mockShowSessionSummary).toHaveBeenCalled();
   });
 
   it('should block concurrent calls via synchronous lock', async () => {

@@ -45,6 +45,7 @@ import {
   downloadZip,
   ZIP_FILE_TYPE,
   syncToExternalZip,
+  type ZipExportProgress,
   type ZipExportResult,
 } from './zip-export';
 import { loadSessionMetadataFromBlob } from './zip-reader';
@@ -775,5 +776,111 @@ describe('zip-export', () => {
         Readonly<ZipExportResult>
       >();
     });
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Progress reporting (the recorder packages the zip in the background after
+// Stop and shows "Packaging N / M files")
+// ────────────────────────────────────────────────────────────────────────────
+
+describe('exportSessionHandleAsZip onProgress', () => {
+  let cleanup: () => void;
+
+  beforeEach(() => {
+    cleanup = installOPFSMocks().cleanup;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  async function writeFile(
+    dir: FileSystemDirectoryHandle,
+    name: string,
+    bytes: number
+  ): Promise<void> {
+    const handle = await dir.getFileHandle(name, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(new Blob([new Uint8Array(bytes)]));
+    await writable.close();
+  }
+
+  /**
+   * Why this test matters: the recorder's summary shows a live count while
+   * the zip packs. The total has to be exact from the first report (the
+   * directory is listed before the first file is added), every file has to
+   * be reported once, in order, and the byte count must match what was
+   * read, or the label would jump backwards or stop short of the total.
+   */
+  it('reports every directory file once, with an exact total and the bytes read so far', async () => {
+    const root = await navigator.storage.getDirectory();
+    const session = await root.getDirectoryHandle('s', { create: true });
+    await writeFile(session, 'session.json', 10);
+    const actions = await session.getDirectoryHandle('actions', {
+      create: true,
+    });
+    await writeFile(actions, '000001.json', 3);
+    await writeFile(actions, '000002.json', 4);
+
+    const reports: ZipExportProgress[] = [];
+    const { fileCount } = await exportSessionHandleAsZip(session, {
+      onProgress: (p) => reports.push({ ...p }),
+    });
+
+    expect(fileCount).toBe(3);
+    expect(reports.map((r) => r.filesDone)).toEqual([1, 2, 3]);
+    expect(reports.every((r) => r.filesTotal === 3)).toBe(true);
+    expect(reports.at(-1)?.bytesDone).toBe(17);
+  });
+
+  /**
+   * Why this test matters: contributor files (COLMAP, QR levels, ref
+   * points) are not part of the directory total; reporting them would push
+   * "done" above "total". They are the short tail the caller shows as
+   * "finishing", so they must not produce progress reports.
+   */
+  it('does not report contributor files, so done never exceeds the total', async () => {
+    const root = await navigator.storage.getDirectory();
+    const session = await root.getDirectoryHandle('s2', { create: true });
+    await writeFile(session, 'session.json', 1);
+
+    const reports: number[] = [];
+    await exportSessionHandleAsZip(session, {
+      onProgress: (p) => reports.push(p.filesDone),
+      contributors: [
+        {
+          subdir: 'extras',
+          async contribute(addFile) {
+            await addFile('a.txt', new Blob(['a']));
+            return 1;
+          },
+        },
+      ],
+    });
+
+    expect(reports).toEqual([1]);
+  });
+
+  /**
+   * Why this test matters: a throwing progress listener (a view bug) must
+   * not cost the user the zip; the archive is the durable product, the
+   * progress label only decoration.
+   */
+  it('keeps packaging when the progress listener throws', async () => {
+    const root = await navigator.storage.getDirectory();
+    const session = await root.getDirectoryHandle('s3', { create: true });
+    await writeFile(session, 'session.json', 1);
+    await writeFile(session, 'b.json', 1);
+
+    const { fileCount, blob } = await exportSessionHandleAsZip(session, {
+      onProgress: () => {
+        throw new Error('view bug');
+      },
+    });
+
+    expect(fileCount).toBe(2);
+    const files = await unzipBlob(blob);
+    expect([...files.keys()].sort()).toEqual(['b.json', 'session.json']);
   });
 });
