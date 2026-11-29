@@ -368,7 +368,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
         target: view.target,
         cameraDistanceM: view.cameraDistanceM,
         city,
-        casterGeneration: `${generation()}:${Math.random()}`,
+        casterGeneration: generation(),
       });
     },
     get mode() {

@@ -253,6 +253,12 @@ test.describe("the building shadows", () => {
   // orbits while the timelapse runs (an orbit renders no map, the test
   // above) and requires at least 3 more frames than steps, which puts
   // per-frame renders at least 6 over the bound.
+  //
+  // RECORDED MUTATION (run once, in CI, 2026-11-29): maps forced to render
+  // every frame (a random part appended to the caster generation in
+  // `city-shadows.ts`) fails the bound, with the frames precondition held:
+  // 12 frames, 8 sun steps, 26 map renders against at most 16, and on the
+  // retry 22 frames, 15 steps, 54 renders against at most 30.
   test("in a timelapse the maps render only on sun steps", async ({ page }) => {
     await stubNetwork(page);
     await page.goto(
