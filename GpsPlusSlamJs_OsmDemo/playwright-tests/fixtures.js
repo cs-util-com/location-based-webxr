@@ -912,6 +912,44 @@ export async function installFrameProbe(page) {
   });
 }
 
+/**
+ * Stores the settled frame under `key`: three reads 250 ms apart that agree
+ * exactly, so a repaint still in flight is never taken for the result.
+ */
+export async function settledFrame(page, key) {
+  let stable = 0;
+  await expect
+    .poll(
+      async () => {
+        const same = await page.evaluate((k) => {
+          const el = document.querySelector("#scene canvas");
+          if (!(el instanceof HTMLCanvasElement)) return false;
+          const probe = document.createElement("canvas");
+          probe.width = el.width;
+          probe.height = el.height;
+          const ctx = probe.getContext("2d");
+          if (ctx === null) return false;
+          ctx.drawImage(el, 0, 0);
+          const now = ctx.getImageData(0, 0, probe.width, probe.height);
+          const w = /** @type {any} */ (window);
+          const before = w[k];
+          w[k] = now;
+          if (before === undefined || before.data.length !== now.data.length) {
+            return false;
+          }
+          for (let i = 0; i < now.data.length; i += 1) {
+            if (now.data[i] !== before.data[i]) return false;
+          }
+          return true;
+        }, key);
+        stable = same ? stable + 1 : 0;
+        return stable;
+      },
+      { timeout: 45_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(3);
+}
+
 /** Captures the reference frame. Returns its byte length, or 0 if absent. */
 export const stashFrame = (page) => page.evaluate(() => window.__e2eStash());
 

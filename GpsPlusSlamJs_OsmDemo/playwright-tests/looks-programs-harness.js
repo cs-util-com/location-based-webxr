@@ -17,6 +17,9 @@ import {
   roadObjects,
   setTrimWeights,
 } from "gps-plus-slam-osm/three";
+import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
+import { withTwoMapShadow } from "gps-plus-slam-app-framework/visualization/two-map-shadow";
+import { createTwoMapSunShadow } from "gps-plus-slam-app-framework/visualization/two-map-sun-shadow";
 
 /** The square canvas every check draws into, pixels. */
 const SIZE = 64;
@@ -289,4 +292,161 @@ export function meshLooksCheck() {
   const roads = layerLooks(renderer, roadObjects, "raw");
   renderer.dispose();
   return { errors, buildings, roads };
+}
+
+/**
+ * A box's mesh chunk with two looks' colour codes (three a vertex),
+ * translated to `at`.
+ *
+ * @param {THREE.BufferGeometry} geometry
+ * @param {readonly number[]} at
+ * @returns {import("gps-plus-slam-osm").MeshChunk}
+ */
+function geometryChunk(geometry, at) {
+  const g = geometry.clone().translate(at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
+  const index = g.getIndex();
+  const count = g.getAttribute("position").count;
+  const codes = (/** @type {number} */ seed) =>
+    Uint8Array.from(
+      { length: count * 3 },
+      (_, i) => ((seed + i * 37) % 200) + 40,
+    );
+  const lookColours = [codes(11), codes(83)];
+  return /** @type {import("gps-plus-slam-osm").MeshChunk} */ ({
+    key: "0,0",
+    mesh: {
+      positions: Float32Array.from(g.getAttribute("position").array),
+      normals: Float32Array.from(g.getAttribute("normal").array),
+      indices: Uint32Array.from(index === null ? [] : index.array),
+      triangleCount: (index === null ? count : index.count) / 3,
+    },
+    colors: decodeLookColours(lookColours[0] ?? new Uint8Array(), "linear"),
+    lookColours,
+  });
+}
+
+/** The two-map canvas: 1 m a pixel over x -100..340, z -55..55. */
+const WIDE = { width: 440, height: 110, minX: -100 };
+
+/**
+ * The red, green and blue of the pixel over ground point (x, z = 0).
+ *
+ * @param {Uint8Array} pixels
+ * @param {number} x
+ */
+function groundPixel(pixels, x) {
+  const i = ((WIDE.height >> 1) * WIDE.width + (x - WIDE.minX)) * 4;
+  return [pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0];
+}
+
+/**
+ * The two-map sun shadow (the framework's rewrite and controller) on the
+ * looks programs: a building box near the orbit target and one 300 m out,
+ * on a road-look ground, under a sun 30 degrees high in +x. Reads the
+ * ground in each box's lee (the near box's at x = -30, inside the near
+ * map's square; the far box's at x = 260, outside it) with both maps, with
+ * the near map alone (the far light not casting) and with no shadow, at a
+ * weight of 1 for each look. `farFirst` adds the far light BEFORE the sun
+ * (the hand-over the rewrite must not get wrong; a mutation the test pins).
+ *
+ * @param {{ farFirst?: boolean }} [options]
+ * @returns {{ errors: string[], looks: { nearBoth: number[], nearOnly: number[], nearOff: number[], farBoth: number[], farNearOnly: number[], farOff: number[] }[] }}
+ */
+export function twoMapShadowCheck(options = {}) {
+  THREE.ShaderChunk.lights_fragment_begin = withTwoMapShadow(
+    THREE.ShaderChunk.lights_fragment_begin,
+  );
+  const { renderer, errors } = checkedRenderer();
+  renderer.setSize(WIDE.width, WIDE.height, false);
+  enableSunShadows(renderer);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  scene.add(sun, sun.target);
+  const mix = createLookMix();
+  const box = new THREE.BoxGeometry(20, 40, 20);
+  const casters = buildingObjects(
+    [geometryChunk(box, [0, 20, 0]), geometryChunk(box, [300, 20, 0])],
+    { looks: mix },
+  );
+  const ground = roadObjects(
+    [
+      geometryChunk(
+        new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2),
+        [0, 0, 0],
+      ),
+    ],
+    { looks: mix },
+  );
+  for (const object of casters) {
+    object.traverse((o) => {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+    scene.add(object);
+  }
+  for (const object of ground) {
+    object.traverse((o) => {
+      o.receiveShadow = true;
+    });
+    scene.add(object);
+  }
+  const shadow = createTwoMapSunShadow({ sun, parent: scene, tier: "high" });
+  const far = scene.children.find((o) => o.name === "two-map far shadow");
+  if (!(far instanceof THREE.DirectionalLight)) throw new Error("no far light");
+  if (options.farFirst === true) {
+    scene.remove(sun, sun.target);
+    scene.add(sun, sun.target);
+  }
+  const elevation = (30 * Math.PI) / 180;
+  shadow.update({
+    sunDir: [Math.cos(elevation), Math.sin(elevation), 0],
+    target: [0, 0, 0],
+    cameraDistanceM: 100,
+    city: { centre: [0, 0, 0], halfExtentM: 400, maxHeightM: 40 },
+    casterGeneration: "boxes",
+  });
+  const camera = new THREE.OrthographicCamera(-220, 220, 55, -55, 1, 2000);
+  camera.position.set(120, 500, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(120, 0, 0);
+  const read = () => {
+    renderer.render(scene, camera);
+    const gl = renderer.getContext();
+    const pixels = new Uint8Array(WIDE.width * WIDE.height * 4);
+    gl.readPixels(
+      0,
+      0,
+      WIDE.width,
+      WIDE.height,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixels,
+    );
+    return pixels;
+  };
+  const looks = [0, 1].map((k) => {
+    setTrimWeights(
+      mix,
+      [0, 1].map((i) => (i === k ? 1 : 0)),
+    );
+    sun.castShadow = true;
+    far.castShadow = true;
+    const both = read();
+    far.castShadow = false;
+    const nearOnly = read();
+    sun.castShadow = false;
+    const off = read();
+    return {
+      nearBoth: groundPixel(both, -30),
+      nearOnly: groundPixel(nearOnly, -30),
+      nearOff: groundPixel(off, -30),
+      farBoth: groundPixel(both, 260),
+      farNearOnly: groundPixel(nearOnly, 260),
+      farOff: groundPixel(off, 260),
+    };
+  });
+  shadow.dispose();
+  renderer.dispose();
+  return { errors, looks };
 }

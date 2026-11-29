@@ -75,4 +75,70 @@ test.describe("the colour-looks programs in WebGL 2", () => {
       expect(layer.drawn).toBe(true);
     }
   });
+
+  /** Runs the harness's two-map check on a fresh page. */
+  const twoMap = async (page, options) => {
+    await page.goto("/playwright-tests/looks-programs.html");
+    return page.evaluate(
+      async ([url, opts]) => {
+        /** @type {{ twoMapShadowCheck: (o: object) => { errors: string[], looks: { nearBoth: number[], nearOnly: number[], nearOff: number[], farBoth: number[], farNearOnly: number[], farOff: number[] }[] } }} */
+        const harness = await import(url);
+        return harness.twoMapShadowCheck(opts);
+      },
+      [HARNESS, options],
+    );
+  };
+  /** The largest channel difference between two pixels. */
+  const apart = (a, b) =>
+    Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? 0))));
+  /** How much darker pixel `a` is than `b`, by its most darkened channel. */
+  const darkerBy = (a, b) => Math.max(...b.map((v, i) => v - (a[i] ?? 0)));
+
+  test("the two-map building shadow compiles with the looks programs, darkens each lee, and hands over from the near map to the far one", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The two-map rewrite replaces three's light
+    // loop chunk, so only a driver says whether it compiles and links with
+    // the looks programs' uniforms. Then the hand-over: inside the near
+    // map's square the picture must be the near map's alone (the far map
+    // must not leak in), and outside it the far map must still darken the
+    // ground, or the city's distant shadows vanish.
+    //
+    // TOLERANCES: 2 of 255 for "the same" (the rewrite's extra branch must
+    // not change a lit or shadowed pixel by more than rounding); 20 of 255
+    // for "darker" (the shadow removes the sun's direct light: 57 to 70 steps
+    // measured 2026-11-29 in both lees at both looks; with the far light
+    // first, no lee darkens at all and the near lee differs by 57 or more).
+    const result = await twoMap(page, {});
+    expect(result.errors).toEqual([]);
+    expect(result.looks).toHaveLength(2);
+    for (const look of result.looks) {
+      // Each lee is darker than the same pixel with shadows off.
+      expect(darkerBy(look.nearBoth, look.nearOff)).toBeGreaterThan(20);
+      expect(darkerBy(look.farBoth, look.farOff)).toBeGreaterThan(20);
+      // Inside the near square: the near map alone.
+      expect(apart(look.nearBoth, look.nearOnly)).toBeLessThanOrEqual(2);
+      // Outside it: the far map, which the near map alone does not draw.
+      expect(apart(look.farNearOnly, look.farOff)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test("the hand-over fails when the far light comes before the sun", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. three orders casting lights by the scene's
+    // traversal, and the rewrite reads shadow 0 as the near map. This is
+    // the mutation the check above must catch: with the far light first,
+    // the far map stands in as shadow 0 and the far box's lee loses its
+    // shadow, or the near one changes. Kept as a test, so the check above
+    // can never become one that passes either way.
+    const result = await twoMap(page, { farFirst: true });
+    expect(result.errors).toEqual([]);
+    const caught = result.looks.some(
+      (look) =>
+        darkerBy(look.farBoth, look.farOff) <= 20 ||
+        apart(look.nearBoth, look.nearOnly) > 2,
+    );
+    expect(caught).toBe(true);
+  });
 });
