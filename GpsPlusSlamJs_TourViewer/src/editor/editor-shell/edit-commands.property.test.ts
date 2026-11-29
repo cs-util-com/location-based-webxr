@@ -102,19 +102,20 @@ describe("editCommandStates (properties)", () => {
       fc.property(viewArb, (parts) => {
         const view: EditorViewState = { ...initialEditorViewState, ...parts };
         const states = editCommandStates(doc, view, note, (id) => id);
-        if (view.picked.length > 1) {
-          expect(states.delete).toEqual({
-            enabled: false,
-            title: SEVERAL_PICKED,
-          });
-          expect(states.duplicate).toEqual({
-            enabled: false,
-            title: view.duplicating ? EDIT_STILL_RUNNING : SEVERAL_PICKED,
-          });
-        } else {
-          expect(states.delete.enabled).toBe(true);
-          expect(states.duplicate.enabled).toBe(!view.duplicating);
-        }
+        const several = view.picked.length > 1;
+        expect(states.delete).toEqual(
+          several
+            ? { enabled: false, title: SEVERAL_PICKED }
+            : { enabled: true, title: "Delete the selection (Del)" },
+        );
+        expect(states.duplicate).toEqual({
+          enabled: !several && !view.duplicating,
+          title: view.duplicating
+            ? EDIT_STILL_RUNNING
+            : several
+              ? SEVERAL_PICKED
+              : "Duplicate the selection (Ctrl+D)",
+        });
       }),
     );
   });
