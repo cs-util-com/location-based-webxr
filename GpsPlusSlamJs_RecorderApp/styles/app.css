@@ -473,8 +473,14 @@ body {
   padding: 1rem;
   z-index: 10;
 }
-#controls > *,
 #replay-controls > * {
+  pointer-events: auto;
+}
+/* The recording row spans the full width but is empty between its two
+   groups, and as tall as the map pill. Only its buttons take taps, so the
+   HUD pill above it (in landscape, the menu's lower rows) stays tappable
+   where the empty row overlaps it. */
+#controls button {
   pointer-events: auto;
 }
 

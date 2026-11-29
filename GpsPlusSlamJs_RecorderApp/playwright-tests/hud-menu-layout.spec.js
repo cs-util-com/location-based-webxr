@@ -75,6 +75,13 @@ for (const vp of VIEWPORTS) {
   }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await fakeWebXRSupport(page);
+    // A clipboard that refuses, so Copy log ends on the manual-copy sheet.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error('refused')) },
+      });
+    });
     await page.goto('/?debug=1');
     await waitForTestHooks(page);
     await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
@@ -112,24 +119,31 @@ for (const vp of VIEWPORTS) {
           `${c.id} needs ${KEEP_OUT_GAP_PX} px under the pill`
         ).toBeLessThanOrEqual(c.top - KEEP_OUT_GAP_PX + EPS);
       }
-      // The recording dot is not covered: it is the topmost element at its
-      // own centre.
-      const dotOnTop = await page.evaluate(() => {
-        const dot = document.getElementById('recording-indicator');
-        if (!dot) return false;
-        const r = dot.getBoundingClientRect();
-        return (
-          document.elementFromPoint(
-            r.left + r.width / 2,
-            r.top + r.height / 2
-          ) === dot
-        );
-      });
-      expect(dotOnTop).toBe(true);
+      // The recording dot is not covered: everything the menu draws is
+      // inside the pill (it clips), so no overlap with the pill is enough.
+      // (A hit test cannot say it: the dot takes no taps.)
+      const dot = controls.find((c) => c.id === 'recording-indicator');
+      expect(!!dot && overlaps(pill, dot), 'the pill covers the dot').toBe(
+        false
+      );
     });
 
     await test.step('a tap outside closes it', async () => {
       await page.mouse.click(vp.width / 2, vp.height / 2);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    // Why: after a refused copy the sheet's buttons sit lowest in the pill,
+    // where the full-width controls row and the error toast both float. A
+    // tap on Done must reach Done (Playwright's click fails when another
+    // element would take it).
+    await test.step('after a refused copy, the sheet takes its own taps', async () => {
+      await more.click();
+      await page.locator('[data-item="copy-log"]').click();
+      const done = page.locator('#hud-menu-sheet-done');
+      await expect(done).toBeVisible();
+      await expect(page.locator('#toast-container')).toBeVisible();
+      await done.click();
       await expect(more).toHaveAttribute('aria-expanded', 'false');
     });
 
@@ -141,7 +155,7 @@ for (const vp of VIEWPORTS) {
       for (const id of ['map-pill', 'btn-stop']) {
         const c = controls.find((x) => x.id === id);
         expect(c, `${id} is shown`).toBeTruthy();
-        if (c) expect(overlaps(panel, c), `the panel covers ${id}`).toBe(false);
+        expect(!!c && overlaps(panel, c), `the panel covers ${id}`).toBe(false);
       }
       expect(panel.y).toBeGreaterThanOrEqual(-EPS);
       await page.locator('#debug-wheel-close').click();
