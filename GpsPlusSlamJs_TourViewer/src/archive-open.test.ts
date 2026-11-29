@@ -11,6 +11,7 @@
  * handler; the open fails after the teardown, which is all it needs.
  */
 import { finishFailed } from "./finish-status.js";
+import { setLevelsUnreadable } from "./test-support/open-tour.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFusedPoseTally } from "gps-plus-slam-app-framework/ar/qr";
 import { createQrVoteBudget } from "gps-plus-slam-app-framework/ar/qr/qr-vote-budget";
@@ -167,7 +168,7 @@ describe("a tour switch ends the closing tour's scan state", () => {
   it("clears the failed levels read and the voted-lock count", async () => {
     const ctx = createTourViewerSession();
     ctx.session = openTour();
-    ctx.levelsUnreadable = true;
+    setLevelsUnreadable(ctx, true);
     ctx.viewerVotedLocks = 8;
     const dom = openAnotherTour(ctx);
     await vi.waitFor(() => expect(dom.openButton.disabled).toBe(false));

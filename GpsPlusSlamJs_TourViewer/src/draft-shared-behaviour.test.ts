@@ -25,6 +25,11 @@
  * landed changes.
  */
 import fc from "fast-check";
+import {
+  setLevelTexts,
+  setLevels,
+  tourManifestIs,
+} from "./test-support/open-tour.js";
 import { Group, Matrix4, type Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { MIN_ALIGNMENT_SAMPLES } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
@@ -502,10 +507,10 @@ const openPhone: OpenPage = async (browser) => {
   const store = editorStore();
   const ctx = createTourViewerSession(store);
   ctx.session = session;
-  ctx.tourManifestStatus = "settled";
+  tourManifestIs(ctx, "settled");
   ctx.tourDocument.open(openedTour());
-  ctx.currentLevels = await session.loadQrLevels();
-  ctx.currentLevelTexts = session.levelTexts();
+  setLevels(ctx, await session.loadQrLevels());
+  setLevelTexts(ctx, session.levelTexts());
   let key: string | null = null;
   // What a placement reads, as in a running AR visit lined up on GPS: a
   // ring with a surface under it, a world group, the GPS zero and enough

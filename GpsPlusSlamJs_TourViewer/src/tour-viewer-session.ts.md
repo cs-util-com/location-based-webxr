@@ -60,7 +60,9 @@ lives here.
     plan M3a, and `currentLevels` since M3b (accessors over the tour
     document's hosted levels, `hostedLevels` for the parsed ones; assigning
     one dispatches `levelsArrived` / `levelsCleared` / `levelsUnreadable`
-    / `levelsParsed` for the current open). The parsed levels enter the
+    / `levelsParsed` for the current open). The three are read-only: a
+    test puts levels in through `test-support/open-tour.ts`, which
+    dispatches what an open does. The parsed levels enter the
     store and so are frozen there, as everything it holds is; nothing
     writes into a level after its parse. **The setters are a test seam with no
     production writer:** `archive-open.ts` dispatches those actions
@@ -82,8 +84,7 @@ lives here.
     `creator-codes.ts`),
     `saves` (the open tour's save handle, `tour-document-save.ts`, made at
     its first Finish: its newest bytes carry the `manifest.json` list for
-    the next Finish), `tourLabel` (set by
-    archive-open); the open
+    the next Finish); the open
     tour's document `tourDocument` (`creator-document.ts`: the shared
     `tourDocument` slice of the store the session was made with, plus the
     pictures and AR placements beside it - the manifest, `manifest()`,

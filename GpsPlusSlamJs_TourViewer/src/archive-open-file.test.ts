@@ -13,6 +13,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  selectManifestStatus,
+  selectTourLabel,
+} from "./viewer-session-slice.js";
+import {
   loadActionsFromZip,
   OpenRemoteArchiveError,
   readZipEntries,
@@ -146,7 +150,7 @@ describe("open a file", () => {
     expect(dom.openFileButton.textContent).toBe("Open it from this device");
     expect(dom.fileStatus.hidden).toBe(false);
     expect(dom.fileStatus.textContent).toContain("tour (1).zip");
-    expect(ctx.tourLabel).toBe("tour (1).zip");
+    expect(selectTourLabel(ctx.store.getState())).toBe("tour (1).zip");
     // No link to print: the local hook, never the print prefill.
     expect(calls.presentLocalTour).toHaveBeenCalledWith("host-step");
     expect(calls.presentTourForPrint).not.toHaveBeenCalled();
@@ -229,7 +233,7 @@ describe("a tour in an older format", () => {
     );
     expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old");
     expect(calls.presentDraftForTour).not.toHaveBeenCalled();
-    expect(ctx.tourManifestStatus).toBe("broken");
+    expect(selectManifestStatus(ctx.store.getState())).toBe("broken");
   });
 
   it("a creator's with no draft on this device: refused, nothing more said", async () => {
@@ -349,7 +353,7 @@ describe("a creator's recording opens without its debug camera captures", () => 
     expect(opened?.stations).toEqual([]);
     expect("captureSpots" in (opened ?? {})).toBe(false);
     expect("captureSpots" in (ctx.tourDocument.manifest() ?? {})).toBe(false);
-    expect(ctx.tourManifestStatus).toBe("settled");
+    expect(selectManifestStatus(ctx.store.getState())).toBe("settled");
     expect(read).not.toHaveBeenCalled();
   });
 

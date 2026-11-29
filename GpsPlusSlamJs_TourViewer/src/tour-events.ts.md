@@ -31,7 +31,8 @@ visitorLinkNote, tourKey }`: step 3's tour name, the note on what a
 ## Invariants and defensive measures
 
 - No state lives here: what views read about the open tour is in the
-  store (`tourDocument`) and the session; these functions only forward.
+  store (`tourDocument`, `viewerSession`) and the session; these
+  functions only forward.
 - A step-4 open keeps the creator in step 4 (`prefer: "measure"`); a
   file-opened tour has no link, so the print step keeps asking for one.
 - `presentTourInfo(null)` clears: a visitor's start page clears, a

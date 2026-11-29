@@ -39,7 +39,6 @@ import {
   hostedLevelTexts,
   hostedLevelsUnreadable,
   selectTourDocument,
-  tourDocumentActions,
   tourDocumentReducer,
   type TourDocumentState,
 } from "./tour-document.js";
@@ -53,6 +52,10 @@ import { visitorPrefsReducer } from "./visitor-prefs-slice.js";
 import { narrationBoxReducer } from "./narration-box-slice.js";
 import { startQuestionReducer } from "./start-question-slice.js";
 import { tourDraftReducer, type TourDraftState } from "./tour-draft-slice.js";
+import {
+  viewerSessionReducer,
+  type ViewerSessionState,
+} from "./viewer-session-slice.js";
 import { createDraftEditGate, type DraftEditGate } from "./draft-edit-gate.js";
 
 import type {
@@ -130,6 +133,10 @@ type QrDebugView = ReturnType<TourViewerSeams["createQrDebugView"]>;
  * shared by the phone page and the desktop editor: both render the offer
  * and the note that an edit waits from it. Not recorded either.
  *
+ * `viewerSession` is the open tour's status (`viewer-session-slice.ts`):
+ * an open running, a tour open, its manifest read, its label. Written by
+ * the open path only; not recorded either.
+ *
  * `pageReducers` are one page's own slices beside these (the desktop
  * editor's `editorView`): only the page that passes them has them, so the
  * phone's store never names an editor slice. A key one of the store's own
@@ -160,6 +167,7 @@ export function createTourViewerStore<
     narrationBox: narrationBoxReducer,
     startQuestion: startQuestionReducer,
     tourDraft: tourDraftReducer,
+    viewerSession: viewerSessionReducer,
   };
   const clash = Object.keys(pageReducers ?? {}).filter((key) => key in own);
   if (clash.length > 0) {
@@ -197,12 +205,14 @@ export type TourViewerStore = ReturnType<
 >;
 
 /** The page's store as the session reaches it: the tour document with its
- *  codes, and the creator's code state (`creatorCodes`). */
+ *  codes, the creator's code state (`creatorCodes`) and the open tour's
+ *  status (`viewerSession`). */
 export interface TourViewerPageStore extends CreatorDocumentStore {
   getState(): {
     readonly tourDocument: TourDocumentState;
     readonly creatorCodes: CreatorCodesState;
     readonly tourDraft: TourDraftState;
+    readonly viewerSession: ViewerSessionState;
   };
   subscribe(listener: () => void): () => void;
   /** The draft question's edit gate (`draft-edit-gate.ts`). */
@@ -310,24 +320,20 @@ export interface TourViewerSession {
   /** The open tour's authored QR levels — the viewer pipeline's level
    *  source. A view of the store like `currentLevelTexts`: the tour
    *  document's parsed levels (`hostedLevels`, plan M3b), which the
-   *  creator's codes read too. Assigning dispatches `levelsParsed` for the
-   *  current open. */
-  currentLevels: ReadonlyMap<string, QrLevel> | null;
+   *  creator's codes read too. Written by `archive-open.ts` only
+   *  (`levelsParsed` with its open's generation). */
+  readonly currentLevels: ReadonlyMap<string, QrLevel> | null;
   /** The same levels' raw file texts, parseable or not
    *  (`TourSession.levelTexts`): what the hosted zip holds for each code
    *  (code book plan M1). A view of the store: the tour document's hosted
    *  levels (`hostedLevelTexts`, debug-captures plan M3a), which
-   *  `archive-open.ts` dispatches with its open's generation. Assigning it
-   *  dispatches the same for the current open (`levelsArrived`; null:
-   *  `levelsCleared`). */
-  currentLevelTexts: ReadonlyMap<string, string> | null;
+   *  `archive-open.ts` dispatches with its open's generation. */
+  readonly currentLevelTexts: ReadonlyMap<string, string> | null;
   /** The open tour's levels could not be read (their load rejected): they
    *  never come, so the tour has no usable code (`tourCodesUsable`, r857
    *  review #4). Reset when the tour closes. A view of the store like
-   *  `currentLevelTexts` (`hostedLevelsUnreadable`); assigning true
-   *  dispatches `levelsUnreadable` for the current open, false clears a
-   *  failed read (`levelsCleared`). */
-  levelsUnreadable: boolean;
+   *  `currentLevelTexts` (`hostedLevelsUnreadable`). */
+  readonly levelsUnreadable: boolean;
   /** The page's store: the tour document's codes and the creator's code
    *  state live there (`creator-codes.ts` reads and writes them). */
   readonly store: TourViewerPageStore;
@@ -338,10 +344,6 @@ export interface TourViewerSession {
    *  and AR placements. The finish step writes it back, so content already
    *  in the zip survives a re-measure. Not replaced: one per page. */
   readonly tourDocument: CreatorDocument;
-  /** Whether the manifest load settled: the finish step refuses while it
-   *  is pending or broken, or it would overwrite the creator's placement
-   *  with an empty list (M3 review #5). */
-  tourManifestStatus: "pending" | "settled" | "broken";
   /** The creator's walk in the open tour (scan-pass plan S1,
    *  `tour-read-set.ts`), set when `tour.json` settles: the gallery and
    *  the visitor's download leave it out. Empty with no manifest. */
@@ -417,8 +419,6 @@ export interface TourViewerSession {
    *  continues, and whether a save delivered them
    *  (UI round 1, U2: the leave guard). */
   saves: TourSaves | null;
-  /** What the panel calls the open tour (`tourLabel`); null with none. */
-  tourLabel: string | null;
   /** The creator's hit-test reticle for the running session. */
   reticle: HitTestReticleHandle | null;
   /** The visitor's tap listener for the running session (B2b). */
@@ -621,45 +621,14 @@ export function createTourViewerSession(
     get currentLevels() {
       return hostedLevels(document());
     },
-    set currentLevels(levels) {
-      store.dispatch(
-        tourDocumentActions.levelsParsed({
-          session: ctx.openGeneration,
-          levels:
-            levels === null
-              ? null
-              : [...levels].map(([id, level]) => ({ id, level })),
-        }),
-      );
-    },
     get currentLevelTexts() {
       return hostedLevelTexts(document());
-    },
-    set currentLevelTexts(texts) {
-      const session = ctx.openGeneration;
-      store.dispatch(
-        texts === null
-          ? tourDocumentActions.levelsCleared({ session })
-          : tourDocumentActions.levelsArrived({
-              session,
-              texts: [...texts].map(([id, json]) => ({ id, json })),
-            }),
-      );
     },
     get levelsUnreadable() {
       return hostedLevelsUnreadable(document());
     },
-    set levelsUnreadable(unreadable) {
-      const session = ctx.openGeneration;
-      if (unreadable) {
-        store.dispatch(tourDocumentActions.levelsUnreadable({ session }));
-      } else if (hostedLevelsUnreadable(document())) {
-        store.dispatch(tourDocumentActions.levelsCleared({ session }));
-      }
-    },
     store,
     tourDocument: createCreatorDocument(store),
-    tourManifestStatus: "settled",
     scanEntries: new Set(),
     openGeneration: 0,
     qrController: null,
@@ -678,7 +647,6 @@ export function createTourViewerSession(
     frameEpochAtSessionStart: 0,
     mintGeneration: 0,
     saves: null,
-    tourLabel: null,
     arSessionGeneration: 0,
     reticle: null,
     visitorSelect: null,

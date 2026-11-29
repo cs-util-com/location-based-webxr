@@ -60,6 +60,10 @@ import {
 import type { ViewerMode } from "./mode.js";
 import { tourDocumentActions } from "./tour-document.js";
 import {
+  selectIsOpening,
+  viewerSessionActions,
+} from "./viewer-session-slice.js";
+import {
   entriesForVisitor,
   scanEntryNames,
   stopsVisitorDownload,
@@ -180,8 +184,7 @@ export interface ArchiveOpenCalls extends Pick<
   presentTourCodes(): void;
   /** The open tour's levels settled - read, or their read failed
    *  (`levelsUnreadable`): the visitor screen's line and its "needs no
-   *  GPS" start follow whether a code can place the tour (r857 review #4,
-   *  #5). */
+   *  GPS" start follow whether a code can place the tour. */
   presentTourLevels(): void;
   /** The open tour's manifest settled (`manifest` null: the zip has no
    *  `tour.json`), or no tour is open any more (`tour` null): the
@@ -200,7 +203,7 @@ export interface ArchiveOpenCalls extends Pick<
    *  that show a tour's link go back to ASKING for one. Without this, the
    *  print step keeps showing the previous tour's link as immutable text
    *  and step 4 stops offering to open a tour at all - for the rest of the
-   *  page's life (M3 milestone review #3). */
+   *  page's life. */
   presentNoTour(): void;
   /** Before another tour replaces the open one: false when the creator
    *  declined to leave an unsaved rebuilt file (UI round 1, U2). */
@@ -240,15 +243,14 @@ export function wireArchiveOpen(deps: {
 }): ArchiveOpen {
   const { ctx, dom, cacheStore, corsProxyBaseUrl, calls } = deps;
   let objectUrls: string[] = [];
-  /** An open is in flight (a real flag, cleared by the open that owns it):
-   *  scan-to-open starts none meanwhile (plan §9 #6). */
-  let opening = false;
+  /** An open is in flight (the store's `opening`, cleared by the open that
+   *  owns it): scan-to-open starts none meanwhile (plan §9 #6). */
+  const isOpening = (): boolean => selectIsOpening(ctx.store.getState());
 
   async function teardownSession(): Promise<void> {
     for (const url of objectUrls) URL.revokeObjectURL(url);
     objectUrls = [];
     dom.gallery.replaceChildren();
-    ctx.tourManifestStatus = "settled";
     ctx.scanEntries = new Set();
     // Everything below belongs to a CLOSING tour, and without one there is
     // none of it: every writer of tour state runs after `ctx.session =
@@ -256,12 +258,16 @@ export function wireArchiveOpen(deps: {
     // creator's own work - a measurement, placements, the print-size check -
     // made before any tour opened; the open about to run takes it, and a
     // retried open must not wipe it (scan-to-open plan §5 #1, §9 #1).
-    const closing = ctx.session;
-    if (closing === null) return;
     // Let go first: a hook below that throws (a disposal) must not leave
     // the closing session current for every later reader, and its archive
     // is closed whatever happens below.
+    const closing = ctx.session;
     ctx.session = null;
+    if (closing === null) {
+      // Nothing open: the store says so already, or says so now.
+      ctx.store.dispatch(viewerSessionActions.tourClosed());
+      return;
+    }
     try {
       closeTourState();
     } finally {
@@ -284,6 +290,10 @@ export function wireArchiveOpen(deps: {
         failures.push(error);
       }
     };
+    // The store says first that no tour is open (status, manifest, label):
+    // every subscriber it wakes runs before the steps below, as the first
+    // level dispatch woke them before. An open running stays opening.
+    step(() => ctx.store.dispatch(viewerSessionActions.tourClosed()));
     // The viewer pipeline's level source and the placed planes belong to the
     // closing tour — a newly opened tour must not relocalize against them.
     // The parsed levels and the hosted texts are held per open in the
@@ -315,7 +325,6 @@ export function wireArchiveOpen(deps: {
     // Its voices' audio and blob URLs, which an AR session's end keeps.
     step(() => calls.releaseTourMedia());
     ctx.saves = null;
-    ctx.tourLabel = null;
     // The measured level belongs to the CLOSING tour. It survives a SESSION
     // end on purpose (finishing ends the session), but it must not survive
     // the TOUR: M5 persists it into a draft, so carrying it over would
@@ -575,7 +584,7 @@ export function wireArchiveOpen(deps: {
       return { kind: "cancelled" };
     }
     const generation = ++ctx.openGeneration;
-    opening = true;
+    ctx.store.dispatch(viewerSessionActions.opening());
     markReadiness("opening");
     dom.errorBox.textContent = "";
     dom.fileStatus.hidden = true;
@@ -602,12 +611,13 @@ export function wireArchiveOpen(deps: {
         return { kind: "superseded" };
       }
       ctx.session = opened;
-      ctx.tourLabel = labelOf(source);
       // Pending BEFORE the placement trigger below: the tour's content
       // lives in tour.json, and a trigger that saw the teardown's "settled"
-      // with no manifest would place nothing for the whole session (S1
-      // milestone review #4; archive-open-order.test.ts).
-      ctx.tourManifestStatus = "pending";
+      // with no manifest would place nothing for the whole session
+      // (tour-events.wiring.test.ts).
+      ctx.store.dispatch(
+        viewerSessionActions.opened({ label: labelOf(source) }),
+      );
       renderStats();
       // A tour opened AFTER entering AR places itself from the open path
       // (flows plan M4, review #8) - not from the levels continuation
@@ -630,7 +640,7 @@ export function wireArchiveOpen(deps: {
         // The document opens empty of work: placing waits for this settle
         // (`creator-placement.ts`), so nothing was made before it.
         ctx.tourDocument.open(document);
-        ctx.tourManifestStatus = "settled";
+        ctx.store.dispatch(viewerSessionActions.settled());
         calls.presentTourInfo({
           manifest,
           loadImage: (path) =>
@@ -693,7 +703,7 @@ export function wireArchiveOpen(deps: {
           if (ctx.session !== opened) return;
           // The finish step refuses on "broken" (M3 review #5): it must not
           // overwrite a placement it could not read.
-          ctx.tourManifestStatus = "broken";
+          ctx.store.dispatch(viewerSessionActions.broken());
           const filled = fillGallery(opened);
           if (err instanceof TourManifestOlderFormatError) {
             refuseOlderFormat(err);
@@ -779,6 +789,7 @@ export function wireArchiveOpen(deps: {
       return { kind: "opened" };
     } catch (err) {
       if (generation !== ctx.openGeneration) return { kind: "superseded" };
+      ctx.store.dispatch(viewerSessionActions.failed());
       markReadiness("failed");
       const cause =
         err instanceof OpenRemoteArchiveError ? err.rejectCause : "other";
@@ -798,7 +809,6 @@ export function wireArchiveOpen(deps: {
       // open's finally must not undo the newer open's in-progress state
       // (PR #357 review).
       if (generation === ctx.openGeneration) {
-        opening = false;
         for (const { button, idle } of openButtons()) {
           button.disabled = false;
           button.textContent = idle;
@@ -817,7 +827,7 @@ export function wireArchiveOpen(deps: {
       dom.linkInput.value = url;
       return openUrl(url, "measure-step", codeText);
     },
-    isOpening: () => opening,
+    isOpening,
     now: () => performance.now(),
     render: () => {
       calls.renderAuthorReadout();
@@ -920,7 +930,7 @@ export function wireArchiveOpen(deps: {
       return outcome;
     },
     openFile: (file, origin) => openTour({ kind: "file", file }, origin),
-    isOpening: () => opening,
+    isOpening,
     boot: async () => {
       const payload = new URLSearchParams(location.search).get("qr");
       if (payload === null) return;

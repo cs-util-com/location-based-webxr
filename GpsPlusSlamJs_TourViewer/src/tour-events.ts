@@ -20,7 +20,7 @@ import type { Wizard } from "./wizard.js";
 
 /** The visitor's page: its start page, its screen's line and the contact
  *  under an error, all following the open tour. */
-export interface VisitorTourViews {
+interface VisitorTourViews {
   readonly mode: "visitor";
   readonly visitorStart: Pick<VisitorStart, "present" | "clear">;
   readonly visitor: Pick<VisitorScreen, "tourChanged">;
@@ -31,7 +31,7 @@ export interface VisitorTourViews {
 
 /** The creator's page: the tour's name in step 3 and the note on what a
  *  visitor of the hosted file reads while the tour is not finished. */
-export interface CreatorTourViews {
+interface CreatorTourViews {
   readonly mode: "creator";
   readonly tourNameField: Pick<TourNameField, "present">;
   readonly visitorLinkNote: Pick<HTMLElement, "textContent" | "hidden">;
@@ -79,7 +79,7 @@ export function wireTourEvents(deps: TourEventsDeps): ArchiveOpenCalls {
   return {
     presentTourForPrint: (url, origin) => {
       print.presentTour(url);
-      // An open started from step 4 keeps the creator there (M3 review #1):
+      // An open started from step 4 keeps the creator there:
       // the default would collapse step 4, whose content is the AR overlay.
       wizard.presentTour(
         url,
@@ -124,7 +124,7 @@ export function wireTourEvents(deps: TourEventsDeps): ArchiveOpenCalls {
             page.visitorLinkNote.hidden = note === null;
           },
     // The levels settle after the manifest, often: the line follows whether
-    // a code can place the tour (r857 review #5).
+    // a code can place the tour.
     presentTourLevels:
       page.mode === "visitor"
         ? () => {

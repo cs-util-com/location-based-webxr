@@ -8,12 +8,15 @@
  * store before anything reads them (O3), the scan gate is judged again
  * before the status line (O4), the closing tour is let go before any close
  * step (O5), the document closes before the start page clears (O6) and the
- * story stops before its media go (O7). The views are recording fakes
+ * story stops before its media go (O7), and the store says no tour is
+ * open before the close's first step, waking every subscriber first (O9).
+ * The views are recording fakes
  * typed as `Pick<>` of the real ones, so a renamed method fails to compile;
  * the open path (`wireArchiveOpen`), the calls (`wireTourEvents`) and the
  * store are the real ones.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 import {
   createEmptyTourManifest,
   type TourManifest,
@@ -119,7 +122,7 @@ function harness(
     }
     return dispatch(action);
   });
-  const status = (): string => ctx.tourManifestStatus;
+  const status = (): string => selectManifestStatus(ctx.store.getState());
   const record =
     (name: string) =>
     (...args: unknown[]): void => {
@@ -237,8 +240,13 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Takes what the log holds so far, leaving it empty for the next phase. */
 const take = (log: string[]): string[] => log.splice(0);
 
-/** The store's part of every close: the levels and the document go. */
+/** How every open starts: the leave question passed, the open runs, the
+ *  tour before it (if any) closes. */
+const OPEN_START = ["viewerSession/opening", "viewerSession/tourClosed"];
+/** The store's part of every close: no tour open, then the levels and the
+ *  document go. */
 const STORE_CLOSE = [
+  "viewerSession/tourClosed",
   "tourDocument/levelsParsed",
   "tourDocument/levelsCleared",
   "tourDocument/opened",
@@ -264,6 +272,8 @@ describe("a creator's tour, from open to close", () => {
     // O1: the placement trigger already reads "pending", not the
     // teardown's "settled" with no manifest.
     expect(take(h.log)).toEqual([
+      ...OPEN_START,
+      "viewerSession/opened",
       "viewer.tryPlaceTour pending",
       `print.presentTour ${A}`,
       `wizard.presentTour ${A} -`,
@@ -275,6 +285,7 @@ describe("a creator's tour, from open to close", () => {
     // O2: the document opens before any view of the settle runs.
     expect(take(h.log)).toEqual([
       "tourDocument/opened",
+      "viewerSession/settled",
       `tourNameField.present Old harbour ${A}`,
       `setup.presentDraftForTour ${A}`,
       "setup.renderAuthorReadout",
@@ -299,9 +310,11 @@ describe("a creator's tour, from open to close", () => {
     // O6, O7: the document closes before the tour's name clears, the story
     // stops before its media go.
     expect(take(h.log)).toEqual([
+      "viewerSession/opening",
       ...STORE_CLOSE,
       "tourNameField.present null null",
       ...VIEW_CLOSE,
+      "viewerSession/failed",
     ]);
     expect(held.session.close).toHaveBeenCalledTimes(1);
     expect(h.dom.errorBox.textContent).toContain("offline");
@@ -321,6 +334,7 @@ describe("a creator's tour, from open to close", () => {
     // No settle's views: nothing presents a tour it could not read, and a
     // creator's page has no line that follows the levels.
     expect(take(h.log)).toEqual([
+      "viewerSession/broken",
       "setup.renderAuthorReadout",
       "tourDocument/levelsUnreadable",
       "viewer.reconsiderScanGate unavailable",
@@ -355,6 +369,8 @@ describe("a visitor's tour, from open to close", () => {
 
     await h.archive.openLink(A);
     expect(take(h.log)).toEqual([
+      ...OPEN_START,
+      "viewerSession/opened",
       "viewer.tryPlaceTour pending",
       `print.presentTour ${A}`,
       `wizard.presentTour ${A} -`,
@@ -366,6 +382,7 @@ describe("a visitor's tour, from open to close", () => {
     // The start page, the contact and the screen's line follow the tour.
     expect(take(h.log)).toEqual([
       "tourDocument/opened",
+      "viewerSession/settled",
       "visitorStart.present Old harbour",
       "renderContact",
       "visitor.tourChanged",
@@ -390,11 +407,13 @@ describe("a visitor's tour, from open to close", () => {
     mocks.openTourSession.mockRejectedValueOnce(new Error("offline"));
     await h.archive.openLink(B);
     expect(take(h.log)).toEqual([
+      "viewerSession/opening",
       ...STORE_CLOSE,
       "visitorStart.clear",
       "renderContact",
       "visitor.tourChanged",
       ...VIEW_CLOSE,
+      "viewerSession/failed",
     ]);
   });
 
@@ -451,10 +470,12 @@ describe("the close", () => {
     // The teardown rethrows once every step ran: this open fails with it.
     expect((await h.archive.openLink(B)).kind).toBe("failed");
     expect(take(h.log)).toEqual([
+      "viewerSession/opening",
       ...STORE_CLOSE,
       "tourNameField.present null null",
       "stopStations threw",
       ...VIEW_CLOSE.slice(1),
+      "viewerSession/failed",
     ]);
     expect(h.dom.errorBox.textContent).toContain("story would not stop");
     // O5: the closing tour was let go whatever its steps did.
@@ -485,6 +506,54 @@ describe("the close", () => {
       "viewer.resetScanGate",
       "arEntry.renderArStatus",
     ]);
+  });
+
+  it("every subscriber hears that no tour is open before the first close step", async () => {
+    const h = harness("creator");
+    mocks.openTourSession.mockResolvedValueOnce(fakeSession(A));
+    await h.archive.openLink(A);
+    await settle();
+    let seen = h.ctx.store.getState().viewerSession.status;
+    h.ctx.store.subscribe(() => {
+      const open = h.ctx.store.getState().viewerSession.status;
+      if (open !== seen) h.log.push(`subscriber ${(seen = open)}`);
+    });
+    take(h.log);
+
+    mocks.openTourSession.mockRejectedValueOnce(new Error("offline"));
+    await h.archive.openLink(B);
+
+    expect(take(h.log).slice(0, 4)).toEqual([
+      "viewerSession/opening",
+      "viewerSession/tourClosed",
+      "subscriber none",
+      "tourDocument/levelsParsed",
+    ]);
+    expect(h.status()).toBe("settled");
+    expect(h.ctx.store.getState().viewerSession.label).toBeNull();
+  });
+
+  it("an open superseded in flight dispatches nothing for its tour", async () => {
+    const h = harness("visitor");
+    const slow = deferred<FakeSession>();
+    mocks.openTourSession
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce(fakeSession(B));
+    const first = h.archive.openLink(A);
+    await h.archive.openLink(B);
+    take(h.log);
+
+    slow.reject(new Error("offline"));
+    expect((await first).kind).toBe("superseded");
+    // Neither its failure nor its error text: the open in place is B.
+    expect(take(h.log)).toEqual([]);
+    expect(h.dom.errorBox.textContent).toBe("");
+    expect(h.ctx.store.getState().viewerSession).toEqual({
+      opening: false,
+      status: "open",
+      manifest: "settled",
+      label: B,
+    });
   });
 
   it("an open is still opening while it closes the tour before it", async () => {

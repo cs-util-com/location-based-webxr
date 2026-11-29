@@ -16,6 +16,7 @@
  * creator's vote path, or with votes counted as fixes.
  */
 import fc from "fast-check";
+import { setLevelTexts, setLevels } from "./test-support/open-tour.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   buildObjectPoints,
@@ -465,8 +466,8 @@ async function indoorCreator(
   if (kept === "hosted") {
     // As the tour's open sets them (`archive-open.ts`): the parsed levels
     // and their texts.
-    ctx.currentLevels = new Map([[levelId, level]]);
-    ctx.currentLevelTexts = new Map([[levelId, JSON.stringify(level)]]);
+    setLevels(ctx, new Map([[levelId, level]]));
+    setLevelTexts(ctx, new Map([[levelId, JSON.stringify(level)]]));
     // And the opened zip itself, which a measurement of a stored code
     // reads the stored level from (`hostedLevelJson`).
     ctx.session = {

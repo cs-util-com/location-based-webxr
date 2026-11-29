@@ -71,8 +71,8 @@ phone.
   another empty `tour.zip`; so the start button does nothing while a tour
   is open (`already-open`), a second tap after its own open included.
   An open still in flight counts as open: the page's `tourOpen` reads
-  `archive.isOpening()` besides the session, which is set only once the
-  open finished; a tap during a link open would otherwise save the empty
+  `selectTourOpenOrOpening` (the store's `viewerSession`: a tour open, or
+  an open running, whose session is set only once it opened); a tap during a link open would otherwise save the empty
   starter and open it over the tour being opened (`superseded`).
 - **Save before open.** A dismissed save opens nothing: a tour opened from
   a file the creator did not keep would hold their work only in the page's
@@ -98,7 +98,7 @@ const start = wireStartQuestion({
     pack: () => packNewTour(),
     save: (blob, name) => seams.downloadZip(blob, name),
     open: (file) => archive.openFile(file, "measure-step"),
-    tourOpen: () => ctx.session !== null || archive.isOpening(),
+    tourOpen: () => selectTourOpenOrOpening(ctx.store.getState()),
   },
 });
 ```

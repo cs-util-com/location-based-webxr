@@ -102,6 +102,10 @@ import {
   createTourViewerStore,
   createUnwiredHooks,
 } from "./tour-viewer-session.js";
+import {
+  selectSettledTourOpen,
+  selectTourOpenOrOpening,
+} from "./viewer-session-slice.js";
 import { createViewerPlacement } from "./viewer-placement.js";
 import { createViewingLog } from "./viewing-log.js";
 import { CAMERA_FRAME_INTERVAL_MS } from "./ar-mode.js";
@@ -496,8 +500,7 @@ if (mode === "visitor") {
   /** The open tour is not finished yet (`tour-unfinished.ts`): its
    *  contact shows under the start page's sentence too. */
   const unfinished = (): boolean =>
-    ctx.session !== null &&
-    ctx.tourManifestStatus === "settled" &&
+    selectSettledTourOpen(ctx.store.getState()) &&
     tourUnfinished(ctx.tourDocument.manifest());
   const renderContact = (): void => {
     renderTourContact(
@@ -1569,7 +1572,7 @@ if (mode === "creator") {
       save: (blob, name) => seams.downloadZip(blob, name),
       open: (file) => archive.openFile(file, "measure-step"),
       // An open in flight counts: its session is set only once it opened.
-      tourOpen: () => ctx.session !== null || archive.isOpening(),
+      tourOpen: () => selectTourOpenOrOpening(ctx.store.getState()),
     },
   });
 }

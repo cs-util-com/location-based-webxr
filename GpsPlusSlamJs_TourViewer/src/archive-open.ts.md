@@ -72,8 +72,13 @@ DOM glue, its own module since the flows plan M6.
     archive path from the open zip, and `null` when the session is torn
     down (the visitor's start page, which leads with the tour's name and
     cover). It resolves an `OpenOutcome` (`opened`,
-    `superseded`, or `failed` with the reject cause) and keeps a real
-    in-flight flag; a successful open sets `ctx.tourLabel` (a file's name cut after 24 characters with `truncated`).
+    `superseded`, or `failed` with the reject cause). It is the one writer
+    of the store's `viewerSession` (`viewer-session-slice.ts`): `opening`
+    before its first await, `opened` with the tour's label (a file's name
+    cut after 24 characters with `truncated`) once it holds its session,
+    `settled` or `broken` when `tour.json` read or did not, `failed` when
+    it failed, and `tourClosed` first in every teardown. A superseded open
+    dispatches nothing.
   - `ArchiveOpen.openLink(url)` / `ArchiveOpen.openFile(file, origin?)` - the
     "You already have a tour?" box on a phone (`have-tour.ts`, tour editor
     plan 2026-10-17-1816, W1) opens through this same path: `openLink`
@@ -87,9 +92,10 @@ DOM glue, its own module since the flows plan M6.
       on in step 5 (`start-question.ts`). Both resolve the `OpenOutcome`, so the box can ask its question
       only once the tour is really open.
   - `ArchiveOpen.isOpening()` - true while an open runs, from its first
-    step until it settles (the same flag scan-to-open reads). `ctx.session`
-    stays null across an open's awaits, so the start question's
-    `tourOpen` reads both: "start on this phone" tapped during a link open
+    step until it settles (the store's `opening`, `selectIsOpening`; the
+    same one scan-to-open reads), and through the teardown of the tour
+    before it. `ctx.session` stays null across an open's awaits, so the
+    start question's `tourOpen` reads both (`selectTourOpenOrOpening`): "start on this phone" tapped during a link open
     would otherwise open the empty starter over it
     (`archive-open.test.ts`, "isOpening reports an open still in flight").
   - `ArchiveOpen.scanOpen` - step 4's scan-to-open (`scan-open.ts`)

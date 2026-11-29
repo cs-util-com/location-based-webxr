@@ -10,6 +10,7 @@
  * session callbacks it hands the AR controller, and end the session.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { tourManifestIs } from "./test-support/open-tour.js";
 import { MESH_DEPTH } from "./mesh-surface.js";
 import type { EnableGpsArConfig } from "gps-plus-slam-app-framework/ar";
 import { createWalkToast } from "./walk-toast.js";
@@ -871,11 +872,11 @@ describe("a visitor of a tour not finished yet gets no Start", () => {
     // Tapped before the manifest settles, the session's status line says
     // the tour is not finished (`unfinishedTour`).
     const { h } = unfinishedVisitor("no tour.json");
-    h.ctx.tourManifestStatus = "pending";
+    tourManifestIs(h.ctx, "pending");
     h.entry.renderArEntry();
     expect(h.dom.enterArButton.hidden).toBe(false);
     expect(h.dom.arHint.hidden).toBe(false);
-    h.ctx.tourManifestStatus = "settled";
+    tourManifestIs(h.ctx, "settled");
     h.ctx.tourDocument.close();
     h.ctx.tourDocument.open(FINISHED_TOUR);
     h.entry.renderArEntry();
