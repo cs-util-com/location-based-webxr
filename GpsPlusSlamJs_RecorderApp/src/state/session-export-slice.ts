@@ -17,7 +17,8 @@
  *   `0 <= filesDone <= filesTotal`, and never counts down.
  * - `ready` and `failed` are reachable only from `packaging`.
  * - `delivered` is set only on a `ready` zip (it left the page, or was
- *   written to the picked save file); a new packaging clears it.
+ *   written to the picked save file), and only by a delivery naming its
+ *   session; a new packaging clears it.
  * Anything else is ignored, never thrown, so a late or malformed action
  * cannot break the summary.
  *
@@ -153,8 +154,14 @@ const sessionExportSlice = createSlice({
       state.packaging = 'failed';
       state.error = isName(error) ? error : 'Unknown error';
     },
-    zipDelivered(state) {
-      if (state.packaging === 'ready') state.delivered = true;
+    /** The zip of the named session left the page. A share resolves long
+     *  after its tap, so a late one naming another session is ignored. */
+    zipDelivered(state, action: PayloadAction<string>) {
+      if (state.packaging !== 'ready') return;
+      if (!isName(action.payload) || action.payload !== state.sessionName) {
+        return;
+      }
+      state.delivered = true;
     },
   },
 });

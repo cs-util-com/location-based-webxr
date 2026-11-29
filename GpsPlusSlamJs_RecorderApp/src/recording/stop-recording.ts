@@ -400,7 +400,7 @@ export function startPackaging(
     onReady: () => {
       // The picked file holds the zip: nothing is left to lose.
       if (!wroteSaveFile) return;
-      store.dispatch(zipDelivered());
+      store.dispatch(zipDelivered(sessionName));
       releaseRecording(sessionName);
     },
     // A toast: the HUD status line sits under the summary.

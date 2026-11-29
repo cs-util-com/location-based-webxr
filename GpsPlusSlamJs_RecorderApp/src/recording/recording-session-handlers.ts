@@ -665,7 +665,7 @@ export function createRecordingSessionHandlers(
     if (!kept) return;
     // Only a zip that left the page releases the recording.
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
-      deps.getStore().dispatch(zipDelivered());
+      deps.getStore().dispatch(zipDelivered(kept.sessionName));
       releaseRecording(kept.sessionName);
     }
   }

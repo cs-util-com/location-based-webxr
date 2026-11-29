@@ -31,7 +31,7 @@ const action = fc.oneof(
     .record({ zipSizeBytes: n, zipFileCount: n })
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] })),
   fc.constant(packagingFailed({ error: 'e' })),
-  fc.constant(zipDelivered())
+  fc.constant(zipDelivered('r'))
 );
 
 describe('describeSessionExport (properties)', () => {

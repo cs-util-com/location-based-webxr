@@ -121,7 +121,7 @@ describe('stopStepLabel and summaryExitDecision', () => {
       summaryExitDecision(reduce(started, packagingFailed({ error: 'x' })))
     ).toBe('confirm');
     expect(summaryExitDecision(reduce(started, built))).toBe('confirm');
-    expect(summaryExitDecision(reduce(started, built, zipDelivered()))).toBe(
+    expect(summaryExitDecision(reduce(started, built, zipDelivered('r')))).toBe(
       'allow'
     );
     expect(summaryExitDecision(reduce())).toBe('allow');

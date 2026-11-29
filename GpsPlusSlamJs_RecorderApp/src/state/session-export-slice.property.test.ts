@@ -4,7 +4,7 @@
  * actions (out of order, duplicated, malformed), the slice must never show
  * more files done than the total, never count down within one attempt,
  * reach `ready` only through `packaging`, mark a zip delivered only while
- * it is ready, and keep the step label moving forward. A slice that broke
+ * it is ready and only for a delivery naming its session, and keep the step label moving forward. A slice that broke
  * one of these would show a wrong or stuck state for a recording the user is
  * waiting to share.
  */
@@ -47,7 +47,7 @@ const action: fc.Arbitrary<UnknownAction> = fc.oneof(
     .record({ zipSizeBytes: count, zipFileCount: count })
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] })),
   fc.string({ maxLength: 5 }).map((error) => packagingFailed({ error })),
-  fc.constant(zipDelivered())
+  fc.constantFrom('', 'rec', 'rec-2').map((s) => zipDelivered(s))
 );
 
 type Act = Parameters<typeof sessionExportReducer>[1];
@@ -65,6 +65,18 @@ function readyOnlyViaPackaging(
   return (
     !becameReady ||
     (prev.packaging === 'packaging' && Number.isFinite(next.zipSizeBytes))
+  );
+}
+function deliveredOnlyForItsSession(
+  prev: SessionExportState,
+  next: SessionExportState,
+  a: Act
+) {
+  const became = next.delivered && !prev.delivered;
+  return (
+    !became ||
+    (a.type === zipDelivered.type &&
+      (a as { payload?: unknown }).payload === next.sessionName)
   );
 }
 function stepsForward(
@@ -97,6 +109,8 @@ describe('sessionExport slice (properties)', () => {
           expect(stepsForward(state, next, a)).toBe(true);
           // A delivered zip is always a built one.
           expect(!next.delivered || next.packaging === 'ready').toBe(true);
+          // ...and only by a delivery naming its own session.
+          expect(deliveredOnlyForItsSession(state, next, a)).toBe(true);
           state = next;
         }
       }),

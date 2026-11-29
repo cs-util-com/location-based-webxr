@@ -2784,7 +2784,10 @@ describe('leaveSummary', () => {
   // Why: once the zip left the page nothing is at stake; leaving must not
   // ask (the recording was already taken off the list on delivery).
   it('leaves a delivered zip without asking', async () => {
-    state.sessionExport = sessionExportReducer(ready, zipDelivered());
+    state.sessionExport = sessionExportReducer(
+      ready,
+      zipDelivered('rec-leave')
+    );
     await leaveSummaryForTesting('button');
     expect(showConfirmDialog).not.toHaveBeenCalled();
     expect(hideSessionSummary).toHaveBeenCalled();
