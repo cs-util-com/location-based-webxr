@@ -7,12 +7,12 @@ Runs the library's revisit correction client (`createRevisitCorrectionClient`) o
 ## Public API
 
 - `createRevisitCorrectionFeed({ createWorker, licenseKey, tuning?, now?, maxLogLines? })`: `createWorker` makes the module worker (a file that calls `runRevisitWorker(self)`); `now` is the capture clock (epoch ms, `performance.timeOrigin + performance.now()` by default); `maxLogLines` bounds the log (300 by default; `RangeError` when not a positive integer).
-- `startRevisitCorrectionFeed(options & { timeOriginMs? })`: the same plus an XR frame hook (`registerXrFrameUpdate`) that passes every frame's raw viewer position (`rawCameraPose`) to `renderPose` at `timeOriginMs + elapsed * 1000`; its `dispose` also unregisters the hook. No hook when the feed is off.
+- `startRevisitCorrectionFeed(options & { timeOriginMs? })`: the same plus an XR frame hook (`registerXrFrameUpdate`) that passes every frame's raw viewer position (`rawCameraPose`) and its first view's projection to `renderPose` at `timeOriginMs + elapsed * 1000`; its `dispose` also unregisters the hook. No hook when the feed is off.
 - The feed:
   - `isEnabled()`: false without a worker, after a refused start, once the client stopped and after `dispose`.
   - `attach(store)`: dispatch into `store` and follow its `selectOdometryFrameMoves`; attaching a second store (a new recording) resets the segment. Returns the detach.
-  - `offerCapture(capture, projection, depth?)`: post a capture (`{ timestamp, blob, position, rotation }`, the recorder's captured image) with its view's 16-number projection and optional depth; true when posted (the client throttles to its ingest interval). A malformed capture is skipped with one warning.
-  - `renderPose(t, position)`: one render-frame raw position at `t` (capture clock).
+  - `offerCapture(capture, { projection?, depth? })`: post a capture (`{ timestamp, blob, position, rotation }`, the recorder's captured image) with its view's 16-number projection (by default the last one `renderPose` was given) and optional depth; true when posted (the client throttles to its ingest interval); false without any projection. A malformed capture is skipped with one warning.
+  - `renderPose(t, position, projection?)`: one render-frame raw position at `t` (capture clock), with the frame's view projection when known (kept for the next capture).
   - `logText()`: the log, one line per event.
   - `stats()`: the client's counters, `null` when it never started.
   - `dispose()`: the session end: logs it, detaches and terminates the worker; idempotent.
@@ -38,12 +38,12 @@ const feed = startRevisitCorrectionFeed({
   licenseKey,
 });
 feed.attach(store);
-feed.offerCapture(capturedImage, projectionMatrix, depth);
+feed.offerCapture(capturedImage, { depth });
 // Session end:
 feed.dispose();
 ```
 
 ## Tests
 
-- `revisit-correction-feed.test.ts`: a posted correction reaches the store; a frame move resets at the capture clock and other actions do not; a correction solved before the reset is dropped and the next segment's goes through; a store swap resets and dispatches into the new store only; dispose terminates once; a worker that cannot be created (throw, `null`) means off; an init refusal and a worker error turn it off with one line; a capture crosses with pose, projection and depth and a malformed one is skipped; refusals and worker resets are logged; the log is bounded; the XR hook feeds every frame on the capture clock so a jump resets at the last pose before it.
+- `revisit-correction-feed.test.ts`: a posted correction reaches the store; a frame move resets at the capture clock and other actions do not; a correction solved before the reset is dropped and the next segment's goes through; a store swap resets and dispatches into the new store only; dispose terminates once; a worker that cannot be created (throw, `null`) means off; an init refusal and a worker error turn it off with one line; a capture crosses with pose, projection and depth and a malformed one is skipped; a bare capture takes the last render frame's projection and is not posted before one; refusals and worker resets are logged; the log is bounded; the XR hook feeds every frame on the capture clock so a jump resets at the last pose before it.
 - `revisit-correction-feed.property.test.ts`: any interleaving of frame moves and corrections leaves exactly the corrections newer than the last move, in order, and one reset per move at its time.

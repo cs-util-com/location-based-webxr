@@ -91,14 +91,27 @@ export interface RevisitCorrectionFeed {
   isEnabled(): boolean;
   /** Dispatch corrections into `store` and follow its frame moves; a new store starts a new segment. Returns the detach. */
   attach(store: RevisitFeedStore): () => void;
-  /** Offer a capture with its view's projection (16 numbers) and optional depth; true when posted. */
+  /**
+   * Offer a capture with its view's projection (16 numbers; by default the
+   * last one `renderPose` was given) and optional depth; true when posted.
+   * False without any projection.
+   */
   offerCapture(
     capture: RevisitCaptureLike,
-    projection: ArrayLike<number>,
-    depth?: RevisitDepth | null
+    extra?: {
+      readonly projection?: ArrayLike<number>;
+      readonly depth?: RevisitDepth | null;
+    }
   ): boolean;
-  /** One render-frame raw camera position at `t` (capture clock). */
-  renderPose(t: number, position: readonly number[]): void;
+  /**
+   * One render-frame raw camera position at `t` (capture clock), with the
+   * frame's view projection when known (kept for the next capture).
+   */
+  renderPose(
+    t: number,
+    position: readonly number[],
+    projection?: ArrayLike<number>
+  ): void;
   /** The log, one line per event, oldest first. */
   logText(): string;
   /** The client's counters, or null when the feature never started. */
@@ -170,6 +183,8 @@ export function createRevisitCorrectionFeed(
   let lastResetT = -Infinity;
   let off = client === null;
   let disposed = false;
+  /** The view projection of the last render frame that had one. */
+  let lastProjection: ArrayLike<number> | null = null;
 
   /** Turns the feature off once the client stopped; true when off. */
   function checkStopped(): boolean {
@@ -243,8 +258,10 @@ export function createRevisitCorrectionFeed(
         if (unsubscribe === mine) detach();
       };
     },
-    offerCapture(capture, projection, depth) {
+    offerCapture(capture, extra = {}) {
       if (disposed || checkStopped() || client === null) return false;
+      const projection = extra.projection ?? lastProjection;
+      if (projection === null) return false;
       try {
         const { position: p, rotation: q } = capture;
         return client.addFrame({
@@ -253,7 +270,7 @@ export function createRevisitCorrectionFeed(
           position: [p.x, p.y, p.z],
           rotation: [q.x, q.y, q.z, q.w],
           projection,
-          depth: depth ?? null,
+          depth: extra.depth ?? null,
         });
       } catch (error) {
         // A malformed capture is skipped; the next one may be fine.
@@ -261,9 +278,10 @@ export function createRevisitCorrectionFeed(
         return false;
       }
     },
-    renderPose(t, position) {
+    renderPose(t, position, projection) {
       if (disposed || checkStopped() || client === null) return;
       if (!Number.isFinite(t)) return;
+      if (projection !== undefined) lastProjection = projection;
       client.addRenderPose(t, position);
     },
     logText: () => lines.join('\n'),
@@ -280,9 +298,10 @@ export function createRevisitCorrectionFeed(
 
 /**
  * {@link createRevisitCorrectionFeed} plus the XR frame hook: every XR
- * frame's raw viewer position goes to `renderPose` at
- * `timeOriginMs + elapsed * 1000`, the clock of the captures. `dispose` also
- * unregisters the hook.
+ * frame's raw viewer position and first view's projection go to
+ * `renderPose` at `timeOriginMs + elapsed * 1000`, the clock of the
+ * captures, so a capture is offered with the projection of its view.
+ * `dispose` also unregisters the hook.
  */
 export function startRevisitCorrectionFeed(
   options: RevisitCorrectionFeedOptions & {
@@ -296,14 +315,18 @@ export function startRevisitCorrectionFeed(
   const unregister = registerXrFrameUpdate(
     ({ frame, referenceSpace, elapsed }) => {
       let pose;
+      let projection: ArrayLike<number> | undefined;
       try {
-        pose = rawCameraPose(frame.getViewerPose(referenceSpace) ?? null);
+        const viewer = frame.getViewerPose(referenceSpace) ?? null;
+        pose = rawCameraPose(viewer);
+        projection = viewer?.views[0]?.projectionMatrix;
       } catch {
         // An unreadable frame is skipped; the client judges the gap.
         return;
       }
-      if (pose !== null)
-        feed.renderPose(timeOrigin + elapsed * 1000, pose.position);
+      if (pose !== null) {
+        feed.renderPose(timeOrigin + elapsed * 1000, pose.position, projection);
+      }
     }
   );
   return {

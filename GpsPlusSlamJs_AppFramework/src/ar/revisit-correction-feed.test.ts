@@ -169,7 +169,9 @@ describe('createRevisitCorrectionFeed', () => {
     expect(worker.terminated).toBe(true);
     expect(feed.isEnabled()).toBe(false);
     expect(feed.logText().match(/session end/g)).toHaveLength(1);
-    expect(feed.offerCapture(capture(1), PROJECTION)).toBe(false);
+    expect(feed.offerCapture(capture(1), { projection: PROJECTION })).toBe(
+      false
+    );
   });
 
   // Why: no worker means the feature is off, never run on the main thread.
@@ -184,7 +186,9 @@ describe('createRevisitCorrectionFeed', () => {
   ])('is off when worker creation %s', (_name, createWorker) => {
     const feed = createRevisitCorrectionFeed({ createWorker, licenseKey: 'k' });
     expect(feed.isEnabled()).toBe(false);
-    expect(feed.offerCapture(capture(1), PROJECTION)).toBe(false);
+    expect(feed.offerCapture(capture(1), { projection: PROJECTION })).toBe(
+      false
+    );
     expect(feed.stats()).toBeNull();
     expect(feed.logText()).toMatch(/off: the correction worker did not start/);
     const store = newStore();
@@ -207,7 +211,9 @@ describe('createRevisitCorrectionFeed', () => {
     stop(worker);
     feed.renderPose(51_000, [0, 0, 0]);
     expect(feed.isEnabled()).toBe(false);
-    expect(feed.offerCapture(capture(52_000), PROJECTION)).toBe(false);
+    expect(feed.offerCapture(capture(52_000), { projection: PROJECTION })).toBe(
+      false
+    );
     store.dispatch(originReset(null));
     expect(resets(worker)).toHaveLength(0);
     expect(
@@ -225,7 +231,9 @@ describe('createRevisitCorrectionFeed', () => {
       projection: PROJECTION,
       points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
     };
-    expect(feed.offerCapture(capture(40_000), PROJECTION, depth)).toBe(true);
+    expect(
+      feed.offerCapture(capture(40_000), { projection: PROJECTION, depth })
+    ).toBe(true);
     const frame = worker.posted.find((m) => m.type === 'frame')!.frame as {
       t: number;
       position: number[];
@@ -234,7 +242,24 @@ describe('createRevisitCorrectionFeed', () => {
     expect(frame.t).toBe(40_000);
     expect(frame.position).toEqual([1, 1.5, -2]);
     expect(Array.from(frame.depth!.points)).toEqual([0.5, 0.5, 2]);
-    expect(feed.offerCapture(capture(45_000), [1, 2, 3])).toBe(false);
+    expect(feed.offerCapture(capture(45_000), { projection: [1, 2, 3] })).toBe(
+      false
+    );
+  });
+
+  // Why: the recorder's captures carry no projection; the feed must use the
+  // view projection of the render frames, and post nothing before it has one.
+  it('uses the last render frame projection for a capture without one', () => {
+    const { worker, feed } = setup();
+    expect(feed.offerCapture(capture(40_000))).toBe(false);
+    const viewProjection = PROJECTION.map((v, i) => (i === 0 ? 2 : v));
+    feed.renderPose(40_100, [0, 1.5, 0], viewProjection);
+    feed.renderPose(40_116, [0, 1.5, 0]);
+    expect(feed.offerCapture(capture(40_050))).toBe(true);
+    const frame = worker.posted.find((m) => m.type === 'frame')!.frame as {
+      projection: number[];
+    };
+    expect(frame.projection[0]).toBe(2);
   });
 
   // Why: the copy log lists refusals and the worker's own resets.
@@ -318,6 +343,7 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
                   position: { x, y: 1.5, z: 0 },
                   orientation: { x: 0, y: 0, z: 0, w: 1 },
                 },
+                projectionMatrix: new Float32Array(PROJECTION),
               },
             ],
           }),
@@ -334,6 +360,8 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     expect(reset).toHaveLength(1);
     expect(reset[0]!.reason).toBe('pose jump');
     expect(reset[0]!.t).toBeCloseTo(1_010_033, 6);
+    // The view's projection came along: a capture can be offered bare.
+    expect(feed.offerCapture(capture(1_010_070))).toBe(true);
     feed.dispose();
     tick(10.1, 0);
     expect(worker.terminated).toBe(true);

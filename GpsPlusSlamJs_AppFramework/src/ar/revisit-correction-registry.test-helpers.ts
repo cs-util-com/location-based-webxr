@@ -87,15 +87,16 @@ const NUE_TO_RAW = new THREE.Matrix4().makeBasis(
     [1, 0, 0],
     [0, 1, 0],
     [0, 0, 1],
-  ].map((v) => new THREE.Vector3(...nueToWebXR(v as [number, number, number]))) as [
-    THREE.Vector3,
-    THREE.Vector3,
-    THREE.Vector3,
-  ])
+  ].map(
+    (v) => new THREE.Vector3(...nueToWebXR(v as [number, number, number]))
+  ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])
 );
 
 /** The pose of `object` in the group's frame, converted to raw WebXR. */
-export function rawPose(object: THREE.Object3D, group: THREE.Object3D): RawPose {
+export function rawPose(
+  object: THREE.Object3D,
+  group: THREE.Object3D
+): RawPose {
   group.updateMatrixWorld(true);
   const m = new THREE.Matrix4()
     .copy(NUE_TO_RAW)

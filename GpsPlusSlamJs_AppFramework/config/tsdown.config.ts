@@ -42,6 +42,7 @@ const entryFiles = [
   // session and the registry that re-places placed content - deep-imported
   // by apps.
   'src/ar/revisit-correction-feed.ts',
+  'src/ar/revisit-worker.ts',
   'src/ar/revisit-correction-registry.ts',
   // Shared scene-graph builder for live AR and replay. Both `webxr-session.ts`
   // and `replay-scene.ts` (themselves dist entries) import it, and the `./ar/*`
