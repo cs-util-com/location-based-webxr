@@ -288,21 +288,28 @@ describe('wireRevisitCorrection', () => {
 
   // Why: a new recording swaps the store; the corrections must go into the
   // new one and the worker must start a new segment.
+  // The swap's reset is stamped on the capture clock, pinned here to T0 so
+  // the correction's nodes (after T0) are not taken for pre-reset ones.
   it('follows a store swap', () => {
     const { worker, storeRef } = setup();
-    const next = recordingStore();
-    storeRef.set(next);
-    expect(
-      worker.posted.filter((m) => m.type === 'reset').map((m) => m.reason)
-    ).toContain('new recording');
-    worker.emit({
-      type: 'correction',
-      correction: wire([
-        [Date.now() + 1_000, 0, 0, 0, 0],
-        [Date.now() + 2_000, 0.1, 0, 0, 1],
-      ]),
-    });
-    expect(selectRevisitCorrection(next.getState())).not.toBeNull();
+    vi.spyOn(performance, 'now').mockReturnValue(T0 - performance.timeOrigin);
+    try {
+      const next = recordingStore();
+      storeRef.set(next);
+      expect(
+        worker.posted.filter((m) => m.type === 'reset').map((m) => m.reason)
+      ).toContain('new recording');
+      worker.emit({
+        type: 'correction',
+        correction: wire([
+          [T0 + 1_000, 0, 0, 0, 0],
+          [T0 + 2_000, 0.1, 0, 0, 1],
+        ]),
+      });
+      expect(selectRevisitCorrection(next.getState())).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   // Why: the session end stops the worker and the tiles; the log stays

@@ -559,10 +559,10 @@ export const PROJECTS = [
       },
       {
         name: "check:cycles",
-        // Both module workers are cycle roots of their own: they are spawned
+        // Every module worker is a cycle root of its own: they are spawned
         // from URL strings, which dpdm cannot follow from `main.ts` (PR #241).
         command:
-          "dpdm -T --exit-code circular:1 --no-warning --no-tree ./src/main.ts ./src/recording/image-quality.worker.ts ./src/workers/occlusion-mesher.worker.ts",
+          "dpdm -T --exit-code circular:1 --no-warning --no-tree ./src/main.ts ./src/recording/image-quality.worker.ts ./src/workers/occlusion-mesher.worker.ts ./src/workers/revisit-correction.worker.ts",
         counts: null,
       },
       {
