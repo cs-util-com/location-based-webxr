@@ -17,6 +17,7 @@
  * `viewer-votes.test.ts`.
  */
 import { describe, expect, it, vi } from "vitest";
+import { setLevels } from "./test-support/open-tour.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { buildQrGpsVotes } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
@@ -207,10 +208,13 @@ function viewer(level: QrLevel = LEVEL, withCodeB = false) {
     now: () => clock.nowMs,
   });
   const enter = (): void => {
-    ctx.currentLevels = new Map([
-      [LEVEL_ID, level],
-      ...(withCodeB ? ([[LEVEL_ID_B, LEVEL_B]] as const) : []),
-    ]);
+    setLevels(
+      ctx,
+      new Map([
+        [LEVEL_ID, level],
+        ...(withCodeB ? ([[LEVEL_ID_B, LEVEL_B]] as const) : []),
+      ]),
+    );
     ctx.levelByText.set(TEXT, level);
     ctx.levelIdByText.set(TEXT, LEVEL_ID);
     if (withCodeB) {

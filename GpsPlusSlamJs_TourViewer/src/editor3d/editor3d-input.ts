@@ -5,8 +5,10 @@
  * the keys nudge, turn, lift, delete and duplicate the selection; two
  * fingers move the camera only, and a second finger during a drag cancels
  * the drag. A right click that did not move (a right drag pans), or a
- * finger's long press, opens the page's ground menu with the ground's
- * place under it (`InputPage.groundMenu`).
+ * finger's long press, opens the page's object menu on an object drawn
+ * there (`InputPage.objectMenu`), else its ground menu with the ground's
+ * place under it and the station whose found circle holds it
+ * (`InputPage.groundMenu`).
  *
  * What it writes (the store's rule for the 3D view): a gesture's start
  * (`gestureStarted`) and end (`gestureEnded`) to `editorView`, and the
@@ -57,8 +59,12 @@ export interface InputScene {
   target(selection: string): GestureTarget | null;
   /** The gizmo's handle under a pointer; null: the camera's. */
   handleAt(pointer: ScreenPoint): GizmoHandle | null;
-  /** What a click at a pointer selects; null: nothing. */
+  /** What a click at a pointer selects; null: nothing. On the ground
+   *  inside a station's found circle that is the station. */
   pickAt(pointer: ScreenPoint): string | null;
+  /** The object drawn under a pointer (a station's marker, an item, a
+   *  code), not the ground of a station's circle; null: none. */
+  objectAt(pointer: ScreenPoint): string | null;
   readonly world: GestureWorld;
   /** Draw a gesture's preview of `target` (null: the tour as it is). */
   preview(target: GestureTarget, preview: GesturePreview | null): void;
@@ -93,10 +99,18 @@ export interface InputPage {
   remove(selection: string): void;
   duplicate(selection: string): void;
   say(text: string): void;
-  /** A right click (a long press of a finger) on the scene: the ground
-   *  menu at `point`, for the ground's place there (its ellipsoidal
-   *  height), or for none where no ground has loaded. */
-  groundMenu(point: ScreenPoint, place: GroundPlace | null): void;
+  /** A right click (a long press of a finger) on the scene's ground: the
+   *  ground menu at `point`, for the ground's place there (its ellipsoidal
+   *  height; null where no ground has loaded) and the station whose found
+   *  circle holds it (`station:<id>`; null: none). */
+  groundMenu(
+    point: ScreenPoint,
+    place: GroundPlace | null,
+    station: string | null,
+  ): void;
+  /** A right click (a long press of a finger) on an object: the object
+   *  menu at `point` for `id` (the page selects it). */
+  objectMenu(point: ScreenPoint, id: string): void;
   /** The keys are the view's: no dialog shows, no field has the focus. */
   keysFree(event: KeyboardEvent): boolean;
 }
@@ -199,9 +213,19 @@ export function createSceneInput(input: {
         return;
       }
       p.moved = true;
-      page.groundMenu(at, groundPlace(scene.world, at));
+      openMenu(at);
     },
   });
+
+  /** The menu for what is at `at`: an object's, else the ground's. */
+  function openMenu(at: ScreenPoint): void {
+    const object = scene.objectAt(at);
+    if (object !== null) {
+      page.objectMenu(at, object);
+      return;
+    }
+    page.groundMenu(at, groundPlace(scene.world, at), scene.pickAt(at));
+  }
 
   const pointOf = (event: {
     clientX: number;
@@ -394,7 +418,7 @@ export function createSceneInput(input: {
     lastPress = p;
     if (p.menuOnRelease === true) {
       if (event.type === "pointerup" && !p.moved && !p.multi) {
-        page.groundMenu(p.at, groundPlace(scene.world, p.at));
+        openMenu(p.at);
       }
       return;
     }
@@ -429,8 +453,8 @@ export function createSceneInput(input: {
     }
   };
 
-  /** The ground menu: a right click that did not move (a right drag is
-   *  the camera's pan), or a finger's long press. */
+  /** The object or ground menu: a right click that did not move (a right
+   *  drag is the camera's pan), or a finger's long press. */
   const onContextMenu = (event: MouseEvent) => {
     // The browser's own menu never opens over the scene.
     event.preventDefault();
@@ -448,8 +472,7 @@ export function createSceneInput(input: {
       }
       p.moved = true;
     }
-    const at = pointOf(event);
-    page.groundMenu(at, groundPlace(scene.world, at));
+    openMenu(pointOf(event));
   };
 
   const onDoubleClick = (event: MouseEvent) => {

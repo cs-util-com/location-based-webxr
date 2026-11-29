@@ -10,6 +10,11 @@
  */
 
 import fc from "fast-check";
+import {
+  setLevelTexts,
+  setLevels,
+  setLevelsUnreadable,
+} from "./test-support/open-tour.js";
 import { describe, expect, it } from "vitest";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 
@@ -348,15 +353,15 @@ function compareWithReference(ops: readonly Op[], openAtStart: boolean): void {
   const storePage: Page = {
     levels: (texts) => {
       if (texts === null) {
-        ctx.currentLevelTexts = null;
-        ctx.levelsUnreadable = true;
+        setLevelTexts(ctx, null);
+        setLevelsUnreadable(ctx, true);
       } else {
-        ctx.currentLevelTexts = texts;
+        setLevelTexts(ctx, texts);
       }
     },
     nextOpen: () => {
       ctx.openGeneration += 1;
-      ctx.currentLevelTexts = null;
+      setLevelTexts(ctx, null);
     },
     late: (texts) => {
       const session = ctx.openGeneration - 1;
@@ -421,7 +426,7 @@ function compareWithReference(ops: readonly Op[], openAtStart: boolean): void {
   for (const [step, o] of ops.entries()) {
     if (o.kind === "tourLevels") {
       const tour = new Map(o.ids.map((l) => [l.id, tourLevel(l.id, l.geo)]));
-      ctx.currentLevels = tour;
+      setLevels(ctx, tour);
       model.currentLevels = tour;
     }
     const answer = apply(codes, o, storePage);

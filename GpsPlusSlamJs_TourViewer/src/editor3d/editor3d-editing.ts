@@ -541,6 +541,9 @@ export function createSceneEditing(deps: SceneEditingDeps) {
         bodyGrips: layout.bodyGrips,
       });
     },
+    objectAt(pointer) {
+      return layer.pick(rayAt(pointer));
+    },
     pickAt(pointer) {
       const hit = layer.pick(rayAt(pointer));
       if (hit !== null) return hit;

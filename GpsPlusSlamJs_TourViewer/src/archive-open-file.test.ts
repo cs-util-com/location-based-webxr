@@ -13,6 +13,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  selectManifestStatus,
+  selectTourLabel,
+} from "./viewer-session-slice.js";
+import {
   loadActionsFromZip,
   OpenRemoteArchiveError,
   readZipEntries,
@@ -25,10 +29,11 @@ import { TourIntegrityError } from "gps-plus-slam-app-framework/ar/tour-signed-m
 import { TourManifestOlderFormatError } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { wireArchiveOpen, type ArchiveOpenDom } from "./archive-open.js";
+import { createTourViewerSession } from "./tour-viewer-session.js";
 import {
-  createTourViewerSession,
-  createUnwiredHooks,
-} from "./tour-viewer-session.js";
+  fakeSession,
+  quietArchiveOpenCalls,
+} from "./test-support/fake-tour-session.js";
 
 const mocks = vi.hoisted(() => ({
   openTourFile: vi.fn(),
@@ -69,29 +74,6 @@ function el() {
   };
 }
 
-/** A session the open path can hold: no entries, nothing to read. */
-function fakeSession(url: string) {
-  return {
-    entries: [],
-    fromFile: url.startsWith("local-file:"),
-    // `dispose` ends the archive's background download of the whole file.
-    archive: { url, size: 10, dispose: vi.fn() },
-    stats: () => ({
-      networkBytes: 0,
-      networkRequests: 0,
-      cacheReads: 0,
-      cacheBytes: 0,
-      origin: "cache",
-    }),
-    loadTourManifest: () => Promise.resolve(null),
-    loadQrLevels: () => Promise.resolve(new Map()),
-    levelTexts: () => new Map(),
-    integrity: { kind: "none" },
-    integrityFailure: () => null,
-    close: vi.fn(() => Promise.resolve()),
-  };
-}
-
 function wire(mode: "creator" | "visitor" = "creator") {
   const dom = {
     form: el(),
@@ -112,8 +94,8 @@ function wire(mode: "creator" | "visitor" = "creator") {
     storagePanel: el(),
     clearCacheButton: el(),
   };
-  const hooks = {
-    ...createUnwiredHooks(),
+  const calls = {
+    ...quietArchiveOpenCalls(),
     presentLocalTour: vi.fn(),
     presentTourForPrint: vi.fn(),
     presentDraftForTour: vi.fn(),
@@ -126,9 +108,9 @@ function wire(mode: "creator" | "visitor" = "creator") {
     cacheStore: undefined,
     corsProxyBaseUrl: "https://proxy.test",
     mode,
-    hooks,
+    calls,
   });
-  return { dom, hooks, ctx, archive };
+  return { dom, calls, ctx, archive };
 }
 
 beforeEach(() => {
@@ -154,7 +136,7 @@ describe("open a file", () => {
     mocks.openTourFile.mockReturnValueOnce(
       new Promise((resolve) => (finish = resolve)),
     );
-    const { dom, hooks, ctx } = wire();
+    const { dom, calls, ctx } = wire();
     pick(dom, new File(["zip"], "tour (1).zip"));
 
     await vi.waitFor(() => expect(mocks.openTourFile).toHaveBeenCalled());
@@ -168,12 +150,12 @@ describe("open a file", () => {
     expect(dom.openFileButton.textContent).toBe("Open it from this device");
     expect(dom.fileStatus.hidden).toBe(false);
     expect(dom.fileStatus.textContent).toContain("tour (1).zip");
-    expect(ctx.tourLabel).toBe("tour (1).zip");
+    expect(selectTourLabel(ctx.store.getState())).toBe("tour (1).zip");
     // No link to print: the local hook, never the print prefill.
-    expect(hooks.presentLocalTour).toHaveBeenCalledWith("host-step");
-    expect(hooks.presentTourForPrint).not.toHaveBeenCalled();
+    expect(calls.presentLocalTour).toHaveBeenCalledWith("host-step");
+    expect(calls.presentTourForPrint).not.toHaveBeenCalled();
     await vi.waitFor(() =>
-      expect(hooks.presentDraftForTour).toHaveBeenCalledWith("local-file:abc"),
+      expect(calls.presentDraftForTour).toHaveBeenCalledWith("local-file:abc"),
     );
   });
 
@@ -241,25 +223,25 @@ describe("a tour in an older format", () => {
 
   it("a creator's: refused, its draft deleted, and the refusal says so", async () => {
     mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, hooks, ctx } = wire("creator");
-    hooks.forgetRefusedDraft.mockResolvedValueOnce(true);
+    const { dom, calls, ctx } = wire("creator");
+    calls.forgetRefusedDraft.mockResolvedValueOnce(true);
     pick(dom, new File(["zip"], "old.zip"));
     await vi.waitFor(() =>
       expect(dom.errorBox.textContent).toBe(
         `${REFUSED}, and its unsaved changes cannot be restored.`,
       ),
     );
-    expect(hooks.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old");
-    expect(hooks.presentDraftForTour).not.toHaveBeenCalled();
-    expect(ctx.tourManifestStatus).toBe("broken");
+    expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old");
+    expect(calls.presentDraftForTour).not.toHaveBeenCalled();
+    expect(selectManifestStatus(ctx.store.getState())).toBe("broken");
   });
 
   it("a creator's with no draft on this device: refused, nothing more said", async () => {
     mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, hooks } = wire("creator");
+    const { dom, calls } = wire("creator");
     pick(dom, new File(["zip"], "old.zip"));
     await vi.waitFor(() =>
-      expect(hooks.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old"),
+      expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old"),
     );
     await vi.waitFor(() =>
       expect(dom.errorBox.textContent).toBe(`${REFUSED}.`),
@@ -268,12 +250,12 @@ describe("a tour in an older format", () => {
 
   it("a visitor's: refused, and no draft is looked for", async () => {
     mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, hooks } = wire("visitor");
+    const { dom, calls } = wire("visitor");
     pick(dom, new File(["zip"], "old.zip"));
     await vi.waitFor(() =>
       expect(dom.errorBox.textContent).toBe(`${REFUSED}.`),
     );
-    expect(hooks.forgetRefusedDraft).not.toHaveBeenCalled();
+    expect(calls.forgetRefusedDraft).not.toHaveBeenCalled();
   });
 });
 
@@ -285,11 +267,11 @@ describe("a recording without tour.json", () => {
   // a moment later already stands in a station of the document.
   it("opens for the creator as an empty unnamed tour whose first pin is in a station", async () => {
     mocks.openTourFile.mockResolvedValueOnce(fakeSession("local-file:abc"));
-    const { dom, ctx, hooks } = wire("creator");
+    const { dom, ctx, calls } = wire("creator");
     pick(dom, new File(["zip"], "walk.zip"));
     // Called once the manifest settled and the document opened.
     await vi.waitFor(() =>
-      expect(hooks.presentDraftForTour).toHaveBeenCalled(),
+      expect(calls.presentDraftForTour).toHaveBeenCalled(),
     );
     const opened = ctx.tourDocument.opened();
     expect(opened?.stations).toEqual([]);
@@ -315,11 +297,11 @@ describe("a recording without tour.json", () => {
 
   it("stays no tour for a visitor", async () => {
     mocks.openTourFile.mockResolvedValueOnce(fakeSession("local-file:abc"));
-    const { dom, ctx, hooks } = wire("visitor");
+    const { dom, ctx, calls } = wire("visitor");
     pick(dom, new File(["zip"], "walk.zip"));
     // Called once the manifest settled and the document opened.
     await vi.waitFor(() =>
-      expect(hooks.presentDraftForTour).toHaveBeenCalled(),
+      expect(calls.presentDraftForTour).toHaveBeenCalled(),
     );
     expect(ctx.tourDocument.opened()).toBeNull();
     expect(ctx.tourDocument.manifest()).toBeNull();
@@ -362,16 +344,16 @@ describe("a creator's recording opens without its debug camera captures", () => 
       ...real,
       loadRecordingActions: read,
     });
-    const { dom, ctx, hooks } = wire("creator");
+    const { dom, ctx, calls } = wire("creator");
     pick(dom, new File(["zip"], "walk.zip"));
     await vi.waitFor(() =>
-      expect(hooks.presentDraftForTour).toHaveBeenCalled(),
+      expect(calls.presentDraftForTour).toHaveBeenCalled(),
     );
     const opened = ctx.tourDocument.opened();
     expect(opened?.stations).toEqual([]);
     expect("captureSpots" in (opened ?? {})).toBe(false);
     expect("captureSpots" in (ctx.tourDocument.manifest() ?? {})).toBe(false);
-    expect(ctx.tourManifestStatus).toBe("settled");
+    expect(selectManifestStatus(ctx.store.getState())).toBe("settled");
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -389,7 +371,7 @@ describe("a creator's recording opens without its debug camera captures", () => 
     const visitor = wire("visitor");
     pick(visitor.dom, new File(["zip"], "walk.zip"));
     await vi.waitFor(() =>
-      expect(visitor.hooks.presentDraftForTour).toHaveBeenCalled(),
+      expect(visitor.calls.presentDraftForTour).toHaveBeenCalled(),
     );
     const archive = visitorSession["archive"] as { dispose: () => void };
     expect(archive.dispose).toHaveBeenCalledTimes(1);
@@ -399,7 +381,7 @@ describe("a creator's recording opens without its debug camera captures", () => 
     const creator = wire("creator");
     pick(creator.dom, new File(["zip"], "walk.zip"));
     await vi.waitFor(() =>
-      expect(creator.hooks.presentDraftForTour).toHaveBeenCalled(),
+      expect(creator.calls.presentDraftForTour).toHaveBeenCalled(),
     );
     const own = creatorSession["archive"] as { dispose: () => void };
     expect(own.dispose).not.toHaveBeenCalled();
@@ -460,10 +442,10 @@ describe("the signature line (tour kit plan K1, K-D2)", () => {
   // warning has no line, in both modes; the open still settles.
   it("shows no line for a tour without a manifest", async () => {
     mocks.openTourFile.mockResolvedValueOnce(fakeSession("local-file:abc"));
-    const { dom, hooks } = wire();
+    const { dom, calls } = wire();
     pick(dom, new File(["zip"], "tour.zip"));
     await vi.waitFor(() => {
-      expect(hooks.presentLocalTour).toHaveBeenCalled();
+      expect(calls.presentLocalTour).toHaveBeenCalled();
     });
     await Promise.resolve();
     expect(dom.tourTrust.hidden).toBe(true);
@@ -524,12 +506,12 @@ describe("a late integrity failure (tour kit plan K1, §8 D3)", () => {
   // error box empty, the AR line stale and an unhandled rejection; the
   // visitor must still hear why the tour went, and what failed with it.
   it("still says why when a close step throws, and names that failure", async () => {
-    const { ctx, dom, hooks, session, report } = await openedFile();
-    hooks.stopStations = vi.fn(() => {
+    const { ctx, dom, calls, session, report } = await openedFile();
+    calls.stopStations = vi.fn(() => {
       throw new Error("station dispose failed");
     });
     const renderArStatus = vi.fn();
-    hooks.renderArStatus = renderArStatus;
+    calls.renderArStatus = renderArStatus;
     report(new TourIntegrityError("hash-mismatch", "bad bytes"), session);
     await vi.waitFor(() => {
       expect(dom.errorBox.textContent).toMatch(/does not match its own list/);
@@ -559,7 +541,7 @@ describe("step 2's link check (polish round M2, A13/A16)", () => {
   function withUnverifiedHook() {
     const env = wire();
     const presentUnverifiedLink = vi.fn();
-    env.hooks.presentUnverifiedLink = presentUnverifiedLink;
+    env.calls.presentUnverifiedLink = presentUnverifiedLink;
     return { ...env, presentUnverifiedLink };
   }
 
@@ -690,8 +672,8 @@ describe("the levels' settle forgets the codes resolved before it", () => {
           settle = resolve;
         }),
     });
-    const { dom, hooks, ctx } = wire();
-    const presentTourLevels = vi.spyOn(hooks, "presentTourLevels");
+    const { dom, calls, ctx } = wire();
+    const presentTourLevels = vi.spyOn(calls, "presentTourLevels");
     pick(dom, new File(["zip"], "tour.zip"));
     await vi.waitFor(() => expect(ctx.session).not.toBeNull());
     const level = { version: 1, qr: { physicalSizeM: 0.2 } } as const;
@@ -707,8 +689,8 @@ describe("the levels' settle forgets the codes resolved before it", () => {
 describe("the levels' settle reaches the visitor screen", () => {
   it("calls presentTourLevels once the levels are read", async () => {
     mocks.openTourFile.mockResolvedValueOnce(fakeSession("local-file:abc"));
-    const { dom, hooks, ctx } = wire();
-    const presentTourLevels = vi.spyOn(hooks, "presentTourLevels");
+    const { dom, calls, ctx } = wire();
+    const presentTourLevels = vi.spyOn(calls, "presentTourLevels");
     pick(dom, new File(["zip"], "tour.zip"));
     await vi.waitFor(() => expect(presentTourLevels).toHaveBeenCalledOnce());
     expect(ctx.currentLevels).not.toBeNull();
@@ -720,8 +702,8 @@ describe("the levels' settle reaches the visitor screen", () => {
       ...fakeSession("local-file:abc"),
       loadQrLevels: () => Promise.reject(new Error("bad qr/x.json")),
     });
-    const { dom, hooks, ctx } = wire();
-    const presentTourLevels = vi.spyOn(hooks, "presentTourLevels");
+    const { dom, calls, ctx } = wire();
+    const presentTourLevels = vi.spyOn(calls, "presentTourLevels");
     pick(dom, new File(["zip"], "tour.zip"));
     await vi.waitFor(() => expect(presentTourLevels).toHaveBeenCalledOnce());
     expect(ctx.currentLevels).toBeNull();
@@ -737,12 +719,12 @@ describe('the open path for the "You already have a tour?" box (tour editor plan
   it("openLink makes the link the link of record, checks it as step 2 does, and reports it opened", async () => {
     const url = "https://example.test/castle.zip";
     mocks.openTourSession.mockResolvedValueOnce(fakeSession(url));
-    const { dom, hooks, archive } = wire();
+    const { dom, calls, archive } = wire();
     const outcome = await archive.openLink(url);
     expect(outcome).toEqual({ kind: "opened" });
     expect(dom.linkInput.value).toBe(url);
     expect(dom.linkStatus.textContent).toBe("Tour found - the link works.");
-    expect(hooks.presentTourForPrint).toHaveBeenCalledWith(url, "host-step");
+    expect(calls.presentTourForPrint).toHaveBeenCalledWith(url, "host-step");
   });
 
   // Why (PR #637 review, claude[bot]): step 2 hands a link it could not
@@ -756,14 +738,14 @@ describe('the open path for the "You already have a tour?" box (tour editor plan
       mocks.openTourSession.mockRejectedValueOnce(
         new OpenRemoteArchiveError("x", cause),
       );
-      const { dom, hooks, archive } = wire();
-      const unverified = vi.spyOn(hooks, "presentUnverifiedLink");
+      const { dom, calls, archive } = wire();
+      const unverified = vi.spyOn(calls, "presentUnverifiedLink");
       dom.linkInput.value = "https://step-two.example/kept.zip";
       expect(
         await archive.openLink("https://own-server.example/tour.zip"),
       ).toEqual({ kind: "failed", cause });
       expect(unverified).not.toHaveBeenCalled();
-      expect(hooks.presentTourForPrint).not.toHaveBeenCalled();
+      expect(calls.presentTourForPrint).not.toHaveBeenCalled();
       expect(dom.linkInput.value).toBe("https://step-two.example/kept.zip");
       expect(dom.linkStatus.textContent).toBe("");
       expect(dom.errorBox.textContent).not.toBe("");
@@ -783,9 +765,9 @@ describe('the open path for the "You already have a tour?" box (tour editor plan
 
   it("openFile opens a picked file as step 1's link does", async () => {
     mocks.openTourFile.mockResolvedValueOnce(fakeSession("local-file:abc"));
-    const { hooks, archive } = wire();
+    const { calls, archive } = wire();
     const outcome = await archive.openFile(new File(["zip"], "tour.zip"));
     expect(outcome).toEqual({ kind: "opened" });
-    expect(hooks.presentLocalTour).toHaveBeenCalledWith("host-step");
+    expect(calls.presentLocalTour).toHaveBeenCalledWith("host-step");
   });
 });

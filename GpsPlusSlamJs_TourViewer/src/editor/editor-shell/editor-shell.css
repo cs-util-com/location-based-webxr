@@ -284,21 +284,22 @@ body[data-view="3d"] #topbar .tour-name:hover {
   cursor: default;
 }
 
-/* The ground menu's item, disabled where no ground has loaded, says why
- * on a line of its own (a title never shows on a touch screen). */
-#scene-new-station {
+/* A context menu's item (the ground menu's, the object menu's), disabled
+ * where its command cannot act, says why on a line of its own (a title
+ * never shows on a touch screen). */
+.scene-menu [role="menuitem"] {
   flex-wrap: wrap;
   row-gap: 2px;
 }
 
-#scene-new-station .why {
+.scene-menu .why {
   flex-basis: 100%;
   max-width: 220px;
   font-size: 11px;
   white-space: normal;
 }
 
-#scene-new-station .why[hidden] {
+.scene-menu .why[hidden] {
   display: none;
 }
 
@@ -3417,12 +3418,15 @@ body[data-view="3d"] #view3d .view3d-canvas {
   white-space: nowrap;
 }
 
-/* The ground menu, where the scene was pressed (the editor kit's `scene-menu.ts` places
- * it). */
-#scene-menu {
+/* The context menus, where the scene or a tree row was pressed (the
+ * editor kit's `scene-menu.ts` places them). */
+.scene-menu {
   top: auto;
   left: auto;
   min-width: 0;
+  /* A short view (a phone held sideways) scrolls the menu, not past it. */
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
 }
 
 /* Four actions (a note's three and Paste) need about 1110 px of bar for

@@ -311,7 +311,12 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   rejected when its turn comes, so a claim made meanwhile survives it.
   The claim follows the store the write goes to, as a record's does
   below (`claimElsewhere`): a write that runs after the tour closed or
-  after a `follow` moved the draft claims by that store's own meta.
+  after a `follow` moved the draft claims by that store's own meta. A
+  quick reopen of the same tour gets a new store object, so a claim
+  queued before it runs by the old store's meta too, and can land after
+  the reopen's read: such a claim also drops the id from the open list
+  (`draftRejected`), or the reopen's sweep, queued behind the edit,
+  removed it and its next meta write rejected the id again.
   The claim is made against the meta ON DISK too (`rejectedOnDisk`, then
   each landed meta write's list), not only the pruned in-memory list: after
   "Delete it" and a reload the pruned list no longer names an id whose files
@@ -437,7 +442,9 @@ phone offers and restores the WHOLE record, by the desktop's rule
   `follow` drops exactly those from the moved list, so the new meta does
   not reject the copied write; an id whose rejection stands (a spent
   draft whose sweep did not land) stays rejected. The note is dropped
-  when the store opens again: its read already holds the claim.
+  when the store opens again: its read holds every claim that landed
+  before it, and a later one of that namespace drops its id from the open
+  lists itself.
   **Residual race:** `claimElsewhere` reads and rewrites the meta outside
   the meta's queue (its claims queue orders it against other claims
   only), so a `recordMeta` queued for that store before the
@@ -445,7 +452,19 @@ phone offers and restores the WHOLE record, by the desktop's rule
   entry, and the next open then hides that write. It needs a meta write
   of the old tour still queued at the move, and is not covered by a test;
   closing it would mean awaiting the old meta queue before the move's
-  `exclusive`. A
+  `exclusive`. The window is wider for a reopen of the same tour: any
+  meta write the reopened page issues before the old store's claim drops
+  the id from its list (its open-time write, a spent draft's commit, a
+  "Delete it" commit) still carries the id as rejected, and one that
+  lands after the claim's rewrite puts the rejection back on disk, so the
+  next open hides the edit. So does a claim whose rewrite lands while the
+  reopen's `readDraft` runs (the read's lists, assigned after it, still
+  reject the id). Nor is a Finish in the reopened page covered when it
+  starts before the old store's claim runs: `claimedElsewhere` is keyed
+  by the store object and `follow` reads it from the new store, so the
+  moved list still rejects the id. None of these is covered by a test;
+  closing them would mean running the reopen's read and its meta writes
+  in the namespace's claims queue. A
   commit that lands after a close removes the record unless the tour was
   reopened. A reopen whose settings read ran before the commit landed
   refuses the record it read once its `readDraft` sees it rejected
@@ -553,9 +572,11 @@ a tab closed right after the commit leaves the codes inert but keeps a
 code the page measured, and a code
 written after "Delete it" claims the codes record; an object edited after
 "Delete it" whose write runs after the tour closed, after a `follow`, or
-across a `follow` that starts during its claim's removal is offered at
-the next open, and the move ends); composed, two Finishes and the
-reopen of the saved file: `tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts` (rows and a property);
+across a `follow` that starts during its claim's removal, or after the
+same tour reopened in the page, is offered at the next open, and the
+move ends); composed, two Finishes and the reopen of the saved file:
+`tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
+(rows and a property);
 the rule across both pages, with random view / "Not now" / edit /
 Restore / "Delete it" / reopen sequences: `draft-shared-behaviour.test.ts`.
 The pure rules are in

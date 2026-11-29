@@ -901,8 +901,9 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
     so a field, a dialog, a menu and selected text keep the browser's
     own copy and paste; a held key's repeats do nothing (one press, one
     copy or paste, one toast); the 3D view's `sceneKey` leaves both alone;
-  - `groundMenu` hands a right click's (a long press's) ground menu to the
-    shell (`shell.groundMenu`);
+  - `groundMenu` and `objectMenu` hand a right click's (a long press's)
+    ground menu and object menu to the shell (`shell.groundMenu`,
+    `shell.objectMenu`);
   - `keysFree` (`editKeysFree`, shared with `clipboardKeys`) is false in a field, in a menu, for the pattern's keys on a menu's button,
     or for the arrows, Home and End inside a toolbar or a radio group
     (`key-target.ts`: the menu's arrows, Home and End must not nudge the

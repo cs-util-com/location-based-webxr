@@ -64,7 +64,16 @@ import {
   type ShellLayer,
   type TreeSection,
 } from "../editor-view.js";
-import { copyOf, cutOf, type PasteOutcome, pasteOf } from "../clipboard.js";
+import { copyOf, cutOf, pasteOf } from "../clipboard.js";
+import {
+  EDIT_COMMANDS,
+  editCommandStates,
+  NEW_STATION_NO_GROUND,
+  pasteHereState,
+  pasteTitle,
+  type EditCommand,
+  type EditCommandState,
+} from "./edit-commands.js";
 import {
   FOLDER_PREFIX,
   STATION_PREFIX,
@@ -91,6 +100,7 @@ import {
   waitForGround,
   createSceneMenu,
   type GroundPlace,
+  type SceneMenuOffer,
   placeShellIcons,
   shellIcon,
   type ShellIcon,
@@ -179,7 +189,6 @@ import {
 } from "./tree-model.js";
 import { createKindPanels } from "../kind-panels/kind-panels.js";
 import type { NarrationChange, NarrationFacts } from "../editor-session.js";
-import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
 
 /** A stamp per read-along texts object of the tour document: the reducer
  *  makes a new one on each change of them. */
@@ -397,8 +406,18 @@ export interface EditorShell {
    *  holds its autosave while it lasts. */
   dirty(): boolean;
   /** The scene's ground menu at `point` (px on the 3D canvas), for the
-   *  ground's `place` there (null: none has loaded). */
-  groundMenu(point: { x: number; y: number }, place: GroundPlace | null): void;
+   *  ground's `place` there (null: none has loaded) and the station whose
+   *  found circle holds it (`station:<id>`; null: none), which its Paste
+   *  here pastes into. */
+  groundMenu(
+    point: { x: number; y: number },
+    place: GroundPlace | null,
+    station: string | null,
+  ): void;
+  /** The object menu at `point` (px on the 3D canvas) for the object `id`
+   *  pressed there: selected first, then offered the Edit menu's
+   *  selection commands. */
+  objectMenu(point: { x: number; y: number }, id: string): void;
   /** Empties the tree's search: something the page just made is shown,
    *  and its name would match none of the words typed. */
   clearSearch(): void;
@@ -757,13 +776,19 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const ground = createSceneMenu({
     box: viewBox,
     menu: byId("scene-menu"),
-    item: byId("scene-new-station"),
+    items: [byId("scene-new-station"), byId("scene-paste")],
+    label: "The ground here",
     // The view's box takes the focus back (`tabindex="-1"`): the view's
     // keys are the window's, and work from there.
     returnFocus: viewBox,
-    choose: (place) => {
-      deps.stations.add(place, "here");
-    },
+  });
+  // The object menu: a pressed object's in the 3D view, and a tree row's.
+  const objects = createSceneMenu({
+    box: viewBox,
+    menu: byId("object-menu"),
+    items: EDIT_COMMANDS.map((command) => byId(`object-${command}`)),
+    label: "The selection",
+    returnFocus: viewBox,
   });
 
   let view: ShellView | null = null;
@@ -1125,57 +1150,33 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     });
   };
 
+  /** A station's title, for a command's title ("Paste into ..."). */
+  const titleOfStation = (id: string) =>
+    manifest()?.stations.find((s) => s.id === id)?.title ?? "the station";
+
+  /** The Edit menu's selection commands' items, by command. */
+  const editItems: Readonly<Record<EditCommand, HTMLElement>> = {
+    copy: top.editCopy,
+    cut: top.editCut,
+    paste: top.editPaste,
+    duplicate: top.editDuplicate,
+    delete: top.editDelete,
+  };
+
   /** The Edit menu's Copy, Cut, Paste, Duplicate and Delete for the
-   *  selection: each disabled the menu pattern's way where its command
-   *  could not act (`clipboard.ts` for Copy, Cut and Paste, the bar's Duplicate, everything
-   *  but a code for Delete; Paste and Duplicate while one of them still
-   *  runs), its title saying what it would do or why not. */
+   *  selection (`edit-commands.ts`): each disabled the menu pattern's way
+   *  where its command could not act, its title saying what it would do
+   *  or why not. */
   const drawEditItems = (
     doc: TourDocumentState,
     ui: EditorViewState,
     model: InspectorModel | null,
   ) => {
-    const copy = copyOf(doc, ui);
-    setItemDisabled(top.editCopy, copy.kind === "refused");
-    top.editCopy.title =
-      copy.kind === "refused" ? copy.reason : "Copy (Ctrl+C)";
-    const cut = cutOf(doc, ui);
-    setItemDisabled(top.editCut, cut.kind === "refused");
-    top.editCut.title = cut.kind === "refused" ? cut.reason : "Cut (Ctrl+X)";
-    const paste = pasteOf(doc, ui);
-    const running = ui.duplicating;
-    setItemDisabled(top.editPaste, running || paste.kind === "refused");
-    top.editPaste.title = running
-      ? EDIT_STILL_RUNNING
-      : paste.kind === "refused"
-        ? paste.reason
-        : pasteTitle(paste);
-    const duplicable = barActions(model).some((a) => a.action === "duplicate");
-    setItemDisabled(top.editDuplicate, running || !duplicable);
-    top.editDuplicate.title = running
-      ? EDIT_STILL_RUNNING
-      : duplicable
-        ? "Duplicate the selection (Ctrl+D)"
-        : "Select something to duplicate it";
-    const deletable = model !== null && model.kind !== "code";
-    setItemDisabled(top.editDelete, !deletable);
-    top.editDelete.title = deletable
-      ? "Delete the selection (Del)"
-      : "Select something to delete it";
-  };
-
-  /** What a Paste that `pasteOf` allows would do, as its title. */
-  const pasteTitle = (paste: Exclude<PasteOutcome, { kind: "refused" }>) => {
-    const called = (id: string) =>
-      manifest()?.stations.find((s) => s.id === id)?.title ?? "the station";
-    if (paste.kind === "reorder") {
-      return `Move after ${called(paste.afterStationId)} (Ctrl+V)`;
+    const states = editCommandStates(doc, ui, model, titleOfStation);
+    for (const command of EDIT_COMMANDS) {
+      setItemDisabled(editItems[command], !states[command].enabled);
+      editItems[command].title = states[command].title;
     }
-    if (paste.kind === "pasteStations") {
-      return `Paste after ${called(paste.afterStationId)} (Ctrl+V)`;
-    }
-    const verb = paste.kind === "move" ? "Move to" : "Paste into";
-    return `${verb} ${called(paste.toStationId)} (Ctrl+V)`;
   };
 
   /** The bottom bar's Paste (a phone has no Ctrl+V and its Edit menu sits
@@ -1188,7 +1189,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     button.type = "button";
     button.className = "sact";
     button.dataset["bar"] = "paste";
-    button.title = pasteTitle(paste);
+    button.title = pasteTitle(paste, titleOfStation);
     button.setAttribute("aria-label", "Paste");
     const words = document.createElement("span");
     words.className = "lbl";
@@ -2038,9 +2039,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       pickRows(rows.includes(id) ? rows : [...rows, id]);
     },
   });
+  /** The pointer of the tree's last press: only a mouse's right click
+   *  opens a row's menu. */
+  let treePointer = "mouse";
   tree.body.addEventListener("pointerdown", (event) => {
     pressed = false;
     pressRow = null;
+    treePointer = event.pointerType;
     if (event.pointerType === "mouse") return;
     const at = event.target as Element;
     // A grip's press is the drag's.
@@ -2625,6 +2630,110 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
   });
 
+  // --- the selection commands and the context menus -----------------------
+  /** The selection commands the Edit menu and the object menu run, each
+   *  the page's own (which says its outcome). */
+  const runCommand: Readonly<Record<EditCommand, () => void>> = {
+    copy: () => {
+      deps.clipboard.copy();
+    },
+    cut: () => {
+      deps.clipboard.cut();
+    },
+    paste: () => {
+      deps.clipboard.paste();
+    },
+    duplicate: () => {
+      const selected = state().editorView.selected;
+      if (selected !== null) deps.stations.duplicate(selected);
+    },
+    delete: () => {
+      const selected = state().editorView.selected;
+      if (selected !== null) deleteSelected(selected);
+    },
+  };
+  /** A context menu's offer of a command in `command`'s state. */
+  const offerOf = (
+    command: EditCommandState,
+    run: () => void,
+  ): SceneMenuOffer =>
+    command.enabled ? { run, title: command.title } : { why: command.title };
+  /** A point on the page (client px) as one in the view's box. */
+  const inBox = (at: { x: number; y: number }) => {
+    const b = viewBox.getBoundingClientRect();
+    return { x: at.x - b.left, y: at.y - b.top };
+  };
+  /** A point on the 3D canvas as one in the view's box: the canvas covers
+   *  only the view between the docks. */
+  const canvasInBox = (point: { x: number; y: number }) => {
+    const canvas = viewBox.querySelector(".view3d-canvas");
+    if (canvas === null) return point;
+    const c = canvas.getBoundingClientRect();
+    return inBox({ x: point.x + c.left, y: point.y + c.top });
+  };
+  /** The object menu for `id` at `point` (px in the view's box): `id`
+   *  selected first unless it is the selection or among the rows picked
+   *  (the menu then acts on them all, as the Edit menu does), each
+   *  command offered as the Edit menu offers it. */
+  const openObjectMenu = (
+    id: string,
+    point: { x: number; y: number },
+    focusBack?: () => HTMLElement | null,
+  ) => {
+    if (view === null) return;
+    ground.close();
+    const before = state().editorView;
+    if (before.selected !== id && !before.picked.includes(id)) deps.select(id);
+    const { tourDocument: doc, editorView: ui } = state();
+    const states = editCommandStates(
+      doc,
+      ui,
+      inspectorModel(ui),
+      titleOfStation,
+    );
+    objects.openAt(
+      point,
+      EDIT_COMMANDS.map((command) =>
+        offerOf(states[command], runCommand[command]),
+      ),
+      focusBack,
+    );
+  };
+  /** The tree row of `id` as drawn now; null: none. */
+  const rowOf = (id: string): HTMLElement | null =>
+    [...tree.body.querySelectorAll<HTMLElement>("[data-select]")].find(
+      (row) => row.dataset["select"] === id,
+    ) ?? null;
+  /** The object menu for a tree row at `at` (client px), the focus going
+   *  back to the row (as drawn when the menu closes). */
+  const openRowMenu = (id: string, at: { x: number; y: number }) => {
+    openObjectMenu(id, inBox(at), () => rowOf(id));
+  };
+  tree.body.addEventListener("contextmenu", (event) => {
+    // A finger's long press on a row is the Select mode's (its ticks).
+    if (treePointer !== "mouse") return;
+    const id = (event.target as Element).closest<HTMLElement>("[data-select]")
+      ?.dataset["select"];
+    if (id === undefined) return;
+    event.preventDefault();
+    openRowMenu(id, { x: event.clientX, y: event.clientY });
+  });
+  // The context-menu key and Shift+F10 (the keyboard's right click) open
+  // the focused row's menu, below the row. The focus is then in the menu,
+  // so the contextmenu event the same key raises next is the menu's
+  // (`scene-menu.ts` keeps the browser's own menu off it).
+  tree.body.addEventListener("keydown", (event) => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
+      return;
+    const row = (event.target as Element).closest<HTMLElement>("[data-select]");
+    const id = row?.dataset["select"];
+    if (row === null || id === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const r = row.getBoundingClientRect();
+    openRowMenu(id, { x: r.left + 16, y: r.bottom });
+  });
+
   // --- the top bar, the map controls and the bottom bar --------------------
   for (const button of [top.undo, top.editUndo]) {
     button.addEventListener("click", () => {
@@ -2636,23 +2745,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       deps.step("redo");
     });
   }
-  top.editCopy.addEventListener("click", () => {
-    deps.clipboard.copy();
-  });
-  top.editCut.addEventListener("click", () => {
-    deps.clipboard.cut();
-  });
-  top.editPaste.addEventListener("click", () => {
-    deps.clipboard.paste();
-  });
-  top.editDuplicate.addEventListener("click", () => {
-    const selected = state().editorView.selected;
-    if (selected !== null) deps.stations.duplicate(selected);
-  });
-  top.editDelete.addEventListener("click", () => {
-    const selected = state().editorView.selected;
-    if (selected !== null) deleteSelected(selected);
-  });
+  for (const command of EDIT_COMMANDS) {
+    editItems[command].addEventListener("click", runCommand[command]);
+  }
   const frame = (whole: boolean) => {
     view?.frame(whole ? null : state().editorView.selected);
   };
@@ -3025,6 +3120,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       palette.close(false);
       panel.hide();
       ground.close();
+      objects.close();
       // Emptied before the pictures go: a later draw of the same selection
       // would otherwise be skipped and keep a card picture let go here.
       drawInspector(
@@ -3036,21 +3132,27 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       pictures.clear();
       drawn = null;
     },
-    groundMenu(point, place) {
+    groundMenu(point, place, station) {
       if (view === null) return;
-      // The point is the canvas's, and the canvas covers only the view
-      // between the docks: the menu is placed in the view's box.
-      const canvas = viewBox.querySelector(".view3d-canvas");
-      if (canvas === null) {
-        ground.openAt(point, place);
-        return;
-      }
-      const c = canvas.getBoundingClientRect();
-      const b = viewBox.getBoundingClientRect();
-      ground.openAt(
-        { x: point.x + c.left - b.left, y: point.y + c.top - b.top },
-        place,
-      );
+      objects.close();
+      const { tourDocument: doc, editorView: ui } = state();
+      ground.openAt(canvasInBox(point), [
+        place === null
+          ? { why: NEW_STATION_NO_GROUND }
+          : {
+              run: () => {
+                deps.stations.add(place, "here");
+              },
+            },
+        offerOf(pasteHereState(doc, ui, station, titleOfStation), () => {
+          if (station === null) return;
+          deps.select(station);
+          deps.clipboard.paste();
+        }),
+      ]);
+    },
+    objectMenu(point, id) {
+      openObjectMenu(id, canvasInBox(point));
     },
     approachEnded(how) {
       if (!approachHold || view === null) return;

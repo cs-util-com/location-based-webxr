@@ -5,7 +5,7 @@
 The 3D view's studio shell: the top bar's studio controls
 (Undo, Redo, Help), the Edit menu (Undo and Redo, where
 those fold at a phone's width; Copy, Cut, Paste, Duplicate and Delete, drawn
-for the selection by `drawEditItems`, Paste and Duplicate disabled
+for the selection by `drawEditItems` from `edit-commands.ts`, Paste and Duplicate disabled
 with `EDIT_STILL_RUNNING` (`../held-edit-flow.ts`), "A paste or a duplicate is still running",
 while one of them reads its pictures: the store's `duplicating`), the View menu's Top view and Frame, the tree
 dock at the left, the inspector dock at the right, the compass and the
@@ -90,7 +90,17 @@ The tree's editing (G2 M3b) goes through it: "+" in the tree's head adds a
 station on the ground under the camera (where the view has none, `centre()`
 null, it says to come closer to the ground and adds nothing), the scene's
 ground menu one where it
-was pressed (the editor kit's `scene-menu.ts`); a card's grip reorders the tour by drag
+was pressed (the editor kit's `scene-menu.ts`: New station here, and
+Paste here into the station whose found circle was pressed, selected
+first), the object menu (the same kit menu, `#object-menu`: the Edit
+menu's Copy, Cut, Paste, Duplicate and Delete, in the same states and
+running the same commands) for an object pressed in the 3D view and for
+a tree row (a mouse's right click; the context-menu key or Shift+F10 on
+a focused row, opened below it, the focus back to the row; a finger's
+long press stays the Select mode's); the target is selected first unless
+it is the selection or among the rows picked (Copy and Cut then act on
+the pick, Duplicate and Delete are off and say why, as in the Edit
+menu); a card's grip reorders the tour by drag
 (`tree-drag.ts`), the inspector's Earlier and Later by the keyboard; the
 inspector's Delete and "Move to a new station"; the bottom bar's power
 actions (`bar-actions.ts`: Duplicate, Align to station, Copy position)
@@ -203,11 +213,15 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     Ungroup (every picked folder together), the drag into or out of a
     plain folder and its rename, each one undo step that says its outcome
     or its refusal.
-- `EditorShell.groundMenu(point, place)` - the 3D view's input asks for
-  the ground menu (a right click, a long press): opened at `point` (px on
-  the 3D canvas, placed in the view's box: the canvas covers only the
-  view between the docks) for `place` (null: no ground loaded there); nothing while the
-  view is hidden.
+- `EditorShell.groundMenu(point, place, station)` - the 3D view's input
+  asks for the ground menu (a right click, a long press): opened at
+  `point` (px on the 3D canvas, placed in the view's box: the canvas
+  covers only the view between the docks) for `place` (null: no ground
+  loaded there, New station here says so) and `station`, the one whose
+  found circle holds the point (null: none, Paste here says so); nothing
+  while the view is hidden.
+- `EditorShell.objectMenu(point, id)` - the same for the object menu of
+  the object `id` pressed in the 3D view.
 - `EditorShell.show(view, { approach })` - the 3D view shows: the shell
   draws from the store, applies the dock rule's `opened`, follows the
   store, the window's size and the keys, and reads the camera every 200 ms
@@ -589,6 +603,16 @@ else shell.hide();
 
 ## Tests
 
+- "the context menus" in `editor-shell.test.ts`: a row's right click
+  selects it and offers the Edit menu's states, its click running the
+  page's command; a pick kept when its row is right-clicked, Duplicate
+  and Delete off for it and their clicks doing nothing; a touch's
+  contextmenu opening nothing; the context-menu key and Shift+F10, the
+  contextmenu event on the menu's focused item kept from the browser's
+  menu with the menu still open, Escape back to the row; a right click on
+  another row straight after a key-open opening its menu; the 3D view's
+  object menu; Paste here into the pressed station, refused outside every
+  circle and while a paste runs, New station here without ground.
 - "the Edit menu's Copy, Paste, Duplicate and Delete" in
   `editor-shell.test.ts`: each item disabled with the refusal as its
   title until the selection allows it, Paste's title naming the target
@@ -695,7 +719,7 @@ the four sizes, the Delete's key in dim letters as the prototype has it) and `ed
 position, Move to a new station). Its parts' own tests:
 `bar-actions.test.ts`, and in the editor kit's `src/chrome/`:
 `tree-reorder.test.ts`, `tree-drag.test.ts`,
-`scene-menu.test.ts`.
+`scene-menu.test.ts`; `edit-commands.test.ts`.
 
 ## Narration
 
