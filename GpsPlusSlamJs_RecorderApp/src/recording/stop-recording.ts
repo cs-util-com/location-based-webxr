@@ -42,6 +42,7 @@ import {
   replaceScreenState,
 } from '../ui/navigation';
 import { showSessionSummary } from '../ui/session-summary';
+import { pendingExportStore } from '../storage/pending-exports';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import {
@@ -236,6 +237,15 @@ export async function performStop(
     getBuildInfo,
   });
 
+  // Note the recording as not yet packaged BEFORE the summary appears: if
+  // the page dies while the zip builds, the setup screen offers it on the
+  // next start. Removed when the zip is ready.
+  await notePendingExport(
+    runtime.currentSessionName,
+    scenarioNameOf(store),
+    endTime
+  );
+
   // Stop the periodic sync and wait for a sync already running: the final
   // zip goes to the same file. Claim the manager (null the shared field)
   // before the await, so a concurrent teardown path sees null and no-ops
@@ -322,6 +332,29 @@ export async function performStop(
 }
 
 /** The zip's name; a failing lookup must not cost the recording its zip. */
+function scenarioNameOf(store: ReturnType<StopRecordingDeps['getStore']>) {
+  return store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
+}
+
+/**
+ * Put the recording on the durable not-yet-packaged list. A failure is shown
+ * but does not stop the flow: the recording's files are already saved.
+ */
+async function notePendingExport(
+  sessionName: string,
+  scenarioName: string,
+  recordedAt: number
+): Promise<void> {
+  try {
+    await pendingExportStore.add({ sessionName, scenarioName, recordedAt });
+  } catch (err) {
+    log.error('Could not note the recording as not yet packaged:', err);
+    showError(
+      'Could not note this recording for later packaging - see logs. Its files are saved.'
+    );
+  }
+}
+
 function zipFilenameForSession(): string {
   try {
     return getSaveFileName() ?? generateSessionFilename();
@@ -351,8 +384,7 @@ export function startPackaging(
     sessionName,
     zipFilename: zipFilenameForSession(),
     build: (onProgress) => {
-      const scenarioName =
-        store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
+      const scenarioName = scenarioNameOf(store);
       const options = {
         contributors: buildZipContributors(runtime, deps),
         onProgress,
@@ -376,7 +408,14 @@ export function startPackaging(
       runtime.latestQrAnchorOutcomes = [];
       return outcomes;
     },
-    onReady: disableBeforeUnloadWarning,
+    onReady: () => {
+      disableBeforeUnloadWarning();
+      pendingExportStore.remove(sessionName).catch((err: unknown) => {
+        // Harmless: the setup screen lists it once more, and it can be
+        // removed there.
+        log.warn('Could not take the packaged recording off the list:', err);
+      });
+    },
     onFailed: (message) =>
       showError(
         `Packaging the recording failed: ${message}. Tap Retry packaging.`

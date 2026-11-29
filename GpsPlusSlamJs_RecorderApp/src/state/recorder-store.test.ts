@@ -1249,4 +1249,33 @@ describe('Stop-phase support', () => {
     expect(s.getState().sessionExport.stopStep).toBe('saving');
     expect(writeAction).not.toHaveBeenCalled();
   });
+
+  /**
+   * Why this test matters: the not-yet-packaged list is setup-screen state
+   * loaded from its own file; written into a recording it would leak other
+   * sessions' names into it.
+   */
+  it('never persists pendingExports actions, even while recording', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const { pendingExportsLoaded } = await import('./pending-exports-slice');
+    const s = createRecorderStore();
+    s.dispatch(
+      startSession({
+        contextTag: 'Test',
+        sessionName: 'test-session',
+        startTime: Date.now(),
+      })
+    );
+    vi.mocked(writeAction).mockClear();
+
+    s.dispatch(
+      pendingExportsLoaded([
+        { sessionName: 'old', scenarioName: 'S', recordedAt: 1 },
+      ])
+    );
+
+    expect(s.getState().pendingExports.entries).toHaveLength(1);
+    expect(writeAction).not.toHaveBeenCalled();
+  });
 });

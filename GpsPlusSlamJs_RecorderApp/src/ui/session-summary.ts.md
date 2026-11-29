@@ -47,7 +47,7 @@ interface SessionSummaryData {
 | `showSessionSummary(data)`        | Display the summary panel with the provided data. Throws if `initSessionSummary` was not called.                                                                                                          |
 | `hideSessionSummary()`            | Hide the summary panel and destroy the Leaflet map instance if active (Bug 11 fix). Safe to call before init (no-op).                                                                                     |
 | `renderSessionExport(view)`       | Draw the zip state from the store-derived view (`session-export-view.ts`): the zip tiles, the Share / busy / Retry button, the footnote, and New Recording disabled while packaging. A no-op before init. |
-| `shareSessionZip(blob, filename)` | Share (or download) a finished zip via the framework's `shareOrDownloadBlob`. Never rejects: a failure is logged and shown.                                                                               |
+| `shareSessionZip(blob, filename)` | Share (or download) a finished zip via the framework's `shareOrDownloadBlob`. Resolves `true` when the file left the page, `false` otherwise. Never rejects: a failure is logged and shown.               |
 | `formatFileSize(bytes)`           | Re-exported from `utils/format-file-size`. Converts byte count to human-readable string.                                                                                                                  |
 
 ## Invariants & Assumptions

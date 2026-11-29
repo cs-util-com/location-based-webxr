@@ -54,12 +54,20 @@ import {
   initSessionSummary,
   hideSessionSummary,
   renderSessionExport,
+  shareSessionZip,
 } from './ui/session-summary';
+import { exportScenarioSessionAsZip } from './storage/scenario-zip-export';
 import {
   summaryExitDecision,
   wireSessionExportView,
 } from './ui/session-export-view';
 import { selectSessionExport } from './state/session-export-slice';
+import {
+  initPendingExportsView,
+  wirePendingExportsView,
+} from './ui/pending-exports-view';
+import { createPendingExportRecovery } from './recording/pending-export-recovery';
+import { pendingExportStore } from './storage/pending-exports';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -1074,6 +1082,25 @@ async function main(): Promise<void> {
     renderSummary: renderSessionExport,
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
+
+  // The setup screen lists recordings whose zip was never finished, so a
+  // page that died while packaging loses nothing.
+  const pendingExportRecovery = createPendingExportRecovery({
+    list: pendingExportStore,
+    getStore: () => store,
+    exportZip: exportScenarioSessionAsZip,
+    share: shareSessionZip,
+    confirm: showConfirmDialog,
+    showError,
+  });
+  wirePendingExportsView(
+    storeRef,
+    initPendingExportsView(document.getElementById('pending-exports'), {
+      onPackage: (name) => void pendingExportRecovery.packageAndShare(name),
+      onDismiss: (name) => void pendingExportRecovery.dismiss(name),
+    }),
+    () => void pendingExportRecovery.refresh()
+  );
 
   // Initialize log panel (tap status to show, or from summary)
   initLogPanel();

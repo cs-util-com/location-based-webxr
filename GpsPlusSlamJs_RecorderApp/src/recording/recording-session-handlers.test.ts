@@ -302,6 +302,15 @@ vi.mock('../storage/sync-manager', () => ({
   createSyncManager: mockCreateSyncManager,
 }));
 
+const mockPendingExportStore = vi.hoisted(() => ({
+  list: vi.fn().mockResolvedValue([]),
+  add: vi.fn().mockResolvedValue([]),
+  remove: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../storage/pending-exports', () => ({
+  pendingExportStore: mockPendingExportStore,
+}));
+
 vi.mock('../storage/scenario-zip-export', () => ({
   syncScenarioSessionToExternalZip: mockSyncToExternalZip,
   exportScenarioSessionAsZip: mockExportSessionAsZip,
@@ -1200,6 +1209,53 @@ describe('handleStopRecording', () => {
   // yet. Stop returns with the summary on screen while the zip still packs;
   // lifting the warning then would let the user close the tab on it. It is
   // lifted only once the zip is ready (async-ui success path).
+  // Why: the durable not-yet-packaged note is what makes a recording
+  // reachable again when the page dies while the zip builds. It must be
+  // written before the summary appears (and so before packaging starts).
+  it('notes the recording as not yet packaged before the summary shows', async () => {
+    await handlers.handleStartRecording();
+    const name = handlers.getCurrentSessionName();
+    await handlers.handleStopRecording();
+    expect(mockPendingExportStore.add).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionName: name })
+    );
+    expect(
+      mockPendingExportStore.add.mock.invocationCallOrder[0]!
+    ).toBeLessThan(mockShowSessionSummary.mock.invocationCallOrder[0]!);
+  });
+
+  // Why: only a finished zip takes the recording off the list; a failed
+  // packaging keeps it there for the setup screen.
+  it('takes the recording off the list when the zip is ready, not on failure', async () => {
+    mockExportSessionAsZip.mockRejectedValueOnce(new Error('broken'));
+    await handlers.handleStopRecording();
+    await vi.waitFor(() => expect(mockShowError).toHaveBeenCalled());
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+
+    const base = mockStore.getState() as unknown as Record<string, unknown>;
+    (mockStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...base,
+      sessionExport: { packaging: 'failed', sessionName: 'x' },
+    });
+    await handlers.handleSharePressed();
+    await vi.waitFor(() =>
+      expect(mockPendingExportStore.remove).toHaveBeenCalledWith(
+        handlers.getCurrentSessionName()
+      )
+    );
+  });
+
+  // Why: a failed note is shown, but the recording's files are saved, so
+  // the summary still appears.
+  it('shows a failed note and still shows the summary', async () => {
+    mockPendingExportStore.add.mockRejectedValueOnce(new Error('no opfs'));
+    await handlers.handleStopRecording();
+    expect(mockShowError).toHaveBeenCalledWith(
+      expect.stringContaining('later packaging')
+    );
+    expect(mockShowSessionSummary).toHaveBeenCalled();
+  });
+
   it('keeps the beforeunload warning until the zip is ready, then lifts it', async () => {
     let finish!: (r: { blob: Blob; fileCount: number }) => void;
     mockExportSessionAsZip.mockReturnValueOnce(

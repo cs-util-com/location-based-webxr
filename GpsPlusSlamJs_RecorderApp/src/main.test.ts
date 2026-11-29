@@ -211,13 +211,22 @@ vi.mock('./storage/scenario-zip-export', () => ({
     .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
 }));
 
+// The durable not-yet-packaged list touches OPFS, absent here.
+vi.mock('./storage/pending-exports', () => ({
+  pendingExportStore: {
+    list: vi.fn().mockResolvedValue([]),
+    add: vi.fn().mockResolvedValue([]),
+    remove: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 // Mock session-summary for stop recording tests
 vi.mock('./ui/session-summary', () => ({
   initSessionSummary: vi.fn(),
   showSessionSummary: vi.fn(),
   hideSessionSummary: vi.fn(),
   renderSessionExport: vi.fn(),
-  shareSessionZip: vi.fn().mockResolvedValue(undefined),
+  shareSessionZip: vi.fn().mockResolvedValue(true),
 }));
 
 // Mock ref-point-picker to capture existingIds passed to showRefPointPicker (Task 1e)

@@ -62,6 +62,10 @@ import {
   sessionExportReducer,
   type SessionExportState,
 } from './session-export-slice';
+import {
+  pendingExportsReducer,
+  type PendingExportsState,
+} from './pending-exports-slice';
 
 // --- Recorder-owned types ---
 
@@ -80,6 +84,7 @@ export interface CombinedRootState extends LibraryRootState {
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
+  pendingExports: PendingExportsState;
 }
 
 /**
@@ -202,6 +207,9 @@ export function createRecorderStore(
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
+      // A mirror of the durable not-yet-packaged list (OPFS) for the setup
+      // screen; also not persisted into recordings.
+      pendingExports: pendingExportsReducer,
     },
   });
 

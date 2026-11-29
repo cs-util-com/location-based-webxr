@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PENDING_EXPORTS_FILE,
+  createPendingExportStore,
+  parsePendingExports,
+  withPendingExport,
+  withoutPendingExport,
+  type PendingExport,
+} from './pending-exports';
+
+/** A minimal in-memory OPFS directory: one level of files, real write semantics. */
+function fakeDir(initial: Record<string, string> = {}) {
+  const files = new Map(Object.entries(initial));
+  let failNextWrite = false;
+  const dir = {
+    getFileHandle(name: string, opts?: { create?: boolean }) {
+      if (!files.has(name) && !opts?.create) {
+        return Promise.reject(new DOMException('missing', 'NotFoundError'));
+      }
+      return Promise.resolve({
+        getFile: () =>
+          Promise.resolve({
+            text: () => Promise.resolve(files.get(name) ?? ''),
+          }),
+        createWritable: () => {
+          let buffer = '';
+          return Promise.resolve({
+            write: (data: string) => {
+              if (failNextWrite) {
+                failNextWrite = false;
+                return Promise.reject(new Error('disk full'));
+              }
+              buffer += data;
+              return Promise.resolve();
+            },
+            close: () => {
+              files.set(name, buffer);
+              return Promise.resolve();
+            },
+            abort: () => Promise.resolve(),
+          });
+        },
+      });
+    },
+  };
+  return {
+    dir: dir as unknown as FileSystemDirectoryHandle,
+    files,
+    failNextWrite: () => {
+      failNextWrite = true;
+    },
+  };
+}
+
+const a: PendingExport = {
+  sessionName: 'recording-1',
+  scenarioName: 'Default Scenario',
+  recordedAt: 1000,
+};
+const b: PendingExport = {
+  sessionName: 'recording-2',
+  scenarioName: 'Park',
+  recordedAt: 2000,
+};
+
+describe('parsePendingExports', () => {
+  // Why: the file is read at every start; a missing, corrupt or foreign file
+  // must give an empty list, never a throw that breaks the setup screen.
+  it.each([
+    ['missing file', null],
+    ['empty text', ''],
+    ['not JSON', '{oops'],
+    ['an array instead of the object', '[]'],
+    ['entries not an array', '{"version":1,"entries":5}'],
+  ])('returns [] for %s', (_label, text) => {
+    expect(parsePendingExports(text)).toEqual([]);
+  });
+
+  // Why: entries are later used as OPFS path parts; one bad entry is dropped,
+  // the good ones survive.
+  it('keeps the valid entries and drops malformed ones', () => {
+    const text = JSON.stringify({
+      version: 1,
+      entries: [
+        a,
+        { sessionName: '', scenarioName: 'x', recordedAt: 1 },
+        { sessionName: '../up', scenarioName: 'x', recordedAt: 1 },
+        { sessionName: 'r', scenarioName: 'x', recordedAt: Number.NaN },
+        { sessionName: 'r', scenarioName: 7, recordedAt: 1 },
+        'junk',
+        b,
+      ],
+    });
+    expect(parsePendingExports(text)).toEqual([a, b]);
+  });
+});
+
+describe('withPendingExport / withoutPendingExport', () => {
+  // Why: Stop may note the same recording twice (a retry); it is listed once.
+  it('replaces an entry of the same session instead of adding a second', () => {
+    const later = { ...a, recordedAt: 3000 };
+    expect(withPendingExport([a, b], later)).toEqual([b, later]);
+  });
+
+  it('removes by session name and leaves the others', () => {
+    expect(withoutPendingExport([a, b], 'recording-1')).toEqual([b]);
+    expect(withoutPendingExport([a, b], 'nope')).toEqual([a, b]);
+  });
+});
+
+describe('createPendingExportStore', () => {
+  // Why: the round trip through the real file format is what the next app
+  // start reads; add and remove must both be durable.
+  it('adds, lists and removes through the file', async () => {
+    const fake = fakeDir();
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    expect(await store.list()).toEqual([]);
+    await store.add(a);
+    await store.add(b);
+    expect(parsePendingExports(fake.files.get(PENDING_EXPORTS_FILE)!)).toEqual([
+      a,
+      b,
+    ]);
+    expect(await store.remove('recording-1')).toEqual([b]);
+    expect(await store.list()).toEqual([b]);
+  });
+
+  // Why: Stop adds while a packaging success removes; unserialised
+  // read-modify-writes would lose one of them (the last writer wins).
+  it('serialises concurrent writes so none is lost', async () => {
+    const fake = fakeDir();
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    await Promise.all([store.add(a), store.add(b), store.remove('nope')]);
+    expect(await store.list()).toEqual([a, b]);
+  });
+
+  // Why: a failed write rejects (the caller shows it), keeps the previous
+  // file whole, and does not block the next operation.
+  it('rejects a failed write, keeps the old file and keeps working', async () => {
+    const fake = fakeDir();
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    await store.add(a);
+    fake.failNextWrite();
+    await expect(store.add(b)).rejects.toThrow('disk full');
+    expect(await store.list()).toEqual([a]);
+    await store.add(b);
+    expect(await store.list()).toEqual([a, b]);
+  });
+
+  // Why: an entry that fails validation must never reach the file.
+  it('refuses an invalid entry', async () => {
+    const fake = fakeDir();
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    await expect(
+      store.add({ sessionName: 'a/b', scenarioName: 's', recordedAt: 1 })
+    ).rejects.toThrow(/invalid/i);
+    expect(fake.files.has(PENDING_EXPORTS_FILE)).toBe(false);
+  });
+
+  // Why: a corrupt file must not stop the next Stop from noting its
+  // recording; the new list replaces what could not be read.
+  it('overwrites a corrupt file on the next add', async () => {
+    const fake = fakeDir({ [PENDING_EXPORTS_FILE]: '{corrupt' });
+    const store = createPendingExportStore(() => Promise.resolve(fake.dir));
+    expect(await store.list()).toEqual([]);
+    expect(await store.add(a)).toEqual([a]);
+  });
+});

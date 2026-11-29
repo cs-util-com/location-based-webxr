@@ -45,7 +45,9 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 4. Write the session metadata (the framework's
    `storage/session-metadata-record.ts`, shared with the Tour Viewer's
    recording since 2026-09-28; this flow injects the build info and the
-   query-free page url).
+   query-free page url). Then note the recording on the durable
+   not-yet-packaged list (`storage/pending-exports.ts`); a failed note is
+   shown but does not stop the flow.
 5. Stop the periodic external sync AND wait for a sync already running
    (`stopAndSettle`): the final zip goes to the same file, and two writers on
    one file would race.
@@ -82,6 +84,11 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   retry, and the summary cannot be left while the zip is being built
   (`main.ts`'s `leaveSummary`). The recording itself stays in OPFS in every
   case.
+- **A page that dies while packaging loses nothing.** The recording goes on
+  the not-yet-packaged list before the summary shows, and comes off it only
+  when the zip is ready (`onReady`). The setup screen offers every listed
+  recording (`recording/pending-export-recovery.ts`). A failed removal is
+  only logged: the row shows once more and can be removed there.
 - **`latestQrAnchorOutcomes` is taken (and cleared) when the zip is ready.**
   The zip build produces them; a session with QR off writes none, so a stale
   list would be shown as if it described the recording just finished.

@@ -229,7 +229,10 @@ function formatErrors(errors: string[]): string {
  * into Downloads, and any other share failure falls through to the
  * download.
  */
-async function handleShareSession(blob: Blob, filename: string): Promise<void> {
+async function handleShareSession(
+  blob: Blob,
+  filename: string
+): Promise<boolean> {
   const { route, delivered } = await shareOrDownloadBlob(
     blob,
     filename,
@@ -238,7 +241,7 @@ async function handleShareSession(blob: Blob, filename: string): Promise<void> {
   log.info(
     `Session ${filename}: ${route} route, ${delivered ? 'delivered' : 'not delivered'}`
   );
-  if (delivered) return;
+  if (delivered) return true;
   // Nothing left the page. Not an error - the user dismissed a picker or
   // backed out of a share sheet - but silence here is indistinguishable
   // from a dead button, which is what the async-UI rule exists to prevent.
@@ -247,6 +250,7 @@ async function handleShareSession(blob: Blob, filename: string): Promise<void> {
       ? 'Nothing was shared - tap again to retry.'
       : 'Not saved - tap again to retry.'
   );
+  return false;
 }
 
 // --- Public API ---
@@ -419,19 +423,21 @@ export function showSessionSummary(data: SessionSummaryData): void {
 }
 
 /**
- * Share (or download) a finished session zip. Never rejects: a failure is
- * logged and shown, since `downloadBlob` can reject (a failing write, a
- * revoked handle) and an unhandled rejection would be a silent dead button.
+ * Share (or download) a finished session zip; resolves true when the file
+ * left the page. Never rejects: a failure is logged and shown, since
+ * `downloadBlob` can reject (a failing write, a revoked handle) and an
+ * unhandled rejection would be a silent dead button.
  */
 export async function shareSessionZip(
   blob: Blob,
   filename: string
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await handleShareSession(blob, filename);
+    return await handleShareSession(blob, filename);
   } catch (err) {
     log.warn('Sharing the session failed:', err);
     showError('Could not share the recording - see logs.');
+    return false;
   }
 }
 
