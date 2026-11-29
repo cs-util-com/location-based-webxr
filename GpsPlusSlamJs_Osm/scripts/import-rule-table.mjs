@@ -14,6 +14,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { toUsageCountsCsv } from "./poi-usage-counts.mjs";
 import {
   renderSnapshotModule,
   SHIPPED_EXCLUDED_COLUMNS,
@@ -23,13 +24,11 @@ import {
 const CSV_URL =
   "https://docs.google.com/spreadsheets/d/e/2PACX-1vRWD-aZgPzMYThZhVNkUomlhjq88MU9XnumlmFw4nYiiHB0VavFAtVrWKWjbB-nrjCsXo--CoWZW47k/pub?gid=0&single=true&output=csv";
 
-const OUT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "src",
-  "rules",
-  "default-rules.ts",
-);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT = join(HERE, "..", "src", "rules", "default-rules.ts");
+// Test-only, outside the published files: the usage counts that decide which
+// POI kinds get a model (see poi-usage-counts.mjs).
+const COUNTS_OUT = join(HERE, "poi-usage-counts.csv");
 
 const response = await fetch(CSV_URL, {
   headers: { "User-Agent": "osm-h3 import-rule-table" },
@@ -62,12 +61,17 @@ const version = new Date().toISOString().slice(0, 10);
 // Stripped HERE, at generation: the sheet keeps every column, the shipped
 // snapshot only the ones the package needs.
 const shipped = toShippedCsv(csv);
+const counts = toUsageCountsCsv(csv);
 
 writeFileSync(
   OUT,
   renderSnapshotModule({ csv: shipped, version, sourceUrl: CSV_URL }),
   "utf8",
 );
+writeFileSync(COUNTS_OUT, counts, "utf8");
 console.log(
   `Wrote ${OUT}\n  ${shipped.length} bytes (sheet: ${csv.length}), version ${version}, dropped ${SHIPPED_EXCLUDED_COLUMNS.join(", ")}`,
+);
+console.log(
+  `Wrote ${COUNTS_OUT}\n  ${counts.length} bytes; run the tests to see whether the POI model set still matches`,
 );

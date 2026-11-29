@@ -12,8 +12,8 @@ replaced, so the strip happens here, at generation.
 
 ## Public API
 
-- `SHIPPED_EXCLUDED_COLUMNS`: the sheet columns that never ship, `w` and
-  `Description`.
+- `SHIPPED_EXCLUDED_COLUMNS`: the sheet columns that never ship, `Count`, `w`
+  and `Description`.
 - `serializeCsv(rows, { trailingNewline })`: rows back to RFC 4180 CSV with LF
   line endings, quoting only where needed.
 - `stripColumns(csv, names)`: the CSV with the named header columns removed
@@ -31,9 +31,10 @@ replaced, so the strip happens here, at generation.
 - **A missing column throws.** A renamed sheet column would otherwise ship
   under its new name.
 - **A header without `id` throws**, since every row would be dropped.
-- **`Count` is deliberately not excluded**: `src/mesh/poi-ranking.ts` reads it
-  and `poi-models.test.ts` checks the committed model list against a ranking of
-  the snapshot.
+- **Nothing OSM-derived ships.** `Description` is OpenStreetMap wiki text,
+  `w` its wiki-page marker and `Count` taginfo usage counts. The counts still
+  decide which POI kinds get a model, so the importer projects them into the
+  test-only `poi-usage-counts.csv` (`poi-usage-counts.mjs`) instead.
 - `serializeCsv(parseCsv(text))` reproduces a sheet export byte for byte, so a
   re-import changes only what it strips.
 

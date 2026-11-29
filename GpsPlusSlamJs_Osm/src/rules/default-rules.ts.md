@@ -31,11 +31,13 @@ bottom tier, and the only one that works with no network and no cache.
   `store` is load-bearing (raised in review on #233).
 - **It ships inside the npm package, so it carries only what the package
   needs.** `scripts/rule-table-snapshot.mjs` strips the OpenStreetMap-wiki text
-  (`Description`, CC BY-SA), the wiki-page marker (`w`) and the id-less rows (a
+  (`Description`, CC BY-SA), the wiki-page marker (`w`), the usage counts
+  (`Count`) and the id-less rows (a
   pasted block of tag-usage statistics) at generation; the Google Sheet keeps
-  every column. `Count` (worldwide usage per tag) still ships because
-  `mesh/poi-ranking.ts` reads it. A hand edit that brought a stripped column
-  back fails `default-rules.test.ts`.
+  every column. `Count` (worldwide usage per tag, from taginfo) is stripped too;
+  the importer writes it to the test-only `scripts/poi-usage-counts.csv`, the
+  one place it is read. A hand edit that brought a stripped column back fails
+  `default-rules.test.ts`.
 - **Regenerating changes behaviour.** The captured sheet decides what every
   offline run scores, so a re-import is a behavioural change and belongs in its
   own commit with the capture date in the message.

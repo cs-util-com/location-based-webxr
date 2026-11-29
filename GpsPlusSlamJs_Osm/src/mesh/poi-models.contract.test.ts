@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import type { MeshData } from "./mesh-data.js";
 
-import { POI_FALLBACK_MODEL, POI_MODELS, poiModelFor } from "./poi-models.js";
+import {
+  POI_FALLBACK_MODEL,
+  POI_MODEL_LIMIT,
+  POI_MODELS,
+  poiModelFor,
+} from "./poi-models.js";
 import {
   POI_COLUMN_HEIGHT_M,
   POI_MARKER_MAX_HEIGHT_M,
   POI_SYMBOL_HEIGHT_M,
   POI_SYMBOL_SPAN_M,
 } from "./poi-primitives.js";
-import { POI_MODEL_LIMIT } from "./poi-ranking.js";
 
 /**
  * Every POI model is non-degenerate (W7, closes half of F28).

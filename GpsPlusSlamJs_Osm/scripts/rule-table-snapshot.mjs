@@ -24,11 +24,16 @@ import { parseCsv } from "../src/rules/csv.ts";
  * code reads either (the parser only blacklists the names so they cannot
  * become categories).
  *
- * `Count` (worldwide usage per tag) is NOT here although it is OSM-derived
- * too: `mesh/poi-ranking.ts` reads it, and `poi-models.test.ts` checks the
- * committed model list against a ranking of this snapshot.
+ * `Count` holds worldwide usage per tag, from taginfo. It only decides which
+ * POI kinds get a 3D model: the importer projects it into the test-only
+ * `scripts/poi-usage-counts.csv` (see `poi-usage-counts.mjs`), where a test
+ * checks the model registry against it, so nothing in the package reads it.
  */
-export const SHIPPED_EXCLUDED_COLUMNS = Object.freeze(["w", "Description"]);
+export const SHIPPED_EXCLUDED_COLUMNS = Object.freeze([
+  "Count",
+  "w",
+  "Description",
+]);
 
 /** One CSV field, quoted only when RFC 4180 requires it. */
 function serializeField(field) {

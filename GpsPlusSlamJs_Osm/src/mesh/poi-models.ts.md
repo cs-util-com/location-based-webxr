@@ -39,6 +39,7 @@ totals are a **range of roughly 2.1–2.5 m** rather than a flat 2.5 (DEC-S21).
   string `poiKind` returns.
 - `poiModelFor(kind): PoiModel | undefined` — `undefined` for the long tail,
   which falls back to the generic pin.
+- `POI_MODEL_LIMIT` (50): how many kinds get a model.
 
 ### The three builders, and why a ported model declares a target height
 
@@ -71,8 +72,9 @@ totals are a **range of roughly 2.1–2.5 m** rather than a flat 2.5 (DEC-S21).
 
 ## Invariants & assumptions
 
-- **Fifty, chosen by data rather than taste** (DEC-R4-7). The ranking is
-  `poi-ranking.ts` and a test asserts the registry still equals it — a ranked
+- **Fifty, chosen by data rather than taste** (DEC-R4-7). The ranking runs
+  over the captured usage counts in `scripts/poi-usage-counts.test.mjs`, which
+  asserts the registry still equals it — a ranked
   kind with no model is a marker that silently falls back to a cone, and a model
   outside the fifty is work spent on something the data says is rare.
 - **Each model is its own composition, not a shared shape at a different size.**

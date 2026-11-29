@@ -51,18 +51,19 @@ describe("stripColumns", () => {
 
 describe("toShippedCsv", () => {
   // Why this test matters: this is the exact transform the importer applies;
-  // it must drop the excluded columns and the id-less rows (spacers and a
-  // pasted usage-statistics block) while keeping Count, which code reads.
+  // it must drop the excluded columns (the usage counts and the wiki columns,
+  // all OSM-derived) and the id-less rows (spacers and a pasted
+  // usage-statistics block).
   it("drops excluded columns and rows without an id", () => {
     const csv =
       'id,Key,Count,w,Description,walkable\nx_y,x,"5\n1%",yes,wiki text,2\n,,339 789,,,\n';
-    expect(toShippedCsv(csv)).toBe('id,Key,Count,walkable\nx_y,x,"5\n1%",2\n');
+    expect(toShippedCsv(csv)).toBe("id,Key,walkable\nx_y,x,2\n");
   });
 
   // Why this test matters: without an id column every row would be dropped
   // and the snapshot would ship empty.
   it("throws when the header has no id column", () => {
-    expect(() => toShippedCsv("w,Description,walkable\n,,1\n")).toThrow(
+    expect(() => toShippedCsv("Count,w,Description,walkable\n,,,1\n")).toThrow(
       /no id column/,
     );
   });

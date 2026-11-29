@@ -72,8 +72,8 @@ const PITCH_M = PAD_M + PAD_GAP_M;
 /**
  * Where every kind and every one of its variants stands (DEC-R6-32).
  *
- * KINDS STAY IN RANKING ORDER along x: `poi-ranking.ts` chose these fifty by
- * global usage count, so reading left to right is reading most-common to least
+ * KINDS STAY IN RANKING ORDER along x: these fifty were chosen by global usage
+ * count (checked in the osm-h3 package's `scripts/poi-usage-counts.test.mjs`), so reading left to right is reading most-common to least
  * — which is the order in which a wrong model matters.
  *
  * **ONE COLUMN PER KIND ON X, VARIANTS RECEDING ON Z, and the up axis unused.**
@@ -350,8 +350,8 @@ export function buildGallery(container: HTMLElement): () => void {
   //
   // Panning is already part of using this page (the row has been 400 m wide
   // since DEC-R6-32 put variants on Z), so the trade is only about where it
-  // STARTS. It starts at the left, because `poi-ranking.ts` orders kinds by
-  // global usage — so opening on the left is opening on the markers a user will
+  // STARTS. It starts at the left, because the models are ordered by global
+  // usage — so opening on the left is opening on the markers a user will
   // actually meet most often.
   const visibleKinds = 7;
   const span = visibleKinds * PITCH_M;
