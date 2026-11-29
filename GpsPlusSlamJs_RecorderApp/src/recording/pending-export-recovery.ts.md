@@ -37,7 +37,10 @@ dismiss }`, all `Promise<void>` that never reject.
   browser waits, so a share right after packaging would fall back to a
   download. The packaged row turns its button into "Share zip".
 - One kept Blob, in a closure (not the store): starting another row drops
-  it (the slice clears `readySession`, and the closure follows).
+  it (the slice clears `readySession`, and the closure follows). A zip
+  built for a store that was swapped away meanwhile is dropped, never
+  kept over the current row's, and a delivered share clears the kept Blob
+  only if it is still its own zip.
 - Follows the async-ui rule: the row is busy (and every row disabled) while
   the zip builds, counting the files like the summary does, or while the
   sheet is open; the final state is the ready row or
@@ -48,12 +51,16 @@ dismiss }`, all `Promise<void>` that never reject.
 - A failed packaging says the recording is still stored on this device,
   except when its folder is gone (`RecordingNotFoundError`): then it says
   the files are no longer on this device and points to Remove from list.
-- One job at a time: a tap while any row is busy is ignored.
-- A job outlives a store swap (Enter AR and Start are not disabled while a
-  row packages), so its progress and its end name its session and the slice
-  ignores them unless that session is the current store's busy row: a late
-  job from an earlier store never shows its count on, or idles, another
-  row.
+- One job at a time per store: a tap while any row of the current store is
+  busy is ignored. A job outlives a store swap (Enter AR and Start are not
+  disabled while a row packages), so after a swap a new store may run its
+  own job while the earlier one finishes.
+- Each job reports its progress, its ready row and its end to the store
+  that claimed its row, never to whichever store is current, and the slice
+  ignores reports for a session that is not its busy row: a late job from
+  an earlier store never shows its count on, marks ready, or idles a row of
+  the current store, even one for the same recording. Only the list reload
+  after a delivered share goes to the current store.
 - "Remove from list" asks first; it removes only the list entry, never the
   recording's files.
 - A failing list read at startup is logged and leaves the store as it was;
@@ -69,7 +76,9 @@ dismiss }`, all `Promise<void>` that never reject.
 - `pending-export-recovery.test.ts`: package then share then removal, the
   progress reported into the store and cleared at the end (also after a
   failure), the progress throttle with the last file passed, a late job
-  from an earlier store kept off the current busy row, a
+  from an earlier store kept off the current busy row (also for the same
+  recording), a late job or share of an earlier store leaving the current
+  row's kept zip shareable, a
   cancelled share keeps the row ready, another row drops the kept zip, the
   gone-files text, the export failure, the double tap, dismiss after
   confirmation, a failed dismissal, a failing read.

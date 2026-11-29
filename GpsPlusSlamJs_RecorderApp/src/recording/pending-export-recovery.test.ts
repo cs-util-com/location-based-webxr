@@ -172,6 +172,133 @@ describe('createPendingExportRecovery', () => {
     expect(view().busySession).toBeNull();
   });
 
+  /** Two stores, swapped mid-job, and every export held until released. */
+  function swappedStores() {
+    const jobs: {
+      report: (p: ZipExportProgress) => void;
+      release: () => void;
+    }[] = [];
+    const fresh = () =>
+      configureStore({ reducer: { pendingExports: pendingExportsReducer } });
+    let current = fresh();
+    const share = vi.fn((_blob: Blob, _name: string) => Promise.resolve(true));
+    const exportZip = vi.fn(
+      (
+        _scenario: string,
+        session: string,
+        options?: { onProgress?: (p: ZipExportProgress) => void }
+      ) =>
+        new Promise<ZipExportResult>((resolve) => {
+          jobs.push({
+            report: (p) => options?.onProgress?.(p),
+            release: () =>
+              resolve({ blob: new Blob([`zip of ${session}`]), fileCount: 3 }),
+          });
+        })
+    );
+    let onFile: PendingExport[] = [
+      entry,
+      { ...entry, sessionName: 'recording-8' },
+    ];
+    const list: PendingExportStore = {
+      list: vi.fn(() => Promise.resolve(onFile)),
+      add: vi.fn(),
+      remove: vi.fn((name: string) => {
+        onFile = onFile.filter((e) => e.sessionName !== name);
+        return Promise.resolve(onFile);
+      }),
+    };
+    const { recovery } = setup({
+      getStore: () => current,
+      exportZip,
+      share,
+      list,
+    });
+    const swap = (entries: PendingExport[]) => {
+      current = fresh();
+      current.dispatch(pendingExportsLoaded(entries));
+    };
+    const view = () => selectPendingExports(current.getState());
+    return { jobs, recovery, swap, view, share, exportZip };
+  }
+
+  // Why: a job from an earlier store that finishes after the current
+  // store's job must not overwrite the current row's kept zip; otherwise
+  // the ready row's Share tap finds a zip of another recording, drops it
+  // and silently packages again.
+  it('keeps the current row shareable when a job from an earlier store finishes later', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const { jobs, recovery, swap, view, share, exportZip } = swappedStores();
+    swap([entry, other]);
+    const first = recovery.packageOrShare('recording-7');
+    swap([entry, other]);
+    const second = recovery.packageOrShare('recording-8');
+    jobs[1]!.release();
+    await second;
+    jobs[0]!.release();
+    await first;
+    expect(view().readySession).toBe('recording-8');
+    // The export starts synchronously, so a re-package shows here at once.
+    const third = recovery.packageOrShare('recording-8');
+    expect(exportZip).toHaveBeenCalledTimes(2);
+    await third;
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share.mock.calls[0]![1]).toBe('recording-8.zip');
+    expect(await share.mock.calls[0]![0].text()).toBe('zip of recording-8');
+  });
+
+  // Why: the same overwrite from the share side. A share sheet still open
+  // from an earlier store must, when it delivers, drop only its own zip,
+  // not the zip a newer store's row packaged meanwhile.
+  it('keeps the current row shareable when a share from an earlier store delivers later', async () => {
+    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
+    const { jobs, recovery, swap, view, share, exportZip } = swappedStores();
+    let deliver!: (ok: boolean) => void;
+    share.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (deliver = resolve))
+    );
+    swap([entry, other]);
+    const packaged = recovery.packageOrShare('recording-7');
+    jobs[0]!.release();
+    await packaged;
+    const sharing = recovery.packageOrShare('recording-7');
+    swap([entry, other]);
+    const second = recovery.packageOrShare('recording-8');
+    jobs[1]!.release();
+    await second;
+    deliver(true);
+    await sharing;
+    expect(view().readySession).toBe('recording-8');
+    const third = recovery.packageOrShare('recording-8');
+    expect(exportZip).toHaveBeenCalledTimes(2);
+    await third;
+    expect(share.mock.calls[1]![1]).toBe('recording-8.zip');
+  });
+
+  // Why: the slice matches a job only by its session name, so a job that
+  // dispatches into whichever store is current would drive the current
+  // store's job for the SAME recording: its count, and its end, which
+  // would idle the row mid-build and allow a second concurrent build.
+  it('keeps a job for the same recording from an earlier store off the current one', async () => {
+    const { jobs, recovery, swap, view } = swappedStores();
+    swap([entry]);
+    const first = recovery.packageOrShare('recording-7');
+    swap([entry]);
+    const second = recovery.packageOrShare('recording-7');
+    expect(view().busySession).toBe('recording-7');
+    jobs[1]!.report({ filesDone: 1, filesTotal: 9, bytesDone: 1 });
+    jobs[0]!.report({ filesDone: 3, filesTotal: 3, bytesDone: 3 });
+    expect(view().progress).toEqual({ filesDone: 1, filesTotal: 9 });
+    jobs[0]!.release();
+    await first;
+    expect(view().busySession).toBe('recording-7');
+    expect(view().readySession).toBeNull();
+    jobs[1]!.release();
+    await second;
+    expect(view().busySession).toBeNull();
+    expect(view().readySession).toBe('recording-7');
+  });
+
   // Why: the list must show what the file holds on every (re)load.
   it('refresh loads the durable list into the store', async () => {
     const { recovery, view } = setup();

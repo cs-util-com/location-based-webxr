@@ -110,19 +110,25 @@ export function createPendingExportRecovery(
   async function packageOrShare(sessionName: string): Promise<void> {
     const entry = state().entries.find((e) => e.sessionName === sessionName);
     if (!entry || !claim(sessionName)) return;
+    // The job reports to the store that claimed its row, not to whichever
+    // is current when it reports: the slice matches a job by session name
+    // only, so a job of an earlier store would otherwise drive a newer
+    // store's job for the same recording.
+    const store = deps.getStore();
     const ready =
       state().readySession === sessionName && kept?.sessionName === sessionName
         ? kept
         : null;
     try {
       if (ready) await shareKept(ready);
-      else await packageOne(entry.scenarioName, sessionName);
+      else await packageOne(store, entry.scenarioName, sessionName);
     } finally {
-      deps.getStore().dispatch(recoveryEnded(sessionName));
+      store.dispatch(recoveryEnded(sessionName));
     }
   }
 
   async function packageOne(
+    store: RecoveryStore,
     scenarioName: string,
     sessionName: string
   ): Promise<void> {
@@ -130,17 +136,18 @@ export function createPendingExportRecovery(
       const { blob } = await deps.exportZip(scenarioName, sessionName, {
         onProgress: throttleProgress(
           ({ filesDone, filesTotal }) =>
-            deps
-              .getStore()
-              .dispatch(
-                recoveryProgressed({ sessionName, filesDone, filesTotal })
-              ),
+            store.dispatch(
+              recoveryProgressed({ sessionName, filesDone, filesTotal })
+            ),
           { now: deps.now, intervalMs: deps.progressIntervalMs }
         ),
       });
       if (!(blob instanceof Blob)) throw new Error('Packaging produced no zip');
+      // A store swapped away while the zip built shows its row no more: the
+      // zip is dropped rather than overwrite the current row's kept one.
+      if (deps.getStore() !== store) return;
       kept = { sessionName, blob };
-      deps.getStore().dispatch(recoveryReady(sessionName));
+      store.dispatch(recoveryReady(sessionName));
     } catch (err) {
       log.error(`Packaging ${sessionName} from the list failed:`, err);
       deps.showError(packagingErrorText(sessionName, err));
@@ -154,8 +161,9 @@ export function createPendingExportRecovery(
     // `share` never rejects and shows its own failure.
     if (!(await deps.share(zip.blob, `${zip.sessionName}.zip`))) return;
     // Off the list only once the zip left the page: a cancelled share
-    // keeps the row ready for another tap.
-    kept = null;
+    // keeps the row ready for another tap. Only this zip: another row may
+    // have been packaged since.
+    if (kept === zip) kept = null;
     try {
       deps
         .getStore()
