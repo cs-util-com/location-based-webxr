@@ -210,6 +210,25 @@ describe("drawMeshLayers — what reaches the scene", () => {
     for (const object of objects) expect(object).toBeInstanceOf(THREE.Object3D);
   });
 
+  // The city shadows decide casting by this tag: a building mesh without it
+  // would never cast, a pin with the wrong one would.
+  it("tags every object with its layer, keeping a builder's own tag", () => {
+    const { objects } = drawMeshLayers(fullMesh(), ALL_ON);
+    const tags = objects.map((o) => o.userData["cityLayer"] as unknown);
+    expect([...new Set(tags)].sort()).toEqual(
+      [
+        "areas",
+        "buildings",
+        "furniture",
+        "plates",
+        "poi",
+        "roads",
+        "trees",
+        "woods",
+      ].sort(),
+    );
+  });
+
   it("draws nothing for a layer that is off", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       ...ALL_ON,

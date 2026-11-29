@@ -114,6 +114,12 @@ None. Entry point only, loaded by `index.html`.
   read-only boot override like `?roofs=off`, never written back, and not
   part of `?light=`. The AR session never draws through it (its own
   renderer; `BuildingView` is suspended).
+- **The building shadows** are off by default. **`?cityShadows=`** seeds
+  the store's choice at boot (`parseCityShadows`: `1` or `on` for `auto`,
+  or a tier; an unknown value warns once and stays off). The same store
+  subscription as the AO calls `buildingView.setCityShadows` with
+  `selectEffectiveShadowTier` for the device class (a coarse pointer is a
+  phone, as for the woods governor).
 - **A RE-ANCHOR clears the route; an ordinary publish does not.** Every point on
   the drawn polyline is expressed in the scene's ENU frame, and round 5B's whole
   guarantee is that an ordinary step leaves that frame alone. So the route

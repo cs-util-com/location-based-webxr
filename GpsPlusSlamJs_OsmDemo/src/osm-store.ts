@@ -35,6 +35,12 @@ import {
   type OsmViewState,
 } from "gps-plus-slam-app-framework/state";
 import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import {
+  effectiveShadowTier,
+  type ShadowChoice,
+  type ShadowDeviceClass,
+  type ShadowTier,
+} from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import type { GeoEvent, LatLng } from "gps-plus-slam-osm";
 
 import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
@@ -69,6 +75,12 @@ export interface DemoRootState {
    * switching it redraws the frame and rebuilds nothing.
    */
   readonly ambientOcclusion: boolean;
+  /**
+   * The building shadows the user chose (`off`, `auto` or a tier); the
+   * tier in effect is `selectEffectiveShadowTier`. A view setting like the
+   * AO: switching it recompiles the lit programs and rebuilds nothing.
+   */
+  readonly cityShadows: ShadowChoice;
   /**
    * The chosen colour scheme (colour schemes plan 2026-11-10-0841 section
    * 4.4). The demo's own reducer rather than a field of the framework's
@@ -120,6 +132,8 @@ export interface CreateDemoStoreOptions {
   readonly category: string;
   /** The AO switch at boot, from the link (`?ao=off`); on when absent. */
   readonly ambientOcclusion?: boolean;
+  /** The building shadows at boot, from the link (`?cityShadows=`); off when absent. */
+  readonly cityShadows?: ShadowChoice;
   /** The scheme at boot, from the link (`?scheme=`); the default when absent. */
   readonly colourScheme?: LookChoice;
   /** The switch at boot, from the link (`?roofs=off`); on when absent. */
@@ -164,6 +178,48 @@ function ambientOcclusionReducer(initial: boolean) {
 /** Whether the 3D view draws ambient occlusion. */
 export function selectAmbientOcclusion(state: DemoRootState): boolean {
   return state.ambientOcclusion;
+}
+
+const CITY_SHADOWS_CHANGED = "cityShadows/changed";
+const SHADOW_CHOICES: readonly ShadowChoice[] = [
+  "off",
+  "auto",
+  "low",
+  "phone",
+  "high",
+];
+
+/** The building shadows' choice (the link at boot, the light dialog after). */
+export function cityShadowsChanged(choice: ShadowChoice): {
+  readonly type: typeof CITY_SHADOWS_CHANGED;
+  readonly payload: ShadowChoice;
+} {
+  return { type: CITY_SHADOWS_CHANGED, payload: choice };
+}
+
+/** The choice reducer; a payload that is not a choice is ignored. */
+function cityShadowsReducer(initial: ShadowChoice) {
+  return (
+    state: ShadowChoice = initial,
+    action: { readonly type: string; readonly payload?: unknown },
+  ): ShadowChoice => {
+    if (action.type !== CITY_SHADOWS_CHANGED) return state;
+    const choice = SHADOW_CHOICES.find((c) => c === action.payload);
+    return choice ?? state;
+  };
+}
+
+/** What the user chose for the building shadows. */
+export function selectCityShadows(state: DemoRootState): ShadowChoice {
+  return state.cityShadows;
+}
+
+/** The building shadows' tier in effect on this device class. */
+export function selectEffectiveShadowTier(
+  state: DemoRootState,
+  deviceClass: ShadowDeviceClass,
+): ShadowTier {
+  return effectiveShadowTier(state.cityShadows, deviceClass);
 }
 
 const COLOUR_SCHEME_CHANGED = "colourScheme/changed";
@@ -535,6 +591,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
       ambientOcclusion: ambientOcclusionReducer(
         options.ambientOcclusion ?? true,
       ),
+      cityShadows: cityShadowsReducer(options.cityShadows ?? "off"),
       colourScheme: colourSchemeReducer(
         options.colourScheme ?? DEFAULT_COLOUR_SCHEME,
       ),

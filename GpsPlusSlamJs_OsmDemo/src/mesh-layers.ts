@@ -733,7 +733,12 @@ export function drawMeshLayers(
     // baseline that no longer exists, and a field that can only ever hold one
     // value is a field that can only ever be wrong.
     if (!(layers?.[descriptor.layer] ?? true)) continue;
-    objects.push(...descriptor.build(mesh, hostAware));
+    const built = descriptor.build(mesh, hostAware);
+    // THE LAYER TAG the city shadows' table reads (`city-shadows.ts`); a
+    // builder's own finer tag (the furniture's) is kept.
+    for (const object of built)
+      object.userData["cityLayer"] ??= descriptor.layer;
+    objects.push(...built);
     stats = { ...stats, ...descriptor.counters(mesh) };
   }
   return { objects, stats };

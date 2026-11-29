@@ -18,6 +18,9 @@ import { describe, it, expect, vi } from "vitest";
 
 import {
   ambientOcclusionChanged,
+  cityShadowsChanged,
+  selectCityShadows,
+  selectEffectiveShadowTier,
   colourSchemeChanged,
   createDemoStore,
   inventedRoofsChanged,
@@ -343,6 +346,38 @@ describe("the ambient occlusion switch", () => {
     plain.store.dispatch(ambientOcclusionChanged(false));
     expect(selectAmbientOcclusion(plain.store.getState())).toBe(false);
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
+  });
+});
+
+describe("the building shadows choice", () => {
+  // The store holds the CHOICE; the tier in effect is derived per device
+  // class, so `auto` on a device whose tier is off never turns shadows on.
+  it("starts off, or from the link, takes only choices and derives the tier", () => {
+    const plain = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+    });
+    expect(selectCityShadows(plain.store.getState())).toBe("off");
+    expect(selectEffectiveShadowTier(plain.store.getState(), "desktop")).toBe(
+      "off",
+    );
+    const linked = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+      cityShadows: "auto",
+    });
+    expect(selectEffectiveShadowTier(linked.store.getState(), "desktop")).toBe(
+      "high",
+    );
+    expect(selectEffectiveShadowTier(linked.store.getState(), "phone")).toBe(
+      "phone",
+    );
+    linked.store.dispatch({ type: "cityShadows/changed", payload: "ultra" });
+    expect(selectCityShadows(linked.store.getState())).toBe("auto");
+    linked.store.dispatch(cityShadowsChanged("low"));
+    expect(selectEffectiveShadowTier(linked.store.getState(), "phone")).toBe(
+      "low",
+    );
   });
 });
 

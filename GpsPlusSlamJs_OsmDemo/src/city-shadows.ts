@@ -1,0 +1,367 @@
+/**
+ * The city view's building shadows: OsmDemo's wiring of the framework's
+ * cached two-map sun shadow (`visualization/two-map-sun-shadow`). It holds
+ * OsmDemo's layer table (which tagged layer casts and receives in which
+ * caster mode) and the held inputs the mode is derived from, and feeds the
+ * controller the view's sun, orbit and city box. Every rule (the mode, the
+ * caster generation, when a map renders, the fit, the tiers) is the
+ * framework's; this file holds data and calls only.
+ *
+ * @see city-shadows.ts.md
+ */
+
+import * as THREE from "three";
+import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
+import type { CityBox } from "gps-plus-slam-app-framework/visualization/shadow-fit";
+import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
+import type { Vec3 } from "gps-plus-slam-app-framework/visualization/sun-shadow-rig";
+import { withTwoMapShadow } from "gps-plus-slam-app-framework/visualization/two-map-shadow";
+import {
+  casterGeneration,
+  castingMode,
+  type MapRenderPlan,
+  type ShadowCastingMode,
+  type ShadowChoice,
+  type ShadowFlags,
+  type ShadowTier,
+} from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
+import type { ShadowLayerTable } from "gps-plus-slam-app-framework/visualization/shadow-casting";
+import {
+  createTwoMapSunShadow,
+  type TwoMapSunShadow,
+} from "gps-plus-slam-app-framework/visualization/two-map-sun-shadow";
+
+import { AR_SHADOW_CASTER, AR_SHADOW_PLANE_LAYER } from "./ar-sun-shadow.js";
+
+/** The layer of an object tagged by the AR shadow prototype (pins, beacons, pole). */
+export const AR_CASTER_LAYER = "arCaster";
+/** The ground plane (tagged by `createCityShadows`). */
+export const GROUND_LAYER = "ground";
+/** The userData key a mesh layer's objects carry (`drawMeshLayers`). */
+export const CITY_LAYER_KEY = "cityLayer";
+
+const NONE: ShadowFlags = Object.freeze({ cast: false, receive: false });
+const CAST: ShadowFlags = Object.freeze({ cast: true, receive: true });
+const RECEIVE: ShadowFlags = Object.freeze({ cast: false, receive: true });
+const ONLY_CAST: ShadowFlags = Object.freeze({ cast: true, receive: false });
+
+/** Today's flags outside the city mode: nothing receives, nothing casts. */
+const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
+
+/**
+ * OsmDemo's layer table. In `city`: buildings (barriers are part of their
+ * mesh) cast and receive; the ground, roads, trees and the woods receive;
+ * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
+ * stays the loudest thing). Trees do not cast: their cost was never
+ * measured. In `ar` and `off` the rows reproduce the flags from before the
+ * city shadows: only the tagged AR casters cast, in `ar`, and only the AR
+ * shadow plane receives.
+ */
+export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
+  rows: Object.freeze({
+    buildings: { ...NOT_IN_CITY, city: CAST },
+    roads: { ...NOT_IN_CITY, city: RECEIVE },
+    trees: { ...NOT_IN_CITY, city: RECEIVE },
+    woods: { ...NOT_IN_CITY, city: RECEIVE },
+    [GROUND_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
+    [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: NONE },
+    [AR_SHADOW_PLANE_LAYER]: { off: RECEIVE, ar: RECEIVE, city: RECEIVE },
+  }),
+  fallback: Object.freeze({ off: NONE, ar: NONE, city: NONE }),
+  layerOf: cityShadowLayerOf,
+});
+
+/**
+ * A mesh's layer: the AR tags first (a POI pin is an AR caster whatever
+ * layer built it), then the nearest `cityLayer` tag up the parents.
+ */
+export function cityShadowLayerOf(object: THREE.Object3D): string | undefined {
+  for (let o: THREE.Object3D | null = object; o !== null; o = o.parent) {
+    if (o.userData[AR_SHADOW_CASTER] === true) return AR_CASTER_LAYER;
+    const layer: unknown = o.userData[CITY_LAYER_KEY];
+    if (typeof layer === "string") return layer;
+  }
+  return undefined;
+}
+
+const CHOICES: readonly ShadowChoice[] = [
+  "off",
+  "auto",
+  "low",
+  "phone",
+  "high",
+];
+
+/**
+ * `?cityShadows=`: a tier, `auto`, or `1` / `on` / `true` for `auto`;
+ * absent, `off`; unknown, `off` with one warning (as `resolveLookChoice`).
+ */
+export function parseCityShadows(
+  search: string,
+  // eslint-disable-next-line no-console -- the one report of a mistyped link
+  warn: (message: string) => void = console.warn,
+): ShadowChoice {
+  const raw = new URLSearchParams(search).get("cityShadows");
+  if (raw === null) return "off";
+  const v = raw.trim().toLowerCase();
+  if (v === "1" || v === "on" || v === "true") return "auto";
+  const known = CHOICES.find((c) => c === v);
+  if (known !== undefined) return known;
+  warn(
+    `cityShadows=${raw} is not off, auto, low, phone or high; shadows stay off`,
+  );
+  return "off";
+}
+
+let chunkInstalled = false;
+
+/** Installs the two-map rewrite once per page (inert with one shadow). */
+function installTwoMapChunk(): void {
+  if (chunkInstalled) return;
+  THREE.ShaderChunk.lights_fragment_begin = withTwoMapShadow(
+    THREE.ShaderChunk.lights_fragment_begin,
+  );
+  chunkInstalled = true;
+}
+
+export interface CityShadowsConfig {
+  readonly renderer: THREE.WebGLRenderer;
+  /** The view's sun; a child of `scene`. */
+  readonly sun: THREE.DirectionalLight;
+  readonly scene: THREE.Object3D;
+  /** The map-derived content (buildings, pins, beacons, AR props). */
+  readonly content: THREE.Object3D;
+  /** The ground plane (on the scene, not in the content). */
+  readonly ground: THREE.Object3D;
+  /** The ground's half extent, metres (`TERRAIN_EXTENT_M`). */
+  readonly groundHalfExtentM: number;
+}
+
+/** What the view knows in a frame, in the scene's frame. */
+export interface CityShadowView {
+  readonly target: Vec3;
+  readonly cameraDistanceM: number;
+}
+
+export interface CityShadows {
+  /** The city tier IN EFFECT (the store's selector), `off` for none. */
+  setTier(tier: ShadowTier): void;
+  /** What the AR sun shadow (or the shadow check) last asked for. */
+  setArCasting(on: boolean): void;
+  /** The shadow check keeps the sun casting whatever the city tier. */
+  setShadowCheck(on: boolean): void;
+  suspend(): void;
+  resume(): void;
+  /** The casters were rebuilt or added (a build, props, beacons). */
+  castersChanged(): void;
+  /** The woods governor moved the woods' share. */
+  woodsChanged(): void;
+  /** The view placed the sun along this unit direction. */
+  sunChanged(sunDir: Vec3): void;
+  /** Before each render: the maps this frame renders. */
+  frame(view: CityShadowView): MapRenderPlan;
+  readonly mode: ShadowCastingMode;
+  readonly tier: ShadowTier;
+  /** Map renders requested so far, every tier together. */
+  readonly renders: number;
+  /** How many meshes cast in the current mode. */
+  readonly casterCount: number;
+  /** Changes with every re-application of the flags. */
+  readonly castingGeneration: number;
+  dispose(): void;
+}
+
+const NO_PLAN: MapRenderPlan = Object.freeze({
+  near: false,
+  far: false,
+  again: false,
+});
+
+function finiteBox(box: THREE.Box3): boolean {
+  return !box.isEmpty() && [box.min.y, box.max.y].every(Number.isFinite);
+}
+
+/**
+ * Creates the wiring with the tier `off`; nothing changes on the scene until
+ * a tier is set or the AR casting is asked for.
+ *
+ * @throws RangeError for a sun that is not a child of `scene` or a ground
+ *   half extent that is not > 0.
+ */
+export function createCityShadows(config: CityShadowsConfig): CityShadows {
+  const { sun, scene, content, ground } = config;
+  if (sun.parent !== scene) {
+    throw new RangeError("the sun light must be a child of the scene");
+  }
+  if (!(
+    Number.isFinite(config.groundHalfExtentM) && config.groundHalfExtentM > 0
+  )) {
+    throw new RangeError(
+      `the ground half extent must be > 0, got ${config.groundHalfExtentM}`,
+    );
+  }
+  ground.userData[CITY_LAYER_KEY] = GROUND_LAYER;
+  let tier: ShadowTier = "off";
+  let arCasting = false;
+  let suspended = false;
+  let shadowCheck = false;
+  let mode: ShadowCastingMode = "off";
+  let controller: TwoMapSunShadow | undefined;
+  let rendersBefore = 0;
+  let buildGeneration = 0;
+  let woodsGeneration = 0;
+  let castingGeneration = 0;
+  let casterCount = 0;
+  let sunDir: Vec3 | undefined;
+  let city: CityBox | undefined;
+  let disposed = false;
+
+  const countCasters = (): number => {
+    let n = 0;
+    content.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.castShadow) n += 1;
+    });
+    return n;
+  };
+
+  /** The caster box: the ground's square, the casters' lowest and highest. */
+  const measureCity = (): CityBox => {
+    const box = new THREE.Box3();
+    content.updateMatrixWorld(true);
+    content.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.castShadow && o.visible) {
+        box.expandByObject(o);
+      }
+    });
+    const groundY = ground.position.y;
+    const low = finiteBox(box) ? Math.min(box.min.y, groundY) : groundY;
+    const high = finiteBox(box) ? box.max.y : groundY;
+    return {
+      centre: [ground.position.x, low, ground.position.z],
+      halfExtentM: config.groundHalfExtentM,
+      maxHeightM: Math.max(0, high - low),
+    };
+  };
+
+  const applyMode = (): void => {
+    mode = castingMode({ arCasting, suspended, cityTier: tier });
+    applyShadowCasting(content, mode, CITY_SHADOW_LAYERS);
+    applyShadowCasting(ground, mode, CITY_SHADOW_LAYERS);
+    castingGeneration += 1;
+    casterCount = countCasters();
+    city = undefined;
+  };
+
+  const releaseController = (): void => {
+    if (!controller) return;
+    rendersBefore += controller.renders;
+    controller.dispose();
+    controller = undefined;
+  };
+
+  /** The controller follows the tier; off disposes it (today's sun). */
+  const applyTier = (): void => {
+    if (tier === "off") {
+      releaseController();
+    } else if (controller) {
+      controller.setTier(tier);
+    } else {
+      installTwoMapChunk();
+      enableSunShadows(config.renderer);
+      controller = createTwoMapSunShadow({ sun, parent: scene, tier });
+      if (suspended) controller.release();
+    }
+    // The compile check owns the sun's cast flag while the city does not.
+    if (shadowCheck && controller === undefined) sun.castShadow = true;
+  };
+
+  const generation = (): string =>
+    casterGeneration(
+      buildGeneration,
+      { woods: woodsGeneration },
+      mode,
+      CITY_SHADOW_LAYERS,
+    );
+
+  const live = (): boolean => !disposed;
+
+  return {
+    setTier(next) {
+      if (!live() || next === tier) return;
+      tier = next;
+      applyTier();
+      applyMode();
+    },
+    setArCasting(on) {
+      if (!live()) return;
+      arCasting = on;
+      applyMode();
+    },
+    setShadowCheck(on) {
+      if (!live()) return;
+      shadowCheck = on;
+      applyTier();
+    },
+    suspend() {
+      if (!live() || suspended) return;
+      suspended = true;
+      controller?.release();
+      applyMode();
+    },
+    resume() {
+      if (!live() || !suspended) return;
+      suspended = false;
+      applyMode();
+      controller?.restore();
+    },
+    castersChanged() {
+      if (!live()) return;
+      buildGeneration += 1;
+      applyMode();
+    },
+    woodsChanged() {
+      if (!live()) return;
+      woodsGeneration += 1;
+    },
+    sunChanged(dir) {
+      if (!live()) return;
+      sunDir = [dir[0], dir[1], dir[2]];
+    },
+    frame(view) {
+      if (!controller || suspended || sunDir === undefined) return NO_PLAN;
+      // A re-anchor moves the ground: the city box moves with it.
+      const moved =
+        city !== undefined &&
+        (city.centre[0] !== ground.position.x ||
+          city.centre[2] !== ground.position.z);
+      if (city === undefined || moved) city = measureCity();
+      return controller.update({
+        sunDir,
+        target: view.target,
+        cameraDistanceM: view.cameraDistanceM,
+        city,
+        casterGeneration: generation(),
+      });
+    },
+    get mode() {
+      return mode;
+    },
+    get tier() {
+      return tier;
+    },
+    get renders() {
+      return rendersBefore + (controller?.renders ?? 0);
+    },
+    get casterCount() {
+      return casterCount;
+    },
+    get castingGeneration() {
+      return castingGeneration;
+    },
+    dispose() {
+      if (disposed) return;
+      releaseController();
+      disposed = true;
+    },
+  };
+}

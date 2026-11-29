@@ -370,6 +370,12 @@ export interface PerfReportInput {
     readonly readout: string;
     readonly drawCost: DrawCost | undefined;
     readonly inventedTrees: number;
+    /** The building shadows: the tier, map renders, the last map frame. */
+    readonly shadows?: {
+      readonly tier: string;
+      readonly renders: number;
+      readonly lastMapFrameMs: number | undefined;
+    };
   };
 }
 
@@ -442,6 +448,11 @@ function summaryLines(input: PerfReportInput, summary: FrameSummary): string[] {
         ? "replayable no (a ring dropped its oldest entries)"
         : "replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)",
     `woods ${percent(now.share)} (${now.mode}) · governor average ${ms(now.averageMs)} ms`,
+    ...(now.shadows === undefined
+      ? []
+      : [
+          `shadows ${now.shadows.tier} · maps rendered ${now.shadows.renders} · last map frame ${ms(now.shadows.lastMapFrameMs)} ms`,
+        ]),
   ];
 }
 
@@ -524,6 +535,14 @@ export function buildPerfReport(input: PerfReportInput): string {
       readout: now.readout,
       drawCost: now.drawCost ?? null,
       inventedTrees: now.inventedTrees,
+      shadows:
+        now.shadows === undefined
+          ? null
+          : {
+              tier: now.shadows.tier,
+              renders: now.shadows.renders,
+              lastMapFrameMs: tenth(now.shadows.lastMapFrameMs),
+            },
     },
     device,
     settings,

@@ -31,6 +31,9 @@ the counters and the layers only OsmDemo draws.
 - `drawMeshLayers(mesh, layers?) → { objects, stats }` — builds every enabled
   layer. No error modes: an empty layer yields no objects, and an unknown key in
   `layers` is ignored because the loop is driven by the table, not by the input.
+  Every built object carries `userData.cityLayer` set to its row's layer
+  unless its builder set one (the furniture's): the city shadows' layer table
+  (`city-shadows.ts`) reads it.
 - `showCosmetic(root, visible)` - shows or hides every object under `root`
   tagged `userData.cosmetic` (the woods layer), leaving mapped objects alone.
   Absolute, so idempotent after a rebuild. `BuildingView.setArShellMaterial`

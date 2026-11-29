@@ -348,6 +348,40 @@ describe("buildPerfReport", () => {
   });
 });
 
+describe("buildPerfReport, the building shadows", () => {
+  // The phone check reads the shadow cost from this log, never from a
+  // screenshot: the line and the JSON must carry it, and a report without
+  // shadows must not invent one.
+  it("carries the shadow line and JSON only when given", () => {
+    const base = input();
+    const withShadows = buildPerfReport({
+      ...base,
+      now: {
+        ...base.now,
+        shadows: { tier: "phone", renders: 7, lastMapFrameMs: 12.34 },
+      },
+    });
+    expect(withShadows).toContain(
+      "shadows phone · maps rendered 7 · last map frame 12.3 ms",
+    );
+    const json = reportJson(withShadows) as {
+      now: {
+        shadows: { tier: string; renders: number; lastMapFrameMs: number };
+      };
+    };
+    expect(json.now.shadows).toEqual({
+      tier: "phone",
+      renders: 7,
+      lastMapFrameMs: 12.3,
+    });
+    const without = buildPerfReport(base);
+    expect(without).not.toContain("maps rendered");
+    expect(
+      (reportJson(without) as { now: { shadows: unknown } }).now.shadows,
+    ).toBeNull();
+  });
+});
+
 describe("buildPerfReport, the replay and the draw cost", () => {
   // The governor-relevant fields, each with a value no other field has, so
   // a report that put one in another's place fails here.

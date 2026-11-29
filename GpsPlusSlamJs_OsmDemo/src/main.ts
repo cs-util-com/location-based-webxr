@@ -104,6 +104,7 @@ import {
 import { startArMode, type ArMode } from "./ar-mode.js";
 import { autoElevationEnabled } from "./ar-elevation-auto.js";
 import { shadowCheckEnabled, sunShadowEnabled } from "./ar-sun-shadow.js";
+import { parseCityShadows } from "./city-shadows.js";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
@@ -199,6 +200,7 @@ import {
   inventedRoofsChanged,
   markingsChanged,
   selectAmbientOcclusion,
+  selectEffectiveShadowTier,
   selectColourScheme,
   selectInventedRoofs,
   selectMarkings,
@@ -447,6 +449,8 @@ async function main(): Promise<void> {
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
+    // THE BUILDING SHADOWS (?cityShadows=1, a tier, or auto); off when absent.
+    cityShadows: parseCityShadows(window.location.search),
     // THE LINK'S SCHEME (colour schemes plan 2026-11-10-0841, D6); unknown
     // names open the default with one warning.
     colourScheme: resolveLookChoice(
@@ -759,11 +763,18 @@ async function main(): Promise<void> {
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
     },
   });
-  // The view follows the store's AO switch: one redraw, no rebuild.
-  buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
-  store.subscribe(() => {
-    buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
-  });
+  // The view follows the store's AO switch: one redraw, no rebuild; and the
+  // building shadows' tier in effect on this device class.
+  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
+    ? "phone"
+    : "desktop";
+  const followViewSettings = (): void => {
+    const state = store.getState();
+    buildingView.setAmbientOcclusion(selectAmbientOcclusion(state));
+    buildingView.setCityShadows(selectEffectiveShadowTier(state, shadowDevice));
+  };
+  followViewSettings();
+  store.subscribe(followViewSettings);
   // THE SUN FOLLOWER (`sun-follow.ts`): the one place the view follows the
   // store's sun (the sun step, its light, the look weights) and the holder
   // of the drivers' timers. Whether the drawn city is the blend is the

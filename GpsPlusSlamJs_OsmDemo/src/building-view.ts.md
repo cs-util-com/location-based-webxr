@@ -323,16 +323,31 @@ map scored.
 
 ## The AR sun shadow's casting (shadow plan 2026-09-23-2343, M3)
 
-- `setArShadowCasting(on)`: while on, every object tagged at build time
-  (`ar-sun-shadow.ts`'s `markArShadowCaster`: ground POI pins, quest beacons,
-  the test pole) casts, and nothing else does. HELD and re-applied after
+- `setArShadowCasting(on)`: a HELD input of the city shadows
+  (`city-shadows.ts`), which derive the caster mode from it, the suspended
+  state and the city tier, and write both shadow flags from OsmDemo's layer
+  table. With no city tier, while on, every object tagged at build time
+  (`ar-sun-shadow.ts`'s `markArShadowCaster`: ground POI pins, quest
+  beacons, the test pole) casts, and nothing else does. Re-applied after
   `render()` and `setQuestBeacons()`, because rebuilt objects are born not
   casting (a source-text test pins both re-applies).
 - `arShadowCasterSignature`: `generation:count`, bumped on every re-apply;
   the shadow map's `casterGeneration`.
+- `setCityShadows(tier)`: the building shadows' tier in effect (`off`,
+  `low`, `phone`, `high`; `main.ts` passes `selectEffectiveShadowTier`).
+  Published as `data-city-shadows`. Each frame, before the render, the
+  city shadows' `frame` decides which maps render (a sun step, a caster
+  change, a re-centre or a zoom step; never an orbit); a split frame asks
+  for one more frame. `data-city-shadow-renders` counts the map renders.
+  `finishSunStep` hands the sun direction over, the mesh build and the
+  woods governor's step count as caster events, `suspend` releases the maps
+  and `resume` renders them once. `?perf=1`'s log carries the tier, the
+  map renders and the CPU ms of the last frame that rendered a map.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
-  tagged casters on. three then compiles every lit material with
+  tagged casters on. With a city tier on, the city's controller keeps the
+  shadow's map size, update policy and pose; the check only holds its
+  inputs, and its sun keeps casting after the city tier goes off. three then compiles every lit material with
   `USE_SHADOWMAP` (whatever the object's `receiveShadow`), which is what
   the AR sun shadow does to the same materials in a session no e2e can
   enter. Nothing receives, so the picture is unchanged. The container reads

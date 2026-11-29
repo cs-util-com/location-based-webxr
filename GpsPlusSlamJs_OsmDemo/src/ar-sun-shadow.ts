@@ -36,7 +36,9 @@ export function shadowCheckEnabled(search: string): boolean {
  * The userData flag of an object that casts the AR sun shadow. Set where the
  * object is BUILT (the ground POI pins, the quest beacons, the test pole), so
  * the rule never re-derives what an object is; everything untagged (the
- * X-ray shells, trees, roof-hosted pins, cells, plates, roads) never casts.
+ * X-ray shells, trees, roof-hosted pins, cells, plates, roads) never casts in
+ * AR. The flags themselves are written by the city shadows' layer table
+ * (`city-shadows.ts`), in every caster mode.
  */
 export const AR_SHADOW_CASTER = "castsArShadow";
 
@@ -45,22 +47,10 @@ export function markArShadowCaster(object: THREE.Object3D): void {
 }
 
 /**
- * Casting on or off for every mesh under `root`: on only for tagged meshes.
- * Returns how many cast (a part of the map's caster signature).
+ * The `cityLayer` tag of the shadow plane: the city shadows' layer table
+ * (`city-shadows.ts`) lets it receive in every caster mode.
  */
-export function applyArShadowCasting(
-  root: THREE.Object3D,
-  on: boolean,
-): number {
-  let casters = 0;
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const cast = on && object.userData[AR_SHADOW_CASTER] === true;
-    object.castShadow = cast;
-    if (cast) casters += 1;
-  });
-  return casters;
-}
+export const AR_SHADOW_PLANE_LAYER = "arShadowPlane";
 
 /** The prototype's test caster (plan §7 finding 1): a 1.5 m × 5 cm pole. */
 export const SHADOW_POLE = { heightM: 1.5, radiusM: 0.05 } as const;
@@ -123,5 +113,6 @@ export function createShadowPlane(
   plane.name = "ar-shadow-plane";
   plane.receiveShadow = true;
   plane.castShadow = false;
+  plane.userData["cityLayer"] = AR_SHADOW_PLANE_LAYER;
   return plane;
 }
