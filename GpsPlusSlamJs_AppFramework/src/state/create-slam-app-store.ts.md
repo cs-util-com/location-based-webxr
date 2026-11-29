@@ -87,7 +87,8 @@ now lives at
   keys; there is no bypass.
 - `extraReducers` keys must not collide with the framework-reserved slice keys
   (`gpsData`, `gpsElements`, `arElements`, `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`), **nor with `diagnostics`**, which is reserved without a
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, the frame-move counter of
+  [odometry-frame-slice.ts.md](odometry-frame-slice.ts.md)), **nor with `diagnostics`**, which is reserved without a
   reducer: its prefix is on the built-in persistence whitelist, so a consumer
   slice with that name would have every one of its actions silently written
   into recordings — a silent WRITE, invisible to the reducer-collision check

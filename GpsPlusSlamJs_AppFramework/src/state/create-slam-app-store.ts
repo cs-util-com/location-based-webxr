@@ -68,6 +68,10 @@ import {
   relocalizationObserved,
   type ArSpaceCorrectionState,
 } from './ar-space-correction-slice';
+import {
+  odometryFrameReducer,
+  type OdometryFrameState,
+} from './odometry-frame-slice';
 
 /**
  * Slice prefixes the framework always persists, derived from the actual
@@ -131,6 +135,7 @@ export interface SlamAppRootState extends LibraryRootState {
   tracking: TrackingSliceState;
   trackingQuality: TrackingQualitySliceState;
   arSpaceCorrection: ArSpaceCorrectionState;
+  odometryFrame: OdometryFrameState;
 }
 
 /** A bare-minimum middleware signature compatible with RTK's middleware list. */
@@ -454,6 +459,7 @@ export function createSlamAppStore<
     tracking: trackingReducer,
     trackingQuality: trackingQualityReducer,
     arSpaceCorrection: arSpaceCorrectionReducer,
+    odometryFrame: odometryFrameReducer,
   };
   // Reserved WITHOUT a reducer: `diagnostics` deliberately has none (see
   // `diagnostics-action.ts`), so it cannot sit in `builtins` — but its prefix
