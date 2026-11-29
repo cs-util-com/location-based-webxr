@@ -565,6 +565,7 @@ import {
   packagingStarted,
   packagingSucceeded,
   sessionExportReducer,
+  zipDelivered,
 } from './state/session-export-slice';
 
 mockSessionExportReducer.current = sessionExportReducer as (
@@ -2749,17 +2750,44 @@ describe('leaveSummary', () => {
     expect(pendingExportStore.remove).not.toHaveBeenCalled();
   });
 
-  // Why: leaving a ready summary is the user's visible choice not to
-  // share; the recording comes off the recovery list then.
-  it('takes a ready recording off the recovery list on leave', async () => {
-    state.sessionExport = sessionExportReducer(
-      started,
-      packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+  const ready = sessionExportReducer(
+    started,
+    packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+  );
+
+  // Why: a built zip that never left the device is dropped with the page
+  // state on leave; one tap must not do that unasked, and Stay keeps the
+  // summary (and its Share button).
+  it('asks before leaving a zip that was never shared and stays on Stay', async () => {
+    state.sessionExport = ready;
+    vi.mocked(showConfirmDialog).mockResolvedValue(false);
+    await leaveSummaryForTesting('button');
+    expect(showConfirmDialog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('not been shared'),
+      })
     );
+    expect(hideSessionSummary).not.toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: the zip never left the device, so a confirmed leave keeps the
+  // recording on the recovery list; the setup screen can package it again.
+  it('keeps a never-shared recording listed on a confirmed leave', async () => {
+    state.sessionExport = ready;
+    vi.mocked(showConfirmDialog).mockResolvedValue(true);
+    await leaveSummaryForTesting('button');
+    expect(hideSessionSummary).toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: once the zip left the page nothing is at stake; leaving must not
+  // ask (the recording was already taken off the list on delivery).
+  it('leaves a delivered zip without asking', async () => {
+    state.sessionExport = sessionExportReducer(ready, zipDelivered());
     await leaveSummaryForTesting('button');
     expect(showConfirmDialog).not.toHaveBeenCalled();
     expect(hideSessionSummary).toHaveBeenCalled();
-    expect(pendingExportStore.remove).toHaveBeenCalledWith('rec-leave');
   });
 });
 

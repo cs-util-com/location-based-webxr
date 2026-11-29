@@ -58,6 +58,7 @@ import {
 } from './ui/session-summary';
 import { exportStoredRecordingAsZip } from './storage/scenario-zip-export';
 import {
+  summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
 } from './ui/session-export-view';
@@ -723,12 +724,14 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
 
 /**
  * Leave the summary (New Recording, or Back). Not while the zip is being
- * built: the summary stays and says why. After a failed packaging only on
- * confirmation, as no zip exists yet (the recording stays in OPFS). On Back
- * the navigation already moved to setup, so staying re-pushes the summary.
+ * built: the summary stays and says why. After a failed packaging, or with a
+ * zip that never left the device, only on confirmation (the recording stays
+ * in OPFS and on the recovery list). On Back the navigation already moved
+ * to setup, so staying re-pushes the summary.
  */
 async function leaveSummary(via: 'button' | 'back'): Promise<void> {
-  const decision = summaryExitDecision(selectSessionExport(store.getState()));
+  const exported = selectSessionExport(store.getState());
+  const decision = summaryExitDecision(exported);
   const stay = (): void => {
     if (via === 'back') pushScreenState('summary');
   };
@@ -739,8 +742,7 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
   }
   if (decision === 'confirm') {
     const leave = await showConfirmDialog({
-      message:
-        'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.',
+      message: summaryExitConfirmMessage(exported),
       confirmLabel: 'Leave',
       cancelLabel: 'Stay',
     });

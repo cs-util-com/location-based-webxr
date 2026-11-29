@@ -24,7 +24,11 @@ and every store swap. The DOM writes themselves are in
   - `qrAnchors`: the QR verdicts once ready, else `null` (leave as drawn).
 - `stopStepLabel(step)`: the Stop button label for each step, `null` for done.
 - `summaryExitDecision(state)`: `'block'` while packaging, `'confirm'` after a
-  failure, else `'allow'`. Used by `main.ts` before leaving the summary.
+  failure or while a ready zip is not delivered, else `'allow'`. Used by
+  `main.ts` before leaving the summary.
+- `summaryExitConfirmMessage(state)`: the question for `'confirm'`: the zip
+  could not be built, or it was not shared yet (the recording stays under
+  Not shared yet on the setup screen).
 - `wireSessionExportView(storeRef, { renderSummary, renderStopStep })`:
   follows the store (and swaps) and calls the renderers; returns a disposer.
 
@@ -32,7 +36,8 @@ and every store swap. The DOM writes themselves are in
 
 - Share is actionable only when ready or failed; a busy button is always
   disabled; the user cannot leave the summary while the zip is being built
-  (the data-loss guard). Pinned by the property test.
+  (the data-loss guard), nor without a question while a built zip has not
+  left the device. Pinned by the property test.
 - The step label is pushed only when the step changes, so the follower does
   not fight the HUD's own resets.
 - After a store swap the old store's dispatches no longer render.
@@ -51,5 +56,5 @@ wireSessionExportView(storeRef, {
 - `session-export-view.test.ts`: labels per state, footnotes, exit decision,
   and the follower across a store swap.
 - `session-export-view.property.test.ts`: over random action sequences,
-  Share is actionable exactly for ready or failed, busy implies disabled, and
-  packaging blocks leaving.
+  Share is actionable exactly for ready or failed, busy implies disabled,
+  packaging blocks leaving, and an undelivered ready zip asks before leaving.

@@ -2,7 +2,8 @@
  * Why this test matters: for ANY reachable slice state, the Share button
  * must be tappable exactly when there is something to do (share a ready zip,
  * or retry a failed one), never while a zip is being built; a busy button is
- * always disabled; leaving the summary is never allowed mid-packaging; and a
+ * always disabled; leaving the summary is never allowed mid-packaging, nor
+ * without a question while a built zip has not left the device; and a
  * shown count never reads more files done than the total.
  */
 
@@ -14,6 +15,7 @@ import {
   packagingStarted,
   packagingSucceeded,
   sessionExportReducer,
+  zipDelivered,
   type SessionExportState,
 } from '../state/session-export-slice';
 import {
@@ -28,7 +30,8 @@ const action = fc.oneof(
   fc
     .record({ zipSizeBytes: n, zipFileCount: n })
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] })),
-  fc.constant(packagingFailed({ error: 'e' }))
+  fc.constant(packagingFailed({ error: 'e' })),
+  fc.constant(zipDelivered())
 );
 
 describe('describeSessionExport (properties)', () => {
@@ -50,6 +53,12 @@ describe('describeSessionExport (properties)', () => {
           expect(
             !packaging ||
               (summaryExitDecision(s) === 'block' && v.newRecordingDisabled)
+          ).toBe(true);
+          // A built zip that never left the page is never left silently.
+          expect(
+            s.packaging !== 'ready' ||
+              s.delivered ||
+              summaryExitDecision(s) === 'confirm'
           ).toBe(true);
           const m = /Packaging (\d+) \/ (\d+)/.exec(v.share.label);
           expect(!m || Number(m[1]) < Number(m[2])).toBe(true);

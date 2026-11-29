@@ -121,14 +121,24 @@ export function stopStepLabel(step: StopStep): string | null {
 /**
  * May the user leave the summary (New Recording, Back)? Not while the zip is
  * being built: that would end the job's page state and lose the zip. After a
- * failure only with a confirmation, since no zip exists yet.
+ * failure, or while a built zip has not left the device, only with a
+ * confirmation ({@link summaryExitConfirmMessage}).
  */
 export function summaryExitDecision(
   s: SessionExportState
 ): 'allow' | 'block' | 'confirm' {
   if (s.packaging === 'packaging') return 'block';
   if (s.packaging === 'failed') return 'confirm';
+  if (s.packaging === 'ready' && !s.delivered) return 'confirm';
   return 'allow';
+}
+
+/** The question asked when {@link summaryExitDecision} says `confirm`. */
+export function summaryExitConfirmMessage(s: SessionExportState): string {
+  if (s.packaging === 'ready') {
+    return 'The zip of this recording has not been shared yet. Leave anyway? The recording stays stored on this device, under Not shared yet on the setup screen.';
+  }
+  return 'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.';
 }
 
 interface ExportViewStore {

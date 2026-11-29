@@ -3,8 +3,8 @@
  * from this slice while a zip packs in the background. For ANY sequence of
  * actions (out of order, duplicated, malformed), the slice must never show
  * more files done than the total, never count down within one attempt,
- * reach `ready` only through `packaging`, and keep the step label moving
- * forward. A slice that broke one of these would show a wrong or stuck
+ * reach `ready` only through `packaging`, mark a zip delivered only while it
+ * is ready, and keep the step label moving forward. A slice that broke one of these would show a wrong or stuck
  * state for a recording the user is waiting to share.
  */
 
@@ -20,6 +20,7 @@ import {
   sessionExportReducer,
   stopReset,
   stopStepReached,
+  zipDelivered,
   type SessionExportState,
 } from './session-export-slice';
 
@@ -44,7 +45,8 @@ const action: fc.Arbitrary<UnknownAction> = fc.oneof(
   fc
     .record({ zipSizeBytes: count, zipFileCount: count })
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] })),
-  fc.string({ maxLength: 5 }).map((error) => packagingFailed({ error }))
+  fc.string({ maxLength: 5 }).map((error) => packagingFailed({ error })),
+  fc.constant(zipDelivered())
 );
 
 type Act = Parameters<typeof sessionExportReducer>[1];
@@ -92,6 +94,8 @@ describe('sessionExport slice (properties)', () => {
           expect(readyOnlyViaPackaging(state, next)).toBe(true);
           expect(next.packaging === 'idle' || !!next.sessionName).toBe(true);
           expect(stepsForward(state, next, a)).toBe(true);
+          // A delivered zip is always a built one.
+          expect(!next.delivered || next.packaging === 'ready').toBe(true);
           state = next;
         }
       }),

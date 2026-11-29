@@ -4,10 +4,10 @@
  *
  * A recording goes on the list as soon as its folder exists (Start) and once
  * more at Stop, with its end time. It comes off only when the zip left the
- * page (a delivered share or download), when the zip was written to the
- * picked save file, or when the user leaves a summary whose zip is ready.
- * Whatever happens in between (a crash while recording, a page closed while
- * packaging, a zip never shared) leaves it listed for the setup screen.
+ * page (a delivered share or download) or when the zip was written to the
+ * picked save file. Whatever happens in between (a crash while recording, a
+ * page closed while packaging, a zip never shared, a summary left without
+ * sharing) leaves it listed for the setup screen.
  * See pending-export-marks.ts.md.
  */
 
@@ -41,8 +41,8 @@ export async function noteRecordingNotDelivered(
 }
 
 /**
- * The recording's zip is safe (delivered, written to the save file, or the
- * user left its ready summary): lift the leave-page warning and take it off
+ * The recording's zip is safe (delivered, or written to the save file): lift
+ * the leave-page warning and take it off
  * the list. A failed removal is only logged: the row shows once more on the
  * setup screen and can be removed there.
  */

@@ -16,6 +16,8 @@
  * - Progress is accepted only while packaging, as integers with
  *   `0 <= filesDone <= filesTotal`, and never counts down.
  * - `ready` and `failed` are reachable only from `packaging`.
+ * - `delivered` is set only on a `ready` zip (it left the page, or was
+ *   written to the picked save file); a new packaging clears it.
  * Anything else is ignored, never thrown, so a late or malformed action
  * cannot break the summary.
  *
@@ -56,6 +58,8 @@ export interface SessionExportState {
   qrAnchors: QrAnchorOutcome[];
   /** Set on `failed`. */
   error: string | null;
+  /** The ready zip left the device (shared, downloaded or saved to file). */
+  delivered: boolean;
 }
 
 const initialState: SessionExportState = {
@@ -69,6 +73,7 @@ const initialState: SessionExportState = {
   zipFileCount: null,
   qrAnchors: [],
   error: null,
+  delivered: false,
 };
 
 const isCount = (n: unknown): n is number =>
@@ -107,6 +112,7 @@ const sessionExportSlice = createSlice({
       state.zipFileCount = null;
       state.qrAnchors = [];
       state.error = null;
+      state.delivered = false;
     },
     packagingProgressed(
       state,
@@ -147,6 +153,9 @@ const sessionExportSlice = createSlice({
       state.packaging = 'failed';
       state.error = isName(error) ? error : 'Unknown error';
     },
+    zipDelivered(state) {
+      if (state.packaging === 'ready') state.delivered = true;
+    },
   },
 });
 
@@ -157,6 +166,7 @@ export const {
   packagingProgressed,
   packagingSucceeded,
   packagingFailed,
+  zipDelivered,
 } = sessionExportSlice.actions;
 export const sessionExportReducer = sessionExportSlice.reducer;
 

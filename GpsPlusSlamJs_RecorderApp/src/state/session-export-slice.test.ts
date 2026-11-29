@@ -8,6 +8,7 @@ import {
   sessionExportReducer,
   stopReset,
   stopStepReached,
+  zipDelivered,
   type SessionExportState,
 } from './session-export-slice';
 
@@ -186,6 +187,27 @@ describe('sessionExport slice: packaging', () => {
       packagingFailed({ error: 'x' })
     );
     expect(fromIdle.packaging).toBe('idle');
+  });
+
+  // Why: leaving a summary skips the question only once the zip has left
+  // the page, so a delivery is recorded for a built zip and nothing else.
+  it('records a delivery only for a ready zip', () => {
+    expect(init().delivered).toBe(false);
+    expect(sessionExportReducer(init(), zipDelivered()).delivered).toBe(false);
+    expect(sessionExportReducer(packaging(), zipDelivered()).delivered).toBe(
+      false
+    );
+    const failed = sessionExportReducer(
+      packaging(),
+      packagingFailed({ error: 'x' })
+    );
+    expect(sessionExportReducer(failed, zipDelivered()).delivered).toBe(false);
+    const ready = sessionExportReducer(
+      packaging(),
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    expect(ready.delivered).toBe(false);
+    expect(sessionExportReducer(ready, zipDelivered()).delivered).toBe(true);
   });
 
   // Why: views read the slice through this selector; a store without the

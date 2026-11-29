@@ -14,7 +14,7 @@ every view reads one source.
 - `PackagingStatus` (module-private type): `'idle' | 'packaging' | 'ready' | 'failed'`.
 - `SessionExportState`: `stopStep`, `packaging`, `sessionName`, `zipFilename`,
   `filesDone`, `filesTotal`, `zipSizeBytes`, `zipFileCount`, `qrAnchors`,
-  `error`.
+  `error`, `delivered`.
 - Actions:
   - `stopStepReached(step)`: moves forward only; an unknown step is ignored.
   - `stopReset()`: back to no step (a Stop that threw).
@@ -25,6 +25,10 @@ every view reads one source.
   - `packagingSucceeded({ zipSizeBytes, zipFileCount, qrAnchors })`: valid
     counts only, only while packaging.
   - `packagingFailed({ error })`: an empty error becomes `Unknown error`.
+  - `zipDelivered()`: the ready zip left the device (a delivered share or
+    download, or the picked save file); ignored unless `ready`. A new
+    packaging clears it. `ui/session-export-view.ts` asks before leaving a
+    ready summary until this is set.
 - `sessionExportReducer`, and `selectSessionExport(state)`, which returns the
   initial state when the slice is missing (test stores, early reads).
 
@@ -34,6 +38,8 @@ every view reads one source.
   bad dispatch never puts the UI in a state the view cannot draw.
 - `ready` is reachable only from `packaging`: Share is never enabled for a
   zip that was not built in this run.
+- `delivered` is true only while `ready`, so leaving the summary without a
+  question always means a built zip that left the device.
 - The Blob is NOT in the store (not serialisable); it lives in
   `SessionRuntime.keptZip` tagged with the session it was built from, and
   the share handler refuses it when that name differs from the slice's.
@@ -56,4 +62,4 @@ selectSessionExport(store.getState()).packaging; // 'ready'
   forward-only steps, retry from `failed`.
 - `session-export-slice.property.test.ts`: random action sequences keep the
   progress in range and monotonic, reach `ready` only via `packaging`, and
-  move the steps forward only.
+  move the steps forward only, and mark a zip delivered only while ready.

@@ -69,7 +69,11 @@ import {
   noteRecordingNotDelivered,
   releaseRecording,
 } from './pending-export-marks';
-import { selectSessionExport, stopReset } from '../state/session-export-slice';
+import {
+  selectSessionExport,
+  stopReset,
+  zipDelivered,
+} from '../state/session-export-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -661,6 +665,7 @@ export function createRecordingSessionHandlers(
     if (!kept) return;
     // Only a zip that left the page releases the recording.
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
+      deps.getStore().dispatch(zipDelivered());
       releaseRecording(kept.sessionName);
     }
   }
@@ -676,16 +681,10 @@ export function createRecordingSessionHandlers(
    *
    * It lifts the `beforeunload` warning: Stop leaves it on until the zip is
    * ready, so after a FAILED packaging it is still on here, and the user has
-   * just confirmed leaving. The recording itself stays in OPFS.
+   * just confirmed leaving. The recording itself stays in OPFS, and on the
+   * recovery list unless its zip was delivered (which released it then).
    */
   function cleanupForNewRecording(): void {
-    // Leaving a summary whose zip is ready is the user's visible choice not
-    // to share it: take it off the recovery list. A failed packaging the
-    // user left stays listed.
-    const exported = selectSessionExport(deps.getStore().getState());
-    if (exported.packaging === 'ready' && exported.sessionName) {
-      releaseRecording(exported.sessionName);
-    }
     // Teardown parity with performStop: this path must also stop the
     // captures/watches/analyzer, not only the bookkeeping.
     stopLiveFeeds(runtime, deps);

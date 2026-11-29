@@ -1278,10 +1278,13 @@ describe('handleStopRecording', () => {
     expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).not.toHaveBeenCalled();
 
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(false);
+
     mockShareSessionZip.mockResolvedValueOnce(true);
     await handlers.handleSharePressed();
     expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name);
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
   });
 
   // Why: on desktop the zip is written to the picked save file, so it is
@@ -1295,6 +1298,7 @@ describe('handleStopRecording', () => {
     );
     expect(mockSyncToExternalZip).toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
     mockGetSaveFileHandle.mockReturnValue(null);
   });
 
@@ -1396,9 +1400,11 @@ describe('handleStopRecording', () => {
     expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
   });
 
-  // Why: leaving a summary whose zip is ready is the user's visible choice
-  // not to share it, so it comes off the list; a failed one stays listed.
-  it('takes a ready recording off the list when the summary is left, not a failed one', async () => {
+  // Why: leaving a summary whose zip never left the device (it failed, or
+  // was built but not shared) must not take the recording off the recovery
+  // list: the page state dies with the summary, and the setup screen is then
+  // the only way back to it.
+  it('keeps a failed and a never-shared recording listed when the summary is left', async () => {
     mockExportSessionAsZip.mockRejectedValueOnce(new Error('broken'));
     await handlers.handleStopRecording();
     await vi.waitFor(() => expect(packaging()).toBe('failed'));
@@ -1407,10 +1413,9 @@ describe('handleStopRecording', () => {
 
     await handlers.handleStartRecording();
     await handlers.handleStopRecording();
-    const name = handlers.getCurrentSessionName();
     await vi.waitFor(() => expect(packaging()).toBe('ready'));
     handlers.cleanupForNewRecording();
-    expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name);
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
   });
 
   // Why: while the zip is being built, the button does nothing (it is
