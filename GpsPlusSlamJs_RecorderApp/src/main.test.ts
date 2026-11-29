@@ -104,13 +104,11 @@ const {
       } else if (action?.type?.startsWith('sessionExport/')) {
         // The packaging job reads its own start back, so the slice runs its
         // real reducer here (wired in after the imports).
-        const reduce = mockSessionExportReducer.current;
-        if (reduce) {
-          (mockState as Record<string, unknown>).sessionExport = reduce(
+        (mockState as Record<string, unknown>).sessionExport =
+          mockSessionExportReducer.current(
             (mockState as Record<string, unknown>).sessionExport,
             action
           );
-        }
       } else if (action?.type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
@@ -158,9 +156,12 @@ const {
   };
 });
 
-const mockSessionExportReducer = vi.hoisted(() => ({
-  current: null as ((state: unknown, action: unknown) => unknown) | null,
-}));
+const mockSessionExportReducer = vi.hoisted(() => {
+  const holder: { current: (state: unknown, action: unknown) => unknown } = {
+    current: (state) => state,
+  };
+  return holder;
+});
 
 vi.mock('./state/recorder-store', async () => {
   const actual: typeof StoreModule = await vi.importActual(
@@ -227,6 +228,9 @@ vi.mock('./storage/scenario-zip-export', () => ({
   exportScenarioSessionAsZip: vi
     .fn()
     .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
+  exportStoredRecordingAsZip: vi
+    .fn()
+    .mockResolvedValue({ blob: new Blob(['stored']), fileCount: 1 }),
 }));
 
 // The durable not-yet-packaged list touches OPFS, absent here.

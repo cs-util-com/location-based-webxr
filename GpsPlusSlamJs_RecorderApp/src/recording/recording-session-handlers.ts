@@ -316,6 +316,46 @@ export function createRecordingSessionHandlers(
 
   // --- Handlers ---
 
+  /**
+   * Creates the recording's folder, then lists the recording the moment the
+   * folder exists: a crash while recording, or in the first part of Stop,
+   * must still leave it offered on the setup screen. False (shown) when the
+   * folder could not be created.
+   */
+  async function openRecordingFolder(
+    scenarioName: string,
+    sessionName: string,
+    recordedAt: number
+  ): Promise<boolean> {
+    try {
+      await startStorageSession(scenarioName);
+    } catch (err) {
+      log.error('Failed to start storage session:', err);
+      showError('Failed to create session folder. Check folder permissions.');
+      return false;
+    }
+    await noteRecordingNotDelivered({ sessionName, scenarioName, recordedAt });
+    return true;
+  }
+
+  /**
+   * The kept zip of the recording the summary shows, or null (shown as a
+   * toast, since the HUD status line sits under the summary) when it belongs
+   * to another recording or is gone: a wrong file is never shared.
+   */
+  function keptZipFor(sessionName: string | null): SessionRuntime['keptZip'] {
+    const kept = runtime.keptZip;
+    if (kept && kept.sessionName === sessionName) return kept;
+    showToast('The zip is no longer available - see logs.', {
+      severity: 'error',
+      duration: TOAST_DURATION_ERROR,
+    });
+    log.error(
+      `No kept zip for ${sessionName ?? '(none)'}; kept one is for ${kept?.sessionName ?? '(none)'}`
+    );
+    return null;
+  }
+
   async function handleStartRecording(): Promise<void> {
     log.info('Start recording');
 
@@ -359,22 +399,15 @@ export function createRecordingSessionHandlers(
     runtime.currentSessionName = `recording-${formatTimestamp(now)}`;
 
     // Initialize storage session BEFORE subscribing to store updates
-    try {
-      await startStorageSession(scenarioName);
-    } catch (err) {
-      log.error('Failed to start storage session:', err);
-      showError('Failed to create session folder. Check folder permissions.');
+    if (
+      !(await openRecordingFolder(
+        scenarioName,
+        runtime.currentSessionName,
+        now.getTime()
+      ))
+    ) {
       return;
     }
-
-    // List the recording the moment its folder exists: a crash while
-    // recording, or in the first part of Stop, must still leave it offered
-    // on the setup screen.
-    await noteRecordingNotDelivered({
-      sessionName: runtime.currentSessionName,
-      scenarioName,
-      recordedAt: now.getTime(),
-    });
 
     // Subscribe to state updates AFTER storage is successfully initialized.
     // Use a late-binding proxy so the map overlay created lazily (on button
@@ -624,19 +657,8 @@ export function createRecordingSessionHandlers(
       return;
     }
     if (state.packaging !== 'ready') return;
-    const kept = runtime.keptZip;
-    if (!kept || kept.sessionName !== state.sessionName) {
-      // The kept zip belongs to another recording or is gone; never share
-      // a wrong file. A toast: the HUD status line sits under the summary.
-      showToast('The zip is no longer available - see logs.', {
-        severity: 'error',
-        duration: TOAST_DURATION_ERROR,
-      });
-      log.error(
-        `No kept zip for ${state.sessionName ?? '(none)'}; kept one is for ${kept?.sessionName ?? '(none)'}`
-      );
-      return;
-    }
+    const kept = keptZipFor(state.sessionName);
+    if (!kept) return;
     // Only a zip that left the page releases the recording.
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
       releaseRecording(kept.sessionName);
