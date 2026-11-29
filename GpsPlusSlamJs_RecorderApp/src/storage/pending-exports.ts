@@ -7,7 +7,8 @@
  * the user left, a zip never shared) leaves the recording on this list, so
  * the setup screen can offer it on the next start: a recording is never
  * silently lost. The loose files themselves are already in OPFS; this list
- * only makes them reachable.
+ * only makes them reachable. The list is capped at MAX_ENTRIES, far above
+ * any real backlog; an entry dropped at the cap is named in a warning.
  *
  * Stored as one small JSON file in the app's OPFS folder. Every read is
  * defensive (a missing or corrupt file is an empty list), a corrupt file is
@@ -27,13 +28,17 @@ export interface PendingExport {
   readonly sessionName: string;
   /** The scenario folder it lives in. */
   readonly scenarioName: string;
-  /** When the recording stopped (ms since the epoch). */
+  /**
+   * When the recording started (ms since the epoch), replaced by its end
+   * time at Stop. An entry from a recording interrupted before Stop keeps
+   * the start time.
+   */
   readonly recordedAt: number;
 }
 
 export const PENDING_EXPORTS_FILE = 'pending-exports.json';
 const FILE_VERSION = 1;
-/** A bound on the file, far above any real backlog. */
+/** A bound on the file, far above any real backlog (see {@link capped}). */
 const MAX_ENTRIES = 200;
 const MAX_NAME_LENGTH = 200;
 
@@ -96,9 +101,11 @@ export function readPendingExportsFile(text: string | null): {
   if (!Array.isArray(entries)) return { entries: [], intact: false };
   let list: PendingExport[] = [];
   for (const e of entries) {
-    if (isPendingExport(e)) list = withPendingExport(list, e);
+    if (!isPendingExport(e)) continue;
+    list = withoutPendingExport(list, e.sessionName);
+    list.push(clean(e));
   }
-  return { entries: list, intact: true };
+  return { entries: capped(list), intact: true };
 }
 
 /** The entries of a file's text (see {@link readPendingExportsFile}). */
@@ -111,6 +118,19 @@ export function corruptCopyName(at: number): string {
   return `pending-exports.corrupt-${at}.json`;
 }
 
+/**
+ * The newest MAX_ENTRIES of `list`. Dropping the oldest is never silent: the
+ * dropped sessions are named in one warning (their files stay in OPFS).
+ */
+function capped(list: PendingExport[]): PendingExport[] {
+  if (list.length <= MAX_ENTRIES) return list;
+  const dropped = list.slice(0, list.length - MAX_ENTRIES);
+  log.warn(
+    `The recovery list is over ${MAX_ENTRIES} entries; no longer listing the oldest ${dropped.length} (their files stay on this device): ${dropped.map((e) => e.sessionName).join(', ')}`
+  );
+  return list.slice(-MAX_ENTRIES);
+}
+
 /** The list with `entry` noted (once per session; the newest note last). */
 export function withPendingExport(
   list: readonly PendingExport[],
@@ -118,7 +138,7 @@ export function withPendingExport(
 ): PendingExport[] {
   const next = withoutPendingExport(list, entry.sessionName);
   next.push(clean(entry));
-  return next.slice(-MAX_ENTRIES);
+  return capped(next);
 }
 
 /** The list without `sessionName`. */
