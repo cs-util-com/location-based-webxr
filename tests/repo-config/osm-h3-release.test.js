@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { readTracked, trackedFiles } from './tracked-tree.js';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 
@@ -67,6 +69,20 @@ describe('osm-h3 package identity', () => {
       }
     };
     walk(PACKAGE_DIR);
+    expect(offenders).toEqual([]);
+  });
+
+  // Why: a consumer can still name the old package where no build resolves it:
+  // a JSDoc `import("...")` type in a JavaScript test harness is not
+  // type-checked, so it keeps the old name silently after a rename and only
+  // misleads the next reader. The check spans every tracked code file of the
+  // tree, matching the name as a quoted module specifier (this file names it on purpose).
+  it('no tracked code file anywhere imports the old name', () => {
+    const OLD_SPECIFIER = /["']gps-plus-slam-osm(?!-tiles|-demo)[/"']/;
+    const offenders = trackedFiles()
+      .filter((file) => /\.(ts|tsx|js|mjs|cjs)$/.test(file))
+      .filter((file) => file !== 'tests/repo-config/osm-h3-release.test.js')
+      .filter((file) => OLD_SPECIFIER.test(readTracked(file)));
     expect(offenders).toEqual([]);
   });
 

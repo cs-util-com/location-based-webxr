@@ -300,7 +300,7 @@ export function meshLooksCheck() {
  *
  * @param {THREE.BufferGeometry} geometry
  * @param {readonly number[]} at
- * @returns {import("gps-plus-slam-osm").MeshChunk}
+ * @returns {import("osm-h3").MeshChunk}
  */
 function geometryChunk(geometry, at) {
   const g = geometry.clone().translate(at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
@@ -312,7 +312,7 @@ function geometryChunk(geometry, at) {
       (_, i) => ((seed + i * 37) % 200) + 40,
     );
   const lookColours = [codes(11), codes(83)];
-  return /** @type {import("gps-plus-slam-osm").MeshChunk} */ ({
+  return /** @type {import("osm-h3").MeshChunk} */ ({
     key: "0,0",
     mesh: {
       positions: Float32Array.from(g.getAttribute("position").array),
