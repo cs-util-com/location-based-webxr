@@ -35,6 +35,7 @@ import { sanitizedPageUrl } from "gps-plus-slam-app-framework/storage/session-me
 import { getBuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
 
 import { wireArchiveOpen } from "./archive-open.js";
+import { wireTourEvents, type TourEventsDeps } from "./tour-events.js";
 import { createModelVisitor, mountModelVisitorDom } from "./model-visitor.js";
 import { pictureAssetPath } from "./long-text-pictures.js";
 import { createLongTextSheet } from "./long-text-sheet.js";
@@ -101,6 +102,10 @@ import {
   createTourViewerStore,
   createUnwiredHooks,
 } from "./tour-viewer-session.js";
+import {
+  selectSettledTourOpen,
+  selectTourOpenOrOpening,
+} from "./viewer-session-slice.js";
 import { createViewerPlacement } from "./viewer-placement.js";
 import { createViewingLog } from "./viewing-log.js";
 import { CAMERA_FRAME_INTERVAL_MS } from "./ar-mode.js";
@@ -135,11 +140,7 @@ import { wireTourNameField } from "./tour-name-field.js";
 import { startAnchorDebugLog } from "./anchor-debug-log.js";
 import { anchorTestSwitchesFromSearch } from "./anchor-test-switches.js";
 import { renderTourContact } from "./tour-contact.js";
-import {
-  NOT_FINISHED,
-  tourUnfinished,
-  unfinishedNote,
-} from "./tour-unfinished.js";
+import { NOT_FINISHED, tourUnfinished } from "./tour-unfinished.js";
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 
 // Error reporting starts in this module's first statement (production builds
@@ -443,36 +444,9 @@ const hostPicker =
         saved: () => selectStartPanel(arStore.getState()) === "share",
       })
     : null;
-hooks.presentTourForPrint = (url, origin) => {
-  print.presentTour(url);
-  // An open started from step 4 keeps the creator there (M3 review #1):
-  // the default would collapse step 4, whose content is the AR overlay.
-  wizard.presentTour(
-    url,
-    origin === "measure-step" ? { prefer: "measure" } : {},
-  );
-};
-
-// A tour opened from a file (tour kit plan K0) has no link: the print step
-// keeps asking for one, and only a creator's wizard moves on - the same
-// steps a link would reach, without remembering a link to prefill.
-// A link step 2 could not confirm but that may still work (polish round
-// M2, A16): printed as given, marked unverified, so it is entered once.
-hooks.presentUnverifiedLink = (url) => {
-  print.presentTour(url, { verified: false });
-  wizard.presentTour(url);
-};
-
-// The open tour's codes arrived: the first poster continues their
-// numbering (polish round M0b).
-hooks.presentTourCodes = () => {
-  print.presentCodes();
-};
-
-hooks.presentLocalTour = (origin) => {
-  print.presentNoTour();
-  wizard.presentLocalTour(origin === "measure-step" ? "measure" : "print");
-};
+/** What the open tour's presentation calls reach on this page's mode
+ *  (`tour-events.ts`): set by the mode's block below. */
+let tourViews: TourEventsDeps["page"] | null = null;
 
 const visitor = wireVisitorScreen({
   mode,
@@ -525,11 +499,13 @@ if (mode === "visitor") {
   };
   /** The open tour is not finished yet (`tour-unfinished.ts`): its
    *  contact shows under the start page's sentence too. */
-  let unfinished = false;
+  const unfinished = (): boolean =>
+    selectSettledTourOpen(ctx.store.getState()) &&
+    tourUnfinished(ctx.tourDocument.manifest());
   const renderContact = (): void => {
     renderTourContact(
       contactDom,
-      errorBox.textContent || (unfinished ? NOT_FINISHED : ""),
+      errorBox.textContent || (unfinished() ? NOT_FINISHED : ""),
       ctx.tourDocument.manifest()?.contact,
     );
   };
@@ -538,18 +514,7 @@ if (mode === "visitor") {
     characterData: true,
     subtree: true,
   });
-  hooks.presentTourInfo = (tour) => {
-    if (tour === null) visitorStart.clear();
-    else visitorStart.present(tour.manifest, tour.loadImage);
-    unfinished = tour !== null && tourUnfinished(tour.manifest);
-    renderContact();
-    visitor.tourChanged();
-  };
-  // The levels settle after the manifest, often: the line follows whether
-  // a code can place the tour (r857 review #5).
-  hooks.presentTourLevels = () => {
-    visitor.tourChanged();
-  };
+  tourViews = { mode: "visitor", visitorStart, visitor, renderContact };
 }
 
 // The setup page's station row and map (polish round M2b, the L5 look):
@@ -694,17 +659,11 @@ const tourNameField = wireTourNameField(
   },
 );
 if (mode === "creator") {
-  const visitorLinkNote = element("visitor-link-note");
-  hooks.presentTourInfo = (tour) => {
-    const manifest = tour?.manifest ?? null;
-    tourNameField.present(
-      manifest?.title ?? null,
-      manifest === null ? null : (ctx.session?.archive.url ?? null),
-    );
-    // What a visitor of the hosted file reads while it is not finished.
-    const note = tour === null ? null : unfinishedNote(tour.manifest);
-    visitorLinkNote.textContent = note ?? "";
-    visitorLinkNote.hidden = note === null;
+  tourViews = {
+    mode: "creator",
+    tourNameField,
+    visitorLinkNote: element("visitor-link-note"),
+    tourKey: () => ctx.session?.archive.url ?? null,
   };
 }
 
@@ -716,10 +675,9 @@ const setup = wireCreatorSetup({
     tourNameField.commit();
   },
   // A code measured or restored from a draft after the open: the print
-  // step continues the numbering past it (follow-up F16). Through the
-  // hook, which the print panel fills in once it is wired.
+  // step continues the numbering past it (follow-up F16).
   onCodesChanged: () => {
-    hooks.presentTourCodes();
+    print.presentCodes();
   },
   renderArEntry: () => {
     hooks.renderArEntry();
@@ -806,11 +764,9 @@ hooks.renderAuthorReadout = setup.renderAuthorReadout;
 hooks.startAuthorPipeline = setup.startAuthorPipeline;
 hooks.creatorCanStartOnCodes = setup.creatorCanStartOnCodes;
 hooks.creatorDraftDecided = setup.creatorDraftDecided;
-hooks.resetFinishStep = setup.resetFinishStep;
-// The save cannot be forgotten (UI round 1, U2): another tour, or leaving
-// the page, asks first while a rebuilt tour file was not saved.
-hooks.confirmLeaveTour = () =>
-  !setup.leaveNeedsConfirm() || window.confirm(setup.leaveQuestion());
+// The save cannot be forgotten (UI round 1, U2): leaving the page asks
+// first while a rebuilt tour file was not saved (another tour asks through
+// `tour-events.ts`).
 window.addEventListener("beforeunload", (event) => {
   if (setup.leaveNeedsConfirm()) event.preventDefault();
 });
@@ -818,12 +774,6 @@ hooks.beginAuthorVisit = setup.beginAuthorVisit;
 hooks.endAuthorVisit = setup.endAuthorVisit;
 hooks.selectInView = setup.selectInView;
 hooks.finishFromAr = () => setup.finishNow();
-hooks.presentNoTour = () => {
-  print.presentNoTour();
-  wizard.presentNoTour();
-};
-hooks.presentDraftForTour = setup.presentDraftForTour;
-hooks.forgetRefusedDraft = setup.forgetRefusedDraft;
 
 // The recording's controls: a `?debug=1` creator's or visitor's (M1b;
 // polish round M3, Q-Data); wired before the AR entry that asks them at
@@ -1068,8 +1018,6 @@ hooks.startViewerPipeline = viewer.startViewerPipeline;
 hooks.storedCodeVotes = viewer.storedCodeVotes;
 hooks.tryPlaceTour = viewer.tryPlaceTour;
 hooks.startScanGate = viewer.startScanGate;
-hooks.resetScanGate = viewer.resetScanGate;
-hooks.reconsiderScanGate = viewer.reconsiderScanGate;
 
 // The visitor's toast in AR: the
 // framework's one toast, its news said once per AR entry.
@@ -1470,9 +1418,6 @@ hooks.stopStations = () => {
   viewSwitch?.close();
   modelVisitor.stop();
 };
-hooks.releaseTourMedia = () => {
-  narration.reset();
-};
 // Every device fix goes through the viewer placement: while a scanned code's
 // keep-alive holds, the fix and its ring reach the store as ONE batch, one
 // solve (authoring plan 2026-09-28-0953 D18); otherwise as before.
@@ -1557,7 +1502,27 @@ const archive = wireArchiveOpen({
   },
   cacheStore,
   corsProxyBaseUrl: DRIVE_PROXY_BASE_URL,
-  hooks,
+  calls: wireTourEvents({
+    print,
+    wizard,
+    setup,
+    viewer,
+    renderArStatus: arEntry.renderArStatus,
+    renderArEntry: arEntry.renderArEntry,
+    // Read at call time, like every hook.
+    stopStations: () => {
+      hooks.stopStations();
+    },
+    releaseTourMedia: () => {
+      narration.reset();
+    },
+    confirm: (question) => window.confirm(question),
+    page:
+      tourViews ??
+      (() => {
+        throw new Error("no tour views wired for this page's mode");
+      })(),
+  }),
 });
 scanOpen = archive.scanOpen;
 
@@ -1607,7 +1572,7 @@ if (mode === "creator") {
       save: (blob, name) => seams.downloadZip(blob, name),
       open: (file) => archive.openFile(file, "measure-step"),
       // An open in flight counts: its session is set only once it opened.
-      tourOpen: () => ctx.session !== null || archive.isOpening(),
+      tourOpen: () => selectTourOpenOrOpening(ctx.store.getState()),
     },
   });
 }

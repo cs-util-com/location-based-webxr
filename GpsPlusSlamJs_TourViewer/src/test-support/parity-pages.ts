@@ -8,6 +8,7 @@
  * with `createEditorDraft`), and the tour both open.
  */
 import { finishErrorLine, finishRunning } from "../finish-status.js";
+import { setLevelTexts, setLevels, tourManifestIs } from "./open-tour.js";
 import { editorStore } from "./editor-store.js";
 import { expect, vi } from "vitest";
 import {
@@ -434,11 +435,11 @@ export async function phonePage(
   const store = editorStore();
   const ctx = createTourViewerSession(store);
   ctx.session = session;
-  ctx.tourManifestStatus = "settled";
+  tourManifestIs(ctx, "settled");
   ctx.tourDocument.open(manifest);
   // The zip's level files, as `archive-open.ts` installs them for the open.
-  ctx.currentLevels = await session.loadQrLevels();
-  ctx.currentLevelTexts = session.levelTexts();
+  setLevels(ctx, await session.loadQrLevels());
+  setLevelTexts(ctx, session.levelTexts());
   let draftKey: string | null = null;
   const setup = wireCreatorSetup({
     ctx,

@@ -60,7 +60,9 @@ lives here.
     plan M3a, and `currentLevels` since M3b (accessors over the tour
     document's hosted levels, `hostedLevels` for the parsed ones; assigning
     one dispatches `levelsArrived` / `levelsCleared` / `levelsUnreadable`
-    / `levelsParsed` for the current open). The parsed levels enter the
+    / `levelsParsed` for the current open). The three are read-only: a
+    test puts levels in through `test-support/open-tour.ts`, which
+    dispatches what an open does. The parsed levels enter the
     store and so are frozen there, as everything it holds is; nothing
     writes into a level after its parse. **The setters are a test seam with no
     production writer:** `archive-open.ts` dispatches those actions
@@ -82,8 +84,7 @@ lives here.
     `creator-codes.ts`),
     `saves` (the open tour's save handle, `tour-document-save.ts`, made at
     its first Finish: its newest bytes carry the `manifest.json` list for
-    the next Finish), `tourLabel` (set by
-    archive-open); the open
+    the next Finish); the open
     tour's document `tourDocument` (`creator-document.ts`: the shared
     `tourDocument` slice of the store the session was made with, plus the
     pictures and AR placements beside it - the manifest, `manifest()`,
@@ -103,8 +104,8 @@ lives here.
     visitor's content per station, `station-content.ts`: created with the
     first part after the gate, disposed at the session's end and when its
     tour closes), `contentAttempted`,
-    `contentError`; the hooks `startScanGate` / `resetScanGate` /
-    `reconsiderScanGate(levels | "unavailable")`;
+    `contentError`; the hook `startScanGate` (the gate's reset and its
+    second judgement are the open path's calls, `ArchiveOpenCalls`);
   - the visitor's stations (tour kit plan K4, `visitor-stations.ts`):
     no session fields (the station run lives in the guide, keyed by the
     open tour's stations); the hooks `tickStations` (a store change or a
@@ -112,9 +113,8 @@ lives here.
     cutaway chip; per frame from `tickStations`, and again on a station's
     commit, `viewer-placement.ts` `stationCommitRetick`), `stationCodeLocked(levelId)` (a trusted lock, after the
     scan gate's part), `unlockStationAudio` (inside the start tap) and
-    `stopStations` (the session ended or the tour closed) and
-    `releaseTourMedia` (the tour closed: the narration's audio and blob
-    URLs go);
+    `stopStations` (the session ended or the tour closed; a tour's media
+    go with the open path's `releaseTourMedia`);
   - the viewer QR line and the placement (`viewer-placement.ts`): the six
     `viewer*` line inputs, `latestReprojectionPx`, `qrDecodeAtMs` (the
     newest decode of any code, lock or not, stamped by the pipeline's front
@@ -176,22 +176,15 @@ lives here.
   `storedCodeVotes` (the viewer placement's vote half for a creator's
   pipeline at a stored code; null until wired), `creatorCanStartOnCodes`
   (whether a creator may start AR without location; false until wired),
-  `presentTourForPrint`, `presentLocalTour` (a tour opened from a file:
-  no link to print, tour kit plan K0), `presentUnverifiedLink` (step 2's
-  link whose file is not there yet, or that could not be checked offline:
-  printed as given, marked unverified - polish round M2, A16),
-  `presentTourCodes` (the open tour's codes arrived: the print step
-  continues their numbering - polish round M0b), `presentTourLevels`
-  (the open tour's levels settled, read or failed: the visitor screen's
-  line follows), `presentTourInfo(tour)` (`{ manifest,
-loadImage }` once the open tour's manifest settled, `manifest` null for
-  a zip without `tour.json`; null on teardown: the visitor's start page
-  leads with the tour itself - its name, subline and cover, read from the
-  zip by archive path - or says that the tour is not finished yet), `finishFromAr()` (a creator's
+  `finishFromAr()` (a creator's
   Done in AR: start a finish if one can start, false when none can -
   polish round M3), `beginAuthorVisit` / `endAuthorVisit` - the
   creator's AR visit start and its settle, M2c), no-ops until their owner
-  module is wired.
+  module is wired. What only the open path tells the page (the print
+  and wizard hand-offs, the tour's info and levels, the close's resets,
+  the leave question) is not a hook: `wireArchiveOpen` takes it at
+  construction as `ArchiveOpenCalls` (`archive-open.ts`, built by
+  `tour-events.ts`).
   (`QrController` and `QrDebugView` are module-private: reached through
   the fields, a standalone export counts as dead.)
 
@@ -257,13 +250,8 @@ unchanged across the split (the split's behaviour-neutrality proof).
 
 ## UI round 1 additions
 
-- `TourViewerHooks.forgetRefusedDraft(tourUrl): Promise<boolean>` - a tour
-  refused as an older format: delete the draft this device holds for it;
-  true when there was one, never rejects (`createUnwiredHooks` resolves
-  false; `main.ts` wires the creator setup's).
-- `TourViewerHooks.confirmLeaveTour()` - false when the creator declined to
-  leave an unsaved rebuilt file for another tour (U2; `main.ts` binds it,
-  `createUnwiredHooks` returns true).
+- `forgetRefusedDraft` and `confirmLeaveTour` moved to the open path's
+  calls (`ArchiveOpenCalls` in `archive-open.ts`, `tour-events.ts`).
 - `saves.newest().delivered` - a save delivered the rebuilt file (U2).
 - `saves.newest().written` - the tour.json that zip carries: what a yes to
   "did you upload it?" notes (F19 review #2).

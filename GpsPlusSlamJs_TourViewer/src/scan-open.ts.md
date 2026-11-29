@@ -68,7 +68,7 @@ const scanOpen = createScanOpen({
   // The printed code's text rides along: it is the code's trust source
   // (tour kit plan K1, §8 D2, `tour-trust.ts`).
   open: (url, codeText) => openUrl(url, "measure-step", codeText),
-  isOpening: () => opening,
+  isOpening,
   now: () => performance.now(),
   render: () => hooks.renderAuthorReadout(),
 });

@@ -42,6 +42,7 @@
  * settles.
  */
 import { describe, expect, it, vi } from "vitest";
+import { setLevels, tourManifestIs } from "./test-support/open-tour.js";
 import { tourOf } from "./test-support/tour-of.js";
 import {
   Group,
@@ -283,8 +284,8 @@ async function visitorSession(
     ...sessionOverrides,
   } as unknown as TourSession;
   ctx.tourDocument.open(tourOf([pin]));
-  ctx.tourManifestStatus = "settled";
-  ctx.currentLevels = new Map([[await qrCodeId(TEXT), level]]);
+  tourManifestIs(ctx, "settled");
+  setLevels(ctx, new Map([[await qrCodeId(TEXT), level]]));
   ctx.placementUnsubscribe = () => undefined; // a viewer session is live
   const hooks = createUnwiredHooks();
   const placement = createViewerPlacement({

@@ -10,7 +10,7 @@ DOM glue, its own module since the flows plan M6.
 
 ## Public API
 
-- `wireArchiveOpen({ ctx, dom, cacheStore, corsProxyBaseUrl, hooks, mode }): ArchiveOpen`
+- `wireArchiveOpen({ ctx, dom, cacheStore, corsProxyBaseUrl, calls, mode }): ArchiveOpen`
   - `ArchiveOpenDom { form; linkInput; openButton; openFileButton; fileInput; fileAdvice; openFileAdviceButton; fileStatus; statsPanel; statsHeadline; statsDetail; errorBox; linkStatus; gallery; readiness?; storagePanel; clearCacheButton }`
     - `readiness` carries `data-tour-open`: `opening` while an open runs,
       `settled` once that open's manifest and levels continuations have
@@ -23,7 +23,7 @@ DOM glue, its own module since the flows plan M6.
       `linkStatus` (`link-check.ts`): "Checking the link…", then found or
       failed. A failure whose cause `printsUnverified` for the host the link points
       to (`hostOfLink`, M0c review: not the tile kept from step 1;
-      `offline`, or `missing` on an own server) calls `hooks.presentUnverifiedLink(url)`, so the print
+      `offline`, or `missing` on an own server) calls `calls.presentUnverifiedLink(url)`, so the print
       step carries the link marked unverified and the creator gives it
       once - and clears the error box, whose "that file does not exist"
       contradicted the line's "that is fine for now" (PRs #584/#585). A
@@ -44,7 +44,7 @@ DOM glue, its own module since the flows plan M6.
       The file button shares the in-progress state of every open button
       (async-UI rule, both outcomes tested). A file-opened tour is named
       in `fileStatus`, gets no streaming stats (nothing streams), is
-      labelled by its file name, goes to `hooks.presentLocalTour(origin)`
+      labelled by its file name, goes to `calls.presentLocalTour(origin)`
       instead of the print prefill (it has no link), and its draft is
       keyed by the session's content key (`tour-file-key.ts`).
     - Step 4's paste form (F12) is gone: step 4 opens the tour its printed
@@ -62,18 +62,23 @@ DOM glue, its own module since the flows plan M6.
     `scanOpen`, `openLink` and `openFile` (below). All of them run the
     module-private `openTour` (`openUrl` for a link) - tear down the previous session (which also clears
     `levelByText`), open, render stats, stream the gallery, call
-    `hooks.tryPlaceTour()` and `hooks.presentTourForPrint(url, origin)` -
+    `calls.tryPlaceTour()` and `calls.presentTourForPrint(url, origin)` -
     the origin says which form submitted, so an open started in step 4
     does not answer by collapsing step 4 - load the
     levels (with a `.catch`). Once the manifest settles,
-    `hooks.presentTourInfo({ manifest, loadImage })` gets it as the file
+    `calls.presentTourInfo({ manifest, loadImage })` gets it as the file
     has it (`manifest` null for a zip without `tour.json`) with a loader that
     reads an
     archive path from the open zip, and `null` when the session is torn
     down (the visitor's start page, which leads with the tour's name and
     cover). It resolves an `OpenOutcome` (`opened`,
-    `superseded`, or `failed` with the reject cause) and keeps a real
-    in-flight flag; a successful open sets `ctx.tourLabel` (a file's name cut after 24 characters with `truncated`).
+    `superseded`, or `failed` with the reject cause). It is the one writer
+    of the store's `viewerSession` (`viewer-session-slice.ts`): `opening`
+    before its first await, `opened` with the tour's label (a file's name
+    cut after 24 characters with `truncated`) once it holds its session,
+    `settled` or `broken` when `tour.json` read or did not, `failed` when
+    it failed, and `tourClosed` first in every teardown. A superseded open
+    dispatches nothing.
   - `ArchiveOpen.openLink(url)` / `ArchiveOpen.openFile(file, origin?)` - the
     "You already have a tour?" box on a phone (`have-tour.ts`, tour editor
     plan 2026-10-17-1816, W1) opens through this same path: `openLink`
@@ -87,9 +92,10 @@ DOM glue, its own module since the flows plan M6.
       on in step 5 (`start-question.ts`). Both resolve the `OpenOutcome`, so the box can ask its question
       only once the tour is really open.
   - `ArchiveOpen.isOpening()` - true while an open runs, from its first
-    step until it settles (the same flag scan-to-open reads). `ctx.session`
-    stays null across an open's awaits, so the start question's
-    `tourOpen` reads both: "start on this phone" tapped during a link open
+    step until it settles (the store's `opening`, `selectIsOpening`; the
+    same one scan-to-open reads), and through the teardown of the tour
+    before it. `ctx.session` stays null across an open's awaits, so the
+    start question's `tourOpen` reads both (`selectTourOpenOrOpening`): "start on this phone" tapped during a link open
     would otherwise open the empty starter over it
     (`archive-open.test.ts`, "isOpening reports an open still in flight").
   - `ArchiveOpen.scanOpen` - step 4's scan-to-open (`scan-open.ts`)
@@ -121,10 +127,10 @@ DOM glue, its own module since the flows plan M6.
 
 - Session-state fields it owns: `session`, `currentLevels`,
   `openGeneration`; a successful open re-derives the scan gate for a
-  running session (`hooks.startScanGate`) and its level load's outcome
-  reaches the gate either way (`hooks.reconsiderScanGate(levels)` or
+  running session (`calls.startScanGate`) and its level load's outcome
+  reaches the gate either way (`calls.reconsiderScanGate(levels)` or
   `"unavailable"` on a failed read), and the visitor screen
-  either way (`hooks.presentTourLevels()`); a read that
+  either way (`calls.presentTourLevels()`); a read that
   settles also resets the QR controller's per-text cache and drops the
   null entries of `ctx.levelByText` (a code decoded before the levels
   parsed cached "not this tour's" and would keep the capture burst shut
@@ -154,14 +160,14 @@ DOM glue, its own module since the flows plan M6.
   start (scan-to-open plan §9 #1): with none, nothing tour-scoped exists,
   and the creator's pre-open work (a measured level, placements, the
   print-size check) is kept for the tour about to open. When a tour closes,
-  it stops the visitor's stations (`hooks.stopStations`, tour kit plan
+  it stops the visitor's stations (`calls.stopStations`, tour kit plan
   K4: the story and the HUD; the next tour's stations start a new run),
-  lets the tour's media go (`hooks.releaseTourMedia`: a narration's
+  lets the tour's media go (`calls.releaseTourMedia`: a narration's
   audio element and blob URL, which an AR session's end only pauses),
   closes the tour document (`ctx.tourDocument.close()`: the creator's
   placed objects, their deletions - authoring plan 2026-09-28-0953 M4 - and
   their pictures and AR placements) and drops the previews,
-  resets the gate (`hooks.resetScanGate`), the seven
+  resets the gate (`calls.resetScanGate`), the seven
   viewer QR/line fields (a lock, its vote count, an unknown or unusable
   code and a failed image placement describe the CLOSING tour - PR #434
   review), the fused pose's visitor-hint evaluation and `?debug=1` counts
@@ -180,7 +186,7 @@ DOM glue, its own module since the flows plan M6.
   The measured level goes with the tour, and so does its measurement (the
   settle's raw inputs, authoring plan 2026-09-28-0953 M2c) - a closing
   tour's measurement must never be re-minted into the next tour's level:
-  `hooks.resetFinishStep` empties both (the creator's code module, code
+  `calls.resetFinishStep` empties both (the creator's code module, code
   book plan M5d-2), and `mintGeneration` is bumped so a mint hash in
   flight lands on nothing.
 - **Async-UI rule:** the open button shows "Opening…" BEFORE the first
@@ -223,7 +229,7 @@ DOM glue, its own module since the flows plan M6.
   manifest status is `broken` as for any unreadable `tour.json`, and the
   error box says `olderFormatRefusal` (`open-errors.ts`) instead of the
   reader's message. A creator's page then asks
-  `hooks.forgetRefusedDraft(tourKeyOf(...))` to delete the draft it kept
+  `calls.forgetRefusedDraft(tourKeyOf(...))` to delete the draft it kept
   for that tour (it has nothing left to be restored into, and is never
   presented); once one was deleted, and the tour is still the open one,
   the box adds that its unsaved changes cannot be restored. A visitor kept
@@ -251,11 +257,11 @@ DOM glue, its own module since the flows plan M6.
   recording without tour.json").
 - **Another tour asks before replacing one with an unsaved rebuilt file**
   (UI round 1, U2): `openTour` returns `{ kind: "cancelled" }` when
-  `hooks.confirmLeaveTour()` is false.
+  `calls.confirmLeaveTour()` is false.
 - **The manifest is marked pending BEFORE the open's placement trigger**
   (S1 milestone review #4): a tour opened into a running AR session would
   otherwise be judged before its `tour.json` was read, and declined for the whole session.
-  `archive-open-order.test.ts` pins the order.
+  `tour-events.wiring.test.ts` pins the order.
 - **Clear-cache settles once the store is durably empty, without waiting
   for the warm download** (flows plan M2): `size()` is read FIRST (the open
   session's eviction drops its own copy from the index - review #3), then
@@ -265,6 +271,24 @@ DOM glue, its own module since the flows plan M6.
 - A rejecting level parse says so in the error box and leaves the
   placement path alive (flows plan review #8).
 
+## The open's presentation calls
+
+- `interface ArchiveOpenCalls` - everything the open and the close tell
+  the page, passed at construction (`calls`) and built by
+  `wireTourEvents` (`tour-events.ts`): the six shared members it picks
+  from `TourViewerHooks` (`renderArStatus`, `renderArEntry`,
+  `renderAuthorReadout`, `tryPlaceTour`, `startScanGate`,
+  `stopStations`) and the fourteen only the open path calls
+  (`presentTourForPrint`, `presentLocalTour`, `presentUnverifiedLink`,
+  `presentTourCodes`, `presentTourLevels`, `presentTourInfo`,
+  `resetFinishStep`, `presentNoTour`, `confirmLeaveTour`,
+  `presentDraftForTour`, `forgetRefusedDraft`, `resetScanGate`,
+  `reconsiderScanGate`, `releaseTourMedia`). Each is called at its own
+  position in `openTour` and `closeTourState`, so the order lives in
+  this file; `tour-events.wiring.test.ts` pins it end to end, and
+  `test-support/fake-tour-session.ts` (`quietArchiveOpenCalls`) is the
+  quiet set the unit tests start from.
+
 ## Examples
 
 ```ts
@@ -273,7 +297,8 @@ const archive = wireArchiveOpen({
   dom,
   cacheStore,
   corsProxyBaseUrl: DRIVE_PROXY_BASE_URL,
-  hooks,
+  mode,
+  calls: wireTourEvents({ print, wizard, setup, viewer, /* ... */ page }),
 });
 archive.boot().catch((err) => {
   errorBox.textContent = describeOpenError(err);
@@ -298,9 +323,9 @@ block pins the outcome each returns, the link of record `openLink` writes,
 and that a link that did not open (offline, missing) is never handed on. `archive-open.test.ts` drives the real submit handler through
 a failed open: the tour switch clears the fused-pose hint state, the
 failed levels read and the voted-lock count (r857 review #9). It also holds that
-a closing tour stops the stations once (`hooks.stopStations`: the walk's
+a closing tour stops the stations once (`calls.stopStations`: the walk's
 views start anew with the next tour), and never with no tour open; and
-that it lets the tour's media go once (`hooks.releaseTourMedia`). Its "the levels' settle reaches the visitor
+that it lets the tour's media go once (`calls.releaseTourMedia`). Its "the levels' settle reaches the visitor
 screen" block (in `archive-open-file.test.ts`) holds `presentTourLevels`
 on a read and on a failed read, and `levelsUnreadable`; its "the levels'
 settle forgets the codes resolved before it" block holds the dropped null

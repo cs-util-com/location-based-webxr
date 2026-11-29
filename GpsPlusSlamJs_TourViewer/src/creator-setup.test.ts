@@ -20,6 +20,7 @@
  * convention.
  */
 import { landWrite } from "./test-support/land-write.js";
+import { tourManifestIs } from "./test-support/open-tour.js";
 import { stationBlocks } from "./test-support/station-content.js";
 import { describe, expect, it } from "vitest";
 import { Group, Matrix4, Object3D, Vector3 } from "three";
@@ -1262,7 +1263,7 @@ describe("placing is locked while no tour is open", () => {
     // manifest too, and the line says why.
     const { store } = memoryStore();
     const { ctx, dom, setup } = wire(store, { placeable: true });
-    ctx.tourManifestStatus = "pending";
+    tourManifestIs(ctx, "pending");
     setup.renderAuthorReadout();
 
     dom.pinLabel.value = "Gate";
@@ -1276,7 +1277,7 @@ describe("placing is locked while no tour is open", () => {
 
     // The settle, as the page runs it: the document opens, then the status.
     ctx.tourDocument.open(createEmptyTourManifest());
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     dom.pinLabel.value = "Gate";
@@ -1296,7 +1297,7 @@ describe("placing is locked while no tour is open", () => {
     const { ctx, dom, setup } = wire(store, { placeable: true });
     // No work held: no code in hand, nothing placed.
     setup.codes.clearInHand();
-    ctx.tourManifestStatus = "broken";
+    tourManifestIs(ctx, "broken");
     setup.renderAuthorReadout();
     await settle();
     expect(dom.pinButton.disabled).toBe(true);
@@ -1781,12 +1782,12 @@ describe("work made before the tour's draft opened reaches it", () => {
       loadEntryText: () => Promise.resolve(""),
       archive: { size: 1 },
     } as never;
-    ctx.tourManifestStatus = "pending";
+    tourManifestIs(ctx, "pending");
     expect(
       setup.leaveNeedsConfirm(),
       "a tour whose manifest is still loading backs nothing up yet",
     ).toBe(true);
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     expect(
@@ -1809,7 +1810,7 @@ describe("work made before the tour's draft opened reaches it", () => {
   // backup holds.
   it("asks before leaving while an edit waits for the draft question", async () => {
     const { ctx, setup } = wire(memoryStore().store, { placeable: true });
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     expect(setup.leaveNeedsConfirm(), "nothing waits").toBe(false);
@@ -1842,7 +1843,7 @@ describe("work made before the tour's draft opened reaches it", () => {
       loadEntryText: () => Promise.resolve(""),
       archive: { size: 1 },
     } as never;
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     expect(
@@ -1879,7 +1880,7 @@ describe("work made before the tour's draft opened reaches it", () => {
       loadEntryText: () => Promise.resolve(""),
       archive: { size: 1 },
     } as never;
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     const generation = ctx.openGeneration;
@@ -1920,7 +1921,7 @@ describe("work made before the tour's draft opened reaches it", () => {
       ["pending", finishBlockedLead("manifest-pending")],
       ["broken", finishBlockedLead("manifest-broken")],
     ] as const) {
-      ctx.tourManifestStatus = status;
+      tourManifestIs(ctx, status);
       setup.renderAuthorReadout();
       expect(dom.status.dataset["clamped"]).toBe("true");
       expect(dom.status.textContent.startsWith(`${lead} · `)).toBe(true);
@@ -1976,7 +1977,7 @@ describe("work made before the tour's draft opened reaches it", () => {
       loadEntryText: () => Promise.resolve(""),
       archive: { size: 1 },
     } as never;
-    ctx.tourManifestStatus = "broken";
+    tourManifestIs(ctx, "broken");
     setup.renderAuthorReadout();
     dom.pinLabel.value = "Gate";
     dom.pinSave.click();
@@ -1984,12 +1985,12 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
     expect(dom.pinButton.disabled).toBe(true);
 
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     dom.pinLabel.value = "Gate";
     dom.pinSave.click();
     await settle();
     expect(ctx.tourDocument.entries()).toHaveLength(1);
-    ctx.tourManifestStatus = "broken";
+    tourManifestIs(ctx, "broken");
     expect(setup.leaveNeedsConfirm()).toBe(true);
   });
 
@@ -2007,7 +2008,7 @@ describe("work made before the tour's draft opened reaches it", () => {
       loadEntryText: () => Promise.resolve(""),
       archive: { size: 1 },
     } as never;
-    ctx.tourManifestStatus = "settled";
+    tourManifestIs(ctx, "settled");
     setup.presentDraftForTour(TOUR);
     await settle();
     dom.pinLabel.value = "Gate";

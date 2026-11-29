@@ -6,6 +6,11 @@
  */
 
 import fc from "fast-check";
+import {
+  setLevelTexts,
+  setLevels,
+  setLevelsUnreadable,
+} from "./test-support/open-tour.js";
 import { describe, expect, it } from "vitest";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import { wireCreatorCodes } from "./creator-codes.js";
@@ -133,7 +138,7 @@ describe("creator-codes: the code in hand", () => {
   it("restores a draft's newer text into the hand over a code only kept at its hosted pose", () => {
     const ctx = createTourViewerSession();
     const hosted = { id: "a", json: levelJson(47.5) };
-    ctx.currentLevelTexts = new Map([["a", hosted.json]]);
+    setLevelTexts(ctx, new Map([["a", hosted.json]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand(hosted, null);
     codes.setInHand(
@@ -151,7 +156,7 @@ describe("creator-codes: the code in hand", () => {
   it("restores a draft's newer text into the book for a kept code not in hand", () => {
     const ctx = createTourViewerSession();
     const hosted = { id: "a", json: levelJson(47.5) };
-    ctx.currentLevelTexts = new Map([["a", hosted.json]]);
+    setLevelTexts(ctx, new Map([["a", hosted.json]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand(hosted, null);
     const other = { id: "c", json: levelJson(47.7) };
@@ -194,10 +199,13 @@ describe("creator-codes: stored codes and what Finish wrote", () => {
   // is a sighting for the visit log or a new code to measure.
   it("knows which codes have a stored pose: in hand, or in the open tour with a geo", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevels = new Map([
-      ["h", hostedLevel(47.3)],
-      ["nogeo", hostedLevel(null)],
-    ]);
+    setLevels(
+      ctx,
+      new Map([
+        ["h", hostedLevel(47.3)],
+        ["nogeo", hostedLevel(null)],
+      ]),
+    );
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "a", json: levelJson(47.5) }, null);
     expect(codes.hasStoredPose("a")).toBe(true);
@@ -211,11 +219,14 @@ describe("creator-codes: stored codes and what Finish wrote", () => {
   // and never the code in hand twice.
   it("lists every code's stored pose, the code in hand first and once", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevels = new Map([
-      ["a", hostedLevel(47.0)],
-      ["h", hostedLevel(47.3)],
-      ["nogeo", hostedLevel(null)],
-    ]);
+    setLevels(
+      ctx,
+      new Map([
+        ["a", hostedLevel(47.0)],
+        ["h", hostedLevel(47.3)],
+        ["nogeo", hostedLevel(null)],
+      ]),
+    );
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "a", json: levelJson(47.5) }, null);
     const refs = codes.references();
@@ -253,10 +264,13 @@ describe("creator-codes: stored codes and what Finish wrote", () => {
   // object list measured distances to one code only.
   it("lists every code of the book too, at its saved pose, before the hosted others", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevels = new Map([
-      ["h", hostedLevel(47.3)],
-      ["a", hostedLevel(47.0)],
-    ]);
+    setLevels(
+      ctx,
+      new Map([
+        ["h", hostedLevel(47.3)],
+        ["a", hostedLevel(47.0)],
+      ]),
+    );
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "a", json: levelJson(47.5) }, MEASUREMENT);
     codes.setInHand(
@@ -316,11 +330,11 @@ describe("creator-codes: the open tour's codes come from the store (plan M3b)", 
   // tours' levels; an assignment lands in the store for the running open.
   it("makes the session's levels a view of the store", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevels = new Map([["h", hostedLevel(47.3)]]);
+    setLevels(ctx, new Map([["h", hostedLevel(47.3)]]));
     const held = hostedLevels(selectTourDocument(ctx.store.getState()));
     expect([...(held?.keys() ?? [])]).toEqual(["h"]);
     expect(ctx.currentLevels).toBe(held);
-    ctx.currentLevels = null;
+    setLevels(ctx, null);
     expect(ctx.currentLevels).toBeNull();
   });
 });
@@ -393,7 +407,7 @@ describe("creator-codes: the book of codes a Finish writes (M4c-1)", () => {
   // the last Finish's text, else the hosted one (M1 review #1).
   it("writes every code changed in this page, and after a Finish only what changed since", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["h", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     const a = { id: "a", json: levelJson(47.5) };
     codes.setInHand(a, MEASUREMENT);
@@ -416,7 +430,7 @@ describe("creator-codes: the book of codes a Finish writes (M4c-1)", () => {
   it("does not write a hosted code whose saved text is unchanged", () => {
     const ctx = createTourViewerSession();
     const hosted = levelJson(47.3);
-    ctx.currentLevelTexts = new Map([["h", hosted]]);
+    setLevelTexts(ctx, new Map([["h", hosted]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "h", json: hosted }, null);
     expect(codes.toWrite()).toEqual([]);
@@ -433,7 +447,7 @@ describe("creator-codes: the book of codes a Finish writes (M4c-1)", () => {
   // the hand changed live keeps its live text.
   it("restores a draft's newer text into the hand that holds the kept code", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["h", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "h", json: levelJson(47.3) }, null);
     const drafted = { id: "h", json: levelJson(47.39) };
@@ -445,7 +459,7 @@ describe("creator-codes: the book of codes a Finish writes (M4c-1)", () => {
 
   it("restores it after a Finish too", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["h", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "h", json: levelJson(47.3) }, null);
     codes.finished([]);
@@ -457,7 +471,7 @@ describe("creator-codes: the book of codes a Finish writes (M4c-1)", () => {
 
   it("keeps the hand's live text over a draft's", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["h", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     const live = { id: "h", json: levelJson(47.31) };
     codes.setInHand(live, { ...MEASUREMENT, levelId: "h" });
@@ -489,8 +503,8 @@ describe("creator-codes: the visit's codes for the settle (M4c-2)", () => {
   it("lists the codes measured in the visit and the stored codes sighted in it", () => {
     const ctx = createTourViewerSession();
     const hosted = levelJson(47.3);
-    ctx.currentLevelTexts = new Map([["h", hosted]]);
-    ctx.currentLevels = new Map([["h", hostedLevel(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", hosted]]));
+    setLevels(ctx, new Map([["h", hostedLevel(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     const a = { id: "a", json: levelJson(47.5) };
     const b = { id: "b", json: levelJson(47.6) };
@@ -540,10 +554,13 @@ describe("creator-codes: one numbering for every label (code book plan M5b)", ()
   // the codes this page added, in the order it took them.
   it("numbers the tour's codes first, then this page's, whatever is in hand", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevels = new Map([
-      ["h1", hostedLevel(47.1)],
-      ["h2", hostedLevel(47.2)],
-    ]);
+    setLevels(
+      ctx,
+      new Map([
+        ["h1", hostedLevel(47.1)],
+        ["h2", hostedLevel(47.2)],
+      ]),
+    );
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "n1", json: levelJson(47.5) }, MEASUREMENT);
     const before = codes.numbering();
@@ -689,10 +706,13 @@ function applyCodesOp(
   } else if (o.kind === "finish") {
     codes.finished(codes.toWrite());
   } else {
-    ctx.currentLevelTexts = new Map([
-      ["a", "a0"],
-      ["b", "b0"],
-    ]);
+    setLevelTexts(
+      ctx,
+      new Map([
+        ["a", "a0"],
+        ["b", "b0"],
+      ]),
+    );
   }
 }
 
@@ -703,7 +723,7 @@ describe("creator-codes: the hand's text wins in the book (withHand, in every re
   // the next Finish would write a pose the hand no longer agrees with.
   it("keeps the hand's text, and its reference, when the hand's measurement is dropped", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["a", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["a", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     const live = { id: "a", json: levelJson(47.5) };
     codes.setInHand(live, MEASUREMENT);
@@ -804,10 +824,13 @@ describe("creator-codes: live work wins over a draft restore", () => {
         (ops, drafted, hostedKnown) => {
           const ctx = createTourViewerSession();
           if (hostedKnown) {
-            ctx.currentLevelTexts = new Map([
-              ["a", "a0"],
-              ["b", "b0"],
-            ]);
+            setLevelTexts(
+              ctx,
+              new Map([
+                ["a", "a0"],
+                ["b", "b0"],
+              ]),
+            );
           }
           const codes = wireCreatorCodes({ ctx });
           const { live, hand } = liveWork(codes, ops);
@@ -845,7 +868,7 @@ describe("creator-codes: two baselines, kept apart (code-book.ts:83-85, :199-219
   // uploads that file - a crash in between otherwise loses the measurement.
   it("leaves a Finish's code out of the next Finish, and keeps it in the draft", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([["h", levelJson(47.3)]]);
+    setLevelTexts(ctx, new Map([["h", levelJson(47.3)]]));
     const codes = wireCreatorCodes({ ctx });
     const improved = { id: "h", json: levelJson(47.31) };
     codes.setInHand(improved, { ...MEASUREMENT, levelId: "h" });
@@ -880,7 +903,7 @@ describe("creator-codes: the hosted baseline is read lazily (withHostedTexts)", 
     // Unknown so far: written, to be safe.
     expect(codes.toWrite()).toEqual([hosted]);
     expect(codes.notHosted()).toEqual([hosted]);
-    ctx.currentLevelTexts = new Map([["h", hosted.json]]);
+    setLevelTexts(ctx, new Map([["h", hosted.json]]));
     expect(codes.toWrite()).toEqual([]);
     expect(codes.notHosted()).toEqual([]);
   });
@@ -903,7 +926,7 @@ describe("creator-codes: the hosted baseline is read lazily (withHostedTexts)", 
     const after = wireCreatorCodes({ ctx: late });
     after.setInHand(hosted, null);
     after.setInHand(other, null);
-    late.currentLevelTexts = new Map([["h", hosted.json]]);
+    setLevelTexts(late, new Map([["h", hosted.json]]));
     after.restoreLevels([drafted]);
     expect(after.savedText("h"), "levels arrived").toBe(drafted.json);
   });
@@ -918,7 +941,7 @@ describe("creator-codes: the hosted baseline is read lazily (withHostedTexts)", 
   // this or change it on purpose; this test pins what the code does now.
   it("after a failed level read, counts every saved code as new, against no hosted text", () => {
     const ctx = createTourViewerSession();
-    ctx.levelsUnreadable = true;
+    setLevelsUnreadable(ctx, true);
     const codes = wireCreatorCodes({ ctx });
     const drafted = { id: "h", json: levelJson(47.3) };
     codes.restoreLevels([drafted]);
@@ -934,11 +957,11 @@ describe("creator-codes: the hosted baseline is read lazily (withHostedTexts)", 
   it("takes the hosted texts into the book at a Finish", () => {
     const ctx = createTourViewerSession();
     const hosted = levelJson(47.3);
-    ctx.currentLevelTexts = new Map([["h", hosted]]);
+    setLevelTexts(ctx, new Map([["h", hosted]]));
     const codes = wireCreatorCodes({ ctx });
     codes.setInHand({ id: "h", json: hosted }, null);
     codes.finished([]);
-    ctx.currentLevelTexts = null;
+    setLevelTexts(ctx, null);
     expect(codes.toWrite()).toEqual([]);
     expect(codes.notHosted()).toEqual([]);
   });
@@ -1022,10 +1045,13 @@ describe("creator-codes: the measurements per measured code (visitCodes/measured
   // "measured in" any visit, and its code is no longer listed as measured.
   it("lists each code once, by its own visit, at the book's text", () => {
     const ctx = createTourViewerSession();
-    ctx.currentLevelTexts = new Map([
-      ["kept", levelJson(47.1)],
-      ["hosted", levelJson(47.2)],
-    ]);
+    setLevelTexts(
+      ctx,
+      new Map([
+        ["kept", levelJson(47.1)],
+        ["hosted", levelJson(47.2)],
+      ]),
+    );
     const codes = wireCreatorCodes({ ctx });
     const m = { id: "m", json: levelJson(47.5) };
     codes.setInHand(m, { ...MEASUREMENT, levelId: "m", visit: 4 });

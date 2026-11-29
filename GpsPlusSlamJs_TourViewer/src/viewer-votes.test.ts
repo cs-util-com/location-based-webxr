@@ -18,6 +18,7 @@
  * at `atMs`, a fix ARRIVING at `atMs` with its own stamp.
  */
 import { describe, expect, it, vi } from "vitest";
+import { setLevels, tourManifestIs } from "./test-support/open-tour.js";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { buildQrGpsVotes } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
@@ -154,7 +155,7 @@ function viewer() {
     hooks,
     now: () => clock.nowMs,
   });
-  ctx.currentLevels = new Map([["m2b", LEVEL]]);
+  setLevels(ctx, new Map([["m2b", LEVEL]]));
   ctx.levelByText.set(TEXT, LEVEL);
   placement.startViewerPipeline();
   placement.startScanGate();
@@ -450,7 +451,7 @@ describe(
         hasRecording: true,
         archive: { url: "https://example.test/tour.zip" },
       } as never;
-      v.ctx.tourManifestStatus = "settled";
+      tourManifestIs(v.ctx, "settled");
       v.ctx.placementUnsubscribe = () => undefined;
       for (let i = 0; i < MAX_VOTED_LOCKS_PER_CODE; i += 1) {
         v.lock(T0 + i * 125);

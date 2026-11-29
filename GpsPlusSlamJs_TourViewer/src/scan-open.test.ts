@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setLevels } from "./test-support/open-tour.js";
 
 import type { CodeTour } from "./code-tour.js";
 import {
@@ -322,7 +323,7 @@ describe("a tour opened from a file", () => {
 
   it("reads the tour's own code as this tour once its levels are in", async () => {
     const s = setup({ openAt: FILE_KEY, levelId: "lvl1" });
-    s.ctx.currentLevels = new Map([["lvl1", {} as never]]);
+    setLevels(s.ctx, new Map([["lvl1", {} as never]]));
     await s.see(codeOf(A));
     expect(s.scan.status(codeOf(A)).kind).toBe("quiet");
     expect(s.opened).toEqual([]);
@@ -330,7 +331,7 @@ describe("a tour opened from a file", () => {
 
   it("says it cannot tell, never 'another tour', for a code whose level it does not carry", async () => {
     const s = setup({ openAt: FILE_KEY, levelId: "lvl2" });
-    s.ctx.currentLevels = new Map([["lvl1", {} as never]]);
+    setLevels(s.ctx, new Map([["lvl1", {} as never]]));
     await s.see(codeOf(A));
     expect(s.scan.status(codeOf(A)).kind).toBe("unknown");
   });

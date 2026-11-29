@@ -116,6 +116,10 @@ import {
   type TourViewerSession,
   type TourViewerStore,
 } from "./tour-viewer-session.js";
+import {
+  selectManifestStatus,
+  selectTourLabel,
+} from "./viewer-session-slice.js";
 import type { Wizard } from "./wizard.js";
 import { writeSideM } from "./printed-side.js";
 import {
@@ -795,12 +799,14 @@ export function wireCreatorSetup(deps: {
       // With no tour open placing is locked: say why and what unlocks it.
       (ctx.session === null ? `${NO_TOUR_PLACING_LOCKED} · ` : "") +
       // Nor while its content list is still loading (`creator-placement.ts`).
-      (ctx.session !== null && ctx.tourManifestStatus === "pending"
+      (ctx.session !== null &&
+      selectManifestStatus(ctx.store.getState()) === "pending"
         ? `${TOUR_LOADING_PLACING_LOCKED} · `
         : "") +
       // Nor once it did not read: with no work held the finish's lead is
       // silent, so this is the only reason the creator sees.
-      (ctx.session !== null && ctx.tourManifestStatus === "broken"
+      (ctx.session !== null &&
+      selectManifestStatus(ctx.store.getState()) === "broken"
         ? `${TOUR_BROKEN_PLACING_LOCKED} · `
         : "") +
       // A stored code ignored as moved: its votes are withdrawn, so a visit
@@ -851,7 +857,8 @@ export function wireCreatorSetup(deps: {
     // tour is open (§9 #10) - derived each render, never a one-off note.
     const codeStatus = codeTour.status(ctx.lastDetectedText);
     const codeLine = codeTourLine(codeStatus);
-    const tour = ctx.tourLabel === null ? "" : ` · Tour: ${ctx.tourLabel}`;
+    const label = selectTourLabel(ctx.store.getState());
+    const tour = label === null ? "" : ` · Tour: ${label}`;
     dom.status.textContent =
       lead +
       (hint === "" ? readout.text : `${readout.text} · ${hint}`) +

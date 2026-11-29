@@ -75,6 +75,7 @@ import type {
   TourViewerSession,
   TourViewerStore,
 } from "./tour-viewer-session.js";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 import { visitorPosition } from "./visitor-position.js";
 import { visitorStartView } from "./visitor-start.js";
 import {
@@ -445,7 +446,10 @@ export function wireVisitorStations(deps: {
   /** The open tour's stations as the guide reads them. */
   function guideTour(): StationTour | null {
     const manifest = ctx.tourDocument.manifest();
-    if (ctx.tourManifestStatus !== "settled" || manifest === null) {
+    if (
+      selectManifestStatus(ctx.store.getState()) !== "settled" ||
+      manifest === null
+    ) {
       return null;
     }
     const stations =

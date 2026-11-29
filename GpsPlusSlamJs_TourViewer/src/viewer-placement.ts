@@ -114,6 +114,7 @@ import {
   type TourViewerSession,
   type TourViewerStore,
 } from "./tour-viewer-session.js";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 import { startEntryVoteSink, type ViewerVoteSink } from "./viewer-vote-sink.js";
 import type { ViewingLog } from "./viewing-log.js";
 import {
@@ -1234,7 +1235,11 @@ export function createViewerPlacement(deps: {
    * only while its content shows (visitor plan M2).
    */
   function tryPlaceContent(current: TourSession): void {
-    if (ctx.contentAttempted || ctx.tourManifestStatus !== "settled") return;
+    if (
+      ctx.contentAttempted ||
+      selectManifestStatus(ctx.store.getState()) !== "settled"
+    )
+      return;
     const manifest = ctx.tourDocument.manifest();
     if (
       manifest === null ||

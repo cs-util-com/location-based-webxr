@@ -36,6 +36,7 @@ import type {
   TourViewerSession,
   TourViewerStore,
 } from "./tour-viewer-session.js";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 import type { Wizard } from "./wizard.js";
 
 /** The elements the Finish reads and owns, in step 4. */
@@ -108,7 +109,10 @@ export function wireCreatorFinish(deps: {
 
   function renderKeepScan(): void {
     const current = ctx.session;
-    if (current === null || ctx.tourManifestStatus !== "settled") {
+    if (
+      current === null ||
+      selectManifestStatus(ctx.store.getState()) !== "settled"
+    ) {
       dom.keepScanRow.hidden = true;
       return;
     }
@@ -164,7 +168,7 @@ export function wireCreatorFinish(deps: {
     return finishReadiness({
       hasWork: hasWork(),
       tourOpen: ctx.session !== null,
-      manifest: ctx.tourManifestStatus,
+      manifest: selectManifestStatus(ctx.store.getState()),
     });
   }
 
