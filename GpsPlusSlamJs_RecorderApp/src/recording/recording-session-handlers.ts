@@ -58,7 +58,18 @@ import {
 } from '../ui/hud';
 import type { QrSightingFeeder } from '../qr/qr-sighting-feeder';
 import { showConfirmDialog } from '../ui/confirm-dialog';
-import { enableBeforeUnloadWarning, pushScreenState } from '../ui/navigation';
+import {
+  disableBeforeUnloadWarning,
+  enableBeforeUnloadWarning,
+  pushScreenState,
+} from '../ui/navigation';
+import { shareSessionZip } from '../ui/session-summary';
+import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
+import {
+  noteRecordingNotDelivered,
+  releaseRecording,
+} from './pending-export-marks';
+import { selectSessionExport, stopReset } from '../state/session-export-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -66,6 +77,7 @@ import { FALLBACK_SCENARIO, type SessionRuntime } from './session-runtime';
 import { buildZipContributors } from './zip-contributors';
 import {
   performStop,
+  startPackaging,
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
@@ -136,6 +148,11 @@ export interface RecordingSessionDeps {
   applyAlignmentMatrix: (matrix: Matrix4) => void;
   /** Optional callback for each new GPS lat/lng (proximity detection). */
   onNewGpsLatLng?: (lat: number, lng: number) => void;
+  /**
+   * End the WebXR session at Stop (the framework's `endARSession`); safe
+   * when none is running.
+   */
+  endArSession: () => Promise<void>;
 }
 
 export interface RecordingSessionHandlers {
@@ -145,6 +162,11 @@ export interface RecordingSessionHandlers {
   handleStopRecording(): Promise<void>;
   /** Handle back-button press during recording (confirmation dialog). */
   handleBackDuringRecording(): Promise<void>;
+  /**
+   * The summary's zip button: share the ready zip, or retry a failed
+   * packaging. Does nothing while a zip is being built.
+   */
+  handleSharePressed(): Promise<void>;
 
   /**
    * True for the whole Stop teardown. `isRecording` stays true after Stop
@@ -198,7 +220,7 @@ export function createRecordingSessionHandlers(
     currentSessionName: '',
     syncManager: null,
     latestQrAnchorOutcomes: [],
-    lastSyncResult: null,
+    keptZip: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -216,6 +238,19 @@ export function createRecordingSessionHandlers(
    */
   let backDuringRecordingInProgress = false;
   let stopInProgress = false;
+  /**
+   * The background packaging job in flight, if any. A guard like the two
+   * above: a retry tap while it runs must not start a second job.
+   */
+  let packagingJob: Promise<boolean> | null = null;
+
+  function launchPackaging(): void {
+    const job = startPackaging(runtime, deps);
+    packagingJob = job;
+    void job.finally(() => {
+      if (packagingJob === job) packagingJob = null;
+    });
+  }
 
   // --- Internal helpers ---
 
@@ -281,6 +316,46 @@ export function createRecordingSessionHandlers(
 
   // --- Handlers ---
 
+  /**
+   * Creates the recording's folder, then lists the recording the moment the
+   * folder exists: a crash while recording, or in the first part of Stop,
+   * must still leave it offered on the setup screen. False (shown) when the
+   * folder could not be created.
+   */
+  async function openRecordingFolder(
+    scenarioName: string,
+    sessionName: string,
+    recordedAt: number
+  ): Promise<boolean> {
+    try {
+      await startStorageSession(scenarioName);
+    } catch (err) {
+      log.error('Failed to start storage session:', err);
+      showError('Failed to create session folder. Check folder permissions.');
+      return false;
+    }
+    await noteRecordingNotDelivered({ sessionName, scenarioName, recordedAt });
+    return true;
+  }
+
+  /**
+   * The kept zip of the recording the summary shows, or null (shown as a
+   * toast, since the HUD status line sits under the summary) when it belongs
+   * to another recording or is gone: a wrong file is never shared.
+   */
+  function keptZipFor(sessionName: string | null): SessionRuntime['keptZip'] {
+    const kept = runtime.keptZip;
+    if (kept && kept.sessionName === sessionName) return kept;
+    showToast('The zip is no longer available - see logs.', {
+      severity: 'error',
+      duration: TOAST_DURATION_ERROR,
+    });
+    log.error(
+      `No kept zip for ${sessionName ?? '(none)'}; kept one is for ${kept?.sessionName ?? '(none)'}`
+    );
+    return null;
+  }
+
   async function handleStartRecording(): Promise<void> {
     log.info('Start recording');
 
@@ -324,11 +399,13 @@ export function createRecordingSessionHandlers(
     runtime.currentSessionName = `recording-${formatTimestamp(now)}`;
 
     // Initialize storage session BEFORE subscribing to store updates
-    try {
-      await startStorageSession(scenarioName);
-    } catch (err) {
-      log.error('Failed to start storage session:', err);
-      showError('Failed to create session folder. Check folder permissions.');
+    if (
+      !(await openRecordingFolder(
+        scenarioName,
+        runtime.currentSessionName,
+        now.getTime()
+      ))
+    ) {
       return;
     }
 
@@ -468,7 +545,7 @@ export function createRecordingSessionHandlers(
     if (saveFileHandle) {
       runtime.syncManager = createSyncManager(
         async () => {
-          runtime.lastSyncResult = await syncScenarioSessionToExternalZip(
+          await syncScenarioSessionToExternalZip(
             saveFileHandle,
             scenarioName,
             runtime.currentSessionName,
@@ -523,6 +600,9 @@ export function createRecordingSessionHandlers(
     setStopButtonBusy(true);
     try {
       await performStop(runtime, deps);
+      // The summary is on screen; the zip packs in the background and
+      // reports through the store.
+      launchPackaging();
     } catch (err) {
       // performStop guards its slow I/O (metadata write, final sync, ZIP export)
       // individually, but its tail (end-session dispatch, summary build/render)
@@ -530,6 +610,7 @@ export function createRecordingSessionHandlers(
       // the recording controls stay on screen with the Stop button stuck busy
       // + "Stopping…" — a bricked UI. Restore the button to idle so the user can
       // retry, then re-throw so the failure is still reported (Sentry).
+      deps.getStore().dispatch(stopReset());
       setStopButtonBusy(false);
       throw err;
     } finally {
@@ -567,18 +648,44 @@ export function createRecordingSessionHandlers(
     }
   }
 
+  async function handleSharePressed(): Promise<void> {
+    const state = selectSessionExport(deps.getStore().getState());
+    if (state.packaging === 'failed') {
+      if (packagingJob) return;
+      log.info('Retrying the packaging of the recording');
+      launchPackaging();
+      return;
+    }
+    if (state.packaging !== 'ready') return;
+    const kept = keptZipFor(state.sessionName);
+    if (!kept) return;
+    // Only a zip that left the page releases the recording.
+    if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
+      releaseRecording(kept.sessionName);
+    }
+  }
+
   // --- Lifecycle ---
 
   /**
    * The START-OVER teardown. Its only production caller is `main.ts`'s
    * `resetForNewRecording()`, which is reached exclusively from the SUMMARY
    * screen ("New recording", or Back from the summary) — i.e. always after
-   * `performStop()` has already run. That is why it does not disable the
-   * `beforeunload` warning: `performStop` disabled it on the way here, and
-   * there is no path that reaches this function with a recording still live.
-   * If a caller is ever added that can, the warning must be disabled here too.
+   * `performStop()` has already run, and never while a zip is being built
+   * (main refuses to leave the summary then).
+   *
+   * It lifts the `beforeunload` warning: Stop leaves it on until the zip is
+   * ready, so after a FAILED packaging it is still on here, and the user has
+   * just confirmed leaving. The recording itself stays in OPFS.
    */
   function cleanupForNewRecording(): void {
+    // Leaving a summary whose zip is ready is the user's visible choice not
+    // to share it: take it off the recovery list. A failed packaging the
+    // user left stays listed.
+    const exported = selectSessionExport(deps.getStore().getState());
+    if (exported.packaging === 'ready' && exported.sessionName) {
+      releaseRecording(exported.sessionName);
+    }
     // Teardown parity with performStop: this path must also stop the
     // captures/watches/analyzer, not only the bookkeeping.
     stopLiveFeeds(runtime, deps);
@@ -600,7 +707,8 @@ export function createRecordingSessionHandlers(
       runtime.syncManager.stop();
       runtime.syncManager = null;
     }
-    runtime.lastSyncResult = null;
+    runtime.keptZip = null;
+    disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
     // a session with QR off writes no outcomes, so a stale list would be
     // shown as if it described the recording just finished.
@@ -613,12 +721,14 @@ export function createRecordingSessionHandlers(
     cleanupForNewRecording();
     backDuringRecordingInProgress = false;
     stopInProgress = false;
+    packagingJob = null;
   }
 
   return {
     handleStartRecording,
     handleStopRecording,
     handleBackDuringRecording,
+    handleSharePressed,
     isStopInProgress: () => stopInProgress,
     getCurrentSessionName: () => runtime.currentSessionName,
     setCurrentSessionName: (name: string) => {

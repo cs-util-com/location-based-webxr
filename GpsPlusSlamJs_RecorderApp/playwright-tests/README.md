@@ -11,15 +11,16 @@ npm run test:e2e
 
 ## Test Files
 
-| File                              | Purpose                                            |
-| --------------------------------- | -------------------------------------------------- |
-| `smoke.spec.js`                   | Basic app loading and element existence checks     |
-| `setup-modal.spec.js`             | Setup modal workflow (folder selection, scenarios) |
-| `enter-ar-flow.spec.js`           | Complete flow from setup to AR mode entry          |
-| `button-states.spec.js`           | Button labels, HUD text and the controls layout    |
-| `settings-modal.spec.js`          | Settings modal interactions and persistence        |
-| `ref-point-picker.spec.js`        | Reference point picker modal interactions          |
-| `test-hooks-verification.spec.js` | Keeps the hook list equal to the exposed testHooks |
+| File                              | Purpose                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `smoke.spec.js`                   | Basic app loading and element existence checks                                             |
+| `setup-modal.spec.js`             | Setup modal workflow (folder selection, scenarios)                                         |
+| `session-packaging.spec.js`       | The summary while the zip packages, and the setup screen list of recordings never packaged |
+| `enter-ar-flow.spec.js`           | Complete flow from setup to AR mode entry                                                  |
+| `button-states.spec.js`           | Button labels, HUD text and the controls layout                                            |
+| `settings-modal.spec.js`          | Settings modal interactions and persistence                                                |
+| `ref-point-picker.spec.js`        | Reference point picker modal interactions                                                  |
+| `test-hooks-verification.spec.js` | Keeps the hook list equal to the exposed testHooks                                         |
 
 ## Testing Guidelines
 

@@ -35,20 +35,27 @@ import {
   hideQrStatus,
   hideRecordingControls,
   hideTrackingQuality,
-  updateStatus,
 } from '../ui/hud';
-import {
-  disableBeforeUnloadWarning,
-  replaceScreenState,
-} from '../ui/navigation';
+import { replaceScreenState } from '../ui/navigation';
+import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import { showSessionSummary } from '../ui/session-summary';
+import {
+  noteRecordingNotDelivered,
+  releaseRecording,
+} from './pending-export-marks';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import {
   generateSessionFilename,
+  getSaveFileHandle,
   getSaveFileName,
 } from '../storage/external-file-storage';
-import { exportScenarioSessionAsZip } from '../storage/scenario-zip-export';
+import {
+  exportScenarioSessionAsZip,
+  syncScenarioSessionToExternalZip,
+} from '../storage/scenario-zip-export';
+import { stopStepReached } from '../state/session-export-slice';
+import { runPackagingJob } from './packaging-job';
 import { buildSessionSummary } from './build-session-summary';
 import {
   sanitizedPageUrl,
@@ -66,7 +73,7 @@ const log = createLogger('StopRecording');
 /**
  * The slice of `RecordingSessionDeps` the stop flow needs.
  *
- * Narrow on purpose — see the same note in `zip-contributors.ts`. Six of that
+ * Narrow on purpose: see the same note in `zip-contributors.ts`. Seven of that
  * interface's sixteen members, and stating which six is documentation the full
  * type cannot carry. It extends {@link ZipContributorDeps} because the final
  * export builds the contributors.
@@ -81,6 +88,12 @@ export interface StopRecordingDeps extends ZipContributorDeps {
     label: string,
     errors: string[]
   ) => void;
+  /**
+   * End the WebXR session (camera, renderer, frame loop). Safe to call when
+   * none is running. The app's AR-scoped resources (occupancy grid, QR
+   * feeder) are NOT disposed by it; the zip build still reads them.
+   */
+  endArSession: () => Promise<void>;
 }
 
 /**
@@ -133,13 +146,42 @@ export function stopLiveFeeds(
   hideQrStatus();
 }
 
+/** Await one drain step; a failure is logged and the stop carries on. */
+async function drain(label: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    log.error(`Failed to flush pending ${label}:`, err);
+  }
+}
+
+/**
+ * The awaited half of Stop. It ends with the summary on screen; the zip is
+ * then built by {@link startPackaging}, which the caller starts.
+ *
+ * The order is what keeps the recording whole:
+ * 1. Stop the live feeds, so nothing new is captured.
+ * 2. Drain the frame writes and the action WriteQueue, then write
+ *    session.json, so the folder is complete on disk.
+ * 3. Stop the periodic external sync and wait for one in flight, so the
+ *    final zip is the only writer of the picked file.
+ * 4. End the AR session (camera, renderer, frame loop) so the phone has its
+ *    resources back while the zip is built. What the summary reads from the
+ *    AR side is read before this.
+ * 5. Dispatch endSession and drain its write, so the zip holds it.
+ * 6. Show the summary.
+ *
+ * The leave-page warning stays on: it is lifted only when the zip is ready.
+ * Each step is reported to the store (`stopStepReached`) for the Stop
+ * button's label.
+ */
 export async function performStop(
   runtime: SessionRuntime,
   deps: StopRecordingDeps
 ): Promise<void> {
   log.info('Stop recording');
-
-  disableBeforeUnloadWarning();
+  const store = deps.getStore();
+  store.dispatch(stopStepReached('stopping'));
 
   // Capture counts before stopping
   const imageCount = getImageCaptureFrameCount();
@@ -148,23 +190,18 @@ export async function performStop(
   stopLiveFeeds(runtime, deps);
 
   // Capture authoritative end time immediately when recording stops,
-  // before async operations (metadata write, sync, ZIP export) that
-  // may take several seconds. Used for both metadata and summary.
+  // before the async steps below. Used for both metadata and summary.
   const endTime = Date.now();
 
-  // Get state before dispatch
-  const store = deps.getStore();
-
+  store.dispatch(stopStepReached('saving'));
+  // Frame writes are fire-and-forget at their call site; one still in
+  // flight would be missing from the zip's images/.
+  await drain('frame writes', () => store.flushPendingFrameWrites());
   // Drain the persistence middleware's async WriteQueue BEFORE anything
-  // reads this session's `actions/` (the final external sync and the OPFS
-  // zip export below) — an action dispatched moments before Stop could
-  // otherwise land after the export enumerated the directory and silently
-  // miss the zip (indoor-loop enablement follow-up §3.6b, 2026-07-12).
-  try {
-    await store.flushPendingActionWrites();
-  } catch (err) {
-    log.error('Failed to flush pending action writes:', err);
-  }
+  // reads this session's `actions/` - an action dispatched moments before
+  // Stop could otherwise land after the export listed the directory and
+  // silently miss the zip.
+  await drain('action writes', () => store.flushPendingActionWrites());
 
   const state = store.getState();
   const sessionMetadata = state.recording.sessionMetadata;
@@ -199,23 +236,29 @@ export async function performStop(
     pageUrl: sanitizedPageUrl(globalThis.location?.href),
     getBuildInfo,
   });
-  // Final sync before stopping. Capture the manager into a local and claim
-  // ownership (null the shared field) *before* the await, so any concurrent
-  // teardown path (a second stop, or cleanupForNewRecording) sees null and
-  // no-ops instead of stopping it from under us.
-  // Defense in depth alongside the re-entrancy guard (Sentry issue 7319627943).
+
+  // List the recording again, now with its end time, BEFORE the summary
+  // appears (Start listed it first): if the page dies while the zip builds
+  // or before it is shared, the setup screen offers it on the next start.
+  await noteRecordingNotDelivered({
+    sessionName: runtime.currentSessionName,
+    scenarioName: scenarioNameOf(store),
+    recordedAt: endTime,
+  });
+
+  // Stop the periodic sync and wait for a sync already running: the final
+  // zip goes to the same file. Claim the manager (null the shared field)
+  // before the await, so a concurrent teardown path sees null and no-ops
+  // instead of stopping it from under us (Sentry issue 7319627943).
   const sm = runtime.syncManager;
   runtime.syncManager = null;
   if (sm) {
     try {
-      log.info('Triggering final sync before stopping...');
-      await sm.syncNow();
-      log.info('Final sync completed successfully');
+      await sm.stopAndSettle();
+      log.info('External ZIP sync stopped');
     } catch (err) {
-      log.error('Final sync failed:', err);
+      log.error('Stopping the external sync failed:', err);
     }
-    sm.stop();
-    log.info('External ZIP sync stopped');
   }
 
   // Cleanup store subscription
@@ -245,67 +288,124 @@ export async function performStop(
     mapOverlay.hide();
   }
 
-  // Generate ZIP from OPFS when no external save location
-  if (!runtime.lastSyncResult) {
-    try {
-      log.info('No external save location — generating ZIP from OPFS...');
-      updateStatus('Packaging session...');
-      const scenarioName =
-        deps.getStore().getState().scenario.currentScenarioName ||
-        FALLBACK_SCENARIO;
-      const result = await exportScenarioSessionAsZip(
-        scenarioName,
-        runtime.currentSessionName,
-        {
-          contributors: buildZipContributors(runtime, deps),
-        }
-      );
-      runtime.lastSyncResult = result;
-      log.info(
-        `OPFS ZIP created: ${result.blob.size} bytes, ${result.fileCount} files`
-      );
-    } catch (err) {
-      log.error('Failed to generate ZIP from OPFS:', err);
-    }
+  // Read from the AR side what the summary needs, before AR ends.
+  const alignmentSnapshotNuePositions =
+    gpsEventVisualizer.getAlignmentSnapshotPositions();
+
+  store.dispatch(stopStepReached('closingAr'));
+  try {
+    await deps.endArSession();
+  } catch (err) {
+    log.warn('Ending the AR session at stop failed; continuing:', err);
   }
 
-  // Dispatch session end
+  // End the session BEFORE packaging, so its own endSession action is in
+  // the zip, and drain that write.
   store.dispatch(endSession());
+  await drain('action writes', () => store.flushPendingActionWrites());
 
-  // Build summary data (pure derivation — see build-session-summary.ts)
+  // Build summary data (pure derivation: see build-session-summary.ts).
+  // The QR verdicts come from the zip build; the summary shows them once
+  // the zip is ready.
   const summaryData = buildSessionSummary({
     endTime,
     startTime: sessionMetadata?.startTime,
     imageCount,
     depthSampleCount,
     errors,
-    // Whatever the last contributor run decided per code — including the
-    // refusals, which are invisible in the zip itself.
-    qrAnchors: runtime.latestQrAnchorOutcomes,
+    qrAnchors: [],
     failedWriteCount: state.recording.failedWriteCount,
     gpsPositions,
     odometryPositions: gpsEvents?.odometryPositions ?? [],
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,
-    alignmentSnapshotNuePositions:
-      gpsEventVisualizer.getAlignmentSnapshotPositions(),
+    alignmentSnapshotNuePositions,
     refPoints,
     phaseMarkerCount: selectPhaseMarkerCount(state),
-    syncResult: runtime.lastSyncResult,
-    zipFilename: runtime.lastSyncResult
-      ? (getSaveFileName() ?? generateSessionFilename())
-      : undefined,
   });
-
-  // Clean up sync result reference
-  runtime.lastSyncResult = null;
-  // Never carry a previous recording's verdicts into this one's summary:
-  // a session with QR off writes no outcomes, so a stale list would be
-  // shown as if it described the recording just finished.
-  runtime.latestQrAnchorOutcomes = [];
 
   log.info('Session summary:', summaryData);
 
   hideRecordingControls();
   replaceScreenState('summary');
   showSessionSummary(summaryData);
+  store.dispatch(stopStepReached('done'));
+}
+
+/** The zip's name; a failing lookup must not cost the recording its zip. */
+function scenarioNameOf(store: ReturnType<StopRecordingDeps['getStore']>) {
+  return store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
+}
+
+function zipFilenameForSession(): string {
+  try {
+    return getSaveFileName() ?? generateSessionFilename();
+  } catch (err) {
+    log.warn('Could not name the zip; using a fallback:', err);
+    return 'session.zip';
+  }
+}
+
+/**
+ * The background half of Stop (and its retry): build this recording's zip
+ * while the summary is on screen. With a save location picked (desktop) the
+ * zip is written to that file too.
+ *
+ * Never rejects; the outcome lands in the store as `ready` or `failed`.
+ * A ready zip that only lives in this page is not safe yet: the leave-page
+ * warning and the recovery list stay until it is shared (or the user leaves
+ * the summary). Only a zip written to the picked save file releases the
+ * recording here.
+ */
+export function startPackaging(
+  runtime: SessionRuntime,
+  deps: StopRecordingDeps
+): Promise<boolean> {
+  const store = deps.getStore();
+  const sessionName = runtime.currentSessionName;
+  let wroteSaveFile = false;
+  return runPackagingJob({
+    dispatch: store.dispatch,
+    getState: store.getState,
+    sessionName,
+    zipFilename: zipFilenameForSession(),
+    build: (onProgress) => {
+      const scenarioName = scenarioNameOf(store);
+      const options = {
+        contributors: buildZipContributors(runtime, deps),
+        onProgress,
+      };
+      const saveHandle = getSaveFileHandle();
+      if (!saveHandle) {
+        return exportScenarioSessionAsZip(scenarioName, sessionName, options);
+      }
+      return syncScenarioSessionToExternalZip(
+        saveHandle,
+        scenarioName,
+        sessionName,
+        options
+      ).then((result) => {
+        wroteSaveFile = true;
+        return result;
+      });
+    },
+    keepBlob: (name, blob) => {
+      runtime.keptZip = { sessionName: name, blob };
+    },
+    takeQrAnchors: () => {
+      // Never carry these verdicts into a later recording's summary.
+      const outcomes = runtime.latestQrAnchorOutcomes;
+      runtime.latestQrAnchorOutcomes = [];
+      return outcomes;
+    },
+    onReady: () => {
+      // The picked file holds the zip: nothing is left to lose.
+      if (wroteSaveFile) releaseRecording(sessionName);
+    },
+    // A toast: the HUD status line sits under the summary.
+    onFailed: (message) =>
+      showToast(
+        `Packaging the recording failed: ${message}. Tap Retry packaging.`,
+        { severity: 'error', duration: TOAST_DURATION_ERROR }
+      ),
+  });
 }

@@ -21,8 +21,17 @@ import {
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { writeFileOrAbort } from 'gps-plus-slam-app-framework/storage/write-file-or-abort';
+import { createRefPointsZipContributor } from './ref-points-zip-contributor';
 
 const log = createLogger('ScenarioZipExport');
+
+/**
+ * The scenario or the session folder does not exist (any more). A typed
+ * error, so a caller can tell "the files are gone" from a failed build.
+ */
+export class RecordingNotFoundError extends Error {
+  override readonly name = 'RecordingNotFoundError';
+}
 
 /**
  * Resolve `gps-plus-slam/scenarios/{scenarioName}/{sessionName}` to a session
@@ -33,7 +42,10 @@ const log = createLogger('ScenarioZipExport');
 async function resolveScenarioSessionHandle(
   scenarioName: string,
   sessionName: string
-): Promise<FileSystemDirectoryHandle> {
+): Promise<{
+  scenarioHandle: FileSystemDirectoryHandle;
+  sessionHandle: FileSystemDirectoryHandle;
+}> {
   const opfsRoot = await navigator.storage.getDirectory();
   const appRoot = await opfsRoot.getDirectoryHandle('gps-plus-slam');
 
@@ -42,13 +54,18 @@ async function resolveScenarioSessionHandle(
     const scenariosDir = await appRoot.getDirectoryHandle('scenarios');
     scenarioHandle = await scenariosDir.getDirectoryHandle(scenarioName);
   } catch {
-    throw new Error(`Scenario "${scenarioName}" not found in OPFS storage`);
+    throw new RecordingNotFoundError(
+      `Scenario "${scenarioName}" not found in OPFS storage`
+    );
   }
 
   try {
-    return await scenarioHandle.getDirectoryHandle(sessionName);
+    return {
+      scenarioHandle,
+      sessionHandle: await scenarioHandle.getDirectoryHandle(sessionName),
+    };
   } catch {
-    throw new Error(
+    throw new RecordingNotFoundError(
       `Session "${sessionName}" not found in scenario "${scenarioName}"`
     );
   }
@@ -65,11 +82,36 @@ export async function exportScenarioSessionAsZip(
   options?: ExportSessionAsZipOptions
 ): Promise<ZipExportResult> {
   log.info(`Exporting scenario session: ${scenarioName}/${sessionName}`);
-  const sessionHandle = await resolveScenarioSessionHandle(
+  const { sessionHandle } = await resolveScenarioSessionHandle(
     scenarioName,
     sessionName
   );
   return exportSessionHandleAsZip(sessionHandle, options);
+}
+
+/**
+ * Export a recording stored on this device, after the fact (the setup
+ * screen's recovery list): the session tree plus its reference points,
+ * which live in the scenario's `refPoints/` folder. The COLMAP points and
+ * the QR levels are built from live AR state and are not in a recovered
+ * zip.
+ *
+ * @throws RecordingNotFoundError if the scenario or session does not exist.
+ */
+export async function exportStoredRecordingAsZip(
+  scenarioName: string,
+  sessionName: string,
+  options?: Omit<ExportSessionAsZipOptions, 'contributors'>
+): Promise<ZipExportResult> {
+  log.info(`Exporting stored recording: ${scenarioName}/${sessionName}`);
+  const { scenarioHandle, sessionHandle } = await resolveScenarioSessionHandle(
+    scenarioName,
+    sessionName
+  );
+  return exportSessionHandleAsZip(sessionHandle, {
+    ...options,
+    contributors: [createRefPointsZipContributor(scenarioHandle, sessionName)],
+  });
 }
 
 /**

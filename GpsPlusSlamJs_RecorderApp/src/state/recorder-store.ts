@@ -58,6 +58,14 @@ import {
   type PhaseMarkersState,
 } from './phase-markers-slice';
 import { scenarioReducer, type ScenarioState } from './scenario-slice';
+import {
+  sessionExportReducer,
+  type SessionExportState,
+} from './session-export-slice';
+import {
+  pendingExportsReducer,
+  type PendingExportsState,
+} from './pending-exports-slice';
 
 // --- Recorder-owned types ---
 
@@ -75,6 +83,8 @@ export interface CombinedRootState extends LibraryRootState {
   routing: RoutingState;
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
+  sessionExport: SessionExportState;
+  pendingExports: PendingExportsState;
 }
 
 /**
@@ -102,6 +112,12 @@ export interface RecorderStore {
    * sync, ZIP export) — see recording-session-handlers `performStop`.
    */
   flushPendingActionWrites: () => Promise<void>;
+  /**
+   * Resolves once every `writeFrame` started so far has settled (failed
+   * ones included). The stop flow awaits it before packaging, so a frame
+   * still being written is not missing from the zip.
+   */
+  flushPendingFrameWrites: () => Promise<void>;
 }
 
 export interface RecorderStoreOptions {
@@ -188,6 +204,12 @@ export function createRecorderStore(
       routing: routingReducer,
       scenario: scenarioReducer,
       qrDetected: qrDetectedReducer,
+      // App workflow state (Stop steps, background packaging). Its prefix
+      // is deliberately NOT in persistedExtraPrefixes above.
+      sessionExport: sessionExportReducer,
+      // A mirror of the durable not-yet-packaged list (OPFS) for the setup
+      // screen; also not persisted into recordings.
+      pendingExports: pendingExportsReducer,
     },
   });
 
@@ -196,11 +218,31 @@ export function createRecorderStore(
   // the replay store (also built here) gets the same cap so live == replay.
   store.dispatch(setQrMaxHistory(RECORDER_QR_MAX_HISTORY));
 
+  // Frame writes are fire-and-forget at the call site (main.ts), so the store
+  // keeps the in-flight set the stop flow drains. Each entry settles, never
+  // rejects, and removes itself when it does.
+  const framesInFlight = new Set<Promise<void>>();
+
   return {
     getState: () => store.getState(),
     dispatch: store.dispatch,
     subscribe: store.subscribe,
-    writeFrame: store.writeFrame,
+    writeFrame: (blob, index) => {
+      const write = store.writeFrame(blob, index);
+      const settled: Promise<void> = write.then(
+        () => undefined,
+        () => undefined
+      );
+      framesInFlight.add(settled);
+      void settled.then(() => framesInFlight.delete(settled));
+      return write;
+    },
+    flushPendingFrameWrites: async () => {
+      // A write started while waiting is waited for too.
+      while (framesInFlight.size > 0) {
+        await Promise.all([...framesInFlight]);
+      }
+    },
     writeSessionMetadata: store.writeSessionMetadata,
     flushPendingActionWrites: store.flushPendingActionWrites,
   };

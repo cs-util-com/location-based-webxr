@@ -42,10 +42,20 @@ vi.mock('../ui/ref-point-view-wiring', () => ({
   })),
 }));
 
+vi.mock('../storage/pending-exports', () => ({
+  pendingExportStore: {
+    list: vi.fn().mockResolvedValue([]),
+    add: vi.fn().mockResolvedValue([]),
+    remove: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 vi.mock('../ui/session-summary', () => ({
   initSessionSummary: vi.fn(),
   showSessionSummary: vi.fn(),
   hideSessionSummary: vi.fn(),
+  renderSessionExport: vi.fn(),
+  shareSessionZip: vi.fn(),
 }));
 
 vi.mock('../ui/log-panel', () => ({

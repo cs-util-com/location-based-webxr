@@ -27,6 +27,9 @@ Exactly three exports.
 - `stop()` — clear the timer, detach the listener, status → `idle`.
 - `getStatus()` — a **copy** of the current status (callers cannot mutate it).
 - `syncNow()` — sync immediately, then reset the interval.
+- `stopAndSettle()`: `stop()`, then wait for a sync already running (it
+  never rejects). Stop uses it before writing the final zip to the same file,
+  so the two writes never race.
 
 ### `DEFAULT_SYNC_INTERVAL_MS`
 
@@ -71,7 +74,7 @@ default interval and the HUD wiring:
 ```ts
 const syncManager = createSyncManager(
   async () => {
-    lastSyncResult = await syncScenarioSessionToExternalZip(
+    await syncScenarioSessionToExternalZip(
       saveFileHandle,
       scenarioName,
       currentSessionName,
@@ -86,13 +89,13 @@ const syncManager = createSyncManager(
 );
 syncManager.start();
 // ... recording ...
-await syncManager.syncNow(); // flush before teardown
-syncManager.stop();
+await syncManager.stopAndSettle(); // then write the final zip
 ```
 
 ## Tests
 
-`sync-manager.test.ts` — 22 tests on fake timers, grouped as: factory surface,
+`sync-manager.test.ts`: tests on fake timers, grouped as: factory surface,
 start/stop lifecycle, `getStatus`, `syncNow`, visibility-change handling, status
-callbacks, and a dedicated **`stop()` race condition** group pinning the
+callbacks, `stopAndSettle` (waits for a running sync; a synchronous throw
+from `syncFn` is contained), and a dedicated **`stop()` race condition** group pinning the
 late-completion rule above on both the resolve and the reject path.

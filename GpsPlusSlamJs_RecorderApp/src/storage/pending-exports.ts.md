@@ -1,0 +1,70 @@
+# `storage/pending-exports.ts`
+
+## Purpose
+
+The durable list of recordings whose zip has not left the device. Start
+adds the recording when its folder exists, Stop refreshes it before the
+summary shows, and it is removed only when the zip is safe (shared, written
+to the picked save file, or its ready summary left; see
+`recording/pending-export-marks.ts`). A page that closes or crashes while
+recording, packaging or before the share leaves the recording listed.
+The setup screen reads it (`recording/pending-export-recovery.ts`).
+
+The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
+`{ "version": 1, "entries": [{ "sessionName", "scenarioName", "recordedAt" }] }`.
+
+## Public API
+
+- `PendingExport`: `{ sessionName, scenarioName, recordedAt }`.
+- `PENDING_EXPORTS_FILE`: the file name.
+- `isPendingExport(value)`: the shape check (names are non-empty path parts
+  of at most 200 characters with no slash and no leading `..`; `recordedAt`
+  is a finite epoch ms, at least 0).
+- `readPendingExportsFile(text | null)`: `{ entries, intact }`. Never
+  throws. `intact` is false when text is there but is not a list file (not
+  JSON, or no `entries` array); invalid entries inside an intact file are
+  dropped.
+- `parsePendingExports(text | null)`: just the entries.
+- `corruptCopyName(at)`: `pending-exports.corrupt-<at>.json`.
+- `withPendingExport(list, entry)` / `withoutPendingExport(list, name)`:
+  pure updates (one entry per session, newest last, at most 200).
+- `createPendingExportStore(getAppDir, now?)`: `{ list, add, remove }` over
+  a directory handle. `add` rejects an invalid entry.
+- `pendingExportStore`: the app's instance over the OPFS root.
+
+## Invariants and defensive measures
+
+- Read-modify-writes are serialised on one promise chain, so a removal that
+  races an add cannot drop it.
+- A missing file reads as an empty list; other read errors reject, so the
+  caller can show them instead of silently treating the list as empty.
+- Names are validated before they are trusted as folder names, since the
+  file can be edited or left over from another build.
+- An unreadable file is not silently overwritten: before the next write
+  replaces it, its text is copied to `corruptCopyName(now())` and a warning
+  is logged, so entries it may hold can still be found. A failed copy is
+  logged as an error and the write goes ahead (the recording being noted
+  would otherwise be the one lost).
+- Writes go through the framework's `writeFileOrAbort`, which aborts the
+  writable on failure so no half-written file replaces the old one.
+
+## Example
+
+```ts
+await pendingExportStore.add({
+  sessionName,
+  scenarioName,
+  recordedAt: endTime,
+});
+// ... later, when the zip was shared:
+await pendingExportStore.remove(sessionName);
+```
+
+## Tests
+
+- `pending-exports.test.ts`: parsing drops malformed entries, one entry per
+  session, add / list / remove through a fake directory, concurrent writes,
+  a failed write, an invalid entry, a corrupt or foreign file kept aside
+  (and the write when the copy fails), the intact flag.
+- `pending-exports.property.test.ts`: one entry per session against a
+  reference set, round-trips; parse never throws on arbitrary text.

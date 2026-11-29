@@ -1,0 +1,168 @@
+/**
+ * What the Stop button and the summary's zip controls show, derived from the
+ * `sessionExport` slice, and the wiring that keeps them in step with it.
+ *
+ * The derivation is pure ({@link describeSessionExport}, {@link stopStepLabel},
+ * {@link summaryExitDecision}); the DOM writes stay in `hud.ts` and
+ * `session-summary.ts`, which own those elements. {@link wireSessionExportView}
+ * follows the store ref, so the view re-attaches when a new recording swaps
+ * the store.
+ *
+ * @see session-export-view.ts.md
+ */
+
+import { formatFileSize } from 'gps-plus-slam-app-framework/utils/format-file-size';
+import {
+  selectSessionExport,
+  type SessionExportState,
+  type StopStep,
+} from '../state/session-export-slice';
+import { followStore, type StoreRef } from '../state/store-ref';
+import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
+
+export const SHARE_LABEL = '📤 Share Session';
+export const RETRY_LABEL = '🔁 Retry packaging';
+
+export interface SessionExportView {
+  readonly share: {
+    readonly hidden: boolean;
+    readonly disabled: boolean;
+    readonly busy: boolean;
+    readonly label: string;
+  };
+  readonly zipSize: string;
+  readonly zipFiles: string;
+  readonly footnote: string;
+  readonly newRecordingDisabled: boolean;
+  /** The QR verdicts to show once the zip is built; null leaves the block as is. */
+  readonly qrAnchors: readonly QrAnchorOutcome[] | null;
+}
+
+function packagingLabel(s: SessionExportState): string {
+  if (s.filesTotal > 0 && s.filesDone < s.filesTotal) {
+    return `Packaging ${s.filesDone} / ${s.filesTotal} files…`;
+  }
+  return s.filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
+}
+
+export function describeSessionExport(
+  s: SessionExportState
+): SessionExportView {
+  const noStats = { zipSize: '—', zipFiles: '—', qrAnchors: null };
+  switch (s.packaging) {
+    case 'packaging':
+      return {
+        ...noStats,
+        share: {
+          hidden: false,
+          disabled: true,
+          busy: true,
+          label: packagingLabel(s),
+        },
+        footnote:
+          'Packaging the zip. Keep this page open until Share is ready.',
+        newRecordingDisabled: true,
+      };
+    case 'ready':
+      return {
+        share: {
+          hidden: false,
+          disabled: false,
+          busy: false,
+          label: SHARE_LABEL,
+        },
+        zipSize: s.zipSizeBytes != null ? formatFileSize(s.zipSizeBytes) : '—',
+        zipFiles: s.zipFileCount != null ? String(s.zipFileCount) : '—',
+        footnote: 'Zip ready. The recording is also stored on this device.',
+        newRecordingDisabled: false,
+        qrAnchors: s.qrAnchors,
+      };
+    case 'failed':
+      return {
+        ...noStats,
+        share: {
+          hidden: false,
+          disabled: false,
+          busy: false,
+          label: RETRY_LABEL,
+        },
+        footnote: `Packaging failed (${s.error ?? 'unknown error'}). The recording is still stored on this device.`,
+        newRecordingDisabled: false,
+      };
+    default:
+      return {
+        ...noStats,
+        share: {
+          hidden: true,
+          disabled: true,
+          busy: false,
+          label: SHARE_LABEL,
+        },
+        footnote: 'The recording is stored on this device.',
+        newRecordingDisabled: false,
+      };
+  }
+}
+
+/** The busy Stop button's label per step; null once the stop is done. */
+export function stopStepLabel(step: StopStep): string | null {
+  switch (step) {
+    case 'stopping':
+      return '⏹ Stopping…';
+    case 'saving':
+      return '⏹ Saving data…';
+    case 'closingAr':
+      return '⏹ Closing AR…';
+    default:
+      return null;
+  }
+}
+
+/**
+ * May the user leave the summary (New Recording, Back)? Not while the zip is
+ * being built: that would end the job's page state and lose the zip. After a
+ * failure only with a confirmation, since no zip exists yet.
+ */
+export function summaryExitDecision(
+  s: SessionExportState
+): 'allow' | 'block' | 'confirm' {
+  if (s.packaging === 'packaging') return 'block';
+  if (s.packaging === 'failed') return 'confirm';
+  return 'allow';
+}
+
+interface ExportViewStore {
+  getState(): { sessionExport?: SessionExportState };
+  subscribe(listener: () => void): () => void;
+}
+
+export interface SessionExportRenderers {
+  readonly renderSummary: (view: SessionExportView) => void;
+  readonly renderStopStep: (label: string) => void;
+}
+
+/**
+ * Render the slice now and on every change, following store swaps.
+ * Returns the disposer.
+ */
+export function wireSessionExportView<T extends ExportViewStore>(
+  storeRef: StoreRef<T>,
+  renderers: SessionExportRenderers
+): () => void {
+  return followStore(storeRef, (store) => {
+    let last: SessionExportState | null = null;
+    const render = (): void => {
+      const s = selectSessionExport(store.getState());
+      if (s === last) return;
+      const previous = last;
+      last = s;
+      if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
+        const label = stopStepLabel(s.stopStep);
+        if (label !== null) renderers.renderStopStep(label);
+      }
+      renderers.renderSummary(describeSessionExport(s));
+    };
+    render();
+    return store.subscribe(render);
+  });
+}

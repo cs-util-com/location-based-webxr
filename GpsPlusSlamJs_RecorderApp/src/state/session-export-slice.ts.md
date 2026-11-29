@@ -1,0 +1,59 @@
+# `state/session-export-slice.ts`
+
+## Purpose
+
+The store state of the end of a recording: which step of Stop is running,
+and the background packaging of the session zip (packaging, ready, failed),
+with its progress and the finished zip's stats. The Stop button label and the
+summary's zip controls are drawn from it (`ui/session-export-view.ts`), so
+every view reads one source.
+
+## Public API
+
+- `STOP_STEPS` / `StopStep`: `'stopping' | 'saving' | 'closingAr' | 'done'`.
+- `PackagingStatus` (module-private type): `'idle' | 'packaging' | 'ready' | 'failed'`.
+- `SessionExportState`: `stopStep`, `packaging`, `sessionName`, `zipFilename`,
+  `filesDone`, `filesTotal`, `zipSizeBytes`, `zipFileCount`, `qrAnchors`,
+  `error`.
+- Actions:
+  - `stopStepReached(step)`: moves forward only; an unknown step is ignored.
+  - `stopReset()`: back to no step (a Stop that threw).
+  - `packagingStarted({ sessionName, zipFilename })`: only from `idle` or
+    `failed` (a retry), both names non-empty; resets the counts.
+  - `packagingProgressed({ filesDone, filesTotal })`: integers, monotonic,
+    `filesDone <= filesTotal`, only while packaging.
+  - `packagingSucceeded({ zipSizeBytes, zipFileCount, qrAnchors })`: valid
+    counts only, only while packaging.
+  - `packagingFailed({ error })`: an empty error becomes `Unknown error`.
+- `sessionExportReducer`, and `selectSessionExport(state)`, which returns the
+  initial state when the slice is missing (test stores, early reads).
+
+## Invariants and defensive measures
+
+- Every reducer validates its payload and ignores what it cannot accept, so a
+  bad dispatch never puts the UI in a state the view cannot draw.
+- `ready` is reachable only from `packaging`: Share is never enabled for a
+  zip that was not built in this run.
+- The Blob is NOT in the store (not serialisable); it lives in
+  `SessionRuntime.keptZip` tagged with the session it was built from, and
+  the share handler refuses it when that name differs from the slice's.
+- The slice is not persisted (not in the store's persisted prefixes): it
+  describes this page's work, and a reload has no job in flight. Pinned by a
+  test in `recorder-store.test.ts`.
+
+## Example
+
+```ts
+store.dispatch(packagingStarted({ sessionName, zipFilename }));
+store.dispatch(packagingProgressed({ filesDone: 3, filesTotal: 40 }));
+store.dispatch(packagingSucceeded({ zipSizeBytes, zipFileCount, qrAnchors }));
+selectSessionExport(store.getState()).packaging; // 'ready'
+```
+
+## Tests
+
+- `session-export-slice.test.ts`: each action's accepted and refused inputs,
+  forward-only steps, retry from `failed`.
+- `session-export-slice.property.test.ts`: random action sequences keep the
+  progress in range and monotonic, reach `ready` only via `packaging`, and
+  move the steps forward only.

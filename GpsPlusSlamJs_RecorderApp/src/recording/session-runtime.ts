@@ -15,7 +15,6 @@
 import { DEFAULT_SCENARIO } from '../storage/session-zip-naming';
 import type { FailureTracker } from 'gps-plus-slam-app-framework/utils/failure-tracker';
 import type { SyncManager } from '../storage/sync-manager';
-import type { ZipExportResult } from 'gps-plus-slam-app-framework/storage/zip-export';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 import type { ImageQualityClient } from './image-quality-client';
 
@@ -62,8 +61,13 @@ export interface SessionRuntime {
    * screen, so a declined anchor is visible rather than just absent.
    */
   latestQrAnchorOutcomes: readonly QrAnchorOutcome[];
-  /** The zip the session ended up in, external or OPFS-generated. */
-  lastSyncResult: ZipExportResult | null;
+  /**
+   * The finished zip and the session it was built from, kept for the
+   * summary's Share button. A Blob, so it is not in the store; the store's
+   * `sessionExport` slice says whether it is ready and for which session,
+   * and Share uses it only when the two names agree.
+   */
+  keptZip: { readonly sessionName: string; readonly blob: Blob } | null;
   /** Teardown for this recording's store subscriptions. */
   unsubscribeStore: (() => void) | null;
   /**

@@ -17,7 +17,6 @@ Pure builder that derives the end-of-recording `SessionSummaryData` (shown by `.
   - `alignmentSnapshotNuePositions` — caller reads `gpsEventVisualizer.getAlignmentSnapshotPositions()`; mapped to GPS only when a `zeroRef` exists (Issue #1).
   - `refPoints` — recorder `refPoints` slice entries; mapped via the shared `refPointEntriesToMarkerData` so summary map and live minimap plot identical markers (2026-07-05 live-map feedback).
   - `phaseMarkerCount` - the recorder `phaseMarkers` slice count, passed through to `SessionSummaryData.phaseMarkerCount`.
-  - `syncResult`, `zipFilename` — final sync / OPFS ZIP export result; the caller resolves the filename only when a result exists, and the builder defensively re-guards (`undefined` without a ZIP).
 - `SummaryGpsPoint` (type) — `Pick<GpsPoint, 'latitude' | 'longitude' | 'latLongAccuracy' | 'zeroRef'>`; the narrow slice the summary reads, so state's full `GpsPoint[]` is assignable while tests construct only four fields.
 
 ## Invariants & assumptions
@@ -26,7 +25,7 @@ Pure builder that derives the end-of-recording `SessionSummaryData` (shown by `.
 - `alignmentSnapshotPath` is `[]` when there is no GPS fix (no `zeroRef` ⇒ no NUE→GPS mapping exists); otherwise each NUE position is converted with `calcGpsCoords` against the FIRST GPS point's `zeroRef` and renamed `lon → lng` for Leaflet.
 - `rawGpsPath` includes `accuracy` only when `latLongAccuracy` is a number `> 0` (0/undefined are omitted so the map draws no bogus circles).
 - Positions are NUE tuples (`[north, up, east]` meters); matrices are the library's column-major `Matrix4` tuples.
-- Defensive posture: inputs come from the recorder's own store/trackers (already validated at their boundaries), so the builder does not re-validate; the only re-guard is `zipFilename` (never surfaced without `syncResult`).
+- Defensive posture: inputs come from the recorder's own store/trackers (already validated at their boundaries), so the builder does not re-validate. The zip stats are not part of the summary data: the zip is built after the summary shows, and its stats come from the store (`state/session-export-slice.ts`).
 
 ## Example
 
@@ -46,10 +45,6 @@ const summaryData = buildSessionSummary({
   alignmentSnapshotNuePositions:
     gpsEventVisualizer.getAlignmentSnapshotPositions(),
   refPoints,
-  syncResult: lastSyncResult,
-  zipFilename: lastSyncResult
-    ? (getSaveFileName() ?? generateSessionFilename())
-    : undefined,
 });
 showSessionSummary(summaryData);
 ```

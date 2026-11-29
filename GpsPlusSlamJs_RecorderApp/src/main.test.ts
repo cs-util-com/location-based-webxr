@@ -77,6 +77,8 @@ const {
 
   const mockStore = {
     getState: () => mockState,
+    flushPendingFrameWrites: vi.fn().mockResolvedValue(undefined),
+    flushPendingActionWrites: vi.fn().mockResolvedValue(undefined),
     subscribe: (listener: () => void) => {
       storeListeners.push(listener);
       return () => {
@@ -99,6 +101,14 @@ const {
         };
       } else if (action?.type === 'refPoints/resetRefPoints') {
         mockState.refPoints = { entries: [] };
+      } else if (action?.type?.startsWith('sessionExport/')) {
+        // The packaging job reads its own start back, so the slice runs its
+        // real reducer here (wired in after the imports).
+        (mockState as Record<string, unknown>).sessionExport =
+          mockSessionExportReducer.current(
+            (mockState as Record<string, unknown>).sessionExport,
+            action
+          );
       } else if (action?.type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
@@ -129,6 +139,7 @@ const {
       lastError: null,
     }),
     syncNow: vi.fn().mockResolvedValue(undefined),
+    stopAndSettle: vi.fn().mockResolvedValue(undefined),
   };
 
   // Mock showRefPointPicker to capture the existingIds passed to it (Task 1e)
@@ -145,13 +156,24 @@ const {
   };
 });
 
+const mockSessionExportReducer = vi.hoisted(() => {
+  const holder: { current: (state: unknown, action: unknown) => unknown } = {
+    current: (state) => state,
+  };
+  return holder;
+});
+
 vi.mock('./state/recorder-store', async () => {
   const actual: typeof StoreModule = await vi.importActual(
     './state/recorder-store'
   );
   return {
     ...actual,
-    createRecorderStore: () => mockStore,
+    // A new store starts with a fresh packaging slice, like the real one.
+    createRecorderStore: () => {
+      delete (mockState as Record<string, unknown>).sessionExport;
+      return mockStore;
+    },
   };
 });
 
@@ -200,10 +222,24 @@ vi.mock('./storage/sync-manager', () => ({
 
 // Mock the recorder's scenario ZIP export for sync/stop integration tests.
 vi.mock('./storage/scenario-zip-export', () => ({
-  syncScenarioSessionToExternalZip: vi.fn().mockResolvedValue(undefined),
+  syncScenarioSessionToExternalZip: vi
+    .fn()
+    .mockResolvedValue({ blob: new Blob(['ext']), fileCount: 1 }),
   exportScenarioSessionAsZip: vi
     .fn()
     .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
+  exportStoredRecordingAsZip: vi
+    .fn()
+    .mockResolvedValue({ blob: new Blob(['stored']), fileCount: 1 }),
+}));
+
+// The durable not-yet-packaged list touches OPFS, absent here.
+vi.mock('./storage/pending-exports', () => ({
+  pendingExportStore: {
+    list: vi.fn().mockResolvedValue([]),
+    add: vi.fn().mockResolvedValue([]),
+    remove: vi.fn().mockResolvedValue([]),
+  },
 }));
 
 // Mock session-summary for stop recording tests
@@ -211,6 +247,8 @@ vi.mock('./ui/session-summary', () => ({
   initSessionSummary: vi.fn(),
   showSessionSummary: vi.fn(),
   hideSessionSummary: vi.fn(),
+  renderSessionExport: vi.fn(),
+  shareSessionZip: vi.fn().mockResolvedValue(true),
 }));
 
 // Mock ref-point-picker to capture existingIds passed to showRefPointPicker (Task 1e)
@@ -490,6 +528,7 @@ import {
   handleOpenFolderForTesting,
   setCachedOpfsScenariosForTesting,
   handleBackDuringRecordingForTesting,
+  leaveSummaryForTesting,
   setReplayModeForTesting,
   handleReplayScenarioChangeForTesting,
   getReplaySessionEntriesForTesting,
@@ -520,6 +559,18 @@ import {
 } from './storage/recording-discovery';
 import { showConfirmDialog } from './ui/confirm-dialog';
 import { pushScreenState } from './ui/navigation';
+import { pendingExportStore } from './storage/pending-exports';
+import {
+  packagingFailed,
+  packagingStarted,
+  packagingSucceeded,
+  sessionExportReducer,
+} from './state/session-export-slice';
+
+mockSessionExportReducer.current = sessionExportReducer as (
+  state: unknown,
+  action: unknown
+) => unknown;
 import { requestOrientationPermission } from 'gps-plus-slam-app-framework/sensors/gps';
 import { loadRecordingOptions } from './state/recording-options';
 
@@ -1352,9 +1403,9 @@ describe('External ZIP Sync Integration', () => {
     // Stop recording (now async to await final sync)
     await handleStopRecordingForTesting();
 
-    // EXPECTED: The manager's stop() should have been called
+    // EXPECTED: the manager is stopped and a running sync settled
     // Use the hoisted mock instance directly (avoids unsafe member access)
-    expect(mockSyncManagerInstance.stop).toHaveBeenCalled();
+    expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalled();
 
     resetMainState();
   });
@@ -1512,13 +1563,15 @@ describe('Session Metadata Persistence (F1)', () => {
 
   /**
    * Why this test matters (Finding F2 - 2026-03-01 user feedback):
-   * writeSessionMetadata() must be called BEFORE the final syncManager.syncNow()
+   * writeSessionMetadata() must be called BEFORE the final external zip write
    * so that session.json is included in the external ZIP file. If the order is
    * reversed (sync first, then write metadata), the ZIP produced during recording
    * will lack session.json — breaking replay-mode scenario discovery (Issue 1)
    * which reads scenarioName from session.json inside each zip.
    */
-  it('should call writeSessionMetadata BEFORE final syncNow (F2 ordering fix)', async () => {
+  it('should call writeSessionMetadata BEFORE the final external zip write (F2 ordering fix)', async () => {
+    const { syncScenarioSessionToExternalZip } =
+      await import('./storage/scenario-zip-export');
     const { getSaveFileHandle } =
       await import('./storage/external-file-storage');
     const {
@@ -1531,15 +1584,15 @@ describe('Session Metadata Persistence (F1)', () => {
     resetMainState();
     vi.clearAllMocks();
 
-    // Track call order between writeSessionMetadata and syncNow
+    // Track call order between writeSessionMetadata and the final zip write
     const callOrder: string[] = [];
     mockWriteSessionMetadata.mockImplementation(() => {
       callOrder.push('writeSessionMetadata');
       return Promise.resolve();
     });
-    mockSyncManagerInstance.syncNow.mockImplementation(() => {
-      callOrder.push('syncNow');
-      return Promise.resolve();
+    vi.mocked(syncScenarioSessionToExternalZip).mockImplementation(() => {
+      callOrder.push('finalZipWrite');
+      return Promise.resolve({ blob: new Blob(['ext']), fileCount: 1 });
     });
 
     // Mock a save file handle being selected (triggers SyncManager creation)
@@ -1555,11 +1608,12 @@ describe('Session Metadata Persistence (F1)', () => {
     // Stop recording — must write metadata THEN do final sync
     await handleStopRecordingForTesting();
 
-    // EXPECTED: writeSessionMetadata runs before syncNow
+    // EXPECTED: writeSessionMetadata runs before the final zip write, which
+    // runs in the background after Stop returns.
+    await vi.waitFor(() => expect(callOrder).toContain('finalZipWrite'));
     expect(callOrder).toContain('writeSessionMetadata');
-    expect(callOrder).toContain('syncNow');
     const metadataIndex = callOrder.indexOf('writeSessionMetadata');
-    const syncIndex = callOrder.indexOf('syncNow');
+    const syncIndex = callOrder.indexOf('finalZipWrite');
     expect(metadataIndex).toBeLessThan(syncIndex);
 
     resetMainState();
@@ -1611,11 +1665,11 @@ describe('ZIP generation without external save location (Issue 3)', () => {
 
   /**
    * Why this test matters:
-   * The summary data must include ZIP blob, size, and file count so
-   * the share button is visible and ZIP stats display real values
-   * instead of "—".
+   * The summary shows at once and the zip is built after it; its size
+   * and file count reach the store (which draws the tiles and enables
+   * Share) so the ZIP stats display real values instead of "—".
    */
-  it('should pass ZIP data to showSessionSummary when no save file handle', async () => {
+  it('reports the background ZIP size and file count to the store when no save file handle', async () => {
     const { showSessionSummary } = await import('./ui/session-summary');
     const { exportScenarioSessionAsZip: exportSessionAsZip } =
       await import('./storage/scenario-zip-export');
@@ -1641,18 +1695,24 @@ describe('ZIP generation without external save location (Issue 3)', () => {
     });
 
     await handleStartRecordingForTesting();
+    const dispatchSpy = vi.spyOn(mockStore, 'dispatch');
     await handleStopRecordingForTesting();
 
-    // EXPECTED: showSessionSummary called with ZIP data populated
+    // EXPECTED: the summary is shown, and the finished zip's stats are
+    // dispatched once the background packaging completes.
     expect(showSessionSummary).toHaveBeenCalledTimes(1);
-    const summaryData = vi.mocked(showSessionSummary).mock.calls[0][0] as {
-      zipBlob?: Blob;
-      zipSizeBytes?: number;
-      zipFileCount?: number;
-    };
-    expect(summaryData.zipBlob).toBe(mockBlob);
-    expect(summaryData.zipSizeBytes).toBe(mockBlob.size);
-    expect(summaryData.zipFileCount).toBe(5);
+    await vi.waitFor(() =>
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'sessionExport/packagingSucceeded',
+          payload: expect.objectContaining({
+            zipSizeBytes: mockBlob.size,
+            zipFileCount: 5,
+          }) as unknown,
+        })
+      )
+    );
+    dispatchSpy.mockRestore();
 
     resetMainState();
   });
@@ -2628,6 +2688,81 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
     expect(lastCall).toContain('2 scenario');
   });
 });
+// =============================================================================
+// Leaving the summary: what happens to a recording whose zip is not out yet
+// =============================================================================
+
+describe('leaveSummary', () => {
+  const state = mockState as unknown as Record<string, unknown>;
+  const started = sessionExportReducer(
+    undefined,
+    packagingStarted({ sessionName: 'rec-leave', zipFilename: 'rec.zip' })
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(showConfirmDialog).mockReset();
+  });
+
+  afterEach(() => {
+    delete state.sessionExport;
+  });
+
+  // Why: while the zip is still being built, leaving would drop the only
+  // in-page copy of the job; the summary stays, says why, and Back
+  // re-pushes it.
+  it('stays on the summary while packaging and says why', async () => {
+    state.sessionExport = started;
+    await leaveSummaryForTesting('back');
+    expect(showToast).toHaveBeenCalledWith(
+      expect.stringContaining('Still packaging')
+    );
+    expect(pushScreenState).toHaveBeenCalledWith('summary');
+    expect(hideSessionSummary).not.toHaveBeenCalled();
+  });
+
+  // Why: after a failed packaging no zip exists; leaving needs a yes, and
+  // a no keeps the summary (and its Retry button).
+  it('asks after a failed packaging and stays on Stay', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingFailed({ error: 'quota' })
+    );
+    vi.mocked(showConfirmDialog).mockResolvedValue(false);
+    await leaveSummaryForTesting('back');
+    expect(showConfirmDialog).toHaveBeenCalledOnce();
+    expect(pushScreenState).toHaveBeenCalledWith('summary');
+    expect(hideSessionSummary).not.toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: a confirmed leave after a failure resets, but keeps the recording
+  // on the recovery list (no zip ever left the device).
+  it('leaves after a confirmed failure and keeps the recording listed', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingFailed({ error: 'quota' })
+    );
+    vi.mocked(showConfirmDialog).mockResolvedValue(true);
+    await leaveSummaryForTesting('button');
+    expect(hideSessionSummary).toHaveBeenCalled();
+    expect(pendingExportStore.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: leaving a ready summary is the user's visible choice not to
+  // share; the recording comes off the recovery list then.
+  it('takes a ready recording off the recovery list on leave', async () => {
+    state.sessionExport = sessionExportReducer(
+      started,
+      packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+    );
+    await leaveSummaryForTesting('button');
+    expect(showConfirmDialog).not.toHaveBeenCalled();
+    expect(hideSessionSummary).toHaveBeenCalled();
+    expect(pendingExportStore.remove).toHaveBeenCalledWith('rec-leave');
+  });
+});
+
 // =============================================================================
 // Issue 5: Back Button During Recording (2026-02-27 user feedback)
 // =============================================================================

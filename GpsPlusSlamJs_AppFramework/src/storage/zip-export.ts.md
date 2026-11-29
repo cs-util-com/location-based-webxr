@@ -124,6 +124,19 @@ App-specific sections (e.g. the recorder's `refPoints/`) are written through the
 `ZipExportContributor` seam (`options.contributors`), so the framework's ZIP code
 never needs to know about them.
 
+### Progress while packaging
+
+`options.onProgress` is called after each session-directory file is added,
+with `{ filesDone, filesTotal, bytesDone }` (`ZipExportProgress`). The
+recorder uses it to show "Packaging N / M files" while the zip packs in the
+background after Stop.
+
+```typescript
+await exportSessionHandleAsZip(sessionHandle, {
+  onProgress: ({ filesDone, filesTotal }) => render(filesDone, filesTotal),
+});
+```
+
 ## Invariants
 
 1. Uses @zip.js/zip.js library with `level: 0` (store mode, no compression)
@@ -136,6 +149,8 @@ never needs to know about them.
    #7, DEC-A3: both were hand-rolled without `abort()`).
 6. Files are streamed one at a time into the ZipWriter (not accumulated in memory first). This keeps peak memory proportional to a single file, avoiding OOM on large recordings with many frames.
 7. App-specific subdirs are appended via the `ZipExportContributor` seam after the framework-owned files; each contributor is confined to its declared subdir.
+8. The session directory is listed first, then each file is added, so a progress report's `filesTotal` is exact from the first report without a second walk. The order of entries is the directory's own depth-first iteration order, as before. Contributor files are not counted and produce no report, so `filesDone` never exceeds `filesTotal`.
+9. A throwing `onProgress` listener is logged and ignored: the archive is the product, the report only decoration.
 
 ## Error Modes
 
@@ -151,6 +166,7 @@ never needs to know about them.
 
 ## Tests
 
-- Unit tests: `zip-export.test.ts`
+- Unit tests: `zip-export.test.ts` (including the `onProgress` reports, contributor files excluded, a throwing listener)
+- Property tests: `zip-export.property.test.ts` (for random session trees: +1 per file, one exact total, byte sum, archive entries unchanged)
 - Uses OPFS mocks to populate session data
 - Verifies ZIP structure by unzipping with `@zip.js/zip.js`

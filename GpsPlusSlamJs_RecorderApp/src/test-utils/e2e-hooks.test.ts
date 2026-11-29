@@ -33,6 +33,48 @@ afterEach(() => {
   showSessionSummary.mockReset();
 });
 
+describe('packageRecordingWithoutAr', () => {
+  function install() {
+    let store: RecorderStore | null = null;
+    installE2eTestHooks({
+      ensureMapBrowserRoot: () => document.body,
+      getDebugWheel: () => null,
+      getStore: () => store!,
+      setStore: (s) => {
+        store = s;
+      },
+    });
+    const hooks = window.testHooks as unknown as {
+      startRecordingWithoutAr: () => void;
+      packageRecordingWithoutAr: () => void;
+      finishPackagingWithoutAr: (ok: boolean) => void;
+    };
+    hooks.startRecordingWithoutAr();
+    return { hooks, state: () => store!.getState().sessionExport };
+  }
+
+  // Why: the packaging spec reads the summary in each state; the hook must
+  // hold the job at 1 / 3 files until told, then reach ready or failed
+  // through the real job and slice.
+  it('waits at 1 / 3 files, then becomes ready', async () => {
+    const { hooks, state } = install();
+    hooks.packageRecordingWithoutAr();
+    await vi.waitFor(() => expect(state().filesDone).toBe(1));
+    expect(state().packaging).toBe('packaging');
+    hooks.finishPackagingWithoutAr(true);
+    await vi.waitFor(() => expect(state().packaging).toBe('ready'));
+  });
+
+  it('fails when told to', async () => {
+    const { hooks, state } = install();
+    hooks.packageRecordingWithoutAr();
+    await vi.waitFor(() => expect(state().filesDone).toBe(1));
+    hooks.finishPackagingWithoutAr(false);
+    await vi.waitFor(() => expect(state().packaging).toBe('failed'));
+    expect(state().error).toContain('disk full');
+  });
+});
+
 describe('stopRecordingWithoutAr', () => {
   // Why: a wall clock stepped backwards between start and stop (NTP, a
   // manual change) made Date.now() at stop earlier than the recorded start,
