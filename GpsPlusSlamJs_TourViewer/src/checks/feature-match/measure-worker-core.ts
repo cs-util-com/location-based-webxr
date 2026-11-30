@@ -22,7 +22,6 @@ import {
   type MethodRunner,
 } from "./bench-run";
 import {
-  ENGINE_ID_PREFIX,
   engineKeepId,
   runEngineArms,
   type EngineLoaded,
@@ -64,8 +63,9 @@ const runsModel = (m: BenchMethod): boolean => m.backend !== undefined;
  * is kept in `kept`, later pairs take it with an init time of 0, and the
  * per-pair dispose is a no-op. A load that fails is forgotten, so the
  * next pair tries again. At most one model method keeps its sessions:
- * loading one first disposes the others' kept runners (with two ticked,
- * each pair loads both). The fetched model bytes stay in the worker's
+ * loading one first disposes the other model methods' kept runners (with
+ * two ticked, each pair loads both); the engine arms' load stays beside
+ * it. The fetched model bytes stay in the worker's
  * fetch memo, and a session's dispose may free its memory later.
  * The backend asked for is kept: a failed load reports it.
  */
@@ -86,7 +86,6 @@ function keepLoaded(
             drop(kept, other.id);
           }
         }
-        dropEngine(kept);
       }
       const p = had ?? m.init();
       if (had === undefined) {
@@ -106,15 +105,6 @@ function keepLoaded(
       };
     },
   }));
-}
-
-/** Drops the engine arms' kept load (its model session), if any. */
-function dropEngine(kept: KeptRunners): void {
-  for (const id of [...kept.keys()]) {
-    if (id.startsWith(ENGINE_ID_PREFIX)) {
-      drop(kept, id);
-    }
-  }
 }
 
 /** Forgets the kept runner of method `id` and disposes it once loaded. */
@@ -187,9 +177,8 @@ export function measureMsOf(results: readonly MethodResult[]): number {
 
 /**
  * Runs the engine SIFT arms on the pair: their load is kept like a model
- * method's (one model in memory: loading it drops the methods' kept
- * sessions), and dropped after a pair where anything failed, so the next
- * pair loads it again. `ms` is the arms' run time, loads left out.
+ * method's, beside at most one kept model method, and dropped after a
+ * pair where anything failed, so the next pair loads it again. `ms` is the arms' run time, loads left out.
  */
 async function measureEngine(
   env: MeasureEnv & { loadEngine: (b: Backend) => Promise<EngineLoaded> },
@@ -202,11 +191,6 @@ async function measureEngine(
   const id = engineKeepId(backend);
   const had = env.kept.get(id) as Promise<EngineLoaded> | undefined;
   if (had === undefined) {
-    for (const m of built) {
-      if (runsModel(m)) {
-        drop(env.kept, m.id);
-      }
-    }
     log("Engine SIFT arms: loading");
   }
   const p = had ?? env.loadEngine(backend);

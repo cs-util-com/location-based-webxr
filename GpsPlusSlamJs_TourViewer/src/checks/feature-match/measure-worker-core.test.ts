@@ -492,9 +492,8 @@ const ENGINE_REQUEST = {
 };
 
 // Why these tests matter: the engine SIFT arms hold the 46 MB model; it
-// must load once per worker like a model method, give way to (and take
-// the place of) another model method's session, and load again after a
-// pair where it failed.
+// must load once per worker like a model method, stay beside one model
+// method's session, and load again after a pair where it failed.
 describe("handleMeasure runs the engine SIFT arms", () => {
   it("appends the five arms, times the decode and keeps the load", async () => {
     const eng = fakeEngine();
@@ -538,22 +537,33 @@ describe("handleMeasure runs the engine SIFT arms", () => {
     expect(eng.count.load).toBe(2);
   });
 
-  it("keeps one model in memory: the arms and a model method drop each other", async () => {
+  // Why: with the defaults (ALIKED and the arms ticked) dropping each
+  // other rebuilt both sessions on every pair; the arms now stay beside
+  // one model method, and model methods still drop each other.
+  it("keeps the arms beside one model method, which still drop each other", async () => {
     const ok = { extract: false, init: false };
-    const model = countingMethod(ok, { id: "m-wasm", backend: "wasm" });
+    const one = countingMethod(ok, { id: "m-wasm", backend: "wasm" });
     const eng = fakeEngine();
     const { e } = env({
-      build: () => [model.method],
+      build: () => [one.method],
       loadEngine: eng.loadEngine,
     });
     await run(request({ job: 1, ...ENGINE_REQUEST }), e);
-    await Promise.resolve();
-    // The model method loaded first, then the arms dropped its session.
-    expect(model.count.dispose).toBe(1);
     await run(request({ job: 2, ...ENGINE_REQUEST }), e);
     await Promise.resolve();
-    expect(eng.count.dispose).toBe(1);
-    expect(eng.count.load).toBe(2);
-    expect(model.count.init).toBe(2);
+    expect(one.count).toEqual({ init: 1, dispose: 0 });
+    expect(eng.count).toMatchObject({ load: 1, dispose: 0 });
+    expect([...e.kept.keys()].sort()).toEqual(["engine-sift-wasm", "m-wasm"]);
+
+    const a = countingMethod(ok, { id: "a-wasm", backend: "wasm" });
+    const b = countingMethod(ok, { id: "b-wasm", backend: "wasm" });
+    const { e: e2 } = env({
+      build: () => [a.method, b.method],
+      loadEngine: eng.loadEngine,
+    });
+    await run(request({ job: 3, ...ENGINE_REQUEST }), e2);
+    await Promise.resolve();
+    expect(a.count).toEqual({ init: 1, dispose: 1 });
+    expect([...e2.kept.keys()].sort()).toEqual(["b-wasm", "engine-sift-wasm"]);
   });
 });
