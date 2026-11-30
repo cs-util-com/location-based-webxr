@@ -40,7 +40,10 @@ the globe city can wire the same pieces with its own table.
   the ground plane's lowest and highest point about its own y, from one
   scan of the height field's posts, datum-relative as both displacement
   paths draw them; a post that is not finite counts as 0 m (the texture
-  draws it at the datum); no field or no data is flat (`0, 0`).
+  draws it at the datum); no field, no data or a datum that is not finite
+  is flat (`0, 0`): the field crosses a worker boundary, and a non-finite
+  datum would make the relief infinite and the city box's fit throw in
+  the render loop.
 - `cityBoxOf(casters, groundAt, relief, halfExtentM) -> CityBox`: the box
   `shadow-fit.ts` takes: the square around `groundAt`, its floor
   (`centre[1]`) the lowest of the casters' foot and the terrain's lowest
@@ -124,7 +127,7 @@ order "resume, then AR dispose" keeps the city casting; random event orders
 match `applyShadowCasting(castingMode(held))`; the tier off leaves the sun
 alone; the shadow check together with a tier, and toggled with a tier on
 rebuilding no map; the relief of a synthetic field (both signs, a missing
-post, no data), the box holding the lowest ground and the highest top
+post, no data, a datum that is not finite), the box holding the lowest ground and the highest top
 (buildings or hills, no casters), and a new terrain rendering the far map
 again and the same relief neither measuring nor rendering; the refusals;
 `parseCityShadows`; `followCityShadows` reaches the view once per change of

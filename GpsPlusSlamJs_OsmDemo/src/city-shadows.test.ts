@@ -352,6 +352,19 @@ describe("the city box and the terrain's relief", () => {
     expect(groundReliefOf(undefined)).toEqual({ lowM: 0, highM: 0 });
   });
 
+  // Why: the field crosses a worker boundary, so its datum is external
+  // data too. A datum that is not finite turned every post into NaN, the
+  // relief into an infinite one, and the city box's fit threw inside the
+  // render loop; it reads as flat instead.
+  it("reads a field whose datum is not finite as flat", () => {
+    for (const datum of [Number.NaN, Infinity, -Infinity]) {
+      expect(
+        groundReliefOf({ ...field([38, 50, 90, 61]), datum }),
+        `datum ${datum}`,
+      ).toEqual({ lowM: 0, highM: 0 });
+    }
+  });
+
   it("holds the lowest ground and the highest top, buildings or hills", () => {
     const casters = new THREE.Box3(
       new THREE.Vector3(-5, 0, -5),
