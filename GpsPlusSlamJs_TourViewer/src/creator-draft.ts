@@ -883,15 +883,20 @@ export function wireCreatorDraft(deps: {
     // The write itself runs in the namespace's claims queue too, so it
     // never overlaps a claim's rewrite of the same meta (`claimElsewhere`:
     // a claim by an earlier store object of this namespace, once the tour
-    // reopened). When it runs, the list drops what this page has stopped
-    // rejecting since the call (a claim landed meanwhile); it never gains
-    // an id, so no rejection is committed before its own write.
+    // reopened). When it runs, the list drops what was claimed since the
+    // call: what this page has stopped rejecting while the store is still
+    // the open tour's, else what a claim by this store's own meta took
+    // (`claimedElsewhere`; a `follow` drops that note only inside its
+    // `exclusive`, after every write queued before it). It never gains an
+    // id, so no rejection is committed before its own write.
     return draftWrites.run(metaChainKey(tourUrl), () =>
       claims.run(draftKeyForTour(tourUrl), async () => {
         const rejected =
           draftStore === store
             ? meta.rejected.filter((id) => draftRejected.includes(id))
-            : meta.rejected;
+            : meta.rejected.filter(
+                (id) => claimedElsewhere.get(store)?.has(id) !== true,
+              );
         const wrote = await writeDraftMeta(store, { ...meta, rejected });
         // In call order (one chain per meta), so the last landed is the
         // disk's list.
@@ -1494,7 +1499,15 @@ export function wireCreatorDraft(deps: {
         // reclaims those since `clear` lost its last caller.
         // Minus this page's visits (`notLive`); the edits made during the
         // awaits above waited, so none of them is in this list.
-        const sweep = notLive(stored.storedIds);
+        // Minus what a claim by an earlier store of this namespace took
+        // during the awaits above: it dropped the id from the open lists,
+        // and the file on disk is that claim's write now.
+        const claimedSince = new Set(
+          stored.rejectedIds.filter((id) => !draftRejected.includes(id)),
+        );
+        const sweep = notLive(stored.storedIds).filter(
+          (id) => !claimedSince.has(id),
+        );
         // A record the meta already rejects stays rejected: its file may
         // still be on disk.
         draftRejected = [
