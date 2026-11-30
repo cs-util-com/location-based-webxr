@@ -38,7 +38,9 @@ setup problems show, was lost by the time anyone looked.
 ## Invariants and defensive measures
 
 - **Bounded, both ends kept**: at most 5000 lines of at most 4096
-  characters. The first 500 stay (setup problems show at the start), the
+  characters. That bound is a worst case of about 20 MB of text, reached
+  only by a log of nothing but maximal lines; real lines are far shorter,
+  so real logs are far smaller. The first 500 stay (setup problems show at the start), the
   newest 4500 are a ring (what led to Stop), and the lines between go; the
   header and a marker line at the gap count them, so a reader knows the
   file is not the whole session. The ring is circular, so a long session

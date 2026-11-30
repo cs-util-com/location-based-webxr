@@ -6,8 +6,10 @@
  * WHY NOT THE LOGGER'S RING. It holds the last 100 lines only, so the start
  * of a session, where most setup problems show, is gone after a minute.
  *
- * WHY A CAP. A long session can log for an hour; 5000 lines of at most
- * 4096 characters keep the zip and the clipboard reasonable. The first 500
+ * WHY A CAP. A long session can log for an hour. The bound is 5000 lines
+ * of at most 4096 characters: a worst case of about 20 MB of text, which
+ * only a log of nothing but maximal lines would reach; real lines are far
+ * shorter, so real logs are far smaller. The first 500
  * lines (the start, where setup problems show) and the newest 4500 (what led
  * to Stop) are kept; the lines in between go, and the header and a marker
  * line at the gap say how many.
