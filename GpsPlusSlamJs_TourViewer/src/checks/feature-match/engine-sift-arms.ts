@@ -103,7 +103,8 @@ export function engineToolsOf(sift: unknown): EngineTools {
 
 /**
  * Mutual nearest pairs of byte descriptors that pass the ratio test both
- * ways (best distance below `ratio` x the second best, on L2), flat
+ * ways (best distance strictly below `ratio` x the second best, on
+ * L2, compared as `sqrt(d1) < ratio * sqrt(d2)`), flat
  * `[ia, ib, ...]` in A's order. A frame with one keypoint has no second
  * best: the test passes.
  *
@@ -153,16 +154,18 @@ export function ratioMatches(
       }
     }
   }
-  // Squared distances: the ratio is squared too.
-  const r2 = ratio * ratio;
+  // Squared distances, compared as distances: squaring the ratio instead
+  // rounds 0.8 * 0.8 up to 0.6400000000000001 and lets 4 vs 5 pass.
+  const passes = (d1: number, d2: number): boolean =>
+    Math.sqrt(d1) < ratio * Math.sqrt(d2);
   const out: number[] = [];
   for (let ia = 0; ia < nA; ia++) {
     const ib = bestB[ia]!;
     if (
       ib >= 0 &&
       bestA[ib] === ia &&
-      d1A[ia]! < r2 * d2A[ia]! &&
-      d1B[ib]! < r2 * d2B[ib]!
+      passes(d1A[ia]!, d2A[ia]!) &&
+      passes(d1B[ib]!, d2B[ib]!)
     ) {
       out.push(ia, ib);
     }
@@ -565,7 +568,7 @@ export async function runEngineArms(
       label: arm.label,
       backend: `${bk} (execution provider)`,
       downloads: first ? lg.value.downloads : [],
-      initMs: fresh ? lg.value.load.sessionMs : 0,
+      initMs: first ? lg.value.load.sessionMs : 0,
       notes: [
         SIFT_NOTE,
         ...(arm.clahe
@@ -576,11 +579,13 @@ export async function runEngineArms(
         `every keypoint into LightGlue (RootSIFT, UBC bin order); matches kept above score ${String(arm.bar)}`,
         "one model session for the four LightGlue arms and one model run per front end; the 640 px plain keypoints are the nearest neighbour arm's, so shared stage times appear in each arm",
         ...(first ? lg.value.notes : []),
-        ...(fresh
+        ...(first
           ? [
-              "init = session created; the model load is reported once, on the first LightGlue arm",
+              "init = session created; the session and the model load are reported once, on the first LightGlue arm",
             ]
-          : kept),
+          : fresh
+            ? ["init 0: the session is the first LightGlue arm's"]
+            : kept),
       ],
       sizes: [sizeOf.get(arm.id)!],
       error: null,

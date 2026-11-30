@@ -18,11 +18,14 @@ function reference(
     for (let k = 0; k < DIM; k++) {
       s += (a[ia * DIM + k]! - b[ib * DIM + k]!) ** 2;
     }
-    return Math.sqrt(s);
+    return s;
   };
+  // The same compare as the implementation: sqrt(d1) < ratio * sqrt(d2).
   const passes = (dists: number[]) => {
     const sorted = [...dists].sort((x, y) => x - y);
-    return sorted.length < 2 || sorted[0]! < ratio * sorted[1]!;
+    return (
+      sorted.length < 2 || Math.sqrt(sorted[0]!) < ratio * Math.sqrt(sorted[1]!)
+    );
   };
   const out: number[] = [];
   for (let ia = 0; ia < nA; ia++) {

@@ -16,7 +16,7 @@ One `MethodResult` each, in this order:
 
 - Constants: `ENGINE_ID_PREFIX` (`engine-sift-`), `engineKeepId(backend)`. Module-private: the long edges 480 and 640 of the nearest neighbour arm, 640 of the LightGlue arms, 2000 keypoints, the ratio 0.8 and the score bars 0.1 and 0.2.
 - `EngineTools { detect }` and `engineToolsOf(sift)`: sift.js's `detectSift`, imported at run time and checked to exist.
-- `ratioMatches(a, nA, b, nB, ratio, dim)`: the mutual nearest neighbour pairs passing the ratio on L2 distances both ways, as `[ia, ib, ...]`; a frame with one keypoint has no second best, so the test passes. Throws `RangeError` on a buffer shorter than its count.
+- `ratioMatches(a, nA, b, nB, ratio, dim)`: the mutual nearest neighbour pairs passing the ratio on L2 distances both ways (strictly below, compared as `sqrt(d1) < ratio * sqrt(d2)`: the squared ratio rounds 0.8 x 0.8 up and would let 4 against 5 pass), as `[ia, ib, ...]`; a frame with one keypoint has no second best, so the test passes. Throws `RangeError` on a buffer shorter than its count.
 - `pairsAboveScore(out, nA, nB, bar)`: LightGlue's `matches0` pairs whose score is strictly above `bar`, in range only; throws when the model gave no scores (an export without `mscores0` cannot take a bar).
 - `EngineLoaded { backend, tools, toolsMs, toolDownloads, lightGlue, failed, dispose }`: `tools` and `lightGlue` each hold the loaded value or why it failed.
 - `loadEngine(backend, deps, loadModel?)`: imports sift.js and loads the LightGlue model (`loadSiftLightGlueModel`, from the Cache API when a checked copy is there). Never rejects: each failure is kept in the result.
@@ -24,7 +24,7 @@ One `MethodResult` each, in this order:
 
 ## Stage timing
 
-Every size of every arm carries `stages` (`StageTiming` in `bench-run.ts`): resize and grey, CLAHE per frame (null without), extraction per frame, keypoints per frame, matching and matches. The model load (`LoadTiming`: cache or network, read time, bytes, sha256 time, session time) is on the first LightGlue arm of the pair that loaded it; later pairs carry the note "loaded for an earlier pair". The photos' decode is timed by the worker core (`decodeMs`).
+Every size of every arm carries `stages` (`StageTiming` in `bench-run.ts`): resize and grey, CLAHE per frame (null without), extraction per frame, keypoints per frame, matching and matches. The model load (`LoadTiming`: cache or network, read time, bytes, sha256 time, session time) and the session time (`initMs`) are on the first LightGlue arm of the pair that loaded it (the other arms of that pair have `initMs` 0); later pairs carry the note "loaded for an earlier pair". The photos' decode is timed by the worker core (`decodeMs`).
 
 ## Invariants and assumptions
 
@@ -43,5 +43,5 @@ const results = await runEngineArms(loaded, frameA, frameB, now, true);
 
 ## Tests
 
-- `engine-sift-arms.test.ts`: `runEngineArms` giving the five arms in order with their sizes, every stage recorded, the matches above each bar, the load reported once on the first pair, the load failures split between the arms and a failed model run kept as the LightGlue arms' size error, and the matches JSON carrying both keypoint sets at the computed size and the pairs of every arm and bar; `ratioMatches` dropping an ambiguous match, passing a single candidate and refusing short buffers; `pairsAboveScore` strict at the bar and refusing an output without scores; `loadEngine` keeping the tools when the model fails, naming a missing export, loading everything and disposing quietly; `engineToolsOf` naming sift.js when `detectSift` is missing.
+- `engine-sift-arms.test.ts`: `runEngineArms` giving the five arms in order with their sizes, every stage recorded, the matches above each bar, the load and the session time reported once on the first pair, the load failures split between the arms and a failed model run kept as the LightGlue arms' size error, and the matches JSON carrying both keypoint sets at the computed size and the pairs of every arm and bar; `ratioMatches` dropping an ambiguous match, refusing a best exactly at the ratio (distances 4 and 5 at 0.8), passing a single candidate and refusing short buffers; `pairsAboveScore` strict at the bar and refusing an output without scores; `loadEngine` keeping the tools when the model fails, naming a missing export, loading everything and disposing quietly (one `session.release()`); `engineToolsOf` naming sift.js when `detectSift` is missing.
 - `engine-sift-arms.property.test.ts`: `ratioMatches` equals the pair-by-pair definition on small random descriptors (ties common), and `pairsAboveScore` is monotone in the bar and stays in range.

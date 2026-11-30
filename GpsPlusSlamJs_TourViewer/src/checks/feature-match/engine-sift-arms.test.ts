@@ -261,7 +261,8 @@ describe("runEngineArms", () => {
       sessionMs: 30,
     });
     expect(first.slice(2).every((m) => m.load === undefined)).toBe(true);
-    expect(first[0]!.initMs).toBe(11);
+    // The session is built once: its time is on the first LightGlue arm.
+    expect(first.map((m) => m.initMs)).toEqual([11, 30, 0, 0, 0]);
     const later = await runEngineArms(
       loaded(),
       frame(),
@@ -351,6 +352,15 @@ describe("ratioMatches", () => {
     expect(Array.from(ratioMatches(a, 1, cat(row([90])), 1))).toEqual([0, 0]);
   });
 
+  // Why: the ratio is strict: 0.8 * 0.8 is 0.6400000000000001 in floats,
+  // so a squared compare let distances 4 and 5 (squared 16 and 25) pass
+  // at 0.8. A best exactly at the ratio of the second best is refused.
+  it("refuses a match exactly at the ratio", () => {
+    const a = cat(row([0]));
+    const b = cat(row([4]), row([5]));
+    expect(Array.from(ratioMatches(a, 1, b, 2, 0.8))).toEqual([]);
+  });
+
   // Why: a short buffer would read past the descriptors.
   it("refuses short buffers", () => {
     expect(() =>
@@ -384,6 +394,7 @@ describe("loadEngine", () => {
     now: () => 0,
     resources: () => [],
   });
+  let releases = 0;
   const model = (): Promise<SiftLightGlueModel> =>
     Promise.resolve({
       ort: {} as SiftLightGlueModel["ort"],
@@ -391,7 +402,10 @@ describe("loadEngine", () => {
         inputNames: [],
         outputNames: [],
         run: () => Promise.resolve({}),
-        release: () => Promise.reject(new Error("gone")),
+        release: () => {
+          releases++;
+          return Promise.reject(new Error("gone"));
+        },
       },
       load: {
         modelFrom: "network",
@@ -433,8 +447,9 @@ describe("loadEngine", () => {
     expect(asked).toBe(false);
   });
 
-  // Why: dispose frees the session; a failing release is swallowed.
+  // Why: dispose frees the session once; a failing release is swallowed.
   it("loads everything and disposes quietly", async () => {
+    releases = 0;
     const e = await loadEngine(
       "webgpu",
       deps({ [SIFT_URL]: { detectSift: detect } }),
@@ -443,6 +458,7 @@ describe("loadEngine", () => {
     expect(e.failed).toBe(false);
     expect(() => e.dispose()).not.toThrow();
     await new Promise((r) => setTimeout(r, 5));
+    expect(releases).toBe(1);
   });
 
   // Why: the export check names the file a wrong module came from.
