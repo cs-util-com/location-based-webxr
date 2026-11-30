@@ -7,8 +7,8 @@ import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
  * Background packaging and the "Not shared yet" list.
  *
  * Why this test matters: Stop shows the summary at once and builds the zip
- * after it, and a recording whose zip never left the device is offered
- * again on the setup screen. Unit tests pin the slices, the job and the views one by
+ * after it, and a recording whose zip is not known to be complete is
+ * offered again on the setup screen. Unit tests pin the slices, the job and the views one by
  * one; only a real page shows that the store reaches the summary's buttons,
  * that the durable list survives a reload, and that a failure on the setup
  * screen is actually seen (the HUD status line sits under it).
@@ -78,7 +78,9 @@ test.describe('setup screen: not packaged yet', () => {
     await fakeWebXRSupport(page);
     await page.goto('/');
     await waitForTestHooks(page);
-    // The durable list, as a Stop that never reached a finished zip left it.
+    // The durable list and the recording's folder, as a Stop that never
+    // reached a finished zip left them. An entry whose folder is gone is
+    // dropped when the list loads, so the folder is part of the setup.
     await page.evaluate(async (entry) => {
       const root = await navigator.storage.getDirectory();
       const dir = await root.getDirectoryHandle('gps-plus-slam', {
@@ -90,6 +92,16 @@ test.describe('setup screen: not packaged yet', () => {
       const w = await file.createWritable();
       await w.write(JSON.stringify({ version: 1, entries: [entry] }));
       await w.close();
+      const session = await (
+        await (
+          await dir.getDirectoryHandle('scenarios', { create: true })
+        ).getDirectoryHandle(entry.scenarioName, { create: true })
+      ).getDirectoryHandle(entry.sessionName, { create: true });
+      const meta = await (
+        await session.getFileHandle('session.json', { create: true })
+      ).createWritable();
+      await meta.write(JSON.stringify({ version: 1, contextTag: 'e2e' }));
+      await meta.close();
     }, ENTRY);
     await page.reload();
     await waitForTestHooks(page);
@@ -110,9 +122,18 @@ test.describe('setup screen: not packaged yet', () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // The recording's folder does not exist here, so packaging fails: the
-    // error must be seen over the setup screen, say the files are gone, and
-    // the row must stay so it can be removed.
+    // The recording's folder goes behind the page's back, so packaging
+    // fails: the error must be seen over the setup screen, say the files are
+    // gone, and the row must stay so it can be removed.
+    await page.evaluate(async (entry) => {
+      const root = await navigator.storage.getDirectory();
+      const scenario = await (
+        await (
+          await root.getDirectoryHandle('gps-plus-slam')
+        ).getDirectoryHandle('scenarios')
+      ).getDirectoryHandle(entry.scenarioName);
+      await scenario.removeEntry(entry.sessionName, { recursive: true });
+    }, ENTRY);
     await row.getByRole('button', { name: '📦 Package zip' }).click();
     const toast = page.locator('#toast-container');
     await expect(toast).toContainText('no longer on this device');
@@ -151,9 +172,10 @@ test.describe('setup screen: not packaged yet', () => {
 
   // Why this test matters: the success path on a real page: the stored
   // recording is packaged with its reference points, the row turns into
-  // Share for a fresh tap, the zip leaves the page, and only then is the
-  // row gone, also after a reload.
-  test('packages a stored recording, shares it on a second tap, then drops the row', async ({
+  // Share for a fresh tap, and the zip leaves the page. A share proves
+  // nothing reached a file, so the row stays, also after a reload: only a
+  // verified write to a picked file or a confirmed loss releases it.
+  test('packages a stored recording, shares it on a second tap, and keeps the row', async ({
     page,
   }) => {
     // The download route (no save picker), so the zip arrives as a download.
@@ -213,9 +235,10 @@ test.describe('setup screen: not packaged yet', () => {
     expect(names).toContain('session.json');
     expect(names).toContain('refPoints/rp-1.json');
 
-    await expect(section).toBeHidden();
+    await expect(row).toBeVisible();
+    await expect(shareZip).toBeEnabled();
     await page.reload();
     await waitForTestHooks(page);
-    await expect(section).toBeHidden();
+    await expect(row).toBeVisible();
   });
 });
