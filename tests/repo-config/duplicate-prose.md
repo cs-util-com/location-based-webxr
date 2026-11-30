@@ -82,4 +82,4 @@ if (runs.length > 0) throw new Error(formatRuns(runs));
 
 - `duplicate-prose.test.js`: tokenisation (emphasis, links across lines, code spans and fenced lines as one token, front matter, line numbers after a wrapped code span, HTML and reference definitions), a copy found with both locations, found through restyling, a repeat inside one file without self-overlap, a run under the limit not reported, a shared command not making a run, one run per pair, input validation, both allowances and their limits.
 - `duplicate-prose.property.test.js`: a run of `minTokens` or more words copied and restyled (emphasis, a link, capitals, line breaks) into another file is always found; two files sharing fewer than `minTokens` consecutive words give no run; any code span is exactly one token.
-- No repository-wide test runs the detector over the rule files yet.
+- `agent-rules.test.js` runs the detector at the default run length over the rule files of this repository (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the review guidelines, every skill and nested `AGENTS.md`).

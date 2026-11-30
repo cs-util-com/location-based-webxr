@@ -27,3 +27,6 @@ docs/test-timings.md
 
 # Local-only agent instructions (imports the closed-source rule set)
 CLAUDE.local.md
+
+# Per-developer agent settings (local permissions), never shared.
+.claude/settings.local.json

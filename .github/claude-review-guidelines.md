@@ -8,27 +8,28 @@ sensors, storage, replay, store wiring) plus consumer apps and demos
 All of these depend on the
 published `gps-plus-slam-js` library, which lives in a separate repository.
 
-## Flag these
+## Flag violations of `AGENTS.md`
+
+Read `AGENTS.md` in this repository whole and flag any change that breaks one
+of its rules. Weigh these hardest: "stop and explain why" (never weaken a test
+to pass), test-first with a why-comment per test, property tests, sidecars and
+their exemptions, a reported bug reproduced as a test, search before adding,
+app state in the Redux store, write defensively, public text, and the Playwright
+wait rule.
+
+## Also flag
 
 - **Correctness in geometry, sensors, and XR lifecycle.** Frame/coordinate-system
   mixups, degrees vs radians, WGS84 vs local ENU, quaternion order, and mismatched
   units across a package boundary. XR session state that is not cleaned up on
   `sessionend`, or listeners/animation loops that outlive the session.
-- **Unvalidated external data.** Geolocation fixes, WebXR poses, device-orientation
-  events, QR payloads, `localStorage`/IndexedDB reads, and URL parameters
-  (e.g. `?show=`) must be validated at the boundary. Missing handling for `NaN`,
-  absent accuracy fields, out-of-order timestamps, or empty arrays.
+- **External data reaching logic unchecked.** Geolocation fixes, WebXR poses,
+  device-orientation events, QR payloads, `localStorage`/IndexedDB reads, and URL
+  parameters (e.g. `?show=`). Missing handling for `NaN`, absent accuracy fields,
+  out-of-order timestamps, or empty arrays.
 - **Cross-package breakage.** A change to `gps-plus-slam-app-framework`'s exported
   surface (see its `exports` map) that silently breaks a consumer app, or a new
   subpath export without a matching entry.
-- **Untested hypotheses.** New behavior without a test that would fail if it
-  regressed; a bug fix without a test reproducing the bug. Numeric/geometric
-  utilities without a property-based test (`*.property.test.ts`, `fast-check`).
-- **Missing or stale sidecar docs.** Every production file needs a colocated
-  `*.md`. Test files and pure re-export barrel `index.ts` files are exempt. Flag a
-  sidecar whose documented invariants no longer match the changed code.
-- **Playwright anti-patterns.** `waitForTimeout()` instead of waiting for a
-  specific element/state; assertions that depend on timing rather than a condition.
 - **Async UI without feedback.** A button or switch that awaits I/O (storage write,
   scenario switch, recording stop) with no in-progress state and no final
   confirmation or error surface.
