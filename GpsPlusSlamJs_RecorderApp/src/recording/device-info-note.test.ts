@@ -149,6 +149,14 @@ describe('describeUrlParams', () => {
     expect(names.at(-1)).toBe('...');
   });
 
+  // Why: names are compared after the cut, so two long names that share
+  // their first characters are one entry, not two identical ones.
+  it('lists two long names that share their cut once', () => {
+    const stem = 'n'.repeat(40);
+    const detail = describeUrlParams(`?${stem}a=1&${stem}b=2`);
+    expect(detail['urlOtherParams']).toBe('n'.repeat(32));
+  });
+
   it('writes null for an empty query', () => {
     expect(describeUrlParams('')).toEqual({ urlOtherParams: null });
   });

@@ -57,6 +57,21 @@ describe('createPerfSampleWindow', () => {
     });
   });
 
+  // Why: the notes are read by eye and diffed between recordings; raw
+  // float frame times (16.66666...) would be noise in every field.
+  it('rounds p50, p95 and the longest frame to 0.1 ms', () => {
+    const { notes, sampler } = setup();
+    for (let i = 0; i < 20; i++) sampler.frame(16.66, null);
+    sampler.frame(40.04, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+
+    expect(notes[0]!.detail).toMatchObject({
+      p50Ms: 16.7,
+      p95Ms: 16.7,
+      maxMs: 40,
+    });
+  });
+
   // A reader infers the frame rate from p50; the first window has no
   // earlier p50, so its dropped-frame estimate is null rather than a guess.
   it('estimates dropped frames from the previous window p50', () => {

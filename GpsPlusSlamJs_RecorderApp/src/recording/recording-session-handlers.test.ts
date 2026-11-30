@@ -407,6 +407,8 @@ vi.mock('gps-plus-slam-app-framework/utils/logger', () => {
       for (const listener of listeners) listener(entry);
     };
   return {
+    /** How many collectors listen now (test-only). */
+    listenerCountForTesting: () => listeners.size,
     LogLevel: { 0: 'DEBUG', 1: 'INFO', 2: 'WARN', 3: 'ERROR' },
     subscribeToLogs: (listener: (entry: Entry) => void) => {
       listeners.add(listener);
@@ -1421,6 +1423,29 @@ describe('handleStopRecording', () => {
     );
 
     handlers.cleanupForNewRecording();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: a collector that is never unsubscribed keeps every later log line
+  // of the tab in memory and keeps collecting after its session ended.
+  it('closes the old session log at a second Start and when the summary is left', async () => {
+    const { listenerCountForTesting } = (await import(
+      'gps-plus-slam-app-framework/utils/logger'
+    )) as unknown as { listenerCountForTesting: () => number };
+    const before = listenerCountForTesting();
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    expect(listenerCountForTesting()).toBe(before + 1);
+    createLogger('First').info('a line of the first session');
+    await handlers.handleStopRecording();
+
+    await handlers.handleStartRecording();
+    expect(listenerCountForTesting()).toBe(before + 1);
+    expect(handlers.getSessionLogText()).not.toContain('a line of the first');
+
+    handlers.cleanupForNewRecording();
+    expect(listenerCountForTesting()).toBe(before);
+    createLogger('AfterCleanup').info('a line nobody collects');
     expect(handlers.getSessionLogText()).toBeNull();
   });
 

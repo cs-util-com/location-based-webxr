@@ -29,6 +29,11 @@ const { mockWireQrRecording, qrRecordingDisposers } = vi.hoisted(() => {
   };
 });
 
+// The perf window the mocked session handlers report as current.
+const { perfWindow } = vi.hoisted(() => ({
+  perfWindow: { qrCapture: vi.fn() },
+}));
+
 const { mockGetArWorldGroup, mockGetScene, mockGetCamera } = vi.hoisted(() => {
   const mockArWorldGroup = { name: 'ar-world' };
   const mockScene = { name: 'scene' };
@@ -258,6 +263,7 @@ vi.mock('./recording/recording-session-handlers', () => ({
     recordWriteSuccess: vi.fn(),
     recordWriteFailure: vi.fn(),
     getCurrentSessionName: vi.fn().mockReturnValue(''),
+    getPerfSampleWindow: () => perfWindow,
     reset: vi.fn(),
   }),
 }));
@@ -316,6 +322,23 @@ describe('Live-QR wiring in live AR (qr.enabled)', () => {
       captureSize: 1024,
     });
     expect(typeof opts.setProducer).toBe('function');
+  });
+
+  // Why: the perf notes' QR capture cost comes only through this hook; a
+  // hook that is not passed, or that feeds a window other than the session
+  // handlers' current one, records notes with no QR timings at all.
+  it("feeds each QR capture's GPU cost into the handlers' perf window", async () => {
+    await handleEnterARForTesting();
+    const opts = mockWireQrRecording.mock.calls[0]?.[0] as {
+      onCaptureTiming?: (timing: {
+        blitReadbackMs: number;
+        flipCopyMs: number;
+      }) => void;
+    };
+    expect(typeof opts.onCaptureTiming).toBe('function');
+    opts.onCaptureTiming?.({ blitReadbackMs: 2.5, flipCopyMs: 1.25 });
+    expect(perfWindow.qrCapture).toHaveBeenCalledTimes(1);
+    expect(perfWindow.qrCapture).toHaveBeenCalledWith(3.75);
   });
 
   it('resetMainState disposes the QR recording wiring', async () => {
