@@ -71,6 +71,32 @@ import type { ImageQualityClient } from './image-quality-client';
 const log = createLogger('StopRecording');
 
 /**
+ * Summary line for frame writes that failed. A frame that never reached
+ * storage is not in the zip (or is there empty, when the write was refused
+ * after its file was created), and the summary is the user's one place to
+ * learn that before sharing it.
+ */
+export function imagesNotSaved(count: number): string {
+  return count === 1
+    ? '1 image could not be saved and is missing or empty in the zip'
+    : `${count} images could not be saved and are missing or empty in the zip`;
+}
+
+/** Summary line for frames the camera could not capture. */
+export function imageCaptureFailures(count: number): string {
+  return `${count} image capture failure${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * Summary error when the session metadata write failed. The refused write's
+ * empty file is removed (best effort), so the zip has none; "or an empty
+ * one" keeps it true when the removal was refused too, and when a retried
+ * Stop finds an earlier session.json it could not replace.
+ */
+export const SESSION_JSON_NOT_SAVED =
+  'session.json could not be saved, so the zip has none or an empty one';
+
+/**
  * The slice of `RecordingSessionDeps` the stop flow needs.
  *
  * Narrow on purpose: see the same note in `zip-contributors.ts`. Seven of that
@@ -84,8 +110,8 @@ export interface StopRecordingDeps extends ZipContributorDeps {
   ) => void;
   getMapOverlay: () => LeafletMapOverlay | null;
   collectTrackerErrors: (
-    tracker: { getFailureCount(): number; reset(): void } | null,
-    label: string,
+    tracker: { getTotalFailureCount(): number } | null,
+    describe: (count: number) => string,
     errors: string[]
   ) => void;
   /**
@@ -175,6 +201,10 @@ async function drain(label: string, run: () => Promise<void>): Promise<void> {
  * 5. Dispatch endSession and drain its write, so the zip holds it.
  * 6. Show the summary.
  *
+ * Resolves to the summary's errors (empty when nothing is missing), so a
+ * caller that reports the outcome elsewhere (the system-session-end toast)
+ * never claims "saved" over a summary that lists missing parts.
+ *
  * The leave-page warning stays on: it is lifted only when the zip is ready.
  * Each step is reported to the store (`stopStepReached`) for the Stop
  * button's label.
@@ -182,7 +212,7 @@ async function drain(label: string, run: () => Promise<void>): Promise<void> {
 export async function performStop(
   runtime: SessionRuntime,
   deps: StopRecordingDeps
-): Promise<void> {
+): Promise<readonly string[]> {
   log.info('Stop recording');
   const store = deps.getStore();
   store.dispatch(stopStepReached('stopping'));
@@ -230,16 +260,19 @@ export async function performStop(
   // values - everything around it closes over mutable state of this factory,
   // which is why it moved first. See `session-metadata-record.ts`, in the
   // framework since the Tour Viewer's recording writes the same record.
-  await writeSessionMetadata((record) => store.writeSessionMetadata(record), {
-    endTime,
-    startTime: sessionMetadata?.startTime,
-    contextTag: sessionMetadata?.contextTag ?? FALLBACK_SCENARIO,
-    gpsPositions,
-    frameCount: imageCount,
-    userAgent: navigator.userAgent,
-    pageUrl: sanitizedPageUrl(globalThis.location?.href),
-    getBuildInfo,
-  });
+  const metadataSaved = await writeSessionMetadata(
+    (record) => store.writeSessionMetadata(record),
+    {
+      endTime,
+      startTime: sessionMetadata?.startTime,
+      contextTag: sessionMetadata?.contextTag ?? FALLBACK_SCENARIO,
+      gpsPositions,
+      frameCount: imageCount,
+      userAgent: navigator.userAgent,
+      pageUrl: sanitizedPageUrl(globalThis.location?.href),
+      getBuildInfo,
+    }
+  );
 
   // List the recording again, now with its end time, BEFORE the summary
   // appears (Start listed it first): if the page dies while the zip builds
@@ -271,20 +304,21 @@ export async function performStop(
     runtime.unsubscribeStore = null;
   }
 
-  // Collect tracker errors before resetting
-  const errors: string[] = [];
+  // Read the trackers' totals; they are cleared only once the summary shows
+  // them. A Stop retried after the tail below threw reads the same counts,
+  // and a new Start replaces the trackers, so no count outlives its
+  // recording.
+  const errors: string[] = metadataSaved ? [] : [SESSION_JSON_NOT_SAVED];
   deps.collectTrackerErrors(
     runtime.writeFailureTracker,
-    'image write failures',
+    imagesNotSaved,
     errors
   );
-  runtime.writeFailureTracker = null;
   deps.collectTrackerErrors(
     runtime.captureFailureTracker,
-    'image capture failures',
+    imageCaptureFailures,
     errors
   );
-  runtime.captureFailureTracker = null;
 
   // Hide map overlay
   const mapOverlay = deps.getMapOverlay();
@@ -320,7 +354,7 @@ export async function performStop(
     startTime: sessionMetadata?.startTime,
     imageCount,
     depthSampleCount,
-    errors,
+    errors: [...errors],
     qrAnchors: [],
     failedWriteCount: state.recording.failedWriteCount,
     gpsPositions,
@@ -337,7 +371,12 @@ export async function performStop(
   hideRecordingControls();
   replaceScreenState('summary');
   showSessionSummary(summaryData);
+  runtime.writeFailureTracker?.reset();
+  runtime.writeFailureTracker = null;
+  runtime.captureFailureTracker?.reset();
+  runtime.captureFailureTracker = null;
   store.dispatch(stopStepReached('done'));
+  return errors;
 }
 
 /** The zip's name; a failing lookup must not cost the recording its zip. */

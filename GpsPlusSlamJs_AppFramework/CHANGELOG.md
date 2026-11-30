@@ -4,9 +4,19 @@
 
 ### Added
 
+- **`FailureTracker.getTotalFailureCount()`** (`utils/failure-tracker`):
+  every failure since creation or `reset()`; a success does not clear it.
+  A required member of the exported interface, so a hand-written
+  `FailureTracker` must add it.
+
+- **`utils/drop-empty-file`** (deep import): `dropEmptyFile(folder, name)`
+  removes a file a refused write left empty. Best effort: never rejects,
+  logs a failure as a warning.
+
 - **`visualization/occluder-mesh-worker-client`**: `flushOccluderMeshLogs()`
   writes the open mesh-summary window of every live occluder now, so an app
   can put the last window into a recording's log when the recording stops.
+
 - **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
   `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
   (p50, p95, max, hitch counts, dropped-frame estimate), now built as an
@@ -52,6 +62,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **`writeSessionMetadata` (`storage/session-metadata-record`) resolves
+  `Promise<boolean>`**: `true` when written, `false` (after logging) when
+  the write failed. It still never rejects.
+- **`writeSessionMetadata` (`storage/opfs-storage`) leaves no empty
+  `session.json`** when its write is refused; it still rejects.
 - **Occluder mesh log** (`createOccluderMeshWorker`): one debug line per
   10 s window while meshes arrive, instead of one per mesh (about 4.5 lines
   a second on a phone, half of a recording's session log). The line counts

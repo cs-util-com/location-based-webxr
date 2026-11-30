@@ -36,6 +36,7 @@ import {
   type SessionMetadataRecord,
 } from "gps-plus-slam-app-framework/storage/session-metadata-record";
 import type { BuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
+import { dropEmptyFile } from "gps-plus-slam-app-framework/utils/drop-empty-file";
 import { holdLock } from "gps-plus-slam-app-framework/storage/save-target";
 
 /** Where this app's recordings live, under the OPFS root. Both apps share
@@ -466,23 +467,6 @@ export interface PackedRecording {
   /** After a hand-off that delivered: mark the folder saved, for the
    *  actions this zip holds. False when the marker did not persist. */
   markSaved(atMs: number): Promise<boolean>;
-}
-
-/**
- * Remove `name` from `folder` when it is EMPTY - what a write refused after
- * its file was created leaves behind. An earlier complete file is kept (an
- * aborted write leaves the old content). Best effort.
- */
-async function dropEmptyFile(
-  folder: FileSystemDirectoryHandle,
-  name: string,
-): Promise<void> {
-  try {
-    const file = await (await folder.getFileHandle(name)).getFile();
-    if (file.size === 0) await folder.removeEntry(name);
-  } catch {
-    // Absent (the create itself failed) or unreadable: nothing to drop.
-  }
 }
 
 /**

@@ -856,26 +856,28 @@ export async function waitForZeroReference(
 }
 
 /**
- * Collect error messages from a failure tracker and reset it.
- * Extracts the duplicated tracker-cleanup pattern from handleStopRecording.
+ * Push a failure tracker's summary line. Read only: the stop flow clears the
+ * trackers after the summary shows, so a Stop retried after a throw reads
+ * the same counts.
  *
  * @param tracker - The tracker instance (or null if not initialized)
- * @param label - Human-readable label for the error message (e.g. "image write failures")
+ * @param describe - Words the count for the summary (singular and plural)
  * @param errors - Array to push error messages into
  */
 export function collectTrackerErrors(
-  tracker: { getFailureCount(): number; reset(): void } | null,
-  label: string,
+  tracker: { getTotalFailureCount(): number } | null,
+  describe: (count: number) => string,
   errors: string[]
 ): void {
   if (!tracker) {
     return;
   }
-  const failureCount = tracker.getFailureCount();
+  // The total, not the consecutive count: a success after a failure must not
+  // hide that an image is missing from the recording.
+  const failureCount = tracker.getTotalFailureCount();
   if (failureCount > 0) {
-    errors.push(`${failureCount} ${label}`);
+    errors.push(describe(failureCount));
   }
-  tracker.reset();
 }
 
 // --- End testing exports ---
@@ -1010,7 +1012,10 @@ async function main(): Promise<void> {
     onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
     onEnterAR: handleEnterAR,
     onStartRecording: () => recordingSessionHandlers.handleStartRecording(),
-    onStopRecording: () => recordingSessionHandlers.handleStopRecording(),
+    // The summary shows the errors; the HUD only needs the Stop to settle.
+    onStopRecording: async () => {
+      await recordingSessionHandlers.handleStopRecording();
+    },
     onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
     onMarkNewRefPoint: () =>
       refPointHandlers.handleMarkRefPoint({ forceNew: true }),
@@ -1699,7 +1704,7 @@ export function handleStartRecordingForTesting(): Promise<void> {
  * Exported for testing purposes.
  * Wraps handleStopRecording to allow testing without full UI wiring.
  */
-export function handleStopRecordingForTesting(): Promise<void> {
+export function handleStopRecordingForTesting(): Promise<readonly string[]> {
   return recordingSessionHandlers.handleStopRecording();
 }
 
