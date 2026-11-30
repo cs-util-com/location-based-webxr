@@ -36,19 +36,21 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 
 #### HUD Overlay
 
-| ID                 | Tag    | Used by   | JS interaction                                                       |
-| ------------------ | ------ | --------- | -------------------------------------------------------------------- |
-| `hud`              | `div`  | `app.css` | Overlay container (pointer-events: none)                             |
-| `status`           | `div`  | `hud.ts`  | Clickable — toggles log panel. `cursor: pointer` in CSS              |
-| `status-text`      | `span` | `hud.ts`  | `.textContent` set to current status message                         |
-| `gps-info`         | `div`  | `hud.ts`  | `.hidden` toggled based on GPS availability                          |
-| `gps-accuracy`     | `span` | `hud.ts`  | `.textContent` set to accuracy meters                                |
-| `ar-info`          | `div`  | `hud.ts`  | `.hidden` toggled based on AR tracking                               |
-| `ar-tracking`      | `span` | `hud.ts`  | `.textContent` set to tracking state                                 |
-| `sync-info`        | `div`  | `hud.ts`  | `.hidden` toggled based on sync activity                             |
-| `sync-status`      | `span` | `hud.ts`  | `.textContent` + color classes (`text-green-400`, `text-yellow-400`) |
-| `frame-count-info` | `div`  | `hud.ts`  | `.hidden` toggled during recording                                   |
-| `frame-count`      | `span` | `hud.ts`  | `.textContent` set to frame counter                                  |
+| ID                 | Tag    | Used by                           | JS interaction                                                                                                                                                                                                                                            |
+| ------------------ | ------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hud`              | `div`  | `app.css`                         | Overlay container (pointer-events: none)                                                                                                                                                                                                                  |
+| `hud-pill`         | `div`  | `hud-overflow-menu.ts`, `app.css` | The status pill (`.hud-pill`). The menu adds the dots to its first row (`.hud-pill-head`) and the drawer and sheet after `hud-info`; it toggles `.has-more`, `.is-open`, `.is-menu`, `.is-sheet`, `.compact` and sets `max-height` and `min-width` inline |
+| `hud-info`         | `div`  | `hud-overflow-menu.ts`            | Wraps the status rows below; folded away (`.compact`) while the open drawer would not fit; the summary starts under its bottom                                                                                                                            |
+| `status`           | `div`  | `hud.ts`                          | Clickable — toggles log panel. `cursor: pointer` in CSS                                                                                                                                                                                                   |
+| `status-text`      | `span` | `hud.ts`                          | `.textContent` set to current status message                                                                                                                                                                                                              |
+| `gps-info`         | `div`  | `hud.ts`                          | `.hidden` toggled based on GPS availability                                                                                                                                                                                                               |
+| `gps-accuracy`     | `span` | `hud.ts`                          | `.textContent` set to accuracy meters                                                                                                                                                                                                                     |
+| `ar-info`          | `div`  | `hud.ts`                          | `.hidden` toggled based on AR tracking                                                                                                                                                                                                                    |
+| `ar-tracking`      | `span` | `hud.ts`                          | `.textContent` set to tracking state                                                                                                                                                                                                                      |
+| `sync-info`        | `div`  | `hud.ts`                          | `.hidden` toggled based on sync activity                                                                                                                                                                                                                  |
+| `sync-status`      | `span` | `hud.ts`                          | `.textContent` + color classes (`text-green-400`, `text-yellow-400`)                                                                                                                                                                                      |
+| `frame-count-info` | `div`  | `hud.ts`                          | `.hidden` toggled during recording                                                                                                                                                                                                                        |
+| `frame-count`      | `span` | `hud.ts`                          | `.textContent` set to frame counter                                                                                                                                                                                                                       |
 
 #### Log Panel
 
@@ -61,28 +63,31 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 
 #### Recording Controls
 
-| ID                    | Tag      | Used by   | JS interaction                                                                       |
-| --------------------- | -------- | --------- | ------------------------------------------------------------------------------------ |
-| `controls`            | `div`    | `app.css` | Overlay container (pointer-events: none, z-index: 10)                                |
-| `btn-start`           | `button` | `hud.ts`  | `.hidden` toggled; click starts recording                                            |
-| `btn-stop`            | `button` | `hud.ts`  | `.hidden` toggled; click stops recording. `aria-label="Stop Recording"`              |
-| `recording-indicator` | `span`   | `hud.ts`  | `.hidden` toggled; pulsing red dot. `aria-label="Recording in progress"`             |
-| `btn-ref-point`       | `button` | `hud.ts`  | `.hidden` toggled; click opens ref-point picker. `aria-label="Mark Reference Point"` |
-| `btn-map-zoom-in`     | `button` | `hud.ts`  | Click handler for map zoom. `aria-label="Map Zoom In"`                               |
-| `btn-map-zoom-out`    | `button` | `hud.ts`  | Click handler for map zoom. `aria-label="Map Zoom Out"`                              |
-| `btn-map`             | `button` | `hud.ts`  | Click toggles live map overlay. `aria-label="Toggle Map"`                            |
+| ID                    | Tag      | Used by             | JS interaction                                                                       |
+| --------------------- | -------- | ------------------- | ------------------------------------------------------------------------------------ |
+| `controls`            | `div`    | `app.css`           | Overlay container (pointer-events: none, z-index: 10)                                |
+| `btn-start`           | `button` | `hud.ts`            | `.hidden` toggled; click starts recording                                            |
+| `btn-stop`            | `button` | `hud.ts`            | `.hidden` toggled; click stops recording. `aria-label="Stop Recording"`              |
+| `recording-indicator` | `span`   | `hud.ts`            | `.hidden` toggled; pulsing red dot. `aria-label="Recording in progress"`             |
+| `btn-ref-point`       | `button` | `hud.ts`            | `.hidden` toggled; click opens ref-point picker. `aria-label="Mark Reference Point"` |
+| `btn-map-zoom-in`     | `button` | `hud.ts`            | Click handler for map zoom. `aria-label="Map Zoom In"`                               |
+| `btn-map-zoom-out`    | `button` | `hud.ts`            | Click handler for map zoom. `aria-label="Map Zoom Out"`                              |
+| `btn-map`             | `button` | `hud.ts`            | Click toggles live map overlay. `aria-label="Toggle Map"`                            |
+| `map-pill`            | `div`    | `hud-menu-items.ts` | Groups the three map buttons; one of the controls the open HUD menu never covers     |
 
 #### Replay Controls
 
-| ID                        | Tag      | Used by                   | JS interaction                                                      |
-| ------------------------- | -------- | ------------------------- | ------------------------------------------------------------------- |
-| `replay-controls`         | `div`    | `replay-ui.ts`, `app.css` | `.hidden` toggled. Overlay with pointer-events model                |
-| `btn-replay-play-pause`   | `button` | `replay-ui.ts`            | Click toggles play/pause                                            |
-| `replay-progress`         | `span`   | `replay-ui.ts`            | `.textContent` set to frame progress                                |
-| `btn-camera-toggle`       | `button` | `replay-ui.ts`            | Click toggles orbit/track camera. `aria-label="Toggle Camera Mode"` |
-| `btn-map-zoom-in-replay`  | `button` | `replay-ui.ts`            | Map zoom. `aria-label="Map Zoom In"`                                |
-| `btn-map-zoom-out-replay` | `button` | `replay-ui.ts`            | Map zoom. `aria-label="Map Zoom Out"`                               |
-| `btn-map-toggle-replay`   | `button` | `replay-ui.ts`            | Map toggle. `aria-label="Toggle Map"`                               |
+| ID                        | Tag      | Used by                   | JS interaction                                                           |
+| ------------------------- | -------- | ------------------------- | ------------------------------------------------------------------------ |
+| `replay-controls`         | `div`    | `replay-ui.ts`, `app.css` | `.hidden` toggled. Overlay with pointer-events model                     |
+| `replay-play-pill`        | `div`    | `hud-menu-items.ts`       | Groups play/pause and the speed presets; kept clear of the open HUD menu |
+| `btn-replay-play-pause`   | `button` | `replay-ui.ts`            | Click toggles play/pause                                                 |
+| `replay-progress`         | `span`   | `replay-ui.ts`            | `.textContent` set to frame progress                                     |
+| `btn-camera-toggle`       | `button` | `replay-ui.ts`            | Click toggles orbit/track camera. `aria-label="Toggle Camera Mode"`      |
+| `btn-map-zoom-in-replay`  | `button` | `replay-ui.ts`            | Map zoom. `aria-label="Map Zoom In"`                                     |
+| `btn-map-zoom-out-replay` | `button` | `replay-ui.ts`            | Map zoom. `aria-label="Map Zoom Out"`                                    |
+| `btn-map-toggle-replay`   | `button` | `replay-ui.ts`            | Map toggle. `aria-label="Toggle Map"`                                    |
+| `replay-map-pill`         | `div`    | `hud-menu-items.ts`       | Groups the three replay map buttons; kept clear of the open HUD menu     |
 
 #### Replay Legend
 
@@ -91,6 +96,8 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 | `replay-legend` | `div` | `replay-ui.ts` | `.hidden` toggled during replay |
 
 #### Session Summary Panel
+
+The panel aligns its card to the top (`items-start`), and the card starts under the folded HUD pill (`padding-top` from `--hud-pill-bottom`, `app.css`), which stays usable over the summary. Its actions sit in two rows: the session's next step (Share Session, New Recording), then the log tools (View Full Logs, Copy Log), so every label stays on one line at 360 px.
 
 | ID                      | Tag      | Used by              | JS interaction                                                             |
 | ----------------------- | -------- | -------------------- | -------------------------------------------------------------------------- |
@@ -111,6 +118,8 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 | `btn-share-session`     | `button` | `session-summary.ts` | `.hidden` toggled; click triggers Web Share API                            |
 | `btn-view-logs`         | `button` | `session-summary.ts` | Click opens log panel                                                      |
 | `btn-new-recording`     | `button` | `session-summary.ts` | Click triggers soft reset to setup screen                                  |
+| `btn-copy-log`          | `button` | `session-summary.ts` | Click copies the session log (busy label while copying, toast either way)  |
+| `summary-log-fallback`  | `div`    | `session-summary.ts` | `.hidden` toggled; the manual-copy box when the clipboard refuses          |
 
 #### Setup Modal
 
@@ -318,17 +327,19 @@ every app by `tests/repo-config/legal-page.test.js`.
 
 These elements do **not** exist in the static HTML — they are created by TypeScript at runtime. The designer cannot style them via HTML alone.
 
-| Component                | Module                                | What's created                                                                                                                    | Where attached                                                    |
-| ------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Toast container          | `toast.ts`                            | `<div id="toast-container">` carrying the message text, **only while a message is showing**, attached on show and removed on hide | `#app` (the AR DOM-overlay root), falling back to `document.body` |
-| Confirm dialog           | `confirm-dialog.ts`                   | Backdrop `<div>` + dialog `<div>` with `<p>` + buttons                                                                            | `document.body`                                                   |
-| Ref-point picker content | `ref-point-picker.ts`                 | Full form HTML (input, dropdown, buttons) via `createRefPointPickerHtml()`                                                        | `#ref-point-picker-modal` (innerHTML)                             |
-| Summary map controls     | `summary-map.ts`                      | Expand (⛶) and collapse (✕) buttons with `data-testid`                                                                            | `#summary-map-container`                                          |
-| Log entries              | `log-panel.ts`                        | `<div class="log-entry log-entry-{level}">`                                                                                       | `#log-panel-content`                                              |
-| Scenario options         | `hud.ts`                              | `<option>` elements                                                                                                               | `#scenario-select`                                                |
-| Replay session entries   | `replay-ui.ts`                        | `<div data-session-index="{n}">`                                                                                                  | `#replay-session-list`                                            |
-| Replay scenario options  | `replay-ui.ts`                        | `<option>` elements                                                                                                               | `#replay-scenario-select`                                         |
-| Download links           | `session-summary.ts`, `zip-export.ts` | Temporary `<a>` elements (click + remove)                                                                                         | `document.body`                                                   |
+| Component                | Module                                | What's created                                                                                                                                                                                                                                                                                                      | Where attached                                                    |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Toast container          | `toast.ts`                            | `<div id="toast-container">` carrying the message text, **only while a message is showing**, attached on show and removed on hide                                                                                                                                                                                   | `#app` (the AR DOM-overlay root), falling back to `document.body` |
+| Confirm dialog           | `confirm-dialog.ts`                   | Backdrop `<div>` + dialog `<div>` with `<p>` + buttons                                                                                                                                                                                                                                                              | `document.body`                                                   |
+| Ref-point picker content | `ref-point-picker.ts`                 | Full form HTML (input, dropdown, buttons) via `createRefPointPickerHtml()`                                                                                                                                                                                                                                          | `#ref-point-picker-modal` (innerHTML)                             |
+| Summary map controls     | `summary-map.ts`                      | Expand (⛶) and collapse (✕) buttons with `data-testid`                                                                                                                                                                                                                                                              | `#summary-map-container`                                          |
+| Log entries              | `log-panel.ts`                        | `<div class="log-entry log-entry-{level}">`                                                                                                                                                                                                                                                                         | `#log-panel-content`                                              |
+| Scenario options         | `hud.ts`                              | `<option>` elements                                                                                                                                                                                                                                                                                                 | `#scenario-select`                                                |
+| Replay session entries   | `replay-ui.ts`                        | `<div data-session-index="{n}">`                                                                                                                                                                                                                                                                                    | `#replay-session-list`                                            |
+| Replay scenario options  | `replay-ui.ts`                        | `<option>` elements                                                                                                                                                                                                                                                                                                 | `#replay-scenario-select`                                         |
+| Download links           | `session-summary.ts`, `zip-export.ts` | Temporary `<a>` elements (click + remove)                                                                                                                                                                                                                                                                           | `document.body`                                                   |
+| HUD menu                 | `hud-overflow-menu.ts`                | The dots `<button id="btn-hud-more">` (with `aria-expanded`) after a divider; the drawer `#hud-menu-drawer` with its caption `#hud-menu-caption` and plain row buttons in `#hud-menu` (`data-item` per entry); the manual-copy sheet `#hud-menu-sheet` with `#hud-menu-manual-text` and Done `#hud-menu-sheet-done` | `.hud-pill-head` (dots), after `#hud-info` (drawer, sheet)        |
+| Alignment debug panel    | `hud-debug-wheel.ts`                  | `<div id="debug-wheel-panel" role="dialog">` (with `?debug=1`) ending in a Done button `#debug-wheel-close`; opened from the HUD menu                                                                                                                                                                               | the AR DOM-overlay root                                           |
 
 ---
 
