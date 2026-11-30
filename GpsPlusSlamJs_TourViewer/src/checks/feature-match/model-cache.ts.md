@@ -14,7 +14,7 @@ Keeps a model file in the browser's Cache API between page loads, so the 46 MB S
 
 ## Invariants and defensive measures
 
-- A cached copy that fails the check is deleted and fetched again ("cached copy refused, fetched again: ...").
+- A cached copy that fails the check is deleted and fetched again ("cached copy refused, fetched again: ..."). A delete that fails then is logged as "model cache read failed: ..." too, and the network fallback goes on.
 - Downloaded bytes that fail the check throw the check's text and are never stored.
 - No Cache API, a cache that cannot be opened ("model cache not available"), a read that fails ("model cache read failed") or a store that fails ("model not stored in the cache", a full disk or a private window) never fail the load: it falls back to the network with a note.
 - No network or cache access of its own: everything goes through `deps`.
@@ -33,4 +33,4 @@ log(`model from ${model.from} in ${model.ms} ms`);
 
 ## Tests
 
-`model-cache.test.ts`: a first load fetched and stored, the second read from the cache without a fetch, a bad cached copy deleted and refetched, bad downloaded bytes thrown and not stored, no Cache API and a failing cache falling back to the network with a note.
+`model-cache.test.ts`: a first load fetched and stored, the second read from the cache without a fetch, a bad cached copy deleted (`cache.delete` called) and refetched, a cache lookup or body read that throws falling back to the network with "model cache read failed", bad downloaded bytes thrown and not stored, no Cache API and a failing cache falling back to the network with a note.

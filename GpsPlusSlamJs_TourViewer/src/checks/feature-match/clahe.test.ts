@@ -54,6 +54,32 @@ describe("claheGrey", () => {
     expect(sd(tight)).toBeLessThan(sd(loose));
   });
 
+  // Why: the blend between tile maps is what keeps seams out of the
+  // frame. Tiles 2 on 8x2: tiles of 4x1, centres at x 1.5 and 5.5. The
+  // left tile holds 10, 20, 30, 40 (map 0, 85, 170, 255), the right one
+  // only 30 (one used level: the identity map). Pixels up to x 1 and from
+  // x 6 take their own tile's map; x 2..5 mix both by distance.
+  it("blends the two nearest tile maps by distance", () => {
+    const rowPx = [10, 20, 30, 40, 30, 30, 30, 30];
+    const grey = Uint8Array.from([...rowPx, ...rowPx]);
+    const out = claheGrey(grey, 8, 2, { tiles: 2, clipLimit: Infinity });
+    const mix = (left: number, right: number, f: number) =>
+      Math.round(left * (1 - f) + right * f);
+    const expected = [
+      0, // own (left) map of 10
+      85, // own (left) map of 20
+      mix(170, 30, 0.125),
+      mix(255, 40, 0.375),
+      mix(170, 30, 0.625),
+      mix(170, 30, 0.875),
+      30, // own (right) map: identity
+      30,
+    ];
+    expect(Array.from(out.subarray(0, 8))).toEqual(expected);
+    expect(Array.from(out.subarray(8))).toEqual(expected);
+    expect(expected.slice(2, 6)).toEqual([153, 174, 83, 48]);
+  });
+
   // Why: the input is the caller's frame; changing it would corrupt the
   // plain front end that shares it.
   it("does not change its input", () => {

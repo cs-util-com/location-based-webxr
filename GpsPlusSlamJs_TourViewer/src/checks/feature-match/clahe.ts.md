@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Contrast-limited adaptive histogram equalisation (CLAHE) of an 8-bit grey image, the classic Zuiderveld scheme. It is the low-light front end of the engine SIFT arms (`engine-sift-arms.ts`): the grey frame is equalised per tile before SIFT runs on it.
+Contrast-limited adaptive histogram equalisation (CLAHE) of an 8-bit grey image: per tile a clipped histogram and its map `255 * (cdf - cdfMin) / (N - cdfMin)`, per pixel the bilinear blend of the nearest tile maps with positions taken from pixel and tile centres. It differs slightly from OpenCV's `createCLAHE(2, (8, 8))` (another map and clip redistribution), so its output is not byte-equal to OpenCV's. It is the low-light front end of the engine SIFT arms (`engine-sift-arms.ts`): the grey frame is equalised per tile before SIFT runs on it.
 
 ## Public API
 
@@ -27,5 +27,5 @@ const eq = claheGrey(toGrayBytes(frame), frame.width, frame.height, CLAHE_T8C2);
 
 ## Tests
 
-- `clahe.test.ts`: identity on a ramp with a flat histogram (one tile, no clip), plain global equalisation of `[10, 10, 20, 30]` to `[0, 0, 128, 255]`, a dark frame spread wider, a tighter clip stretching less, the input untouched, more tiles than pixels, every `RangeError`, and `claheName`.
-- `clahe.property.test.ts`: any image and setting gives a same-size image in 0..255; uniform in gives uniform out; neighbouring pixels of a smooth ramp never jump by more than the tile-seam bound; with one tile and no clip the output keeps the input's order.
+- `clahe.test.ts`: identity on a ramp with a flat histogram (one tile, no clip), plain global equalisation of `[10, 10, 20, 30]` to `[0, 0, 128, 255]`, the bilinear blend on 8x2 with tiles 2 (a pixel between tile centres is the distance-weighted mix of both maps, a border pixel takes its own tile's map), a dark frame spread wider, a tighter clip stretching less, the input untouched, more tiles than pixels, every `RangeError`, and `claheName`.
+- `clahe.property.test.ts`: any image and setting gives a same-size image in 0..255; uniform in gives uniform out; on a random image, neighbours with equal input values never differ by more than the tile-seam bound `255 * (tiles / width + tiles / height) + 1`; with one tile and any finite clip in [1, 40] the output keeps the input's grey order.

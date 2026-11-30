@@ -21,6 +21,7 @@ function memoryCaches(start?: Uint8Array) {
     store.set(URL_, start);
   }
   const opened: string[] = [];
+  const deleted: string[] = [];
   const cache: CacheLike = {
     match: (u) =>
       Promise.resolve(
@@ -31,7 +32,10 @@ function memoryCaches(start?: Uint8Array) {
     put: async (u, r) => {
       store.set(u, new Uint8Array(await r.arrayBuffer()));
     },
-    delete: (u) => Promise.resolve(store.delete(u)),
+    delete: (u) => {
+      deleted.push(u);
+      return Promise.resolve(store.delete(u));
+    },
   };
   const caches: CacheStorageLike = {
     open: (name) => {
@@ -39,7 +43,7 @@ function memoryCaches(start?: Uint8Array) {
       return Promise.resolve(cache);
     },
   };
-  return { store, caches, opened };
+  return { store, caches, opened, deleted };
 }
 
 function net(bytes: Uint8Array = GOOD) {
@@ -117,10 +121,45 @@ describe("cachedModelBytes", () => {
     );
     expect(m.from).toBe("network");
     expect(n.calls).toBe(1);
+    expect(c.deleted).toEqual([URL_]);
     expect(Array.from(c.store.get(URL_)!)).toEqual([1, 2, 3, 4]);
     expect(m.notes).toEqual([
       "cached copy refused, fetched again: sha256 mismatch",
     ]);
+  });
+
+  // Why: a cache that opens but cannot be read (a lookup or a body read
+  // that throws) must not stop the measuring: network, with a note.
+  it("falls back to the network when reading the cache fails", async () => {
+    for (const broken of [
+      {
+        match: () => Promise.reject(new Error("lookup")),
+      },
+      {
+        match: () =>
+          Promise.resolve({
+            arrayBuffer: () => Promise.reject(new Error("body")),
+          } as unknown as Response),
+      },
+    ]) {
+      const c = memoryCaches(GOOD);
+      const caches: CacheStorageLike = {
+        open: async (name) => ({ ...(await c.caches.open(name)), ...broken }),
+      };
+      const n = net();
+      const m = await cachedModelBytes(
+        URL_,
+        "model",
+        { ...n.deps, caches },
+        check,
+      );
+      expect(m.from).toBe("network");
+      expect(n.calls).toBe(1);
+      expect(m.notes).toHaveLength(1);
+      expect(m.notes[0]).toMatch(
+        /^model cache read failed: Error: (lookup|body)$/,
+      );
+    }
   });
 
   // Why: a wrong download is an error and is never stored, or every

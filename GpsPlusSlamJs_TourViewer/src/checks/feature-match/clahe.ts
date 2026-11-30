@@ -1,9 +1,13 @@
 /**
  * Contrast-limited adaptive histogram equalisation (CLAHE) of an 8-bit
- * grey image, the classic Zuiderveld scheme: per tile of a `tiles x tiles`
- * grid (fewer on an axis shorter than `tiles` pixels) a 256-bin histogram clipped at `clipLimit` times its mean bin count
- * (the excess spread evenly over all bins, one pass), its equalising map,
- * and per pixel the bilinear blend of the four nearest tile centres' maps.
+ * grey image. Per tile of a `tiles x tiles` grid (fewer on an axis
+ * shorter than `tiles` pixels): a 256-bin histogram clipped at
+ * `clipLimit` times its mean bin count (the excess spread evenly over all
+ * bins, one pass) and its map `255 * (cdf - cdfMin) / (N - cdfMin)`.
+ * Per pixel: the bilinear blend of the maps of the four nearest tile
+ * centres, positions taken from pixel and tile centres. The results
+ * differ slightly from OpenCV's `createCLAHE(2, (8, 8))`, whose map and
+ * clip redistribution are not the same.
  * The front end of the engine SIFT arms that try it in low light.
  *
  * @see clahe.ts.md
