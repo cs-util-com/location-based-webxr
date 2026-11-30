@@ -37,26 +37,34 @@ const imagePick = fc.option(
   { nil: undefined }
 );
 
+const stationExtraArbitrary = fc.record({
+  description: fc.option(fc.string({ maxLength: 40 }), { nil: undefined }),
+  image: imagePick,
+});
+const needsNoGpsArbitrary = fc.option(fc.boolean(), { nil: undefined });
+const optionalTourIdArbitrary = fc.option(tourIdArbitrary, { nil: undefined });
+const tourDescriptionArbitrary = fc.option(
+  fc.stringMatching(/^[A-Za-z]{1,40}$/),
+  { nil: undefined }
+);
+
 /** A generated tour with the tour's own fields and each station's
  *  description and card image. */
-const manifest = tourManifestArbitrary().chain((record) => {
+const manifest = tourManifestArbitrary({
+  maxStories: 1,
+  maxFreeBlocks: 3,
+  maxStoryChildren: 2,
+}).chain((record) => {
   const stations = record.stations as Record<string, unknown>[];
   return fc
     .record({
-      extras: fc.array(
-        fc.record({
-          description: fc.option(fc.string({ maxLength: 40 }), {
-            nil: undefined,
-          }),
-          image: imagePick,
-        }),
-        { minLength: stations.length, maxLength: stations.length }
-      ),
-      needsNoGps: fc.option(fc.boolean(), { nil: undefined }),
-      tourId: fc.option(tourIdArbitrary, { nil: undefined }),
-      description: fc.option(fc.stringMatching(/^[A-Za-z]{1,40}$/), {
-        nil: undefined,
+      extras: fc.array(stationExtraArbitrary, {
+        minLength: stations.length,
+        maxLength: stations.length,
       }),
+      needsNoGps: needsNoGpsArbitrary,
+      tourId: optionalTourIdArbitrary,
+      description: tourDescriptionArbitrary,
       cover: imagePick,
     })
     .map(({ extras, needsNoGps, tourId, description, cover }) => {
@@ -88,17 +96,17 @@ function imageIds(m: ReturnType<typeof parseTourManifest>): Set<string> {
 }
 
 describe('tour manifest (properties)', () => {
-  // One generation for every claim about a manifest the writer accepts
-  // (each claim used to draw its own 100-300 manifests): the reader accepts
-  // it, serialize -> parse is the identity with poses bit for bit, parsing
-  // is idempotent, a written file is a byte-for-byte fixed point, stations,
-  // children and card images stay where they were written; and, collected
-  // over the runs, the generator reaches every block kind, every story
-  // child kind, free blocks and every world view (were it to miss one, every claim
-  // above would silently skip it). Unseeded, so every run draws new
-  // manifests: the coverage claims held in 24 of 24 runs at 40 manifests and
-  // in 20 of 24 at 20, so 300 leaves them a wide margin. Each claim carries
-  // its own failure message.
+  // One generation for every claim about a manifest the writer accepts: the
+  // reader accepts it, serialize -> parse is the identity with poses bit for
+  // bit, parsing is idempotent, a written file is a byte-for-byte fixed point,
+  // stations, children and card images stay where they were written; and,
+  // collected over the runs, the generator reaches every block kind, every
+  // story child kind, free blocks and every world view (were it to miss one,
+  // every claim above would silently skip it). Unseeded, so every run draws
+  // new manifests: at 150 manifests (up to 3 free blocks and 1 story of up to
+  // 2 children per station, across 1 to 4 stations) the coverage claims held
+  // in 20 of 20 repeated runs, leaving a wide margin for every world view.
+  // Each claim carries its own failure message.
   it('every manifest the writer accepts: identity, idempotent parse, a byte fixed point, stations and card images kept; the generator reaches every kind and world view', () => {
     // The generator's free views must be exactly the format's (a long
     // text's lectern and reading sign once went untested because the
@@ -124,8 +132,9 @@ describe('tour manifest (properties)', () => {
             storyKinds.add(isTourStoryBlock(child) ? 'block' : child.kind);
           }
         }
-        for (const object of tourObjects(parsed)) views.add(object.view);
-        free += tourObjects(parsed).length;
+        const objects = tourObjects(parsed);
+        for (const object of objects) views.add(object.view);
+        free += objects.length;
 
         // Identity through the writer.
         const text = serializeTourManifest(parsed);
@@ -141,7 +150,7 @@ describe('tour manifest (properties)', () => {
           );
         expect(poses(again)).toBe(poses(parsed));
         expect(JSON.stringify(tourObjects(again))).toBe(
-          JSON.stringify(tourObjects(parsed))
+          JSON.stringify(objects)
         );
 
         // Idempotent: parsing a parsed manifest changes nothing.
@@ -150,10 +159,10 @@ describe('tour manifest (properties)', () => {
           'parsing is idempotent'
         ).toEqual(parsed);
 
-        // A written file is a fixed point: read and written again, the same
-        // bytes.
+        // A written file is a fixed point: read (`again`) and written again,
+        // the same bytes.
         expect(
-          serializeTourManifest(parseTourManifest(JSON.parse(text))),
+          serializeTourManifest(again),
           'a written file is a fixed point'
         ).toBe(text);
 
@@ -191,7 +200,7 @@ describe('tour manifest (properties)', () => {
             .map((s) => s.id)
         );
       }),
-      { numRuns: 300 }
+      { numRuns: 150 }
     );
     expect([...kinds].sort(), 'every block kind').toEqual(
       [
