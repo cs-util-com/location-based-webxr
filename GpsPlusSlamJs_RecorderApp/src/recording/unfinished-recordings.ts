@@ -137,6 +137,33 @@ async function finishRelease(
 }
 
 /**
+ * Repair one unlocked entry at load and say whether it is shown: a released
+ * entry has its release finished, an entry whose folder is gone is removed,
+ * neither is shown (also when the repair fails; the next load retries it).
+ * A folder that cannot be read keeps its entry shown.
+ */
+async function keepsCard(
+  appDir: FileSystemDirectoryHandle,
+  entry: PendingExport,
+  key: string,
+  deps: UnfinishedDeps
+): Promise<boolean> {
+  const exists = await folderExists(appDir, refOf(entry));
+  try {
+    if (entry.released === true) {
+      await finishRelease(appDir, entry, deps);
+      log.info(`Finished the interrupted release of ${key}`);
+    } else if (exists === false) {
+      await deps.list.remove(entry.sessionName);
+      log.info(`Dropped the entry of ${key}: its folder is gone`);
+    }
+  } catch (err) {
+    log.warn(`Could not repair the entry of ${key}:`, err);
+  }
+  return entry.released !== true && exists !== false;
+}
+
+/**
  * The unfinished recordings, after repairing what a crash left: a released
  * entry's folder is deleted and the entry removed; an entry whose folder is
  * gone is removed. A folder locked by another page is never listed or
@@ -154,23 +181,7 @@ export async function loadUnfinished(
     const key = sessionLockKey(ref);
     listedKeys.add(key);
     if (locked.has(key)) continue;
-    const exists = await folderExists(appDir, ref);
-    try {
-      if (entry.released === true) {
-        await finishRelease(appDir, entry, deps);
-        log.info(`Finished the interrupted release of ${key}`);
-        continue;
-      }
-      if (exists === false) {
-        await deps.list.remove(entry.sessionName);
-        log.info(`Dropped the entry of ${key}: its folder is gone`);
-        continue;
-      }
-    } catch (err) {
-      log.warn(`Could not repair the entry of ${key}:`, err);
-      if (entry.released === true || exists === false) continue;
-    }
-    entries.push(entry);
+    if (await keepsCard(appDir, entry, key, deps)) entries.push(entry);
   }
   const unlisted: UnlistedRecording[] = [];
   for (const ref of await listSessionFolders(appDir)) {

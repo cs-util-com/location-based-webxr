@@ -237,95 +237,100 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     );
   }
 
-  for (const op of ops) {
-    switch (op.k) {
-      case 'start': {
-        const sessionName = `recording-2026-01-02_10-00-${String(recordings.length).padStart(2, '0')}utc`;
-        const parent = op.flat ? flat : scenario;
-        const ref = { scenarioName: op.flat ? '' : 'park', sessionName };
-        const rec = { ref, parent };
-        if (op.locked) held.add(keyOf(rec));
-        const session = await sub(parent, sessionName);
-        (await sub(session, 'actions')).setStoredContent(
-          '000001.json',
-          `{"n":"${sessionName}"}`
+  type Handlers = {
+    [K in Op['k']]: (op: Extract<Op, { k: K }>) => Promise<void>;
+  };
+  const handlers: Handlers = {
+    start: async (op) => {
+      const sessionName = `recording-2026-01-02_10-00-${String(recordings.length).padStart(2, '0')}utc`;
+      const parent = op.flat ? flat : scenario;
+      const ref = { scenarioName: op.flat ? '' : 'park', sessionName };
+      const rec = { ref, parent };
+      if (op.locked) held.add(keyOf(rec));
+      const session = await sub(parent, sessionName);
+      (await sub(session, 'actions')).setStoredContent(
+        '000001.json',
+        `{"n":"${sessionName}"}`
+      );
+      recordings.push(rec);
+      // A legacy flat recording predates the list: it has no entry.
+      if (!op.flat) await list.add({ ...ref, recordedAt: recordings.length });
+    },
+    complete: async (op) => {
+      const rec = pick(op.i);
+      if (rec) await completeAndRelease(rec, op.mode);
+    },
+    loss: async (op) => {
+      const rec = pick(op.i);
+      if (rec === undefined) return;
+      const outcome = await releaseUnfinished(
+        rec.ref,
+        { kind: 'accepted-loss', confirmed: true },
+        deps
+      );
+      if (outcome.kind === 'released') mayGo.add(keyOf(rec));
+    },
+    crash: async (op) => {
+      const rec = pick(op.i);
+      if (rec === undefined) return;
+      const crash = () => Promise.reject(new Error('crash'));
+      const crashing: UnfinishedDeps =
+        op.at === 'mark'
+          ? { ...deps, list: { ...list, markReleased: crash } }
+          : op.at === 'remove'
+            ? { ...deps, list: { ...list, remove: crash } }
+            : deps;
+      const spy =
+        op.at === 'delete'
+          ? vi.spyOn(rec.parent, 'removeEntry').mockImplementationOnce(crash)
+          : null;
+      await completeAndRelease(rec, 'ok', crashing);
+      spy?.mockRestore();
+      // The page is gone: the next one loads and repairs; no card is left
+      // for a folder that is gone.
+      const found = await loadUnfinished(deps);
+      for (const entry of found.entries) {
+        const r = recordings.find(
+          (x) => x.ref.sessionName === entry.sessionName
         );
-        recordings.push(rec);
-        // A legacy flat recording predates the list: it has no entry.
-        if (!op.flat) await list.add({ ...ref, recordedAt: recordings.length });
-        break;
+        expect(r && (await folderOf(r))).not.toBeNull();
       }
-      case 'complete': {
-        const rec = pick(op.i);
-        if (rec) await completeAndRelease(rec, op.mode);
-        break;
-      }
-      case 'loss': {
-        const rec = pick(op.i);
-        if (rec === undefined) break;
-        const outcome = await releaseUnfinished(
-          rec.ref,
-          { kind: 'accepted-loss', confirmed: true },
-          deps
+    },
+    unlock: (op) => {
+      const rec = pick(op.i);
+      if (rec) held.delete(keyOf(rec));
+      return Promise.resolve();
+    },
+    reload: async () => {
+      const found = await loadUnfinished(deps);
+      const shown = [
+        ...found.entries.map((e) => e.sessionName),
+        ...found.unlisted.map((u) => u.sessionName),
+      ];
+      for (const rec of recordings) {
+        const exists = (await folderOf(rec)) !== null;
+        const locked = held.has(keyOf(rec));
+        // A live recording elsewhere is never shown; every other folder
+        // is shown once; a gone one is never shown.
+        expect(shown.filter((n) => n === rec.ref.sessionName).length).toBe(
+          exists && !locked ? 1 : 0
         );
-        if (outcome.kind === 'released') mayGo.add(keyOf(rec));
-        break;
       }
-      case 'crash': {
-        const rec = pick(op.i);
-        if (rec === undefined) break;
-        const crash = () => Promise.reject(new Error('crash'));
-        const crashing: UnfinishedDeps =
-          op.at === 'mark'
-            ? { ...deps, list: { ...list, markReleased: crash } }
-            : op.at === 'remove'
-              ? { ...deps, list: { ...list, remove: crash } }
-              : deps;
-        const spy =
-          op.at === 'delete'
-            ? vi.spyOn(rec.parent, 'removeEntry').mockImplementationOnce(crash)
-            : null;
-        await completeAndRelease(rec, 'ok', crashing);
-        spy?.mockRestore();
-        // The page is gone: the next one loads and repairs.
-        const found = await loadUnfinished(deps);
-        for (const entry of found.entries) {
-          const r = recordings.find(
-            (x) => x.ref.sessionName === entry.sessionName
-          );
-          expect(r && (await folderOf(r))).not.toBeNull();
-        }
-        break;
-      }
-      case 'unlock': {
-        const rec = pick(op.i);
-        if (rec) held.delete(keyOf(rec));
-        break;
-      }
-      case 'reload': {
-        const found = await loadUnfinished(deps);
-        const shown = [
-          ...found.entries.map((e) => e.sessionName),
-          ...found.unlisted.map((u) => u.sessionName),
-        ];
-        for (const rec of recordings) {
-          const exists = (await folderOf(rec)) !== null;
-          const locked = held.has(keyOf(rec));
-          // A live recording elsewhere is never shown; every other folder
-          // is shown once; a gone one is never shown.
-          expect(shown.filter((n) => n === rec.ref.sessionName).length).toBe(
-            exists && !locked ? 1 : 0
-          );
-        }
-        break;
-      }
-    }
+    },
+  };
+
+  async function checkAfterStep(): Promise<void> {
     for (const rec of recordings) {
-      if ((await folderOf(rec)) === null)
-        expect(mayGo.has(keyOf(rec))).toBe(true);
-      if (held.has(keyOf(rec))) expect(await folderOf(rec)).not.toBeNull();
+      const gone = (await folderOf(rec)) === null;
+      if (gone) expect(mayGo.has(keyOf(rec))).toBe(true);
+      if (held.has(keyOf(rec))) expect(gone).toBe(false);
     }
     expect(await untouched()).toEqual(before);
+  }
+
+  for (const op of ops) {
+    await (handlers[op.k] as (o: Op) => Promise<void>)(op);
+    await checkAfterStep();
   }
 }
 

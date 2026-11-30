@@ -278,11 +278,6 @@ async function listSessions(scenarioName?: string): Promise<string[]> {
 // Scenario selection
 // ============================================================================
 
-/**
- * Get the current scenario handle (for loading prior sessions). Sync accessor;
- * the handle is cached during `startSession` / `setCurrentScenario` /
- * `ensureScenarioDirectory`.
- */
 /** The folder this storage records into now, or null before a Start. */
 export function getCurrentSessionRef(): {
   readonly scenarioName: string;
@@ -297,6 +292,11 @@ export function getCurrentSessionRef(): {
   };
 }
 
+/**
+ * Get the current scenario handle (for loading prior sessions). Sync accessor;
+ * the handle is cached during `startSession` / `setCurrentScenario` /
+ * `ensureScenarioDirectory`.
+ */
 export function getCurrentScenarioHandle(): FileSystemDirectoryHandle | null {
   if (!_currentScenarioName) return null;
   return currentScenarioHandle;
