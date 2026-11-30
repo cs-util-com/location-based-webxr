@@ -116,9 +116,9 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   Stop before the summary shows, and comes off it only when it is released
   (`recording/unfinished-recordings.ts`: a verified write to the picked
   file, or a confirmed loss); a zip that is merely ready, or shared, does
-  not release it. The setup screen offers every listed recording
-  (`recording/pending-export-recovery.ts`). A refused release is only
-  logged: the row shows once more.
+  not release it. The setup screen's sheet shows every listed recording
+  (`recording/unfinished-sheet-actions.ts`). A refused release is only
+  logged: the card shows once more.
 - **`latestQrAnchorOutcomes` is taken (and cleared) when the zip is ready.**
   The zip build produces them; a session with QR off writes none, so a stale
   list would be shown as if it described the recording just finished.

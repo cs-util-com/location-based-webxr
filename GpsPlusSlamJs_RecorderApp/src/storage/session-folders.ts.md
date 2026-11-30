@@ -15,6 +15,7 @@ The Recorder's recording folders in OPFS as one list across both layouts, `gps-p
 - `listSessionFolders(appDir)`: every recording folder, scenarios first, then the flat layout. A folder counts as a recording when it holds `actions/` or `session.json`.
 - `openSessionFolder(appDir, ref)`, `openScenarioFolder(appDir, ref)`: the folder, or null when gone.
 - `countFolderFiles(folder)`: every file under it.
+- `measureFolder(folder)`: `{ images, bytes }` under it (images are `.jpg`, `.jpeg`, `.png`, `.webp`), for the unfinished-zips sheet's cards.
 - `deleteSessionFolder(appDir, ref)`: `'deleted'` or `'absent'`; removes `<session>` from its parent with `recursive: true`, and nothing else.
 
 ## Invariants and defensive measures

@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cardSettled,
+  cardStatsFound,
+  dialogOpened,
+  queueStarted,
+  queueStopped,
+  selectStartBlocked,
+  selectUnfinishedSheet,
+  sheetClosed,
+  spaceChecked,
+  unfinishedLoaded,
+  unfinishedLoadFailed,
+  unfinishedSheetReducer as reduce,
+  writeProgressed,
+  writeStarted,
+  type UnfinishedSheetState,
+} from './unfinished-sheet-slice';
+
+const A = { scenarioName: 'park', sessionName: 'recording-1000' };
+const B = { scenarioName: 'park', sessionName: 'recording-2000' };
+const C = { scenarioName: 'yard', sessionName: 'recording-1000' };
+const keyA = 'scenarios/park/recording-1000';
+const keyB = 'scenarios/park/recording-2000';
+const keyC = 'scenarios/yard/recording-1000';
+const ok = { kind: 'ok' as const, text: 'done' };
+
+function loaded(): UnfinishedSheetState {
+  return reduce(
+    undefined,
+    unfinishedLoaded({
+      entries: [
+        { ...A, recordedAt: 5000, fileName: 'a.zip' },
+        { ...B, recordedAt: 6000 },
+      ],
+      unlisted: [{ ...C, recordedAt: 1000 }],
+    })
+  );
+}
+
+describe('unfinished sheet slice', () => {
+  // Why this test matters: Start must stay blocked until a load has said
+  // what is unfinished; "not known yet" and "load failed" are not "none".
+  it('blocks the next recording until a load finds nothing undecided', () => {
+    const initial = reduce(undefined, { type: 'init' });
+    expect(selectStartBlocked(initial)).toBe(true);
+    const empty = reduce(
+      initial,
+      unfinishedLoaded({ entries: [], unlisted: [] })
+    );
+    expect(selectStartBlocked(empty)).toBe(false);
+    expect(selectStartBlocked(reduce(empty, unfinishedLoadFailed()))).toBe(
+      true
+    );
+    expect(selectStartBlocked(loaded())).toBe(true);
+    expect(selectUnfinishedSheet({})).toEqual(initial);
+  });
+
+  // Why this test matters: one card per recording folder, the same session
+  // name in two scenarios included; unlisted folders get a card too, a
+  // released entry never does, and junk payloads change nothing.
+  it('makes one card per recording, listed and unlisted', () => {
+    const s = loaded();
+    expect(s.cards.map((c) => [c.key, c.listed, c.fileName])).toEqual([
+      [keyA, true, 'a.zip'],
+      [keyB, true, null],
+      [keyC, false, null],
+    ]);
+    const withReleased = reduce(
+      undefined,
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 1, released: true }],
+        unlisted: [{ sessionName: '..', scenarioName: '', recordedAt: null }],
+      })
+    );
+    expect(withReleased.cards).toEqual([]);
+    expect(reduce(s, unfinishedLoaded(null as never))).toBe(s);
+  });
+
+  // Why this test matters: a reload while a write runs or after a decision
+  // must not drop the card on screen or its counts.
+  it('keeps counts, writing and decided cards across a reload', () => {
+    let s = reduce(
+      loaded(),
+      cardStatsFound({ key: keyA, images: 3, bytes: 9 })
+    );
+    s = reduce(s, writeStarted(keyB));
+    s = reduce(s, cardSettled({ key: keyC, phase: 'lost', notice: ok }));
+    s = reduce(
+      s,
+      unfinishedLoaded({
+        entries: [
+          { ...A, recordedAt: 5000 },
+          { ...B, recordedAt: 6000 },
+        ],
+        unlisted: [],
+      })
+    );
+    expect(s.cards.map((c) => [c.key, c.phase, c.stats])).toEqual([
+      [keyA, 'open', { images: 3, bytes: 9 }],
+      [keyB, 'writing', null],
+      [keyC, 'lost', null],
+    ]);
+  });
+
+  // Why this test matters: one write at a time, and progress never runs
+  // backwards or past its total.
+  it('writes one card at a time with forward-only progress', () => {
+    let s = reduce(loaded(), writeStarted(keyA));
+    expect(reduce(s, writeStarted(keyB))).toBe(s);
+    s = reduce(s, writeProgressed({ key: keyA, filesDone: 4, filesTotal: 10 }));
+    s = reduce(s, writeProgressed({ key: keyA, filesDone: 2, filesTotal: 10 }));
+    s = reduce(
+      s,
+      writeProgressed({ key: keyA, filesDone: 11, filesTotal: 10 })
+    );
+    expect(s.cards[0]?.progress).toEqual({ filesDone: 4, filesTotal: 10 });
+    s = reduce(s, cardSettled({ key: keyA, phase: 'open', notice: ok }));
+    expect(s.cards[0]).toMatchObject({ phase: 'open', progress: null });
+    expect(s.cards[0]?.notice).toEqual(ok);
+  });
+
+  // Why this test matters: "Complete all" moves past each decided card and
+  // stops, with a note, at the first card that stays open.
+  it('runs the queue and stops it at a failure', () => {
+    let s = reduce(loaded(), queueStarted([keyB, keyA, 'nope']));
+    expect(s.queue).toEqual([keyB, keyA]);
+    s = reduce(s, writeStarted(keyB));
+    s = reduce(s, cardSettled({ key: keyB, phase: 'done', notice: ok }));
+    expect(s.queue).toEqual([keyA]);
+    s = reduce(s, writeStarted(keyA));
+    s = reduce(s, cardSettled({ key: keyA, phase: 'open', notice: ok }));
+    expect(s.queue).toBeNull();
+    expect(s.queueNote).toBe(
+      '"Complete all" stopped at recording-1000. 2 still need a decision.'
+    );
+    s = reduce(reduce(s, queueStarted([keyA])), queueStopped());
+    expect(s.queueNote).toBe(
+      '"Complete all" stopped. 2 still need a decision.'
+    );
+  });
+
+  // Why this test matters: a dialog may only be about open cards, and none
+  // opens over a running write.
+  it('opens dialogs for open cards only', () => {
+    let s = reduce(
+      loaded(),
+      dialogOpened({ kind: 'loss', keys: [keyA, keyC] })
+    );
+    expect(s.dialog).toEqual({ kind: 'loss', keys: [keyA, keyC] });
+    s = reduce(s, writeStarted(keyA));
+    expect(s.dialog).toBeNull();
+    expect(reduce(s, dialogOpened({ kind: 'guide', key: keyB })).dialog).toBe(
+      null
+    );
+    s = reduce(s, cardSettled({ key: keyA, phase: 'done', notice: ok }));
+    expect(reduce(s, dialogOpened({ kind: 'guide', key: keyA })).dialog).toBe(
+      null
+    );
+    expect(
+      reduce(s, dialogOpened({ kind: 'loss', keys: [] })).dialog
+    ).toBeNull();
+  });
+
+  // Why this test matters: the sheet only closes once each card has a
+  // decision; a decided card never goes back to open.
+  it('closes only when every card is decided', () => {
+    let s = loaded();
+    expect(reduce(s, sheetClosed())).toBe(s);
+    for (const key of [keyA, keyB, keyC]) {
+      s = reduce(s, cardSettled({ key, phase: 'lost', notice: ok }));
+    }
+    expect(selectStartBlocked(s)).toBe(false);
+    expect(
+      reduce(s, cardSettled({ key: keyA, phase: 'open', notice: ok }))
+    ).toBe(s);
+    expect(reduce(s, sheetClosed()).cards).toEqual([]);
+  });
+
+  // Why this test matters: the space line shows only a real shortfall.
+  it('keeps a valid space shortfall and drops junk', () => {
+    const s = reduce(loaded(), spaceChecked({ freeBytes: 1, neededBytes: 2 }));
+    expect(s.space).toEqual({ freeBytes: 1, neededBytes: 2 });
+    expect(
+      reduce(s, spaceChecked({ freeBytes: -1, neededBytes: 2 })).space
+    ).toBeNull();
+    expect(reduce(s, spaceChecked(null)).space).toBeNull();
+  });
+});

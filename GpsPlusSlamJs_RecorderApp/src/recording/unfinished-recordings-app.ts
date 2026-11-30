@@ -14,6 +14,7 @@ import { getCurrentSessionRef } from '../storage/scenario-storage';
 import {
   APP_DIR,
   countFolderFiles,
+  openScenarioFolder,
   openSessionFolder,
   ownSessionLockKeys,
   type SessionFolderRef,
@@ -87,4 +88,16 @@ export async function countRecordingFiles(
     log.warn('Could not count the recording files:', err);
     return null;
   }
+}
+
+/** `ref`'s folder and its scenario folder (null for the flat layout), or
+ *  null when the folder is gone. Rejects when OPFS cannot be read. */
+export async function openRecording(ref: SessionFolderRef): Promise<{
+  session: FileSystemDirectoryHandle;
+  scenario: FileSystemDirectoryHandle | null;
+} | null> {
+  const dir = await appDir();
+  const session = await openSessionFolder(dir, ref);
+  if (session === null) return null;
+  return { session, scenario: await openScenarioFolder(dir, ref) };
 }

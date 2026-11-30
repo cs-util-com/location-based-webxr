@@ -5,6 +5,7 @@ import {
   deleteSessionFolder,
   isFolderName,
   listSessionFolders,
+  measureFolder,
   openScenarioFolder,
   openSessionFolder,
   sessionLockKey,
@@ -89,6 +90,21 @@ describe('session folders', () => {
     await expect(
       appDir.getDirectoryHandle('tour-viewer')
     ).resolves.toBeDefined();
+  });
+
+  // Why this test matters: a card shows how many images and bytes the
+  // browser copy holds; nested folders must count, and only image files
+  // are images.
+  it('measures a folder: images and bytes, nested included', async () => {
+    const { appDir } = await app();
+    const folder = await openSessionFolder(appDir, {
+      scenarioName: 'park',
+      sessionName: 'recording-a',
+    });
+    expect(folder && (await measureFolder(folder))).toEqual({
+      images: 1,
+      bytes: 3,
+    });
   });
 
   // Why this test matters: the lock key must be one per folder across both

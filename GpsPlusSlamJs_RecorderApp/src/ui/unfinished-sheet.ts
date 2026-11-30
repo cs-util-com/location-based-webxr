@@ -1,0 +1,728 @@
+/**
+ * The setup screen's blocking sheet of recordings whose zip on the phone is
+ * incomplete: a card per recording with "Complete zip", "Save as a new
+ * file" and "Accept loss", a foot with "Complete all" and "Accept loss for
+ * all", and two dialogs (the guide that names the file to pick, and the
+ * loss confirm). Drawn from the store's `unfinishedSheet` slice with
+ * `textContent` only; every button carries `data-act` and `data-key`, and
+ * one delegated click calls the actions.
+ *
+ * @see unfinished-sheet.ts.md
+ */
+
+import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
+import {
+  isUndecided,
+  selectUnfinishedSheet,
+  type UnfinishedCard,
+  type UnfinishedSheetState,
+} from '../state/unfinished-sheet-slice';
+import { followStore, type StoreRef } from '../state/store-ref';
+import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
+
+/** The roots in `index.html`. */
+export interface UnfinishedSheetRoots {
+  readonly backdrop: HTMLElement;
+  readonly sheet: HTMLElement;
+  readonly scrim: HTMLElement;
+  readonly dialog: HTMLElement;
+  /** The setup screen's own space line. */
+  readonly setupSpaceLine: HTMLElement | null;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Icon paths (constant markup, no data): the prototype's icon set. */
+const ICON_PATHS: Record<string, readonly string[]> = {
+  warn: [
+    'M10.3 3.9 1.8 18.3A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0z',
+    'M12 9v4.5M12 17.2v.1',
+  ],
+  check: ['M5 12.5l4.5 4.5L19 7.5'],
+  info: ['M12 11v6M12 7.5v.2', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z'],
+  x: ['M9 9l6 6M15 9l-6 6', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z'],
+  folder: [
+    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  ],
+  disk: [
+    'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
+    'M7 15h.01M11 15h6',
+  ],
+  lock: [
+    'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z',
+    'M8 11V8a4 4 0 0 1 8 0v3',
+  ],
+  zip: ['M6 3h9l4 4v14H6z', 'M11 5h2M11 8h2M11 11h2M10.5 14h3v3h-3z'],
+};
+
+function icon(name: keyof typeof ICON_PATHS): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICON_PATHS[name] ?? []) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text?: string
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(
+  className: string,
+  act: string,
+  label: string,
+  key?: string,
+  disabled = false
+): HTMLButtonElement {
+  const b = el('button', className, label);
+  b.type = 'button';
+  b.dataset.act = act;
+  if (key !== undefined) b.dataset.key = key;
+  b.disabled = disabled;
+  return b;
+}
+
+/** A byte count as the cards show it. */
+export function formatBytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  if (mb >= 100) return `${Math.round(mb)} MB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+/** The card's title (when it was recorded) and its duration, when known. */
+export function cardHeading(card: UnfinishedCard): {
+  title: string;
+  duration: string;
+} {
+  const start = recordingStartOf(card.sessionName);
+  const at = start ?? card.recordedAt;
+  const title = at === null ? card.sessionName : formatDate(at);
+  if (start === null || card.recordedAt === null)
+    return { title, duration: '' };
+  const ms = card.recordedAt - start;
+  if (ms <= 0) return { title, duration: '' };
+  const minutes = Math.round(ms / 60_000);
+  return { title, duration: minutes < 1 ? 'under 1 min' : `${minutes} min` };
+}
+
+function countsText(card: UnfinishedCard): string {
+  if (card.stats === null) return 'Counting the browser copy…';
+  const { images, bytes } = card.stats;
+  return `${images} image${images === 1 ? '' : 's'}, ${formatBytes(bytes)} in the browser copy`;
+}
+
+/** The space warning, one line; null when there is room or nothing known. */
+function spaceLine(state: UnfinishedSheetState): string | null {
+  if (state.space === null) return null;
+  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to complete a zip and record 20 minutes.`;
+}
+
+/** Whether the sheet shows: on the setup screen, while it has a card or
+ *  the load failed. */
+export function sheetShown(
+  state: UnfinishedSheetState,
+  screen: string
+): boolean {
+  return screen === 'setup' && (state.cards.length > 0 || state.loadFailed);
+}
+
+function head(state: UnfinishedSheetState): HTMLElement {
+  const open = state.cards.filter(isUndecided).length;
+  const blocked = open > 0 || state.loadFailed;
+  const box = el('div', blocked ? 'head' : 'head ok');
+  const iconBox = el('div', 'head-icon');
+  iconBox.append(icon(blocked ? 'warn' : 'check'));
+  const text = el('div', 'head-text');
+  text.append(
+    el('div', 'kicker', blocked ? 'Before the next recording' : 'All decided')
+  );
+  const h1 = el(
+    'h1',
+    '',
+    open > 0
+      ? open === 1
+        ? '1 zip on your phone is incomplete'
+        : `${open} zips on your phone are incomplete`
+      : state.loadFailed
+        ? 'The browser storage could not be read'
+        : 'No incomplete zips left'
+  );
+  h1.id = 'uz-title';
+  h1.tabIndex = -1;
+  text.append(h1);
+  box.append(iconBox, text);
+  return box;
+}
+
+function intro(state: UnfinishedSheetState): HTMLElement[] {
+  const p = el('p', 'intro');
+  p.id = 'uz-intro';
+  if (!state.cards.some(isUndecided)) {
+    p.textContent = state.loadFailed
+      ? 'The recorder could not check for incomplete zips, so a new recording waits until it can.'
+      : 'Every recording below has a decision. You can start the next recording.';
+    return [p];
+  }
+  p.append(
+    'Part of each recording never reached its zip. ',
+    el(
+      'strong',
+      '',
+      "The missing part is still in this browser's temporary storage"
+    ),
+    ', which the browser may clear at any time. Write it into the zip now, or accept the loss.'
+  );
+  const why = el('details', 'why');
+  why.append(
+    el('summary', '', 'Why can this happen?'),
+    el(
+      'p',
+      '',
+      'The recorder saves into the zip every minute and once more at Stop. If the browser is closed or stopped by the phone while a save runs, the last part does not reach the zip. Nothing you did wrong: the recorder now checks this before every start.'
+    )
+  );
+  return [p, why];
+}
+
+function notice(kind: string, text: string): HTMLElement {
+  const box = el('div', `notice n-${kind}`);
+  box.setAttribute('role', 'status');
+  box.append(
+    icon(kind === 'ok' ? 'check' : kind === 'err' ? 'x' : 'info'),
+    el('p', '', text)
+  );
+  return box;
+}
+
+function progress(card: UnfinishedCard): HTMLElement {
+  const box = el('div', 'progress');
+  const p = card.progress;
+  const pct =
+    p && p.filesTotal > 0 ? Math.floor((p.filesDone / p.filesTotal) * 100) : 0;
+  const ptext = el('div', 'ptext');
+  ptext.append(
+    el(
+      'span',
+      '',
+      p ? `Writing file ${p.filesDone} of ${p.filesTotal}` : 'Opening the file…'
+    ),
+    el('span', '', p ? `${pct}%` : '')
+  );
+  const bar = el('div', 'bar');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', `Writing ${card.fileName ?? 'the zip'}`);
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  bar.setAttribute('aria-valuenow', String(pct));
+  const fill = el('span');
+  fill.style.width = `${pct}%`;
+  bar.append(fill);
+  box.append(
+    ptext,
+    bar,
+    el('p', 'phint', 'Keep this screen open until it is done.')
+  );
+  return box;
+}
+
+function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
+  if (card.notice === null) {
+    const row = el('div', 'actions');
+    row.append(
+      button('btn btn-primary', 'guide', 'Complete zip', card.key, busy),
+      button('btn btn-loss', 'loss', 'Accept loss', card.key, busy)
+    );
+    return [
+      row,
+      button(
+        'link-btn',
+        'new-file',
+        'Old zip not in the picker? Save a new complete file',
+        card.key,
+        busy
+      ),
+    ];
+  }
+  const row = el('div', 'actions three');
+  row.append(
+    button(
+      'btn btn-primary',
+      'guide',
+      'Try again: pick the zip',
+      card.key,
+      busy
+    ),
+    button('btn btn-outline', 'new-file', 'Save as a new file', card.key, busy),
+    button('btn btn-loss', 'loss', 'Accept loss', card.key, busy)
+  );
+  return [row];
+}
+
+function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
+  const box = el(
+    'article',
+    `card st-${card.phase}${card.listed ? '' : ' calm'}`
+  );
+  box.dataset.key = card.key;
+  const { title, duration } = cardHeading(card);
+  const top = el('div', 'card-top');
+  top.append(el('h3', '', title), el('span', 'dur', duration));
+  box.append(
+    top,
+    el('div', 'meta', `Scenario: ${card.scenarioName || 'none (older layout)'}`)
+  );
+  if (!card.listed) {
+    box.append(
+      el(
+        'div',
+        'meta',
+        'Status unknown: recorded before the recorder tracked finished zips, so its zip may be complete or not.'
+      )
+    );
+  }
+  if (isUndecided(card)) {
+    const file = el('div', 'file');
+    const names = el('div');
+    names.append(
+      el('span', 'fname mono', card.fileName ?? 'Zip name not known'),
+      el('span', 'fsub', countsText(card))
+    );
+    file.append(icon('zip'), names);
+    box.append(file);
+  }
+  if (card.notice) box.append(notice(card.notice.kind, card.notice.text));
+  if (card.phase === 'writing') box.append(progress(card));
+  if (card.phase === 'open') box.append(...cardActions(card, busy));
+  return box;
+}
+
+function dotsOf(state: UnfinishedSheetState): HTMLElement {
+  const dots = el('span', 'dots');
+  dots.setAttribute('aria-hidden', 'true');
+  for (const c of state.cards) {
+    dots.append(el('i', isUndecided(c) ? '' : 'on'));
+  }
+  return dots;
+}
+
+/** The foot once nothing needs a decision: a retry, or "Continue". */
+function decidedFoot(state: UnfinishedSheetState): HTMLElement[] {
+  if (state.loadFailed) {
+    return [button('btn btn-white btn-big', 'retry', 'Try again')];
+  }
+  const meta = el('div', 'foot-meta');
+  meta.append(
+    dotsOf(state),
+    el('span', '', `All ${state.cards.length} decided`)
+  );
+  return [meta, button('btn btn-white btn-big', 'close', 'Continue to setup')];
+}
+
+function completeAllLabel(
+  state: UnfinishedSheetState,
+  open: number,
+  busy: boolean
+): string {
+  if (busy) {
+    return state.queue ? `Completing, ${state.queue.length} left…` : 'Writing…';
+  }
+  return open === 1 ? 'Complete the last zip' : `Complete all ${open}`;
+}
+
+/** The foot while a card needs a decision. */
+function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
+  const total = state.cards.length;
+  const open = state.cards.filter((c) => c.phase === 'open').length;
+  const busy = state.cards.some((c) => c.phase === 'writing');
+  const decided = state.cards.filter((c) => !isUndecided(c)).length;
+  const meta = el('div', 'foot-meta');
+  meta.append(dotsOf(state), el('span', '', `${decided} of ${total} decided`));
+  const parts: HTMLElement[] = [meta];
+  if (state.queueNote) {
+    const note = el('p', 'foot-note', state.queueNote);
+    note.setAttribute('role', 'status');
+    parts.push(note);
+  }
+  const off = busy || open === 0;
+  const row = el('div', 'foot-row');
+  row.append(
+    button(
+      'btn btn-primary btn-big',
+      'complete-all',
+      completeAllLabel(state, open, busy),
+      undefined,
+      off
+    ),
+    button(
+      'link-btn danger-link',
+      'loss-all',
+      open === 1 ? 'Accept loss for it…' : `Accept loss for all ${open}…`,
+      undefined,
+      off
+    )
+  );
+  const lock = el('p', 'foot-lock');
+  lock.append(
+    icon('lock'),
+    'A new recording can start once each one has a decision.'
+  );
+  parts.push(row, lock);
+  return parts;
+}
+
+function foot(state: UnfinishedSheetState): HTMLElement {
+  const outer = el('div', 'foot');
+  const inner = el('div', 'foot-inner');
+  inner.append(
+    ...(state.cards.some(isUndecided)
+      ? blockingFoot(state)
+      : decidedFoot(state))
+  );
+  outer.append(inner);
+  return outer;
+}
+
+/** Draw the sheet itself (not its dialog). */
+function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
+  const scrollTop = sheet.querySelector('.body')?.scrollTop ?? 0;
+  const busy = state.cards.some((c) => c.phase === 'writing');
+  const inner = el('div', 'body-inner');
+  inner.append(...intro(state));
+  if (state.loadFailed) {
+    inner.append(
+      notice(
+        'err',
+        'The list of unfinished recordings could not be read. Try again; nothing was deleted.'
+      )
+    );
+  }
+  if (state.cards.length > 0) {
+    const group = el('h2', 'group-title');
+    group.append(
+      el('span', '', 'Zip incomplete'),
+      el(
+        'span',
+        'count',
+        `${state.cards.length} recording${state.cards.length === 1 ? '' : 's'}`
+      )
+    );
+    inner.append(group, ...state.cards.map((c) => cardElement(c, busy)));
+  }
+  const space = spaceLine(state);
+  if (space !== null) {
+    const line = el('div', 'notice n-warn space-line');
+    line.append(icon('disk'), el('p', '', space));
+    inner.append(line);
+  }
+  const body = el('div', 'body');
+  body.append(inner);
+  sheet.replaceChildren(head(state), body, foot(state));
+  body.scrollTop = scrollTop;
+}
+
+function guideDialog(
+  state: UnfinishedSheetState,
+  card: UnfinishedCard
+): HTMLElement {
+  const box = el('section', 'sheet2');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', 'uz-dialog-title');
+  const inner = el('div', 'sheet2-inner');
+  const title = el('h2', '', 'Pick this zip on the next screen');
+  title.id = 'uz-dialog-title';
+  title.tabIndex = -1;
+  const big = el('div', 'bigfile');
+  big.append(
+    el('div', 'name mono', card.fileName ?? "This recording's zip"),
+    el('div', 'sub', `Incomplete. ${cardHeading(card).title}`)
+  );
+  const col = el('div', 'btn-col');
+  const notNow = button('link-btn', 'guide-cancel', 'Not now');
+  notNow.style.alignSelf = 'center';
+  col.append(
+    button('btn btn-primary btn-big', 'pick', 'Continue', card.key),
+    button(
+      'btn btn-outline',
+      'new-file',
+      'Save as a new file instead',
+      card.key
+    ),
+    notNow
+  );
+  inner.append(
+    el('div', 'grab'),
+    el(
+      'div',
+      'kicker',
+      state.queue ? `Complete zip: ${state.queue.length} left` : 'Complete zip'
+    ),
+    title,
+    big,
+    el(
+      'p',
+      '',
+      'If Android opens its file picker, choose this file: the recorder writes the missing part into it. Android may ask again after the page was reloaded.'
+    ),
+    col
+  );
+  box.append(inner);
+  return box;
+}
+
+function lossDialog(cards: readonly UnfinishedCard[]): HTMLElement {
+  const many = cards.length > 1;
+  const box = el('section', 'sheet2 danger');
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', 'uz-dialog-title');
+  const inner = el('div', 'sheet2-inner');
+  const title = el(
+    'h2',
+    '',
+    many
+      ? `Delete the browser copies of all ${cards.length}?`
+      : `Delete the browser copy of ${cardHeading(cards[0] as UnfinishedCard).title}?`
+  );
+  title.id = 'uz-dialog-title';
+  title.tabIndex = -1;
+  const list = el('ul', 'losslist');
+  for (const c of cards) {
+    const li = el('li');
+    if (many) li.append(el('strong', '', cardHeading(c).title));
+    const what = el('ul');
+    what.append(el('li', '', countsText(c)));
+    li.append(what);
+    if (c.fileName) {
+      const stays = el('div', 'stays', 'Stays on your phone as it is: ');
+      stays.append(el('span', 'mono', c.fileName));
+      li.append(stays);
+    }
+    list.append(li);
+  }
+  const check = el('label', 'check-row');
+  const tick = el('input');
+  tick.type = 'checkbox';
+  tick.dataset.role = 'loss-tick';
+  check.append(tick, el('span', '', 'I understand this cannot be undone'));
+  const confirm = button(
+    'btn btn-danger btn-big',
+    'loss-confirm',
+    many
+      ? `Delete all ${cards.length} and accept the loss`
+      : 'Delete and accept the loss',
+    undefined,
+    true
+  );
+  tick.addEventListener('change', () => {
+    confirm.disabled = !tick.checked;
+  });
+  const col = el('div', 'btn-col');
+  col.append(
+    confirm,
+    button(
+      'btn btn-outline btn-big',
+      'dialog-back',
+      `Keep ${many ? 'them' : 'it'}, go back`
+    )
+  );
+  const lead = el('p', '', 'What is in no zip yet is ');
+  lead.append(el('strong', '', 'lost for good'), ':');
+  inner.append(
+    el('div', 'grab'),
+    el(
+      'div',
+      'kicker',
+      many ? `Accept loss: ${cards.length} recordings` : 'Accept loss'
+    ),
+    title,
+    lead,
+    list,
+    check,
+    col
+  );
+  box.append(inner);
+  return box;
+}
+
+/** Draw the open dialog; returns its identity, so a redraw that would not
+ *  change it keeps the tick and the focus. */
+function renderDialog(
+  root: HTMLElement,
+  scrim: HTMLElement,
+  state: UnfinishedSheetState,
+  shownKey: string
+): string {
+  const d = state.dialog;
+  const key =
+    d === null
+      ? ''
+      : d.kind === 'guide'
+        ? `guide:${d.key}:${state.queue?.length ?? ''}`
+        : `loss:${d.keys.join(',')}`;
+  scrim.classList.toggle('hidden', d === null);
+  if (key === shownKey) return key;
+  root.replaceChildren();
+  if (d === null) return key;
+  const byKey = (k: string) => state.cards.find((c) => c.key === k);
+  if (d.kind === 'guide') {
+    const card = byKey(d.key);
+    if (card) root.append(guideDialog(state, card));
+  } else {
+    root.append(lossDialog(d.keys.map(byKey).filter((c) => c !== undefined)));
+  }
+  root
+    .querySelector<HTMLElement>('#uz-dialog-title')
+    ?.focus({ preventScroll: true });
+  return key;
+}
+
+/** What each `data-act` does, given the button's `data-key`. */
+const CLICK_ACTS: Record<
+  string,
+  (actions: UnfinishedSheetActions, key: string) => unknown
+> = {
+  guide: (a, key) => a.openGuide(key),
+  pick: (a, key) => a.complete(key, 'same-file'),
+  'new-file': (a, key) => a.complete(key, 'new-file'),
+  'guide-cancel': (a) => a.closeGuide(),
+  loss: (a, key) => a.askLoss([key]),
+  'loss-all': (a) => a.askLoss([]),
+  'loss-confirm': (a) => a.confirmLoss(),
+  'dialog-back': (a) => a.closeDialog(),
+  'complete-all': (a) => a.completeAll(),
+  retry: (a) => a.refresh(),
+  close: (a) => a.close(),
+};
+
+/** One delegated click: `data-act` and `data-key` to the actions. The
+ *  actions that return a promise never reject. */
+function handleSheetClick(
+  target: EventTarget | null,
+  actions: UnfinishedSheetActions
+): void {
+  const b = (target as Element | null)?.closest?.(
+    'button[data-act]'
+  ) as HTMLButtonElement | null;
+  if (!b || b.disabled) return;
+  const act = CLICK_ACTS[b.dataset.act ?? ''];
+  if (act) void act(actions, b.dataset.key ?? '');
+}
+
+/** The slice and the screen of a store. */
+function readSheet(store: SheetStore): {
+  s: UnfinishedSheetState;
+  screen: string;
+} {
+  const root = store.getState() as {
+    unfinishedSheet?: UnfinishedSheetState;
+    routing?: { currentScreen: string };
+  };
+  return {
+    s: selectUnfinishedSheet(root),
+    screen: root.routing?.currentScreen ?? 'setup',
+  };
+}
+
+function focusTitle(sheet: HTMLElement): void {
+  sheet.querySelector<HTMLElement>('#uz-title')?.focus({ preventScroll: true });
+}
+
+function drawSpaceLine(
+  line: HTMLElement | null,
+  state: UnfinishedSheetState
+): void {
+  if (!line) return;
+  const text = spaceLine(state);
+  line.textContent = text ?? '';
+  line.classList.toggle('hidden', text === null);
+}
+
+interface SheetStore {
+  getState(): unknown;
+  subscribe(listener: () => void): () => void;
+}
+
+/**
+ * Draw the sheet from the current store and follow every store swap; each
+ * attach loads the list again (a new store knows nothing yet). `onBlocking`
+ * hears whether the next recording must wait, after each change.
+ */
+export function wireUnfinishedSheet<T extends SheetStore>(
+  storeRef: StoreRef<T>,
+  roots: UnfinishedSheetRoots,
+  actions: UnfinishedSheetActions,
+  onBlocking: (blocked: boolean) => void,
+  blockedOf: (state: UnfinishedSheetState) => boolean
+): () => void {
+  const onClick = (e: Event): void => handleSheetClick(e.target, actions);
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
+    const d = selectUnfinishedSheet(
+      storeRef.get().getState() as { unfinishedSheet?: UnfinishedSheetState }
+    ).dialog;
+    // Escape leaves a dialog; the blocking sheet itself stays.
+    if (d?.kind === 'guide') actions.closeGuide();
+    else if (d?.kind === 'loss') actions.closeDialog();
+  };
+  roots.sheet.addEventListener('click', onClick);
+  roots.dialog.addEventListener('click', onClick);
+  document.addEventListener('keydown', onKey);
+  const stop = followStore(storeRef, (store) => {
+    let last: UnfinishedSheetState | null = null;
+    let lastScreen = '';
+    let dialogKey = '';
+    let wasShown = false;
+    const draw = (): void => {
+      const { s, screen } = readSheet(store);
+      if (s === last && screen === lastScreen) return;
+      last = s;
+      lastScreen = screen;
+      onBlocking(blockedOf(s));
+      drawSpaceLine(roots.setupSpaceLine, s);
+      const shown = sheetShown(s, screen);
+      roots.sheet.classList.toggle('hidden', !shown);
+      roots.backdrop.classList.toggle('hidden', !shown);
+      if (shown) renderSheet(roots.sheet, s);
+      else roots.sheet.replaceChildren();
+      const visible = shown ? s : { ...s, dialog: null };
+      dialogKey = renderDialog(roots.dialog, roots.scrim, visible, dialogKey);
+      // Focus the title when the sheet first shows (a dialog takes it).
+      if (shown && !wasShown && s.dialog === null) focusTitle(roots.sheet);
+      wasShown = shown;
+    };
+    draw();
+    void actions.refresh();
+    return store.subscribe(draw);
+  });
+  return () => {
+    stop();
+    roots.sheet.removeEventListener('click', onClick);
+    roots.dialog.removeEventListener('click', onClick);
+    document.removeEventListener('keydown', onKey);
+  };
+}

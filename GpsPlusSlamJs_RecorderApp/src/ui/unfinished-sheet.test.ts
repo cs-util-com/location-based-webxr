@@ -1,0 +1,317 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { configureStore } from '@reduxjs/toolkit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
+import {
+  cardSettled,
+  cardStatsFound,
+  dialogOpened,
+  queueStarted,
+  selectStartBlocked,
+  spaceChecked,
+  unfinishedLoaded,
+  unfinishedLoadFailed,
+  unfinishedSheetReducer,
+  writeProgressed,
+  writeStarted,
+} from '../state/unfinished-sheet-slice';
+import { createStoreRef } from '../state/store-ref';
+import {
+  cardHeading,
+  formatBytes,
+  sheetShown,
+  wireUnfinishedSheet,
+  type UnfinishedSheetRoots,
+} from './unfinished-sheet';
+
+const A = { scenarioName: 'park', sessionName: 'recording-a' };
+const B = { scenarioName: 'park', sessionName: 'recording-b' };
+const keyA = 'scenarios/park/recording-a';
+const keyB = 'scenarios/park/recording-b';
+
+function routingReducer(
+  state = { currentScreen: 'setup' },
+  action: { type: string; payload?: string }
+) {
+  return action.type === 'screen'
+    ? { currentScreen: action.payload ?? 'setup' }
+    : state;
+}
+
+function makeStore() {
+  return configureStore({
+    reducer: {
+      unfinishedSheet: unfinishedSheetReducer,
+      routing: routingReducer,
+    },
+  });
+}
+
+function fakeActions(): UnfinishedSheetActions {
+  return {
+    refresh: vi.fn(() => Promise.resolve()),
+    complete: vi.fn(() => Promise.resolve()),
+    completeAll: vi.fn(),
+    openGuide: vi.fn(),
+    closeGuide: vi.fn(),
+    askLoss: vi.fn(),
+    confirmLoss: vi.fn(() => Promise.resolve()),
+    closeDialog: vi.fn(),
+    close: vi.fn(),
+  };
+}
+
+function roots(): UnfinishedSheetRoots {
+  document.body.innerHTML = `
+    <div id="bd" class="hidden"></div><section id="sheet" class="uz hidden"></section>
+    <div id="scrim" class="hidden"></div><div id="dlg" class="uz"></div>
+    <p id="space" class="hidden"></p>`;
+  const get = (id: string) => document.getElementById(id) as HTMLElement;
+  return {
+    backdrop: get('bd'),
+    sheet: get('sheet'),
+    scrim: get('scrim'),
+    dialog: get('dlg'),
+    setupSpaceLine: get('space'),
+  };
+}
+
+function setup() {
+  const store = makeStore();
+  const ref = createStoreRef(store);
+  const r = roots();
+  const actions = fakeActions();
+  const blocking = vi.fn();
+  wireUnfinishedSheet(ref, r, actions, blocking, selectStartBlocked);
+  const load = () =>
+    store.dispatch(
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+        unlisted: [{ ...B, recordedAt: null }],
+      })
+    );
+  const click = (act: string, key?: string) => {
+    const sel = `button[data-act="${act}"]${key ? `[data-key="${key}"]` : ''}`;
+    const b = document.querySelector<HTMLButtonElement>(sel);
+    if (!b) throw new Error(`no button ${sel}`);
+    b.click();
+  };
+  return { store, ref, r, actions, blocking, load, click };
+}
+
+const text = (node: Element) => node.textContent ?? '';
+
+describe('unfinished sheet view', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  // Why this test matters: the sheet blocks only where Enter AR is, and a
+  // failed load must show (and block), not leave an empty screen.
+  it('shows on the setup screen with cards or a failed load', () => {
+    const empty = unfinishedSheetReducer(undefined, { type: 'x' });
+    expect(sheetShown(empty, 'setup')).toBe(false);
+    const failed = unfinishedSheetReducer(empty, unfinishedLoadFailed());
+    expect(sheetShown(failed, 'setup')).toBe(true);
+    expect(sheetShown(failed, 'ar')).toBe(false);
+    expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+    expect(formatBytes(1536 * 1024 * 1024)).toBe('1.5 GB');
+    expect(
+      cardHeading({
+        ...A,
+        key: keyA,
+        listed: true,
+        recordedAt: null,
+        fileName: null,
+        stats: null,
+        phase: 'open',
+        notice: null,
+        progress: null,
+      }).title
+    ).toBe('recording-a');
+  });
+
+  // Why this test matters: the page loads the list on each store attach and
+  // blocks Enter AR until the load is known and every card is decided.
+  it('loads on attach and reports blocking', () => {
+    const t = setup();
+    expect(t.actions.refresh).toHaveBeenCalledTimes(1);
+    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    t.load();
+    expect(t.r.sheet.classList.contains('hidden')).toBe(false);
+    expect(t.r.backdrop.classList.contains('hidden')).toBe(false);
+    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    t.ref.set(makeStore());
+    expect(t.actions.refresh).toHaveBeenCalledTimes(2);
+    expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+  });
+
+  // Why this test matters: each card names the zip first, fills its counts
+  // later, labels an unlisted folder "Status unknown", and offers the
+  // three ways out.
+  it('draws cards with names first and counts later', () => {
+    const t = setup();
+    t.load();
+    const cards = t.r.sheet.querySelectorAll('article.card');
+    expect(cards).toHaveLength(2);
+    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+      '2 zips on your phone are incomplete'
+    );
+    expect(text(cards[0] as Element)).toContain('a.zip');
+    expect(text(cards[0] as Element)).toContain('Counting the browser copy');
+    expect(text(cards[1] as Element)).toContain('Status unknown');
+    expect(cards[1]?.classList.contains('calm')).toBe(true);
+    t.store.dispatch(
+      cardStatsFound({ key: keyA, images: 4, bytes: 2 * 1024 * 1024 })
+    );
+    expect(text(t.r.sheet)).toContain('4 images, 2.0 MB in the browser copy');
+    t.click('guide', keyA);
+    expect(t.actions.openGuide).toHaveBeenCalledWith(keyA);
+    t.click('new-file', keyA);
+    expect(t.actions.complete).toHaveBeenCalledWith(keyA, 'new-file');
+    t.click('loss', keyB);
+    expect(t.actions.askLoss).toHaveBeenCalledWith([keyB]);
+    t.click('complete-all');
+    expect(t.actions.completeAll).toHaveBeenCalled();
+    t.click('loss-all');
+    expect(t.actions.askLoss).toHaveBeenLastCalledWith([]);
+  });
+
+  // Why this test matters: while a zip is written the user sees progress
+  // and no other action can start.
+  it('shows progress and disables every action while writing', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    expect(text(t.r.sheet)).toContain('Opening the file');
+    t.store.dispatch(
+      writeProgressed({ key: keyA, filesDone: 3, filesTotal: 4 })
+    );
+    expect(text(t.r.sheet)).toContain('Writing file 3 of 4');
+    expect(
+      t.r.sheet
+        .querySelector('[role="progressbar"]')
+        ?.getAttribute('aria-valuenow')
+    ).toBe('75');
+    const enabled = [...t.r.sheet.querySelectorAll('button')].filter(
+      (b) => !b.disabled
+    );
+    expect(enabled).toEqual([]);
+  });
+
+  // Why this test matters: after a failure the card says the zip on the
+  // phone is unchanged and offers try again, a new file and the loss.
+  it('offers the three ways out after a failure', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'Nothing was written. Unchanged.' },
+      })
+    );
+    const card = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(card)).toContain('Nothing was written. Unchanged.');
+    expect(
+      [...card.querySelectorAll('button')].map((b) => b.textContent)
+    ).toEqual(['Try again: pick the zip', 'Save as a new file', 'Accept loss']);
+  });
+
+  // Why this test matters: the guide names the file to pick and its main
+  // button starts the write in the same click (the picker needs it).
+  it('guides one pick and closes on Escape', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(queueStarted([keyA, keyB]));
+    t.store.dispatch(dialogOpened({ kind: 'guide', key: keyA }));
+    expect(t.r.scrim.classList.contains('hidden')).toBe(false);
+    expect(text(t.r.dialog)).toContain('Pick this zip on the next screen');
+    expect(text(t.r.dialog)).toContain('a.zip');
+    expect(text(t.r.dialog)).toContain('Complete zip: 2 left');
+    t.click('pick', keyA);
+    expect(t.actions.complete).toHaveBeenCalledWith(keyA, 'same-file');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.actions.closeGuide).toHaveBeenCalled();
+  });
+
+  // Why this test matters: a loss needs the tick before its confirm works,
+  // and Escape backs out of it but never closes the blocking sheet.
+  it('confirms a loss only after the tick', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(dialogOpened({ kind: 'loss', keys: [keyA, keyB] }));
+    expect(text(t.r.dialog)).toContain('Delete the browser copies of all 2?');
+    const confirm = t.r.dialog.querySelector<HTMLButtonElement>(
+      'button[data-act="loss-confirm"]'
+    ) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    const tick = t.r.dialog.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]'
+    ) as HTMLInputElement;
+    tick.click();
+    expect(confirm.disabled).toBe(false);
+    t.store.dispatch(cardStatsFound({ key: keyA, images: 1, bytes: 1 }));
+    expect(tick.checked).toBe(true);
+    confirm.click();
+    expect(t.actions.confirmLoss).toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.actions.closeDialog).toHaveBeenCalled();
+    expect(t.r.sheet.classList.contains('hidden')).toBe(false);
+  });
+
+  // Why this test matters: once each card is decided the sheet unblocks
+  // and offers "Continue to setup".
+  it('unblocks once every card is decided', () => {
+    const t = setup();
+    t.load();
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({
+          key,
+          phase: 'lost',
+          notice: { kind: 'gone', text: 'gone' },
+        })
+      );
+    }
+    expect(t.blocking).toHaveBeenLastCalledWith(false);
+    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+      'No incomplete zips left'
+    );
+    t.click('close');
+    expect(t.actions.close).toHaveBeenCalled();
+  });
+
+  // Why this test matters: low space is one line, on the sheet and on the
+  // setup screen.
+  it('writes the space line in both places', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      spaceChecked({
+        freeBytes: 100 * 1024 * 1024,
+        neededBytes: 700 * 1024 * 1024,
+      })
+    );
+    expect(t.r.setupSpaceLine?.classList.contains('hidden')).toBe(false);
+    expect(t.r.setupSpaceLine?.textContent).toContain('100 MB free');
+    expect(t.r.sheet.querySelector('.space-line')?.textContent).toContain(
+      '700 MB needed'
+    );
+  });
+
+  // Why this test matters: a failed load shows a retry, never an empty
+  // screen, and keeps blocking.
+  it('offers a retry after a failed load', () => {
+    const t = setup();
+    t.store.dispatch(unfinishedLoadFailed());
+    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    t.click('retry');
+    expect(t.actions.refresh).toHaveBeenCalledTimes(2);
+  });
+});

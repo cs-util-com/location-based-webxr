@@ -54,26 +54,29 @@ import {
   initSessionSummary,
   hideSessionSummary,
   renderSessionExport,
-  shareSessionZip,
 } from './ui/session-summary';
-import { exportStoredRecordingAsZip } from './storage/scenario-zip-export';
 import {
   summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
 } from './ui/session-export-view';
 import { selectSessionExport } from './state/session-export-slice';
-import {
-  initPendingExportsView,
-  wirePendingExportsView,
-} from './ui/pending-exports-view';
-import { createPendingExportRecovery } from './recording/pending-export-recovery';
+import { wireUnfinishedSheet } from './ui/unfinished-sheet';
+import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
+import { completeZip } from './recording/complete-zip';
 import {
   bindRecordingActive,
   loadUnfinishedRecordings,
+  openRecording,
+  releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
-import { pendingExportStore } from './storage/pending-exports';
+import { selectStartBlocked } from './state/unfinished-sheet-slice';
+import { pickedZipHandles } from './storage/picked-zip-handles';
+import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
+import { measureFolder } from './storage/session-folders';
+import { requestPersistentStorage } from './storage/storage-space';
+import { setUnfinishedBlocking } from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -943,6 +946,54 @@ function mountHudMenu(): HudOverflowMenu | null {
   });
 }
 
+/** The sheet's roots in index.html; null on a page without them. */
+function unfinishedSheetRoots() {
+  const get = (id: string) => document.getElementById(id);
+  const [backdrop, sheet, scrim, dialog] = [
+    'unfinished-sheet-backdrop',
+    'unfinished-sheet',
+    'unfinished-scrim',
+    'unfinished-dialog',
+  ].map(get);
+  if (!backdrop || !sheet || !scrim || !dialog) return null;
+  return {
+    backdrop,
+    sheet,
+    scrim,
+    dialog,
+    setupSpaceLine: get('setup-space-line'),
+  };
+}
+
+/** Wire the unfinished-zips sheet to the store and the Enter AR gate. */
+function wireUnfinishedRecordingsSheet(): void {
+  const roots = unfinishedSheetRoots();
+  if (roots === null) return;
+  const actions = createUnfinishedSheetActions({
+    getStore: () => storeRef.get(),
+    load: loadUnfinishedRecordings,
+    release: releaseRecordingFolder,
+    complete: completeZip,
+    openRecording,
+    countFolder: measureFolder,
+    // The scenario's refPoints of this session; qr/, sparse/ and the
+    // session log come from the picked zip's carry-over.
+    contributors: (opened, ref) => [
+      createRefPointsZipContributor(opened.scenario, ref.sessionName),
+    ],
+    recallHandle: (name) => pickedZipHandles.recall(name),
+    estimate: async () => navigator.storage?.estimate?.(),
+    win: window,
+  });
+  wireUnfinishedSheet(
+    storeRef,
+    roots,
+    actions,
+    setUnfinishedBlocking,
+    selectStartBlocked
+  );
+}
+
 async function main(): Promise<void> {
   log.info('Initializing...');
 
@@ -1101,27 +1152,15 @@ async function main(): Promise<void> {
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
 
-  // The setup screen lists recordings whose zip never left the device, so
-  // a page that died while recording, packaging or before the share loses
-  // nothing. Its zips carry the scenario's ref points for the session.
-  const pendingExportRecovery = createPendingExportRecovery({
-    list: pendingExportStore,
-    loadUnfinished: loadUnfinishedRecordings,
-    getStore: () => store,
-    exportZip: exportStoredRecordingAsZip,
-    share: shareSessionZip,
-    confirm: showConfirmDialog,
-    // A toast: the HUD status line sits under the setup screen.
-    showError: (message) =>
-      showToast(message, { severity: 'error', duration: TOAST_DURATION_ERROR }),
-  });
-  wirePendingExportsView(
-    storeRef,
-    initPendingExportsView(document.getElementById('pending-exports'), {
-      onPackage: (name) => void pendingExportRecovery.packageOrShare(name),
-      onDismiss: (name) => void pendingExportRecovery.dismiss(name),
-    }),
-    () => void pendingExportRecovery.refresh()
+  // The setup screen's blocking sheet: recordings whose zip on the phone
+  // is incomplete. Each one is completed (into the picked file, or a new
+  // one) or its loss accepted before the next recording; until then Enter
+  // AR stays disabled. Each store swap loads the list again.
+  wireUnfinishedRecordingsSheet();
+  // Ask the browser to keep this origin's storage when the disk runs low;
+  // the answer is only logged (storage-space.ts logs a refusal).
+  void requestPersistentStorage(navigator.storage).then((granted) =>
+    log.info(`Persistent storage: ${String(granted)}`)
   );
 
   // Initialize log panel (tap status to show, or from summary)

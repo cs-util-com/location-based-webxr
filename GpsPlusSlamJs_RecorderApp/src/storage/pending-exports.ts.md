@@ -9,7 +9,7 @@ copy is released: after a size-verified write of its whole zip to a picked
 file, or after the user confirmed the loss (see
 `recording/unfinished-recordings.ts`). A share or download does not remove
 it. A page that closes or crashes at any point leaves the recording listed.
-The setup screen reads it (`recording/pending-export-recovery.ts`).
+The setup screen's unfinished-zips sheet reads it (`recording/unfinished-sheet-actions.ts`, through `unfinished-recordings.ts`).
 
 The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 `{ "version": 1, "entries": [{ "sessionName", "scenarioName", "recordedAt", "fileName"?, "released"? }] }`.

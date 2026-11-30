@@ -1,21 +1,19 @@
-import { readFile } from 'node:fs/promises';
-import { BlobReader, ZipReader } from '@zip.js/zip.js';
 import { test, expect } from './e2e-test.js';
 import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
 
 /**
- * Background packaging and the "Not shared yet" list.
+ * Background packaging, and the setup screen's sheet of incomplete zips.
  *
  * Why this test matters: Stop shows the summary at once and builds the zip
- * after it, and a recording whose zip is not known to be complete is
- * offered again on the setup screen. Unit tests pin the slices, the job and the views one by
- * one; only a real page shows that the store reaches the summary's buttons,
- * that the durable list survives a reload, and that a failure on the setup
- * screen is actually seen (the HUD status line sits under it).
+ * after it, and a recording whose zip is not known to be complete blocks the
+ * next one until it is completed or its loss accepted. Unit tests pin the
+ * slices, the actions and the views one by one; only a real page shows that
+ * the store reaches the buttons, that the list survives a reload, and that
+ * Enter AR really waits.
  *
- * Only the list's error path is in the per-PR tier: it is the safety net
- * against a lost recording. The summary tests and the list's success path
- * run on the full set; unit tests cover the same states per module.
+ * Only the sheet's cancel and loss path is in the per-PR tier: it is the
+ * safety net against a lost recording. The summary tests and the sheet's
+ * success path run on the full set.
  */
 
 const PHONE = { width: 390, height: 844 };
@@ -65,180 +63,190 @@ test.describe('summary while the zip packages', () => {
   });
 });
 
-test.describe('setup screen: not packaged yet', () => {
+test.describe('setup screen: incomplete zips', () => {
   test.use({ viewport: PHONE });
 
   const ENTRY = {
     sessionName: 'recording-never-packaged',
     scenarioName: 'Default',
     recordedAt: Date.UTC(2026, 0, 2, 10, 0),
+    fileName: 'never-packaged.zip',
   };
+  // A recording folder without a list entry: status unknown.
+  const UNLISTED = 'recording-older';
+
+  const sheet = (page) => page.locator('#unfinished-sheet');
+  const dialog = (page) => page.locator('#unfinished-dialog');
+  const card = (page, name) =>
+    sheet(page).locator('article.card', { hasText: name });
 
   test.beforeEach(async ({ page }) => {
     await fakeWebXRSupport(page);
     await page.goto('/');
     await waitForTestHooks(page);
-    // The durable list and the recording's folder, as a Stop that never
-    // reached a finished zip left them. An entry whose folder is gone is
-    // dropped when the list loads, so the folder is part of the setup.
-    await page.evaluate(async (entry) => {
-      const root = await navigator.storage.getDirectory();
-      const dir = await root.getDirectoryHandle('gps-plus-slam', {
-        create: true,
-      });
-      const file = await dir.getFileHandle('pending-exports.json', {
-        create: true,
-      });
-      const w = await file.createWritable();
-      await w.write(JSON.stringify({ version: 1, entries: [entry] }));
-      await w.close();
-      const session = await (
-        await (
-          await dir.getDirectoryHandle('scenarios', { create: true })
-        ).getDirectoryHandle(entry.scenarioName, { create: true })
-      ).getDirectoryHandle(entry.sessionName, { create: true });
-      const meta = await (
-        await session.getFileHandle('session.json', { create: true })
-      ).createWritable();
-      await meta.write(JSON.stringify({ version: 1, contextTag: 'e2e' }));
-      await meta.close();
-    }, ENTRY);
+    // The list and the recording folders, as a Stop that never reached a
+    // complete zip left them, plus a folder of an older version.
+    await page.evaluate(
+      async ({ entry, unlisted }) => {
+        const root = await navigator.storage.getDirectory();
+        const app = await root.getDirectoryHandle('gps-plus-slam', {
+          create: true,
+        });
+        const put = async (dir, name, data) => {
+          const w = await (
+            await dir.getFileHandle(name, { create: true })
+          ).createWritable();
+          await w.write(JSON.stringify(data));
+          await w.close();
+        };
+        await put(app, 'pending-exports.json', {
+          version: 1,
+          entries: [entry],
+        });
+        const scenario = await (
+          await app.getDirectoryHandle('scenarios', { create: true })
+        ).getDirectoryHandle(entry.scenarioName, { create: true });
+        for (const name of [entry.sessionName, unlisted]) {
+          const session = await scenario.getDirectoryHandle(name, {
+            create: true,
+          });
+          await put(session, 'session.json', { version: 1, contextTag: 'e2e' });
+        }
+        const refPoints = await scenario.getDirectoryHandle('refPoints', {
+          create: true,
+        });
+        await put(refPoints, 'rp-1.json', {
+          id: 'rp-1',
+          observations: [{ sessionId: entry.sessionName, t: 1 }],
+        });
+      },
+      { entry: ENTRY, unlisted: UNLISTED }
+    );
     await page.reload();
     await waitForTestHooks(page);
   });
 
-  test('lists the recording, shows a failed packaging, and removes it only after confirmation @pr', async ({
+  // Why this test matters: this is the safety net against a lost recording.
+  // The sheet must block Enter AR, a closed dialog must leave the zip as it
+  // was and keep the card, and a loss must need the tick and survive a
+  // reload.
+  test('blocks Enter AR, keeps the zip unchanged on a cancel, and accepts a loss only after the tick @pr', async ({
     page,
   }) => {
-    const section = page.locator('#pending-exports');
-    const row = section.locator('li', { hasText: ENTRY.sessionName });
-    await expect(section).toBeVisible();
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('Default');
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator('h1')).toHaveText(
+      '2 zips on your phone are incomplete'
+    );
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(card(page, UNLISTED)).toContainText('Status unknown');
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      'in the browser copy'
+    );
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
+    await expect(page.locator('#enter-ar-hint')).toHaveText(
+      'Decide about the incomplete zips first'
+    );
 
-    // The section fits a phone: no sideways scroll.
-    const overflow = await section.evaluate(
+    // The sheet fits a phone: no sideways scroll.
+    const overflow = await sheet(page).evaluate(
       (el) => el.scrollWidth - el.clientWidth
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // The recording's folder goes behind the page's back, so packaging
-    // fails: the error must be seen over the setup screen, say the files are
-    // gone, and the row must stay so it can be removed.
-    await page.evaluate(async (entry) => {
-      const root = await navigator.storage.getDirectory();
-      const scenario = await (
-        await (
-          await root.getDirectoryHandle('gps-plus-slam')
-        ).getDirectoryHandle('scenarios')
-      ).getDirectoryHandle(entry.scenarioName);
-      await scenario.removeEntry(entry.sessionName, { recursive: true });
-    }, ENTRY);
-    await row.getByRole('button', { name: '📦 Package zip' }).click();
-    const toast = page.locator('#toast-container');
-    await expect(toast).toContainText('no longer on this device');
-    // The toast lets taps through (pointer-events: none), which hit tests
-    // skip, so it takes them for this one stacking check only.
-    const onTop = await toast.evaluate((el) => {
-      const html = /** @type {HTMLElement} */ (el);
-      const r = html.getBoundingClientRect();
-      html.style.pointerEvents = 'auto';
-      const hit = document.elementFromPoint(
-        r.left + r.width / 2,
-        r.top + r.height / 2
-      );
-      html.style.pointerEvents = '';
-      return hit !== null && html.contains(hit);
+    // A save dialog closed without a file: nothing written, card stays.
+    await page.evaluate(() => {
+      window.showSaveFilePicker = () =>
+        Promise.reject(new DOMException('closed', 'AbortError'));
     });
-    expect(onTop).toBe(true);
+    await card(page, ENTRY.fileName)
+      .getByRole('button', { name: /Save a new complete file/ })
+      .click();
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      'The zip on your phone is unchanged, no worse than before.'
+    );
     await expect(
-      row.getByRole('button', { name: '📦 Package zip' })
+      card(page, ENTRY.fileName).getByRole('button', {
+        name: 'Try again: pick the zip',
+      })
     ).toBeEnabled();
 
-    // Keep: nothing changes.
-    await row.getByRole('button', { name: 'Remove from list' }).click();
-    await page.getByTestId('confirm-dialog-cancel').click();
-    await expect(row).toBeVisible();
+    // The loss needs the tick; Escape backs out and the sheet stays.
+    await card(page, UNLISTED)
+      .getByRole('button', { name: 'Accept loss' })
+      .click();
+    const confirm = dialog(page).getByRole('button', {
+      name: 'Delete and accept the loss',
+    });
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await expect(sheet(page)).toBeVisible();
+    await card(page, UNLISTED)
+      .getByRole('button', { name: 'Accept loss' })
+      .click();
+    await dialog(page).getByRole('checkbox').check();
+    await confirm.click();
+    await expect(card(page, UNLISTED)).toContainText('Loss accepted');
+    await expect(sheet(page).locator('h1')).toHaveText(
+      '1 zip on your phone is incomplete'
+    );
 
-    // Remove: gone, and still gone after a reload (the file was updated).
-    await row.getByRole('button', { name: 'Remove from list' }).click();
-    await page.getByTestId('confirm-dialog-confirm').click();
-    await expect(section).toBeHidden();
+    // After a reload only the undecided recording is left, still blocking.
     await page.reload();
     await waitForTestHooks(page);
-    await expect(page.locator('#setup-modal')).toBeVisible();
-    await expect(section).toBeHidden();
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(sheet(page).locator('article.card')).toHaveCount(1);
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
   });
 
-  // Why this test matters: the success path on a real page: the stored
-  // recording is packaged with its reference points, the row turns into
-  // Share for a fresh tap, and the zip leaves the page. A share proves
-  // nothing reached a file, so the row stays, also after a reload: only a
-  // verified write to a picked file or a confirmed loss releases it.
-  test('packages a stored recording, shares it on a second tap, and keeps the row', async ({
+  // Why this test matters: the success path on a real page: the recording
+  // is written into a new file with its reference points, the size read
+  // back proves it, the browser copy is deleted, and once every card is
+  // decided the sheet lets the user on to setup.
+  test('saves a complete zip as a new file and unblocks once all are decided', async ({
     page,
   }) => {
-    // The download route (no save picker), so the zip arrives as a download.
     await page.evaluate(() => {
-      Object.defineProperty(window, 'showSaveFilePicker', {
-        value: undefined,
-        configurable: true,
-      });
-    });
-    await page.evaluate(async (entry) => {
-      const root = await navigator.storage.getDirectory();
-      const app = await root.getDirectoryHandle('gps-plus-slam', {
-        create: true,
-      });
-      const scenarios = await app.getDirectoryHandle('scenarios', {
-        create: true,
-      });
-      const scenario = await scenarios.getDirectoryHandle(entry.scenarioName, {
-        create: true,
-      });
-      const put = async (dir, name, data) => {
-        const w = await (
-          await dir.getFileHandle(name, { create: true })
-        ).createWritable();
-        await w.write(JSON.stringify(data));
-        await w.close();
+      window.showSaveFilePicker = async ({ suggestedName }) => {
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle(`out-${suggestedName}`, { create: true });
       };
-      const session = await scenario.getDirectoryHandle(entry.sessionName, {
-        create: true,
-      });
-      await put(session, 'session.json', { version: 1, contextTag: 'e2e' });
-      const refPoints = await scenario.getDirectoryHandle('refPoints', {
-        create: true,
-      });
-      await put(refPoints, 'rp-1.json', {
-        id: 'rp-1',
-        observations: [{ sessionId: entry.sessionName, t: 1 }],
-      });
-    }, ENTRY);
+    });
+    await card(page, ENTRY.fileName)
+      .getByRole('button', { name: /Save a new complete file/ })
+      .click();
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      `Complete zip saved as out-${ENTRY.fileName}.`
+    );
+    const names = await page.evaluate(async (fileName) => {
+      const root = await navigator.storage.getDirectory();
+      const file = await (await root.getFileHandle(fileName)).getFile();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      // The central directory's file names, read without a zip library.
+      const text = new TextDecoder('latin1').decode(bytes);
+      return ['session.json', 'refPoints/rp-1.json'].filter((n) =>
+        text.includes(n)
+      );
+    }, `out-${ENTRY.fileName}`);
+    expect(names).toEqual(['session.json', 'refPoints/rp-1.json']);
 
-    const section = page.locator('#pending-exports');
-    const row = section.locator('li', { hasText: ENTRY.sessionName });
-    await expect(row).toContainText('reference points');
-    await row.getByRole('button', { name: '📦 Package zip' }).click();
-    const shareZip = row.getByRole('button', { name: '📤 Share zip' });
-    await expect(shareZip).toBeEnabled();
-
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      shareZip.click(),
-    ]);
-    expect(download.suggestedFilename()).toBe(`${ENTRY.sessionName}.zip`);
-    const bytes = await readFile(await download.path());
-    const reader = new ZipReader(new BlobReader(new Blob([bytes])));
-    const names = (await reader.getEntries()).map((e) => e.filename);
-    await reader.close();
-    expect(names).toContain('session.json');
-    expect(names).toContain('refPoints/rp-1.json');
-
-    await expect(row).toBeVisible();
-    await expect(shareZip).toBeEnabled();
-    await page.reload();
-    await waitForTestHooks(page);
-    await expect(row).toBeVisible();
+    // The one card left: its loss, from the foot.
+    await sheet(page)
+      .getByRole('button', { name: 'Accept loss for it…' })
+      .click();
+    await dialog(page).getByRole('checkbox').check();
+    await dialog(page)
+      .getByRole('button', { name: 'Delete and accept the loss' })
+      .click();
+    await expect(sheet(page).locator('h1')).toHaveText(
+      'No incomplete zips left'
+    );
+    await sheet(page)
+      .getByRole('button', { name: 'Continue to setup' })
+      .click();
+    await expect(sheet(page)).toBeHidden();
+    await expect(page.locator('#enter-ar-hint')).not.toHaveText(
+      'Decide about the incomplete zips first'
+    );
   });
 });

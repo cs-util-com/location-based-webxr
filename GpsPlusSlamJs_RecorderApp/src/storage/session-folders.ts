@@ -229,6 +229,30 @@ export async function countFolderFiles(
   return count;
 }
 
+const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
+
+/** What a folder holds, for its card: its image files and the size of all
+ *  its files, nested folders included. Rejects when it cannot be read. */
+export async function measureFolder(
+  folder: FileSystemDirectoryHandle
+): Promise<{ images: number; bytes: number }> {
+  let images = 0;
+  let bytes = 0;
+  for await (const handle of folder.values()) {
+    if (handle.kind === 'file') {
+      if (IMAGE_FILE.test(handle.name)) images += 1;
+      bytes += (await (await folder.getFileHandle(handle.name)).getFile()).size;
+    } else {
+      const inner = await measureFolder(
+        await folder.getDirectoryHandle(handle.name)
+      );
+      images += inner.images;
+      bytes += inner.bytes;
+    }
+  }
+  return { images, bytes };
+}
+
 /**
  * Remove `ref`'s folder and everything in it: `removeEntry(<session>,
  * { recursive: true })` on its parent, and nothing else. `absent` when it

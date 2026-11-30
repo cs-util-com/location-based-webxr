@@ -228,9 +228,6 @@ vi.mock('./storage/scenario-zip-export', () => ({
   exportScenarioSessionAsZip: vi
     .fn()
     .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
-  exportStoredRecordingAsZip: vi
-    .fn()
-    .mockResolvedValue({ blob: new Blob(['stored']), fileCount: 1 }),
 }));
 
 // The durable not-yet-packaged list touches OPFS, absent here.

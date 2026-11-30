@@ -1,0 +1,453 @@
+/**
+ * What the unfinished-zips sheet's buttons do: load the cards, complete a
+ * recording's zip into the file on the phone (or a new file), "Complete
+ * all" as a queue of single picks, and accept a loss. Every attempt ends
+ * in the store as a decided card or an open card with one sentence of
+ * what happened; a cancel or a failure never changes the zip on the phone.
+ *
+ * @see unfinished-sheet-actions.ts.md
+ */
+
+import type {
+  PickerWindow,
+  SavePickerWindow,
+  WritableFileHandle,
+} from 'gps-plus-slam-app-framework/storage/save-target';
+import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import {
+  cardSettled,
+  cardStatsFound,
+  dialogClosed,
+  dialogOpened,
+  queueStarted,
+  queueStopped,
+  selectUnfinishedSheet,
+  sheetClosed,
+  spaceChecked,
+  unfinishedLoaded,
+  unfinishedLoadFailed,
+  writeProgressed,
+  writeStarted,
+  type CardNotice,
+  type UnfinishedCard,
+  type UnfinishedSheetState,
+} from '../state/unfinished-sheet-slice';
+import type { SessionFolderRef } from '../storage/session-folders';
+import { spaceBeforeStart } from '../storage/storage-space';
+import type {
+  CompleteOutcome,
+  CompleteTarget,
+  CompleteZipRequest,
+} from './complete-zip';
+import { throttleProgress } from './progress-throttle';
+import type {
+  ReleaseOutcome,
+  ReleaseProof,
+  UnfinishedRecordings,
+} from './unfinished-recordings';
+
+const log = createLogger('UnfinishedSheet');
+
+/** The sentence every cancel and failure ends with. */
+export const ZIP_UNCHANGED =
+  'The zip on your phone is unchanged, no worse than before.';
+
+interface SheetStore {
+  dispatch(action: { type: string }): unknown;
+  getState(): unknown;
+}
+
+/** A recording's folders, as a completion needs them. */
+interface OpenedRecording {
+  readonly session: FileSystemDirectoryHandle;
+  /** The scenario folder (its `refPoints/`); null for the flat layout. */
+  readonly scenario: FileSystemDirectoryHandle | null;
+}
+
+export interface UnfinishedSheetDeps {
+  readonly getStore: () => SheetStore;
+  readonly load: () => Promise<UnfinishedRecordings>;
+  readonly release: (
+    ref: SessionFolderRef,
+    proof: ReleaseProof
+  ) => Promise<ReleaseOutcome>;
+  readonly complete: (
+    target: CompleteTarget,
+    request: CompleteZipRequest
+  ) => Promise<CompleteOutcome>;
+  /** The recording's folders, or null when it cannot be opened. */
+  readonly openRecording: (
+    ref: SessionFolderRef
+  ) => Promise<OpenedRecording | null>;
+  /** What a recording's folder holds. Rejects when it cannot be read. */
+  readonly countFolder: (
+    folder: FileSystemDirectoryHandle
+  ) => Promise<{ images: number; bytes: number }>;
+  /** The zip sections a recording's own sync wrote from outside its folder. */
+  readonly contributors: (
+    opened: OpenedRecording,
+    ref: SessionFolderRef
+  ) => readonly ZipExportContributor[];
+  /** The file handle kept at Start, or null. Never rejects. */
+  readonly recallHandle: (
+    sessionName: string
+  ) => Promise<WritableFileHandle | null>;
+  readonly estimate: () => Promise<StorageEstimate | undefined>;
+  readonly win: PickerWindow & SavePickerWindow;
+}
+
+export interface UnfinishedSheetActions {
+  /** Load the cards, then count them and check the space. Never rejects. */
+  refresh(): Promise<void>;
+  /** Write the card's zip into `target`; call it in the click. */
+  complete(key: string, target: CompleteTarget): Promise<void>;
+  /** Start "Complete all": the guide of the first card opens. */
+  completeAll(): void;
+  /** Open the guide that names the file to pick. */
+  openGuide(key: string): void;
+  /** Leave the guide (and "Complete all"). */
+  closeGuide(): void;
+  /** Ask to confirm the loss of these cards (all open ones when empty). */
+  askLoss(keys: readonly string[]): void;
+  /** The confirmed loss: delete the browser copies. Never rejects. */
+  confirmLoss(): Promise<void>;
+  closeDialog(): void;
+  /** "Continue to setup", once every card is decided. */
+  close(): void;
+}
+
+/** The folder a card stands for, without its screen state. */
+function refOf(card: UnfinishedCard): SessionFolderRef {
+  return { scenarioName: card.scenarioName, sessionName: card.sessionName };
+}
+
+function zipNameOf(card: UnfinishedCard): string {
+  return card.fileName ?? `${card.sessionName}.zip`;
+}
+
+const REFUSAL_TEXT: Record<string, string> = {
+  unproven: 'the write could not be confirmed',
+  grown: 'the recording gained files after the zip was built',
+  locked: 'another tab is recording into it',
+  recording: 'this page is recording into it',
+  'storage-failed': 'the browser storage refused',
+};
+
+/** The card's notice for an attempt that wrote nothing. */
+function nothingWritten(
+  outcome: Exclude<CompleteOutcome, { kind: 'written' }>,
+  target: CompleteTarget,
+  card: UnfinishedCard
+): CardNotice {
+  switch (outcome.kind) {
+    case 'cancelled':
+      return {
+        kind: 'warn',
+        text:
+          target === 'same-file'
+            ? `The file picker was closed without a file, so nothing was written. ${ZIP_UNCHANGED}`
+            : `The save dialog was closed, so nothing was saved. ${ZIP_UNCHANGED}`,
+      };
+    case 'unavailable':
+      return {
+        kind: 'warn',
+        text: `This browser cannot open a file picker, so nothing was written. ${ZIP_UNCHANGED}`,
+      };
+    case 'wrong-file':
+      return {
+        kind: 'warn',
+        text: `${outcome.fileName} holds another recording's zip, so nothing was written. ${ZIP_UNCHANGED} Pick ${zipNameOf(card)}.`,
+      };
+    case 'unreadable-file':
+      return {
+        kind: 'warn',
+        text: `${outcome.fileName} does not read as a zip, so nothing was written. ${ZIP_UNCHANGED} Try again, or save as a new file.`,
+      };
+    case 'failed':
+      return {
+        kind: 'err',
+        text: `Writing failed: ${outcome.message}. ${ZIP_UNCHANGED} The recording is still in browser storage.`,
+      };
+  }
+}
+
+/** The card's notice once its zip is complete and its browser copy gone. */
+function completedText(
+  card: UnfinishedCard,
+  fileName: string,
+  target: CompleteTarget
+): string {
+  if (target === 'same-file' && fileName === card.fileName) {
+    const images = card.stats ? `, with all ${card.stats.images} images` : '';
+    return `Zip complete: ${fileName}${images}. Browser copy deleted.`;
+  }
+  const beside =
+    card.fileName !== null && card.fileName !== fileName
+      ? ` The incomplete ${card.fileName} is still next to it: copy the new one off the phone.`
+      : '';
+  return `Complete zip saved as ${fileName}.${beside} Browser copy deleted.`;
+}
+
+function proofOf(
+  outcome: Extract<CompleteOutcome, { kind: 'written' }>
+): ReleaseProof {
+  return {
+    kind: 'verified-write',
+    bytes: outcome.bytes,
+    sizeReadBack: outcome.sizeReadBack,
+    filesInZip: outcome.filesInZip,
+  };
+}
+
+export function createUnfinishedSheetActions(
+  deps: UnfinishedSheetDeps
+): UnfinishedSheetActions {
+  const state = (): UnfinishedSheetState =>
+    selectUnfinishedSheet(
+      deps.getStore().getState() as Parameters<typeof selectUnfinishedSheet>[0]
+    );
+  const cardOf = (key: string) => state().cards.find((c) => c.key === key);
+
+  async function countCards(): Promise<void> {
+    for (const card of state().cards) {
+      if (card.stats !== null) continue;
+      try {
+        const opened = await deps.openRecording(refOf(card));
+        if (opened === null) continue;
+        const stats = await deps.countFolder(opened.session);
+        deps.getStore().dispatch(cardStatsFound({ key: card.key, ...stats }));
+      } catch (err) {
+        log.warn(`Could not count ${card.key}:`, err);
+      }
+    }
+  }
+
+  async function checkSpace(): Promise<void> {
+    try {
+      const sizes = state().cards.map((c) => c.stats?.bytes ?? 0);
+      const estimate = await deps.estimate();
+      deps.getStore().dispatch(spaceChecked(spaceBeforeStart(estimate, sizes)));
+    } catch (err) {
+      log.warn('Could not check the free space:', err);
+    }
+  }
+
+  async function refresh(): Promise<void> {
+    const store = deps.getStore();
+    try {
+      const found = await deps.load();
+      store.dispatch(unfinishedLoaded(found));
+      if (found.unlisted.length > 0) {
+        log.info(
+          `${found.unlisted.length} recording(s) with status unknown (no list entry)`
+        );
+      }
+    } catch (err) {
+      log.warn('Could not load the unfinished recordings:', err);
+      store.dispatch(unfinishedLoadFailed());
+      return;
+    }
+    await countCards();
+    await checkSpace();
+  }
+
+  /** The next card of "Complete all", whose guide opens. */
+  function continueQueue(): void {
+    const next = state().queue?.[0];
+    if (next !== undefined)
+      deps.getStore().dispatch(dialogOpened({ kind: 'guide', key: next }));
+  }
+
+  async function settleWritten(
+    card: UnfinishedCard,
+    outcome: Extract<CompleteOutcome, { kind: 'written' }>,
+    target: CompleteTarget
+  ): Promise<void> {
+    const store = deps.getStore();
+    if (!outcome.verified) {
+      store.dispatch(
+        cardSettled({
+          key: card.key,
+          phase: 'open',
+          notice: {
+            kind: 'err',
+            text: `${outcome.fileName} was written, but reading it back did not match. The recording is still in browser storage: try again, or save as a new file.`,
+          },
+        })
+      );
+      return;
+    }
+    const released = await deps.release(refOf(card), proofOf(outcome));
+    if (released.kind === 'refused') {
+      store.dispatch(
+        cardSettled({
+          key: card.key,
+          phase: 'open',
+          notice: {
+            kind: 'warn',
+            text: `The zip is complete in ${outcome.fileName}, but the browser copy was kept: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Try again.`,
+          },
+        })
+      );
+      return;
+    }
+    store.dispatch(
+      cardSettled({
+        key: card.key,
+        phase: 'done',
+        notice: {
+          kind: 'ok',
+          text: completedText(card, outcome.fileName, target),
+        },
+      })
+    );
+    continueQueue();
+  }
+
+  async function complete(key: string, target: CompleteTarget): Promise<void> {
+    const card = cardOf(key);
+    if (card === undefined || card.phase !== 'open') return;
+    const store = deps.getStore();
+    store.dispatch(writeStarted(key));
+    if (cardOf(key)?.phase !== 'writing') return;
+    try {
+      const opened = await deps.openRecording(refOf(card));
+      if (opened === null) {
+        store.dispatch(
+          cardSettled({
+            key,
+            phase: 'open',
+            notice: {
+              kind: 'err',
+              text: `The browser copy could not be opened, so nothing was written. ${ZIP_UNCHANGED}`,
+            },
+          })
+        );
+        return;
+      }
+      const report = throttleProgress((p) =>
+        store.dispatch(
+          writeProgressed({
+            key,
+            filesDone: p.filesDone,
+            filesTotal: p.filesTotal,
+          })
+        )
+      );
+      const outcome = await deps.complete(target, {
+        sessionHandle: opened.session,
+        storedHandle:
+          target === 'same-file'
+            ? await deps.recallHandle(card.sessionName)
+            : null,
+        suggestedName: zipNameOf(card),
+        contributors: deps.contributors(opened, refOf(card)),
+        onProgress: report,
+        win: deps.win,
+      });
+      if (outcome.kind === 'written') {
+        await settleWritten(card, outcome, target);
+      } else {
+        store.dispatch(
+          cardSettled({
+            key,
+            phase: 'open',
+            notice: nothingWritten(outcome, target, card),
+          })
+        );
+      }
+    } catch (err) {
+      log.error(`Completing ${key} failed:`, err);
+      store.dispatch(
+        cardSettled({
+          key,
+          phase: 'open',
+          notice: {
+            kind: 'err',
+            text: `Writing failed. ${ZIP_UNCHANGED} The recording is still in browser storage.`,
+          },
+        })
+      );
+    }
+  }
+
+  function completeAll(): void {
+    // Smallest first: each finished zip frees its browser copy, which makes
+    // room for the next, larger one on a nearly full phone.
+    const open = state()
+      .cards.filter((c) => c.phase === 'open')
+      .sort(
+        (a, b) => (a.stats?.bytes ?? Infinity) - (b.stats?.bytes ?? Infinity)
+      );
+    deps.getStore().dispatch(queueStarted(open.map((c) => c.key)));
+    continueQueue();
+  }
+
+  function openGuide(key: string): void {
+    deps.getStore().dispatch(dialogOpened({ kind: 'guide', key }));
+  }
+
+  function closeGuide(): void {
+    deps.getStore().dispatch(dialogClosed());
+    deps.getStore().dispatch(queueStopped());
+  }
+
+  function askLoss(keys: readonly string[]): void {
+    const chosen =
+      keys.length > 0
+        ? keys
+        : state()
+            .cards.filter((c) => c.phase === 'open')
+            .map((c) => c.key);
+    deps.getStore().dispatch(dialogOpened({ kind: 'loss', keys: chosen }));
+  }
+
+  async function confirmLoss(): Promise<void> {
+    const dialog = state().dialog;
+    if (dialog?.kind !== 'loss') return;
+    const store = deps.getStore();
+    store.dispatch(dialogClosed());
+    store.dispatch(queueStopped());
+    for (const key of dialog.keys) {
+      const card = cardOf(key);
+      if (card === undefined || card.phase !== 'open') continue;
+      const released = await deps.release(refOf(card), {
+        kind: 'accepted-loss',
+        confirmed: true,
+      });
+      store.dispatch(
+        released.kind === 'released'
+          ? cardSettled({
+              key,
+              phase: 'lost',
+              notice: {
+                kind: 'gone',
+                text: `Loss accepted. The browser copy is deleted; the zip on your phone stays as it was${card.listed ? ', incomplete' : ''}.`,
+              },
+            })
+          : cardSettled({
+              key,
+              phase: 'open',
+              notice: {
+                kind: 'err',
+                text: `The browser copy could not be deleted: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Nothing was lost; try again.`,
+              },
+            })
+      );
+    }
+    await checkSpace();
+  }
+
+  return {
+    refresh,
+    complete,
+    completeAll,
+    openGuide,
+    closeGuide,
+    askLoss,
+    confirmLoss,
+    closeDialog: () => deps.getStore().dispatch(dialogClosed()),
+    close: () => deps.getStore().dispatch(sheetClosed()),
+  };
+}

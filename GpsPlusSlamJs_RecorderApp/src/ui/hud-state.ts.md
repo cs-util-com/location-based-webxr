@@ -12,6 +12,7 @@ The recorder HUD's shared mutable state, made explicit as one module (simplify-l
   - `callbacks: UICallbacks | null` — set by `initUI()`; null before init.
   - `permissionsReady: boolean` — permission status for Enter-AR validation (written by the permission panel functions).
   - `saveLocationSelected: boolean` — storage status for Enter-AR validation (Issue 1a-fix; the parallel `folderSelected` flag was removed 2026-07-10, quality-review D-3).
+  - `unfinishedBlocking: boolean`: a recording's zip still needs a decision, or nothing is known yet; set by `setUnfinishedBlocking` from the unfinished-zips sheet. Default false (the sheet sets it on its first draw).
   - `cachedElements: HudCachedElements | null` — set by `initUI()`.
 
 ## Invariants & assumptions

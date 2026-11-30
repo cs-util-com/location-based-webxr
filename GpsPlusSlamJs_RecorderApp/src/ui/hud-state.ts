@@ -49,11 +49,15 @@ export const hudState: {
    * read it.)
    */
   saveLocationSelected: boolean;
+  /** A recording's zip still needs a decision (the unfinished-zips sheet),
+   *  or nothing is known about them yet: Enter AR waits. */
+  unfinishedBlocking: boolean;
   /** Cached references to required UI elements, set during `initUI()`. */
   cachedElements: HudCachedElements | null;
 } = {
   callbacks: null,
   permissionsReady: false,
   saveLocationSelected: false,
+  unfinishedBlocking: false,
   cachedElements: null,
 };

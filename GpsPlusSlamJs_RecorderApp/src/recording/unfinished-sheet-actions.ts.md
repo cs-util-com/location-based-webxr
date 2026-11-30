@@ -1,0 +1,71 @@
+# `recording/unfinished-sheet-actions.ts`
+
+## Purpose
+
+What the buttons of the unfinished-zips sheet do:
+
+- load the cards;
+- complete a recording's zip into the file on the phone or into a new file;
+- run "Complete all" as a queue of single picks;
+- accept a loss.
+
+Every attempt ends in the store (`state/unfinished-sheet-slice.ts`) in one of two ways:
+
+- a decided card;
+- an open card with one sentence that says what happened.
+
+A cancel or a failure never changes the zip on the phone, and its notice says so (`ZIP_UNCHANGED`).
+
+## Public API
+
+- `createUnfinishedSheetActions(deps)` returns these actions:
+  - `refresh()`:
+    - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
+    - then counts each card's browser copy, names first and sizes later;
+    - then checks the space with `spaceBeforeStart`;
+    - a failed load sets `loadFailed`. Never rejects.
+  - `complete(key, target)`:
+    - calls `completeZip` with the recording's folder, the handle kept at Start (`same-file` only), the zip's name and the refPoints contributor;
+    - progress is throttled into `writeProgressed`.
+    - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
+      - when released, the card is `done`;
+      - when refused, the card stays open with the reason.
+    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. A write that did not read back says that the recording is still in browser storage.
+    - It is called inside the click, so the picker keeps its user gesture.
+  - `completeAll()`: queues the open cards, smallest browser copy first, and opens the guide of the first. After each `done` the next guide opens; a card that stays open stops the queue with a note.
+  - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".
+  - `askLoss(keys)`: opens the loss confirm; with an empty list it covers every open card.
+  - `confirmLoss()`: releases each card with `accepted-loss`. A refused card stays open with the reason.
+  - `closeDialog()`.
+  - `close()`: "Continue to setup", once every card is decided.
+- `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
+
+## Dependencies
+
+All IO is injected (`UnfinishedSheetDeps`):
+
+- the store;
+- `load` and `release` (`unfinished-recordings-app.ts`);
+- `complete` (`complete-zip.ts`);
+- `openRecording` and `countFolder` (`measureFolder`);
+- `contributors` (`createRefPointsZipContributor`);
+- `recallHandle` (`picked-zip-handles.ts`);
+- `estimate`;
+- the picker window.
+
+`main.ts` binds them.
+
+## Invariants and defensive measures
+
+- Nothing is deleted without a proof that `releaseUnfinished` accepts; this module never deletes by itself.
+- One write at a time (the slice refuses a second `writeStarted`).
+- A thrown error is caught and becomes an open card with a notice.
+
+## Known limits
+
+- A new file holds no carry-over from the picked zip (`qr/`, `sparse/`, the diagnostics log): the new-file target writes into an empty file.
+- A recording killed before Stop is completed without a rebuilt `session.json` (no `prepare`).
+
+## Tests
+
+`unfinished-sheet-actions.test.ts`: covers load and count, failing closed, the release proof, each outcome that writes nothing, an unverified write, a refused release, a thrown error, a new file, the order and stop of "Complete all", and the loss confirm.

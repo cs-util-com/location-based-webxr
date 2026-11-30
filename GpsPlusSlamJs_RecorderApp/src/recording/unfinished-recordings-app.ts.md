@@ -10,6 +10,7 @@ Binds `unfinished-recordings.ts` to this page: the app's OPFS folder (`gps-plus-
 - `releaseRecordingFolder(ref, proof)`: `releaseUnfinished` over the page. Never rejects.
 - `bindRecordingActive(probe)`: `main.ts` binds whether the page is recording now (from the recorder store), so a release refuses the folder it is recording into. Until bound, the page counts as not recording.
 - `countRecordingFiles(ref)`: the folder's file count, or null when it cannot be read (Stop takes it before the zip is built, as the proof's `filesInZip`).
+- `openRecording(ref)`: the recording's folder and its scenario folder (null for the flat layout), or null when the folder is gone; the unfinished-zips sheet builds a completion from it.
 
 ## Invariants
 

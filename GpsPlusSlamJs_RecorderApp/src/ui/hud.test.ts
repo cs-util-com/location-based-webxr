@@ -38,6 +38,7 @@ import {
   extractElementById,
   loadFullIndexHtml,
 } from '../test-utils/html-fixtures.js';
+import { setUnfinishedBlocking, UNFINISHED_HINT } from './hud-enter-ar-gate.js';
 
 /**
  * Creates a minimal DOM structure for testing.
@@ -347,6 +348,36 @@ describe('validateEnterButton', () => {
 
     validateEnterButton();
 
+    expect(btnEnterAR.disabled).toBe(false);
+  });
+
+  /**
+   * Why this test matters: a new recording must wait while a recording's
+   * zip on the phone still needs a decision, even when everything else is
+   * ready, and the button must come back once each one is decided.
+   */
+  it('keeps Enter AR disabled while an incomplete zip needs a decision', () => {
+    setupMinimalDOM();
+    initUI(createMockCallbacks());
+    setSaveLocationSelected(true);
+    setPermissionsReady(true);
+    const scenarioSelect = document.getElementById(
+      'scenario-select'
+    ) as HTMLSelectElement;
+    const option = document.createElement('option');
+    option.value = 'test-scenario';
+    scenarioSelect.appendChild(option);
+    scenarioSelect.value = 'test-scenario';
+    const btnEnterAR = document.getElementById(
+      'btn-enter-ar'
+    ) as HTMLButtonElement;
+    const hint = document.getElementById('enter-ar-hint') as HTMLElement;
+
+    setUnfinishedBlocking(true);
+    expect(btnEnterAR.disabled).toBe(true);
+    expect(hint.textContent).toBe(UNFINISHED_HINT);
+
+    setUnfinishedBlocking(false);
     expect(btnEnterAR.disabled).toBe(false);
   });
 

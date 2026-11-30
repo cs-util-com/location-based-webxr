@@ -59,9 +59,9 @@ import {
   type SessionExportState,
 } from './session-export-slice';
 import {
-  pendingExportsReducer,
-  type PendingExportsState,
-} from './pending-exports-slice';
+  unfinishedSheetReducer,
+  type UnfinishedSheetState,
+} from './unfinished-sheet-slice';
 
 // --- Recorder-owned types ---
 
@@ -80,7 +80,7 @@ export interface CombinedRootState extends LibraryRootState {
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
-  pendingExports: PendingExportsState;
+  unfinishedSheet: UnfinishedSheetState;
 }
 
 /**
@@ -199,9 +199,9 @@ export function createRecorderStore(
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
-      // A mirror of the durable not-yet-packaged list (OPFS) for the setup
-      // screen; also not persisted into recordings.
-      pendingExports: pendingExportsReducer,
+      // The setup screen's sheet of recordings whose zip is incomplete,
+      // loaded from the list file and OPFS; not persisted into recordings.
+      unfinishedSheet: unfinishedSheetReducer,
     },
   });
 
