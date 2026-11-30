@@ -14,6 +14,7 @@ import {
   turnQuarter,
   sizeForLongEdge,
   toGray,
+  toGrayBytes,
   toFramePoint,
 } from "./bench-image";
 
@@ -192,6 +193,18 @@ describe("toGray", () => {
     expect(g[0]).toBeCloseTo(1, 5);
     expect(g[1]).toBe(0);
     expect(g[2]).toBeCloseTo(0.299, 3);
+  });
+});
+
+describe("toGrayBytes", () => {
+  // Why: CLAHE and the engine arms work on whole grey levels; the luma
+  // must use the Rec. 601 weights and round, like the float grey x 255.
+  it("rounds Rec. 601 luma to whole levels", () => {
+    const rgba = new Uint8ClampedArray([
+      255, 255, 255, 255, 0, 0, 0, 255, 255, 0, 0, 255, 10, 20, 30, 255,
+    ]);
+    const g = toGrayBytes(makeFrame(4, 1, rgba));
+    expect(Array.from(g)).toEqual([255, 0, 76, 18]);
   });
 });
 

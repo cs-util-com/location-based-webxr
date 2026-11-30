@@ -350,10 +350,11 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
     if (!accepted(A.runZipStarted())) {
       return;
     }
-    // One time for the name and the summary inside, read once per save.
-    const savedAt = Date.now();
-    const name = zipNameOf(state(), savedAt);
     try {
+      // One time for the name and the summary inside, read once per save.
+      // Inside the try: a name that cannot be made ends the save as failed.
+      const savedAt = Date.now();
+      const name = zipNameOf(state(), savedAt);
       // Right after a load the stored log and results may not be back yet.
       await fm.restore();
       const zip = await packRun(state(), name, savedAt);
