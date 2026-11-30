@@ -1295,6 +1295,35 @@ describe('handleStartRecording', () => {
     expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
+  // Why: Copy log copies the session log while there is one; a collector
+  // left open by a start that never got its folder would hand over a
+  // recording log for a recording that does not exist, and keep growing
+  // with every later log line of the tab.
+  it('closes the session log when the folder cannot be created', async () => {
+    mockStartStorageSession.mockRejectedValueOnce(new Error('OPFS error'));
+    await handlers.handleStartRecording();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: a step after the perf samples started can still throw; the
+  // samples' 10 s timer would then keep writing into a recording that never
+  // started, and the session log would stay open as above.
+  it('finishes the perf samples and closes the session log when a later step throws', async () => {
+    const perf = fakePerfSamples();
+    deps = createMockDeps({ startPerfSamples: () => perf });
+    handlers = createRecordingSessionHandlers(deps);
+    mockStartGpsWatch.mockImplementationOnce(() => {
+      throw new Error('watch failed');
+    });
+
+    await expect(handlers.handleStartRecording()).rejects.toThrow(
+      'watch failed'
+    );
+    expect(perf.finish).toHaveBeenCalledTimes(1);
+    expect(handlers.getPerfSampleWindow()).toBeNull();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
   it('should include session notes in startSession dispatch', async () => {
     // Why: User notes must be persisted in session metadata
     deps = createMockDeps({ getSessionNotes: () => 'My test notes' });

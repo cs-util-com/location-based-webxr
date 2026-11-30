@@ -61,10 +61,12 @@ showManualCopy(title, text), layout(), dispose() }`.
   outside tap is seen in the capture phase and NOT swallowed, so a Stop
   pressed while the menu is open still stops.
 - **Never covers the bottom controls**: each layout caps the pill's
-  `max-height` with `pillHeightLimit`; when the open drawer would not fit
-  under the info rows, `.compact` folds them away, and the drawer scrolls as
-  a last resort (landscape). The recording indicator is one of the
-  keep-out controls, so it is never hidden.
+  `max-height` with `pillHeightLimit`, open or closed. Closed, info rows
+  past the cap (landscape, with the tracking details expanded) scroll inside
+  the pill (`app.css`); open, when the drawer would not fit under the info
+  rows, `.compact` folds them away, and the drawer scrolls as a last resort
+  (landscape). The recording indicator is one of the keep-out controls, so
+  it is never hidden.
 - **The rows are re-rendered at each open** from `visibleMenuRows`; an item
   whose `visible()` throws is hidden rather than breaking the menu.
 - **A busy row ignores taps** (`aria-busy`, a spinner icon) until its `run`
@@ -115,4 +117,6 @@ const menu = createHudOverflowMenu({
   desktop sizes; closing the menu over the summary leaves the card in place
   for the same tap; in landscape with the status rows shown the open pill
   folds them and stays above Stop; turning the phone while the menu is
-  open keeps the pill and its X on screen.
+  open keeps the pill and its X on screen; in landscape with the menu
+  closed and the tracking details expanded, the info rows past the cap
+  scroll inside the pill, which covers no control.

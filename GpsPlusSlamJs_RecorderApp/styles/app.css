@@ -65,9 +65,10 @@ body {
    pins the open pill's min-width to its folded width (never past its
    max-width, so it still fits after a rotation), so folding the info rows
    never narrows it. The JS caps the pill's
-   max-height so it never reaches the bottom controls; .compact folds the
-   info rows away when the open drawer would not fit, and the drawer
-   scrolls as a last resort. --hud-pill-bottom is the folded pill's bottom,
+   max-height so it never reaches the bottom controls, open or folded;
+   folded, the info rows scroll past it. Open, .compact folds the info rows
+   away when the drawer would not fit, and the drawer scrolls as a last
+   resort. --hud-pill-bottom is the folded pill's bottom,
    which the session summary starts under. */
 .hud-pill {
   position: relative;
@@ -175,6 +176,16 @@ body {
   flex: none;
   margin-top: -0.5rem;
   padding: 0 0.75rem 0.75rem;
+}
+/* [BEHAVIORAL] The cap holds with the menu closed too, so the folded pill
+   never reaches the bottom controls; rows past it (landscape, with the
+   tracking details expanded) scroll inside the pill rather than being
+   clipped where no one can reach them. */
+.hud-pill:not(.is-open) .hud-info {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .hud-pill.compact .hud-info,
 .hud-pill.is-sheet .hud-info {
