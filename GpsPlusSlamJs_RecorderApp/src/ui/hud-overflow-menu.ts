@@ -367,15 +367,13 @@ export function createHudOverflowMenu(
     box.scrollTop = 0;
   };
 
-  // The folded pill ends at its info rows (or its first row when they are
-  // folded away). Measured from those, not from the pill: right after a
-  // close the drawer is still folding up over its transition, and the pill
-  // would report its open height, moving the summary card under the tap
-  // that closed the menu.
+  // The folded pill ends at its info rows. Measured from those, not from
+  // the pill: right after a close the drawer is still folding up over its
+  // transition, and the pill would report its open height, moving the
+  // summary card under the tap that closed the menu.
   const setPillBottom = (): void => {
     if (view !== 'closed') return;
-    const last = isShown(info) ? info : head;
-    const bottom = Math.round(last.getBoundingClientRect().bottom);
+    const bottom = Math.round(info.getBoundingClientRect().bottom);
     document.documentElement.style.setProperty(
       '--hud-pill-bottom',
       `${bottom}px`
