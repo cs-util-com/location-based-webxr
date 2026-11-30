@@ -100,7 +100,7 @@ function jsonResponse(body: unknown): Response {
 
 function makeSource(overrides: Record<string, unknown> = {}) {
   return new OverpassSource({
-    userAgent: "gps-plus-slam-osm-tests/1.0 (+https://example.invalid)",
+    userAgent: "osm-h3-tests/1.0 (+https://example.invalid)",
     fetchImpl: vi.fn().mockResolvedValue(jsonResponse(OK_BODY)),
     random: () => 0,
     now: () => 1_000_000,

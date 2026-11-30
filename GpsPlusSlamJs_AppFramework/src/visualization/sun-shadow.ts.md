@@ -28,8 +28,15 @@ uses it (M2, the S1 cost and look check); OsmDemo AR comes next (M3).
     both per map.
   - `wouldUpdate(now)`: whether `update(now)` would render, without doing
     anything (`false` after dispose).
-  - `release()`: disposes the map's render target and forgets the last
-    render, so the next `update` renders a fresh map (three reallocates it).
+  - `follow(sunDir)`: places the light as an `update` that renders nothing
+    would, and never renders, for a caller that already decided this map
+    waits a frame. Returns `false` (and leaves the light alone) before the
+    first render or after dispose.
+  - `release()`: disposes the map's render target and the VSM blur target
+    (`mapPass`), cancels a pending render (`needsUpdate = false`) and
+    forgets the last render, so the next `update` renders a fresh map
+    (three reallocates it). The light keeps casting: a caller that renders
+    while released sets the shadow's intensity to 0 itself.
   - `renders`: how many maps it requested.
   - `dispose()`: restores the light as it was found (see below) and frees
     the map. Idempotent. `update` does nothing after it.
@@ -47,6 +54,11 @@ uses it (M2, the S1 cost and look check); OsmDemo AR comes next (M3).
   CURRENT sun at the last distance from the last centre, so the lighting
   follows a sun that moved less than the render threshold; the shadow
   matrix still updates only when the map renders.
+- **A pending render takes the newest sun as its baseline**: with
+  `lightFollowsSun`, a render requested but not yet drawn by three is drawn
+  with the light's pose at draw time, so each `update` or `follow` that
+  moves the light before the draw also moves the remembered sun. The next
+  decision then compares against what is really in the map.
 - **Bounds are metres.** The light's parent must carry no scale, and its
   target must be in the scene graph, or three will not update its matrix.
 - **The caller owns** which objects cast and receive, and the elevation
@@ -94,7 +106,9 @@ if (sunShadowActive(elevationDeg)) {
 - the restore on dispose, and no updates after it;
 - the cached map: bias 0 and its restore, the per-call distance and far
   plane, `lightFollowsSun` against the fixed pose, `wouldUpdate` and
-  `release`;
+  `release` (the blur target and the cancelled pending render);
+- `follow`: no render, the light along the sun, `false` before the first
+  render; the pending-render baseline;
 - `enableSunShadows`.
 
 The look-dev smoke (`GpsPlusSlamJs_DesignSystem/3d/lookdev.smoke.spec.mjs` (removed; in git history))

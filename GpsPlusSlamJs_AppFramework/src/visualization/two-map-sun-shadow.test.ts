@@ -138,13 +138,39 @@ describe('createTwoMapSunShadow: when maps render', () => {
   it('with split frames never starves the far map under continuous sun steps', () => {
     const { shadow, consume } = rig('high', true);
     let farRenders = 0;
+    let nearRenders = 0;
     for (let i = 0; i < 12; i += 1) {
       shadow.update(input({ sunDir: sunAt(200, 30 + i) }));
-      const [, far] = consume();
+      const [near, far] = consume();
+      // A deferred map must not render anyway (with an empty fit).
+      expect(near && far).toBe(false);
       if (far) farRenders += 1;
+      if (near) nearRenders += 1;
     }
     // Both want a render every frame; they must take turns.
     expect(farRenders).toBe(6);
+    expect(nearRenders).toBe(6);
+    expect(shadow.renders).toBe(12);
+  });
+
+  // A re-anchor moves the city box in any axis, the height too (a lower
+  // ground); the one-map tier keys its only map on the box as well.
+  it('re-renders the whole-city map for a vertical move or a low-tier re-anchor', () => {
+    const high = rig();
+    high.shadow.update(input());
+    high.consume();
+    high.shadow.update(input({ city: { ...CITY, centre: [0, -12, 0] } }));
+    expect(high.consume()).toEqual([false, true]);
+    high.shadow.update(input({ city: { ...CITY, centre: [0, -12.004, 0] } }));
+    expect(high.consume()).toEqual([false, false]);
+
+    const low = rig('low');
+    low.shadow.update(input());
+    low.consume();
+    low.shadow.update(input({ city: { ...CITY, centre: [100, 0, 0] } }));
+    expect(low.consume()).toEqual([true, false]);
+    low.shadow.update(input({ city: { ...CITY, maxHeightM: 120 } }));
+    expect(low.consume()).toEqual([true, false]);
   });
 
   it('renders both maps for a caster change', () => {
@@ -296,13 +322,44 @@ describe('createTwoMapSunShadow: release, restore, tiers and dispose', () => {
     expect(aimError(sun, later)).toBeLessThan(1e-9);
   });
 
-  it('keeps the light following the sun while released', () => {
-    const { sun, shadow } = rig();
+  // Released is hands-off: the view is suspended and draws nothing, so a
+  // light move or a strength write would only be undone by restore; while
+  // released the shadow must draw nothing from the freed (empty) maps.
+  it('touches nothing while released, and restore re-aims and renders at once', () => {
+    const { sun, shadow, consume } = rig();
+    shadow.update(input());
+    consume();
+    shadow.release();
+    expect(sun.shadow.intensity).toBe(0);
+    const before = sun.position.toArray();
+    const later = sunAt(250, 20);
+    expect(shadow.update(input({ sunDir: later }))).toEqual({
+      near: false,
+      far: false,
+      again: false,
+    });
+    expect(sun.position.toArray()).toEqual(before);
+    expect(sun.shadow.intensity).toBe(0);
+    expect(consume()).toEqual([false, false]);
+    shadow.restore();
+    expect(aimError(sun, later)).toBeLessThan(1e-9);
+    expect(sun.shadow.intensity).toBe(1);
+    expect(consume()).toEqual([true, true]);
+    // A second restore is a no-op.
+    shadow.restore();
+    expect(consume()).toEqual([false, false]);
+  });
+
+  it('keeps a tier switched while released at intensity 0', () => {
+    const { sun, shadow, consume } = rig();
     shadow.update(input());
     shadow.release();
-    const later = sunAt(250, 20);
-    shadow.update(input({ sunDir: later }));
-    expect(aimError(sun, later)).toBeLessThan(1e-9);
+    shadow.setTier('low');
+    expect(sun.shadow.intensity).toBe(0);
+    shadow.update(input());
+    expect(consume()).toEqual([false, false]);
+    shadow.restore();
+    expect(sun.shadow.camera.right).toBe(CITY.halfExtentM);
   });
 
   it('dispose leaves the light along the newest sun', () => {
@@ -335,5 +392,34 @@ describe('createTwoMapSunShadow: release, restore, tiers and dispose', () => {
     expect(() => shadow.update(input({ cameraDistanceM: 0 }))).toThrow(
       RangeError
     );
+  });
+
+  // A short vector reads as a low sun: the shadow would fade out silently.
+  it('refuses a sun direction that is not a unit vector', () => {
+    const { shadow } = rig();
+    expect(() => shadow.update(input({ sunDir: [0, 0.5, 0] }))).toThrow(
+      RangeError
+    );
+    expect(() => shadow.update(input({ sunDir: [0, 0, 0] }))).toThrow(
+      RangeError
+    );
+  });
+
+  // With no margin the caster distance can equal R and the pose throws for
+  // a high sun, deep inside a frame; refuse it where it is configured.
+  it('refuses a margin that is not > 0', () => {
+    for (const marginM of [0, -1, Number.NaN]) {
+      const scene = new THREE.Scene();
+      const sun = new THREE.DirectionalLight();
+      scene.add(sun);
+      expect(() =>
+        createTwoMapSunShadow({
+          sun,
+          parent: scene,
+          tier: 'high',
+          options: { marginM },
+        })
+      ).toThrow(RangeError);
+    }
   });
 });

@@ -27,7 +27,8 @@ export default defineConfig({
     // the script cannot be TypeScript because it must run under plain `node`
     // (the same constraint F23 records for `capture-fixtures.mjs`). So the tests
     // are `.test.mjs` next to the thing they test, and this line is what runs
-    // them. Nothing else in `scripts/` is under test.
+    // them. The same pattern now also covers the other benchmark scripts, the
+    // rule-table snapshot generator and the check over the built package.
     include: ["src/**/*.test.ts", "src/**/*.spec.ts", "scripts/**/*.test.mjs"],
     silent: true,
     // RAISED FROM THE 5 s DEFAULT ON 2026-08-11, and the reasoning that used to

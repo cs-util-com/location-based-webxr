@@ -7,7 +7,7 @@
  * looking at exactly the features the 2D view scored. Two fetch paths would
  * mean a discrepancy could be the data rather than the geometry.
  *
- * WHY THE PACKAGE DOES NOT DO THIS. `gps-plus-slam-osm` produces `Float32Array`
+ * WHY THE PACKAGE DOES NOT DO THIS. `osm-h3` produces `Float32Array`
  * positions and normals plus `Uint32Array` indices and stops there, because it
  * must not depend on `three` (plan §4.2). Everything below is the three lines
  * that turn those buffers into a mesh, and they belong in the consumer.
@@ -40,12 +40,8 @@ import {
   type GroundAppearance,
   type GroundStrategy,
 } from "./ground-mode.js";
-import {
-  TERRAIN_EXTENT_M,
-  TERRAIN_SPACING_M,
-  type Heightfield,
-} from "gps-plus-slam-osm";
-import { applyWoodsShare, WOODS_GOVERNOR } from "gps-plus-slam-osm/three";
+import { TERRAIN_EXTENT_M, TERRAIN_SPACING_M, type Heightfield } from "osm-h3";
+import { applyWoodsShare, WOODS_GOVERNOR } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
@@ -85,7 +81,9 @@ import {
 } from "./light-settings.js";
 import { rigLightOf } from "./look-light.js";
 import { measureLightReadouts } from "./light-measure.js";
-import { applyArShadowCasting } from "./ar-sun-shadow.js";
+import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
+import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
+import { createCityShadows, type CityShadows } from "./city-shadows.js";
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
@@ -517,11 +515,14 @@ export class BuildingView {
   private arShellMaterial: THREE.Material | undefined;
   /** The desktop shadow compile check is on; see `enableShadowCheck`. */
   private shadowCheck = false;
-  /** The AR sun shadow's casting; see `setArShadowCasting`. */
-  private arShadowCasting = false;
-  /** Bumped on every caster change, for the shadow map's update rule. */
-  private arShadowCasterGeneration = 0;
-  private arShadowCasterCount = 0;
+  /**
+   * The building shadows (`city-shadows.ts`): the held caster inputs, the
+   * layer table and the framework's two-map controller on `this.sun`. Built
+   * once the sun and the ground exist.
+   */
+  private readonly cityShadows: CityShadows;
+  /** CPU ms of the last frame that rendered a shadow map (`?perf=1`). */
+  private lastShadowFrameMs: number | undefined;
   /**
    * The physical sky and everything that must agree with it: the environment
    * light, the sun light, the fog colour and the distance haze (plan
@@ -900,6 +901,14 @@ export class BuildingView {
     // cannot identify the hit, and the click reads as a dead control.
     this.ground.userData["ground"] = true;
     this.scene.add(this.ground);
+    this.cityShadows = createCityShadows({
+      renderer: this.renderer,
+      sun: this.sun,
+      scene: this.scene,
+      content: this.content.root,
+      ground: this.ground,
+      groundHalfExtentM: TERRAIN_EXTENT_M,
+    });
     // Until a terrain moves it, the ground sits at the origin.
     this.atmosphere.setGroundRim({ x: 0, z: 0 }, TERRAIN_EXTENT_M);
 
@@ -1867,6 +1876,13 @@ export class BuildingView {
    * a shadow camera is ever added.
    */
   private finishSunStep(direction: Vector3Like): void {
+    // With a city tier on, the shadow controller re-places the light along
+    // this direction before the next render (its own centre and distance).
+    this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
+    // A monotonic counter, like `data-frames`: a timelapse test holds the
+    // map renders to the sun steps, never to the frames.
+    this.sunSteps += 1;
+    this.container.dataset["sunSteps"] = String(this.sunSteps);
     // ONE VECTOR, TWO CONSUMERS, and it now comes back from the rig rather than
     // being derived twice: `setSun` points the sky shader and returns the same
     // unit direction the light is placed along. Two independently-derived sun
@@ -1929,10 +1945,9 @@ export class BuildingView {
   suspend(): void {
     if (this.suspended) return;
     this.suspended = true;
-    if (this.frame !== undefined) {
-      cancelAnimationFrame(this.frame);
-      this.frame = undefined;
-    }
+    // The maps' GPU memory goes back while AR owns the GPU.
+    this.cityShadows.suspend();
+    this.cancelFrame();
     // A task queued for the cancelled frame runs now, as `atNextFrame`
     // runs one on a suspended view.
     this.runFrameTask();
@@ -1954,6 +1969,7 @@ export class BuildingView {
   resume(): void {
     if (!this.suspended) return;
     this.suspended = false;
+    this.cityShadows.resume();
     this.container.style.visibility = "";
     this.requestFrame();
   }
@@ -1984,6 +2000,9 @@ export class BuildingView {
     // still be driven down — a terrain load landing, a snapshot publishing, a
     // resize — so refusing here is the only place that covers them all.
     if (this.suspended) return;
+    // The building shadows' recompile holds frames (the view keeps its last
+    // one); `switchCityShadows` requests one when it ends.
+    if (this.framesHeld) return;
     if (this.frame !== undefined) return;
     this.queuedChained = this.inFrame;
     this.frame = requestAnimationFrame((atMs) => {
@@ -2001,6 +2020,12 @@ export class BuildingView {
         }
       }
     });
+  }
+
+  /** Cancels a frame already scheduled; a queued `frameTask` stays queued. */
+  private cancelFrame(): void {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
   }
 
   /**
@@ -2050,7 +2075,23 @@ export class BuildingView {
     // than where it was one frame ago.
     const walking = this.advanceWalk();
     this.prepareFrame();
+    // The shadow maps this frame renders (the rule sets `needsUpdate` only
+    // for a sun step, a caster change, a re-centre or a zoom step).
+    const target = this.controls.target;
+    const shadowPlan = this.cityShadows.frame({
+      target: [target.x, target.y, target.z],
+      cameraDistanceM: this.camera.position.distanceTo(target),
+    });
+    const renderStartMs = performance.now();
     this.renderer.render(this.scene, this.camera);
+    if (shadowPlan.near || shadowPlan.far) {
+      this.lastShadowFrameMs = performance.now() - renderStartMs;
+    }
+    this.container.dataset["cityShadowRenders"] = String(
+      this.cityShadows.renders,
+    );
+    // A map deferred by split frames renders in the next one.
+    if (shadowPlan.again) this.requestFrame();
     // THE ONE OBSERVABLE BEHIND "THE SCENE GOES QUIET" (stage 4, DEC-R11-15).
     // The regression this stage carries is a reintroduced permanent render
     // loop — measured at ~6x slower e2e with one test into a timeout — and
@@ -2112,6 +2153,7 @@ export class BuildingView {
     const share = this.woods.frame(atMs, chained);
     if (share === undefined) return;
     this.inventedTrees = applyWoodsShare(this.group.children, share);
+    this.cityShadows.woodsChanged();
   }
 
   /** The `?perf=1` line, after the render so it carries this frame's cost. */
@@ -2143,6 +2185,11 @@ export class BuildingView {
         readout: this.perfReadout?.textContent ?? "",
         drawCost: this.lastDrawCost,
         inventedTrees: this.inventedTrees,
+        shadows: {
+          tier: this.cityShadows.tier,
+          renders: this.cityShadows.renders,
+          lastMapFrameMs: this.lastShadowFrameMs,
+        },
       },
     });
   }
@@ -2651,6 +2698,9 @@ export class BuildingView {
     this.sun.castShadow = true;
     this.shadowCheck = true;
     this.container.dataset["shadowCheck"] = "on";
+    // With a city tier on, the city's controller keeps the shadow's map
+    // size, update policy and pose; the check only holds its inputs.
+    this.cityShadows.setShadowCheck(true);
     this.setArShadowCasting(true);
     this.requestFrame();
   }
@@ -2664,8 +2714,55 @@ export class BuildingView {
    * not casting.
    */
   setArShadowCasting(on: boolean): void {
-    this.arShadowCasting = on;
-    this.reapplyArShadowCasting();
+    this.cityShadows.setArCasting(on);
+  }
+
+  /**
+   * The building shadows' tier IN EFFECT (`selectEffectiveShadowTier`):
+   * `off` is the view without them. Published as `data-city-shadows`.
+   * A tier change recompiles every lit program once.
+   */
+  setCityShadows(tier: ShadowTier): void {
+    if (this.container.dataset["cityShadows"] === tier) return;
+    this.cityShadows.setTier(tier);
+    this.container.dataset["cityShadows"] = tier;
+    this.requestFrame();
+  }
+
+  /** Sun steps taken so far (`data-sun-steps`). */
+  private sunSteps = 0;
+
+  /** True while `switchCityShadows` compiles; `requestFrame` waits. */
+  private framesHeld = false;
+
+  /**
+   * The light dialog's switch: moves to `tier` and compiles every program
+   * for it (`compileAndCheckPrograms`) while frames are held, so the
+   * recompile never lands in a frame. A frame already scheduled is
+   * cancelled too (its queued task waits for the frame the hold ends
+   * with). Resolves `null` once compiled, or the failure's message after
+   * going back to the tier before (a compile past the check's timeout is
+   * a failure, so the hold always ends). Either way one frame is drawn
+   * after.
+   */
+  async switchCityShadows(tier: ShadowTier): Promise<string | null> {
+    const before = (this.container.dataset["cityShadows"] ??
+      "off") as ShadowTier;
+    this.framesHeld = true;
+    this.cancelFrame();
+    try {
+      this.setCityShadows(tier);
+      const failure = await compileAndCheckPrograms(
+        this.renderer,
+        this.scene,
+        this.camera,
+      );
+      if (failure !== null) this.setCityShadows(before);
+      return failure;
+    } finally {
+      this.framesHeld = false;
+      this.requestFrame();
+    }
   }
 
   /**
@@ -2673,7 +2770,7 @@ export class BuildingView {
    * the casters were rebuilt or switched (`casterGeneration` of the rig).
    */
   get arShadowCasterSignature(): string {
-    return `${this.arShadowCasterGeneration}:${this.arShadowCasterCount}`;
+    return `${this.cityShadows.castingGeneration}:${this.cityShadows.casterCount}`;
   }
 
   /** Adds the shadow prototype's props (pole, plane) to the placed content. */
@@ -2687,12 +2784,9 @@ export class BuildingView {
     this.reapplyArShadowCasting();
   }
 
+  /** Casters changed: the flags re-derived from the held inputs (D7). */
   private reapplyArShadowCasting(): void {
-    this.arShadowCasterGeneration += 1;
-    this.arShadowCasterCount = applyArShadowCasting(
-      this.content.root,
-      this.arShadowCasting,
-    );
+    this.cityShadows.castersChanged();
   }
 
   /**
@@ -2799,9 +2893,8 @@ export class BuildingView {
   dispose(): void {
     // Cancelled FIRST: a frame already queued would otherwise fire against a
     // disposed context, which crashes rather than leaks.
-    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.cancelFrame();
     this.frameTask = undefined;
-    this.frame = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
     // never sees them, and `quest-beacon.test.ts` exercises `dispose()` in
@@ -2810,6 +2903,7 @@ export class BuildingView {
     // "cancelled FIRST" stays literally true (PR #343 review), and pinned —
     // call and order — by `building-view-content.test.ts`.
     this.questBeacons.dispose();
+    this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();
     this.container.removeEventListener("pointerdown", this.onPointerStart);

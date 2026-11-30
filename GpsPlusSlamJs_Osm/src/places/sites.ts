@@ -164,7 +164,7 @@ export const CORPUS_SITES: readonly CorpusSite[] = [
     position: { lat: 51.5055, lng: -0.0754 },
     trait: "bridge-structure",
     reason:
-      "Two masonry towers over the Thames with a road deck between them: ways that cross buildings and barriers in plan while running above or below them, which is exactly the case DEC-R12-1 refuses to cut a gap for.",
+      "Two masonry towers over the Thames with a road deck between them: ways that cross buildings and barriers in plan while running above or below them, which is exactly the case where no gap is cut.",
     captureRes: 9,
   },
   {
@@ -173,7 +173,7 @@ export const CORPUS_SITES: readonly CorpusSite[] = [
     position: { lat: 51.5007, lng: -0.1246 },
     trait: "gated-perimeter",
     reason:
-      "A palace enclosed by mapped walls and railings carrying gate and entrance nodes — the case DEC-R12-1 DOES open a gap for, and the one no other corpus site exercises at scale.",
+      "A palace enclosed by mapped walls and railings carrying gate and entrance nodes — the case where a gate DOES open a gap in a barrier, and the one no other corpus site exercises at scale.",
     captureRes: 9,
   },
 ];

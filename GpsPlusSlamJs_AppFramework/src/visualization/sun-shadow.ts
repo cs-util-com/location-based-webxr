@@ -59,9 +59,19 @@ export interface SunShadow {
   /** Whether `update(now)` would re-render the map; changes nothing. */
   wouldUpdate(now: ShadowUpdateState): boolean;
   /**
-   * Free the map's GPU memory and forget what it was rendered for; the
-   * light keeps casting, and the next `update` renders a new map. For a
-   * view that stops showing the shadow for a while.
+   * Places the light as `update` does on a call that renders nothing, and
+   * never renders: for a caller that has already decided this map waits (a
+   * frame the two-map controller gives to the other map). Returns false
+   * before the first render (no pose yet; the light is left alone).
+   */
+  follow(sunDir: Vec3): boolean;
+  /**
+   * Free the map's GPU memory (the VSM blur target too) and forget what it
+   * was rendered for; a render still pending is cancelled, so nothing
+   * reallocates the map before the next `update`, which renders a new one.
+   * The light keeps casting: a caller that renders while released must set
+   * the shadow's intensity to 0 itself, or receivers read an empty map. For
+   * a view that stops showing the shadow for a while.
    */
   release(): void;
   /** How many shadow-map renders `update` has requested. */
@@ -179,14 +189,41 @@ export function createSunShadow(options: SunShadowOptions): SunShadow {
     renders += 1;
   };
 
+  /**
+   * The light between renders. With `lightFollowsSun` and a render still
+   * pending (three has not drawn it yet), the pass will use the light's
+   * pose of THEN, so the rendered state takes the newest sun: the next
+   * update decision compares against what is really in the map.
+   */
+  const follow = (sunDir: Vec3): boolean => {
+    if (disposed || !pose) return false;
+    placeLight(pose, sunDir);
+    if (
+      options.lightFollowsSun === true &&
+      light.shadow.needsUpdate &&
+      lastRendered
+    ) {
+      lastRendered = {
+        ...lastRendered,
+        sunDir: [sunDir[0], sunDir[1], sunDir[2]],
+      };
+    }
+    return true;
+  };
+
   return {
     update(now, fit = {}) {
       if (disposed) return false;
       const render = shadowNeedsUpdate(lastRendered, now, options.thresholds);
-      if (render) renderPose(now, fit);
-      if (pose) placeLight(pose, now.sunDir);
-      return render;
+      if (!render) {
+        follow(now.sunDir);
+        return false;
+      }
+      renderPose(now, fit);
+      placeLight(pose!, now.sunDir);
+      return true;
     },
+    follow,
     wouldUpdate(now) {
       if (disposed) return false;
       return shadowNeedsUpdate(lastRendered, now, options.thresholds);
@@ -194,6 +231,9 @@ export function createSunShadow(options: SunShadowOptions): SunShadow {
     release() {
       light.shadow.map?.dispose();
       light.shadow.map = null;
+      light.shadow.mapPass?.dispose();
+      light.shadow.mapPass = null;
+      light.shadow.needsUpdate = false;
       lastRendered = undefined;
     },
     get renders() {

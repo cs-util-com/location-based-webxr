@@ -11,6 +11,12 @@
  * The `low` tier has one map: the sun itself carries the far bounds and no
  * second light exists, so the rewrite stays inert.
  *
+ * Preconditions: no other shadow-casting directional light comes before the
+ * sun in the scene (three numbers casting lights in traversal order, and the
+ * rewrite takes shadow 0 as the near map); in the `off` tier the controller
+ * never writes the sun's cast flag, so a caller that set it (a compile
+ * check) keeps owning it.
+ *
  * @see two-map-sun-shadow.ts.md
  */
 
@@ -51,6 +57,7 @@ export interface TwoMapShadowOptions {
   readonly halfWidthSteps?: readonly number[];
   readonly floorDeg?: number;
   readonly fullDeg?: number;
+  /** Beyond the last caster, metres; must be > 0 (the pose needs D > R). */
   readonly marginM?: number;
   /** The near map's depth fade starts this fraction of R past its centre. */
   readonly fadeFraction?: number;
@@ -86,9 +93,16 @@ export interface TwoMapSunShadow {
    * (a far render deferred by `split`).
    */
   update(input: TwoMapShadowInput): MapRenderPlan;
-  /** Free both maps' GPU memory; `update` renders nothing until `restore`. */
+  /**
+   * Free both maps' GPU memory and draw no shadow (intensity 0). Released
+   * means hands-off: `update` only remembers its input and touches neither
+   * the light nor a map until `restore`.
+   */
   release(): void;
-  /** After `release`: the next `update` renders both maps once. */
+  /**
+   * After `release`: re-aims the light along the newest sun, sets its
+   * strength and requests both maps once (an `update` with the last input).
+   */
   restore(): void;
   /** Switch the tier; `off` stops casting and removes the far light. */
   setTier(tier: ShadowTier): void;
@@ -96,11 +110,17 @@ export interface TwoMapSunShadow {
   readonly renders: number;
   /** The far light, or undefined with fewer than two maps (tests, probes). */
   readonly farLight: THREE.DirectionalLight | undefined;
-  /** Stop casting, remove the far light, restore the sun as it was found. */
+  /**
+   * Stop casting, remove the far light and give the sun back its cast flag
+   * and shadow intensity as found, but aimed along the newest sun.
+   */
   dispose(): void;
 }
 
 const DEG = Math.PI / 180;
+const UNIT_TOLERANCE = 1e-6;
+/** 1 cm: a city box that moved less than this is the same box. */
+const CITY_KEY_STEP_M = 0.01;
 
 interface Maps {
   readonly near: SunShadow;
@@ -122,6 +142,34 @@ function assertInput(input: TwoMapShadowInput): void {
       'the sun direction and target must be finite and the camera distance positive'
     );
   }
+  // A short vector would read as a low sun and silently draw no shadow.
+  const length = Math.hypot(...input.sunDir);
+  if (Math.abs(length - 1) > UNIT_TOLERANCE) {
+    throw new RangeError(
+      `the sun direction must be a unit vector, got length ${length}`
+    );
+  }
+}
+
+function assertMargin(marginM: number): void {
+  // D = max(R, ...) + margin must exceed R, or the pose throws for a sun
+  // near the zenith.
+  if (!(Number.isFinite(marginM) && marginM > 0)) {
+    throw new RangeError(`the margin must be finite and > 0, got ${marginM}`);
+  }
+}
+
+/**
+ * The city box as part of a whole-city map's caster key: its centre (the
+ * height too), half extent and tallest caster on a 1 cm grid, so a
+ * re-anchor of any size or a lower ground re-renders the map while a
+ * centre recomputed with float noise does not.
+ */
+function cityKey(city: CityBox): string {
+  const { centre: c, halfExtentM, maxHeightM } = city;
+  return [c[0], c[1], c[2], halfExtentM, maxHeightM]
+    .map((v) => Math.round(v / CITY_KEY_STEP_M))
+    .join(',');
 }
 
 /**
@@ -129,7 +177,8 @@ function assertInput(input: TwoMapShadowInput): void {
  * a child of `parent`: the far light is added after it, so three makes the
  * sun shadow 0 (three orders casting lights by traversal).
  *
- * @throws RangeError when `sun` is not a child of `parent`.
+ * @throws RangeError when `sun` is not a child of `parent`, or for a margin
+ *   that is not > 0.
  */
 export function createTwoMapSunShadow(config: {
   readonly sun: THREE.DirectionalLight;
@@ -148,6 +197,7 @@ export function createTwoMapSunShadow(config: {
     fullDeg: o.fullDeg ?? SHADOW_FIT.fullDeg,
   };
   const marginM = o.marginM ?? SHADOW_FIT.marginM;
+  assertMargin(marginM);
   const thresholds = {
     sunDeg: o.sunUpdateDeg ?? SUN_SHADOW.sunUpdateDeg,
     innerFraction: o.innerFraction ?? SUN_SHADOW.innerFraction,
@@ -158,8 +208,8 @@ export function createTwoMapSunShadow(config: {
   let finished = false;
   let lastCentre: Vec3 | undefined;
   let lastDistance = 0;
-  /** The newest sun and target, to leave the light along them. */
-  let lastSun: { readonly dir: Vec3; readonly target: Vec3 } | undefined;
+  /** The newest input, to leave the light along its sun and to restore. */
+  let lastInput: TwoMapShadowInput | undefined;
   let farDeferred = false;
   let rendersBefore = 0;
 
@@ -176,12 +226,12 @@ export function createTwoMapSunShadow(config: {
     const farLight = new THREE.DirectionalLight(0xffffff, 0);
     farLight.name = 'two-map far shadow';
     parent.add(farLight, farLight.target);
-    // innerFraction 0: any move of the city centre re-renders the far map
-    // (a quarter of a city-sized square would ignore re-anchors of 500 m).
+    // A move of the city box re-renders this map through its caster key
+    // (`cityState`), whatever the re-centre fraction.
     const far = createSunShadow({
       light: farLight,
       mapSize: spec.farSize,
-      thresholds: { ...thresholds, innerFraction: 0 },
+      thresholds,
     });
     return { near, far, farLight, spec };
   };
@@ -216,7 +266,14 @@ export function createTwoMapSunShadow(config: {
     if (maps.farLight) parent.remove(maps.farLight, maps.farLight.target);
     maps = undefined;
     farDeferred = false;
-    if (lastSun) placeAlongSun(lastSun.dir, lastSun.target);
+    if (lastInput) placeAlongSun(lastInput.sunDir, lastInput.target);
+  };
+
+  const releaseMaps = (): void => {
+    if (!maps) return;
+    maps.near.release();
+    maps.far?.release();
+    sun.shadow.intensity = 0;
   };
 
   /** The near state: R from the camera distance, centre on the texel grid. */
@@ -234,12 +291,15 @@ export function createTwoMapSunShadow(config: {
     };
   };
 
-  /** The whole-city state: the city's square, centred on its ground. */
+  /**
+   * The whole-city state: the city's square, centred on its ground, keyed
+   * on the city box too (any move of it re-renders, `cityKey`).
+   */
   const cityState = (input: TwoMapShadowInput): ShadowUpdateState => ({
     sunDir: input.sunDir,
     centre: input.city.centre,
     halfWidthM: input.city.halfExtentM,
-    casterGeneration: input.casterGeneration,
+    casterGeneration: `${input.casterGeneration}#${cityKey(input.city)}`,
     casterOffsetM: 0,
   });
 
@@ -278,9 +338,15 @@ export function createTwoMapSunShadow(config: {
       farDeferred,
     });
     farDeferred = plan.again && !plan.far;
-    const sunFit = plan.near ? fitFor(sunState, input, two) : {};
-    m.near.update(sunState, sunFit);
-    if (plan.near) remember(sunState, sunFit);
+    if (plan.near) {
+      const sunFit = fitFor(sunState, input, two);
+      m.near.update(sunState, sunFit);
+      remember(sunState, sunFit);
+    } else if (!m.near.follow(input.sunDir)) {
+      // A deferred map must not render here: `update` would decide again,
+      // and with an empty fit (D = R + 30 m, a hole under a low sun).
+      placeAlongSun(input.sunDir, input.target);
+    }
     if (plan.far) m.far?.update(farState, fitFor(farState, input, false));
     return plan;
   };
@@ -289,41 +355,48 @@ export function createTwoMapSunShadow(config: {
 
   maps = makeMaps(config.tier);
 
+  const update = (input: TwoMapShadowInput): MapRenderPlan => {
+    assertInput(input);
+    if (finished) return none;
+    lastInput = {
+      ...input,
+      sunDir: copyVec(input.sunDir),
+      target: copyVec(input.target),
+    };
+    // Released: hands-off until `restore`.
+    if (released) return none;
+    // Off or below the floor: no map, the light still shades from the
+    // current sun.
+    if (!maps) {
+      placeAlongSun(input.sunDir, input.target);
+      return none;
+    }
+    const strength = shadowStrengthAt(elevationDeg(input.sunDir), ramp);
+    sun.shadow.intensity = strength;
+    if (strength === 0) {
+      placeAlongSun(input.sunDir, input.target);
+      return none;
+    }
+    return updateMaps(input, maps);
+  };
+
   return {
-    update(input) {
-      assertInput(input);
-      if (finished) return none;
-      lastSun = { dir: copyVec(input.sunDir), target: copyVec(input.target) };
-      // Off, released or below the floor: no map, the light still shades
-      // from the current sun.
-      if (!maps || released) {
-        placeAlongSun(input.sunDir, input.target);
-        return none;
-      }
-      const strength = shadowStrengthAt(elevationDeg(input.sunDir), ramp);
-      sun.shadow.intensity = strength;
-      if (strength === 0) {
-        placeAlongSun(input.sunDir, input.target);
-        return none;
-      }
-      return updateMaps(input, maps);
-    },
+    update,
     release() {
+      if (finished) return;
       released = true;
-      maps?.near.release();
-      maps?.far?.release();
+      releaseMaps();
     },
     restore() {
+      if (finished || !released) return;
       released = false;
+      if (lastInput) update(lastInput);
     },
     setTier(tier) {
       if (finished) return;
       dropMaps();
       maps = makeMaps(tier);
-      if (released) {
-        maps?.near.release();
-        maps?.far?.release();
-      }
+      if (released) releaseMaps();
     },
     get renders() {
       return (

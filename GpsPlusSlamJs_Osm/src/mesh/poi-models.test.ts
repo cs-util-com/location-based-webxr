@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_RULE_TABLE_CSV } from "../rules/default-rules.js";
 import { POI_MODELS, poiModelFor } from "./poi-models.js";
-import {
-  POI_MODEL_LIMIT,
-  parseUsageCount,
-  rankPoiKinds,
-} from "./poi-ranking.js";
 import { POI_KEYS, poiKind } from "./poi.js";
 
 /**
@@ -21,23 +15,11 @@ import { POI_KEYS, poiKind } from "./poi.js";
  * fifty hand-written tests: a model added without satisfying it fails on
  * registration, and no one has to remember to write its test.
  *
- * The ranking gets the same treatment. It is committed rather than derived at
- * runtime — the sheet is publicly editable and the set of models that exist must
- * not depend on it — so something has to notice when the two drift.
+ * Which kinds are in the registry is checked against the captured usage counts
+ * in `scripts/poi-usage-counts.test.mjs`, where the counts live.
  */
 describe("the POI model registry", () => {
   const entries = [...POI_MODELS.values()];
-
-  it("covers exactly the top fifty kinds the sheet ranks", () => {
-    // THE ASSERTION THAT KEEPS THE TWO HALVES HONEST. A ranked kind with no
-    // model is a marker that silently falls back to a cone; a model for a kind
-    // outside the fifty is work spent on something the data says is rare.
-    const ranked = rankPoiKinds(DEFAULT_RULE_TABLE_CSV, POI_MODEL_LIMIT);
-    expect(ranked).toHaveLength(POI_MODEL_LIMIT);
-    expect([...POI_MODELS.keys()].sort()).toEqual(
-      ranked.map((entry) => entry.kind).sort(),
-    );
-  });
 
   it("only models kinds a POI marker can actually be placed for", () => {
     // `poi.ts` marks NODES carrying one of nine keys. A model for a `landuse` or
@@ -453,41 +435,5 @@ describe("the §4 rebuilt models", () => {
     // frame pieces.
     const mesh = poiModelFor("amenity=bench")?.mesh;
     expect((mesh?.triangleCount ?? 0) / 12).toBeGreaterThanOrEqual(9);
-  });
-});
-
-describe("parseUsageCount", () => {
-  it("reads the space-grouped number and ignores the percentage", () => {
-    // The live sheet writes `"6 109 792\n30.12%"`. `Number` gives NaN, which
-    // would rank everything equally; reading the second line as digits would
-    // rank a rare tag at "3012".
-    expect(parseUsageCount("6 109 792\n30.12%")).toBe(6109792);
-    expect(parseUsageCount("1234")).toBe(1234);
-  });
-
-  it("returns undefined for anything that is not a count", () => {
-    expect(parseUsageCount(undefined)).toBeUndefined();
-    expect(parseUsageCount("")).toBeUndefined();
-    expect(parseUsageCount("lots")).toBeUndefined();
-  });
-});
-
-describe("rankPoiKinds", () => {
-  it("orders by count, most common first", () => {
-    const ranked = rankPoiKinds(DEFAULT_RULE_TABLE_CSV, POI_MODEL_LIMIT);
-    for (let i = 1; i < ranked.length; i++) {
-      expect((ranked[i - 1] as { count: number }).count).toBeGreaterThanOrEqual(
-        (ranked[i] as { count: number }).count,
-      );
-    }
-  });
-
-  it("is stable, so the committed list does not drift between runs", () => {
-    // Ties break on the kind string. Without that, two tags with equal counts
-    // would swap places between runs and the committed list would look like it
-    // had been edited when nothing had changed.
-    const a = rankPoiKinds(DEFAULT_RULE_TABLE_CSV, POI_MODEL_LIMIT);
-    const b = rankPoiKinds(DEFAULT_RULE_TABLE_CSV, POI_MODEL_LIMIT);
-    expect(a.map((entry) => entry.kind)).toEqual(b.map((entry) => entry.kind));
   });
 });
