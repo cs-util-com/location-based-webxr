@@ -94,7 +94,7 @@ describe("pairsAboveScore properties", () => {
             Array.from({ length: lo.length / 2 }, (_, i) => lo[2 * i]),
           );
           for (let i = 0; i < hi.length; i += 2) {
-            expect(loSet.has(hi[i]!)).toBe(true);
+            expect(loSet.has(hi[i])).toBe(true);
           }
           for (let i = 0; i < lo.length; i += 2) {
             expect(lo[i]!).toBeLessThan(nA);

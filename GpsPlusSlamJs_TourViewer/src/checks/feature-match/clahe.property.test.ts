@@ -65,21 +65,19 @@ describe("claheGrey properties", () => {
       fc.property(image, spec, ({ w, h, grey }, s) => {
         const out = claheGrey(grey, w, h, s);
         const bound = 255 * (s.tiles / w + s.tiles / h) + 1;
+        let worst = 0;
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             const i = y * w + x;
             if (x + 1 < w && grey[i] === grey[i + 1]) {
-              expect(Math.abs(out[i]! - out[i + 1]!)).toBeLessThanOrEqual(
-                bound,
-              );
+              worst = Math.max(worst, Math.abs(out[i]! - out[i + 1]!));
             }
             if (y + 1 < h && grey[i] === grey[i + w]) {
-              expect(Math.abs(out[i]! - out[i + w]!)).toBeLessThanOrEqual(
-                bound,
-              );
+              worst = Math.max(worst, Math.abs(out[i]! - out[i + w]!));
             }
           }
         }
+        expect(worst).toBeLessThanOrEqual(bound);
       }),
     );
   });
