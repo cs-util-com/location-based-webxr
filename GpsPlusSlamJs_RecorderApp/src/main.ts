@@ -197,7 +197,6 @@ import {
   type RecordingOptions,
 } from './state/recording-options';
 import { initSettingsModal } from './ui/settings-modal';
-import { wireRevisitLogCopy } from './ui/revisit-log-copy';
 import { guardSlidersIn } from 'gps-plus-slam-app-framework/utils/slider-scroll-guard';
 
 import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter';
@@ -272,26 +271,12 @@ const arSessionResources = createArSessionResources();
 
 /**
  * The log of the current or last AR session's revisit correction, for the
- * settings modal's copy button. A handle to a diagnostic text buffer, not
- * app state: nothing renders from it, replays it or undoes it, and it must
+ * HUD menu's Copy revisit correction log entry. A handle to a diagnostic
+ * text buffer, not app state: nothing renders from it, replays it or undoes it, and it must
  * outlive the session (the tester copies it after leaving AR), which the
  * AR-scoped resource slot does not.
  */
 let revisitLog: (() => string) | null = null;
-
-/** Wires the settings modal's "Copy revisit correction log" button, if present. */
-function wireRevisitLogButton(): void {
-  const button = document.getElementById('btn-copy-revisit-log');
-  if (!(button instanceof HTMLButtonElement)) return;
-  wireRevisitLogCopy({
-    button,
-    getLog: () => revisitLog?.() ?? null,
-    copyText: navigator.clipboard
-      ? (text) => navigator.clipboard.writeText(text)
-      : undefined,
-    showError,
-  });
-}
 
 /**
  * The QR HUD row's per-session state. It lives in its own module because it
@@ -936,6 +921,7 @@ function mountHudMenu(): HudOverflowMenu | null {
           ),
       },
       getDebugPanel: () => debugWheel,
+      getRevisitLog: () => revisitLog?.() ?? null,
     }),
     isRecording: () => storeRef.get().getState().recording.isRecording,
     keepOut: () =>
@@ -984,7 +970,6 @@ async function main(): Promise<void> {
     },
     () => handleClearRefPointCache()
   );
-  wireRevisitLogButton();
 
   // Initialize ref point picker modal content BEFORE WebXR check
   // This allows E2E tests to work even without WebXR support

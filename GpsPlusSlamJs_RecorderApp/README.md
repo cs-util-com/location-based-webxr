@@ -777,7 +777,7 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
      - tick "Correct drift on revisits" and save.
   5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
   6. Walk a loop that comes back to its start. Watch the frame tiles placed on the first lap: when you come back, they move back onto their place. The ref-point spheres and the fused GPS markers do not move in this version, so they disagree with the tiles by the correction.
-  7. After the session, and before the next Enter AR (which starts a new log), open Settings and press "Copy revisit correction log". The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
+  7. After the session, and before the next Enter AR (which starts a new log), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
 
 ### Tech Stack
 
