@@ -1,0 +1,2455 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Unfinished zips - alert sheet</title>
+    <!--
+      PROTOTYPE 1: FULL-SCREEN BLOCKING ALERT SHEET (throwaway, every
+      interaction is faked; no file APIs, no network).
+
+      Direction: when recordings exist whose zip on the phone was never
+      finished, the recorder covers its setup screen with one sheet that has
+      no close button. It goes away only when every such recording has a
+      decision: its zip completed, or its loss accepted.
+
+      Key choices:
+      - Amber, not red. The data is still safe in browser storage, so the
+        sheet warns calmly but cannot be missed. Red appears only in the
+        accept-loss confirmation, the one place where data is deleted.
+      - One card per recording, each with its own "Complete zip" and
+        "Accept loss". "Complete all" runs the same per-file flow as a queue,
+        because Android needs one pick (and one permission) per file;
+        smallest first, so each finished zip frees room for the next.
+      - Before the system picker opens, a guide sheet names the exact folder
+        and file to pick: the system picker itself cannot be annotated.
+        "Save as a new file" is offered there and on every card.
+      - Accept loss is two steps: a confirm sheet lists exactly what is lost
+        for good (images, session.json, MB) and what stays (the incomplete
+        zip); its delete button unlocks only after an "I understand" tick.
+      - Cancel, refused permission, wrong file and a failed write each keep
+        the card listed with a plain sentence of what happened, plus
+        Try again / Save as a new file / Accept loss. No dead ends.
+      - "Status unknown" recordings (older than the tracking) sit in their
+        own grey-blue group below. They never block a start and never vanish.
+      - Free space is a separate, non-blocking card. Its meter updates as
+        completed or accepted recordings free their browser copies, and the
+        same card shows on the setup screen afterwards.
+
+      Review controls (URL, or the small dashed "P" button top right):
+        ?state=start|guide|picker|permission|writing|cancelled|failed|done|
+               loss|loss-all|unknown-delete|decided|setup|space-only
+        &space=ok|low|critical     free space on the phone
+        &write=ok|fail-once|fail   outcome of a zip write
+        &reopen=same|copy          what Android does when the old zip is
+                                   picked again: write into it, or save a
+                                   "(1)" copy next to it (spike M1 decides)
+        &pc=0                      hides the "P" button
+    -->
+    <style>
+      :root {
+        --bg: #030712;
+        --sheet: #0d121b;
+        --card: #1a2230;
+        --card-2: #141a25;
+        --line: rgb(255 255 255 / 13%);
+        --text: #f9fafb;
+        --muted: #cdd3dc;
+        --dim: #a3acb9;
+        --amber: #fbbf24;
+        --amber-ink: #fde68a;
+        --amber-bg: rgb(245 158 11 / 15%);
+        --amber-line: rgb(245 158 11 / 60%);
+        --blue: #2563eb;
+        --blue-h: #1d4ed8;
+        --blue-soft: #93c5fd;
+        --slate: #94a3b8;
+        --slate-bg: rgb(148 163 184 / 10%);
+        --slate-line: rgb(148 163 184 / 40%);
+        --green: #4ade80;
+        --green-bg: rgb(34 197 94 / 13%);
+        --green-line: rgb(74 222 128 / 50%);
+        --red: #fca5a5;
+        --red-600: #dc2626;
+        --red-bg: rgb(239 68 68 / 13%);
+        --red-line: rgb(248 113 113 / 55%);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans',
+          sans-serif,
+          'Apple Color Emoji',
+          'Segoe UI Emoji',
+          'Noto Color Emoji';
+        font-size: 16px;
+        line-height: 1.45;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        overflow: hidden;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .mono {
+        font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      }
+      svg {
+        flex: none;
+      }
+
+      /* ================= Mock setup screen (background) ================= */
+      #setup {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 90%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      .setup-card {
+        background: #1f2937;
+        border-radius: 0.75rem;
+        width: 100%;
+        max-width: 28rem;
+        max-height: 100%;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 25px 50px -12px rgb(0 0 0 / 50%);
+      }
+      .setup-scroll {
+        overflow-y: auto;
+        padding: 20px 20px 12px;
+        min-height: 0;
+        flex: 1;
+      }
+      .setup-titlebar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .setup-titlebar h2 {
+        margin: 0;
+        font-size: 1.5rem;
+      }
+      .setup-label {
+        font-size: 0.875rem;
+        color: #9ca3af;
+        margin: 14px 0 4px;
+      }
+      .setup-box {
+        background: rgb(55 65 81 / 50%);
+        border-radius: 0.5rem;
+        padding: 12px;
+        font-size: 0.9rem;
+      }
+      .setup-box + .setup-box {
+        margin-top: 12px;
+      }
+      .perm-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 3px 0;
+      }
+      .perm-row .ok {
+        color: var(--green);
+      }
+      .setup-save {
+        width: 100%;
+        text-align: left;
+        background: var(--blue);
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 10px 12px;
+        margin-top: 8px;
+        cursor: pointer;
+        min-height: 44px;
+      }
+      .setup-small {
+        font-size: 0.8rem;
+        color: #9ca3af;
+        margin: 6px 0 0;
+      }
+      .setup-foot {
+        border-top: 1px solid #374151;
+        padding: 14px 16px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #enter-hint {
+        margin: 0;
+        text-align: center;
+        font-size: 0.8rem;
+        color: #facc15;
+      }
+      #btn-enter-ar {
+        width: 100%;
+        background: var(--red-600);
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 16px;
+        font-size: 1.125rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      #btn-enter-ar:disabled {
+        background: #4b5563;
+        cursor: not-allowed;
+      }
+      .setup-notice {
+        border-radius: 0.6rem;
+        padding: 12px;
+        margin-bottom: 12px;
+        font-size: 0.92rem;
+      }
+      .setup-unknown {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        border: 1px solid var(--slate-line);
+        background: var(--slate-bg);
+        color: var(--muted);
+      }
+      .setup-unknown p {
+        margin: 0;
+        flex: 1;
+      }
+
+      /* ======================= The alert sheet ======================= */
+      #alert {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        background: var(--sheet);
+        animation: rise 0.24s ease-out;
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(18px);
+          opacity: 0;
+        }
+      }
+      #alert-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 39;
+        background: rgb(0 0 0 / 70%);
+      }
+      .head {
+        flex: none;
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        padding: calc(16px + env(safe-area-inset-top)) 16px 14px;
+        border-bottom: 1px solid var(--amber-line);
+        background: linear-gradient(
+          180deg,
+          rgb(245 158 11 / 24%),
+          rgb(245 158 11 / 8%)
+        );
+        border-top: 5px solid var(--amber);
+      }
+      .head.ok {
+        border-top-color: var(--green);
+        border-bottom-color: var(--green-line);
+        background: linear-gradient(
+          180deg,
+          rgb(34 197 94 / 20%),
+          rgb(34 197 94 / 6%)
+        );
+      }
+      .head.calm {
+        border-top-color: var(--slate);
+        border-bottom-color: var(--slate-line);
+        background: var(--slate-bg);
+      }
+      .head-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--amber);
+        color: #1f1300;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+      .head.ok .head-icon {
+        background: var(--green);
+        color: #052e14;
+      }
+      .head.calm .head-icon {
+        background: var(--slate);
+        color: #0f172a;
+      }
+      .head-icon svg {
+        width: 26px;
+        height: 26px;
+      }
+      .head-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .kicker {
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--amber-ink);
+      }
+      .head.ok .kicker {
+        color: #bbf7d0;
+      }
+      .head.calm .kicker {
+        color: var(--muted);
+      }
+      .head h1 {
+        margin: 2px 0 0;
+        font-size: 1.4rem;
+        line-height: 1.2;
+        outline: none;
+      }
+      .head-close {
+        flex: none;
+        min-width: 48px;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        background: rgb(255 255 255 / 10%);
+        cursor: pointer;
+        font-size: 1.5rem;
+      }
+      .body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 14px 16px 20px;
+      }
+      .body-inner {
+        max-width: 640px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .intro {
+        margin: 0;
+        color: var(--muted);
+        font-size: 1rem;
+      }
+      .intro strong {
+        color: var(--text);
+      }
+      details.why {
+        color: var(--dim);
+        font-size: 0.92rem;
+      }
+      details.why summary {
+        cursor: pointer;
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        color: var(--blue-soft);
+      }
+      details.why p {
+        margin: 4px 0 0;
+      }
+      .group-title {
+        margin: 6px 0 0;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--amber-ink);
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .group-title.calm {
+        color: var(--muted);
+      }
+      .group-title .count {
+        font-weight: 600;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--dim);
+      }
+
+      /* Cards */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-left: 5px solid var(--amber);
+        border-radius: 14px;
+        padding: 14px 14px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .card.calm {
+        background: var(--card-2);
+        border-left-color: var(--slate);
+      }
+      .card.st-done,
+      .card.st-saved {
+        border-left-color: var(--green);
+      }
+      .card.st-lost,
+      .card.st-deleted {
+        border-left-color: #6b7280;
+        background: var(--card-2);
+      }
+      .card.st-writing {
+        border-left-color: var(--blue);
+      }
+      .card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .card h3 {
+        margin: 0;
+        font-size: 1.08rem;
+        line-height: 1.3;
+      }
+      .card .dur {
+        color: var(--dim);
+        font-size: 0.92rem;
+        white-space: nowrap;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 0.93rem;
+      }
+      .file {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        background: rgb(0 0 0 / 28%);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-size: 0.9rem;
+      }
+      .file svg {
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+        color: var(--dim);
+      }
+      .file .fname {
+        word-break: break-all;
+        color: var(--text);
+      }
+      .file .fsub {
+        display: block;
+        color: var(--dim);
+        font-size: 0.84rem;
+      }
+      .missing {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        color: var(--amber-ink);
+        font-weight: 600;
+        font-size: 0.97rem;
+      }
+      .missing svg {
+        width: 20px;
+        height: 20px;
+        margin-top: 1px;
+        color: var(--amber);
+      }
+      .notice {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+        border-radius: 10px;
+        padding: 10px 11px;
+        font-size: 0.95rem;
+        border: 1px solid transparent;
+      }
+      .notice svg {
+        width: 20px;
+        height: 20px;
+        margin-top: 1px;
+      }
+      .notice p {
+        margin: 0;
+      }
+      .n-warn {
+        background: var(--amber-bg);
+        border-color: var(--amber-line);
+        color: var(--amber-ink);
+      }
+      .n-err {
+        background: var(--red-bg);
+        border-color: var(--red-line);
+        color: #fecaca;
+      }
+      .n-ok {
+        background: var(--green-bg);
+        border-color: var(--green-line);
+        color: #dcfce7;
+      }
+      .n-ok svg {
+        color: var(--green);
+      }
+      .n-gone {
+        background: rgb(255 255 255 / 5%);
+        border-color: var(--line);
+        color: var(--muted);
+      }
+      .n-info {
+        background: var(--slate-bg);
+        border-color: var(--slate-line);
+        color: var(--muted);
+      }
+
+      /* Buttons */
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 2px;
+      }
+      .actions.three {
+        grid-template-columns: 1fr 1fr;
+      }
+      .actions.three .btn:first-child {
+        grid-column: 1 / -1;
+      }
+      .btn {
+        min-height: 52px;
+        border-radius: 12px;
+        border: 0;
+        padding: 10px 12px;
+        font-weight: 650;
+        font-size: 1rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        text-align: center;
+        touch-action: manipulation;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn:focus-visible,
+      .link-btn:focus-visible {
+        outline: 3px solid var(--blue-soft);
+        outline-offset: 2px;
+      }
+      .btn-primary {
+        background: var(--blue);
+      }
+      .btn-primary:not(:disabled):active {
+        background: var(--blue-h);
+      }
+      .btn-outline {
+        background: transparent;
+        border: 2px solid rgb(255 255 255 / 38%);
+      }
+      .btn-loss {
+        background: transparent;
+        border: 2px solid var(--red-line);
+        color: var(--red);
+      }
+      .btn-white {
+        background: #f9fafb;
+        color: #111827;
+      }
+      .btn-danger {
+        background: var(--red-600);
+      }
+      .btn-big {
+        width: 100%;
+        min-height: 58px;
+        font-size: 1.08rem;
+      }
+      .btn svg {
+        width: 20px;
+        height: 20px;
+      }
+      .link-btn {
+        background: none;
+        border: 0;
+        padding: 6px 2px;
+        min-height: 44px;
+        color: var(--blue-soft);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+        font-size: 0.95rem;
+        text-align: left;
+      }
+      .link-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .link-btn.danger-link {
+        color: var(--red);
+        align-self: center;
+      }
+
+      /* Progress */
+      .progress {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ptext {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .bar {
+        height: 12px;
+        border-radius: 99px;
+        background: rgb(255 255 255 / 12%);
+        overflow: hidden;
+      }
+      .bar span {
+        display: block;
+        height: 100%;
+        border-radius: 99px;
+        background:
+          repeating-linear-gradient(
+            -45deg,
+            rgb(255 255 255 / 18%) 0 8px,
+            transparent 8px 16px
+          ),
+          var(--blue);
+        background-size:
+          22px 22px,
+          auto;
+        animation: stripes 0.8s linear infinite;
+        transition: width 0.1s linear;
+      }
+      @keyframes stripes {
+        to {
+          background-position:
+            22px 0,
+            0 0;
+        }
+      }
+      .phint {
+        margin: 0;
+        color: var(--dim);
+        font-size: 0.88rem;
+      }
+
+      /* Storage card */
+      .storage {
+        border-radius: 14px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        background: var(--card-2);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .storage-head {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .storage-head svg {
+        width: 22px;
+        height: 22px;
+        color: var(--amber);
+      }
+      .storage.critical .storage-head svg {
+        color: #f87171;
+      }
+      .storage h3 {
+        margin: 0;
+        font-size: 1rem;
+        flex: 1;
+      }
+      .storage .free-big {
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .meter {
+        display: flex;
+        height: 12px;
+        border-radius: 99px;
+        overflow: hidden;
+        background: rgb(255 255 255 / 10%);
+      }
+      .meter .m-free {
+        background: var(--amber);
+        transition: width 0.25s;
+      }
+      .storage.critical .meter .m-free {
+        background: #f87171;
+      }
+      .meter .m-cache {
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--slate) 0 4px,
+          rgb(148 163 184 / 45%) 4px 8px
+        );
+        transition: width 0.25s;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 0.85rem;
+        color: var(--dim);
+      }
+      .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        margin-right: 5px;
+        vertical-align: -1px;
+      }
+      .storage ul {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+      .storage li + li {
+        margin-top: 3px;
+      }
+      .storage strong {
+        color: var(--text);
+      }
+      .footnote {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--dim);
+      }
+
+      /* Footer */
+      .foot {
+        flex: none;
+        border-top: 1px solid var(--line);
+        background: #0a0e15;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      }
+      .foot-inner {
+        max-width: 640px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .foot-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
+      .dots {
+        display: inline-flex;
+        gap: 5px;
+      }
+      .dots i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 2px solid var(--amber);
+      }
+      .dots i.on {
+        background: var(--green);
+        border-color: var(--green);
+      }
+      .foot-note {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--amber-ink);
+      }
+      .foot-lock {
+        margin: 0;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.82rem;
+        color: var(--dim);
+        text-align: center;
+      }
+      .foot-lock svg {
+        width: 14px;
+        height: 14px;
+      }
+      .foot-row {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      /* ======================= Overlays ======================= */
+      #scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgb(0 0 0 / 62%);
+      }
+      .sheet2 {
+        position: fixed;
+        z-index: 61;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 94%;
+        overflow-y: auto;
+        background: #151c28;
+        border-top: 1px solid var(--line);
+        border-radius: 20px 20px 0 0;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        animation: sheetup 0.2s ease-out;
+        box-shadow: 0 -10px 40px rgb(0 0 0 / 50%);
+      }
+      @keyframes sheetup {
+        from {
+          transform: translateY(40px);
+          opacity: 0;
+        }
+      }
+      .sheet2-inner {
+        max-width: 560px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .grab {
+        width: 40px;
+        height: 5px;
+        border-radius: 3px;
+        background: rgb(255 255 255 / 30%);
+        margin: 0 auto 4px;
+      }
+      .sheet2 h2 {
+        margin: 0;
+        font-size: 1.3rem;
+        line-height: 1.25;
+        outline: none;
+      }
+      .sheet2 p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .sheet2 .kicker {
+        color: var(--blue-soft);
+      }
+      .sheet2.danger {
+        border-top: 4px solid #f87171;
+      }
+      .sheet2.danger .kicker {
+        color: var(--red);
+      }
+      .bigfile {
+        border: 2px dashed rgb(147 197 253 / 55%);
+        border-radius: 14px;
+        padding: 12px;
+        background: rgb(37 99 235 / 10%);
+      }
+      .bigfile .folder {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      .bigfile .folder svg {
+        width: 18px;
+        height: 18px;
+      }
+      .bigfile .name {
+        font-size: 1.12rem;
+        font-weight: 700;
+        word-break: break-all;
+        margin-top: 2px;
+      }
+      .bigfile .sub {
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      .losslist {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .losslist > li {
+        border: 1px solid var(--red-line);
+        background: var(--red-bg);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .losslist strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .losslist ul {
+        margin: 0 0 6px;
+        padding-left: 20px;
+        color: #fee2e2;
+      }
+      .losslist .stays {
+        font-size: 0.88rem;
+        color: var(--muted);
+      }
+      .check-row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        min-height: 56px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        border: 2px solid rgb(255 255 255 / 25%);
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .check-row input {
+        width: 26px;
+        height: 26px;
+        accent-color: var(--red-600);
+        flex: none;
+      }
+      .check-row:has(input:checked) {
+        border-color: #f87171;
+      }
+      .btn-col {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      /* Simulated Android system UI: deliberately light and plain */
+      .sys {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        background: #f8f9fb;
+        color: #1b1b1f;
+        font-family: Roboto, 'Segoe UI', system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      .sys-tag {
+        background: #fef3c7;
+        color: #78350f;
+        border-bottom: 1px dashed #b45309;
+        font:
+          11px/1.3 ui-monospace,
+          Consolas,
+          monospace;
+        padding: 4px 10px;
+        padding-top: calc(4px + env(safe-area-inset-top));
+      }
+      .sys-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 8px;
+        border-bottom: 1px solid #e3e5ea;
+      }
+      .sys-bar h2 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 500;
+        flex: 1;
+      }
+      .sys-icon-btn {
+        min-width: 48px;
+        min-height: 48px;
+        border: 0;
+        background: none;
+        border-radius: 50%;
+        cursor: pointer;
+        color: #1b1b1f;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .sys-icon-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+      .sys-crumb {
+        padding: 10px 16px;
+        font-size: 0.9rem;
+        color: #44474f;
+      }
+      .sys-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 0 8px 16px;
+        margin: 0;
+        list-style: none;
+      }
+      .sys-file {
+        width: 100%;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        border: 0;
+        background: none;
+        text-align: left;
+        padding: 10px 10px;
+        border-radius: 12px;
+        min-height: 64px;
+        cursor: pointer;
+        color: #1b1b1f;
+      }
+      .sys-file:active,
+      .sys-file:hover {
+        background: #e8ebf2;
+      }
+      .sys-file .ico {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #dfe3eb;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        color: #44474f;
+      }
+      .sys-file .ico svg {
+        width: 22px;
+        height: 22px;
+      }
+      .sys-file .nm {
+        display: block;
+        font-size: 0.98rem;
+        word-break: break-all;
+      }
+      .sys-file .sz {
+        display: block;
+        font-size: 0.82rem;
+        color: #5f6368;
+      }
+      .sys-save {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .sys-save label {
+        font-size: 0.85rem;
+        color: #44474f;
+      }
+      .sys-save input {
+        width: 100%;
+        min-height: 52px;
+        border: 2px solid #3b6fd8;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 1rem;
+        color: #1b1b1f;
+        background: #fff;
+      }
+      .sys-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+        border-top: 1px solid #e3e5ea;
+      }
+      .sys-btn {
+        min-height: 48px;
+        padding: 0 20px;
+        border-radius: 24px;
+        border: 0;
+        background: none;
+        color: #2a5bc6;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .sys-btn.filled {
+        background: #2a5bc6;
+        color: #fff;
+      }
+      .sys-dialog-wrap {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        background: rgb(0 0 0 / 45%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .sys-dialog {
+        background: #f3f4f8;
+        color: #1b1b1f;
+        border-radius: 26px;
+        padding: 22px 22px 12px;
+        width: 100%;
+        max-width: 340px;
+        font-family: Roboto, 'Segoe UI', system-ui, sans-serif;
+      }
+      .sys-dialog .sys-tag {
+        border-radius: 6px;
+        border: 1px dashed #b45309;
+        margin-bottom: 12px;
+        padding: 3px 8px;
+      }
+      .sys-dialog h2 {
+        margin: 0 0 8px;
+        font-size: 1.2rem;
+        font-weight: 500;
+        word-break: break-word;
+      }
+      .sys-dialog p {
+        margin: 0 0 6px;
+        color: #44474f;
+        font-size: 0.93rem;
+      }
+      .sys-dialog .sys-actions {
+        border: 0;
+        padding: 8px 0 4px;
+      }
+
+      #toast {
+        position: fixed;
+        z-index: 90;
+        left: 50%;
+        bottom: 24px;
+        transform: translate(-50%, 10px);
+        max-width: calc(100% - 32px);
+        background: #f9fafb;
+        color: #111827;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.18s,
+          transform 0.18s;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      /* ---- Prototype controls: deliberately NOT app-styled ---- */
+      #pc-btn {
+        position: fixed;
+        z-index: 100;
+        top: calc(6px + env(safe-area-inset-top));
+        right: 6px;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        border: 2px dashed #b45309;
+        background: #fffbea;
+        color: #78350f;
+        font:
+          700 12px ui-monospace,
+          Consolas,
+          monospace;
+        cursor: pointer;
+        opacity: 0.85;
+      }
+      #pc-panel {
+        position: fixed;
+        z-index: 101;
+        top: 42px;
+        right: 6px;
+        width: min(300px, calc(100% - 12px));
+        max-height: calc(100% - 52px);
+        overflow-y: auto;
+        background: #fffbea;
+        color: #3b2f00;
+        border: 2px dashed #b45309;
+        border-radius: 8px;
+        padding: 8px 10px 10px;
+        font:
+          12px/1.35 ui-monospace,
+          Consolas,
+          monospace;
+        box-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+      }
+      #pc-panel b {
+        display: block;
+        margin: 8px 0 3px;
+      }
+      #pc-panel .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      #pc-panel .seg button {
+        min-height: 30px;
+        padding: 3px 6px;
+        border: 1px solid #b45309;
+        border-radius: 5px;
+        background: #fff;
+        color: #3b2f00;
+        font: inherit;
+        cursor: pointer;
+      }
+      #pc-panel .seg button[aria-pressed='true'] {
+        background: #b45309;
+        color: #fff;
+      }
+
+      /* ======================= Layout variants ======================= */
+      /* Desktop and tablets: the sheet becomes a centred card over the dimmed
+         setup screen, so it still reads as "in front of setup". */
+      @media (min-width: 760px) and (min-height: 600px) {
+        #alert {
+          inset: 5vh auto auto 50%;
+          transform: translateX(-50%);
+          width: 640px;
+          max-height: 90vh;
+          border-radius: 18px;
+          overflow: hidden;
+          box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+          animation: none;
+        }
+        .sheet2 {
+          left: 50%;
+          right: auto;
+          width: 560px;
+          bottom: auto;
+          top: 50%;
+          transform: translate(-50%, -50%);
+          border-radius: 18px;
+          animation: none;
+          padding-bottom: 18px;
+        }
+        .sys {
+          inset: 6vh auto auto 50%;
+          transform: translateX(-50%);
+          width: 420px;
+          height: 88vh;
+          border-radius: 18px;
+          overflow: hidden;
+          box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+        }
+      }
+      /* Phone landscape: little height, so the header and footer shrink and
+         the footer actions sit side by side. */
+      @media (max-height: 520px) {
+        .head {
+          padding-top: calc(8px + env(safe-area-inset-top));
+          padding-bottom: 8px;
+          align-items: center;
+        }
+        .head-icon {
+          width: 34px;
+          height: 34px;
+        }
+        .head-icon svg {
+          width: 20px;
+          height: 20px;
+        }
+        .head h1 {
+          font-size: 1.15rem;
+        }
+        .foot {
+          padding-top: 8px;
+          padding-bottom: calc(8px + env(safe-area-inset-bottom));
+        }
+        .foot-row {
+          flex-direction: row;
+          align-items: center;
+          gap: 12px;
+        }
+        .foot-row .btn-big {
+          min-height: 50px;
+          flex: 1;
+        }
+        .foot-lock {
+          display: none;
+        }
+        .sheet2 {
+          max-height: 100%;
+          border-radius: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #alert,
+        .sheet2 {
+          animation: none;
+        }
+        .bar span {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Mock setup screen: what the sheet covers, and what it leads to. -->
+    <div id="setup" aria-hidden="true">
+      <div class="setup-card">
+        <div class="setup-scroll">
+          <div class="setup-titlebar">
+            <h2>GPS + SLAM Recorder</h2>
+            <span aria-hidden="true">⚙️</span>
+          </div>
+          <div id="setup-notices"></div>
+          <div class="setup-label">Required Permissions</div>
+          <div class="setup-box">
+            <div class="perm-row">
+              <span>📁 File Storage</span><span class="ok">✅ Granted</span>
+            </div>
+            <div class="perm-row">
+              <span>🥽 AR + Depth Sensing</span
+              ><span class="ok">✅ Supported</span>
+            </div>
+            <div class="perm-row">
+              <span>📷 Camera</span><span class="ok">✅ Granted</span>
+            </div>
+            <div class="perm-row">
+              <span>📍 Location (GPS)</span><span class="ok">✅ Granted</span>
+            </div>
+          </div>
+          <div class="setup-box">
+            <span class="setup-small" style="display: block; margin: 0"
+              >Choose where to save this recording.</span
+            >
+            <button class="setup-save" data-act="choose-save">
+              💾 Choose Save Location...
+            </button>
+            <p class="setup-small" id="save-status"></p>
+          </div>
+          <div class="setup-box">🗂️ Scenario &amp; session (optional)</div>
+        </div>
+        <div class="setup-foot">
+          <p id="enter-hint"></p>
+          <button id="btn-enter-ar" data-act="enter-ar" disabled>
+            Enter AR
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="alert-backdrop" class="hidden"></div>
+    <section
+      id="alert"
+      class="hidden"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="alert-title"
+      aria-describedby="alert-intro"
+    ></section>
+
+    <div id="scrim" class="hidden"></div>
+    <div id="overlay"></div>
+
+    <div id="live" class="hidden" aria-live="polite"></div>
+    <div id="toast" role="status"></div>
+
+    <button id="pc-btn" aria-label="Prototype controls">P</button>
+    <div id="pc-panel" class="hidden" aria-label="Prototype controls"></div>
+
+    <script>
+      'use strict';
+      // ---------------------------------------------------------------
+      // Prototype parameters (see the comment block in <head>)
+      // ---------------------------------------------------------------
+      const params = new URLSearchParams(location.search);
+      const pick = (k, allowed, def) =>
+        allowed.includes(params.get(k)) ? params.get(k) : def;
+      const STATES = [
+        'start',
+        'guide',
+        'picker',
+        'permission',
+        'writing',
+        'cancelled',
+        'failed',
+        'done',
+        'loss',
+        'loss-all',
+        'unknown-delete',
+        'decided',
+        'setup',
+        'space-only',
+      ];
+      const proto = {
+        state: pick('state', STATES, 'start'),
+        space: pick('space', ['ok', 'low', 'critical'], 'low'),
+        write: pick('write', ['ok', 'fail-once', 'fail'], 'ok'),
+        reopen: pick('reopen', ['same', 'copy'], 'same'),
+      };
+      const FREE_START = { ok: 18400, low: 1300, critical: 350 };
+      const MB_PER_MIN = 30; // a typical recording with images every 2 s
+
+      // ---------------------------------------------------------------
+      // Fake data. "Missing" is what the last confirmed save did not
+      // reach the zip; the browser copy holds the whole recording.
+      // ---------------------------------------------------------------
+      const SEED = [
+        {
+          id: 'r1',
+          kind: 'unfinished',
+          name: 'Recording 28 Nov, 14:02',
+          scenario: 'Default',
+          dur: '42 min',
+          folder: 'Download',
+          file: 'gps-slam-2026-11-28-1402.zip',
+          onPhoneMB: 387,
+          completeMB: 404,
+          imagesMissing: 53,
+          imagesTotal: 1262,
+        },
+        {
+          id: 'r2',
+          kind: 'unfinished',
+          name: 'Recording 29 Nov, 09:17',
+          scenario: 'Courtyard test',
+          dur: '18 min',
+          folder: 'Download',
+          file: 'gps-slam-2026-11-29-0917.zip',
+          onPhoneMB: 166,
+          completeMB: 176,
+          imagesMissing: 31,
+          imagesTotal: 541,
+        },
+        {
+          id: 'r3',
+          kind: 'unfinished',
+          name: 'Recording 30 Nov, 16:45',
+          scenario: 'Default',
+          dur: '6 min',
+          folder: 'Download',
+          file: 'gps-slam-2026-11-30-1645.zip',
+          onPhoneMB: 0,
+          completeMB: 41,
+          imagesMissing: 118,
+          imagesTotal: 118,
+        },
+        {
+          id: 'u1',
+          kind: 'unknown',
+          name: 'Recording 21 Nov, 11:30',
+          scenario: 'Default',
+          dur: '25 min',
+          file: 'gps-slam-2026-11-21-1130.zip',
+          completeMB: 234,
+        },
+        {
+          id: 'u2',
+          kind: 'unknown',
+          name: 'Recording 26 Nov, 15:05',
+          scenario: 'Courtyard test',
+          dur: '12 min',
+          file: 'gps-slam-2026-11-26-1505.zip',
+          completeMB: 102,
+        },
+      ];
+      // The browser copy is the whole recording, a little smaller than its zip.
+      SEED.forEach((r) => (r.browserMB = r.completeMB - 4));
+
+      let S;
+      function freshState() {
+        S = {
+          rows: SEED.map((r) => ({
+            ...r,
+            status: 'open',
+            written: 0,
+            msg: '',
+            failedOnce: false,
+            target: '',
+            mode: '',
+          })),
+          freeMB: FREE_START[proto.space],
+          view: 'alert',
+          overlay: null,
+          queue: null,
+          note: '',
+          saveChosen: false,
+        };
+      }
+
+      // ---------------------------------------------------------------
+      // Helpers
+      // ---------------------------------------------------------------
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              '&': '&amp;',
+              '<': '&lt;',
+              '>': '&gt;',
+              '"': '&quot;',
+              "'": '&#39;',
+            })[c]
+        );
+      const MB = (n) =>
+        n <= 0
+          ? '0 MB'
+          : n >= 1000
+            ? (n / 1000).toFixed(1) + ' GB'
+            : Math.round(n) + ' MB';
+      const row = (id) => S.rows.find((r) => r.id === id);
+      const unfinishedRows = () =>
+        S.rows.filter((r) => r.kind === 'unfinished');
+      const unknownRows = () => S.rows.filter((r) => r.kind === 'unknown');
+      const isDecided = (r) =>
+        ['done', 'lost', 'saved', 'deleted'].includes(r.status);
+      const unresolved = () => unfinishedRows().filter((r) => !isDecided(r));
+      const pendingIds = () =>
+        unresolved()
+          .filter((r) => r.status !== 'writing')
+          .map((r) => r.id);
+      const blocking = () => unresolved().length > 0;
+      const writingRow = () => S.rows.find((r) => r.status === 'writing');
+      const baseName = (f) => f.replace(/\.zip$/i, '');
+      const missingMB = (r) => r.completeMB - r.onPhoneMB;
+      const liveFree = () => {
+        const w = writingRow();
+        return S.freeMB - (w ? w.written : 0);
+      };
+      const cacheMB = () =>
+        S.rows
+          .filter((r) => !isDecided(r))
+          .reduce((a, r) => a + r.browserMB, 0);
+
+      function missingText(r) {
+        if (r.onPhoneMB === 0)
+          return `The zip is empty: all ${r.imagesMissing} images and session.json are missing`;
+        return `About ${r.imagesMissing} images and session.json missing (about ${MB(missingMB(r))})`;
+      }
+      function lossWhat(r) {
+        return r.onPhoneMB === 0
+          ? `All ${r.imagesMissing} images (about ${MB(missingMB(r))})`
+          : `About ${r.imagesMissing} images (about ${MB(missingMB(r))})`;
+      }
+
+      const ICON = {
+        warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.3A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5M12 17.2v.1"/></svg>',
+        check:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+        info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.2"/></svg>',
+        x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
+        file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M11 11h2M11 14h2M11 17h2"/></svg>',
+        folder:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+        disk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h.01M11 15h6"/></svg>',
+        lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+        back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>',
+        image:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>',
+        zip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M11 5h2M11 8h2M11 11h2M10.5 14h3v3h-3z"/></svg>',
+      };
+
+      function announce(msg) {
+        const l = $('live');
+        l.textContent = '';
+        setTimeout(() => (l.textContent = msg), 30);
+      }
+      let toastTimer = 0;
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+      }
+
+      // ---------------------------------------------------------------
+      // Rendering: the alert sheet
+      // ---------------------------------------------------------------
+      function headHTML() {
+        const total = unfinishedRows().length;
+        const n = unresolved().length;
+        if (n > 0) {
+          return `<div class="head">
+            <div class="head-icon">${ICON.warn}</div>
+            <div class="head-text">
+              <div class="kicker">Before the next recording</div>
+              <h1 id="alert-title" tabindex="-1">${n === 1 ? '1 zip on your phone is incomplete' : `${n} zips on your phone are incomplete`}</h1>
+            </div>
+          </div>`;
+        }
+        if (total > 0) {
+          return `<div class="head ok">
+            <div class="head-icon">${ICON.check}</div>
+            <div class="head-text">
+              <div class="kicker">All decided</div>
+              <h1 id="alert-title" tabindex="-1">No incomplete zips left</h1>
+            </div>
+          </div>`;
+        }
+        return `<div class="head calm">
+            <div class="head-icon">${ICON.info}</div>
+            <div class="head-text">
+              <div class="kicker">Browser storage</div>
+              <h1 id="alert-title" tabindex="-1">Older recordings, status unknown</h1>
+            </div>
+            <button class="head-close" data-act="close-sheet" aria-label="Close">×</button>
+          </div>`;
+      }
+
+      function introHTML() {
+        if (!unfinishedRows().length)
+          return `<p class="intro" id="alert-intro">These recordings are still in this browser's temporary storage. Nothing here blocks a new recording.</p>`;
+        if (!blocking())
+          return `<p class="intro" id="alert-intro">Every recording below has a decision. You can start the next recording.</p>`;
+        return `<p class="intro" id="alert-intro">Part of each recording never reached its zip. <strong>The missing part is still in this browser's temporary storage</strong>, which the browser may clear at any time. Write it into the zip now, or accept the loss.</p>
+          <details class="why"><summary>Why can this happen?</summary>
+            <p>The recorder saves into the zip every minute and once more at Stop. If the browser is closed or stopped by the phone while a save runs, the last part does not reach the zip. Nothing you did wrong: the recorder now checks this before every start.</p>
+          </details>`;
+      }
+
+      function fileBox(folder, file, sub) {
+        return `<div class="file">${ICON.zip}<div><span class="fname mono">${esc(folder)} / ${esc(file)}</span><span class="fsub">${esc(sub)}</span></div></div>`;
+      }
+
+      function notice(kind, icon, text) {
+        return `<div class="notice ${kind}" role="status">${icon}<p>${text}</p></div>`;
+      }
+
+      function progressHTML(r) {
+        const pct = Math.floor((r.written / r.completeMB) * 100);
+        return `<div class="progress">
+          <div class="ptext"><span id="pt-${r.id}">Writing ${MB(r.written)} of ${MB(r.completeMB)}</span><span id="pp-${r.id}">${pct}%</span></div>
+          <div class="bar" role="progressbar" aria-label="Writing ${esc(r.target)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" id="pb-${r.id}"><span style="width:${pct}%"></span></div>
+          <p class="phint">Into <span class="mono">${esc(r.target)}</span>. Keep this screen open until it is done.</p>
+        </div>`;
+      }
+
+      function cardHTML(r) {
+        const busy = !!writingRow();
+        const dis = busy ? 'disabled' : '';
+        const calm = r.kind === 'unknown';
+        let h = `<article class="card ${calm ? 'calm' : ''} st-${r.status}" aria-labelledby="t-${r.id}">
+          <div class="card-top"><h3 id="t-${r.id}">${esc(r.name)}</h3><span class="dur">${esc(r.dur)}</span></div>
+          <div class="meta">Scenario: ${esc(r.scenario)}</div>`;
+
+        // What is known about the zip
+        if (!calm && !isDecided(r)) {
+          h += fileBox(
+            r.folder,
+            r.file,
+            `${r.onPhoneMB ? MB(r.onPhoneMB) : 'Empty'} on the phone now, about ${MB(r.completeMB)} when complete`
+          );
+          if (r.status !== 'writing')
+            h += `<div class="missing">${ICON.warn}<span>${esc(missingText(r))}</span></div>`;
+        }
+        if (calm && !isDecided(r)) {
+          h += `<div class="meta">Browser copy: ${MB(r.browserMB)}. Recorded before the recorder tracked finished zips, so its zip may well be complete.</div>`;
+        }
+
+        // Status and actions
+        const again = 'Try again';
+        switch (r.status) {
+          case 'open':
+            if (calm) {
+              h += `<div class="actions">
+                <button class="btn btn-outline" data-act="save-new" data-id="${r.id}" ${dis}>Save a complete copy</button>
+                <button class="btn btn-outline" data-act="del-unknown" data-id="${r.id}" ${dis}>Delete browser copy</button>
+              </div>`;
+            } else {
+              h += `<div class="actions">
+                <button class="btn btn-primary" data-act="complete" data-id="${r.id}" ${dis}>Complete zip</button>
+                <button class="btn btn-loss" data-act="loss" data-id="${r.id}" ${dis}>Accept loss</button>
+              </div>
+              <button class="link-btn" data-act="save-new" data-id="${r.id}" ${dis}>Old zip not in the picker? Save a new complete file</button>`;
+            }
+            break;
+          case 'writing':
+            h += progressHTML(r);
+            break;
+          case 'cancelled':
+          case 'refused':
+          case 'wrong':
+          case 'failed': {
+            const kind = r.status === 'failed' ? 'n-err' : 'n-warn';
+            const icon = r.status === 'failed' ? ICON.x : ICON.info;
+            h += notice(kind, icon, esc(r.msg));
+            if (calm) {
+              h += `<div class="actions">
+                <button class="btn btn-primary" data-act="save-new" data-id="${r.id}" ${dis}>${again}</button>
+                <button class="btn btn-outline" data-act="del-unknown" data-id="${r.id}" ${dis}>Delete browser copy</button>
+              </div>`;
+            } else {
+              h += `<div class="actions three">
+                <button class="btn btn-primary" data-act="complete" data-id="${r.id}" ${dis}>${again}: pick the zip</button>
+                <button class="btn btn-outline" data-act="save-new" data-id="${r.id}" ${dis}>Save as a new file</button>
+                <button class="btn btn-loss" data-act="loss" data-id="${r.id}" ${dis}>Accept loss</button>
+              </div>`;
+            }
+            break;
+          }
+          case 'done':
+          case 'saved':
+            h += notice('n-ok', ICON.check, esc(r.msg));
+            break;
+          case 'lost':
+          case 'deleted':
+            h += notice('n-gone', ICON.info, esc(r.msg));
+            break;
+        }
+        return h + '</article>';
+      }
+
+      function storageHTML(where) {
+        if (proto.space === 'ok') return '';
+        const free = liveFree();
+        const cache = cacheMB();
+        const critical = free < 600;
+        const minutes = Math.max(0, Math.floor(free / MB_PER_MIN));
+        const pending = unresolved().concat(
+          unknownRows().filter((r) => !isDecided(r))
+        );
+        const largest = pending
+          .filter((r) => r.kind === 'unfinished')
+          .sort((a, b) => b.completeMB - a.completeMB)[0];
+        const scale = Math.max(free + cache, 1);
+        let items = '';
+        if (where === 'alert') {
+          if (largest && largest.completeMB > free) {
+            items += `<li><strong>Not enough room to write the ${MB(largest.completeMB)} zip yet.</strong> A zip needs its full size free until it is written. Start with a smaller one: each completed or accepted recording frees its browser copy.</li>`;
+          } else if (largest) {
+            items += `<li>Writing a zip needs its full size free until it is done (largest here: ${MB(largest.completeMB)}). That fits.</li>`;
+          }
+          items += `<li>Each completed or accepted recording deletes its browser copy and frees that space.</li>`;
+        }
+        items += `<li>A new recording uses about ${MB_PER_MIN} MB per minute: <strong>about ${minutes} min</strong> fit now.</li>`;
+        return `<section class="storage ${critical ? 'critical' : ''}" aria-label="Phone storage">
+          <div class="storage-head">${ICON.disk}<h3>${critical ? 'Phone storage is nearly full' : 'Phone storage is low'}</h3><span class="free-big" id="free-big">${MB(free)} free</span></div>
+          <div class="meter" aria-hidden="true"><span class="m-free" style="width:${(free / scale) * 100}%"></span><span class="m-cache" style="width:${(cache / scale) * 100}%"></span></div>
+          <div class="legend"><span><i style="background:${critical ? '#f87171' : 'var(--amber)'}"></i>Free ${MB(free)}</span>${cache > 0 ? `<span><i style="background:var(--slate)"></i>Browser copies ${MB(cache)}</span>` : ''}</div>
+          <ul>${items}</ul>
+        </section>`;
+      }
+
+      function footHTML() {
+        const total = unfinishedRows().length;
+        const busy = !!writingRow();
+        if (!total) {
+          return `<div class="foot"><div class="foot-inner"><button class="btn btn-white btn-big" data-act="close-sheet">Done</button></div></div>`;
+        }
+        if (!blocking()) {
+          return `<div class="foot"><div class="foot-inner">
+            <div class="foot-meta"><span class="dots">${unfinishedRows()
+              .map(() => '<i class="on"></i>')
+              .join('')}</span><span>All ${total} decided</span></div>
+            <button class="btn btn-white btn-big" data-act="continue">Continue to setup</button>
+          </div></div>`;
+        }
+        const pend = pendingIds();
+        const decided = total - unresolved().length;
+        const dots = unfinishedRows()
+          .map((r) => `<i class="${isDecided(r) ? 'on' : ''}"></i>`)
+          .join('');
+        let label;
+        if (busy)
+          label = S.queue
+            ? `Completing ${S.queue.i + 1} of ${S.queue.ids.length}...`
+            : 'Writing...';
+        else if (pend.length === 1) label = 'Complete the last zip';
+        else label = `Complete all ${pend.length}`;
+        const all =
+          pend.length === 1
+            ? 'Accept loss for it...'
+            : `Accept loss for all ${pend.length}...`;
+        return `<div class="foot"><div class="foot-inner">
+          <div class="foot-meta"><span class="dots" aria-hidden="true">${dots}</span><span>${decided} of ${total} decided</span></div>
+          ${S.note ? `<p class="foot-note" role="status">${esc(S.note)}</p>` : ''}
+          <div class="foot-row">
+            <button class="btn btn-primary btn-big" data-act="complete-all" ${busy || !pend.length ? 'disabled' : ''}>${label}</button>
+            <button class="link-btn danger-link" data-act="loss-all" ${busy || !pend.length ? 'disabled' : ''}>${all}</button>
+          </div>
+          <p class="foot-lock">${ICON.lock}A new recording can start once each one has a decision.</p>
+        </div></div>`;
+      }
+
+      function renderAlert() {
+        const a = $('alert');
+        const showing = S.view === 'alert';
+        a.classList.toggle('hidden', !showing);
+        $('alert-backdrop').classList.toggle('hidden', !showing);
+        if (!showing) return;
+        const scrollTop = a.querySelector('.body')?.scrollTop || 0;
+        const unk = unknownRows();
+        const unf = unfinishedRows();
+        let body = introHTML();
+        if (unf.length) {
+          body += `<h2 class="group-title"><span>Zip incomplete</span><span class="count">${unf.length} recording${unf.length === 1 ? '' : 's'}</span></h2>`;
+          body += unf.map(cardHTML).join('');
+          if (blocking())
+            body += `<p class="footnote">Missing amounts are estimated from the last save the recorder confirmed.</p>`;
+        }
+        body += storageHTML('alert');
+        if (unk.length) {
+          body += `<h2 class="group-title calm"><span>Status unknown, maybe complete</span><span class="count">${unk.length} older</span></h2>
+            <p class="intro" style="font-size:.93rem">${unf.length ? 'These do not block a new recording. ' : ''}Save a complete copy to be sure, or delete the browser copy if their zips are fine.</p>`;
+          body += unk.map(cardHTML).join('');
+        }
+        a.innerHTML = `${headHTML()}<div class="body"><div class="body-inner">${body}</div></div>${footHTML()}`;
+        a.querySelector('.body').scrollTop = scrollTop;
+      }
+
+      // Progress ticks update only the moving parts, not the whole sheet.
+      function renderProgress(r) {
+        const pct = Math.floor((r.written / r.completeMB) * 100);
+        const pt = $('pt-' + r.id);
+        if (!pt) return;
+        pt.textContent = `Writing ${MB(r.written)} of ${MB(r.completeMB)}`;
+        $('pp-' + r.id).textContent = pct + '%';
+        const pb = $('pb-' + r.id);
+        pb.setAttribute('aria-valuenow', pct);
+        pb.firstElementChild.style.width = pct + '%';
+        const fb = $('free-big');
+        if (fb) fb.textContent = MB(liveFree()) + ' free';
+      }
+
+      // ---------------------------------------------------------------
+      // Rendering: the setup screen behind
+      // ---------------------------------------------------------------
+      function renderSetup() {
+        const inSetup = S.view === 'setup';
+        $('setup').setAttribute('aria-hidden', String(!inSetup));
+        let n = '';
+        if (inSetup) {
+          const st = storageHTML('setup');
+          if (st) n += `<div style="margin-bottom:12px">${st}</div>`;
+          const unk = unknownRows().filter((r) => !isDecided(r));
+          if (unk.length) {
+            const mb = unk.reduce((a, r) => a + r.browserMB, 0);
+            n += `<div class="setup-notice setup-unknown">${ICON.info}<p>${unk.length} older recording${unk.length === 1 ? '' : 's'} with unknown zip status, ${MB(mb)} in browser storage. <button class="link-btn" style="min-height:auto;padding:0" data-act="review">Review</button></p></div>`;
+          }
+        }
+        $('setup-notices').innerHTML = n;
+        $('save-status').textContent = S.saveChosen
+          ? '✅ Download / gps-slam-2026-11-30-1712.zip'
+          : '';
+        const blocked = blocking();
+        const enter = $('btn-enter-ar');
+        enter.disabled = blocked || !S.saveChosen || !inSetup;
+        $('enter-hint').textContent = blocked
+          ? 'Decide about the incomplete zips first'
+          : !S.saveChosen
+            ? 'Choose a save location for this recording'
+            : liveFree() < 600 && proto.space !== 'ok'
+              ? `Storage nearly full: about ${Math.floor(liveFree() / MB_PER_MIN)} min of recording fit`
+              : '';
+      }
+
+      // ---------------------------------------------------------------
+      // Rendering: overlays (our sheets and the simulated system UI)
+      // ---------------------------------------------------------------
+      const PICKER_FILES = () => [
+        { name: 'gps-slam-2026-11-30-1645.zip', mb: 0, when: '30 Nov, 16:51' },
+        {
+          name: 'gps-slam-2026-11-29-0917.zip',
+          mb: 166,
+          when: '29 Nov, 09:35',
+        },
+        {
+          name: 'gps-slam-2026-11-28-1402.zip',
+          mb: 387,
+          when: '28 Nov, 14:44',
+        },
+        {
+          name: 'IMG_20261127_123015.jpg',
+          mb: 3.4,
+          when: '27 Nov, 12:30',
+          img: true,
+        },
+        { name: 'gps-slam-2026-11-26-1505.zip', mb: 98, when: '26 Nov, 15:18' },
+        {
+          name: 'gps-slam-2026-11-21-1130.zip',
+          mb: 230,
+          when: '21 Nov, 11:56',
+        },
+        {
+          name: 'gps-slam-2026-11-20-0840.zip',
+          mb: 212,
+          when: '20 Nov, 09:02',
+        },
+      ];
+
+      function overlayHTML(o) {
+        const r = o.id ? row(o.id) : null;
+        const q = S.queue;
+        switch (o.type) {
+          case 'guide':
+            return `<section class="sheet2" role="dialog" aria-modal="true" aria-labelledby="ov-title"><div class="sheet2-inner">
+              <div class="grab"></div>
+              <div class="kicker">Complete zip${q ? `: ${q.i + 1} of ${q.ids.length}` : ''}</div>
+              <h2 id="ov-title" tabindex="-1">Pick this zip on the next screen</h2>
+              <div class="bigfile">
+                <div class="folder">${ICON.folder}${esc(r.folder)}</div>
+                <div class="name mono">${esc(r.file)}</div>
+                <div class="sub">${r.onPhoneMB ? MB(r.onPhoneMB) : 'Empty'}, incomplete. ${esc(r.name)}</div>
+              </div>
+              <p>Android opens its file picker. Choosing this file lets the recorder write the missing part into it. Android asks again each time the page was reloaded.</p>
+              <div class="btn-col">
+                <button class="btn btn-primary btn-big" data-act="open-picker" data-id="${r.id}">Open file picker</button>
+                <button class="btn btn-outline" data-act="save-new" data-id="${r.id}">Save as a new file instead</button>
+                <button class="link-btn" style="align-self:center" data-act="guide-cancel">Not now</button>
+              </div>
+            </div></section>`;
+          case 'picker':
+            return `<section class="sys" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+              <div class="sys-tag">Simulated Android file picker (not part of the recorder)</div>
+              <div class="sys-bar">
+                <button class="sys-icon-btn" data-act="picker-cancel" data-id="${r.id}" aria-label="Cancel">${ICON.back}</button>
+                <h2 id="ov-title" tabindex="-1">Download</h2>
+              </div>
+              <div class="sys-crumb">Internal storage &rsaquo; Download</div>
+              <ul class="sys-list">${PICKER_FILES()
+                .map(
+                  (f) =>
+                    `<li><button class="sys-file" data-act="pick-file" data-id="${r.id}" data-file="${esc(f.name)}"><span class="ico">${f.img ? ICON.image : ICON.zip}</span><span><span class="nm">${esc(f.name)}</span><span class="sz">${f.mb ? (f.mb < 10 ? f.mb + ' MB' : MB(f.mb)) : '0 B'} · ${f.when}</span></span></button></li>`
+                )
+                .join('')}</ul>
+            </section>`;
+          case 'perm':
+            return `<div class="sys-dialog-wrap"><section class="sys-dialog" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+              <div class="sys-tag">Simulated browser prompt</div>
+              <h2 id="ov-title" tabindex="-1">Let this site save changes to ${esc(r.file)}?</h2>
+              <p>recorder.example can edit this file until you close all its tabs.</p>
+              <div class="sys-actions">
+                <button class="sys-btn" data-act="perm-deny" data-id="${r.id}">Don't allow</button>
+                <button class="sys-btn filled" data-act="perm-allow" data-id="${r.id}">Allow</button>
+              </div>
+            </section></div>`;
+          case 'save': {
+            const def =
+              baseName(r.file) +
+              (r.kind === 'unknown' ? '-copy.zip' : '-complete.zip');
+            return `<section class="sys" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+              <div class="sys-tag">Simulated Android save dialog (not part of the recorder)</div>
+              <div class="sys-bar">
+                <button class="sys-icon-btn" data-act="save-cancel" data-id="${r.id}" aria-label="Cancel">${ICON.back}</button>
+                <h2 id="ov-title" tabindex="-1">Save to Download</h2>
+              </div>
+              <div class="sys-save">
+                <label for="save-name">File name</label>
+                <input id="save-name" value="${esc(def)}" autocomplete="off" />
+              </div>
+              <div class="sys-crumb">Also in this folder</div>
+              <ul class="sys-list">${PICKER_FILES()
+                .slice(0, 4)
+                .map(
+                  (f) =>
+                    `<li><div class="sys-file" style="cursor:default;opacity:.6"><span class="ico">${f.img ? ICON.image : ICON.zip}</span><span><span class="nm">${esc(f.name)}</span></span></div></li>`
+                )
+                .join('')}</ul>
+              <div class="sys-actions">
+                <button class="sys-btn" data-act="save-cancel" data-id="${r.id}">Cancel</button>
+                <button class="sys-btn filled" data-act="save-confirm" data-id="${r.id}">Save</button>
+              </div>
+            </section>`;
+          }
+          case 'loss': {
+            const rows = o.ids.map(row);
+            const many = rows.length > 1;
+            const totalMB = rows.reduce((a, x) => a + x.browserMB, 0);
+            return `<section class="sheet2 danger" role="alertdialog" aria-modal="true" aria-labelledby="ov-title"><div class="sheet2-inner">
+              <div class="grab"></div>
+              <div class="kicker">Accept loss${many ? `: ${rows.length} recordings` : ''}</div>
+              <h2 id="ov-title" tabindex="-1">${many ? `Delete the browser copies of all ${rows.length}?` : `Delete the browser copy of ${esc(rows[0].name)}?`}</h2>
+              <p>This frees ${MB(totalMB)}. The parts below are in no zip, so they are <strong style="color:var(--text)">lost for good</strong>:</p>
+              <ul class="losslist">${rows
+                .map(
+                  (x) => `<li>
+                  ${many ? `<strong>${esc(x.name)}</strong>` : ''}
+                  <ul><li>${esc(lossWhat(x))}</li><li>session.json</li></ul>
+                  <div class="stays">Stays on your phone as it is, incomplete: <span class="mono">${esc(x.folder)} / ${esc(x.file)}</span> (${x.onPhoneMB ? MB(x.onPhoneMB) : 'empty'})</div>
+                </li>`
+                )
+                .join('')}</ul>
+              <label class="check-row"><input type="checkbox" id="loss-ok" /> <span>I understand this cannot be undone</span></label>
+              <div class="btn-col">
+                <button class="btn btn-danger btn-big" id="loss-confirm" data-act="loss-confirm" disabled>${many ? `Delete all ${rows.length} and accept the loss` : 'Delete and accept the loss'}</button>
+                <button class="btn btn-outline btn-big" data-act="overlay-back">Keep ${many ? 'them' : 'it'}, go back</button>
+              </div>
+            </div></section>`;
+          }
+          case 'del':
+            return `<section class="sheet2" role="alertdialog" aria-modal="true" aria-labelledby="ov-title"><div class="sheet2-inner">
+              <div class="grab"></div>
+              <div class="kicker">Status unknown</div>
+              <h2 id="ov-title" tabindex="-1">Delete the browser copy of ${esc(r.name)}?</h2>
+              <p>This frees ${MB(r.browserMB)}. If its zip on your phone is complete, nothing is lost. If it is not, the missing part is gone for good. To be sure, save a complete copy first.</p>
+              <div class="btn-col">
+                <button class="btn btn-danger btn-big" data-act="del-confirm" data-id="${r.id}">Delete browser copy</button>
+                <button class="btn btn-outline btn-big" data-act="save-new" data-id="${r.id}">Save a complete copy first</button>
+                <button class="link-btn" style="align-self:center" data-act="overlay-back">Keep it</button>
+              </div>
+            </div></section>`;
+        }
+        return '';
+      }
+
+      function renderOverlay() {
+        const o = S.overlay;
+        const ov = $('overlay');
+        const prevType = ov.dataset.type || '';
+        $('scrim').classList.toggle(
+          'hidden',
+          !o || !['guide', 'loss', 'del'].includes(o.type)
+        );
+        if (!o) {
+          ov.innerHTML = '';
+          ov.dataset.type = '';
+          return;
+        }
+        const key = o.type + ':' + (o.id || (o.ids || []).join(','));
+        if (prevType === key) return; // keep focus and the checkbox state
+        ov.innerHTML = overlayHTML(o);
+        ov.dataset.type = key;
+        const t = $('ov-title');
+        if (t) t.focus({ preventScroll: true });
+        const cb = $('loss-ok');
+        if (cb)
+          cb.addEventListener('change', () => {
+            $('loss-confirm').disabled = !cb.checked;
+          });
+      }
+
+      function render() {
+        renderSetup();
+        renderAlert();
+        renderOverlay();
+      }
+
+      function setOverlay(o) {
+        S.overlay = o;
+        render();
+      }
+
+      // ---------------------------------------------------------------
+      // Flows
+      // ---------------------------------------------------------------
+      function setStatus(r, status, msg) {
+        r.status = status;
+        r.msg = msg;
+        announce(`${r.name}: ${msg}`);
+      }
+
+      function stopQueue(r) {
+        if (S.queue) {
+          const left = pendingIds().length;
+          S.note = `"Complete all" stopped${r ? ` at ${r.name}` : ''}. ${left} still need${left === 1 ? 's' : ''} a decision.`;
+        }
+        S.queue = null;
+      }
+
+      function openGuide(r) {
+        S.note = '';
+        setOverlay({ type: 'guide', id: r.id });
+      }
+
+      function shouldFail(r) {
+        if (proto.write === 'fail') return true;
+        if (proto.write === 'fail-once') return !r.failedOnce;
+        return false;
+      }
+
+      let writeTimer = 0;
+      function startWrite(r, mode, target) {
+        clearInterval(writeTimer);
+        r.status = 'writing';
+        r.mode = mode;
+        r.target = target;
+        r.written = 0;
+        r.msg = '';
+        const failAt = shouldFail(r)
+          ? Math.round(r.completeMB * 0.61)
+          : Infinity;
+        const step = Math.max(1.5, r.completeMB / 65); // about 6.5 s
+        S.overlay = null;
+        render();
+        announce(`Writing ${r.target}`);
+        writeTimer = setInterval(() => {
+          r.written = Math.min(r.completeMB, r.written + step);
+          if (S.freeMB - r.written <= 25)
+            return failWrite(r, 'the phone ran out of free space');
+          if (r.written >= failAt)
+            return failWrite(r, 'the phone reported a write error');
+          if (r.written >= r.completeMB) return finishWrite(r);
+          renderProgress(r);
+        }, 100);
+      }
+
+      function failWrite(r, reason) {
+        clearInterval(writeTimer);
+        const at = MB(r.written);
+        r.failedOnce = true;
+        r.written = 0;
+        const kept =
+          r.mode === 'same'
+            ? 'The zip on your phone is unchanged and still incomplete.'
+            : 'No new file was created.';
+        setStatus(
+          r,
+          'failed',
+          `Writing stopped at ${at} of ${MB(r.completeMB)}: ${reason}. ${kept} The data is still in browser storage.`
+        );
+        stopQueue(r);
+        render();
+      }
+
+      function finishWrite(r) {
+        clearInterval(writeTimer);
+        // A zip is written to a temporary file and swapped in when done:
+        // writing into the old file frees the old one, a new file does not.
+        S.freeMB =
+          S.freeMB -
+          r.completeMB +
+          (r.mode === 'same' ? r.onPhoneMB : 0) +
+          r.browserMB;
+        r.written = 0;
+        const where = `${r.folder || 'Download'} / ${r.target}`;
+        let msg;
+        if (r.kind === 'unknown') {
+          msg = `Complete copy saved: ${where} (${MB(r.completeMB)}). Browser copy deleted.`;
+          r.status = 'saved';
+        } else {
+          if (r.mode === 'same')
+            msg = `Zip complete: ${where}, ${MB(r.completeMB)} with all ${r.imagesTotal} images and session.json. Browser copy deleted.`;
+          else if (r.mode === 'copy')
+            msg = `Android saved the complete zip as a new file: ${where} (${MB(r.completeMB)}). The incomplete ${r.file} is still next to it: copy the new one off the phone. Browser copy deleted.`;
+          else
+            msg = `Complete copy saved: ${where} (${MB(r.completeMB)}). The incomplete ${r.file} is still next to it: copy the new one off the phone. Browser copy deleted.`;
+          r.status = 'done';
+        }
+        r.msg = msg;
+        announce(`${r.name}: ${msg}`);
+        render();
+        // Complete all: the next one follows on its own.
+        if (S.queue) {
+          S.queue.i++;
+          const next = S.queue.ids
+            .slice(S.queue.i)
+            .map(row)
+            .find((x) => !isDecided(x));
+          if (next) setTimeout(() => S.queue && openGuide(next), 700);
+          else S.queue = null;
+          render();
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Actions (one delegated click handler)
+      // ---------------------------------------------------------------
+      const ACT = {
+        complete: (r) => {
+          S.queue = null;
+          openGuide(r);
+        },
+        // Smallest first: each finished zip frees its browser copy, which
+        // makes room for the next, larger one when the phone is nearly full.
+        'complete-all': () => {
+          const ids = pendingIds().sort(
+            (a, b) => row(a).completeMB - row(b).completeMB
+          );
+          if (!ids.length) return;
+          S.queue = { ids, i: 0 };
+          openGuide(row(ids[0]));
+        },
+        'open-picker': (r) => setOverlay({ type: 'picker', id: r.id }),
+        'save-new': (r) => setOverlay({ type: 'save', id: r.id }),
+        'guide-cancel': () => {
+          stopQueue();
+          setOverlay(null);
+        },
+        'pick-file': (r, b) => {
+          const name = b.dataset.file;
+          if (name === r.file) return setOverlay({ type: 'perm', id: r.id });
+          setStatus(
+            r,
+            'wrong',
+            `You picked ${name}, which is not this recording's zip. Nothing was written. Look for ${r.file} in ${r.folder}.`
+          );
+          stopQueue(r);
+          setOverlay(null);
+        },
+        'picker-cancel': (r) => {
+          setStatus(
+            r,
+            'cancelled',
+            'The file picker was closed without a file. Nothing was written: the zip on your phone is still incomplete.'
+          );
+          stopQueue(r);
+          setOverlay(null);
+        },
+        'perm-allow': (r) => {
+          const copy = proto.reopen === 'copy';
+          startWrite(
+            r,
+            copy ? 'copy' : 'same',
+            copy ? `${baseName(r.file)} (1).zip` : r.file
+          );
+        },
+        'perm-deny': (r) => {
+          setStatus(
+            r,
+            'refused',
+            'Saving changes to the zip was not allowed, so nothing was written. Try again and choose Allow, or save a new file.'
+          );
+          stopQueue(r);
+          setOverlay(null);
+        },
+        'save-confirm': (r) => {
+          const input = $('save-name');
+          let v =
+            (input && input.value.trim()) || `${baseName(r.file)}-complete.zip`;
+          if (!/\.zip$/i.test(v)) v += '.zip';
+          if (!r.folder) r.folder = 'Download';
+          startWrite(r, 'new', v);
+        },
+        'save-cancel': (r) => {
+          setStatus(
+            r,
+            'cancelled',
+            r.kind === 'unknown'
+              ? 'The save dialog was closed. Nothing was saved; the browser copy is still here.'
+              : 'The save dialog was closed. Nothing was saved: the zip on your phone is still incomplete.'
+          );
+          stopQueue(r);
+          setOverlay(null);
+        },
+        loss: (r) => setOverlay({ type: 'loss', ids: [r.id] }),
+        'loss-all': () => {
+          const ids = pendingIds();
+          if (ids.length) setOverlay({ type: 'loss', ids });
+        },
+        'loss-confirm': () => {
+          const ids = S.overlay.ids;
+          for (const id of ids) {
+            const x = row(id);
+            S.freeMB += x.browserMB;
+            x.status = 'lost';
+            x.msg = `Loss accepted. Deleted from browser storage, ${MB(x.browserMB)} freed. The zip on your phone stays ${x.onPhoneMB ? 'incomplete' : 'empty'}: ${lossWhat(x).replace(/^./, (c) => c.toLowerCase())} and session.json are not in it.`;
+          }
+          S.note = '';
+          announce(
+            ids.length > 1
+              ? `Loss accepted for ${ids.length} recordings`
+              : 'Loss accepted'
+          );
+          setOverlay(null);
+        },
+        'overlay-back': () => setOverlay(null),
+        'del-unknown': (r) => setOverlay({ type: 'del', id: r.id }),
+        'del-confirm': (r) => {
+          S.freeMB += r.browserMB;
+          r.status = 'deleted';
+          r.msg = `Browser copy deleted, ${MB(r.browserMB)} freed.`;
+          announce(`${r.name}: browser copy deleted`);
+          setOverlay(null);
+        },
+        continue: () => {
+          S.view = 'setup';
+          render();
+        },
+        'close-sheet': () => {
+          if (blocking()) return;
+          S.view = 'setup';
+          render();
+        },
+        review: () => {
+          S.view = 'alert';
+          render();
+          $('alert-title')?.focus({ preventScroll: true });
+        },
+        'choose-save': () => {
+          if (S.view !== 'setup') return;
+          S.saveChosen = true;
+          render();
+        },
+        'enter-ar': () => toast('Prototype: the recording would start here.'),
+      };
+
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act]');
+        if (!b || b.disabled) return;
+        const fn = ACT[b.dataset.act];
+        if (!fn) return;
+        const r = b.dataset.id ? row(b.dataset.id) : null;
+        fn(r, b, e);
+      });
+
+      // Escape steps back out of our own sheets and the simulated system
+      // UI (like Android's back), but never closes the blocking sheet.
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !S.overlay) return;
+        const o = S.overlay;
+        const r = o.id ? row(o.id) : null;
+        if (o.type === 'picker') ACT['picker-cancel'](r);
+        else if (o.type === 'save') ACT['save-cancel'](r);
+        else if (o.type === 'perm') ACT['perm-deny'](r);
+        else if (o.type === 'guide') ACT['guide-cancel']();
+        else setOverlay(null);
+      });
+
+      // ---------------------------------------------------------------
+      // Jump states for review (?state=...)
+      // ---------------------------------------------------------------
+      function applyState(name) {
+        freshState();
+        const r1 = row('r1');
+        const r2 = row('r2');
+        const r3 = row('r3');
+        switch (name) {
+          case 'guide':
+            S.overlay = { type: 'guide', id: 'r1' };
+            break;
+          case 'picker':
+            S.overlay = { type: 'picker', id: 'r1' };
+            break;
+          case 'permission':
+            S.overlay = { type: 'perm', id: 'r1' };
+            break;
+          case 'writing':
+            render();
+            startWrite(r1, 'same', r1.file);
+            r1.written = r1.completeMB * 0.4;
+            return;
+          case 'cancelled':
+            r1.status = 'cancelled';
+            r1.msg =
+              'The file picker was closed without a file. Nothing was written: the zip on your phone is still incomplete.';
+            break;
+          case 'failed':
+            r1.status = 'failed';
+            r1.failedOnce = true;
+            r1.msg = `Writing stopped at 246 MB of 404 MB: the phone reported a write error. The zip on your phone is unchanged and still incomplete. The data is still in browser storage.`;
+            break;
+          case 'done':
+            r1.mode = 'same';
+            r1.target = r1.file;
+            finishWriteSilently(r1);
+            break;
+          case 'loss':
+            S.overlay = { type: 'loss', ids: ['r2'] };
+            break;
+          case 'loss-all':
+            S.overlay = { type: 'loss', ids: ['r1', 'r2', 'r3'] };
+            break;
+          case 'unknown-delete':
+            S.overlay = { type: 'del', id: 'u1' };
+            break;
+          case 'decided':
+          case 'setup':
+            r1.mode = 'same';
+            r1.target = r1.file;
+            finishWriteSilently(r1);
+            S.overlay = { type: 'loss', ids: ['r2'] };
+            ACT['loss-confirm']();
+            r3.mode = 'new';
+            r3.target = baseName(r3.file) + '-complete.zip';
+            finishWriteSilently(r3);
+            if (name === 'setup') {
+              S.view = 'setup';
+              S.saveChosen = true;
+            }
+            break;
+          case 'space-only':
+            S.rows = S.rows.filter((r) => r.kind === 'unknown');
+            S.view = 'setup';
+            break;
+        }
+        render();
+      }
+      function finishWriteSilently(r) {
+        const q = S.queue;
+        S.queue = null;
+        finishWrite(r);
+        S.queue = q;
+      }
+
+      // ---------------------------------------------------------------
+      // Prototype control panel
+      // ---------------------------------------------------------------
+      function reloadWith(changes) {
+        const p = new URLSearchParams(location.search);
+        for (const [k, v] of Object.entries(changes)) p.set(k, v);
+        location.search = p.toString();
+      }
+      function renderPanel() {
+        const seg = (key, values, live) =>
+          `<div class="seg">${values
+            .map(
+              (v) =>
+                `<button data-pc="${key}" data-v="${v}" data-live="${live ? 1 : 0}" aria-pressed="${proto[key] === v}">${v}</button>`
+            )
+            .join('')}</div>`;
+        $('pc-panel').innerHTML = `
+          <b>Jump to state</b>${seg('state', STATES, false)}
+          <b>Free space</b>${seg('space', ['ok', 'low', 'critical'], false)}
+          <b>Zip write</b>${seg('write', ['ok', 'fail-once', 'fail'], true)}
+          <b>Old zip picked again (spike M1)</b>${seg('reopen', ['same', 'copy'], true)}
+          <p style="margin:8px 0 0">"same": Android lets the page write into the old zip. "copy": it saves "(1).zip" next to it.</p>`;
+      }
+      $('pc-btn').addEventListener('click', () => {
+        renderPanel();
+        $('pc-panel').classList.toggle('hidden');
+      });
+      $('pc-panel').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-pc]');
+        if (!b) return;
+        const key = b.dataset.pc;
+        if (b.dataset.live === '1') {
+          proto[key] = b.dataset.v;
+          const p = new URLSearchParams(location.search);
+          p.set(key, b.dataset.v);
+          history.replaceState(null, '', '?' + p.toString());
+          renderPanel();
+        } else {
+          reloadWith({ [key]: b.dataset.v });
+        }
+      });
+      if (params.get('pc') === '0') $('pc-btn').classList.add('hidden');
+
+      applyState(proto.state);
+      if (S.view === 'alert' && !S.overlay)
+        $('alert-title')?.focus({ preventScroll: true });
+    </script>
+  </body>
+</html>
