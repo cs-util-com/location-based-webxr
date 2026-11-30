@@ -7,8 +7,9 @@ flow that persists, packages and summarises what it produced.
 
 ## Public API
 
-- `performStop(runtime, deps): Promise<void>`: the ordered stop flow
-  (below). It ends with the summary on screen; it does NOT build the zip.
+- `performStop(runtime, deps): Promise<readonly string[]>`: the ordered
+  stop flow (below). It ends with the summary on screen and resolves to the
+  summary's errors; it does NOT build the zip.
 - `startPackaging(runtime, deps): Promise<boolean>`: the background zip
   build that follows (`packaging-job.ts`): to the chosen external file on
   desktop, else an OPFS export. Keeps the Blob with its session name in
@@ -24,8 +25,9 @@ flow that persists, packages and summarises what it produced.
 - `stopAbsCompassHudUpdates(runtime): void` — clears the live magnetic-heading
   poll. Also imported back, because `startAbsCompassHudUpdates` calls it first
   so re-arming can never leak the previous interval.
-- `IMAGES_NOT_SAVED_LABEL`, `SESSION_JSON_NOT_SAVED`: the summary error
-  texts for frames and session metadata that never reached storage.
+- `imagesNotSaved(count)`, `imageCaptureFailures(count)`,
+  `SESSION_JSON_NOT_SAVED`: the summary error texts (singular and plural)
+  for frames and session metadata that never reached storage.
 - `StopRecordingDeps` — the narrow slice of `RecordingSessionDeps` this needs;
   extends `ZipContributorDeps` with `setImageQualityAnalyzer`, `getMapOverlay`,
   `collectTrackerErrors` and `endArSession`.
@@ -52,15 +54,18 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    not-yet-packaged list (`storage/pending-exports.ts`); a failed note is
    shown but does not stop the flow. A failed metadata write does not stop
    the flow either, but it becomes a summary error
-   (`SESSION_JSON_NOT_SAVED`), so the user knows the zip has no
-   session.json.
+   (`SESSION_JSON_NOT_SAVED`), so the user knows the zip has no usable
+   session.json (the framework removes the empty file a refused write
+   leaves).
 5. Stop the periodic external sync AND wait for a sync already running
    (`stopAndSettle`): the final zip goes to the same file, and two writers on
    one file would race.
 6. Unsubscribe the store, collect tracker errors (the TOTAL failure count,
-   labelled `IMAGES_NOT_SAVED_LABEL` for frame writes: every failed write is
-   an image missing from the zip, even when later writes succeeded), hide the
-   map overlay, and
+   worded by `imagesNotSaved` for frame writes: every failed write is an
+   image missing or empty in the zip, even when later writes succeeded).
+   They are kept on `runtime.stopTrackerErrors` until the summary is shown,
+   because the trackers are cleared here and a Stop retried after the tail
+   threw must still list them. Then hide the map overlay, and
    read the alignment snapshots the summary needs from the AR side.
 7. `closingAr`: end the WebXR session, so the camera and the render loop stop
    competing with the zip build.
@@ -123,8 +128,9 @@ async function handleStopRecording(): Promise<void> {
   stopInProgress = true;
   setStopButtonBusy(true);
   try {
-    await performStop(runtime, deps);
+    const errors = await performStop(runtime, deps);
     launchPackaging(); // the zip builds after the summary shows
+    return errors;
   } catch (err) {
     deps.getStore().dispatch(stopReset());
     setStopButtonBusy(false); // never leave the UI bricked

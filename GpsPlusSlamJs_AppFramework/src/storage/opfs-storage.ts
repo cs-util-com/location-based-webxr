@@ -24,6 +24,7 @@
 
 import { createLogger } from '../utils/logger';
 import { writeFileOrAbort } from './write-file-or-abort.js';
+import { dropEmptyFile } from '../utils/drop-empty-file';
 import { packDepthAction } from './depth-sample-codec';
 import {
   formatTimestamp,
@@ -424,7 +425,14 @@ export async function writeSessionMetadata(
   });
 
   const json = JSON.stringify(metadata, null, 2);
-  await writeFileOrAbort(fileHandle, json);
+  try {
+    await writeFileOrAbort(fileHandle, json);
+  } catch (err) {
+    // A refused write leaves the created file empty; a loader would then
+    // fail on it, and "the zip has no session.json" would be false.
+    await dropEmptyFile(currentSessionHandle, 'session.json');
+    throw err;
+  }
 
   log.info('Session metadata written');
 }

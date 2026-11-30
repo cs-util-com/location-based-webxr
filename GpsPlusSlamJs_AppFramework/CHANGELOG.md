@@ -4,6 +4,14 @@
 
 ### Added
 
+- **`FailureTracker.getTotalFailureCount()`** (`utils/failure-tracker`):
+  every failure since creation or `reset()`; a success does not clear it.
+  A required member of the exported interface, so a hand-written
+  `FailureTracker` must add it.
+
+- **`utils/drop-empty-file`** (deep import): `dropEmptyFile(folder, name)`
+  removes a file a refused write left empty. Best effort, never rejects.
+
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,
 wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
@@ -38,6 +46,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **`writeSessionMetadata` (`storage/session-metadata-record`) resolves
+  `Promise<boolean>`**: `true` when written, `false` (after logging) when
+  the write failed. It still never rejects.
+- **`writeSessionMetadata` (`storage/opfs-storage`) leaves no empty
+  `session.json`** when its write is refused; it still rejects.
 - **`SunShadow.release()`** also frees the VSM blur target and cancels a
   render still pending, so nothing reallocates the map before the next
   `update`. The light keeps casting; a caller that renders while released

@@ -128,7 +128,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
 - **A refused `session.json` does not fail the pack** (M1a review finding
   3): the actions are zipped, `metadataError` says why, and an empty file
   the refused write left behind is removed (the Recorder's loader parses any
-  `session.json` it finds). A failing zip rejects.
+  `session.json` it finds) by the framework's `utils/drop-empty-file`, the
+  same helper the Recorder's metadata write uses. A failing zip rejects.
 
 ## Why this marker
 

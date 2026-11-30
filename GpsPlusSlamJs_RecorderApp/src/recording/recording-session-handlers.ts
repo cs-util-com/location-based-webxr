@@ -145,7 +145,7 @@ export interface RecordingSessionDeps {
   /** Collect error messages from a failure tracker and reset it. */
   collectTrackerErrors: (
     tracker: { getTotalFailureCount(): number; reset(): void } | null,
-    label: string,
+    describe: (count: number) => string,
     errors: string[]
   ) => void;
   /** Apply alignment matrix to AR scene (passed to store subscribers). */
@@ -162,8 +162,12 @@ export interface RecordingSessionDeps {
 export interface RecordingSessionHandlers {
   /** Start a new recording session. */
   handleStartRecording(): Promise<void>;
-  /** Stop the current recording session. */
-  handleStopRecording(): Promise<void>;
+  /**
+   * Stop the current recording session. Resolves to the summary's errors
+   * (empty when nothing is missing); a call made while a Stop runs gets that
+   * Stop's promise.
+   */
+  handleStopRecording(): Promise<readonly string[]>;
   /** Handle back-button press during recording (confirmation dialog). */
   handleBackDuringRecording(): Promise<void>;
   /**
@@ -225,6 +229,7 @@ export function createRecordingSessionHandlers(
     syncManager: null,
     latestQrAnchorOutcomes: [],
     keptZip: null,
+    stopTrackerErrors: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -234,14 +239,15 @@ export function createRecordingSessionHandlers(
    * RE-ENTRANCY GUARDS, deliberately NOT in {@link SessionRuntime}.
    *
    * They guard a HANDLER against being entered twice, not a resource the
-   * recording owns — `stopInProgress` is false again before `handleStopRecording`
-   * returns, while everything in `runtime` outlives the call that created it.
+   * recording owns: `stopInFlight` is null again before `handleStopRecording`
+   * settles, while everything in `runtime` outlives the call that created it.
    * A guard also has to stay where its handler is: travelling with an extracted
    * stop flow is precisely what it must not do, or a second entry would find a
    * fresh copy and proceed.
    */
   let backDuringRecordingInProgress = false;
-  let stopInProgress = false;
+  /** The Stop running, if any; a second Stop gets its outcome. */
+  let stopInFlight: Promise<readonly string[]> | null = null;
   /**
    * The background packaging job in flight, if any. A guard like the two
    * above: a retry tap while it runs must not start a second job.
@@ -590,23 +596,30 @@ export function createRecordingSessionHandlers(
    * the whole teardown concurrently and stopped + nulled the shared
    * `runtime.syncManager` out from under the first call, which then threw
    * "Cannot read properties of null (reading 'stop')" (Sentry issue
-   * 7319627943). The guard makes the second tap a no-op; `setStopButtonBusy`
+   * 7319627943). The guard makes the second call wait for the first and get
+   * its outcome (a system session end during a user Stop must not report
+   * "saved" before that Stop knows what is missing); `setStopButtonBusy`
    * additionally disables the button so the double-tap cannot be issued.
    */
-  async function handleStopRecording(): Promise<void> {
-    if (stopInProgress) {
-      log.info(
-        'Stop recording already in progress, ignoring duplicate request'
-      );
-      return;
+  function handleStopRecording(): Promise<readonly string[]> {
+    if (stopInFlight) {
+      log.info('Stop recording already in progress, joining it');
+      return stopInFlight;
     }
-    stopInProgress = true;
+    stopInFlight = runStop().finally(() => {
+      stopInFlight = null;
+    });
+    return stopInFlight;
+  }
+
+  async function runStop(): Promise<readonly string[]> {
     setStopButtonBusy(true);
     try {
-      await performStop(runtime, deps);
+      const errors = await performStop(runtime, deps);
       // The summary is on screen; the zip packs in the background and
       // reports through the store.
       launchPackaging();
+      return errors;
     } catch (err) {
       // performStop guards its slow I/O (metadata write, final sync, ZIP export)
       // individually, but its tail (end-session dispatch, summary build/render)
@@ -617,8 +630,6 @@ export function createRecordingSessionHandlers(
       deps.getStore().dispatch(stopReset());
       setStopButtonBusy(false);
       throw err;
-    } finally {
-      stopInProgress = false;
     }
   }
 
@@ -707,6 +718,7 @@ export function createRecordingSessionHandlers(
       runtime.syncManager = null;
     }
     runtime.keptZip = null;
+    runtime.stopTrackerErrors = null;
     disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
     // a session with QR off writes no outcomes, so a stale list would be
@@ -719,7 +731,7 @@ export function createRecordingSessionHandlers(
   function reset(): void {
     cleanupForNewRecording();
     backDuringRecordingInProgress = false;
-    stopInProgress = false;
+    stopInFlight = null;
     packagingJob = null;
   }
 
@@ -728,7 +740,7 @@ export function createRecordingSessionHandlers(
     handleStopRecording,
     handleBackDuringRecording,
     handleSharePressed,
-    isStopInProgress: () => stopInProgress,
+    isStopInProgress: () => stopInFlight !== null,
     getCurrentSessionName: () => runtime.currentSessionName,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;

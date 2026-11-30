@@ -7,7 +7,7 @@ scenario name used when it has none.
 
 ## Public API
 
-- `SessionRuntime` — interface, nine mutable fields:
+- `SessionRuntime`: interface, ten mutable fields:
   - `writeFailureTracker` / `captureFailureTracker` — warn-once trackers,
     created on start, collected and nulled on stop.
   - `currentSessionName` — `recording-<timestamp>`; the folder and zip name.
@@ -22,6 +22,10 @@ scenario name used when it has none.
     summary's Share button. A Blob is not serialisable, so it lives here and
     not in the store; Share uses it only when its session matches the
     `sessionExport` slice's.
+  - `stopTrackerErrors`: the image write and capture errors a Stop
+    collected from the trackers (which it clears), kept until that Stop has
+    shown its summary, so a Stop retried after its tail threw still lists
+    them. Cleared with the recording.
   - `unsubscribeStore` — teardown for this recording's store subscriptions.
   - `imageQualityClient` — the off-thread analyzer worker, `null` when the
     quality gate is off.

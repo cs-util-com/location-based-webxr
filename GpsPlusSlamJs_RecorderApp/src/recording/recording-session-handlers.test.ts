@@ -407,7 +407,8 @@ import {
   sessionExportReducer,
 } from '../state/session-export-slice';
 import {
-  IMAGES_NOT_SAVED_LABEL,
+  imagesNotSaved,
+  imageCaptureFailures,
   SESSION_JSON_NOT_SAVED,
 } from './stop-recording';
 
@@ -1493,15 +1494,89 @@ describe('handleStopRecording', () => {
   });
 
   // Why: each failed frame write is an image missing from the zip; the
-  // summary line must say that, not only count "failures".
+  // summary line must say that, not only count "failures". Pinned per
+  // tracker, so swapping the write and capture labels fails.
   it('labels the image write failures as images missing from the zip', async () => {
     await handlers.handleStopRecording();
 
-    expect(deps.collectTrackerErrors).toHaveBeenCalledWith(
-      expect.anything(),
-      IMAGES_NOT_SAVED_LABEL,
+    expect(deps.collectTrackerErrors).toHaveBeenNthCalledWith(
+      1,
+      mockWriteFailureTrackerInstance,
+      imagesNotSaved,
       expect.any(Array)
     );
+    expect(deps.collectTrackerErrors).toHaveBeenNthCalledWith(
+      2,
+      mockCaptureFailureTrackerInstance,
+      imageCaptureFailures,
+      expect.any(Array)
+    );
+  });
+
+  // Why: "1 images" reads as a bug; and a refused frame write may leave an
+  // empty JPEG behind, so the line says missing OR empty.
+  it('words the image lines in the singular and the plural', () => {
+    expect(imagesNotSaved(1)).toBe(
+      '1 image could not be saved and is missing or empty in the zip'
+    );
+    expect(imagesNotSaved(3)).toBe(
+      '3 images could not be saved and are missing or empty in the zip'
+    );
+    expect(imageCaptureFailures(1)).toBe('1 image capture failure');
+    expect(imageCaptureFailures(2)).toBe('2 image capture failures');
+  });
+
+  // Why: the trackers are read and cleared before the stop flow's unguarded
+  // tail. When that tail throws and the user presses Stop again, the second
+  // summary said "No errors" for a recording that had lost images.
+  it('keeps the collected image errors for a Stop retried after a throw', async () => {
+    (deps.collectTrackerErrors as ReturnType<typeof vi.fn>).mockImplementation(
+      (tracker: unknown, describe: (n: number) => string, errors: string[]) => {
+        if (tracker) errors.push(describe(2));
+      }
+    );
+    mockComputeFusedPath.mockImplementationOnce(() => {
+      throw new Error('summary build failed');
+    });
+    await expect(handlers.handleStopRecording()).rejects.toThrow(
+      'summary build failed'
+    );
+
+    await handlers.handleStopRecording();
+
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errors: [imagesNotSaved(2), imageCaptureFailures(2)],
+      })
+    );
+  });
+
+  // Why: the system-session-end toast must not say "saved" over a summary
+  // that lists missing parts; it reads them from what Stop resolves to.
+  it('resolves to the summary errors', async () => {
+    (
+      mockStore.writeSessionMetadata as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+    await expect(handlers.handleStopRecording()).resolves.toEqual([
+      SESSION_JSON_NOT_SAVED,
+    ]);
+  });
+
+  // Why: a second Stop while one runs (the system ending the AR session
+  // during a user Stop) must report the running Stop's outcome, not resolve
+  // at once with nothing, which the caller took as "saved".
+  it('hands a Stop that arrives mid-stop the running Stop outcome', async () => {
+    (
+      mockStore.writeSessionMetadata as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+    const first = handlers.handleStopRecording();
+    const second = handlers.handleStopRecording();
+
+    await expect(second).resolves.toEqual([SESSION_JSON_NOT_SAVED]);
+    await expect(first).resolves.toEqual([SESSION_JSON_NOT_SAVED]);
+    expect(mockStore.writeSessionMetadata).toHaveBeenCalledTimes(1);
   });
 
   it('should dispatch endSession', async () => {
@@ -1706,14 +1781,15 @@ describe('handleStopRecording', () => {
     );
 
     // Second Stop tap while the first is still in flight: the re-entrancy guard
-    // must make this a no-op rather than a concurrent teardown.
-    await handlers.handleStopRecording();
+    // must make it join the first rather than run a concurrent teardown.
+    const secondStop = handlers.handleStopRecording();
 
     // Release the first sync; the first call resumes past its await.
     releaseFirstSync();
 
     // The crash manifested as an unhandled rejection of this first stop.
-    await expect(firstStop).resolves.toBeUndefined();
+    await expect(firstStop).resolves.toEqual([]);
+    await expect(secondStop).resolves.toEqual([]);
 
     // The single live sync manager is stopped exactly once, and the terminal
     // summary transition happens once — the second tap did nothing.
@@ -1817,7 +1893,7 @@ describe('handleStopRecording', () => {
     handlers.cleanupForNewRecording();
 
     releaseSync();
-    await expect(stop).resolves.toBeUndefined();
+    await expect(stop).resolves.toEqual([]);
     // Settled once by the stop; cleanup saw the claimed (null) field.
     expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalledTimes(1);
     expect(mockSyncManagerInstance.stop).not.toHaveBeenCalled();

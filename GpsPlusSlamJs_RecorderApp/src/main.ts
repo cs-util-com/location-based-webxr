@@ -915,12 +915,12 @@ export async function waitForZeroReference(
  * Extracts the duplicated tracker-cleanup pattern from handleStopRecording.
  *
  * @param tracker - The tracker instance (or null if not initialized)
- * @param label - Human-readable label for the error message (e.g. "image write failures")
+ * @param describe - Words the count for the summary (singular and plural)
  * @param errors - Array to push error messages into
  */
 export function collectTrackerErrors(
   tracker: { getTotalFailureCount(): number; reset(): void } | null,
-  label: string,
+  describe: (count: number) => string,
   errors: string[]
 ): void {
   if (!tracker) {
@@ -930,7 +930,7 @@ export function collectTrackerErrors(
   // hide that an image is missing from the recording.
   const failureCount = tracker.getTotalFailureCount();
   if (failureCount > 0) {
-    errors.push(`${failureCount} ${label}`);
+    errors.push(describe(failureCount));
   }
   tracker.reset();
 }
@@ -1019,7 +1019,10 @@ async function main(): Promise<void> {
     onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
     onEnterAR: handleEnterAR,
     onStartRecording: () => recordingSessionHandlers.handleStartRecording(),
-    onStopRecording: () => recordingSessionHandlers.handleStopRecording(),
+    // The summary shows the errors; the HUD only needs the Stop to settle.
+    onStopRecording: async () => {
+      await recordingSessionHandlers.handleStopRecording();
+    },
     onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
     onMarkNewRefPoint: () =>
       refPointHandlers.handleMarkRefPoint({ forceNew: true }),
@@ -1708,7 +1711,7 @@ export function handleStartRecordingForTesting(): Promise<void> {
  * Exported for testing purposes.
  * Wraps handleStopRecording to allow testing without full UI wiring.
  */
-export function handleStopRecordingForTesting(): Promise<void> {
+export function handleStopRecordingForTesting(): Promise<readonly string[]> {
   return recordingSessionHandlers.handleStopRecording();
 }
 

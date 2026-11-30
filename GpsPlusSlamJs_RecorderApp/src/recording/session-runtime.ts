@@ -68,6 +68,12 @@ export interface SessionRuntime {
    * and Share uses it only when the two names agree.
    */
   keptZip: { readonly sessionName: string; readonly blob: Blob } | null;
+  /**
+   * The trackers' summary errors, collected (and the trackers cleared) by a
+   * Stop, kept until that Stop has shown its summary. A Stop whose tail threw
+   * and is pressed again reuses them instead of reporting "No errors".
+   */
+  stopTrackerErrors: readonly string[] | null;
   /** Teardown for this recording's store subscriptions. */
   unsubscribeStore: (() => void) | null;
   /**

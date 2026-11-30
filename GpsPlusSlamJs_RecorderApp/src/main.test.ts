@@ -2530,7 +2530,11 @@ describe('collectTrackerErrors', () => {
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image write failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image write failures`,
+      errors
+    );
 
     expect(errors).toEqual(['5 image write failures']);
     expect(mockTracker.reset).toHaveBeenCalled();
@@ -2550,7 +2554,11 @@ describe('collectTrackerErrors', () => {
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image capture failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image capture failures`,
+      errors
+    );
 
     expect(errors).toHaveLength(0);
     expect(mockTracker.reset).toHaveBeenCalled();
@@ -2576,7 +2584,7 @@ describe('collectTrackerErrors', () => {
     tracker.recordSuccess();
     const errors: string[] = [];
 
-    collectTrackerErrors(tracker, 'image write failures', errors);
+    collectTrackerErrors(tracker, (n) => `${n} image write failures`, errors);
 
     expect(errors).toEqual(['3 image write failures']);
   });
@@ -2591,7 +2599,7 @@ describe('collectTrackerErrors', () => {
 
     const errors: string[] = [];
 
-    collectTrackerErrors(null, 'image write failures', errors);
+    collectTrackerErrors(null, (n) => `${n} image write failures`, errors);
 
     expect(errors).toHaveLength(0);
   });
