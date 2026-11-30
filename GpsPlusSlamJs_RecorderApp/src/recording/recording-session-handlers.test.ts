@@ -1430,9 +1430,10 @@ describe('handleStopRecording', () => {
   // Why: a collector that is never unsubscribed keeps every later log line
   // of the tab in memory and keeps collecting after its session ended.
   it('closes the old session log at a second Start and when the summary is left', async () => {
-    const { listenerCountForTesting } = (await import(
-      'gps-plus-slam-app-framework/utils/logger'
-    )) as unknown as { listenerCountForTesting: () => number };
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
     const before = listenerCountForTesting();
     handlers = createRecordingSessionHandlers(deps);
     await handlers.handleStartRecording();
