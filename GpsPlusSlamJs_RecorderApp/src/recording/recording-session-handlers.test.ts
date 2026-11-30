@@ -1312,9 +1312,7 @@ describe('handleStartRecording', () => {
     const stalled = vi
       .spyOn(pickedZipHandles, 'remember')
       .mockReturnValue(new Promise<void>(() => {}));
-    mockGetSaveFileHandle.mockReturnValue({
-      name: 'picked.zip',
-    } as FileSystemFileHandle);
+    mockGetSaveFileHandle.mockReturnValue({ name: 'picked.zip' });
     let started = false;
     void handlers.handleStartRecording().then(() => {
       started = true;

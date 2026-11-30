@@ -15,7 +15,7 @@ import {
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { createPendingExportStore } from '../storage/pending-exports';
 import { SESSION_LOCK_PREFIX } from '../storage/session-folders';
-import { completeZip } from './complete-zip';
+import { completeZip, type CompleteOutcome } from './complete-zip';
 import {
   loadUnfinished,
   releaseUnfinished,
@@ -168,6 +168,69 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
       : `scenarios/park/${rec.ref.sessionName}`;
   const pick = (i: number) => recordings[i % Math.max(recordings.length, 1)];
 
+  /** A prepare that rebuilds session.json, as for an interrupted recording. */
+  function rebuildSessionJson(folder: FileSystemDirectoryHandle) {
+    (folder as MockOPFSDirectoryHandle).setStoredContent(
+      'session.json',
+      '{"rebuilt":true}'
+    );
+    return Promise.resolve();
+  }
+
+  /** A completion aimed at another recording's zip is refused. */
+  async function completeIntoOtherFile(
+    rec: Recording,
+    folder: FileSystemDirectoryHandle,
+    fileName: string
+  ): Promise<void> {
+    const other = recordings.find(
+      (r) => r !== rec && downloads.getStoredContent(`${r.ref.sessionName}.zip`)
+    );
+    if (other === undefined) return;
+    const otherName = `${other.ref.sessionName}.zip`;
+    const handle = Object.assign(
+      new MockOPFSFileHandle(otherName, downloads, otherName),
+      {
+        requestPermission: () => Promise.resolve('granted' as const),
+      }
+    );
+    const outcome = await completeZip('same-file', {
+      sessionHandle: folder,
+      storedHandle: handle,
+      suggestedName: fileName,
+      contributors: [],
+      win: {},
+    });
+    expect(outcome.kind).toBe('wrong-file');
+  }
+
+  /** The picked file, as a provider that keeps it whole (`ok`), keeps less
+   *  than it was given (`truncated`), or keeps the right number of bytes
+   *  but not the zip (`garbled`). */
+  function providerFile(
+    fileName: string,
+    mode: 'ok' | 'truncated' | 'garbled'
+  ) {
+    const handle = Object.assign(
+      new MockOPFSFileHandle(fileName, downloads, fileName),
+      {
+        requestPermission: () => Promise.resolve('granted' as const),
+      }
+    );
+    if (mode === 'ok') return handle;
+    const real = handle.getFile.bind(handle);
+    let calls = 0;
+    vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+      calls += 1;
+      const file = await real();
+      if (calls === 1) return file;
+      return mode === 'truncated'
+        ? new File([await file.slice(1).arrayBuffer()], fileName)
+        : new File([new Uint8Array(file.size)], fileName);
+    });
+    return handle;
+  }
+
   async function completeAndRelease(
     rec: Recording,
     mode: 'ok' | 'truncated' | 'garbled' | 'wrong-file',
@@ -176,65 +239,18 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
   ): Promise<void> {
     const folder = await folderOf(rec);
     if (folder === null) return;
-    const prepare = () => {
-      if (rebuild) {
-        (folder as MockOPFSDirectoryHandle).setStoredContent(
-          'session.json',
-          '{"rebuilt":true}'
-        );
-      }
-      return Promise.resolve();
-    };
     const fileName = `${rec.ref.sessionName}.zip`;
     if (mode === 'wrong-file') {
-      const other = recordings.find(
-        (r) =>
-          r !== rec && downloads.getStoredContent(`${r.ref.sessionName}.zip`)
-      );
-      if (other === undefined) return;
-      const otherName = `${other.ref.sessionName}.zip`;
-      const handle = Object.assign(
-        new MockOPFSFileHandle(otherName, downloads, otherName),
-        {
-          requestPermission: () => Promise.resolve('granted' as const),
-        }
-      );
-      const outcome = await completeZip('same-file', {
-        sessionHandle: folder,
-        storedHandle: handle,
-        suggestedName: fileName,
-        contributors: [],
-        win: {},
-      });
-      expect(outcome.kind).toBe('wrong-file');
+      await completeIntoOtherFile(rec, folder, fileName);
       return;
     }
-    const handle = Object.assign(
-      new MockOPFSFileHandle(fileName, downloads, fileName),
-      {
-        requestPermission: () => Promise.resolve('granted' as const),
-      }
-    );
-    if (mode === 'truncated' || mode === 'garbled') {
-      // A provider that keeps less than it was given, or the right number
-      // of bytes but not the zip.
-      const real = handle.getFile.bind(handle);
-      let calls = 0;
-      vi.spyOn(handle, 'getFile').mockImplementation(async () => {
-        calls += 1;
-        const file = await real();
-        if (calls === 1) return file;
-        return mode === 'truncated'
-          ? new File([await file.slice(1).arrayBuffer()], fileName)
-          : new File([new Uint8Array(file.size)], fileName);
-      });
-    }
+    const handle = providerFile(fileName, mode);
     const outcome = await completeZip('same-file', {
       sessionHandle: folder,
       storedHandle: handle,
       suggestedName: fileName,
       contributors: [],
-      prepare,
+      prepare: rebuild ? () => rebuildSessionJson(folder) : undefined,
       win: {},
     });
     if (outcome.kind !== 'written') return;
@@ -248,6 +264,15 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     // the zip only completeZip's entry read-back can tell: the size proof
     // cannot, so that one is not offered unverified.
     if (!outcome.verified && mode !== 'truncated') return;
+    await releaseWith(rec, outcome, crashDeps);
+  }
+
+  /** Offer `outcome`'s proof to the release; only a verified one holds. */
+  async function releaseWith(
+    rec: Recording,
+    outcome: Extract<CompleteOutcome, { kind: 'written' }>,
+    crashDeps: UnfinishedDeps
+  ): Promise<void> {
     const released = await releaseUnfinished(
       rec.ref,
       {

@@ -314,9 +314,8 @@ describe('completeZip', () => {
     );
 
     expect(outcome).toMatchObject({ kind: 'written', verified: false });
-    if (outcome.kind === 'written') {
-      expect(outcome.sizeReadBack).toBe(outcome.bytes);
-    }
+    const written = outcome as Extract<typeof outcome, { kind: 'written' }>;
+    expect(written.sizeReadBack).toBe(written.bytes);
   });
 
   // Why this test matters: a file whose size read back differs from what

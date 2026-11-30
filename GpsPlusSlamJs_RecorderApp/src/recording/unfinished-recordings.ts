@@ -208,6 +208,25 @@ function proven(proof: ReleaseProof): boolean {
   );
 }
 
+/** Why `ref`'s folder may not go now, though the proof holds; null when
+ *  it may. Rejects when the folder cannot be read. */
+async function refusal(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef,
+  proof: ReleaseProof,
+  deps: UnfinishedDeps
+): Promise<ReleaseRefusal | null> {
+  if (deps.isCurrentSession(ref) && deps.isRecordingActive()) {
+    return 'recording';
+  }
+  if ((await lockedElsewhere(deps)).has(sessionLockKey(ref))) return 'locked';
+  if (proof.kind !== 'verified-write') return null;
+  const folder = await openSessionFolder(appDir, ref);
+  return folder !== null && (await countFolderFiles(folder)) > proof.filesInZip
+    ? 'grown'
+    : null;
+}
+
 /**
  * Delete `ref`'s browser copy, given `proof`. The steps run in this order,
  * each only after the one before it succeeded: the entry is marked released
@@ -224,22 +243,9 @@ export async function releaseUnfinished(
   if (!proven(proof)) return { kind: 'refused', reason: 'unproven' };
   const key = sessionLockKey(ref);
   try {
-    if (deps.isCurrentSession(ref) && deps.isRecordingActive()) {
-      return { kind: 'refused', reason: 'recording' };
-    }
-    if ((await lockedElsewhere(deps)).has(key)) {
-      return { kind: 'refused', reason: 'locked' };
-    }
     const appDir = await deps.appDir();
-    if (proof.kind === 'verified-write') {
-      const folder = await openSessionFolder(appDir, ref);
-      if (
-        folder !== null &&
-        (await countFolderFiles(folder)) > proof.filesInZip
-      ) {
-        return { kind: 'refused', reason: 'grown' };
-      }
-    }
+    const reason = await refusal(appDir, ref, proof, deps);
+    if (reason !== null) return { kind: 'refused', reason };
     // The entry of THIS folder: two scenarios may hold a session of the
     // same name, and the other one's entry must not be marked.
     const listed = (await deps.list.list()).find(
