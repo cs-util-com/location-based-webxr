@@ -4,6 +4,9 @@
 
 ### Added
 
+- **`visualization/occluder-mesh-worker-client`**: `flushOccluderMeshLogs()`
+  writes the open mesh-summary window of every live occluder now, so an app
+  can put the last window into a recording's log when the recording stops.
 - **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
   `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
   (p50, p95, max, hitch counts, dropped-frame estimate), now built as an
@@ -49,6 +52,17 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **Occluder mesh log** (`createOccluderMeshWorker`): one debug line per
+  10 s window while meshes arrive, instead of one per mesh (about 4.5 lines
+  a second on a phone, half of a recording's session log). The line counts
+  every mesh and gives the cell range, the modes, the average and longest
+  build time and how many meshes ran on the main thread
+  (`Meshes: <n> in <s> s, <min>-<max> cells (<modes>), ...`). A mesh 10 s
+  or more after a window opened starts the next one, so a long pause does
+  not stretch a window. The open window is written by `dispose` (AR exit)
+  or by the new `flushOccluderMeshLogs()`, which an app calls when a
+  recording stops so the last window lands in that recording's log. The
+  new export is additive; nothing else in the API changes.
 - **`SunShadow.release()`** also frees the VSM blur target and cancels a
   render still pending, so nothing reallocates the map before the next
   `update`. The light keeps casting; a caller that renders while released

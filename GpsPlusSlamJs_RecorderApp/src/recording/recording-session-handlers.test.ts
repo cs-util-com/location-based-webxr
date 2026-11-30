@@ -385,6 +385,14 @@ vi.mock('gps-plus-slam-app-framework/utils/build-info', () => ({
   getBuildInfo: mockGetBuildInfo,
 }));
 
+const { mockFlushOccluderMeshLogs } = vi.hoisted(() => ({
+  mockFlushOccluderMeshLogs: vi.fn(),
+}));
+vi.mock(
+  'gps-plus-slam-app-framework/visualization/occluder-mesh-worker-client',
+  () => ({ flushOccluderMeshLogs: mockFlushOccluderMeshLogs })
+);
+
 // A silent logger that still feeds its subscribers, so the session log
 // collector sees the lines these handlers write.
 vi.mock('gps-plus-slam-app-framework/utils/logger', () => {
@@ -1295,6 +1303,64 @@ describe('handleStartRecording', () => {
     expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
+  // Why: Copy log copies the session log while there is one; a collector
+  // left open by a start that never got its folder would hand over a
+  // recording log for a recording that does not exist, and keep growing
+  // with every later log line of the tab.
+  it('closes the session log when the folder cannot be created', async () => {
+    mockStartStorageSession.mockRejectedValueOnce(new Error('OPFS error'));
+    await handlers.handleStartRecording();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: a step after the perf samples started can still throw; the
+  // samples' 10 s timer would then keep writing into a recording that never
+  // started, and the session log would stay open as above.
+  it('finishes the perf samples and closes the session log when a later step throws', async () => {
+    const perf = fakePerfSamples();
+    deps = createMockDeps({ startPerfSamples: () => perf });
+    handlers = createRecordingSessionHandlers(deps);
+    mockStartGpsWatch.mockImplementationOnce(() => {
+      throw new Error('watch failed');
+    });
+
+    await expect(handlers.handleStartRecording()).rejects.toThrow(
+      'watch failed'
+    );
+    expect(perf.finish).toHaveBeenCalledTimes(1);
+    expect(handlers.getPerfSampleWindow()).toBeNull();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: a double tap on Start would run two starts at once: the second
+  // would replace the first's session name, store and watches, and a late
+  // failure of either would close the session log of the one that runs.
+  // A second start while the first is in flight does nothing.
+  it('ignores a second start while the first is in flight', async () => {
+    const perfs = [fakePerfSamples(), fakePerfSamples()];
+    let made = 0;
+    deps = createMockDeps({ startPerfSamples: () => perfs[made++]! });
+    handlers = createRecordingSessionHandlers(deps);
+    let openFirstFolder: () => void = () => {};
+    mockStartStorageSession.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          openFirstFolder = resolve;
+        })
+    );
+
+    const first = handlers.handleStartRecording();
+    await handlers.handleStartRecording();
+    openFirstFolder();
+    await first;
+
+    expect(mockStartStorageSession).toHaveBeenCalledTimes(1);
+    expect(made).toBe(1);
+    expect(handlers.getPerfSampleWindow()).toBe(perfs[0]);
+    expect(perfs[0]!.finish).not.toHaveBeenCalled();
+    expect(handlers.getSessionLogText()).toContain('Start recording');
+  });
+
   it('should include session notes in startSession dispatch', async () => {
     // Why: User notes must be persisted in session metadata
     deps = createMockDeps({ getSessionNotes: () => 'My test notes' });
@@ -1407,6 +1473,24 @@ describe('handleStopRecording', () => {
     );
   });
 
+  // Why: the occluder lives until AR exit, so its last mesh summary would
+  // reach the session log only after packaging had read it. Stop writes it
+  // once AR has ended (no frame can open a new window after that) and
+  // before packaging builds the zip.
+  it('writes the open occluder mesh summary after AR ends and before packaging', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
+    await handlers.handleStopRecording();
+
+    expect(mockFlushOccluderMeshLogs).toHaveBeenCalledTimes(1);
+    const flushAt = mockFlushOccluderMeshLogs.mock.invocationCallOrder[0]!;
+    expect(
+      vi.mocked(deps.endArSession).mock.invocationCallOrder[0]
+    ).toBeLessThan(flushAt);
+    expect(flushAt).toBeLessThan(
+      mockExportSessionAsZip.mock.invocationCallOrder[0]!
+    );
+  });
+
   // Why: logs.txt and Copy log read this text after Stop (the zip builds in
   // the background, the summary stays up); it must hold the session's start,
   // keep collecting after Stop so a packaging failure shows in Copy log, and
@@ -1425,6 +1509,22 @@ describe('handleStopRecording', () => {
 
     handlers.cleanupForNewRecording();
     expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: Copy log passes its character bound through this getter; a
+  // getter that dropped it would hand the clipboard the whole session log
+  // (about 2 MB), more than Android takes in one transaction.
+  it('bounds the session log text to the maxChars it is given', async () => {
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const log = createLogger('Bounded');
+    for (let i = 0; i < 40; i++) log.info(`line ${i} ${'z'.repeat(100)}`);
+    const maxChars = 2000;
+
+    expect(handlers.getSessionLogText()!.length).toBeGreaterThan(maxChars);
+    const copy = handlers.getSessionLogText(maxChars)!;
+    expect(copy.length).toBeLessThanOrEqual(maxChars);
+    expect(copy).toMatch(/^# \.\.\. \d+ lines left out of this copy/m);
   });
 
   // Why: a collector that is never unsubscribed keeps every later log line

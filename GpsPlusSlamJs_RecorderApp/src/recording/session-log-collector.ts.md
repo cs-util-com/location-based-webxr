@@ -13,7 +13,8 @@ setup problems show, was lost by the time anyone looked.
 - `SESSION_LOG_ZIP_SUBDIR` (`'diagnostics'`), `SESSION_LOG_FILE_NAME`
   (`'logs.txt'`).
 - `SESSION_LOG_MAX_LINE_CHARS` (4096): a longer line is cut there and ends
-  in `[cut: N more characters]`.
+  in `[cut: N more characters]`. The line cut itself (`capLogLine`) is
+  module-private.
 - `SESSION_LOG_COPY_MAX_CHARS` (200000): the most characters a Copy log
   copy holds (see "Copy log is bounded" below).
 - `createSessionLogCollector({ subscribe?, maxLines?, headLines? })`:
@@ -31,13 +32,15 @@ setup problems show, was lost by the time anyone looked.
 - `formatLogLine(entry)`: `ISO-time LEVEL [tag] message` (`?` for a broken
   time).
 - `droppedMarkerLine(dropped)`: the gap marker, exported for the tests.
-- `omittedMarkerLine(omitted)`: the bounded copy's one marker,
-  `# ... K lines left out of this copy; the full log is in the zip as
-diagnostics/logs.txt ...`.
-  The line cut itself (`capLogLine`) is module-private.
-- `loggerRingText(entries?)`: the logger's ring (its last 100 lines) in the
-  same format, without a dropped count: what Copy log copies when there is
-  no session log.
+- `omittedMarkerLine(omitted, fullLogInZip = true)`: the bounded copy's one
+  marker,
+  `# ... K lines left out of this copy; the full log is in the zip as diagnostics/logs.txt ...`
+  for a session log, or `# ... K lines left out of this copy ...` with
+  `fullLogInZip` false (the logger's ring, which has no zip).
+- `loggerRingText(entries?, maxChars?)`: the logger's ring (its last 100
+  lines) in the same format, without a dropped count: what Copy log copies
+  when there is no session log. With `maxChars` it is cut like a session
+  copy, under the marker without the zip clause (there is no zip).
 - `createSessionLogZipContributor(getCollector)`: writes
   `diagnostics/logs.txt` from the collector `getCollector` returns, or
   nothing when it returns null.
@@ -65,7 +68,9 @@ diagnostics/logs.txt ...`.
   copy, the ones the collector already dropped included: with dropped
   lines the start stops at the head and the end at the newest lines, so
   there is only ever one gap. `maxChars` must leave room for the header,
-  the marker and a line or two; the only caller passes 200000.
+  the marker and a line or two; the only caller passes 200000. The
+  logger's ring takes the same bound: 100 lines of up to 4096 characters
+  are about 410000 characters at worst.
 - **Lifetime**: `recording-session-handlers.ts` opens it first thing in
   `handleStartRecording`; it keeps collecting after Stop, so a background
   packaging failure is in Copy log; leaving the summary
@@ -94,13 +99,20 @@ const contributor = createSessionLogZipContributor(() => runtime.logCollector);
   lines, the default cap keeping the first 1000 and the newest 19000 with the
   marker, the copy bounded to 200000 characters with its start, newest
   lines and marker (and a short log copied whole), the line cut, close
-  stops collecting and keeps the text, the line
-  format, the contributor's file and its no-collector case.
+  stops collecting and keeps the text, the line format, the logger's ring
+  of maximal lines bounded under the marker without the zip clause, the
+  contributor's file (the whole log, past the copy bound) and its
+  no-collector case.
 - `session-log-collector.property.test.ts`: for any session length, cap and
   head size, the head and the newest lines in order, the marker, and an
   exact dropped count; for any line lengths and bound, the copy is never
   over the bound, keeps the header, the first and the newest line, the start
-  and the end in session order, and counts exactly the lines it leaves out.
+  and the end in session order, counts exactly the lines it leaves out, and
+  leaves out no newest line that would have fitted; a bound of exactly the
+  text's length copies it whole, one less cuts it.
 - `recording-session-handlers.test.ts`: the log is readable from Start until
-  the summary is left and still collects after Stop.
+  the summary is left, still collects after Stop, and
+  `getSessionLogText(maxChars)` passes its bound on.
+- `main.qr-wiring.test.ts`: Copy log asks for the session log, or else the
+  logger's ring, bounded to 200000 characters.
 - `zip-contributors.test.ts`: the session's contributors include it.

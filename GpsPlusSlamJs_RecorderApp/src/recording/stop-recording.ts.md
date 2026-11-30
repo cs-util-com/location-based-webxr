@@ -56,7 +56,10 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 6. Unsubscribe the store, collect tracker errors, hide the map overlay, and
    read the alignment snapshots the summary needs from the AR side.
 7. `closingAr`: end the WebXR session, so the camera and the render loop stop
-   competing with the zip build.
+   competing with the zip build. Then write the occluder's open mesh summary
+   (`flushOccluderMeshLogs`): the occluder lives until AR exit and meshes
+   only on XR frames, so no window opens after this, and the line is in the
+   session log before packaging reads it into `logs.txt`.
 8. Dispatch `endSession` and drain that write too, so the session's own end
    is in the zip.
 9. Build the summary and log it (the session log, `runtime.logCollector`,

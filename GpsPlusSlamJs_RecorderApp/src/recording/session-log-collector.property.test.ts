@@ -72,8 +72,9 @@ describe('createSessionLogCollector (properties)', () => {
 
   // Why: the copy bound exists so the clipboard gets what it can carry; it
   // must never overshoot, must keep the header, the session's first and
-  // newest lines, and must count exactly the lines it leaves out, including
-  // the ones the collector itself dropped.
+  // newest lines, must count exactly the lines it leaves out, including
+  // the ones the collector itself dropped, and must not leave unused the
+  // room the newest lines could have filled.
   it('bounds the copy, keeps the header and both ends, and counts what it leaves out', () => {
     fc.assert(
       fc.property(
@@ -113,6 +114,9 @@ describe('createSessionLogCollector (properties)', () => {
           expect(copy.length).toBeLessThanOrEqual(maxChars);
           // A text that fits is copied whole; only a longer one is cut.
           expect(copy === full).toBe(full.length <= maxChars);
+          // The edge: a bound of exactly its length still copies it whole.
+          expect(collector.text(full.length)).toBe(full);
+          expect(collector.text(full.length - 1)).not.toBe(full);
           fc.pre(full.length > maxChars);
           expect(lines[0]).toBe(fullLines[0]);
           expect(lines[1]).toBe(fullLines[1]);
@@ -127,6 +131,18 @@ describe('createSessionLogCollector (properties)', () => {
           tail.forEach((v, i) => expect(v).toBe(n - tail.length + i));
           expect(lines[marker]).toBe(omittedMarkerLine(n - shown.length));
           expect(lines.filter((l) => l.startsWith('# '))).toHaveLength(2);
+          // The end uses its budget: the next newest line it left out would
+          // not have fitted. The budget reserves the widest marker (every
+          // session line left out), so the check counts that one. The line
+          // before the end is the dropped marker instead when every newest
+          // line the collector kept is in the copy.
+          const next = fullLines[fullLines.length - 1 - tail.length]!;
+          const usedWithWidestMarker =
+            copy.length - lines[marker]!.length + omittedMarkerLine(n).length;
+          const nextWouldFit =
+            !next.startsWith('# ') &&
+            usedWithWidestMarker + next.length + 1 <= maxChars;
+          expect(nextWouldFit).toBe(false);
         }
       ),
       { numRuns: 150 }

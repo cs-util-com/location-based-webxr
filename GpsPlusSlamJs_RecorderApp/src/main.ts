@@ -886,7 +886,7 @@ export function collectTrackerErrors(
  */
 const currentLogText = (): string =>
   recordingSessionHandlers.getSessionLogText(SESSION_LOG_COPY_MAX_CHARS) ??
-  loggerRingText();
+  loggerRingText(undefined, SESSION_LOG_COPY_MAX_CHARS);
 
 /** Mounts the HUD menu into the status pill; null without the pill. */
 function mountHudMenu(): HudOverflowMenu | null {
