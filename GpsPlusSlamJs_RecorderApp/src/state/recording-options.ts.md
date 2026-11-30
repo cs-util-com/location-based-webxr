@@ -203,4 +203,4 @@ const defaults = resetRecordingOptions();
 
 - `revisitCorrection`: OFF by default, boolean-or-default validation (`validateRevisitCorrectionOptions`), carried and non-aliased through `validateRecordingOptions`.
 
-`revisitCorrection.enabled` (default **OFF**, experimental) runs the framework's revisit correction feed on a module worker for each AR session (`ar/wire-revisit-correction.ts`): the worker recognises revisited places in the captures and corrects the drift of the raw odometry; each correction is recorded, and the frame tiles placed before it are re-placed. Read once at Enter AR.
+`revisitCorrection.enabled` (default **OFF**, experimental) runs the framework's revisit correction feed on a module worker for each AR session (`ar/wire-revisit-correction.ts`): the worker recognises revisited places in the captures and corrects the drift of the raw odometry; each correction is recorded, and the frame tiles placed before it are re-placed. Read once at Enter AR. Needs `gps-plus-slam-js` 1.27.0 or later (the release with the `gps-plus-slam-js/revisit-worker` entry), which the framework's dependency range requires.

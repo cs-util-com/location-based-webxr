@@ -23,9 +23,9 @@
 - **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
   app's `extraReducers.odometryFrame` now throws, as for the other built-in
   slices.
-- **Needs the `gps-plus-slam-js` release that ships
-  `gps-plus-slam-js/revisit-worker`**: the dependency range is raised to it
-  when that release is published (the range still reads `^1.26.2`).
+- **Needs `gps-plus-slam-js` 1.27.0 or later**, the release that ships
+  `gps-plus-slam-js/revisit-worker`: the dependency range is raised to
+  `^1.27.0`.
 
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,

@@ -597,6 +597,20 @@ describe('revisit correction session end', () => {
     setupDom();
   });
 
+  // Why: the setting is off by default and the feature is experimental; off
+  // must create no worker and no per-frame hook, so an Enter AR with it off
+  // must never reach the revisit wiring at all.
+  it('is never wired when the setting is off', async () => {
+    mockRecordingOptions.revisitCorrection.enabled = false;
+    await handleEnterARForTesting();
+    expect(mockWireRevisitCorrection).not.toHaveBeenCalled();
+    const callbacks = vi.mocked(initAR).mock.calls[0]?.[3];
+    expect(() =>
+      callbacks!.onSessionEnd!({ requestedByApp: false })
+    ).not.toThrow();
+    expect(mockRevisitWiring.dispose).not.toHaveBeenCalled();
+  });
+
   // Why: the worker and the re-placed tiles must stop when the AR session
   // ends (an Android back gesture included), not only at the next Enter AR,
   // which may never come.

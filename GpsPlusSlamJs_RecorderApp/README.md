@@ -766,7 +766,7 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
-- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles when you walk back to a place seen earlier. It runs only in the live AR session; a replay does not re-place anything yet.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles when you walk back to a place seen earlier. It runs only in the live AR session; a replay does not re-place anything yet. It needs `gps-plus-slam-js` 1.27.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
   1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
   2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
   3. Open `http://localhost:5173` in Chrome on the phone.

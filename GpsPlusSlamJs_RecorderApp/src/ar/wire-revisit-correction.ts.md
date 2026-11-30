@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The RecorderApp's revisit correction for one live AR session. It runs the framework's revisit correction feed ([revisit-correction-feed.ts.md](../../../GpsPlusSlamJs_AppFramework/src/ar/revisit-correction-feed.ts.md)) on the library's worker. The feed takes the session's captures, depth samples and render poses, and records each correction into the store as `revisitCorrectionReceived`. The framework's revisit correction registry then re-places the frame tiles placed before the correction. Built once per Enter AR by [wire-ar-scene.ts](wire-ar-scene.ts.md); off by default. Live only: no replay path wires it.
+The RecorderApp's revisit correction for one live AR session. It runs the framework's revisit correction feed ([revisit-correction-feed.ts.md](../../../GpsPlusSlamJs_AppFramework/src/ar/revisit-correction-feed.ts.md)) on the library's worker. The feed takes the session's captures, depth samples and render poses, and records each correction into the store as `revisitCorrectionReceived`. The framework's revisit correction registry then re-places the frame tiles placed before the correction. Built once per Enter AR by [wire-ar-scene.ts](wire-ar-scene.ts.md); off by default. Live only: no replay path wires it. Needs `gps-plus-slam-js` 1.27.0 or later (the release with the `gps-plus-slam-js/revisit-worker` entry), which the framework's dependency range requires.
 
 ## Public API
 
@@ -55,3 +55,4 @@ revisit.dispose();
   - a store swap is followed;
   - dispose terminates the worker and keeps the log;
   - a tile the registry refuses is skipped without a throw.
+- `main.loop-closure-wiring.test.ts` ("revisit correction session end") checks that an Enter AR with the setting off never calls `wireRevisitCorrection` (no worker, no XR frame hook), and that with it on the wiring is disposed at the session end.
