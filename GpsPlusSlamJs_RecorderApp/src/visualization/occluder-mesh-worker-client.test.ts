@@ -71,7 +71,10 @@ describe('createOccluderMeshWorker', () => {
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('logs mesh duration + cell count per completed job (the freshness numbers the Phase-2 gate field walk reads)', () => {
+  // Why: the occluder's refresh latency and grid size reach the session log
+  // through this wrapper, as one summary line per 10 s window (one line per
+  // mesh was half of a recording's log); dispose writes the last window.
+  it('logs the mesh count, cell count, mode and build time in one summary line', () => {
     clearLogBuffer();
     const posted: MeshWorkerRequest[] = [];
     const fakeWorker = {
@@ -89,17 +92,15 @@ describe('createOccluderMeshWorker', () => {
     driver.request(CELLS, CELL, 'greedy', undefined, () => {});
     const { response } = runMeshRequest(posted[0]!);
     fakeWorker.onmessage?.({ data: response });
+    dispose();
 
     const entries = getLogBuffer().filter(
       (e) => e.tag === 'OccluderMeshWorker' && e.message.includes('cells')
     );
     expect(entries).toHaveLength(1);
-    // The log line must carry the numbers the field checklist needs: input
-    // size, mesh mode, and the wall-clock duration.
-    expect(entries[0]!.message).toMatch(/4 cells/);
-    expect(entries[0]!.message).toMatch(/greedy/);
-    expect(entries[0]!.message).toMatch(/\d+ ms/);
-    dispose();
+    expect(entries[0]!.message).toMatch(
+      /^Meshed 1 times in \d+ s: 4 cells \(greedy\), avg \d+ ms, max \d+ ms, 0 on the main thread$/
+    );
   });
 
   it('recovers to synchronous meshing when the worker errors before ever meshing (module load failure)', () => {
