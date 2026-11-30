@@ -73,6 +73,12 @@ export interface RunPlan {
    */
   readonly skipped: readonly string[];
   readonly settings: PlanSettings;
+  /**
+   * When the run started (epoch ms): the page load that found it fresh,
+   * or its Start over. It names the run zip. Absent in a plan stored
+   * before it was recorded, and after a reset with no valid time.
+   */
+  readonly startedAt?: number;
 }
 
 export type PlanAction =
@@ -85,7 +91,7 @@ export type PlanAction =
       readonly type: "settings";
       readonly settings: Readonly<Record<string, unknown>>;
     }
-  | { readonly type: "reset" };
+  | { readonly type: "reset"; readonly at: number };
 
 export const DEFAULT_SETTINGS: PlanSettings = {
   capture: "auto",
@@ -108,6 +114,31 @@ export const planShots = (p: RunPlan): Shot[] => shotList(p.spots, p.extra);
 /** The photos by shot id, as the scene rules read them. */
 export const planPhotos = (p: RunPlan): ShotPhotos =>
   Object.fromEntries(Object.entries(p.shots).map(([id, r]) => [id, r.photo]));
+
+/** Nothing taken or skipped yet: the run has not started. */
+export const planUntouched = (p: RunPlan): boolean =>
+  Object.keys(p.shots).length === 0 && p.skipped.length === 0;
+
+/** A time a `Date` can hold, after the epoch (epoch ms). */
+const isTime = (t: unknown): t is number =>
+  typeof t === "number" && t > 0 && Number.isFinite(new Date(t).getTime());
+
+/**
+ * The plan as a page load finds it: a run not started yet (`planUntouched`)
+ * starts at `at`, the load's time, over any stale start; a started run
+ * keeps its own start, so a resumed run keeps its zip's name. A non-time
+ * `at` returns the very same plan.
+ */
+export function withRunStart(p: RunPlan, at: number): RunPlan {
+  return planUntouched(p) && isTime(at) ? { ...p, startedAt: at } : p;
+}
+
+/**
+ * The time that names the run zip: the stored start, else `savedAt` (a
+ * plan stored before the start was recorded; its photos carry no time).
+ */
+export const runStartedAt = (p: RunPlan, savedAt: number): number =>
+  p.startedAt ?? savedAt;
 
 /** The next open shot after `from` (no photo, not skipped); null when none. */
 export const planNextOpen = (p: RunPlan, from = p.current): number | null =>
@@ -257,7 +288,11 @@ function apply(p: RunPlan, a: PlanAction): RunPlan | null {
       return { ...p, settings: s };
     }
     case "reset":
-      return { ...EMPTY_PLAN, settings: p.settings };
+      return {
+        ...EMPTY_PLAN,
+        settings: p.settings,
+        ...(isTime(a.at) ? { startedAt: a.at } : {}),
+      };
     default:
       return null;
   }
@@ -347,5 +382,6 @@ export function parsePlan(text: string | null): RunPlan | undefined {
         ]
       : [],
     settings: settingsOver(DEFAULT_SETTINGS, settings) ?? DEFAULT_SETTINGS,
+    ...(isTime(raw.startedAt) ? { startedAt: raw.startedAt } : {}),
   };
 }

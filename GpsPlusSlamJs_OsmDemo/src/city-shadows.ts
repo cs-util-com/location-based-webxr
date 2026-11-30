@@ -224,12 +224,20 @@ const FLAT: GroundRelief = Object.freeze({ lowM: 0, highM: 0 });
  * The relief a height field gives the ground plane, in one scan of its
  * posts: datum-relative, as the plane draws them (both paths, and the
  * bilinear sampling never leaves the posts' range). A post that is not
- * finite is drawn at the datum, so it counts as 0 m; no data is flat.
+ * finite is drawn at the datum, so it counts as 0 m; no data is flat, and
+ * so is a datum that is not finite (the field crosses a worker boundary:
+ * subtracted from every post, it would make the relief infinite and the
+ * city box's fit throw).
  */
 export function groundReliefOf(
   field: HeightfieldData | undefined,
 ): GroundRelief {
-  if (field === undefined || !field.hasData || field.heights.length === 0) {
+  if (
+    field === undefined ||
+    !field.hasData ||
+    !Number.isFinite(field.datum) ||
+    field.heights.length === 0
+  ) {
     return FLAT;
   }
   let lowM = Infinity;

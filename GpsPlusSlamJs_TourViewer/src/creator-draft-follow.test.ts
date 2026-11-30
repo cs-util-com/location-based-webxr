@@ -807,6 +807,47 @@ describe("an object edited after Delete it claims its id wherever its write runs
     },
   );
 
+  // Why: the same held write, with the reopen closed again before it
+  // landed. Its spent commit, queued behind it, then runs for a store that
+  // is no longer the open tour's, so it can only drop the ids claimed in
+  // this namespace since its call. The claim was made through the OLDER
+  // store object of the same namespace: a filter that looked only at the
+  // reopen's own claims wrote the rejection back, and the next open hid
+  // the claimed edit and swept it.
+  it("a reopen closed while its held meta write waits does not reject an id the older store claimed", async () => {
+    const { ns, page } = await deleted(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let metaPuts = 0;
+    ns.beforePut = async (key) => {
+      if (key !== META_KEY) return;
+      metaPuts += 1;
+      ns.beforePut = null;
+      await gate;
+    };
+    page.draft.present(OLD);
+    await flush();
+    // The reopen's commit is queued behind its held first write.
+    page.draft.reset();
+    ns.releasePuts();
+    await flush();
+    openGate();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(metaPuts, "the reopen's first meta write was held").toBe(1);
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
+    const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+      rejected?: string[];
+    };
+    expect(meta.rejected ?? []).not.toContain("a");
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+  });
+
   // Why: the two tests above rest on the reopen taking the spent path
   // (its draft holds nothing but the rejected id), whose commit is the
   // reopen's second meta write. Were it not spent, "last" would hold no

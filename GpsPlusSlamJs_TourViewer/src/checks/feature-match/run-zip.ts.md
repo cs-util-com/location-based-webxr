@@ -14,7 +14,7 @@ The photo test's run zip (Download all), as a list of entries built from storage
 
 ## The layout (exact)
 
-The zip is named `runZipName(session)` = `feature-match-run-<session>.zip` (`scenes.ts`). Its entries, in this order:
+The zip is named `runZipName(session, startedAt)` = `YYYY-MM-DD-HHMM-feature-match-run-<session>.zip` (`scenes.ts`): the local time the run started (`runStartedAt` in `run-plan.ts`; a plan stored before the start was recorded takes the save time), then the kind and the page load's session token. Its entries, in this order:
 
 1. `shots/<scene id>/<shot key>-t<take>.png`, one per shot that has a photo, in run order (`planShots`), e.g. `shots/light-s1/L1-t1.png`, `shots/flat-s1/F1-t1.png`. Only the photo the plan keeps for a shot goes in; `take` is its take (2 after one retake). The PNG is the captured frame at its captured size (at most `CAPTURE_MAX` on the long side), plain (`assertPlainPng`: no EXIF, text or time chunks).
 2. Per ready derived pair, in `derivedPairs` order: `pairs/<pair id>/feature-match-frames.json`, e.g. `pairs/light-s1/L1-L2/feature-match-frames.json`, `pairs/flat-s1/F1-T90/feature-match-frames.json`. A pair is ready when both its shots have a photo.
@@ -40,7 +40,7 @@ The frames JSON, pretty-printed (2 spaces) with a final newline, fields in this 
 - `turn`: only for a rotation pair, `{ degrees: 0 | 90 | 180, direction: "cw" }`, the clockwise turn of B's square.
 - `device`: the device facts (`DeviceInfo` of `bench-report.ts`).
 
-No time and no place anywhere: the JSON fields are this fixed list, the PNGs are plain, and `plan-io.ts` packs the zip `timeless` (every entry dated 1980-01-01, no extended time field).
+No place anywhere, and one time only: the run's start in the zip's name, which the summary's `File:` line and the log's download lines repeat. The JSON fields are this fixed list, the PNGs are plain, the log's own times are seconds since the page load, and `plan-io.ts` packs the zip `timeless` (every entry dated 1980-01-01, no extended time field). For a plan stored without a start the name and the `File:` line carry the save time instead, so such a run packs to the same bytes only within one minute.
 
 ## Invariants and assumptions
 
