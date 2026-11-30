@@ -10,7 +10,8 @@
   `FailureTracker` must add it.
 
 - **`utils/drop-empty-file`** (deep import): `dropEmptyFile(folder, name)`
-  removes a file a refused write left empty. Best effort, never rejects.
+  removes a file a refused write left empty. Best effort: never rejects,
+  logs a failure as a warning.
 
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,

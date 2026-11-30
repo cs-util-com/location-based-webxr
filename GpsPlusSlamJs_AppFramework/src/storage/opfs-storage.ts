@@ -416,11 +416,14 @@ export async function writeFrame(blob: Blob, index: number): Promise<void> {
 export async function writeSessionMetadata(
   metadata: SessionMetadata
 ): Promise<void> {
-  if (!currentSessionHandle) {
+  // Held in a local: a session switched during the awaits must not get
+  // this session's cleanup.
+  const sessionHandle = currentSessionHandle;
+  if (!sessionHandle) {
     throw new Error('No active session. Call createSession first.');
   }
 
-  const fileHandle = await currentSessionHandle.getFileHandle('session.json', {
+  const fileHandle = await sessionHandle.getFileHandle('session.json', {
     create: true,
   });
 
@@ -430,7 +433,7 @@ export async function writeSessionMetadata(
   } catch (err) {
     // A refused write leaves the created file empty; a loader would then
     // fail on it, and "the zip has no session.json" would be false.
-    await dropEmptyFile(currentSessionHandle, 'session.json');
+    await dropEmptyFile(sessionHandle, 'session.json');
     throw err;
   }
 

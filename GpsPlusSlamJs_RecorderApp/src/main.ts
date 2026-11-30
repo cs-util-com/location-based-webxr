@@ -911,15 +911,16 @@ export async function waitForZeroReference(
 }
 
 /**
- * Collect error messages from a failure tracker and reset it.
- * Extracts the duplicated tracker-cleanup pattern from handleStopRecording.
+ * Push a failure tracker's summary line. Read only: the stop flow clears the
+ * trackers after the summary shows, so a Stop retried after a throw reads
+ * the same counts.
  *
  * @param tracker - The tracker instance (or null if not initialized)
  * @param describe - Words the count for the summary (singular and plural)
  * @param errors - Array to push error messages into
  */
 export function collectTrackerErrors(
-  tracker: { getTotalFailureCount(): number; reset(): void } | null,
+  tracker: { getTotalFailureCount(): number } | null,
   describe: (count: number) => string,
   errors: string[]
 ): void {
@@ -932,7 +933,6 @@ export function collectTrackerErrors(
   if (failureCount > 0) {
     errors.push(describe(failureCount));
   }
-  tracker.reset();
 }
 
 // --- End testing exports ---

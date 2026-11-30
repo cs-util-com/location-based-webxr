@@ -1551,6 +1551,100 @@ describe('handleStopRecording', () => {
     );
   });
 
+  // Why: a system-ended session whose Stop tail throws goes back to setup
+  // without the summary's cleanup. Errors kept from that Stop were then
+  // shown for the NEXT recording, and its own lost images went unreported.
+  it('reports only the new recording image errors after a Stop that threw and a new Start', async () => {
+    (deps.collectTrackerErrors as ReturnType<typeof vi.fn>).mockImplementation(
+      (
+        tracker: { getTotalFailureCount(): number } | null,
+        describe: (n: number) => string,
+        errors: string[]
+      ) => {
+        const n = tracker?.getTotalFailureCount() ?? 0;
+        if (n > 0) errors.push(describe(n));
+      }
+    );
+    mockWriteFailureTrackerInstance.getTotalFailureCount.mockReturnValue(2);
+    mockCaptureFailureTrackerInstance.getTotalFailureCount.mockReturnValue(2);
+    mockComputeFusedPath.mockImplementationOnce(() => {
+      throw new Error('summary build failed');
+    });
+    await expect(handlers.handleStopRecording()).rejects.toThrow(
+      'summary build failed'
+    );
+    // Read, never cleared, by the Stop that threw.
+    expect(mockWriteFailureTrackerInstance.reset).not.toHaveBeenCalled();
+
+    await handlers.handleStartRecording();
+    mockWriteFailureTrackerInstance.getTotalFailureCount.mockReturnValue(5);
+    mockCaptureFailureTrackerInstance.getTotalFailureCount.mockReturnValue(1);
+    await expect(handlers.handleStopRecording()).resolves.toEqual([
+      imagesNotSaved(5),
+      imageCaptureFailures(1),
+    ]);
+
+    expect(mockShowSessionSummary).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        errors: [imagesNotSaved(5), imageCaptureFailures(1)],
+      })
+    );
+    mockWriteFailureTrackerInstance.getTotalFailureCount.mockReturnValue(0);
+    mockCaptureFailureTrackerInstance.getTotalFailureCount.mockReturnValue(0);
+  });
+
+  // Why: the trackers are cleared once the summary shows them, never before.
+  it('clears the trackers only after the summary is shown', async () => {
+    const order: string[] = [];
+    mockShowSessionSummary.mockImplementationOnce(() => {
+      order.push('summary');
+    });
+    mockWriteFailureTrackerInstance.reset.mockImplementationOnce(() => {
+      order.push('reset write');
+    });
+    mockCaptureFailureTrackerInstance.reset.mockImplementationOnce(() => {
+      order.push('reset capture');
+    });
+
+    await handlers.handleStopRecording();
+
+    expect(order).toEqual(['summary', 'reset write', 'reset capture']);
+  });
+
+  // Why: a Stop superseded by reset() must not clear the guard of the Stop
+  // that runs after it, or a third Stop would run a second teardown.
+  it('keeps the guard of a newer Stop when an older one settles', async () => {
+    let releaseFirst: (() => void) | undefined;
+    let releaseSecond: (() => void) | undefined;
+    (mockStore.writeSessionMetadata as ReturnType<typeof vi.fn>)
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseSecond = resolve;
+          })
+      );
+
+    const first = handlers.handleStopRecording();
+    await vi.waitFor(() => expect(releaseFirst).toBeDefined());
+    handlers.reset();
+    const second = handlers.handleStopRecording();
+    await vi.waitFor(() => expect(releaseSecond).toBeDefined());
+
+    releaseFirst?.();
+    await first;
+    expect(handlers.isStopInProgress()).toBe(true);
+
+    releaseSecond?.();
+    await second;
+    expect(handlers.isStopInProgress()).toBe(false);
+  });
+
   // Why: the system-session-end toast must not say "saved" over a summary
   // that lists missing parts; it reads them from what Stop resolves to.
   it('resolves to the summary errors', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { dropEmptyFile } from './drop-empty-file';
 import { MockFSDirectoryHandle } from '../test-utils/browser-mocks';
 
@@ -43,11 +43,19 @@ describe('dropEmptyFile', () => {
 
   // Why this test matters: best effort on an error path: a folder that
   // refuses the removal must not replace the original write error.
-  it('does not throw when the removal is refused', async () => {
+  it('does not throw when the removal is refused, and warns', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const dir = new MockFSDirectoryHandle('session');
     dir.addFile('session.json', '');
     dir.removeEntry = () => Promise.reject(new Error('NoModificationAllowed'));
 
     await expect(dropEmptyFile(dir, 'session.json')).resolves.toBeUndefined();
+    // An empty file left behind must be explainable from the logs.
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('session.json'),
+      expect.any(Error)
+    );
+    warn.mockRestore();
   });
 });

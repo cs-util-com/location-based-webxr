@@ -2521,7 +2521,7 @@ describe('collectTrackerErrors', () => {
    * trackers and appends human-readable error messages. Verifying the helper
    * ensures consistent error reporting across tracker types.
    */
-  it('should collect errors and reset tracker when failures exist', async () => {
+  it('should collect errors and leave the tracker untouched', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
@@ -2537,15 +2537,16 @@ describe('collectTrackerErrors', () => {
     );
 
     expect(errors).toEqual(['5 image write failures']);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    // Read only: the stop flow clears the trackers after the summary, so a
+    // Stop retried after a throw reads the same counts.
+    expect(mockTracker.reset).not.toHaveBeenCalled();
   });
 
   /**
    * Why this test matters:
    * When a tracker has zero failures, no error string should be pushed.
-   * The tracker should still be reset (cleanup).
    */
-  it('should reset tracker but not add errors when failure count is zero', async () => {
+  it('should add no errors when failure count is zero', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
@@ -2561,7 +2562,7 @@ describe('collectTrackerErrors', () => {
     );
 
     expect(errors).toHaveLength(0);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    expect(mockTracker.reset).not.toHaveBeenCalled();
   });
 
   /**

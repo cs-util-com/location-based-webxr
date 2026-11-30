@@ -52,9 +52,11 @@ them is what lets the 168-line `performStop` be moved out at all, since it
 reaches into all of them.
 
 `backDuringRecordingInProgress` and `stopInFlight` stay as plain `let`s
-because they guard a HANDLER against re-entry, not a resource: each is false
-again before its handler returns, while everything in `runtime` outlives the
-call that created it. A guard must also stay where its handler is — travelling
+because they guard a HANDLER against re-entry, not a resource: the flag is
+false again before its handler returns, and the Stop promise is null again
+when its Stop settles (it clears only itself, so a Stop that `reset()`
+superseded never clears a newer one), while everything in `runtime`
+outlives the call that created it. A guard must also stay where its handler is: travelling
 with an extracted flow would let a second entry find a fresh copy and proceed.
 
 The ref-point **view** subscribers (3D spheres + live-map markers) are NOT wired

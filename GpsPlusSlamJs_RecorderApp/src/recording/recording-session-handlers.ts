@@ -142,9 +142,9 @@ export interface RecordingSessionDeps {
   loadAndDisplayRefPoints: (
     handle: FileSystemDirectoryHandle
   ) => Promise<{ refPointCount: number; observationCount: number }>;
-  /** Collect error messages from a failure tracker and reset it. */
+  /** Push a failure tracker's summary line; reads, never clears. */
   collectTrackerErrors: (
-    tracker: { getTotalFailureCount(): number; reset(): void } | null,
+    tracker: { getTotalFailureCount(): number } | null,
     describe: (count: number) => string,
     errors: string[]
   ) => void;
@@ -229,7 +229,6 @@ export function createRecordingSessionHandlers(
     syncManager: null,
     latestQrAnchorOutcomes: [],
     keptZip: null,
-    stopTrackerErrors: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -606,10 +605,13 @@ export function createRecordingSessionHandlers(
       log.info('Stop recording already in progress, joining it');
       return stopInFlight;
     }
-    stopInFlight = runStop().finally(() => {
-      stopInFlight = null;
+    // Clear only our own guard: reset() may have dropped it and a newer
+    // Stop installed its own before this one settled.
+    const p: Promise<readonly string[]> = runStop().finally(() => {
+      if (stopInFlight === p) stopInFlight = null;
     });
-    return stopInFlight;
+    stopInFlight = p;
+    return p;
   }
 
   async function runStop(): Promise<readonly string[]> {
@@ -718,7 +720,6 @@ export function createRecordingSessionHandlers(
       runtime.syncManager = null;
     }
     runtime.keptZip = null;
-    runtime.stopTrackerErrors = null;
     disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
     // a session with QR off writes no outcomes, so a stale list would be

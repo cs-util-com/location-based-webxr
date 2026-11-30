@@ -89,11 +89,12 @@ export function imageCaptureFailures(count: number): string {
 
 /**
  * Summary error when the session metadata write failed. The refused write's
- * empty file is removed (best effort), so the zip has no session.json; the
- * wording stays true in the rare case the removal was refused too.
+ * empty file is removed (best effort), so the zip has none; "or an empty
+ * one" keeps it true when the removal was refused too, and when a retried
+ * Stop finds an earlier session.json it could not replace.
  */
 export const SESSION_JSON_NOT_SAVED =
-  'session.json could not be saved: the zip has no usable session.json';
+  'session.json could not be saved, so the zip has none or an empty one';
 
 /**
  * The slice of `RecordingSessionDeps` the stop flow needs.
@@ -109,7 +110,7 @@ export interface StopRecordingDeps extends ZipContributorDeps {
   ) => void;
   getMapOverlay: () => LeafletMapOverlay | null;
   collectTrackerErrors: (
-    tracker: { getTotalFailureCount(): number; reset(): void } | null,
+    tracker: { getTotalFailureCount(): number } | null,
     describe: (count: number) => string,
     errors: string[]
   ) => void;
@@ -299,29 +300,21 @@ export async function performStop(
     runtime.unsubscribeStore = null;
   }
 
-  // Collect the trackers' errors once and keep them until the summary is
-  // shown: the trackers are cleared here, and a Stop retried after the tail
-  // below threw must still list them.
-  if (runtime.stopTrackerErrors === null) {
-    const collected: string[] = [];
-    deps.collectTrackerErrors(
-      runtime.writeFailureTracker,
-      imagesNotSaved,
-      collected
-    );
-    runtime.writeFailureTracker = null;
-    deps.collectTrackerErrors(
-      runtime.captureFailureTracker,
-      imageCaptureFailures,
-      collected
-    );
-    runtime.captureFailureTracker = null;
-    runtime.stopTrackerErrors = collected;
-  }
-  const errors: readonly string[] = [
-    ...(metadataSaved ? [] : [SESSION_JSON_NOT_SAVED]),
-    ...runtime.stopTrackerErrors,
-  ];
+  // Read the trackers' totals; they are cleared only once the summary shows
+  // them. A Stop retried after the tail below threw reads the same counts,
+  // and a new Start replaces the trackers, so no count outlives its
+  // recording.
+  const errors: string[] = metadataSaved ? [] : [SESSION_JSON_NOT_SAVED];
+  deps.collectTrackerErrors(
+    runtime.writeFailureTracker,
+    imagesNotSaved,
+    errors
+  );
+  deps.collectTrackerErrors(
+    runtime.captureFailureTracker,
+    imageCaptureFailures,
+    errors
+  );
 
   // Hide map overlay
   const mapOverlay = deps.getMapOverlay();
@@ -369,7 +362,10 @@ export async function performStop(
   hideRecordingControls();
   replaceScreenState('summary');
   showSessionSummary(summaryData);
-  runtime.stopTrackerErrors = null;
+  runtime.writeFailureTracker?.reset();
+  runtime.writeFailureTracker = null;
+  runtime.captureFailureTracker?.reset();
+  runtime.captureFailureTracker = null;
   store.dispatch(stopStepReached('done'));
   return errors;
 }
