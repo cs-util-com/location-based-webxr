@@ -180,12 +180,17 @@ body {
 /* [BEHAVIORAL] The cap holds with the menu closed too, so the folded pill
    never reaches the bottom controls; rows past it (landscape, with the
    tracking details expanded) scroll inside the pill rather than being
-   clipped where no one can reach them. */
+   clipped where no one can reach them. Right after a close the drawer
+   still has its open height (it folds over 220 ms); it takes that squeeze
+   first, so the rows keep the folded height the summary card is placed
+   under, and the card does not move under the tap that closed the menu. */
 .hud-pill:not(.is-open) .hud-info {
   flex: 0 1 auto;
-  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.hud-pill:not(.is-open) .hud-drawer {
+  flex-shrink: 1000;
 }
 .hud-pill.compact .hud-info,
 .hud-pill.is-sheet .hud-info {

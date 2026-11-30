@@ -99,7 +99,7 @@ describe('createOccluderMeshWorker', () => {
     );
     expect(entries).toHaveLength(1);
     expect(entries[0]!.message).toMatch(
-      /^Meshed 1 times in \d+ s: 4 cells \(greedy\), avg \d+ ms, max \d+ ms, 0 on the main thread$/
+      /^Meshes: 1 in 0 s, 4 cells \(greedy\), avg \d+ ms, max \d+ ms, 0 on the main thread$/
     );
   });
 

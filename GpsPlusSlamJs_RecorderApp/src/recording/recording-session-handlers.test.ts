@@ -385,6 +385,14 @@ vi.mock('gps-plus-slam-app-framework/utils/build-info', () => ({
   getBuildInfo: mockGetBuildInfo,
 }));
 
+const { mockFlushOccluderMeshLogs } = vi.hoisted(() => ({
+  mockFlushOccluderMeshLogs: vi.fn(),
+}));
+vi.mock(
+  'gps-plus-slam-app-framework/visualization/occluder-mesh-worker-client',
+  () => ({ flushOccluderMeshLogs: mockFlushOccluderMeshLogs })
+);
+
 // A silent logger that still feeds its subscribers, so the session log
 // collector sees the lines these handlers write.
 vi.mock('gps-plus-slam-app-framework/utils/logger', () => {
@@ -1324,6 +1332,34 @@ describe('handleStartRecording', () => {
     expect(handlers.getSessionLogText()).toBeNull();
   });
 
+  // Why: a double tap on Start runs two starts at once. When the first one
+  // fails after the second took over, its cleanup must not close the
+  // second, running recording's session log or end its perf samples.
+  it('a failing start leaves alone the log and perf samples of a later start', async () => {
+    const perfs = [fakePerfSamples(), fakePerfSamples()];
+    let made = 0;
+    deps = createMockDeps({ startPerfSamples: () => perfs[made++]! });
+    handlers = createRecordingSessionHandlers(deps);
+    let failFirstFolder: (err: Error) => void = () => {};
+    mockStartStorageSession.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          failFirstFolder = reject;
+        })
+    );
+
+    const first = handlers.handleStartRecording();
+    await handlers.handleStartRecording();
+    failFirstFolder(new Error('OPFS error'));
+    await first;
+
+    expect(handlers.getPerfSampleWindow()).toBe(perfs[0]);
+    expect(perfs[0]!.finish).not.toHaveBeenCalled();
+    expect(handlers.getSessionLogText()).toContain('Start recording');
+    createLogger('AfterFailedStart').info('still collecting');
+    expect(handlers.getSessionLogText()).toContain('still collecting');
+  });
+
   it('should include session notes in startSession dispatch', async () => {
     // Why: User notes must be persisted in session metadata
     deps = createMockDeps({ getSessionNotes: () => 'My test notes' });
@@ -1432,6 +1468,18 @@ describe('handleStopRecording', () => {
 
     expect(perf.finish).toHaveBeenCalledTimes(1);
     expect(perf.finish.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
+    );
+  });
+
+  // Why: the occluder lives until AR exit, so its last mesh summary would
+  // reach the log only after the zip was built; Stop writes it before the
+  // action writes drain, while the session log still collects.
+  it('writes the open occluder mesh summary before the action writes drain', async () => {
+    await handlers.handleStopRecording();
+
+    expect(mockFlushOccluderMeshLogs).toHaveBeenCalledTimes(1);
+    expect(mockFlushOccluderMeshLogs.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
     );
   });

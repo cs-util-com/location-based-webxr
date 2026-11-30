@@ -29,6 +29,7 @@ import {
 } from 'gps-plus-slam-app-framework/sensors/gps';
 import { endSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
+import { flushOccluderMeshLogs } from 'gps-plus-slam-app-framework/visualization/occluder-mesh-worker-client';
 import {
   hideAbsCompass,
   hideFrameCount,
@@ -132,6 +133,9 @@ export function stopLiveFeeds(
   // writes next, so the note is in the zip.
   runtime.perfSamples?.finish();
   runtime.perfSamples = null;
+  // The occluder lives until AR exit; its open mesh summary is written now
+  // for the same reason.
+  flushOccluderMeshLogs();
   stopImageCapture();
   // Tear down the off-thread quality analyzer (worker) for this recording
   // and clear the injected callback so the next recording starts clean.

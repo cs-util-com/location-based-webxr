@@ -40,8 +40,13 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   10 s window while meshes arrive, instead of one per mesh (about 4.5 lines
   a second on a phone, half of a recording's session log). The line counts
   every mesh and gives the cell range, the modes, the average and longest
-  build time and how many meshes ran on the main thread; `dispose` writes
-  the last, partial window. No API change.
+  build time and how many meshes ran on the main thread
+  (`Meshes: <n> in <s> s, <min>-<max> cells (<modes>), ...`). A mesh 10 s
+  or more after a window opened starts the next one, so a long pause does
+  not stretch a window. The open window is written by `dispose` (AR exit)
+  or by the new `flushOccluderMeshLogs()`, which an app calls when a
+  recording stops so the last window lands in that recording's log. The
+  new export is additive; nothing else in the API changes.
 
 ### Fixed
 

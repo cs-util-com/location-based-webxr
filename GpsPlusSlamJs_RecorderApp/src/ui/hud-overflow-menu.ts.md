@@ -119,4 +119,6 @@ const menu = createHudOverflowMenu({
   folds them and stays above Stop; turning the phone while the menu is
   open keeps the pill and its X on screen; in landscape with the menu
   closed and the tracking details expanded, the info rows past the cap
-  scroll inside the pill, which covers no control.
+  scroll inside the pill, which covers no control; in landscape over the
+  summary, closing the folded menu leaves `--hud-pill-bottom` and the card
+  where they were, right at the close and after the fold.
