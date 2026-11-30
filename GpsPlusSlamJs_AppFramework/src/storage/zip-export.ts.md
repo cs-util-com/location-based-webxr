@@ -31,6 +31,15 @@ interface ZipExportResult {
 }
 ```
 
+### Stream a session ZIP into a file
+
+`streamSessionZipToFile(sessionHandle, fileHandle, options?): Promise<StreamedZipResult>`
+
+- Writes the session directory, then the contributors, then `options.carryOver` (`CarriedZipEntry { path, blob }[]`), each carried entry only when the rebuild did not write that path: what an older archive holds that cannot be produced again (`sparse/`, `qr/`, `diagnostics/`).
+- Streams: zip.js writes each chunk to the file's writable through an adapter stream, so no whole-archive Blob is held. The writable itself is never handed to zip.js, because a locked stream cannot be aborted.
+- Any failure aborts the writable (the browser discards the swap file and the file keeps its earlier content) and rethrows; only `close()` commits.
+- `StreamedZipResult { fileCount, bytes, carried }`: `bytes` is what was handed to the file, which the caller compares with the file's size read back before it treats the archive as written.
+
 ### Export Session (flat layout)
 
 ```typescript
@@ -167,6 +176,7 @@ await exportSessionHandleAsZip(sessionHandle, {
 ## Tests
 
 - Unit tests: `zip-export.test.ts` (including the `onProgress` reports, contributor files excluded, a throwing listener)
+- Streamed write: `zip-export-stream.test.ts` (session, contributor and carried entries in the file, a carried path the rebuild produced not duplicated, `bytes` equal to the stored size; a failed write aborted with the earlier content kept)
 - Property tests: `zip-export.property.test.ts` (for random session trees: +1 per file, one exact total, byte sum, archive entries unchanged)
 - Uses OPFS mocks to populate session data
 - Verifies ZIP structure by unzipping with `@zip.js/zip.js`

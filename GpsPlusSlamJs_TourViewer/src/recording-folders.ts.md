@@ -19,17 +19,20 @@ live save and the orphan save take.
   (`"tour-viewing"`), `type RecordingContextTag` - `session.json`'s tag.
 - `openRecordingsDir(root, create)` - `gps-plus-slam/tour-viewer/`, or null
   when it does not exist (without `create`, nothing is created while looking).
-- `recordingStartOf(name)` - the start time a `recording-<UTC ts>[-N]` name
-  carries, or null for any name this app did not write (a calendar-impossible
-  date included: the parse is checked by formatting it back).
+- `recordingStartOf(name)` - re-exported from the framework's
+  `storage/orphan-session-metadata`: the start time a `recording-<UTC ts>[-N]`
+  name carries, or null for any name this app did not write (a
+  calendar-impossible date included: the parse is checked by formatting it
+  back).
 - `recordingFileName(startedAt)` - `tour-recording-YYYY-MM-DD_HH-MM-SSutc.zip`.
 - `listRecordingFolders(dir, skip?)` - every recording folder, oldest first,
   as `RecordingFolder { name, startedAtMs, actionFiles, savedAtMs, saved }`,
   without those in `skip`; an unreadable folder is left out.
 - `countActionFiles(folder)` - the action files by name (a directory
   listing). (The marker is written through the pack's `markSaved`, with the
-  count of files that hold content; that count and the orphan metadata
-  builder behind `packOrphanRecording` are module-private.)
+  count of files that hold content; that count is module-private. The orphan
+  metadata builder behind `packOrphanRecording` is the framework's
+  `buildOrphanSessionMetadata`, given this app's tag rule.)
 - `recordingsToDelete(folders, nowMs, bounds?: CleanupBounds)` - pure: the
   names the cleanup deletes. `CleanupBounds { maxAgeMs, kept, minAgeMs,
 emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
@@ -46,9 +49,10 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   `zip` defaults to the framework's `exportSessionHandleAsZip`; the tests wrap
   it to write while the zip is built.
 - `packOrphanRecording(dir, name, environment, fallbackTag)` - drop the
-  folder's empty action files, rebuild its `session.json` from its own files,
+  folder's empty action files (the framework's `dropEmptyFiles`), rebuild its `session.json` from its own files,
   write it, pack.
-- `recordedFixes(action)` - a recorded GPS action's fixes, in order: one for a
+- `recordedFixes(action)`, `type RecordingEnvironment` - re-exported from
+  the framework's `storage/orphan-session-metadata`: a recorded GPS action's fixes, in order: one for a
   `recordGpsEvent`, every event of a `recordGpsEventBatch` (core 1.26; the
   viewer's device fix with its keep-alive ring, read through the framework's
   `utils/gps-event-actions`), none for anything else; a fix without finite
@@ -57,11 +61,14 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   counts every sample as `actionCount` but only device fixes as coverage: a
   code's votes sit where nobody walked (M2e milestone review #8). The live
   save's and the orphan's coverage both count through it.
-- `holdRecordingFolder(locks, name): Promise<boolean>` - take the folder's
-  Web Lock for the page's life (`ifAvailable`: true once granted, false when
+- `holdRecordingFolder(locks, name): Promise<boolean>` - the framework's
+  `holdFolderLock` (`storage/folder-locks`) under the prefix
+  `gps-plus-slam/tour-viewer/`: take the folder's Web Lock for the page's life (`ifAvailable`: true once granted, false when
   another page holds the name, without Web Locks, or on a failed request).
-- `heldRecordingFolders(locks)` - the folders whose lock a live page holds or
-  waits for (`pending` counts).
+- `heldRecordingFolders(locks)` - the framework's `heldFolderLocks` under the
+  same prefix: the folders whose lock a live page holds or waits for
+  (`pending` counts). The Recorder holds its own folders through the same
+  module under its own prefix.
 
 ## Invariants & assumptions
 
@@ -95,8 +102,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   neither listed nor deleted.
 - **A live page's folder is untouchable.** The recording page holds a Web
   Lock named after its folder for its whole life (the framework's
-  `holdLock` from `storage/save-target`, `withoutLocks: "refuse"`, never
-  released); the browser releases it when the page goes - exactly "the
+  `holdFolderLock` from `storage/folder-locks`, `withoutLocks: "refuse"`,
+  never released); the browser releases it when the page goes - exactly "the
   tab was killed". The page-open housekeeping skips held folders, so a folder
   another open tab records into is neither offered nor cleaned up. Three
   rules close the gaps the M1b review (#2) found:

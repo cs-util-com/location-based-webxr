@@ -12,6 +12,10 @@ missing" is then false. This removes it.
 - `dropEmptyFile(folder, name): Promise<void>`: removes `name` from `folder`
   when it exists and is empty. Never rejects; a failure is logged as a
   warning.
+- `dropEmptyFiles(folder, consider?): Promise<void>`: `dropEmptyFile` for
+  every file directly in `folder` whose name `consider` accepts (all by
+  default): the empty files a killed page's unclosed writes left. Lists
+  first, then removes. Never rejects.
 
 ## Invariants and defensive measures
 
@@ -21,8 +25,9 @@ missing" is then false. This removes it.
   folder that refuses the removal is logged as a warning and otherwise
   ignored, so the original write error stays the one the caller reports.
 - One implementation for every app: the Recorder's session metadata write
-  (`storage/opfs-storage.ts`) and the Tour Viewer's recording folder
-  (`recording-folders.ts`) both use it.
+  (`storage/opfs-storage.ts`), the Tour Viewer's recording folder
+  (`recording-folders.ts`) and the Recorder's completion of an unfinished
+  recording use it.
 
 ## Examples
 
@@ -41,3 +46,5 @@ try {
   content, ignores an absent file, survives a refused removal and warns.
 - `drop-empty-file.property.test.ts`: over random folders, the named file
   is removed exactly when it is empty and no other file is touched.
+- `drop-empty-file.test.ts`, `dropEmptyFiles`: the empty files the filter
+  accepts go, a written file and a file the filter refuses stay.

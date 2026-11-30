@@ -15,7 +15,7 @@ import { sameDrawing } from "./cockpit-model";
 import { cockpitVideo, startCockpitView } from "./cockpit-view";
 import { featureMatchActions as A } from "./feature-match-slice";
 import { guidedVideo, startGuidedView } from "./guided-view";
-import { indexedDbKeyValueStore } from "../../key-value-db";
+import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 import {
   createFeatureMatchStore,
   holdTabLock,

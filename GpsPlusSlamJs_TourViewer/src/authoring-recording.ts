@@ -29,6 +29,7 @@
  * @see authoring-recording.ts.md
  */
 
+import { freeStorageBytes } from "gps-plus-slam-app-framework/utils/free-storage";
 import type { DepthSamplerConfig } from "gps-plus-slam-app-framework/ar/depth-sampler";
 import {
   formatTimestamp,
@@ -106,17 +107,8 @@ const BYTES_PER_MB = 1024 * 1024;
 export function lowStorageWarning(
   estimate: StorageEstimate | undefined,
 ): string | null {
-  const quota = estimate?.quota;
-  const usage = estimate?.usage;
-  if (
-    typeof quota !== "number" ||
-    typeof usage !== "number" ||
-    !Number.isFinite(quota) ||
-    !Number.isFinite(usage)
-  ) {
-    return null;
-  }
-  const free = Math.max(0, quota - usage);
+  const free = freeStorageBytes(estimate);
+  if (free === null) return null;
   if (free >= LOW_STORAGE_BYTES) return null;
   const mb = Math.floor(free / BYTES_PER_MB);
   const minutes = Math.floor(free / RECORDING_BYTES_PER_SECOND / 60);

@@ -42,7 +42,7 @@ import {
   planPhotoIds,
   planText,
 } from "./run-plan";
-import type { KeyValueStore } from "../../key-value-db";
+import type { KeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 
 /** The flat target progress, kept across reloads. */
 export const FLAT_PROGRESS_KEY = "feature-match-check.flat-progress";
