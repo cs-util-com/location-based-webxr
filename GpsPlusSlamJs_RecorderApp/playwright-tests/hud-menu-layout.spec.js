@@ -229,3 +229,84 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+// Why: the height cap only matters when the open pill would reach Stop.
+// With the status rows hidden the drawer fits anyway, and "never covers
+// Stop" would pass with no cap at all. So the rows are shown, one at a time,
+// until the open pill would reach past Stop but still fit the viewport:
+// there only Stop's keep-out (and the folding of the rows it triggers)
+// keeps the pill off Stop.
+test('in landscape with the status rows shown, the open pill folds its rows and stays above Stop', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await fakeWebXRSupport(page);
+  await page.goto('/?debug=1');
+  await waitForTestHooks(page);
+  await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
+  const more = page.locator('#btn-hud-more');
+  await more.waitFor({ state: 'visible' });
+  const stop = await box(page, '#btn-stop');
+
+  // The drawer's own height, read once open (its rows render at opening).
+  await more.click();
+  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  const drawerHeight = await page
+    .locator('.hud-drawer-inner')
+    .evaluate((el) => el.scrollHeight);
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+
+  const infoBottom = await page.evaluate(
+    ({ drawer, stopTop, gap }) => {
+      const rows = [
+        ['gps-info', 'gps-accuracy', '3.2 m'],
+        ['ar-info', 'ar-tracking', 'Tracking'],
+        ['frame-count-info', 'frame-count', '1234'],
+        ['sync-info', 'sync-status', 'Synced'],
+        ['qr-info', 'qr-status', 'QR code found'],
+        ['tracking-quality', 'tq-state', 'Converged'],
+        ['abs-compass-info', 'abs-compass-status', 'Calibrated'],
+      ];
+      const info = /** @type {HTMLElement} */ (
+        document.getElementById('hud-info')
+      );
+      for (const [rowId, valueId, text] of rows) {
+        const value = document.getElementById(valueId);
+        if (value) value.textContent = text;
+        document.getElementById(rowId)?.classList.remove('hidden');
+        if (info.getBoundingClientRect().bottom + drawer > stopTop - gap) break;
+      }
+      return info.getBoundingClientRect().bottom;
+    },
+    { drawer: drawerHeight, stopTop: stop.y, gap: KEEP_OUT_GAP_PX }
+  );
+  // The case discriminates: open with its rows the pill would reach past
+  // Stop, yet it would still fit above the viewport's bottom gap.
+  const natural = infoBottom + drawerHeight;
+  expect(natural, 'the rows plus the drawer reach Stop').toBeGreaterThan(
+    stop.y - KEEP_OUT_GAP_PX
+  );
+  expect(natural, 'the viewport alone would not stop it').toBeLessThanOrEqual(
+    390 - VIEWPORT_GAP_PX
+  );
+
+  await more.click();
+  const row = page.locator('[data-item="copy-log"]');
+  await expect(row).toBeVisible();
+  await transitionsDone(page);
+  await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
+  const pill = await box(page, '#hud-pill');
+  expect(pill.y + pill.height).toBeLessThanOrEqual(
+    stop.y - KEEP_OUT_GAP_PX + EPS
+  );
+  const onTop = await row.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2
+    );
+    return hit !== null && el.contains(hit);
+  });
+  expect(onTop, 'Copy log takes its own tap').toBe(true);
+});
