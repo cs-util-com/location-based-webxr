@@ -452,6 +452,7 @@ vi.mock('./state/recording-options', () => {
       },
       loopClosureDebug: { detectorEnabled: false },
       arSpaceCorrection: { applyEnabled: false },
+      revisitCorrection: { enabled: false },
     }),
   };
 });

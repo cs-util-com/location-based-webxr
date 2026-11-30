@@ -15,6 +15,7 @@ Bakes each relocalization jump into the local transform of the scene objects it 
 - `registry.isAttached()`: whether a store is attached.
 - `registry.entryOf(object)`: `{ applied, correction, stampedAt, start }` or `undefined`.
 - `registry.dispose()`: untrack everything and detach.
+- `parentToGroupOf(parent, group)`: `P`, the transform from `parent`'s frame to `group`'s, read now; `RangeError` when `parent` is not under `group` or the chain is not a similarity. Also used by the revisit correction registry ([revisit-correction-registry.ts.md](revisit-correction-registry.ts.md)).
 
 ## Invariants & assumptions
 

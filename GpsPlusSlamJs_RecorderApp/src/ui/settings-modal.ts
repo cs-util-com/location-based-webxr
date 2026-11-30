@@ -655,6 +655,15 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
       o.arSpaceCorrection.applyEnabled = v;
     },
   },
+  // Revisit correction (experimental, default OFF). Read once at Enter AR.
+  {
+    kind: 'checkbox',
+    id: 'revisit-correction-enabled',
+    get: (o) => o.revisitCorrection.enabled,
+    set: (o, v) => {
+      o.revisitCorrection.enabled = v;
+    },
+  },
 
   // QR detection (recorder live-QR WS-2/WS-5). Opt-in; the interval + capture
   // sliders are gated on the enabled checkbox (mirrors depth/images).

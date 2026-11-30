@@ -43,6 +43,7 @@ describe('packageRecordingWithoutAr', () => {
       setStore: (s) => {
         store = s;
       },
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -89,6 +90,7 @@ describe('stopRecordingWithoutAr', () => {
       setStore: (s) => {
         store = s;
       },
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -118,6 +120,7 @@ describe('stopRecordingWithoutAr', () => {
       setStore: (s) => {
         store = s;
       },
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;

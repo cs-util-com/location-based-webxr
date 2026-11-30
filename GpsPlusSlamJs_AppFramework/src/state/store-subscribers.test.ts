@@ -46,6 +46,7 @@ function makeState(
     tracking: {} as CombinedRootState['tracking'],
     trackingQuality: {} as CombinedRootState['trackingQuality'],
     arSpaceCorrection: { observations: [] },
+    odometryFrame: { moves: 0 },
   };
 }
 

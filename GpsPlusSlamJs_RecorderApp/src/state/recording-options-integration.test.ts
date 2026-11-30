@@ -82,6 +82,7 @@ describe('Recording Options Integration', () => {
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       store.dispatch(
@@ -116,6 +117,7 @@ describe('Recording Options Integration', () => {
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       store.dispatch(
@@ -339,6 +341,7 @@ describe('Recording Options Integration', () => {
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       store.dispatch(
@@ -404,6 +407,7 @@ describe('Recording Options Integration', () => {
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       store.dispatch(
@@ -468,6 +472,7 @@ describe('Recording Options Integration', () => {
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       store.dispatch(

@@ -131,6 +131,8 @@ This module is the entry point that runs on page load. It also exports the follo
     `onGridSize` telemetry (one `[OccupancyGrid] <n> cells` log per ~30 s) so a
     log export correlates grid growth with the fps trend.
 
+- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR with it on, `main.ts` keeps the session's `logText` in `revisitLog` for the settings modal's copy button ([ui/revisit-log-copy.ts](ui/revisit-log-copy.ts.md)). That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
+
 - **Map-centric recording browser (Step 4C) lives in
   [ui/map-browser-launcher.ts](ui/map-browser-launcher.ts.md)** (extracted from
   main.ts 2026-07-11): main.ts only wires `launchMapBrowser` into the

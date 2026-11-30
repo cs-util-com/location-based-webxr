@@ -172,6 +172,7 @@ vi.mock('./state/recording-options', () => ({
     },
     loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
+    revisitCorrection: { enabled: false },
     arCrashIsolation: {
       enableDomOverlay: true,
       enableCameraAccess: true,

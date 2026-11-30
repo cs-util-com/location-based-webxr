@@ -134,8 +134,10 @@ const IDENTITY_MATRIX = new THREE.Matrix4().toArray() as unknown as Matrix4;
 /**
  * `P`: the product of the local matrices from `group` down to `parent`,
  * read now, so a container the app moved is read at its new transform.
+ * Throws a `RangeError` when `parent` is not under `group` or the chain is
+ * not a similarity. Also used by the revisit correction registry.
  */
-function parentToGroupOf(
+export function parentToGroupOf(
   parent: THREE.Object3D | null,
   group: THREE.Object3D
 ): Matrix4 {

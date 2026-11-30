@@ -54,6 +54,8 @@ declare global {
        * mechanism, and its behaviour â attach on show, text written one task
        * later, removed on linger â is only fully observable in a browser.
        */
+      /** Stand in for an AR session's revisit correction log (null: none). */
+      setRevisitLog: (text: string | null) => void;
       showToast: (
         message: string,
         options?: { duration?: number; severity?: 'info' | 'warning' | 'error' }
