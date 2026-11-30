@@ -16,7 +16,7 @@ is pure; the DOM part only draws it.
   shows `packagingProgressLabel` from `ui/session-export-view.ts`
   ("Packaging N / M files…", then "Finishing zip…"), the summary's label.
 - `RECOVERED_ZIP_NOTE`: the line on every row saying the zip holds the
-  recording and its reference points, not the COLMAP points or QR levels.
+  recording and its reference points, not the COLMAP points, QR levels or session log.
 - `describePendingExports(state)`: `{ hidden, rows }`; each row has the
   session name, a detail line (scenario and time), the main button's
   label (Package or Share by `readySession`, busy variants while busy),

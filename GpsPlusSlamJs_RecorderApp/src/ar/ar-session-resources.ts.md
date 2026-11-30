@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources` — interface with seven nullable slots:
+- `ArSessionResources`: interface with eight nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and
@@ -16,14 +16,15 @@ code outside `main.ts` can create and tear them down.
     transitions on `arWorldGroup`.
   - `statsOverlay: PerfStatsOverlayHandle | null` — FPS/ms/MB panels, advanced
     once per rendered XR frame.
-  - `loopClosureHandler: LoopClosureHandler | null` — rebound to the current
-    store inside the per-frame callback.
   - `relocalizationFeed: RelocalizationFeed | null` - the framework feed that
     records ARCore relocalizations into the current store; the tracking hooks
     call its `forget()`.
   - `qrProducer: QrFrameSink | null` - the QR producer (the thin RAW
     `QrDetectionController`, or the level-consuming `QrTrackingController`) fed
     by the framework's camera-frame callback.
+  - `qrSightingFeeder: QrSightingFeeder | null` - the session's QR sighting
+    fold, read at save time and live by the HUD readout; both frame-moving
+    producers call its `noteFrameChange()` before their dispatch.
   - `refPointViews: RefPointViewWiring | null` — 3D spheres + live-map markers.
 - `QrFrameSink` - the frame-consuming surface both QR controllers share:
   `offerFrame(frame: CapturedCameraFrame)` (pixels paired with their capture
@@ -75,4 +76,4 @@ const onFrame = () => resources.statsOverlay?.update();
   each call returns an independent record.
 - The behaviour that actually depends on this record is covered by the
   `main.*-wiring.test.ts` suites (follower, occupancy cubes, visualization
-  toggles, loop closure, map toggle, QR), which drive full Enter-AR cycles.
+  toggles, relocalization, map toggle, QR), which drive full Enter-AR cycles.

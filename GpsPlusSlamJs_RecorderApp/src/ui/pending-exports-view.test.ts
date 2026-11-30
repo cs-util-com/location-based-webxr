@@ -123,7 +123,9 @@ describe('initPendingExportsView', () => {
     expect(rows).toHaveLength(2);
     rows.forEach((li) => expect(li.textContent).toContain(RECOVERED_ZIP_NOTE));
     expect(RECOVERED_ZIP_NOTE).toMatch(/reference points/);
-    expect(RECOVERED_ZIP_NOTE).toMatch(/not the COLMAP points or QR levels/);
+    expect(RECOVERED_ZIP_NOTE).toMatch(
+      /not the COLMAP points, QR levels or session log/
+    );
   });
 
   // Why: the rows carry the session in data attributes; a tap must reach

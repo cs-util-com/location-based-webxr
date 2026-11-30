@@ -44,7 +44,6 @@ import {
   releaseRecording,
 } from './pending-export-marks';
 import { selectRefPointEntries } from '../state/ref-points-slice';
-import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
 import {
   generateSessionFilename,
   getSaveFileHandle,
@@ -155,6 +154,10 @@ export function stopLiveFeeds(
   runtime: SessionRuntime,
   deps: StopRecordingDeps
 ): void {
+  // The last, partial perf window is written now: Stop drains the action
+  // writes next, so the note is in the zip.
+  runtime.perfSamples?.finish();
+  runtime.perfSamples = null;
   stopImageCapture();
   // Tear down the off-thread quality analyzer (worker) for this recording
   // and clear the injected callback so the next recording starts clean.
@@ -354,9 +357,10 @@ export async function performStop(
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,
     alignmentSnapshotNuePositions,
     refPoints,
-    phaseMarkerCount: selectPhaseMarkerCount(state),
   });
 
+  // The session log stays open until the summary is left, so a packaging
+  // failure after this point is in Copy log too.
   log.info('Session summary:', summaryData);
 
   hideRecordingControls();

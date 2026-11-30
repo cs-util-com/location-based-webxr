@@ -49,6 +49,7 @@ import {
 import {
   startCameraFrameCapture,
   stopCameraFrameCapture,
+  type CameraFrameCaptureConfig,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import type { QrCaptureOptions } from '../state/recording-options';
 import { recordQrDetection } from 'gps-plus-slam-app-framework/state';
@@ -132,6 +133,8 @@ export interface WireQrRecordingOptions {
    * (see `ar/wire-ar-space-correction.ts`); omitted when it is off.
    */
   onDebugObjectPlaced?: (object: Object3D, capturedAt: number) => void;
+  /** Each camera capture's cost (blit, readback, copy), for the perf samples. */
+  onCaptureTiming?: NonNullable<CameraFrameCaptureConfig['onCaptureTiming']>;
 }
 
 /**
@@ -139,8 +142,16 @@ export interface WireQrRecordingOptions {
  * the producer, tears down the debug subscriber + views, and resets the resolver.
  */
 export function wireQrRecording(options: WireQrRecordingOptions): () => void {
-  const { storeRef, getArWorldGroup, qr, setProducer, onDebugObjectPlaced } =
-    options;
+  const {
+    storeRef,
+    getArWorldGroup,
+    qr,
+    setProducer,
+    onDebugObjectPlaced,
+    onCaptureTiming,
+  } = options;
+  const captureTiming =
+    onCaptureTiming === undefined ? {} : { onCaptureTiming };
   /** Set only in level-consuming mode. */
   let disposeLevelSource: (() => void) | null = null;
   /**
@@ -325,6 +336,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
       // Skip the GPU readback while a detect (incl. a level fetch) is in
       // flight - the scheduler would drop that frame anyway.
       wantsFrame: () => !tracking.isBusy(),
+      ...captureTiming,
     });
     disposeLevelSource = () => {
       levelSource.dispose();
@@ -350,6 +362,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
       intervalMs: qr.intervalMs,
       captureSize: qr.captureSize,
       wantsFrame: () => !producer.isBusy(),
+      ...captureTiming,
     });
   }
 

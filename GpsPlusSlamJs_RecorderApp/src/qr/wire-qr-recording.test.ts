@@ -662,6 +662,31 @@ describe('wireQrRecording — level-consuming mode', () => {
     tracking.isBusy.mockReturnValue(true);
     expect(wantsFrame()).toBe(false);
   });
+
+  /**
+   * Why this test matters: the perf samples count QR captures and their cost
+   * from this hook; a mode that dropped it would report zero captures for a
+   * session that scanned all along.
+   */
+  it.each([false, true])(
+    'passes the capture-timing hook to the frame source (levels: %s)',
+    (useLevels) => {
+      const { ref } = makeStoreRef(makeStore());
+      const onCaptureTiming = vi.fn();
+      wireQrRecording({
+        storeRef: ref as never,
+        getArWorldGroup: () => null,
+        qr: { ...qr, useLevels },
+        setProducer: vi.fn(),
+        readAlignment: NO_ALIGNMENT,
+        onCaptureTiming,
+      });
+      const config = mockStartCapture.mock.calls[0]![0] as {
+        onCaptureTiming?: unknown;
+      };
+      expect(config.onCaptureTiming).toBe(onCaptureTiming);
+    }
+  );
 });
 
 // The level-consuming pipeline's own callbacks — built by the wiring and

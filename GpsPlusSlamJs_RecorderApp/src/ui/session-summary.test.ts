@@ -85,7 +85,6 @@ function setupSummaryDOM(): void {
       <div id="summary-duration"></div>
       <div id="summary-gps-count"></div>
       <div id="summary-ref-points"></div>
-      <div id="summary-phase-markers"></div>
       <div id="summary-images"></div>
       <div id="summary-depth-samples"></div>
       <div class="summary-row"><div id="summary-failed-writes"></div></div>
@@ -99,6 +98,8 @@ function setupSummaryDOM(): void {
       <button id="btn-new-recording"></button>
       <p id="summary-footnote"></p>
       <button id="btn-view-logs"></button>
+      <button id="btn-copy-log"></button>
+      <div id="summary-log-fallback" class="hidden"></div>
       <div id="summary-map-container"></div>
     </div>
   `;
@@ -151,6 +152,71 @@ describe('Session Summary Panel', () => {
 
       expect(mockOnViewLogs).toHaveBeenCalledTimes(1);
     });
+
+    describe('Copy Log', () => {
+      // Why: Copy Log is how a tester gets the session log off the phone.
+      // Both outcomes of the async clipboard write must end visibly on the
+      // summary: a toast, and on a refusal the text pre-selected below.
+      function stubClipboard(writeText: (text: string) => Promise<void>) {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText },
+          configurable: true,
+        });
+      }
+      const toast = () =>
+        document.getElementById('toast-container')?.textContent ?? '';
+
+      afterEach(() => {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      });
+
+      it('copies the log text and says so', async () => {
+        const writeText = vi.fn(() => Promise.resolve());
+        stubClipboard(writeText);
+        initSessionSummary({
+          onNewRecording: vi.fn(),
+          getLogText: () => 'the session log',
+        });
+        const btn = document.getElementById(
+          'btn-copy-log'
+        ) as HTMLButtonElement;
+        btn.click();
+        await vi.waitFor(() => expect(btn.textContent).toBe('Copied'));
+        expect(writeText).toHaveBeenCalledWith('the session log');
+        await vi.waitFor(() => expect(toast()).toContain('Log copied'));
+        expect(
+          document.querySelector('#summary-log-fallback textarea')
+        ).toBeNull();
+      });
+
+      it('shows the text for a manual copy when the clipboard refuses, until the next summary', async () => {
+        stubClipboard(() => Promise.reject(new Error('NotAllowedError')));
+        initSessionSummary({
+          onNewRecording: vi.fn(),
+          getLogText: () => 'the session log',
+        });
+        const btn = document.getElementById(
+          'btn-copy-log'
+        ) as HTMLButtonElement;
+        btn.click();
+        await vi.waitFor(() => expect(btn.textContent).toBe('Copy failed'));
+        expect(btn.disabled).toBe(false);
+        const box = document.querySelector<HTMLTextAreaElement>(
+          '#summary-log-fallback textarea'
+        );
+        expect(box?.value).toBe('the session log');
+        await vi.waitFor(() =>
+          expect(toast()).toContain('The clipboard refused the copy')
+        );
+
+        // Leaving the summary clears the box: it holds this recording's log.
+        hideSessionSummary();
+        expect(
+          document.querySelector('#summary-log-fallback textarea')
+        ).toBeNull();
+        expect(btn.textContent).toBe('📋 Copy Log');
+      });
+    });
   });
 
   describe('showSessionSummary', () => {
@@ -202,20 +268,6 @@ describe('Session Summary Panel', () => {
 
       const refEl = document.getElementById('summary-ref-points');
       expect(refEl?.textContent).toContain('3');
-    });
-
-    // Why: the count tells the walker, before leaving the site, whether every
-    // protocol step got its marker; a summary without markers reads 0, not a
-    // stale value or "--".
-    it('should display the phase marker count, 0 when absent', () => {
-      showSessionSummary({ ...sampleData, phaseMarkerCount: 4 });
-      expect(
-        document.getElementById('summary-phase-markers')?.textContent
-      ).toBe('4');
-      showSessionSummary(sampleData);
-      expect(
-        document.getElementById('summary-phase-markers')?.textContent
-      ).toBe('0');
     });
 
     it('should display image count', () => {

@@ -29,7 +29,6 @@ import {
   validateCompassDebugOptions,
   type CompassDebugOptions,
   compassStoreOptions,
-  validateLoopClosureDebugOptions,
   validateArSpaceCorrectionOptions,
   validateQrOptions,
   validateRecordingOptions,
@@ -1043,48 +1042,27 @@ describe('recording-options', () => {
     });
   });
 
-  describe('validateLoopClosureDebugOptions', () => {
-    // Why these tests matter: the loop-closure detector wiring is an
-    // experimental capture feature (2026-07-06 recorder wiring plan). It MUST
-    // default OFF and a corrupted/pre-feature persisted value must never
-    // silently enable it — with it ON, every AR relocalization jump dispatches
-    // arLoopClosureDetected into the recording and deforms the live alignment.
-    it('returns the OFF default when given empty object', () => {
-      const result = validateLoopClosureDebugOptions({});
-      expect(result).toEqual(DEFAULT_RECORDING_OPTIONS.loopClosureDebug);
-      expect(result).toEqual({ detectorEnabled: false });
-    });
-
-    it('preserves a valid boolean value', () => {
-      expect(
-        validateLoopClosureDebugOptions({ detectorEnabled: true })
-      ).toEqual({ detectorEnabled: true });
-      expect(
-        validateLoopClosureDebugOptions({ detectorEnabled: false })
-      ).toEqual({ detectorEnabled: false });
-    });
-
-    it('falls back to OFF for non-boolean values', () => {
-      expect(
-        validateLoopClosureDebugOptions({
-          detectorEnabled: 'yes' as unknown as boolean,
+  describe('a stored options JSON from before the loop-closure switch was removed', () => {
+    // Why this test matters: phones in the field still hold options saved
+    // while the "Detect + record loop closures" switch existed. Loading them
+    // must keep every other saved value, and the old key must not survive
+    // into the options (it is dropped on the next save), so nothing can read
+    // it as a reason to change what the recorder wires.
+    it('loads, keeps the other groups and drops the old loopClosureDebug key', () => {
+      localStorageMock.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          loopClosureDebug: { detectorEnabled: true },
+          arSpaceCorrection: { applyEnabled: false },
         })
-      ).toEqual({ detectorEnabled: false });
-      expect(
-        validateLoopClosureDebugOptions({
-          detectorEnabled: 1 as unknown as boolean,
-        })
-      ).toEqual({ detectorEnabled: false });
-    });
-
-    it('validateRecordingOptions carries loopClosureDebug without aliasing the defaults', () => {
-      const opts = validateRecordingOptions({
-        loopClosureDebug: { detectorEnabled: true },
-      });
-      expect(opts.loopClosureDebug).toEqual({ detectorEnabled: true });
-      expect(opts.loopClosureDebug).not.toBe(
-        DEFAULT_RECORDING_OPTIONS.loopClosureDebug
       );
+      const loaded = loadRecordingOptions();
+      expect(loaded.arSpaceCorrection.applyEnabled).toBe(false);
+      expect('loopClosureDebug' in loaded).toBe(false);
+      saveRecordingOptions(loaded);
+      expect(
+        JSON.parse(localStorageMock.getItem(STORAGE_KEY) ?? '{}')
+      ).not.toHaveProperty('loopClosureDebug');
     });
   });
 
@@ -1413,7 +1391,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
       localStorageMock.getItem.mockReturnValueOnce(JSON.stringify(stored));
@@ -1509,7 +1486,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
 
@@ -1538,7 +1514,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
 
@@ -1828,7 +1803,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
 
@@ -1855,7 +1829,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
 
@@ -1891,7 +1864,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       });
 
@@ -1955,7 +1927,6 @@ describe('recording-options', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       };
       localStorageMock.setItem(CUSTOM_KEY, JSON.stringify(custom));

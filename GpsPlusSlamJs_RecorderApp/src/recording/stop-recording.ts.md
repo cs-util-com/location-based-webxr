@@ -18,8 +18,8 @@ flow that persists, packages and summarises what it produced.
   save file, and shows a failure as an error toast. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
-  feeds-a-recording cluster: captures, sensor watches, the off-thread quality
-  analyzer, and their HUD readouts. Every call is idempotent, so running it on
+  feeds-a-recording cluster: the perf samples (final note), captures, sensor
+  watches, the off-thread quality analyzer, and their HUD readouts. Every call is idempotent, so running it on
   an already-stopped session is a no-op. Imported back by the factory, which
   also calls it from `cleanupForNewRecording`.
 - `stopAbsCompassHudUpdates(runtime): void` — clears the live magnetic-heading
@@ -39,7 +39,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 
 1. `stopping`: read the frame and depth-sample counts **before** stopping
    anything, then `stopLiveFeeds`, so nothing new is produced while the rest
-   runs.
+   runs. Its first act writes the perf samples' final note, so the drain in
+   step 3 carries it into the zip.
 2. Take `endTime` **immediately**, before any async work: the metadata and the
    summary must report when recording stopped, not when the packaging
    finished.
@@ -72,8 +73,10 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    competing with the zip build.
 8. Dispatch `endSession` and drain that write too, so the session's own end
    is in the zip.
-9. Build the summary, hide the recording controls, show the summary screen,
-   clear and drop the failure trackers, `done`. The factory then starts `startPackaging` in the background; the
+9. Build the summary and log it (the session log, `runtime.logCollector`,
+   stays open until the summary is left, so it holds a packaging failure
+   too), hide the recording controls, show the summary screen, clear and
+   drop the failure trackers, `done`. The factory then starts `startPackaging` in the background; the
    summary shows its progress and enables Share when it is ready.
 
 ## Invariants & assumptions

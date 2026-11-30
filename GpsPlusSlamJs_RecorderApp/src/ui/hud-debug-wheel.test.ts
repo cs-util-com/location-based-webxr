@@ -390,39 +390,37 @@ describe('seedWheelSettings - untouched controls show the session', () => {
 });
 
 describe('createDebugWheel', () => {
-  let controls: HTMLElement;
   let overlay: HTMLElement;
   beforeEach(() => {
     document.body.innerHTML = '<div id="controls"></div><div id="app"></div>';
-    controls = document.getElementById('controls')!;
     overlay = document.getElementById('app')!;
   });
   const mount = (store: RecorderStore) => {
     const ref = createStoreRef<RecorderStore>(store);
     const wheel = createDebugWheel({
       storeRef: ref,
-      controlsRoot: controls,
       overlayRoot: overlay,
     });
     wheel.attach();
     return { wheel, ref };
   };
 
-  it('mounts a gear in the controls and a hidden panel in the overlay root, and toggles it', () => {
+  // Why: the HUD menu opens the panel through this API, and its Done button
+  // is the panel's own way out.
+  it('mounts a hidden panel in the overlay root, opens and closes it, and Done closes it', () => {
     const { wheel } = mount(fakeStore());
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
     const panel = overlay.querySelector('#debug-wheel-panel') as HTMLElement;
-    expect(gear).not.toBeNull();
+    expect(document.querySelector('#btn-debug-wheel')).toBeNull();
     expect(panel.hidden).toBe(true);
-    gear.click();
+    wheel.toggle();
     expect(panel.hidden).toBe(false);
-    expect(gear.getAttribute('aria-expanded')).toBe('true');
-    gear.click();
+    expect(wheel.isOpen()).toBe(true);
+    (overlay.querySelector('#debug-wheel-close') as HTMLButtonElement).click();
     expect(panel.hidden).toBe(true);
+    expect(wheel.isOpen()).toBe(false);
+    wheel.setOpen(true);
     wheel.dispose();
-    expect(controls.querySelector('#btn-debug-wheel')).toBeNull();
+    expect(wheel.isOpen()).toBe(false);
     expect(overlay.querySelector('#debug-wheel-panel')).toBeNull();
   });
 
@@ -628,14 +626,11 @@ describe('createDebugWheel', () => {
 
   it('shows the readout when opened and keeps it live while open', () => {
     const store = fakeStore();
-    mount(store);
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
+    const { wheel } = mount(store);
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe('waiting for the first GPS fix');
     store.decide();
     expect(readout.textContent).toBe(
@@ -645,7 +640,7 @@ describe('createDebugWheel', () => {
 
   it('shows the yaw churn over the fixes it saw, sampled once per fix, even while closed', () => {
     const store = fakeStore();
-    mount(store);
+    const { wheel } = mount(store);
     const ev = (yaw: number, fixes: number) => ({
       gpsEvents: {
         alignmentRotationInDegree: [0, yaw, 0],
@@ -658,13 +653,10 @@ describe('createDebugWheel', () => {
     store.decide(ev(47.75, 4)); // step 0.5
     store.decide(ev(47.75, 4)); // same fix: no step
     store.decide(ev(48.75, 5)); // step 1.0
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe(
       'yaw 48.8° · churn 0.75°/fix (2) · compass 0.80 trusted · 5 fixes'
     );
@@ -672,7 +664,7 @@ describe('createDebugWheel', () => {
 
   it('starts a fresh churn window for a swapped-in store', () => {
     const first = fakeStore();
-    const { ref } = mount(first);
+    const { ref, wheel } = mount(first);
     first.decide();
     first.decide({
       gpsEvents: {
@@ -685,13 +677,10 @@ describe('createDebugWheel', () => {
     const second = fakeStore();
     ref.set(second);
     second.decide();
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe(
       'yaw 47.3° · churn – · compass 0.80 trusted · 3 fixes'
     );
@@ -751,7 +740,6 @@ describe('the sun check toggle (sun-overlay plan M3)', () => {
     const store = fakeStore();
     const wheel = createDebugWheel({
       storeRef: createStoreRef<RecorderStore>(store),
-      controlsRoot: document.getElementById('controls')!,
       overlayRoot: document.getElementById('app')!,
       ...(onSunCheckChange ? { onSunCheckChange } : {}),
     });

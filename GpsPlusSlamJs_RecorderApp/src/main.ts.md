@@ -33,9 +33,18 @@ This module is the entry point that runs on page load. It also exports the follo
    `rebindTrackingStore` (store swap per recording) and main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
-   null).
-6. **Handle recording controls** - Start/stop recording, mark reference points, drop phase markers ([phase-marker-handler.ts](recording/phase-marker-handler.ts.md), wired to `onMarkPhase` with the same `getStore` / `isStopInProgress` as the reference-point handlers)
-7. **Handle stop recording** - Collects summary data and shows Session Summary panel; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a delivered or saved zip does. `leaveSummaryForTesting(via)` drives it in tests.
+   null). The current recording's perf samples live in the
+   session handlers (`getPerfSampleWindow()`, null between recordings):
+   the `startPerfSamples` dep creates them, the
+   "Perf samples" block of the AR session scope feeds them every frame
+   (`wirePerfSampleFrames`, renderer read lazily through `getRenderer`), and
+   `wireArScene`'s `onQrCaptureTiming` adds each QR capture's blit, readback
+   and copy time. A finished window ignores late frames. `uaChPrefetch`
+   starts the UA-CH read at the top of `main()`; the `recordDeviceInfo`
+   dep writes the device-info note from it, `getRenderer()` and
+   `getBuildInfo()`.
+6. **Handle recording controls** - Start/stop recording, mark reference points
+7. **Handle stop recording** - Collects summary data and shows Session Summary panel; its Copy Log button and the HUD menu's Copy log copy the recording's session log bounded to 200000 characters (`getSessionLogText(SESSION_LOG_COPY_MAX_CHARS)` from the session handlers; the zip keeps the full log), or the logger's last 100 lines (`loggerRingText`) when there is none; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a delivered or saved zip does. `leaveSummaryForTesting(via)` drives it in tests.
 8. **Offer recordings whose zip never left the device** - `createPendingExportRecovery` (exporting with `exportStoredRecordingAsZip`, so the zip carries the session's reference points) plus `initPendingExportsView` / `wirePendingExportsView` draw the setup screen's "Not shared yet" list (`#pending-exports`), reloaded into every fresh store; each row packages, then shares on a second tap, or is removed after a confirmation. Its errors are toasts, since the HUD status line sits under the setup screen.
 
 ## Invariants & Assumptions
@@ -60,23 +69,24 @@ This module is the entry point that runs on page load. It also exports the follo
   `arSessionScope.dispose()` plus the app-lifetime resets. Disposal runs in
   reverse creation order — per block, subscriptions unwind before the
   visualizers they feed. Gated layers (stats overlay, compass cubes, frame
-  tiles, live occluder, loop-closure capture, relocalization feed, QR recording) go through
+  tiles, live occluder, QR recording) go through
   `arSessionScope.wire(name, enabled, factory)`, which also owns the
   best-effort try/catch: a wiring failure logs a warning and recording
   continues without that layer. The occupancy-grid block is wired with
   `enabled: true` (the grid always exists for COLMAP export; only the cube
-  mesh is gated). The cube visualizer is parented under `arWorldGroup` (NOT
+  mesh is gated), and so is the relocalization feed (the only producer of
+  the recording's relocalization actions, so no setting switches it off). The cube visualizer is parented under `arWorldGroup` (NOT
   the scene root): the grid's cells are raw-WebXR coordinates that must ride
   the alignment matrix like the camera (port plan Iter 7 reparenting fix).
   **Wiring-internal handles are closure-locals** (2026-07-18 simplify-loop
   Area 6): a resource read only inside its own wire factory + disposer
   (visualizer instances, unsubscribe functions, frame-loop unregisters) lives
-  as a `const` in that closure — never as a module-level `let` with a
+  as a `const` in that closure, never as a module-level `let` with a
   `x?.dispose(); x = null` teardown mirror. The handles genuinely read across
   functions live in ONE record,
-  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md) — `mapOverlay`,
-  `cameraFollower`, `alignmentLerper`, `statsOverlay`, `loopClosureHandler`,
-  `relocalizationFeed`, `qrProducer`, `refPointViews` — read at FIRE time through
+  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md): `mapOverlay`,
+  `cameraFollower`, `alignmentLerper`, `statsOverlay`, `relocalizationFeed`,
+  `qrProducer`, `qrSightingFeeder`, `refPointViews`, read at FIRE time through
   `arSessionResources.<slot>`. Holding them together is what lets the scene
   wiring live outside this file; the per-RECORDING
   `activeImageQualityAnalyzer` stays a module `let` here because it is

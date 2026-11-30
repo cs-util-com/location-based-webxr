@@ -13,6 +13,17 @@
   removes a file a refused write left empty. Best effort: never rejects,
   logs a failure as a warning.
 
+- **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
+  `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
+  (p50, p95, max, hitch counts, dropped-frame estimate), now built as an
+  entry so the Recorder's perf samples use the same percentiles.
+
+- **`utils/perf-device`** (deep import): the device probe, `readPerfDevice(env)`
+  and `readBrowserDevice(canvas, gl)` return the user agent, pixel ratio,
+  screen and canvas sizes, cores, memory, GPU names and pointer kind, null
+  wherever the browser hides one. Moved from the OsmDemo perf log, so the
+  Recorder's diagnostics describe a device with the same fields.
+
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,
 wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)

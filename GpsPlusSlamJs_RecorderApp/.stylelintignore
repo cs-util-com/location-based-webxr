@@ -3,3 +3,7 @@ dist
 coverage
 playwright-report
 test-results
+
+# Throwaway design prototypes: standalone drafts linked from nothing, not
+# app code. Remove this line with the folder.
+public/prototypes/
