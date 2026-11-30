@@ -7,6 +7,7 @@ import {
   recoveryReady,
   recoveryStarted,
   selectPendingExports,
+  unlistedRecordingsFound,
   type PendingExportsState,
 } from './pending-exports-slice';
 
@@ -122,9 +123,33 @@ describe('pendingExports slice', () => {
   });
 
   // Why: test stores and early reads may lack the slice.
+  // Why: a folder without an entry is a recording too (an older version's,
+  // or the flat layout's); it is kept apart from the list rows, a released
+  // entry is never a row, and a busy row survives while it is known.
+  it('keeps unlisted folders apart and hides released entries', () => {
+    const u = { scenarioName: '', sessionName: 'old', recordedAt: null };
+    let s = pendingExportsReducer(
+      init(),
+      pendingExportsLoaded([a, { ...b, released: true }])
+    );
+    expect(s.entries).toEqual([a]);
+    s = pendingExportsReducer(
+      s,
+      unlistedRecordingsFound([u, { sessionName: 7 }] as never)
+    );
+    expect(s.unlisted).toEqual([u]);
+    s = pendingExportsReducer(s, recoveryStarted('old'));
+    expect(s.busySession).toBe('old');
+    s = pendingExportsReducer(s, pendingExportsLoaded([]));
+    expect(s.busySession).toBe('old');
+    s = pendingExportsReducer(s, unlistedRecordingsFound([]));
+    expect(s.busySession).toBeNull();
+  });
+
   it('selects the empty list when the slice is missing', () => {
     expect(selectPendingExports({})).toEqual({
       entries: [],
+      unlisted: [],
       busySession: null,
       readySession: null,
       progress: null,

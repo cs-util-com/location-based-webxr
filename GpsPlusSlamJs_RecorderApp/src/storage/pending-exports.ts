@@ -26,7 +26,8 @@ const log = createLogger('PendingExports');
 export interface PendingExport {
   /** The session folder name (`recording-<timestamp>`). */
   readonly sessionName: string;
-  /** The scenario folder it lives in. */
+  /** The scenario folder it lives in; '' for the legacy flat `sessions/`
+   *  layout (only an entry marked `released` on its way out names one). */
   readonly scenarioName: string;
   /**
    * When the recording started (ms since the epoch), replaced by its end
@@ -34,6 +35,19 @@ export interface PendingExport {
    * the start time.
    */
   readonly recordedAt: number;
+  /**
+   * The name of the zip file the user picked for this recording at Start
+   * (the browser's own name for it, which may carry a "(1)"). Absent when
+   * no file was picked. Its handle is kept apart (`picked-zip-handles.ts`):
+   * a handle is no JSON.
+   */
+  readonly fileName?: string;
+  /**
+   * Set as the first step of a release (a size-verified zip write, or an
+   * accepted loss): the folder is being deleted. A load finds such an
+   * entry after a crash and finishes the release; it is never shown.
+   */
+  readonly released?: true;
 }
 
 export const PENDING_EXPORTS_FILE = 'pending-exports.json';
@@ -41,6 +55,8 @@ const FILE_VERSION = 1;
 /** A bound on the file, far above any real backlog (see {@link capped}). */
 const MAX_ENTRIES = 200;
 const MAX_NAME_LENGTH = 200;
+/** A file name as Android or a desktop gives it is far shorter. */
+const MAX_FILE_NAME_LENGTH = 255;
 /** How many dropped sessions the cap warning names before it only counts. */
 const MAX_NAMED_IN_WARNING = 10;
 
@@ -62,19 +78,30 @@ export function isPendingExport(value: unknown): value is PendingExport {
   const v = value as Record<string, unknown>;
   return (
     isPathPart(v.sessionName) &&
-    isPathPart(v.scenarioName) &&
+    (isPathPart(v.scenarioName) || v.scenarioName === '') &&
     typeof v.recordedAt === 'number' &&
     Number.isFinite(v.recordedAt) &&
     v.recordedAt >= 0
   );
 }
 
-/** Copy only the three known fields, so nothing else reaches the file. */
+function isFileName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_FILE_NAME_LENGTH
+  );
+}
+
+/** Copy only the known fields, so nothing else reaches the file. An
+ *  unusable file name is dropped alone; `released` is kept only as true. */
 function clean(e: PendingExport): PendingExport {
   return {
     sessionName: e.sessionName,
     scenarioName: e.scenarioName,
     recordedAt: e.recordedAt,
+    ...(isFileName(e.fileName) ? { fileName: e.fileName } : {}),
+    ...(e.released === true ? { released: true as const } : {}),
   };
 }
 
@@ -143,13 +170,40 @@ function capped(list: PendingExport[]): PendingExport[] {
   return list.slice(-MAX_ENTRIES);
 }
 
-/** The list with `entry` noted (once per session; the newest note last). */
+/**
+ * The list with `entry` noted (once per session; the newest note last). A
+ * note without a file name keeps the one an earlier note carried (Stop
+ * notes the recording again without it). A note never carries `released`
+ * over: a recording noted again is live, and a live recording is never
+ * deleted.
+ */
 export function withPendingExport(
   list: readonly PendingExport[],
   entry: PendingExport
 ): PendingExport[] {
+  const earlier = list.find((e) => e.sessionName === entry.sessionName);
   const next = withoutPendingExport(list, entry.sessionName);
-  next.push(clean(entry));
+  const { released: _released, ...noted } = clean(entry);
+  next.push(
+    noted.fileName === undefined && earlier?.fileName !== undefined
+      ? { ...noted, fileName: earlier.fileName }
+      : noted
+  );
+  return capped(next);
+}
+
+/**
+ * The list with `entry`'s session marked `released`: the entry is kept
+ * with its fields (or added, for a recording that had none) and the flag
+ * set, as the first step of a release.
+ */
+export function withReleasedExport(
+  list: readonly PendingExport[],
+  entry: PendingExport
+): PendingExport[] {
+  const earlier = list.find((e) => e.sessionName === entry.sessionName);
+  const next = withoutPendingExport(list, entry.sessionName);
+  next.push({ ...clean(earlier ?? entry), released: true });
   return capped(next);
 }
 
@@ -168,6 +222,10 @@ export interface PendingExportStore {
   add(entry: PendingExport): Promise<PendingExport[]>;
   /** Remove a recording; resolves with the new list. Rejects when not saved. */
   remove(sessionName: string): Promise<PendingExport[]>;
+  /** Mark a recording released (the first step of a release), adding it
+   *  when it is not listed; resolves with the new list. Rejects when not
+   *  saved, and then nothing may be deleted. */
+  markReleased(entry: PendingExport): Promise<PendingExport[]>;
 }
 
 /**
@@ -254,6 +312,12 @@ export function createPendingExportStore(
     },
     remove: (sessionName) =>
       update((list) => withoutPendingExport(list, sessionName)),
+    markReleased: (entry) => {
+      if (!isPendingExport(entry)) {
+        return Promise.reject(new Error('Invalid pending-export entry'));
+      }
+      return update((list) => withReleasedExport(list, entry));
+    },
   };
 }
 

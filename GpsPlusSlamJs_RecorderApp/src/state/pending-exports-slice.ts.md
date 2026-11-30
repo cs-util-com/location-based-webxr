@@ -9,16 +9,21 @@ persisted into a recording.
 
 ## Public API
 
-- `PendingExportsState`: `{ entries, busySession, readySession, progress }`.
+- `PendingExportsState`: `{ entries, unlisted, busySession, readySession, progress }`.
+  `unlisted` is the recording folders in OPFS without a list entry
+  (`UnlistedRecordingState`: `{ scenarioName, sessionName, recordedAt }`).
   `progress` is `{ filesDone, filesTotal }` of the busy row's zip build, or
   null.
   `readySession` is the row whose zip was packaged and waits for Share (the
   Blob is kept outside the store).
-- `pendingExportsLoaded(entries)`: replace the entries (invalid ones are
-  dropped). Clears `busySession` and `readySession` when that session is
-  no longer listed.
+- `pendingExportsLoaded(entries)`: replace the entries (invalid ones and
+  released ones are dropped). Clears `busySession` and `readySession` when
+  that session is no longer listed or unlisted.
+- `unlistedRecordingsFound(unlisted)`: replace the unlisted folders
+  (invalid ones dropped). Clears
+  `busySession` and `readySession` like `pendingExportsLoaded`.
 - `recoveryStarted(sessionName)`: mark one row busy. Ignored while another
-  row is busy or when the session is not listed. Starting a row other than
+  row is busy or when the session is neither listed nor unlisted. Starting a row other than
   the ready one clears `readySession` (one kept zip at a time).
 - `recoveryReady(sessionName)`: the busy row's zip is built; ignored for a
   row that is not busy.
@@ -45,7 +50,8 @@ persisted into a recording.
 
 ## Tests
 
-- `pending-exports-slice.test.ts`: each action and its guards.
+- `pending-exports-slice.test.ts`: each action and its guards; unlisted
+  folders kept apart from the entries, released entries hidden.
 - `pending-exports-slice.property.test.ts`: over random action sequences,
   the busy row is null or listed, every entry is valid, and a progress is
   shown only on a busy row and always in range; an end or a progress that

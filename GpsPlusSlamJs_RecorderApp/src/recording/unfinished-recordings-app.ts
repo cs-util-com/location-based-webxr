@@ -1,0 +1,80 @@
+/**
+ * The unfinished-recordings rules (`unfinished-recordings.ts`) bound to
+ * this page: its OPFS folder, its recordings list, its Web Locks, its kept
+ * file handles and its storage's current session.
+ *
+ * @see unfinished-recordings-app.ts.md
+ */
+
+import { resetSessionHandles } from 'gps-plus-slam-app-framework/storage/opfs-storage';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { pendingExportStore } from '../storage/pending-exports';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { getCurrentSessionRef } from '../storage/scenario-storage';
+import {
+  APP_DIR,
+  countFolderFiles,
+  openSessionFolder,
+  ownSessionLockKeys,
+  type SessionFolderRef,
+} from '../storage/session-folders';
+import {
+  loadUnfinished,
+  releaseUnfinished,
+  type ReleaseOutcome,
+  type ReleaseProof,
+  type UnfinishedDeps,
+  type UnfinishedRecordings,
+} from './unfinished-recordings';
+
+const log = createLogger('UnfinishedRecordingsApp');
+
+async function appDir(): Promise<FileSystemDirectoryHandle> {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle(APP_DIR, { create: true });
+}
+
+function appDeps(): UnfinishedDeps {
+  return {
+    appDir,
+    list: pendingExportStore,
+    locks: typeof navigator === 'undefined' ? undefined : navigator.locks,
+    ownLockKeys: ownSessionLockKeys,
+    handles: pickedZipHandles,
+    isCurrentSession: (ref) => {
+      const current = getCurrentSessionRef();
+      return (
+        current !== null &&
+        current.scenarioName === ref.scenarioName &&
+        current.sessionName === ref.sessionName
+      );
+    },
+    resetSessionHandles,
+  };
+}
+
+/** The page's unfinished recordings, after the load-time repair. */
+export function loadUnfinishedRecordings(): Promise<UnfinishedRecordings> {
+  return loadUnfinished(appDeps());
+}
+
+/** Release `ref` with `proof` (see `releaseUnfinished`). Never rejects. */
+export function releaseRecordingFolder(
+  ref: SessionFolderRef,
+  proof: ReleaseProof
+): Promise<ReleaseOutcome> {
+  return releaseUnfinished(ref, proof, appDeps());
+}
+
+/** The file count of `ref`'s folder, or null when it cannot be read. */
+export async function countRecordingFiles(
+  ref: SessionFolderRef
+): Promise<number | null> {
+  try {
+    const folder = await openSessionFolder(await appDir(), ref);
+    return folder === null ? null : await countFolderFiles(folder);
+  } catch (err) {
+    log.warn('Could not count the recording files:', err);
+    return null;
+  }
+}

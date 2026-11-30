@@ -10,6 +10,7 @@ import {
   parsePendingExports,
   readPendingExportsFile,
   withPendingExport,
+  withReleasedExport,
   withoutPendingExport,
   type PendingExport,
 } from './pending-exports';
@@ -198,6 +199,36 @@ describe('withPendingExport / withoutPendingExport', () => {
     expect(warnings[0]).toContain('r-0, r-1, r-2');
     // Three dropped, all named: no count of unnamed older ones at all.
     expect(warnings[0]).not.toContain('older');
+  });
+
+  // Why: the picked file's name is what the completion card names, and
+  // Stop notes the recording again without it; losing it there would
+  // leave the card unable to say which file to complete.
+  it('keeps the picked file name across a note without one', () => {
+    const named = withPendingExport([], { ...a, fileName: 'walk (1).zip' });
+    expect(withPendingExport(named, { ...a, recordedAt: 9 })).toEqual([
+      { ...a, recordedAt: 9, fileName: 'walk (1).zip' },
+    ]);
+    expect(withPendingExport([], { ...a, fileName: 'x'.repeat(256) })).toEqual([
+      a,
+    ]);
+  });
+
+  // Why: `released` is the first step of a delete; a recording noted again
+  // is live and must lose it, and marking keeps the entry's fields (or
+  // adds one for a recording that had none, the legacy flat layout).
+  it('marks released and drops the mark on a new note', () => {
+    const marked = withReleasedExport([{ ...a, fileName: 'w.zip' }], {
+      ...a,
+      recordedAt: 1,
+    });
+    expect(marked).toEqual([{ ...a, fileName: 'w.zip', released: true }]);
+    expect(withPendingExport(marked, a)).toEqual([{ ...a, fileName: 'w.zip' }]);
+    const flat = { sessionName: 'old', scenarioName: '', recordedAt: 3 };
+    expect(withReleasedExport([], flat)).toEqual([{ ...flat, released: true }]);
+    expect(
+      parsePendingExports(JSON.stringify({ version: 1, entries: marked }))
+    ).toEqual(marked);
   });
 
   it('removes by session name and leaves the others', () => {

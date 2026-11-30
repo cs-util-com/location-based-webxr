@@ -13,9 +13,11 @@ import type {
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { PendingExportStore } from '../storage/pending-exports';
+import type { UnfinishedRecordings } from './unfinished-recordings';
 import { throttleProgress } from './progress-throttle';
 import {
   pendingExportsLoaded,
+  unlistedRecordingsFound,
   recoveryEnded,
   recoveryProgressed,
   recoveryReady,
@@ -32,7 +34,10 @@ interface RecoveryStore {
 }
 
 export interface PendingExportRecoveryDeps {
-  readonly list: PendingExportStore;
+  readonly list: Pick<PendingExportStore, 'list' | 'remove'>;
+  /** The list after the load-time repair, with the recording folders that
+   *  have no entry; without it the list file alone is read. */
+  readonly loadUnfinished?: () => Promise<UnfinishedRecordings>;
   /** The current store (it is swapped per recording). */
   readonly getStore: () => RecoveryStore;
   /**
@@ -101,6 +106,12 @@ export function createPendingExportRecovery(
 
   async function refresh(): Promise<void> {
     try {
+      if (deps.loadUnfinished) {
+        const found = await deps.loadUnfinished();
+        deps.getStore().dispatch(pendingExportsLoaded(found.entries));
+        deps.getStore().dispatch(unlistedRecordingsFound(found.unlisted));
+        return;
+      }
       deps.getStore().dispatch(pendingExportsLoaded(await deps.list.list()));
     } catch (err) {
       log.warn('Could not read the list of unpackaged recordings:', err);
@@ -190,18 +201,11 @@ export function createPendingExportRecovery(
   }): Promise<void> {
     // `share` never rejects and shows its own failure.
     if (!(await deps.share(zip.blob, `${zip.sessionName}.zip`))) return;
-    // Off the list only once the zip left the page: a cancelled share
-    // keeps the row ready for another tap. Only this zip: another row may
-    // have been packaged since.
-    if (kept === zip) kept = null;
-    try {
-      // The store is resolved after the removal: it may be swapped meanwhile.
-      const next = await deps.list.remove(zip.sessionName);
-      deps.getStore().dispatch(pendingExportsLoaded(next));
-    } catch (err) {
-      // Harmless: the zip is out; the row shows again and can be removed.
-      log.warn(`Could not take ${zip.sessionName} off the list:`, err);
-    }
+    // A delivered share keeps the row and the recording's folder: a share
+    // proves nothing about the zip that arrived, so only a verified write
+    // to the picked file or a confirmed loss releases it. The zip stays
+    // ready for another share.
+    log.info(`Shared ${zip.sessionName}; it stays listed until completed`);
   }
 
   async function dismiss(sessionName: string): Promise<void> {

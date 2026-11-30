@@ -42,8 +42,10 @@ import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import { showSessionSummary } from '../ui/session-summary';
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingWrittenToFile,
 } from './pending-export-marks';
+import type { ReleaseProof } from './unfinished-recordings';
+import { countRecordingFiles } from './unfinished-recordings-app';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import {
   generateSessionFilename,
@@ -410,7 +412,40 @@ export function startPackaging(
 ): Promise<boolean> {
   const store = deps.getStore();
   const sessionName = runtime.currentSessionName;
-  let wroteSaveFile = false;
+
+  /** Write the zip to the picked file and keep the proof of it: the bytes
+   *  written, the size read back, and the folder's file count before. */
+  async function writeToSaveFile(
+    saveHandle: FileSystemFileHandle,
+    scenarioName: string,
+    session: string,
+    options: Parameters<typeof syncScenarioSessionToExternalZip>[3]
+  ) {
+    const filesInZip = await countRecordingFiles({
+      scenarioName,
+      sessionName: session,
+    });
+    const result = await syncScenarioSessionToExternalZip(
+      saveHandle,
+      scenarioName,
+      session,
+      options
+    );
+    const sizeReadBack = await Promise.resolve()
+      .then(() => saveHandle.getFile())
+      .then((file) => file.size)
+      .catch(() => null);
+    written = {
+      kind: 'verified-write',
+      bytes: result.blob.size,
+      sizeReadBack,
+      // An unreadable count proves nothing: -1 is never accepted.
+      filesInZip: filesInZip ?? -1,
+    };
+    return result;
+  }
+  // The proof of the zip written to the picked file, once it is there.
+  let written: ReleaseProof | null = null;
   return runPackagingJob({
     dispatch: store.dispatch,
     getState: store.getState,
@@ -426,15 +461,7 @@ export function startPackaging(
       if (!saveHandle) {
         return exportScenarioSessionAsZip(scenarioName, sessionName, options);
       }
-      return syncScenarioSessionToExternalZip(
-        saveHandle,
-        scenarioName,
-        sessionName,
-        options
-      ).then((result) => {
-        wroteSaveFile = true;
-        return result;
-      });
+      return writeToSaveFile(saveHandle, scenarioName, sessionName, options);
     },
     keepBlob: (name, blob) => {
       runtime.keptZip = { sessionName: name, blob };
@@ -446,10 +473,14 @@ export function startPackaging(
       return outcomes;
     },
     onReady: () => {
-      // The picked file holds the zip: nothing is left to lose.
-      if (!wroteSaveFile) return;
+      // The picked file holds the zip: the browser copy goes when the size
+      // read back proves it whole.
+      if (written === null) return;
       store.dispatch(zipDelivered(sessionName));
-      releaseRecording(sessionName);
+      recordingWrittenToFile(
+        { scenarioName: scenarioNameOf(store), sessionName },
+        written
+      );
     },
     // A toast: the HUD status line sits under the summary.
     onFailed: (message) =>

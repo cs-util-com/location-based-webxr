@@ -17,6 +17,10 @@ dismiss }`, all `Promise<void>` that never reject.
   packaged zip yet it builds one, keeps the Blob and marks the row ready
   (`recoveryReady`); when the row is ready it shares the kept zip.
 - `deps.list`: the durable list.
+- `deps.loadUnfinished?()`: the list with the load-time repair and the
+  folders without an entry (`loadUnfinishedRecordings`); `refresh` uses it
+  when given, and puts the folders without an entry in the store as
+  `unlisted`.
 - `deps.getStore()`: the current store (it is swapped per recording).
 - `deps.exportZip(scenarioName, sessionName, { onProgress })`: build the zip
   from OPFS, with the session's reference points
@@ -43,14 +47,16 @@ dismiss }`, all `Promise<void>` that never reject.
   took the row off the list, which frees the store for another row), is
   dropped, never kept over the current row's, and the drop is logged at
   info level so a row that went idle can be explained from the logs. A
-  delivered share clears the kept Blob only if it is still its own zip.
+  delivered share keeps the row ready and the kept Blob, so it can be
+  shared again.
 - Follows the async-ui rule: the row is busy (and every row disabled) while
   the zip builds, counting the files like the summary does, or while the
   sheet is open; the final state is the ready row or
   the durable list reloaded; a failure is shown and the row returns to idle.
-- A recording leaves the list only after its zip was delivered. A failed
-  export or a cancelled share keeps it listed (a cancelled share keeps it
-  ready). A failed removal after a delivered share is only logged.
+- A share never takes a recording off the list: only a release does
+  (`unfinished-recordings.ts`, a verified write to a picked file or a
+  confirmed loss). A failed export keeps it listed; a share, delivered or
+  cancelled, keeps it ready.
 - A failed packaging says the recording is still stored on this device,
   except when its folder is gone (`RecordingNotFoundError`): then it says
   the files are no longer on this device and points to Remove from list.
@@ -77,11 +83,12 @@ dismiss }`, all `Promise<void>` that never reject.
   the current store, even one for the same recording. A dismiss ends its
   claim in the store that took it too, so a confirm closing after a swap
   never idles the current store's job for the same recording. Only the
-  list reloads (after a delivered share or a confirmed dismiss) go to the
-  current store, since that is the list on screen; that store is resolved
-  after the removal returns, so a swap during the removal gets the reload.
+  list reloads (after a confirmed dismiss) go to the current store, since
+  that is the list on screen; that store is resolved after the removal
+  returns, so a swap during the removal gets the reload.
 - "Remove from list" asks first; it removes only the list entry, never the
-  recording's files.
+  recording's files. The folder then shows as an unlisted recording on the
+  next load.
 - A failing list read at startup is logged and leaves the store as it was;
   a toast on every start of a device without OPFS would be noise.
 
@@ -92,7 +99,9 @@ dismiss }`, all `Promise<void>` that never reject.
 
 ## Tests
 
-- `pending-export-recovery.test.ts`: package then share then removal, the
+- `pending-export-recovery.test.ts`: package then share, the row kept
+  ready and listed after a delivered share, refresh through
+  `loadUnfinished`, the
   progress reported into the store and cleared at the end (also after a
   failure), the progress throttle with the last file passed, a late job
   from an earlier store kept off the current busy row (also for the same
@@ -104,6 +113,6 @@ dismiss }`, all `Promise<void>` that never reject.
   gone-files text, the export failure (shown for the row on screen, only
   logged, with the reason, after a store swap or once the row left the
   list), the list
-  reload reaching a store swapped in during the removal (share and
-  dismiss), the double tap, dismiss after
+  reload reaching a store swapped in during the removal (dismiss), the
+  double tap, dismiss after
   confirmation, a failed dismissal, a failing read.

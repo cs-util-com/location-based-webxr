@@ -68,6 +68,7 @@ import {
   wirePendingExportsView,
 } from './ui/pending-exports-view';
 import { createPendingExportRecovery } from './recording/pending-export-recovery';
+import { loadUnfinishedRecordings } from './recording/unfinished-recordings-app';
 import { pendingExportStore } from './storage/pending-exports';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
@@ -1099,6 +1100,7 @@ async function main(): Promise<void> {
   // nothing. Its zips carry the scenario's ref points for the session.
   const pendingExportRecovery = createPendingExportRecovery({
     list: pendingExportStore,
+    loadUnfinished: loadUnfinishedRecordings,
     getStore: () => store,
     exportZip: exportStoredRecordingAsZip,
     share: shareSessionZip,

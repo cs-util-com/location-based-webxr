@@ -53,7 +53,8 @@ const broken: fc.Arbitrary<Record<string, unknown>> = fc
     entry,
     fc.oneof(
       badName.map((v) => ['sessionName', v] as const),
-      badName.map((v) => ['scenarioName', v] as const),
+      // An empty scenario name is valid: the legacy flat layout.
+      badName.filter((v) => v !== '').map((v) => ['scenarioName', v] as const),
       badTime.map((v) => ['recordedAt', v] as const)
     )
   )

@@ -11,8 +11,19 @@ import {
   type PendingExport,
 } from '../storage/pending-exports';
 
+/** A recording folder in OPFS that has no list entry (an older version's
+ *  recording, or the legacy flat layout): not finished either. */
+interface UnlistedRecordingState {
+  readonly scenarioName: string;
+  readonly sessionName: string;
+  /** The start its folder name carries, or null. */
+  readonly recordedAt: number | null;
+}
+
 export interface PendingExportsState {
   readonly entries: readonly PendingExport[];
+  /** The recording folders without an entry, from the last scan. */
+  readonly unlisted: readonly UnlistedRecordingState[];
   /** The session being packaged, shared or dismissed from the list, if any. */
   readonly busySession: string | null;
   /**
@@ -29,6 +40,7 @@ export interface PendingExportsState {
 
 const initialState: PendingExportsState = {
   entries: [],
+  unlisted: [],
   busySession: null,
   readySession: null,
   progress: null,
@@ -36,6 +48,33 @@ const initialState: PendingExportsState = {
 
 const isCount = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0;
+
+function isUnlisted(value: unknown): value is UnlistedRecordingState {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.scenarioName === 'string' &&
+    typeof v.sessionName === 'string' &&
+    v.sessionName.length > 0 &&
+    (v.recordedAt === null ||
+      (typeof v.recordedAt === 'number' && Number.isFinite(v.recordedAt)))
+  );
+}
+
+/** Whether `name` is a listed entry or an unlisted folder. */
+function isKnown(
+  state: {
+    readonly entries: readonly PendingExport[];
+    readonly unlisted: readonly UnlistedRecordingState[];
+  },
+  name: string | null
+): boolean {
+  return (
+    name !== null &&
+    (state.entries.some((e) => e.sessionName === name) ||
+      state.unlisted.some((u) => u.sessionName === name))
+  );
+}
 
 const pendingExportsSlice = createSlice({
   name: 'pendingExports',
@@ -48,21 +87,45 @@ const pendingExportsSlice = createSlice({
     ) {
       const list = action.payload as readonly unknown[] | undefined;
       if (!Array.isArray(list)) return;
-      state.entries = list.filter(isPendingExport).map((e) => ({ ...e }));
+      // A released entry is on its way out: it is never shown.
+      state.entries = list
+        .filter(isPendingExport)
+        .filter((e) => e.released !== true)
+        .map((e) => ({ ...e }));
       // A busy or ready row that left the list is neither any more.
-      const listed = (name: string | null) =>
-        state.entries.some((e) => e.sessionName === name);
-      if (!listed(state.busySession)) {
+      if (!isKnown(state, state.busySession)) {
         state.busySession = null;
         state.progress = null;
       }
-      if (!listed(state.readySession)) state.readySession = null;
+      if (!isKnown(state, state.readySession)) state.readySession = null;
     },
-    /** Only for a listed session, and only one at a time. */
+    /**
+     * The recording folders without an entry, as the last scan found them.
+     * A malformed item is dropped alone; a busy or ready row that is in
+     * neither list any more is neither.
+     */
+    unlistedRecordingsFound(
+      state,
+      action: PayloadAction<readonly UnlistedRecordingState[]>
+    ) {
+      const list = action.payload as readonly unknown[] | undefined;
+      if (!Array.isArray(list)) return;
+      state.unlisted = list.filter(isUnlisted).map((u) => ({
+        scenarioName: u.scenarioName,
+        sessionName: u.sessionName,
+        recordedAt: u.recordedAt,
+      }));
+      if (!isKnown(state, state.busySession)) {
+        state.busySession = null;
+        state.progress = null;
+      }
+      if (!isKnown(state, state.readySession)) state.readySession = null;
+    },
+    /** Only for a known session, and only one at a time. */
     recoveryStarted(state, action: PayloadAction<string>) {
       if (state.busySession !== null) return;
       const name = action.payload;
-      if (!state.entries.some((e) => e.sessionName === name)) return;
+      if (!isKnown(state, name)) return;
       state.busySession = name;
       state.progress = null;
       // Only one zip is kept: working on another row drops the ready one.
@@ -108,6 +171,7 @@ const pendingExportsSlice = createSlice({
 
 export const {
   pendingExportsLoaded,
+  unlistedRecordingsFound,
   recoveryStarted,
   recoveryReady,
   recoveryProgressed,

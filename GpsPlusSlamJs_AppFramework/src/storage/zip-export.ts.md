@@ -35,7 +35,7 @@ interface ZipExportResult {
 
 `streamSessionZipToFile(sessionHandle, fileHandle, options?): Promise<StreamedZipResult>`
 
-- Writes the session directory, then the contributors, then `options.carryOver` (`CarriedZipEntry { path, blob }[]`), each carried entry only when the rebuild did not write that path: what an older archive holds that cannot be produced again (`sparse/`, `qr/`, `diagnostics/`).
+- Writes the session directory, then the contributors, then `options.carryOver` (`CarriedZipEntry { path, read() }[]`), each carried entry only when the rebuild did not write that path, and read only then (an older archive's images, which the rebuild writes again, are never inflated): what an older archive holds that cannot be produced again (`sparse/`, `qr/`, `diagnostics/`).
 - Streams: zip.js writes each chunk to the file's writable through an adapter stream, so no whole-archive Blob is held. The writable itself is never handed to zip.js, because a locked stream cannot be aborted.
 - Any failure aborts the writable (the browser discards the swap file and the file keeps its earlier content) and rethrows; only `close()` commits.
 - `StreamedZipResult { fileCount, bytes, carried }`: `bytes` is what was handed to the file, which the caller compares with the file's size read back before it treats the archive as written.

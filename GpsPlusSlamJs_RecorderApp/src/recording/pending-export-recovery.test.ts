@@ -36,6 +36,7 @@ function setup(overrides: Partial<PendingExportRecoveryDeps> = {}) {
   const fileList: PendingExportStore = {
     list: vi.fn(() => Promise.resolve(list)),
     add: vi.fn(),
+    markReleased: vi.fn(),
     remove: vi.fn((name: string) => {
       list = list.filter((e) => e.sessionName !== name);
       return Promise.resolve(list);
@@ -207,6 +208,7 @@ describe('createPendingExportRecovery', () => {
     const list: PendingExportStore = {
       list: vi.fn(() => Promise.resolve(onFile)),
       add: vi.fn(),
+      markReleased: vi.fn(),
       remove: vi.fn((name: string) => {
         onFile = onFile.filter((e) => e.sessionName !== name);
         return Promise.resolve(onFile);
@@ -356,6 +358,9 @@ describe('createPendingExportRecovery', () => {
       const rebuilding = recovery.packageOrShare('recording-7');
       deliver(true);
       await sharing;
+      // The row leaves the list (a completion elsewhere): the rebuild of
+      // the store before is dropped.
+      swap([other]);
       expect(view().busySession).toBeNull();
       const third = recovery.packageOrShare('recording-8');
       jobs[2]!.release();
@@ -404,6 +409,7 @@ describe('createPendingExportRecovery', () => {
     const list: PendingExportStore = {
       list: vi.fn(() => Promise.resolve(onFile)),
       add: vi.fn(),
+      markReleased: vi.fn(),
       remove: vi.fn(
         (name: string) =>
           new Promise<PendingExport[]>((resolve) => {
@@ -417,27 +423,9 @@ describe('createPendingExportRecovery', () => {
     return { list, release: () => pending.shift()!() };
   }
 
-  // Why: the reload after a delivered share belongs to the list on screen.
-  // The store is resolved only once the removal returns; a store swapped in
-  // while the removal ran must get the reload, not the store of the tap.
-  it('reloads the current store when it was swapped during the removal after a share', async () => {
-    const other: PendingExport = { ...entry, sessionName: 'recording-8' };
-    const held = heldRemovals([entry, other]);
-    const { jobs, recovery, swap, view } = swappedStores({ list: held.list });
-    swap([entry, other]);
-    const packaged = recovery.packageOrShare('recording-7');
-    jobs[0]!.release();
-    await packaged;
-    const sharing = recovery.packageOrShare('recording-7');
-    await vi.waitFor(() => expect(held.list.remove).toHaveBeenCalled());
-    swap([entry, other]);
-    held.release();
-    await sharing;
-    expect(view().entries).toEqual([other]);
-  });
-
-  // Why: the same for a confirmed dismiss; the reload must reach the store
-  // that is current when the removal returns.
+  // Why: the reload after a confirmed dismiss belongs to the list on
+  // screen: it must reach the store that is current when the removal
+  // returns, not the store of the tap.
   it('reloads the current store when it was swapped during the removal of a dismiss', async () => {
     const other: PendingExport = { ...entry, sessionName: 'recording-8' };
     const held = heldRemovals([entry, other]);
@@ -545,6 +533,22 @@ describe('createPendingExportRecovery', () => {
   });
 
   // Why: an unreadable list must not break the setup screen.
+  // Why: the setup screen's list is the repaired one: the load-time repair
+  // runs before the rows show, and folders without an entry are found.
+  it('refresh loads the repaired list and the unlisted folders', async () => {
+    const unlisted = [
+      { scenarioName: '', sessionName: 'old', recordedAt: null },
+    ];
+    const loadUnfinished = vi.fn(() =>
+      Promise.resolve({ entries: [entry], unlisted })
+    );
+    const { recovery, view, fileList } = setup({ loadUnfinished });
+    await recovery.refresh();
+    expect(view().entries).toEqual([entry]);
+    expect(view().unlisted).toEqual(unlisted);
+    expect(fileList.list).not.toHaveBeenCalled();
+  });
+
   it('refresh survives a failed read', async () => {
     const { recovery, view, fileList } = setup();
     vi.mocked(fileList.list).mockRejectedValueOnce(new Error('no opfs'));
@@ -555,8 +559,8 @@ describe('createPendingExportRecovery', () => {
   // Why (async-ui success path): the row is busy while the zip builds, then
   // waits as ready (a share sheet needs a fresh tap, which a long packaging
   // outlasts); the second tap shares it, and once it left the page the row
-  // is gone (the durable final state).
-  it('packages on the first tap, shares on the second, removes once delivered', async () => {
+  // stays (only a verified write or a confirmed loss releases it).
+  it('packages on the first tap, shares on the second, keeps the row once delivered', async () => {
     let release!: () => void;
     const { recovery, view, deps, store } = setup({
       exportZip: vi.fn(
@@ -584,8 +588,11 @@ describe('createPendingExportRecovery', () => {
       expect.any(Blob),
       'recording-7.zip'
     );
-    expect(view().entries).toEqual([]);
-    expect(view().readySession).toBeNull();
+    // A share proves nothing about the zip that arrived: the row and the
+    // folder stay until a verified write or a confirmed loss.
+    expect(view().entries).toEqual([entry]);
+    expect(view().readySession).toBe('recording-7');
+    expect(deps.list.remove).not.toHaveBeenCalled();
   });
 
   // Why: a cancelled share sheet must keep the recording on the list, still

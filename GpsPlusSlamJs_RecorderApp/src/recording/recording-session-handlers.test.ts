@@ -314,6 +314,17 @@ vi.mock('../storage/pending-exports', () => ({
   pendingExportStore: mockPendingExportStore,
 }));
 
+const { mockReleaseRecordingFolder } = vi.hoisted(() => ({
+  mockReleaseRecordingFolder: vi.fn().mockResolvedValue({ kind: 'released' }),
+}));
+vi.mock('./unfinished-recordings-app', () => ({
+  releaseRecordingFolder: mockReleaseRecordingFolder,
+  countRecordingFiles: vi.fn().mockResolvedValue(3),
+  loadUnfinishedRecordings: vi
+    .fn()
+    .mockResolvedValue({ entries: [], unlisted: [] }),
+}));
+
 vi.mock('../storage/scenario-zip-export', () => ({
   syncScenarioSessionToExternalZip: mockSyncToExternalZip,
   exportScenarioSessionAsZip: mockExportSessionAsZip,
@@ -1629,7 +1640,7 @@ describe('handleStopRecording', () => {
 
   // Why: only a zip that left the page releases the recording; a cancelled
   // share keeps it listed and guarded for the next tap.
-  it('releases the recording on a delivered share, not on a cancelled one', async () => {
+  it('lifts the warning on a delivered share, not on a cancelled one, and never releases', async () => {
     const zip = new Blob(['zip-bytes']);
     mockExportSessionAsZip.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
     await handlers.handleStopRecording();
@@ -1646,19 +1657,35 @@ describe('handleStopRecording', () => {
 
     mockShareSessionZip.mockResolvedValueOnce(true);
     await handlers.handleSharePressed();
-    expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name);
+    // A delivered share lifts the warning and deletes nothing: the
+    // recording stays listed with its browser copy.
+    expect(name).toBeTruthy();
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
     expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
   });
 
-  // Why: on desktop the zip is written to the picked save file, so it is
-  // safe the moment it is ready; the recording is released then.
-  it('releases the recording when the zip was written to the picked save file', async () => {
-    mockGetSaveFileHandle.mockReturnValue({ name: 'picked.zip' });
+  // Why: on desktop the zip is written to the picked save file; the
+  // recording is released with the proof of that write (the bytes, the
+  // size read back, the folder's file count before), and the release
+  // itself decides whether the proof holds.
+  it('releases the recording with the proof of the write to the picked save file', async () => {
+    mockGetSaveFileHandle.mockReturnValue({
+      name: 'picked.zip',
+      getFile: () => Promise.resolve({ size: 9 }),
+    });
+    mockSyncToExternalZip.mockResolvedValueOnce({
+      blob: new Blob(['zip-bytes']),
+      fileCount: 2,
+    });
     await handlers.handleStopRecording();
     const name = handlers.getCurrentSessionName();
     await vi.waitFor(() =>
-      expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name)
+      expect(mockReleaseRecordingFolder).toHaveBeenCalledWith(
+        { scenarioName: expect.any(String), sessionName: name },
+        { kind: 'verified-write', bytes: 9, sizeReadBack: 9, filesInZip: 3 }
+      )
     );
     expect(mockSyncToExternalZip).toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);

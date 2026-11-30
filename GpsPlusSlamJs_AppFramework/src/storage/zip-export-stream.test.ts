@@ -16,6 +16,8 @@ async function sessionFolder(): Promise<MockOPFSDirectoryHandle> {
   return session;
 }
 
+const blobOf = (text: string) => () => Promise.resolve(new Blob([text]));
+
 async function entriesOf(bytes: ArrayBuffer): Promise<Map<string, string>> {
   const reader = new ZipReader(new BlobReader(new Blob([bytes])));
   const out = new Map<string, string>();
@@ -39,6 +41,7 @@ describe('streamSessionZipToFile', () => {
     const parent = new MockOPFSDirectoryHandle('picked');
     const file = new MockOPFSFileHandle('rec.zip', parent, 'rec.zip');
     const progress = vi.fn();
+    const staleRead = vi.fn(blobOf('stale'));
 
     const result = await streamSessionZipToFile(session, file, {
       contributors: [
@@ -51,9 +54,9 @@ describe('streamSessionZipToFile', () => {
         },
       ],
       carryOver: [
-        { path: 'sparse/0/cameras.txt', blob: new Blob(['cams']) },
-        { path: 'diagnostics/session-log.txt', blob: new Blob(['log']) },
-        { path: 'actions/000001.json', blob: new Blob(['stale']) },
+        { path: 'sparse/0/cameras.txt', read: blobOf('cams') },
+        { path: 'diagnostics/session-log.txt', read: blobOf('log') },
+        { path: 'actions/000001.json', read: staleRead },
       ],
       onProgress: progress,
     });
@@ -69,6 +72,8 @@ describe('streamSessionZipToFile', () => {
     expect(entries.get('sparse/0/cameras.txt')).toBe('cams');
     expect(entries.get('diagnostics/session-log.txt')).toBe('log');
     expect(progress).toHaveBeenCalledTimes(2);
+    // The entry the rebuild produced is never read from the old archive.
+    expect(staleRead).not.toHaveBeenCalled();
   });
 
   // Why this test matters: a write that fails half-way must leave the

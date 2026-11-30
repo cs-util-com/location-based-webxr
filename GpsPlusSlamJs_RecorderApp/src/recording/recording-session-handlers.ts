@@ -68,8 +68,10 @@ import { shareSessionZip } from '../ui/session-summary';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingDelivered,
 } from './pending-export-marks';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { requestPersistentStorage } from '../storage/storage-space';
 import {
   selectSessionExport,
   stopReset,
@@ -375,7 +377,17 @@ export function createRecordingSessionHandlers(
       showError('Failed to create session folder. Check folder permissions.');
       return false;
     }
-    await noteRecordingNotDelivered({ sessionName, scenarioName, recordedAt });
+    // Keep this origin's storage when the disk runs low: the browser copy
+    // is the recording until its zip is complete.
+    void requestPersistentStorage(globalThis.navigator?.storage);
+    const picked = getSaveFileHandle();
+    await noteRecordingNotDelivered({
+      sessionName,
+      scenarioName,
+      recordedAt,
+      ...(picked ? { fileName: picked.name } : {}),
+    });
+    if (picked) await pickedZipHandles.remember(sessionName, picked);
     return true;
   }
 
@@ -766,10 +778,12 @@ export function createRecordingSessionHandlers(
     if (state.packaging !== 'ready') return;
     const kept = keptZipFor(state.sessionName);
     if (!kept) return;
-    // Only a zip that left the page releases the recording.
+    // A zip that left the page lifts the leave warning; the recording
+    // stays listed with its browser copy (a share proves nothing about the
+    // zip that arrived).
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
       deps.getStore().dispatch(zipDelivered(kept.sessionName));
-      releaseRecording(kept.sessionName);
+      recordingDelivered();
     }
   }
 

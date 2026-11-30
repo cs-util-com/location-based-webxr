@@ -339,10 +339,12 @@ async function addSessionEntries(
   return { fileCount, written };
 }
 
-/** One entry carried over from an older archive into a rebuilt one. */
+/** One entry carried over from an older archive into a rebuilt one. Read
+ *  only when the rebuild did not write its path, so the older archive's
+ *  images (which the rebuild writes again) are never inflated. */
 export interface CarriedZipEntry {
   readonly path: string;
-  readonly blob: Blob;
+  read(): Promise<Blob>;
 }
 
 /** Options for {@link streamSessionZipToFile}. */
@@ -404,7 +406,7 @@ export async function streamSessionZipToFile(
     for (const entry of options?.carryOver ?? []) {
       if (written.has(entry.path)) continue;
       assertSafeZipEntryPaths([entry.path]);
-      await zipWriter.add(entry.path, new BlobReader(entry.blob));
+      await zipWriter.add(entry.path, new BlobReader(await entry.read()));
       written.add(entry.path);
       carried += 1;
     }
