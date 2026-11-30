@@ -43,7 +43,10 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
   window;
 - `drawCalls`, `triangles`, `programs`: the last frame's main render
   (`programs` null when the renderer does not list them);
-- `heapUsedMb`, `heapLimitMb`, rounded to 0.1;
+- `heapUsedMb`, `heapLimitMb`, rounded to 0.1. Coarse: Chrome quantizes
+  `performance.memory` and updates it only now and then unless the page
+  has precise memory info, so the same value over many windows means "no
+  update seen", not a flat heap;
 - `qrCaptures`, `qrCaptureMs`;
 - `depthSamples`: the depth samples recorded in the window (several per
   second on a phone);
@@ -62,7 +65,10 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
   no-AR mode) a window has `frames: 0`, null percentiles and null render
   fields. A browser without `performance.memory` gives null heap fields.
 - **`droppedFrames` rests on the previous window's p50** as the refresh
-  interval, so the first window's is null. A display that changes its rate
+  interval, so the first window's is null. It is the measure to read on a
+  30 Hz device: there the frame interval is about 32 to 33 ms, so a large
+  share of ordinary frames (around 40%) land over 33 ms and `over33Ms`
+  counts them by design. A display that changes its rate
   mid-window is estimated against the old rate for that window.
 - **A rejection reason becomes a key only when it is a short slug**
   (`/^[a-z0-9-]{1,32}$/`), else it counts as `rejected:other`, so a free-text
