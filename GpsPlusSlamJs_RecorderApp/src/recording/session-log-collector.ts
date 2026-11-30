@@ -98,11 +98,62 @@ export function omittedMarkerLine(omitted: number): string {
 }
 
 /**
+ * How many of `lines`, taken in order, fit in `room` characters with
+ * their newlines, and those characters.
+ */
+function linesThatFit(
+  lines: readonly string[],
+  room: number
+): { count: number; chars: number } {
+  let count = 0;
+  let chars = 0;
+  while (count < lines.length && chars + lines[count]!.length + 1 <= room) {
+    chars += lines[count]!.length + 1;
+    count++;
+  }
+  return { count, chars };
+}
+
+/**
+ * A log text cut to `maxChars`: the header, the head lines that fit in
+ * about the first 20000 characters, one marker for every line left out (the
+ * dropped ones included) and the newest lines that fit the rest. With
+ * dropped lines the start stops at the head and the end at the newest
+ * lines, so the dropped ones stay inside the one gap.
+ */
+function cutLogText(
+  header: string,
+  head: readonly string[],
+  dropped: number,
+  newest: readonly string[],
+  maxChars: number
+): string {
+  const lines = [...head, ...newest];
+  const total = lines.length + dropped;
+  // Room left once the header and the widest marker are in.
+  const room =
+    maxChars - (header.length + 1) - (omittedMarkerLine(total).length + 1);
+  const start = linesThatFit(
+    dropped > 0 ? head : lines,
+    Math.min(SESSION_LOG_COPY_HEAD_CHARS, room)
+  );
+  const endCandidates = dropped > 0 ? newest : lines.slice(start.count);
+  const end = linesThatFit(
+    [...endCandidates].reverse(),
+    room - start.chars
+  ).count;
+  return `${[
+    header,
+    ...lines.slice(0, start.count),
+    omittedMarkerLine(total - start.count - end),
+    ...lines.slice(lines.length - end),
+  ].join('\n')}\n`;
+}
+
+/**
  * The text of a log: a header, then the head lines, the marker where lines
- * were dropped, and the newest lines. Over `maxChars` it keeps the header,
- * the head lines that fit in about the first 20000 characters and the
- * newest lines that fit the rest, with one marker for every line between
- * (the dropped ones included), so there is never more than one gap.
+ * were dropped, and the newest lines; cut by `cutLogText` when longer than
+ * `maxChars`.
  */
 function formatLogText(
   head: readonly string[],
@@ -117,36 +168,9 @@ function formatLogText(
       : `# ${kept} log lines, ${dropped} lines dropped after the first ${head.length}`;
   const gap = dropped === 0 ? [] : [droppedMarkerLine(dropped)];
   const full = `${[header, ...head, ...gap, ...newest].join('\n')}\n`;
-  if (full.length <= maxChars) return full;
-
-  const lines = [...head, ...newest];
-  const size = (line: string): number => line.length + 1;
-  // Room left once the header and the widest marker are in.
-  let room = maxChars - size(header) - size(omittedMarkerLine(kept + dropped));
-  // With dropped lines, the start stops at the head and the end at the
-  // newest lines, so the dropped ones stay inside the one gap.
-  const startMax = dropped > 0 ? head.length : lines.length;
-  const startRoom = Math.min(SESSION_LOG_COPY_HEAD_CHARS, room);
-  let start = 0;
-  let startChars = 0;
-  while (start < startMax && startChars + size(lines[start]!) <= startRoom) {
-    startChars += size(lines[start]!);
-    start++;
-  }
-  room -= startChars;
-  const endMax = dropped > 0 ? newest.length : lines.length - start;
-  let end = 0;
-  while (end < endMax && size(lines[lines.length - 1 - end]!) <= room) {
-    room -= size(lines[lines.length - 1 - end]!);
-    end++;
-  }
-  const omitted = kept + dropped - start - end;
-  return `${[
-    header,
-    ...lines.slice(0, start),
-    omittedMarkerLine(omitted),
-    ...lines.slice(lines.length - end),
-  ].join('\n')}\n`;
+  return full.length <= maxChars
+    ? full
+    : cutLogText(header, head, dropped, newest, maxChars);
 }
 
 /**
