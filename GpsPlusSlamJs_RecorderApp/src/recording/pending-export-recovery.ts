@@ -18,6 +18,7 @@ import { throttleProgress } from './progress-throttle';
 import {
   pendingExportsLoaded,
   unlistedRecordingsFound,
+  unfinishedLoadFailed,
   recoveryEnded,
   recoveryProgressed,
   recoveryReady,
@@ -115,6 +116,7 @@ export function createPendingExportRecovery(
       deps.getStore().dispatch(pendingExportsLoaded(await deps.list.list()));
     } catch (err) {
       log.warn('Could not read the list of unpackaged recordings:', err);
+      deps.getStore().dispatch(unfinishedLoadFailed());
     }
   }
 

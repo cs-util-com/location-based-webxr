@@ -36,6 +36,12 @@ export interface PendingExportsState {
     readonly filesDone: number;
     readonly filesTotal: number;
   } | null;
+  /**
+   * The last load of the unfinished recordings failed: nothing is known
+   * about them, so it is not "nothing unfinished". Cleared by the next
+   * full load (the folder scan, {@link unlistedRecordingsFound}).
+   */
+  readonly loadFailed: boolean;
 }
 
 const initialState: PendingExportsState = {
@@ -44,6 +50,7 @@ const initialState: PendingExportsState = {
   busySession: null,
   readySession: null,
   progress: null,
+  loadFailed: false,
 };
 
 const isCount = (n: unknown): n is number =>
@@ -110,6 +117,7 @@ const pendingExportsSlice = createSlice({
     ) {
       const list = action.payload as readonly unknown[] | undefined;
       if (!Array.isArray(list)) return;
+      state.loadFailed = false;
       state.unlisted = list.filter(isUnlisted).map((u) => ({
         scenarioName: u.scenarioName,
         sessionName: u.sessionName,
@@ -120,6 +128,11 @@ const pendingExportsSlice = createSlice({
         state.progress = null;
       }
       if (!isKnown(state, state.readySession)) state.readySession = null;
+    },
+    /** The load of the unfinished recordings failed; the rows on screen
+     *  are kept, but they may not be all. */
+    unfinishedLoadFailed(state) {
+      state.loadFailed = true;
     },
     /** Only for a known session, and only one at a time. */
     recoveryStarted(state, action: PayloadAction<string>) {
@@ -172,6 +185,7 @@ const pendingExportsSlice = createSlice({
 export const {
   pendingExportsLoaded,
   unlistedRecordingsFound,
+  unfinishedLoadFailed,
   recoveryStarted,
   recoveryReady,
   recoveryProgressed,

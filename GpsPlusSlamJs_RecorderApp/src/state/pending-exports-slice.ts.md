@@ -9,7 +9,9 @@ persisted into a recording.
 
 ## Public API
 
-- `PendingExportsState`: `{ entries, unlisted, busySession, readySession, progress }`.
+- `PendingExportsState`: `{ entries, unlisted, busySession, readySession, progress, loadFailed }`.
+  `loadFailed` is true after a load of the unfinished recordings failed:
+  nothing is known about them then, which is not "nothing unfinished".
   `unlisted` is the recording folders in OPFS without a list entry
   (`UnlistedRecordingState`: `{ scenarioName, sessionName, recordedAt }`).
   `progress` is `{ filesDone, filesTotal }` of the busy row's zip build, or
@@ -20,7 +22,9 @@ persisted into a recording.
   released ones are dropped). Clears `busySession` and `readySession` when
   that session is no longer listed or unlisted.
 - `unlistedRecordingsFound(unlisted)`: replace the unlisted folders
-  (invalid ones dropped). Clears
+- `unfinishedLoadFailed()`: set `loadFailed`; the rows on screen stay.
+  (invalid ones dropped) and clear `loadFailed` (only a full load scans
+  the folders). Clears
   `busySession` and `readySession` like `pendingExportsLoaded`.
 - `recoveryStarted(sessionName)`: mark one row busy. Ignored while another
   row is busy or when the session is neither listed nor unlisted. Starting a row other than
@@ -51,7 +55,8 @@ persisted into a recording.
 ## Tests
 
 - `pending-exports-slice.test.ts`: each action and its guards; unlisted
-  folders kept apart from the entries, released entries hidden.
+  folders kept apart from the entries, released entries hidden; a failed
+  load marked until a full load clears it.
 - `pending-exports-slice.property.test.ts`: over random action sequences,
   the busy row is null or listed, every entry is valid, and a progress is
   shown only on a busy row and always in range; an end or a progress that

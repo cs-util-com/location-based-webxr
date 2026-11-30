@@ -556,6 +556,22 @@ describe('createPendingExportRecovery', () => {
     expect(view().entries).toEqual([]);
   });
 
+  // Why this test matters: a failed load must not read as "nothing
+  // unfinished"; the store says it failed, so the setup screen can block
+  // the next recording and offer a retry, and a later load clears it.
+  it('marks a failed load in the store, and a later load clears it', async () => {
+    const loadUnfinished = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no opfs'))
+      .mockResolvedValue({ entries: [entry], unlisted: [] });
+    const { recovery, view } = setup({ loadUnfinished });
+    await recovery.refresh();
+    expect(view().loadFailed).toBe(true);
+    await recovery.refresh();
+    expect(view().loadFailed).toBe(false);
+    expect(view().entries).toEqual([entry]);
+  });
+
   // Why (async-ui success path): the row is busy while the zip builds, then
   // waits as ready (a share sheet needs a fresh tap, which a long packaging
   // outlasts); the second tap shares it, and once it left the page the row

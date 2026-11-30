@@ -20,7 +20,7 @@ dismiss }`, all `Promise<void>` that never reject.
 - `deps.loadUnfinished?()`: the list with the load-time repair and the
   folders without an entry (`loadUnfinishedRecordings`); `refresh` uses it
   when given, and puts the folders without an entry in the store as
-  `unlisted`.
+  `unlisted`. A failed load sets `loadFailed` in the store (`unfinishedLoadFailed`), so it never reads as an empty list.
 - `deps.getStore()`: the current store (it is swapped per recording).
 - `deps.exportZip(scenarioName, sessionName, { onProgress })`: build the zip
   from OPFS, with the session's reference points

@@ -7,6 +7,7 @@ import {
   recoveryReady,
   recoveryStarted,
   selectPendingExports,
+  unfinishedLoadFailed,
   unlistedRecordingsFound,
   type PendingExportsState,
 } from './pending-exports-slice';
@@ -146,6 +147,21 @@ describe('pendingExports slice', () => {
     expect(s.busySession).toBeNull();
   });
 
+  // Why this test matters: a load that failed knows nothing about the
+  // unfinished recordings. Read as an empty list it would let the next
+  // recording start over them; the flag lets the setup screen block and
+  // retry instead, and only a full load (the folder scan) clears it.
+  it('marks a failed load until a full load succeeds', () => {
+    let s = pendingExportsReducer(init(), pendingExportsLoaded([a]));
+    s = pendingExportsReducer(s, unfinishedLoadFailed());
+    expect(s.loadFailed).toBe(true);
+    expect(s.entries).toEqual([a]);
+    s = pendingExportsReducer(s, pendingExportsLoaded([]));
+    expect(s.loadFailed).toBe(true);
+    s = pendingExportsReducer(s, unlistedRecordingsFound([]));
+    expect(s.loadFailed).toBe(false);
+  });
+
   it('selects the empty list when the slice is missing', () => {
     expect(selectPendingExports({})).toEqual({
       entries: [],
@@ -153,6 +169,7 @@ describe('pendingExports slice', () => {
       busySession: null,
       readySession: null,
       progress: null,
+      loadFailed: false,
     });
   });
 });
