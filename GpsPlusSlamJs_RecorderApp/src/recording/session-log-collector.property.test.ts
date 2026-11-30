@@ -83,7 +83,9 @@ describe('createSessionLogCollector (properties)', () => {
           maxLength: 80,
         }),
         fc.integer({ min: 15, max: 100 }),
-        fc.integer({ min: 0, max: 110 }),
+        // At least one head line, as the default (1000) has: with none, the
+        // session's first line is gone before any copy is made.
+        fc.integer({ min: 1, max: 110 }),
         fc.integer({ min: 30_000, max: 60_000 }),
         (lengths, cap, headLines, maxChars) => {
           let listener: ((entry: LogEntry) => void) | null = null;
@@ -101,7 +103,7 @@ describe('createSessionLogCollector (properties)', () => {
               timestamp: 0,
               level: LogLevel.DEBUG,
               tag: 'P',
-              message: `#${i} ${'x'.repeat(len)}`,
+              message: `#${i}:${'x'.repeat(len)}`,
             })
           );
           const full = collector.text();
@@ -117,7 +119,7 @@ describe('createSessionLogCollector (properties)', () => {
           expect(lines.at(-1)).toBe(fullLines.at(-1));
           const marker = lines.findIndex((l) => l.includes('left out'));
           const shown = [...lines.slice(1, marker), ...lines.slice(marker + 1)];
-          const numbers = shown.map((l) => Number(/ #(\d+) /.exec(l)![1]));
+          const numbers = shown.map((l) => Number(/ #(\d+):/.exec(l)![1]));
           // The start and the newest lines, each in session order.
           const startCount = marker - 1;
           numbers.slice(0, startCount).forEach((v, i) => expect(v).toBe(i));
