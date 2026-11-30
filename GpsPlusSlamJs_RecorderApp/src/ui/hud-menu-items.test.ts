@@ -1,6 +1,7 @@
 /**
  * Why these tests matter: Copy log from the HUD must end visibly on both
- * outcomes (a toast, and the manual-copy sheet when the clipboard refuses),
+ * outcomes (a toast after a copy, the manual-copy sheet alone when the
+ * clipboard refuses),
  * and the debug entry must exist exactly when `?debug=1` mounted the panel,
  * since it replaced the panel's own gear.
  */
@@ -35,7 +36,9 @@ describe('createHudMenuItems', () => {
     expect(ctx.row.disabled).toBe(false);
   });
 
-  it('shows the manual-copy sheet when the clipboard refuses, with an error toast', async () => {
+  // Why: the sheet already says the browser refused; an error toast on top
+  // repeats it and floats over the sheet's buttons.
+  it('shows the manual-copy sheet when the clipboard refuses, without an error toast', async () => {
     const notify = vi.fn();
     const [copy] = createHudMenuItems({
       copyLog: {
@@ -47,7 +50,7 @@ describe('createHudMenuItems', () => {
     });
     const ctx = context();
     await copy!.run(ctx);
-    expect(notify).toHaveBeenCalledWith(COPY_LOG_MESSAGES.failed, 'error');
+    expect(notify).not.toHaveBeenCalled();
     expect(ctx.showManualCopy).toHaveBeenCalledWith(
       HUD_MENU_COPY_LOG_LABEL,
       'the log'

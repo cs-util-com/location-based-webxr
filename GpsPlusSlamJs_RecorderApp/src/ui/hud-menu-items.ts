@@ -3,13 +3,19 @@
  * alignment debug panel when `?debug=1` mounted it.
  *
  * Copy log runs the same flow as the summary's Copy Log button
- * (`copyLogWithFeedback`): the busy label on the row, a toast for both
- * outcomes, and on a refused clipboard the menu's manual-copy sheet.
+ * (`copyLogWithFeedback`): the busy label on the row, a toast after a copy,
+ * and on a refused clipboard the menu's manual-copy sheet. The sheet says
+ * itself that the browser refused, so the refusal gets no error toast on
+ * top of it (a toast there would also float over the sheet's buttons).
  *
  * @see hud-menu-items.ts.md
  */
 
-import { copyLogWithFeedback, type CopyLogDeps } from './copy-log-button';
+import {
+  COPY_LOG_MESSAGES,
+  copyLogWithFeedback,
+  type CopyLogDeps,
+} from './copy-log-button';
 import type { HudMenuItem } from './hud-overflow-menu';
 
 export const HUD_MENU_COPY_LOG_LABEL = 'Copy log';
@@ -27,6 +33,14 @@ export interface HudMenuItemsDeps {
 }
 
 export function createHudMenuItems(deps: HudMenuItemsDeps): HudMenuItem[] {
+  const copyLog: CopyLogDeps = {
+    ...deps.copyLog,
+    notify: (message, severity) => {
+      if (message !== COPY_LOG_MESSAGES.failed) {
+        deps.copyLog.notify(message, severity);
+      }
+    },
+  };
   return [
     {
       id: 'copy-log',
@@ -34,7 +48,7 @@ export function createHudMenuItems(deps: HudMenuItemsDeps): HudMenuItem[] {
       icon: 'copy',
       visible: () => true,
       run: async ({ row, close, showManualCopy }) => {
-        await copyLogWithFeedback(row, deps.copyLog, {
+        await copyLogWithFeedback(row, copyLog, {
           onCopied: close,
           onRefused: (text) => showManualCopy(HUD_MENU_COPY_LOG_LABEL, text),
         });

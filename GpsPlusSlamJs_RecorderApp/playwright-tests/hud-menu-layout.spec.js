@@ -140,9 +140,8 @@ for (const vp of VIEWPORTS) {
     });
 
     // Why: after a refused copy the sheet's buttons sit lowest in the pill,
-    // where the full-width controls row and the error toast both float. A
-    // tap on Done must reach Done (Playwright's click fails when another
-    // element would take it).
+    // where the full-width controls row floats. A tap on Done must reach
+    // Done (Playwright's click fails when another element would take it).
     await test.step('after a refused copy, the sheet takes its own taps', async () => {
       await more.click();
       await page.locator('[data-item="copy-log"]').click();
@@ -151,7 +150,6 @@ for (const vp of VIEWPORTS) {
       // The sheet keeps the pill's width, so the X sits where the dots were.
       const sheetDots = await box(page, '#btn-hud-more');
       expect(Math.abs(sheetDots.x - closedDots.x)).toBeLessThanOrEqual(EPS);
-      await expect(page.locator('#toast-container')).toBeVisible();
       await done.click();
       await expect(more).toHaveAttribute('aria-expanded', 'false');
     });
