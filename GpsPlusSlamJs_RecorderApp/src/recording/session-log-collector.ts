@@ -6,12 +6,13 @@
  * WHY NOT THE LOGGER'S RING. It holds the last 100 lines only, so the start
  * of a session, where most setup problems show, is gone after a minute.
  *
- * WHY A CAP. A long session can log for an hour. The bound is 5000 lines
- * of at most 4096 characters: a worst case of about 20 MB of text, which
- * only a log of nothing but maximal lines would reach; real lines are far
- * shorter, so real logs are far smaller. The first 500
- * lines (the start, where setup problems show) and the newest 4500 (what led
- * to Stop) are kept; the lines in between go, and the header and a marker
+ * WHY A CAP. A long session can log for an hour, and a phone in AR logs
+ * several lines a second. The bound is 20000 lines of at most 4096
+ * characters: a worst case of about 80 MB of text, which only a log of
+ * nothing but maximal lines would reach. Real lines are about 100
+ * characters, so a full log is about 2 MB. The first 1000 lines (the start,
+ * where setup problems show) and the newest 19000 (what led to Stop) are
+ * kept; the lines in between go, and the header and a marker
  * line at the gap say how many.
  *
  * @see session-log-collector.ts.md
@@ -26,7 +27,7 @@ import {
 import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
 
 /** At most this many lines are kept; the ones between head and ring go. */
-const SESSION_LOG_MAX_LINES = 5000;
+const SESSION_LOG_MAX_LINES = 20_000;
 /** A longer line is cut here, with a note of how much was cut. */
 export const SESSION_LOG_MAX_LINE_CHARS = 4096;
 /** The contributor's zip folder; the file is `diagnostics/logs.txt`. */
@@ -43,11 +44,11 @@ export interface SessionLogCollector {
 export interface SessionLogCollectorOptions {
   /** The log feed (the framework logger's, by default). */
   readonly subscribe?: (onEntry: (entry: LogEntry) => void) => () => void;
-  /** All kept lines, head and ring together (5000 by default). */
+  /** All kept lines, head and ring together (20000 by default). */
   readonly maxLines?: number;
   /**
-   * How many of the first lines are always kept (a tenth of `maxLines` by
-   * default); at least one line is left for the newest.
+   * How many of the first lines are always kept (a twentieth of
+   * `maxLines` by default, so 1000); at least one line is left for the newest.
    */
   readonly headLines?: number;
 }
@@ -115,7 +116,7 @@ export function createSessionLogCollector(
   );
   const headCap = Math.min(
     maxLines - 1,
-    Math.max(0, Math.floor(options.headLines ?? maxLines / 10))
+    Math.max(0, Math.floor(options.headLines ?? maxLines / 20))
   );
   const ringCap = maxLines - headCap;
   const head: string[] = [];

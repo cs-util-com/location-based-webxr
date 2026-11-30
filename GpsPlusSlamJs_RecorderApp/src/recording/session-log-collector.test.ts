@@ -54,21 +54,23 @@ describe('createSessionLogCollector', () => {
     expect(text.startsWith('# 151 log lines\n')).toBe(true);
   });
 
-  it('keeps the first 500 and the newest 4500 lines over the default cap and marks the gap', () => {
+  // Why: a phone in AR logs several lines a second; the default cap must
+  // hold a long session's start and its last half hour or so.
+  it('keeps the first 1000 and the newest 19000 lines over the default cap and marks the gap', () => {
     const f = feed();
     const collector = createSessionLogCollector({ subscribe: f.subscribe });
-    for (let i = 0; i < 5003; i++) f.emit(`m${i}`);
+    for (let i = 0; i < 20_003; i++) f.emit(`m${i}`);
 
     const lines = collector.text().trimEnd().split('\n');
     expect(lines[0]).toBe(
-      '# 5000 log lines, 3 lines dropped after the first 500'
+      '# 20000 log lines, 3 lines dropped after the first 1000'
     );
-    expect(lines).toHaveLength(5002);
+    expect(lines).toHaveLength(20_002);
     expect(lines[1]).toMatch(/ m0$/);
-    expect(lines[500]).toMatch(/ m499$/);
-    expect(lines[501]).toBe('# ... 3 lines dropped here ...');
-    expect(lines[502]).toMatch(/ m503$/);
-    expect(lines.at(-1)).toMatch(/ m5002$/);
+    expect(lines[1000]).toMatch(/ m999$/);
+    expect(lines[1001]).toBe('# ... 3 lines dropped here ...');
+    expect(lines[1002]).toMatch(/ m1003$/);
+    expect(lines.at(-1)).toMatch(/ m20002$/);
   });
 
   // Why: one runaway line (a dumped object, a data URL) must not fill the

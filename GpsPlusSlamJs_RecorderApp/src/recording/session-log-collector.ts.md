@@ -16,7 +16,7 @@ setup problems show, was lost by the time anyone looked.
   in `[cut: N more characters]`.
 - `createSessionLogCollector({ subscribe?, maxLines?, headLines? })`:
   subscribes to the framework logger (`subscribeToLogs`) now. `maxLines`
-  (5000) bounds all kept lines; `headLines` (a tenth of it, so 500) of the
+  (20000) bounds all kept lines; `headLines` (a twentieth of it, so 1000) of the
   first are always kept, at most `maxLines - 1`. Returns:
   - `text()`: a header line (`# N log lines`, plus
     `, M lines dropped after the first H` once over the cap), then the
@@ -37,11 +37,13 @@ setup problems show, was lost by the time anyone looked.
 
 ## Invariants and defensive measures
 
-- **Bounded, both ends kept**: at most 5000 lines of at most 4096
-  characters. That bound is a worst case of about 20 MB of text, reached
-  only by a log of nothing but maximal lines; real lines are far shorter,
-  so real logs are far smaller. The first 500 stay (setup problems show at the start), the
-  newest 4500 are a ring (what led to Stop), and the lines between go; the
+- **Bounded, both ends kept**: at most 20000 lines of at most 4096
+  characters. That bound is a worst case of about 80 MB of text, reached
+  only by a log of nothing but maximal lines; real lines are about 100
+  characters, so a full log is about 2 MB. A phone in AR logs several lines
+  a second, so the cap holds roughly the last 40 minutes of a session. The
+  first 1000 stay (setup problems show at the start), the newest 19000 are
+  a ring (what led to Stop), and the lines between go; the
   header and a marker line at the gap count them, so a reader knows the
   file is not the whole session. The ring is circular, so a long session
   never shifts thousands of lines per entry.
@@ -70,7 +72,7 @@ const contributor = createSessionLogZipContributor(() => runtime.logCollector);
 ## Tests
 
 - `session-log-collector.test.ts`: the first lines survive past 100 log
-  lines, the default cap keeping the first 500 and the newest 4500 with the
+  lines, the default cap keeping the first 1000 and the newest 19000 with the
   marker, the line cut, close stops collecting and keeps the text, the line
   format, the contributor's file and its no-collector case.
 - `session-log-collector.property.test.ts`: for any session length, cap and
