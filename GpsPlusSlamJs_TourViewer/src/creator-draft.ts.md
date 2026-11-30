@@ -316,7 +316,10 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   queued before it runs by the old store's meta too, and can land after
   the reopen's read: such a claim also drops the id from the open list
   (`draftRejected`), or the reopen's sweep, queued behind the edit,
-  removed it and its next meta write rejected the id again.
+  removed it and its next meta write rejected the id again; and, once its
+  rewrite landed, from the disk's list (`diskRejected`), or the reopened
+  page's next edit of the id claimed it again and removed the claimed
+  edit's files, its photo among them.
   The claim is made against the meta ON DISK too (`rejectedOnDisk`, then
   each landed meta write's list), not only the pruned in-memory list: after
   "Delete it" and a reload the pruned list no longer names an id whose files
@@ -445,26 +448,45 @@ phone offers and restores the WHOLE record, by the desktop's rule
   when the store opens again: its read holds every claim that landed
   before it, and a later one of that namespace drops its id from the open
   lists itself.
-  **Residual race:** `claimElsewhere` reads and rewrites the meta outside
-  the meta's queue (its claims queue orders it against other claims
-  only), so a `recordMeta` queued for that store before the
-  switch and landing between the read and the rewrite can re-reject the
-  entry, and the next open then hides that write. It needs a meta write
-  of the old tour still queued at the move, and is not covered by a test;
-  closing it would mean awaiting the old meta queue before the move's
-  `exclusive`. The window is wider for a reopen of the same tour: any
-  meta write the reopened page issues before the old store's claim drops
-  the id from its list (its open-time write, a spent draft's commit, a
-  "Delete it" commit) still carries the id as rejected, and one that
-  lands after the claim's rewrite puts the rejection back on disk, so the
-  next open hides the edit. So does a claim whose rewrite lands while the
-  reopen's `readDraft` runs (the read's lists, assigned after it, still
-  reject the id). Nor is a Finish in the reopened page covered when it
-  starts before the old store's claim runs: `claimedElsewhere` is keyed
-  by the store object and `follow` reads it from the new store, so the
-  moved list still rejects the id. None of these is covered by a test;
-  closing them would mean running the reopen's read and its meta writes
-  in the namespace's claims queue. A
+  **The page's meta writes (`recordMeta`) run in the namespace's claims
+  queue too**, inside their `draftWrites` turn, so a claim's read and
+  rewrite never overlap one. (`forgetRefused`'s clear of an older
+  version's meta runs in `draftWrites` only: that meta is never one a
+  claim rewrites.) Before, a meta write the reopened page issued while
+  its read still rejected the id (its open-time write, a spent draft's
+  commit) could land after the old store's claim and put the rejection
+  back on disk, and the next open hid the claimed edit; and a claim that
+  read the meta before a newer rejection landed could write it away. The
+  order alone is not enough: a write issued before the claim and run
+  after it still carried the id, so the list a meta write states is taken
+  when it runs, as the list captured at the call minus what was claimed
+  since. While its store is still the open tour's, that is what the open
+  page has stopped rejecting (a claim, a refused commit's rollback); once
+  it is not (the tour closed, reopened or moved), it is what a claim by
+  that store's own meta took (`claimedElsewhere`; `follow` drops that
+  note only inside its `exclusive`, after every write queued before it).
+  It never gains an id there: a rejection is committed by its own write,
+  never early by one queued before it. The nesting cannot close a cycle:
+  a claims task waits for nothing of `draftWrites`.
+  A spent reopen rebuilds its rejections from the ids its read saw on
+  disk after awaiting the hosted zip's codes; an id of the read's
+  rejections that a claim dropped from the open lists during those awaits
+  is left out of the rebuild and of the sweep, so the claimed edit stays.
+  Tests in `creator-draft-follow.test.ts`: "held past the claim", whose
+  "first" case pins the run-time list (the reopen's first write, held at
+  its put, already holds its list) and whose "last" case pins the queue
+  order (the spent commit has no later write to mend the disk); a test
+  that the fixture's reopen is spent (two meta writes, nothing offered),
+  which both cases rest on; "a meta write issued before the close and run
+  after the claim" pins the closed store's list; "a claim that lands while
+  a spent reopen reads the hosted codes" pins the rebuild.
+  **Residual race:** a claim whose rewrite lands while the reopen's
+  `readDraft` runs (the read's lists, assigned after it, still reject the
+  id), and a Finish in the reopened page that starts before the old
+  store's claim runs (`claimedElsewhere` is keyed by the store object and
+  `follow` reads it from the new store, so the moved list still rejects
+  the id). Neither is covered by a test; closing them would mean running
+  the reopen's read in the namespace's claims queue as well. A
   commit that lands after a close removes the record unless the tour was
   reopened. A reopen whose settings read ran before the commit landed
   refuses the record it read once its `readDraft` sees it rejected
@@ -574,7 +596,9 @@ written after "Delete it" claims the codes record; an object edited after
 "Delete it" whose write runs after the tour closed, after a `follow`, or
 across a `follow` that starts during its claim's removal, or after the
 same tour reopened in the page, is offered at the next open, and the
-move ends); composed, two Finishes and the reopen of the saved file:
+move ends; the reopen's first or last meta write held past the claim
+does not reject the id again, and an edit of the id after the claim
+landed keeps the claimed edit's photo); composed, two Finishes and the reopen of the saved file:
 `tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
 (rows and a property);
 the rule across both pages, with random view / "Not now" / edit /

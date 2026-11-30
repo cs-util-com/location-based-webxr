@@ -83,7 +83,11 @@ import { rigLightOf } from "./look-light.js";
 import { measureLightReadouts } from "./light-measure.js";
 import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
-import { createCityShadows, type CityShadows } from "./city-shadows.js";
+import {
+  createCityShadows,
+  groundReliefOf,
+  type CityShadows,
+} from "./city-shadows.js";
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
@@ -1151,6 +1155,9 @@ export class BuildingView {
     // grid-local, which is the space the height texture is indexed in.
     this.moveGroundTo(centreEnu);
     this.uploadHeightTexture(field);
+    // The shadow fit's city box spans the terrain's relief too (a hill
+    // above the tallest building, a valley below its floor).
+    this.cityShadows.groundChanged(groundReliefOf(field));
     const attribute = this.ground.geometry.getAttribute("position");
     const positions = attribute.array as Float32Array;
     this.flatGround ??= Float32Array.from(positions);
