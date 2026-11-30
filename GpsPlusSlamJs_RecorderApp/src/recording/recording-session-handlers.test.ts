@@ -12,7 +12,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
-import { phaseMarked, phaseMarkersReducer } from '../state/phase-markers-slice';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   DEFAULT_RECORDING_OPTIONS,
   type RecordingOptions,
@@ -384,14 +385,43 @@ vi.mock('gps-plus-slam-app-framework/utils/build-info', () => ({
   getBuildInfo: mockGetBuildInfo,
 }));
 
-vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
-  createLogger: () => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  }),
-}));
+// A silent logger that still feeds its subscribers, so the session log
+// collector sees the lines these handlers write.
+vi.mock('gps-plus-slam-app-framework/utils/logger', () => {
+  type Entry = {
+    timestamp: number;
+    level: number;
+    tag: string;
+    message: string;
+  };
+  const listeners = new Set<(entry: Entry) => void>();
+  const emit =
+    (level: number) =>
+    (...args: unknown[]): void => {
+      const entry = {
+        timestamp: 0,
+        level,
+        tag: 'Test',
+        message: args.map(String).join(' '),
+      };
+      for (const listener of listeners) listener(entry);
+    };
+  return {
+    /** How many collectors listen now (test-only). */
+    listenerCountForTesting: () => listeners.size,
+    LogLevel: { 0: 'DEBUG', 1: 'INFO', 2: 'WARN', 3: 'ERROR' },
+    subscribeToLogs: (listener: (entry: Entry) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    createLogger: () => ({
+      info: vi.fn(emit(1)),
+      warn: vi.fn(emit(2)),
+      error: vi.fn(emit(3)),
+      debug: vi.fn(emit(0)),
+    }),
+  };
+});
 
 // ── Imports (after mocks) ──────────────────────────────────────────────
 
@@ -463,10 +493,20 @@ const defaultOptions: RecordingOptions = {
   visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
   qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
   compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-  loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
   arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
   revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
 };
+
+/** A perf-sample window whose calls the tests read. */
+function fakePerfSamples() {
+  return {
+    frame: vi.fn(),
+    qrCapture: vi.fn(),
+    depthSample: vi.fn(),
+    qualityVerdict: vi.fn(),
+    finish: vi.fn(),
+  };
+}
 
 function createMockDeps(
   overrides?: Partial<RecordingSessionDeps>
@@ -488,6 +528,8 @@ function createMockDeps(
     applyAlignmentMatrix: vi.fn(),
     rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
+    startPerfSamples: () => null,
+    recordDeviceInfo: () => {},
     endArSession: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -794,7 +836,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -838,7 +879,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -849,9 +889,138 @@ describe('handleStartRecording', () => {
     expect(mockCreateImageQualityAnalyzer).toHaveBeenCalledWith(
       opts.images.qualityFilter
     );
-    expect(mockSetImageQualityAnalyzer).toHaveBeenCalledWith(
-      mockImageQualityClientInstance.analyze
+    // The injected analyzer forwards to the client and returns its verdict
+    // unchanged; it also counts the verdict into the perf sample.
+    const injected = mockSetImageQualityAnalyzer.mock.calls.at(-1)?.[0] as (
+      frame: unknown
+    ) => Promise<unknown>;
+    mockImageQualityClientInstance.analyze.mockResolvedValueOnce({
+      accept: false,
+      reason: 'blurry',
+    });
+    await expect(injected({ frame: 1 })).resolves.toEqual({
+      accept: false,
+      reason: 'blurry',
+    });
+    expect(mockImageQualityClientInstance.analyze).toHaveBeenCalledWith({
+      frame: 1,
+    });
+  });
+
+  // Why: the perf samples' rejection counts come from this wrapper; a
+  // verdict that did not reach the window would read as "nothing rejected".
+  it('counts each quality verdict into the perf samples', async () => {
+    const perf = fakePerfSamples();
+    const opts: RecordingOptions = {
+      ...defaultOptions,
+      images: {
+        ...defaultOptions.images,
+        enabled: true,
+        qualityFilter: {
+          ...DEFAULT_RECORDING_OPTIONS.images.qualityFilter,
+          enabled: true,
+        },
+      },
+    };
+    deps = createMockDeps({
+      getRecordingOptions: () => opts,
+      startPerfSamples: () => perf,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const injected = mockSetImageQualityAnalyzer.mock.calls.at(-1)?.[0] as (
+      frame: unknown
+    ) => Promise<unknown>;
+    await injected({ frame: 1 });
+
+    expect(perf.qualityVerdict).toHaveBeenCalledWith({
+      accept: true,
+      reason: null,
+    });
+  });
+
+  // Why: the perf samples go into the recording's own store, starting with
+  // its first seconds; a note dispatched elsewhere never reaches the zip.
+  it('starts the perf samples after startSession, writing notes into the new store', async () => {
+    const perf = fakePerfSamples();
+    const store = createMockStore();
+    const startPerfSamples = vi.fn(
+      (_dispatchNote: (note: DiagnosticNote) => void) => perf
     );
+    deps = createMockDeps({
+      createNewStore: vi.fn().mockReturnValue(store),
+      startPerfSamples,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+
+    expect(startPerfSamples).toHaveBeenCalledTimes(1);
+    const dispatched = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(dispatched).toContain('recording/startSession');
+    const dispatchNote = startPerfSamples.mock.calls[0][0];
+    dispatchNote({ kind: 'perf-sample', atMs: 1, detail: { frames: 0 } });
+    expect(store.dispatch).toHaveBeenLastCalledWith({
+      type: 'diagnostics/note',
+      payload: { kind: 'perf-sample', atMs: 1, detail: { frames: 0 } },
+    });
+    expect(
+      vi.mocked(store.dispatch).mock.invocationCallOrder[
+        dispatched.indexOf('recording/startSession')
+      ]
+    ).toBeLessThan(startPerfSamples.mock.invocationCallOrder[0]!);
+  });
+
+  // Why: a perf-sample failure must cost the samples, never the recording.
+  it('keeps recording when the perf samples cannot start', async () => {
+    deps = createMockDeps({
+      startPerfSamples: () => {
+        throw new Error('no timers');
+      },
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await expect(handlers.handleStartRecording()).resolves.toBeUndefined();
+    expect(handlers.getCurrentSessionName()).not.toBe('');
+  });
+
+  // Why: the device-info note names the device and build of THIS recording;
+  // written before startSession or into the old store, it would miss the zip.
+  it('writes the device-info note once, after startSession, into the new store', async () => {
+    const store = createMockStore();
+    const recordDeviceInfo = vi.fn(
+      (dispatchNote: (note: DiagnosticNote) => void) =>
+        dispatchNote({ kind: 'device-info', atMs: 2, detail: { model: null } })
+    );
+    deps = createMockDeps({
+      createNewStore: vi.fn().mockReturnValue(store),
+      recordDeviceInfo,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+
+    expect(recordDeviceInfo).toHaveBeenCalledTimes(1);
+    const types = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(types.filter((t) => t === 'diagnostics/note')).toHaveLength(1);
+    expect(types.indexOf('recording/startSession')).toBeLessThan(
+      types.indexOf('diagnostics/note')
+    );
+  });
+
+  // Why: a device API that throws must cost the note, never the recording.
+  it('keeps recording when the device-info note cannot be read', async () => {
+    const startPerfSamples = vi.fn(() => null);
+    deps = createMockDeps({
+      recordDeviceInfo: () => {
+        throw new Error('no navigator');
+      },
+      startPerfSamples,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await expect(handlers.handleStartRecording()).resolves.toBeUndefined();
+    expect(startPerfSamples).toHaveBeenCalledTimes(1);
   });
 
   it('cleanupForNewRecording stops the live feeds too — captures, watches, analyzer worker (teardown parity with performStop)', async () => {
@@ -880,7 +1049,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -923,7 +1091,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -964,7 +1131,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -1001,7 +1167,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -1043,7 +1208,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -1085,7 +1249,6 @@ describe('handleStartRecording', () => {
       visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
       qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
       compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-      loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
       arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
       revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
     };
@@ -1233,6 +1396,91 @@ describe('handleStopRecording', () => {
 
   /** The store's packaging state (the mock store runs the real reducer). */
   const packaging = () => selectSessionExport(mockStore.getState()).packaging;
+
+  // Why: the last perf window (all of a recording under 10 s) is written
+  // at Stop; written after the action writes drain, it would miss the zip.
+  it('finishes the perf samples before the action writes drain', async () => {
+    const perf = fakePerfSamples();
+    deps = createMockDeps({
+      getStore: () => mockStore,
+      createNewStore: vi.fn().mockReturnValue(mockStore),
+      startPerfSamples: () => perf,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    await handlers.handleStopRecording();
+
+    expect(perf.finish).toHaveBeenCalledTimes(1);
+    expect(perf.finish.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
+    );
+  });
+
+  // Why: logs.txt and Copy log read this text after Stop (the zip builds in
+  // the background, the summary stays up); it must hold the session's start,
+  // keep collecting after Stop so a packaging failure shows in Copy log, and
+  // be gone once the summary is left.
+  it('keeps the session log from Start until the summary is left', async () => {
+    handlers = createRecordingSessionHandlers(deps);
+    expect(handlers.getSessionLogText()).toBeNull();
+    await handlers.handleStartRecording();
+    expect(handlers.getSessionLogText()).toContain('Start recording');
+
+    await handlers.handleStopRecording();
+    createLogger('AfterStop').info('a packaging failure after the stop');
+    expect(handlers.getSessionLogText()).toContain(
+      'a packaging failure after the stop'
+    );
+
+    handlers.cleanupForNewRecording();
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: a collector that is never unsubscribed keeps every later log line
+  // of the tab in memory and keeps collecting after its session ended.
+  it('closes the old session log at a second Start and when the summary is left', async () => {
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
+    const before = listenerCountForTesting();
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    expect(listenerCountForTesting()).toBe(before + 1);
+    createLogger('First').info('a line of the first session');
+    await handlers.handleStopRecording();
+
+    await handlers.handleStartRecording();
+    expect(listenerCountForTesting()).toBe(before + 1);
+    expect(handlers.getSessionLogText()).not.toContain('a line of the first');
+
+    handlers.cleanupForNewRecording();
+    expect(listenerCountForTesting()).toBe(before);
+    createLogger('AfterCleanup').info('a line nobody collects');
+    expect(handlers.getSessionLogText()).toBeNull();
+  });
+
+  // Why: the frame feed and the QR capture hook read the window through
+  // this getter; it must be the window Start created, and null after Stop
+  // so the frame callback stops reading render stats between recordings.
+  it('exposes the perf sample window from Start until Stop', async () => {
+    const perf = {
+      frame: vi.fn(),
+      qrCapture: vi.fn(),
+      depthSample: vi.fn(),
+      qualityVerdict: vi.fn(),
+      finish: vi.fn(),
+    };
+    handlers = createRecordingSessionHandlers({
+      ...deps,
+      startPerfSamples: () => perf,
+    });
+    expect(handlers.getPerfSampleWindow()).toBeNull();
+    await handlers.handleStartRecording();
+    expect(handlers.getPerfSampleWindow()).toBe(perf);
+    await handlers.handleStopRecording();
+    expect(handlers.getPerfSampleWindow()).toBeNull();
+  });
 
   // Why: a recording must be offered again even when the page dies while it
   // records or in the first part of Stop, so it is listed the moment its
@@ -1534,36 +1782,6 @@ describe('handleStopRecording', () => {
     // Why: Recording → Summary is a terminal state transition
     await handlers.handleStopRecording();
     expect(mockReplaceScreenState).toHaveBeenCalledWith('summary');
-  });
-
-  // Why: the summary's "Phase Markers" tile is how the walker checks, before
-  // leaving the site, that every protocol step got its marker. This pins the
-  // real stop flow reading the count from the store's phaseMarkers slice
-  // (built by the real reducer), not just the summary builder passing it on.
-  it('shows the phase-marker count from the store in the summary', async () => {
-    const baseState = mockStore.getState() as unknown as Record<
-      string,
-      unknown
-    >;
-    let phaseMarkers = phaseMarkersReducer(undefined, { type: '@@init' });
-    phaseMarkers = phaseMarkersReducer(
-      phaseMarkers,
-      phaseMarked({ number: 1, timestamp: 1_000_100 })
-    );
-    phaseMarkers = phaseMarkersReducer(
-      phaseMarkers,
-      phaseMarked({ number: 2, timestamp: 1_000_900 })
-    );
-    (mockStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
-      ...baseState,
-      phaseMarkers,
-    });
-
-    await handlers.handleStopRecording();
-
-    expect(mockShowSessionSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ phaseMarkerCount: 2 })
-    );
   });
 
   it('should show session summary with data', async () => {

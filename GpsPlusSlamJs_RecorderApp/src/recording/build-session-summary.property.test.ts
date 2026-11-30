@@ -36,7 +36,6 @@ function baseInputs(
     alignmentMatrix: null,
     alignmentSnapshotNuePositions: [],
     refPoints: [],
-    phaseMarkerCount: 0,
 
     ...overrides,
   };

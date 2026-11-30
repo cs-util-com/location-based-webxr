@@ -139,7 +139,7 @@ export const REQUIRED_TEST_HOOKS = [
   'hideSetupModal',
   'showRecordingControls',
   'showSessionSummary',
-  // A recording without AR, ended into the real summary (phase markers)
+  // A recording without AR, ended into the real summary
   'startRecordingWithoutAr',
   'stopRecordingWithoutAr',
   // The summary while the zip packages in the background, then ready or failed

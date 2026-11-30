@@ -24,6 +24,8 @@ session negotiation and the user-facing status/error paths.
   - `resources: ArSessionResources` — slots this function fills.
   - `storeRef: StoreRef<RecorderStore>` — follows per-recording store swaps.
   - `liveFrameBlobs: FrameBlobCache` — blob source for the live frame tiles.
+  - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
+    `wireQrRecording` as `onCaptureTiming`, for the perf samples.
 
 Error modes: gated blocks go through `scope.wire(name, enabled, factory)`,
 which swallows a factory throw as a warning — a failed block is skipped and

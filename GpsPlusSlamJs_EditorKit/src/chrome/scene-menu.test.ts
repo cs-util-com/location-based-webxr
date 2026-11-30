@@ -189,6 +189,16 @@ describe("createSceneMenu", () => {
     expect(scene.isOpen()).toBe(false);
   });
 
+  // Why: a menu taller than a short view overflows and scrolls; a wheel
+  // over the menu itself is that scroll, not a zoom of the scene, so it
+  // must leave the menu open.
+  it("a wheel over the menu itself leaves it open", () => {
+    const { scene, two } = setUp();
+    scene.openAt({ x: 50, y: 60 }, []);
+    two.dispatchEvent(new Event("wheel", { bubbles: true }));
+    expect(scene.isOpen()).toBe(true);
+  });
+
   it("Escape closes it, the focus back on the view, and goes no further", () => {
     const { scene, one, canvas } = setUp();
     const page = vi.fn();
@@ -242,6 +252,23 @@ describe("createSceneMenu", () => {
     // Closing a closed menu is nothing.
     scene.close();
     expect(scene.isOpen()).toBe(false);
+  });
+
+  // Why: the app closes the menu itself when what it acts on changes (a
+  // paste selecting its copy). A keyboard user's focus was on an item, so
+  // a close that left it there dropped it to the page's body once the
+  // menu hid: the next key reached nothing. Focus elsewhere stays put.
+  it("close() takes the focus back when the menu held it, and only then", () => {
+    const { scene, one, canvas } = setUp();
+    scene.openAt({ x: 50, y: 60 }, []);
+    expect(document.activeElement).toBe(one);
+    scene.close();
+    expect(document.activeElement).toBe(canvas);
+    const elsewhere = document.getElementById("elsewhere") as HTMLElement;
+    scene.openAt({ x: 50, y: 60 }, []);
+    elsewhere.focus();
+    scene.close();
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   // Why: a key that opens the menu (the context-menu key, Shift+F10)

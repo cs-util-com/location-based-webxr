@@ -1,0 +1,1486 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>HUD overflow menu - thumb sheet</title>
+    <style>
+      /* ---- Mock of the recorder HUD (values copied from the Tailwind classes
+         the real index.html uses, so the page reads like the app) ---- */
+      :root {
+        --red-600: #dc2626;
+        --red-500: #ef4444;
+        --blue-600: #2563eb;
+        --green-600: #16a34a;
+        --amber-600: #d97706;
+        --gray-400: #9ca3af;
+        --gray-600: #4b5563;
+        --gray-700-80: rgb(55 65 81 / 80%);
+        --sheet-bg: rgb(17 24 39 / 97%);
+        --safe-gap: 8px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #fff;
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans',
+          sans-serif,
+          'Apple Color Emoji',
+          'Segoe UI Emoji',
+          'Noto Color Emoji';
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      #app {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      /* Mock camera: sky, street, a little noise. */
+      #camera {
+        position: absolute;
+        inset: 0;
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E"),
+          radial-gradient(
+            ellipse at 70% 30%,
+            rgb(255 244 214 / 55%),
+            transparent 45%
+          ),
+          linear-gradient(
+            180deg,
+            #8fb7d9 0%,
+            #c5d8e6 38%,
+            #9aa59a 46%,
+            #6f7a6b 58%,
+            #55595a 72%,
+            #3d4044 100%
+          );
+      }
+      #camera::after {
+        /* a building edge and a curb line, so the scene has some structure */
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(
+            100deg,
+            transparent 0 8%,
+            rgb(120 98 80 / 70%) 8% 30%,
+            transparent 30%
+          ),
+          linear-gradient(
+            172deg,
+            transparent 0 64%,
+            rgb(230 230 230 / 35%) 64% 64.6%,
+            transparent 64.6%
+          );
+        clip-path: polygon(0 10%, 100% 0, 100% 100%, 0 100%);
+      }
+
+      #hud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 1rem;
+        pointer-events: none;
+        z-index: 10;
+      }
+      #hud > * {
+        pointer-events: auto;
+      }
+      .hud-pill {
+        display: inline-block;
+        background: rgb(0 0 0 / 60%);
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+      }
+      .hud-pill .row + .row {
+        margin-top: 0.25rem;
+      }
+      .muted {
+        color: var(--gray-400);
+      }
+      .yellow {
+        color: #facc15;
+      }
+      .green {
+        color: #4ade80;
+      }
+
+      #controls {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 1rem;
+        pointer-events: none;
+        /* Above the scrim: the recording controls stay bright and live
+           while the sheet is open. */
+        z-index: 45;
+      }
+      #controls > * {
+        pointer-events: auto;
+      }
+      #upper-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        pointer-events: none;
+      }
+      #upper-row > * {
+        pointer-events: auto;
+      }
+      #upper-row.empty {
+        display: none;
+      }
+      .bottom-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        pointer-events: none;
+      }
+      .bottom-row > * {
+        pointer-events: auto;
+      }
+      .group {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .group.right {
+        align-items: flex-end;
+      }
+      .pill-btn {
+        border: 0;
+        font-weight: 700;
+        border-radius: 9999px;
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 10%),
+          0 4px 6px -4px rgb(0 0 0 / 10%);
+        cursor: pointer;
+        line-height: 1.5rem;
+      }
+      #btn-start,
+      #btn-stop {
+        background: var(--red-600);
+        padding: 0.75rem 1.5rem;
+      }
+      #btn-ref-point {
+        background: var(--blue-600);
+        padding: 0.75rem 1rem;
+      }
+      #btn-new-ref-point {
+        background: var(--green-600);
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 0.5rem;
+        font-size: 0.75rem;
+        line-height: 1rem;
+      }
+      #btn-phase-mark {
+        background: var(--amber-600);
+        padding: 0.75rem 1rem;
+        margin-bottom: 0.5rem;
+      }
+      #recording-indicator {
+        width: 0.75rem;
+        height: 0.75rem;
+        border-radius: 9999px;
+        background: var(--red-500);
+        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .map-pill {
+        display: flex;
+        flex-direction: column;
+        background: var(--gray-700-80);
+        border-radius: 0.75rem;
+        overflow: hidden;
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / 10%);
+      }
+      .map-pill button {
+        background: none;
+        border: 0;
+        font-weight: 700;
+        padding: 0.5rem 0.75rem;
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+        cursor: pointer;
+      }
+      .map-pill button + button {
+        border-top: 1px solid var(--gray-600);
+      }
+      .map-pill button:last-child {
+        font-size: 1rem;
+        line-height: 1.5rem;
+      }
+      .hidden {
+        display: none !important;
+      }
+
+      /* ---- The new part: the "more" button ---- */
+      #btn-more {
+        /* Neutral, round, smaller than Stop, no text: it must never read as a
+           recording control. 48x44 hit area. */
+        width: 48px;
+        height: 44px;
+        margin-bottom: 0.5rem;
+        border-radius: 9999px;
+        border: 1px solid rgb(255 255 255 / 22%);
+        background: rgb(31 41 55 / 72%);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+          background 0.15s,
+          transform 0.1s;
+      }
+      #btn-more svg {
+        width: 22px;
+        height: 22px;
+      }
+      /* Open: the button turns light and shows a close mark, so the same
+         tap target reads as "close" without a second control. */
+      #btn-more .ic-close,
+      #btn-more[aria-expanded='true'] .ic-dots {
+        display: none;
+      }
+      #btn-more[aria-expanded='true'] .ic-close {
+        display: block;
+      }
+      #btn-more[aria-expanded='true'] {
+        background: #f9fafb;
+        color: #111827;
+        border-color: #f9fafb;
+      }
+      #btn-more:active {
+        transform: scale(0.94);
+      }
+      #btn-more:focus-visible {
+        outline: 2px solid #93c5fd;
+        outline-offset: 2px;
+      }
+      /* Inline in the bottom row (wide screens): spacing keeps it clear of
+         Stop and the recording indicator. */
+      .bottom-row #btn-more {
+        margin-bottom: 0;
+        margin-left: 1rem;
+      }
+      #btn-more.ignored {
+        animation: nudge 0.25s;
+      }
+      @keyframes nudge {
+        25% {
+          transform: translateX(-2px);
+        }
+        75% {
+          transform: translateX(2px);
+        }
+      }
+
+      #scrim {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        background: rgb(0 0 0 / 48%);
+        opacity: 0;
+        transition: opacity 0.18s;
+      }
+      #scrim.open {
+        opacity: 1;
+      }
+
+      #sheet,
+      #debug-panel {
+        position: absolute;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        background: var(--sheet-bg);
+        border: 1px solid rgb(255 255 255 / 12%);
+        border-radius: 1.1rem;
+        box-shadow: 0 -8px 30px rgb(0 0 0 / 45%);
+        overflow: hidden;
+        transition:
+          transform 0.2s ease-out,
+          opacity 0.2s ease-out;
+      }
+      #sheet[data-state='closed'] {
+        transform: translateY(24px);
+        opacity: 0;
+        pointer-events: none;
+      }
+      #sheet.dragging {
+        transition: none;
+      }
+      .sheet-grip {
+        flex: none;
+        touch-action: none;
+        cursor: grab;
+        padding: 10px 16px 4px;
+      }
+      .handle {
+        width: 40px;
+        height: 5px;
+        border-radius: 3px;
+        background: rgb(255 255 255 / 40%);
+        margin: 0 auto 8px;
+      }
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 32px;
+      }
+      .sheet-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--gray-400);
+      }
+      .state-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.85rem;
+        color: #e5e7eb;
+        white-space: nowrap;
+      }
+      .state-chip .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--red-500);
+        animation: pulse 2s infinite;
+      }
+      .state-chip.calm .dot {
+        background: #4ade80;
+        animation: none;
+      }
+      .sheet-body {
+        overflow-y: auto;
+        padding: 4px 8px 8px;
+      }
+      .menu-row {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 14px;
+        min-height: 56px;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+      .menu-row + .menu-row {
+        margin-top: 2px;
+      }
+      .menu-row:hover,
+      .menu-row:focus-visible {
+        background: rgb(255 255 255 / 8%);
+        outline: none;
+      }
+      .menu-row:active {
+        background: rgb(255 255 255 / 14%);
+      }
+      .menu-row[aria-busy='true'] {
+        opacity: 0.75;
+        cursor: progress;
+      }
+      .menu-row .icon {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: rgb(255 255 255 / 10%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .menu-row .icon svg {
+        width: 20px;
+        height: 20px;
+      }
+      .menu-row .text {
+        flex: 1;
+        min-width: 0;
+      }
+      .menu-row .label {
+        display: block;
+        font-size: 1.06rem;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .menu-row .hint {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--gray-400);
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .badge {
+        flex: none;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgb(250 204 21 / 18%);
+        color: #fde047;
+        text-transform: uppercase;
+      }
+      .spinner {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2px solid rgb(255 255 255 / 30%);
+        border-top-color: #fff;
+        animation: spin 0.7s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Hand-copy fallback inside the sheet */
+      .fallback {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 4px 12px 12px;
+        min-height: 0;
+        flex: 1;
+      }
+      .fallback p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #e5e7eb;
+      }
+      .fallback textarea {
+        flex: 1 1 auto;
+        height: clamp(96px, 34vh, 300px);
+        min-height: 72px;
+        width: 100%;
+        resize: none;
+        border-radius: 10px;
+        border: 1px solid rgb(255 255 255 / 20%);
+        background: #0b0f17;
+        color: #d1d5db;
+        font:
+          12px/1.4 ui-monospace,
+          Consolas,
+          monospace;
+        padding: 8px;
+      }
+      .fallback textarea::selection {
+        background: #2563eb;
+        color: #fff;
+      }
+      .btn-row {
+        display: flex;
+        gap: 8px;
+      }
+      .sheet-btn {
+        flex: 1;
+        min-height: 48px;
+        border-radius: 12px;
+        border: 0;
+        font-weight: 600;
+        background: rgb(255 255 255 / 12%);
+        cursor: pointer;
+      }
+      .sheet-btn.primary {
+        background: #f9fafb;
+        color: #111827;
+      }
+
+      /* Stand-in for the alignment debug panel */
+      #debug-panel {
+        z-index: 65;
+        padding: 12px;
+        gap: 8px;
+        font-size: 0.875rem;
+      }
+      #debug-panel .dp-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #debug-panel .dp-head strong {
+        font-size: 0.95rem;
+      }
+      #debug-panel .close-x:focus:not(:focus-visible) {
+        outline: none;
+      }
+      #debug-panel .close-x {
+        min-width: 44px;
+        min-height: 44px;
+        border: 0;
+        background: none;
+        font-size: 1.5rem;
+        color: var(--gray-400);
+        cursor: pointer;
+      }
+      #debug-panel .mono {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.75rem;
+        color: #d1d5db;
+      }
+      #debug-panel label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+      }
+      #debug-panel select {
+        background: #1f2937;
+        color: #fff;
+        border: 0;
+        border-radius: 4px;
+        padding: 4px 8px;
+      }
+      .standin-note {
+        font-size: 0.75rem;
+        color: #fde047;
+      }
+
+      #toast {
+        position: absolute;
+        z-index: 70;
+        left: 50%;
+        transform: translate(-50%, 8px);
+        max-width: calc(100% - 32px);
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: #f9fafb;
+        color: #111827;
+        font-weight: 600;
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.18s,
+          transform 0.18s;
+        white-space: nowrap;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      #toast svg {
+        width: 20px;
+        height: 20px;
+        color: #16a34a;
+        flex: none;
+      }
+
+      /* ---- Prototype controls: deliberately NOT app-styled ---- */
+      #proto {
+        position: absolute;
+        z-index: 100;
+        top: 8px;
+        right: 8px;
+        width: min(300px, calc(100% - 16px));
+        max-height: calc(100% - 16px);
+        overflow-y: auto;
+        background: #fffbea;
+        color: #3b2f00;
+        border: 2px dashed #b45309;
+        border-radius: 8px;
+        font:
+          12px/1.35 ui-monospace,
+          Consolas,
+          monospace;
+        box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+      }
+      #proto.collapsed {
+        width: auto;
+      }
+      #proto-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 36px;
+        padding: 6px 10px;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-weight: 700;
+        color: inherit;
+        cursor: pointer;
+        text-align: left;
+      }
+      #proto.collapsed #proto-body {
+        display: none;
+      }
+      #proto-body {
+        padding: 0 10px 10px;
+      }
+      .pc-group {
+        margin-top: 8px;
+      }
+      .pc-group > span {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 3px;
+      }
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .seg button {
+        flex: 1;
+        min-height: 32px;
+        padding: 4px 6px;
+        border: 1px solid #b45309;
+        border-radius: 5px;
+        background: #fff;
+        color: #3b2f00;
+        font: inherit;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed='true'] {
+        background: #b45309;
+        color: #fff;
+      }
+      #pc-note {
+        margin-top: 8px;
+        padding: 6px;
+        background: #fef3c7;
+        border-radius: 5px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #sheet,
+        #scrim,
+        #toast {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="camera" aria-hidden="true"></div>
+
+      <div id="hud">
+        <div class="hud-pill">
+          <div class="row">
+            <span class="muted">📋 Status:</span>
+            <span id="status-text" class="yellow">AR ready</span>
+          </div>
+          <div class="row">
+            <span class="muted">GPS:</span>
+            <span class="green">±3.4 m</span>
+          </div>
+          <div class="row">
+            <span class="muted">AR:</span>
+            <span class="green">tracking</span>
+          </div>
+          <div class="row" id="frames-row">
+            <span class="muted">📷 Frames:</span>
+            <span id="frame-count" class="green">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="scrim" class="hidden"></div>
+
+      <div id="controls">
+        <!-- Above the bottom row: the more button on the left (narrow
+             screens), the phase marker on the right, as in the app. -->
+        <div id="upper-row">
+          <span id="more-slot-upper"></span>
+          <button id="btn-phase-mark" class="pill-btn hidden">🏁 Phase</button>
+        </div>
+        <div class="bottom-row">
+          <div class="group left" id="left-group">
+            <button id="btn-start" class="pill-btn">Start Recording</button>
+            <button
+              id="btn-stop"
+              class="pill-btn hidden"
+              aria-label="Stop Recording"
+            >
+              ⏹ Stop
+            </button>
+            <span
+              id="recording-indicator"
+              class="hidden"
+              aria-label="Recording in progress"
+            ></span>
+            <span id="more-slot-inline"></span>
+          </div>
+          <div class="group right">
+            <div class="group" style="gap: 0.25rem">
+              <button id="btn-ref-point" class="pill-btn hidden">
+                📍 Mark Point
+              </button>
+              <button
+                id="btn-new-ref-point"
+                class="hidden"
+                aria-label="Add new ref point"
+              >
+                ➕
+              </button>
+            </div>
+            <div class="map-pill" id="map-pill">
+              <button aria-label="Map Zoom In">+</button>
+              <button aria-label="Map Zoom Out">−</button>
+              <button aria-label="Toggle Map">🗺️</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button
+        id="btn-more"
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="sheet"
+      >
+        <svg
+          class="ic-dots"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <circle cx="5" cy="12" r="2.2" />
+          <circle cx="12" cy="12" r="2.2" />
+          <circle cx="19" cy="12" r="2.2" />
+        </svg>
+        <svg
+          class="ic-close"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+
+      <section
+        id="sheet"
+        role="dialog"
+        aria-modal="false"
+        aria-label="More actions"
+        data-state="closed"
+        hidden
+      >
+        <div class="sheet-grip" id="sheet-grip">
+          <div class="handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <span class="sheet-title" id="sheet-title">More</span>
+            <span class="state-chip" id="state-chip"></span>
+          </div>
+        </div>
+        <div class="sheet-body" id="sheet-body"></div>
+      </section>
+
+      <section
+        id="debug-panel"
+        class="hidden"
+        role="dialog"
+        aria-label="Alignment debug panel"
+      >
+        <div class="dp-head">
+          <strong>Alignment debug panel</strong>
+          <button class="close-x" id="debug-close" aria-label="Close">×</button>
+        </div>
+        <div class="standin-note">
+          Stand-in: the real panel's content goes here.
+        </div>
+        <div class="mono" id="dp-readout">
+          yaw 112.4° · churn 0.31°/fix (29) · compass 0.10 trusted · 214 fixes
+        </div>
+        <label
+          >preset
+          <select>
+            <option>shipped</option>
+            <option>robust solver</option>
+          </select></label
+        >
+        <label
+          >trust gate
+          <select>
+            <option>binary</option>
+            <option>soft</option>
+          </select></label
+        >
+        <label>pairs need trust <input type="checkbox" checked /></label>
+      </section>
+
+      <div id="toast" role="status" aria-live="polite"></div>
+
+      <aside id="proto" aria-label="Prototype controls">
+        <button id="proto-toggle" aria-expanded="true">
+          <span id="proto-caret">▾</span> PROTOTYPE CONTROLS
+        </button>
+        <div id="proto-body">
+          <div class="pc-group">
+            <span>HUD state</span>
+            <div class="seg" data-key="hud">
+              <button data-v="ready">ready</button>
+              <button data-v="recording">recording</button>
+              <button data-v="stopped">stopped</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Debug mode</span>
+            <div class="seg" data-key="debug">
+              <button data-v="0">off</button>
+              <button data-v="1">on</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>More button shown</span>
+            <div class="seg" data-key="vis">
+              <button data-v="all">for everyone</button>
+              <button data-v="debug">debug only</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Menu items in the list</span>
+            <div class="seg" data-key="items">
+              <button data-v="2">2</button>
+              <button data-v="4">4</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Clipboard</span>
+            <div class="seg" data-key="clip">
+              <button data-v="ok">works</button>
+              <button data-v="fail">fails</button>
+            </div>
+          </div>
+          <div id="pc-note"></div>
+        </div>
+      </aside>
+    </div>
+
+    <script>
+      'use strict';
+      // ---------------------------------------------------------------
+      // Prototype state (URL params let a screenshot pin any combination:
+      // ?hud=recording&debug=1&vis=all&items=4&clip=fail&open=1&pc=0)
+      // ---------------------------------------------------------------
+      const params = new URLSearchParams(location.search);
+      const pick = (k, allowed, def) =>
+        allowed.includes(params.get(k)) ? params.get(k) : def;
+      const proto = {
+        hud: pick('hud', ['ready', 'recording', 'stopped'], 'recording'),
+        debug: pick('debug', ['0', '1'], '1'),
+        vis: pick('vis', ['all', 'debug'], 'all'),
+        items: pick('items', ['2', '4'], '4'),
+        clip: pick('clip', ['ok', 'fail'], 'ok'),
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const el = {
+        app: $('app'),
+        btnStart: $('btn-start'),
+        btnStop: $('btn-stop'),
+        indicator: $('recording-indicator'),
+        btnRef: $('btn-ref-point'),
+        btnNewRef: $('btn-new-ref-point'),
+        btnPhase: $('btn-phase-mark'),
+        mapPill: $('map-pill'),
+        more: $('btn-more'),
+        slotUpper: $('more-slot-upper'),
+        slotInline: $('more-slot-inline'),
+        upperRow: $('upper-row'),
+        scrim: $('scrim'),
+        sheet: $('sheet'),
+        grip: $('sheet-grip'),
+        body: $('sheet-body'),
+        chip: $('state-chip'),
+        title: $('sheet-title'),
+        toast: $('toast'),
+        debugPanel: $('debug-panel'),
+        statusText: $('status-text'),
+        framesRow: $('frames-row'),
+        frameCount: $('frame-count'),
+      };
+
+      // ---------------------------------------------------------------
+      // The ONE list the menu is built from. A new action is one entry.
+      // ---------------------------------------------------------------
+      const ICONS = {
+        copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+        sliders:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+        loop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>',
+        info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+        check:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+      };
+
+      const MENU_ITEMS = [
+        {
+          id: 'copy-log',
+          label: 'Copy log',
+          hint: 'Everything logged since the app started',
+          icon: 'copy',
+          run: (row) => copyText(row, 'Log', makeLog('app')),
+        },
+        {
+          id: 'alignment-debug',
+          label: 'Alignment debug panel',
+          hint: 'Presets and compass options, live',
+          icon: 'sliders',
+          debugOnly: true,
+          run: () => openDebugPanel(),
+        },
+        {
+          id: 'copy-revisit-log',
+          label: 'Copy revisit correction log',
+          hint: 'Corrections made when a place was seen again',
+          icon: 'loop',
+          run: (row) =>
+            copyText(row, 'Revisit correction log', makeLog('revisit')),
+        },
+        {
+          id: 'copy-device-info',
+          label: 'Copy device info',
+          hint: 'Browser, sensors and AR support',
+          icon: 'info',
+          run: (row) => copyText(row, 'Device info', makeLog('device')),
+        },
+      ];
+
+      const visibleItems = () =>
+        MENU_ITEMS.slice(0, Number(proto.items)).filter(
+          (it) => !it.debugOnly || proto.debug === '1'
+        );
+
+      // ---------------------------------------------------------------
+      // Mock HUD state
+      // ---------------------------------------------------------------
+      let recStartedAt = performance.now() - 134000;
+      let frames = 4012;
+      const fmtDuration = (ms) => {
+        const s = Math.floor(ms / 1000);
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      };
+
+      function renderHud() {
+        const rec = proto.hud === 'recording';
+        el.btnStart.classList.toggle('hidden', rec);
+        el.btnStop.classList.toggle('hidden', !rec);
+        el.indicator.classList.toggle('hidden', !rec);
+        el.btnRef.classList.toggle('hidden', !rec);
+        el.btnNewRef.classList.toggle('hidden', !rec);
+        el.btnPhase.classList.toggle('hidden', !rec);
+        el.framesRow.classList.toggle('hidden', proto.hud === 'ready');
+        el.statusText.textContent = {
+          ready: 'AR ready',
+          recording: 'Recording',
+          stopped: 'Recording saved',
+        }[proto.hud];
+        el.statusText.className = rec ? 'green' : 'yellow';
+
+        const showMore = proto.vis === 'all' || proto.debug === '1';
+        el.more.classList.toggle('hidden', !showMore);
+        if (!showMore) closeSheet(false);
+        placeMoreButton();
+        renderChip();
+        if (sheetOpen) renderMenu();
+        renderProtoNote();
+        layoutFloating();
+      }
+
+      function renderChip() {
+        if (proto.hud === 'recording') {
+          el.chip.className = 'state-chip';
+          el.chip.innerHTML = `<span class="dot"></span><span>Recording keeps running · <span id="chip-time">${fmtDuration(performance.now() - recStartedAt)}</span></span>`;
+        } else if (proto.hud === 'ready') {
+          el.chip.className = 'state-chip calm';
+          el.chip.innerHTML =
+            '<span class="dot"></span><span>Nothing here starts a recording</span>';
+        } else {
+          el.chip.className = 'state-chip calm';
+          el.chip.innerHTML =
+            '<span class="dot"></span><span>Recording saved</span>';
+        }
+      }
+
+      setInterval(() => {
+        if (proto.hud !== 'recording') return;
+        frames += 3;
+        el.frameCount.textContent = String(frames);
+        const t = document.getElementById('chip-time');
+        if (t) t.textContent = fmtDuration(performance.now() - recStartedAt);
+      }, 100);
+
+      el.btnStart.addEventListener('click', () => setProto('hud', 'recording'));
+      el.btnStop.addEventListener('click', () => setProto('hud', 'stopped'));
+
+      // ---------------------------------------------------------------
+      // Where the more button lives: above Stop on narrow screens (the
+      // bottom row is full there), inline after the recording indicator
+      // on wide ones. Same element, moved, so state is never duplicated.
+      // ---------------------------------------------------------------
+      const wideQuery = window.matchMedia('(min-width: 600px)');
+      function placeMoreButton() {
+        const target = wideQuery.matches ? el.slotInline : el.slotUpper;
+        if (el.more.parentElement !== target) target.append(el.more);
+        const upperEmpty =
+          (wideQuery.matches || el.more.classList.contains('hidden')) &&
+          el.btnPhase.classList.contains('hidden');
+        el.upperRow.classList.toggle('empty', upperEmpty);
+      }
+      wideQuery.addEventListener('change', () => {
+        placeMoreButton();
+        layoutFloating();
+      });
+
+      // ---------------------------------------------------------------
+      // Layout guard: the sheet, the debug stand-in and the toast are
+      // placed so they never overlap Stop/Start, the recording indicator,
+      // Mark Point, +, the phase marker, the map pill or the more button
+      // itself (it stays tappable to close).
+      // ---------------------------------------------------------------
+      const PROTECTED = () =>
+        [
+          el.btnStart,
+          el.btnStop,
+          el.indicator,
+          el.btnRef,
+          el.btnNewRef,
+          el.btnPhase,
+          el.mapPill,
+          el.more,
+        ].filter((n) => !n.classList.contains('hidden') && n.offsetParent);
+
+      function safeBox(maxWidth, narrowMargin, anchorToButton = true) {
+        const vw = el.app.clientWidth;
+        const vh = el.app.clientHeight;
+        const wide = vw >= 600;
+        const width = wide
+          ? Math.min(maxWidth, vw - 32)
+          : vw - 2 * narrowMargin;
+        // Wide screens: the sheet grows up from the more button, so it is
+        // clear which button opened it. Narrow: full width minus a margin.
+        let left = (vw - width) / 2;
+        if (wide && anchorToButton && !el.more.classList.contains('hidden')) {
+          const m = el.more.getBoundingClientRect();
+          // ...but right of the status pill, which stays readable in
+          // landscape, where the sheet reaches up to its height.
+          const hudRight = document
+            .querySelector('.hud-pill')
+            .getBoundingClientRect().right;
+          left = Math.min(
+            Math.max(16, m.left - 24, hudRight + 12),
+            vw - width - 16
+          );
+        }
+        let bottom = 16;
+        for (const n of PROTECTED()) {
+          const r = n.getBoundingClientRect();
+          const overlapsX = r.right > left && r.left < left + width;
+          if (overlapsX) bottom = Math.max(bottom, vh - r.top + 10);
+        }
+        const topLimit = 8;
+        return { left, width, bottom, maxHeight: vh - bottom - topLimit };
+      }
+
+      function applyBox(node, box) {
+        node.style.left = box.left + 'px';
+        node.style.width = box.width + 'px';
+        node.style.bottom = box.bottom + 'px';
+        node.style.maxHeight = box.maxHeight + 'px';
+      }
+
+      function layoutFloating() {
+        applyBox(el.sheet, safeBox(460, 8));
+        applyBox(el.debugPanel, safeBox(460, 8));
+        const t = safeBox(360, 16, false); // the toast is centred
+        el.toast.style.bottom = t.bottom + 'px';
+      }
+      window.addEventListener('resize', layoutFloating);
+
+      // ---------------------------------------------------------------
+      // Sheet open/close. One tap opens; one tap on the scrim, the more
+      // button, a drag down on the handle, or Escape closes.
+      // ---------------------------------------------------------------
+      let sheetOpen = false;
+      let lastFocus = null;
+
+      function openSheet(fromKeyboard = false) {
+        if (sheetOpen) return;
+        sheetOpen = true;
+        closeDebugPanel();
+        renderChip();
+        renderMenu();
+        layoutFloating();
+        el.sheet.hidden = false;
+        el.scrim.classList.remove('hidden');
+        el.more.setAttribute('aria-expanded', 'true');
+        requestAnimationFrame(() => {
+          el.sheet.dataset.state = 'open';
+          el.scrim.classList.add('open');
+        });
+        lastFocus = document.activeElement;
+        // Keyboard users land on the first row; a finger tap does not, so no
+        // row looks pre-selected on the phone.
+        const first = el.body.querySelector('button');
+        if (fromKeyboard && first) first.focus({ preventScroll: true });
+      }
+
+      function closeSheet(restoreFocus = true) {
+        if (!sheetOpen) return;
+        sheetOpen = false;
+        el.sheet.dataset.state = 'closed';
+        el.sheet.style.transform = '';
+        el.scrim.classList.remove('open');
+        el.more.setAttribute('aria-expanded', 'false');
+        setTimeout(() => {
+          if (!sheetOpen) {
+            el.sheet.hidden = true;
+            el.scrim.classList.add('hidden');
+          }
+        }, 200);
+        if (restoreFocus && lastFocus && lastFocus.focus)
+          lastFocus.focus({ preventScroll: true });
+      }
+
+      // Tap guard against opening by accident while walking: a press that
+      // travels more than 10 px (a brush or swipe) or lasts more than
+      // 700 ms (a pocket press) is ignored. Keyboard clicks always count.
+      let press = null;
+      el.more.addEventListener('pointerdown', (e) => {
+        press = { x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
+      });
+      el.more.addEventListener('pointermove', (e) => {
+        if (!press) return;
+        press.far = Math.max(
+          press.far,
+          Math.hypot(e.clientX - press.x, e.clientY - press.y)
+        );
+      });
+      el.more.addEventListener('pointercancel', () => (press = null));
+      el.more.addEventListener('click', (e) => {
+        const p = press;
+        press = null;
+        if (e.detail !== 0 && p) {
+          const held = performance.now() - p.t;
+          if (p.far > 10 || held > 700) {
+            el.more.classList.remove('ignored');
+            void el.more.offsetWidth;
+            el.more.classList.add('ignored');
+            return;
+          }
+        }
+        if (sheetOpen) closeSheet();
+        else openSheet(e.detail === 0);
+      });
+
+      el.scrim.addEventListener('click', () => closeSheet());
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (sheetOpen) closeSheet();
+        else if (!el.debugPanel.classList.contains('hidden')) closeDebugPanel();
+      });
+      // A tap on a live recording control (Stop, Mark Point, map...) does
+      // its job AND closes the sheet: the sheet never costs Stop a tap.
+      document.getElementById('controls').addEventListener(
+        'click',
+        (e) => {
+          if (!sheetOpen) return;
+          if (e.target.closest('button') && !e.target.closest('#btn-more'))
+            closeSheet(false);
+        },
+        true
+      );
+
+      // Drag the handle down to dismiss.
+      let drag = null;
+      el.grip.addEventListener('pointerdown', (e) => {
+        drag = { y: e.clientY, dy: 0 };
+        el.grip.setPointerCapture(e.pointerId);
+        el.sheet.classList.add('dragging');
+      });
+      el.grip.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        drag.dy = Math.max(0, e.clientY - drag.y);
+        el.sheet.style.transform = `translateY(${drag.dy}px)`;
+      });
+      const endDrag = () => {
+        if (!drag) return;
+        el.sheet.classList.remove('dragging');
+        const far = drag.dy > 56;
+        drag = null;
+        el.sheet.style.transform = '';
+        if (far) closeSheet();
+      };
+      el.grip.addEventListener('pointerup', endDrag);
+      el.grip.addEventListener('pointercancel', endDrag);
+
+      // ---------------------------------------------------------------
+      // Menu rendering
+      // ---------------------------------------------------------------
+      function renderMenu() {
+        el.title.textContent = 'More';
+        el.body.innerHTML = '';
+        el.body.className = 'sheet-body';
+        for (const item of visibleItems()) {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'menu-row';
+          row.dataset.item = item.id;
+          row.innerHTML = `<span class="icon">${ICONS[item.icon]}</span>
+            <span class="text"><span class="label"></span><span class="hint"></span></span>
+            ${item.debugOnly ? '<span class="badge">debug</span>' : ''}`;
+          row.querySelector('.label').textContent = item.label;
+          row.querySelector('.hint').textContent = item.hint;
+          row.addEventListener('click', () => {
+            if (row.getAttribute('aria-busy') === 'true') return;
+            item.run(row);
+          });
+          el.body.append(row);
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Copy with async feedback: busy row, then toast (success) or the
+      // hand-copy view with the text pre-selected (failure).
+      // ---------------------------------------------------------------
+      async function simulatedClipboardWrite(text) {
+        await new Promise((r) => setTimeout(r, 450));
+        if (proto.clip === 'fail')
+          throw new Error('Clipboard write was blocked');
+        // A real write when the browser allows it; the prototype's switch
+        // decides the outcome either way.
+        try {
+          await navigator.clipboard?.writeText(text);
+        } catch (_) {
+          /* the switch said "works" */
+        }
+      }
+
+      async function copyText(row, what, text) {
+        const icon = row.querySelector('.icon');
+        const oldIcon = icon.innerHTML;
+        const hint = row.querySelector('.hint');
+        const oldHint = hint.textContent;
+        row.setAttribute('aria-busy', 'true');
+        icon.innerHTML = '<span class="spinner"></span>';
+        hint.textContent = 'Copying...';
+        try {
+          await simulatedClipboardWrite(text);
+          closeSheet();
+          const lines = text.split('\n').length;
+          showToast(`${what} copied · ${lines.toLocaleString('en')} lines`);
+        } catch (_) {
+          showHandCopy(what, text);
+        } finally {
+          row.removeAttribute('aria-busy');
+          icon.innerHTML = oldIcon;
+          hint.textContent = oldHint;
+        }
+      }
+
+      function showHandCopy(what, text) {
+        el.title.textContent = 'Copy by hand';
+        el.body.innerHTML = '';
+        el.body.className = 'fallback';
+        const p = document.createElement('p');
+        p.textContent = `The clipboard did not accept the ${what.toLowerCase()}. The text below is selected: long-press it and choose Copy.`;
+        const ta = document.createElement('textarea');
+        ta.readOnly = true;
+        ta.value = text;
+        ta.setAttribute('aria-label', `${what} text`);
+        const btns = document.createElement('div');
+        btns.className = 'btn-row';
+        const again = document.createElement('button');
+        again.className = 'sheet-btn';
+        again.type = 'button';
+        again.textContent = 'Select all';
+        again.addEventListener('click', () => {
+          ta.focus();
+          ta.select();
+        });
+        const done = document.createElement('button');
+        done.className = 'sheet-btn primary';
+        done.type = 'button';
+        done.textContent = 'Done';
+        done.addEventListener('click', () => closeSheet());
+        btns.append(again, done);
+        el.body.append(p, ta, btns);
+        ta.focus({ preventScroll: true });
+        ta.select();
+        ta.scrollTop = 0;
+      }
+
+      let toastTimer = 0;
+      function showToast(msg) {
+        layoutFloating();
+        el.toast.innerHTML = ICONS.check;
+        el.toast.append(document.createTextNode(msg));
+        el.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2600);
+      }
+
+      function openDebugPanel() {
+        closeSheet(false);
+        layoutFloating();
+        el.debugPanel.classList.remove('hidden');
+        $('debug-close').focus({ preventScroll: true });
+      }
+      function closeDebugPanel() {
+        el.debugPanel.classList.add('hidden');
+      }
+      $('debug-close').addEventListener('click', closeDebugPanel);
+
+      function makeLog(kind) {
+        const out = [];
+        const n = kind === 'app' ? 1284 : kind === 'revisit' ? 37 : 14;
+        const t0 = Date.UTC(2026, 10, 29, 10, 12, 3);
+        for (let i = 0; i < n; i++) {
+          const ts = new Date(t0 + i * 913).toISOString().slice(11, 23);
+          if (kind === 'device') {
+            out.push(
+              [
+                'userAgent: Mozilla/5.0 (Linux; Android 15) Chrome/142',
+                'webxr: immersive-ar supported',
+                'dom-overlay: yes',
+                'absolute-orientation-sensor: yes',
+                'geolocation: granted',
+                'camera-access: granted',
+                'screen: 412x915 @2.625',
+              ][i % 7]
+            );
+          } else if (kind === 'revisit') {
+            out.push(
+              `${ts} [Revisit] match #${i} score ${(0.6 + (i % 7) / 20).toFixed(2)} shift ${(0.4 + (i % 5) / 10).toFixed(2)} m`
+            );
+          } else {
+            const lv = ['INFO', 'DEBUG', 'INFO', 'WARN'][i % 4];
+            const src = ['Gps', 'Ar', 'Recorder', 'Align'][i % 4];
+            out.push(
+              `${ts} ${lv} [${src}] ${['fix ±3.4 m', 'pose tracked', 'frame stored', 'yaw 112.4°'][i % 4]}`
+            );
+          }
+        }
+        return out.join('\n');
+      }
+
+      // ---------------------------------------------------------------
+      // Prototype controls
+      // ---------------------------------------------------------------
+      function setProto(key, v) {
+        proto[key] = v;
+        if (key === 'hud' && v === 'recording') {
+          recStartedAt = performance.now();
+          frames = 0;
+          el.frameCount.textContent = '0';
+        }
+        document
+          .querySelectorAll(`.seg[data-key="${key}"] button`)
+          .forEach((b) =>
+            b.setAttribute('aria-pressed', String(b.dataset.v === v))
+          );
+        renderHud();
+      }
+      document.querySelectorAll('.seg').forEach((seg) => {
+        const key = seg.dataset.key;
+        seg.querySelectorAll('button').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.v === proto[key]));
+          b.addEventListener('click', () => setProto(key, b.dataset.v));
+        });
+      });
+
+      function renderProtoNote() {
+        const shown = !el.more.classList.contains('hidden');
+        const n = visibleItems().length;
+        const hiddenDebug = MENU_ITEMS.slice(0, Number(proto.items)).length - n;
+        let s = shown
+          ? `Button visible. Menu shows ${n} row${n === 1 ? '' : 's'}`
+          : 'Button hidden: debug mode is off and the button is debug-only, so Copy log is unreachable for this tester';
+        if (shown && hiddenDebug > 0)
+          s += ` (${hiddenDebug} debug-only row hidden while debug is off)`;
+        if (shown) s += '.';
+        $('pc-note').textContent = s;
+      }
+
+      const protoBox = $('proto');
+      const protoToggle = $('proto-toggle');
+      function setProtoCollapsed(c) {
+        protoBox.classList.toggle('collapsed', c);
+        protoToggle.setAttribute('aria-expanded', String(!c));
+        $('proto-caret').textContent = c ? '▸' : '▾';
+      }
+      protoToggle.addEventListener('click', () =>
+        setProtoCollapsed(!protoBox.classList.contains('collapsed'))
+      );
+      const pc = params.get('pc');
+      setProtoCollapsed(
+        pc === '0' ? true : pc === '1' ? false : window.innerWidth < 600
+      );
+
+      renderHud();
+      if (params.get('open') === '1') openSheet();
+      if (params.get('open') === 'fallback') {
+        openSheet();
+        const row = el.body.querySelector('[data-item="copy-log"]');
+        if (row) {
+          setProto('clip', 'fail');
+          row.click();
+        }
+      }
+      if (params.get('open') === 'debug') openDebugPanel();
+    </script>
+  </body>
+</html>

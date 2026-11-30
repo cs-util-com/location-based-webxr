@@ -227,12 +227,15 @@ describe("the next open shot", () => {
   });
 });
 
+const FILE = runZipName("abcd1234", new Date(2026, 10, 30, 9, 5).getTime());
+
 describe("the run summary", () => {
   // Why: the tester pastes this back; it must say what is missing and
-  // name no place or time.
+  // name no place, and say that only the file name carries a time.
   it("lists shots taken, missing, pairs ready and light checks", () => {
     const text = summaryText({
       session: "abcd1234",
+      file: FILE,
       spots: 1,
       extra: 0,
       photos: photos({ "light-s1/L1": 100, "light-s1/L2": 40 }),
@@ -246,7 +249,11 @@ describe("the run summary", () => {
     expect(text).toContain("Pairs ready: 1 of 13");
     expect(text).toContain("Light checks: light-s1/L2 changed");
     expect(text).toContain("Retakes: 1");
-    expect(text).toContain(`File: ${runZipName("abcd1234")}`);
+    expect(text).toContain(`File: ${FILE}`);
+    expect(text).toContain(
+      "No location and no names are included; only the file name says when the run started.",
+    );
+    expect(text).not.toContain("no time");
     expect(text).toContain(
       "Pairs measured on this phone: 0, failed: 0, pending (to be measured on the PC): 1",
     );
@@ -266,6 +273,7 @@ describe("the summary's methods and timings", () => {
     });
     const text = summaryText({
       session: "abcd1234",
+      file: FILE,
       spots: 1,
       extra: 0,
       photos: shots,
@@ -307,6 +315,7 @@ describe("the summary's measured pairs", () => {
     });
     const text = summaryText({
       session: "abcd1234",
+      file: FILE,
       spots: 1,
       extra: 0,
       photos: shots,
@@ -321,5 +330,43 @@ describe("the summary's measured pairs", () => {
     expect(text).toContain(
       "Pairs measured on this phone: 1, failed: 1, pending (to be measured on the PC): 0",
     );
+  });
+});
+
+// Why this test matters: a file the page writes for the tester to send
+// starts with the local date and time the run started, so several runs
+// saved into one folder are told apart and sort by when they were taken.
+// Zero padding keeps that order, and a UTC time would name a run by an
+// hour (or a day) the tester never saw on the phone.
+describe("the run zip's name", () => {
+  it("starts with the run's start, zero-padded, then the kind and the session", () => {
+    expect(
+      runZipName("0a1b2c3d", new Date(2026, 0, 2, 3, 4, 59).getTime()),
+    ).toBe("2026-01-02-0304-feature-match-run-0a1b2c3d.zip");
+    expect(
+      runZipName("0a1b2c3d", new Date(2026, 11, 31, 23, 59).getTime()),
+    ).toBe("2026-12-31-2359-feature-match-run-0a1b2c3d.zip");
+  });
+
+  it("reads the device's local time, not UTC", () => {
+    const was = process.env.TZ;
+    // +05:30: the hour, the minute and here the day all differ from UTC.
+    process.env.TZ = "Asia/Kolkata";
+    try {
+      expect(new Date(0).getTimezoneOffset()).toBe(-330);
+      const at = Date.UTC(2026, 2, 5, 20, 45);
+      expect(runZipName("s", at)).toBe(
+        "2026-03-06-0215-feature-match-run-s.zip",
+      );
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+  });
+
+  it("refuses a time that is no date", () => {
+    for (const bad of [Number.NaN, Infinity, 1e300]) {
+      expect(() => runZipName("s", bad)).toThrow(RangeError);
+    }
   });
 });

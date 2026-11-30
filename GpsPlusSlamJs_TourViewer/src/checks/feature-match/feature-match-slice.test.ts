@@ -1032,3 +1032,36 @@ describe("benchWaitText", () => {
     expect(benchWaitText(busy)).toBe("Waits for the pair being measured");
   });
 });
+
+// Why this test matters: the run zip is named by the time the run started.
+// A fresh run takes the page load's time, a resumed one keeps its stored
+// start (its name does not change at a reload), and Start over starts a
+// new run at the reset.
+describe("the run's start time", () => {
+  const T0 = new Date(2026, 0, 2, 3, 4).getTime();
+  const T1 = new Date(2026, 5, 7, 8, 9).getTime();
+
+  it("takes the load's time for a fresh run and keeps a resumed run's", () => {
+    expect(
+      initialFeatureMatchState({ session: "s", startedAt: T1 }).plan.startedAt,
+    ).toBe(T1);
+    const resumed = run(
+      [shot("light-s1/L1")],
+      initialFeatureMatchState({ session: "s", startedAt: T0 }),
+    ).plan;
+    expect(
+      initialFeatureMatchState({ session: "s2", startedAt: T1, plan: resumed })
+        .plan.startedAt,
+    ).toBe(T0);
+  });
+
+  it("starts a reset run at the reset", () => {
+    const before = Date.now();
+    const s = run(
+      [shot("light-s1/L1"), A.planReset()],
+      initialFeatureMatchState({ session: "s", startedAt: T0 }),
+    );
+    expect(s.plan.startedAt).toBeGreaterThanOrEqual(before);
+    expect(s.plan.startedAt).toBeLessThanOrEqual(Date.now());
+  });
+});

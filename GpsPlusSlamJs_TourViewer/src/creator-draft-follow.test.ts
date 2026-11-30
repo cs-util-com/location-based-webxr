@@ -763,6 +763,216 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
   });
 
+  // Why: the reopen's own meta writes, issued when its read still
+  // rejected the id, may land after the old store's claim rewrote the
+  // meta without it. Nothing ordered the two, so a late write re-rejected
+  // the id on disk and the next open hid the claimed edit. Held at its
+  // put, the reopen's first write already holds its list (the run-time
+  // list must drop the claimed id), and its last has no later write to
+  // mend the disk (the claim must wait for it).
+  it.each([
+    ["first", 1],
+    ["last", 2],
+  ])(
+    "a reopen's %s meta write held past the claim does not reject the id again",
+    async (_which, nth) => {
+      const { ns, page } = await deleted(true);
+      const wrote = page.draft.writeObject(pin("a", "edited"));
+      page.draft.reset();
+      let openGate: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        openGate = resolve;
+      });
+      let metaPuts = 0;
+      ns.beforePut = async (key) => {
+        if (key !== META_KEY) return;
+        metaPuts += 1;
+        if (metaPuts < nth) return;
+        ns.beforePut = null;
+        await gate;
+      };
+      page.draft.present(OLD);
+      await flush();
+      ns.releasePuts();
+      await flush();
+      openGate();
+      expect(await wrote).toBe(true);
+      await flush();
+      const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+        rejected?: string[];
+      };
+      expect(meta.rejected ?? []).not.toContain("a");
+      const next = await wired(ns);
+      expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+    },
+  );
+
+  // Why: the same held write, with the reopen closed again before it
+  // landed. Its spent commit, queued behind it, then runs for a store that
+  // is no longer the open tour's, so it can only drop the ids claimed in
+  // this namespace since its call. The claim was made through the OLDER
+  // store object of the same namespace: a filter that looked only at the
+  // reopen's own claims wrote the rejection back, and the next open hid
+  // the claimed edit and swept it.
+  it("a reopen closed while its held meta write waits does not reject an id the older store claimed", async () => {
+    const { ns, page } = await deleted(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let metaPuts = 0;
+    ns.beforePut = async (key) => {
+      if (key !== META_KEY) return;
+      metaPuts += 1;
+      ns.beforePut = null;
+      await gate;
+    };
+    page.draft.present(OLD);
+    await flush();
+    // The reopen's commit is queued behind its held first write.
+    page.draft.reset();
+    ns.releasePuts();
+    await flush();
+    openGate();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(metaPuts, "the reopen's first meta write was held").toBe(1);
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
+    const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+      rejected?: string[];
+    };
+    expect(meta.rejected ?? []).not.toContain("a");
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+  });
+
+  // Why: the two tests above rest on the reopen taking the spent path
+  // (its draft holds nothing but the rejected id), whose commit is the
+  // reopen's second meta write. Were it not spent, "last" would hold no
+  // write at all and pass without proving the queue order.
+  it("the reopen after Delete it is spent: its stamp and its commit both write the meta", async () => {
+    const { ns, page } = await deleted(true);
+    page.draft.reset();
+    let metaPuts = 0;
+    ns.beforePut = (key) => {
+      if (key === META_KEY) metaPuts += 1;
+      return Promise.resolve();
+    };
+    page.draft.present(OLD);
+    await flush();
+    expect(metaPuts).toBe(2);
+    expect(page.dom.draftOffer.hidden, "nothing is offered").toBe(true);
+  });
+
+  // Why: a meta write the page issued before the tour closed can run after
+  // the close, in the claims queue behind the claim of an id edited after
+  // "Delete it". It held the list captured at its call, the id still in
+  // it, so it wrote the rejection back over the claim: the edit, reported
+  // landed, was hidden by the next read and swept by the next open.
+  it("a meta write issued before the close and run after the claim does not reject the id again", async () => {
+    const { ns, page } = await deleted(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    ns.beforePut = async (key) => {
+      if (key !== META_KEY) return;
+      ns.beforePut = null;
+      await gate;
+    };
+    const earlier = page.draft.saveMeta();
+    const later = page.draft.saveMeta();
+    page.draft.reset();
+    await flush();
+    // The sweep lets the edit run: its claim queues behind the held write.
+    ns.releasePuts();
+    await flush();
+    openGate();
+    expect(await wrote).toBe(true);
+    expect(await earlier).toBe(true);
+    expect(await later).toBe(true);
+    await flush();
+    const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+      rejected?: string[];
+    };
+    expect(meta.rejected ?? []).not.toContain("a");
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+  });
+
+  // Why: a reopen whose draft is spent rebuilds its rejections from the
+  // ids its read saw on disk, after awaiting the hosted zip's codes. A
+  // claim that landed during that await had dropped the id from the open
+  // lists; the rebuild rejected it again and the spent draft's sweep
+  // removed the claimed edit, reported landed.
+  it("a claim that lands while a spent reopen reads the hosted codes keeps the edit", async () => {
+    const ns = namespaces();
+    const first = await wired(ns);
+    expect(await first.draft.writeObject(pin("a", "draft"))).toBe(true);
+    await flush();
+    // A page holding a code: "Delete it" keeps the codes record, so the
+    // reopen's draft holds a code to compare with the hosted zip.
+    const code = { id: "code1", json: JSON.stringify({ id: "code1" }) };
+    const page = await wired(ns, tourOf([pin("a")]), OLD, code);
+    expect(page.dom.draftOffer.hidden, "the draft is offered").toBe(false);
+    ns.holdRemovesOf = new RegExp(`^${objectKey("a")}$`);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(page.dom.draftOffer.hidden, "Delete it landed").toBe(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    let hostedRead: () => void = () => undefined;
+    const hosted = new Promise<string>((resolve) => {
+      hostedRead = () => resolve(code.json);
+    });
+    page.ctx.session = {
+      archive: { url: "https://example.test/tour.zip", size: 2048 },
+      hostedFileName: () => null,
+      entries: [{ filename: "tour.json" }, { filename: "qr/code1.json" }],
+      loadEntryText: () => hosted,
+    } as never;
+    page.draft.present(OLD);
+    await flush();
+    // The edit runs and claims the id while the reopen awaits the zip.
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    hostedRead();
+    await flush();
+    expect(page.dom.draftOffer.hidden, "the draft was spent").toBe(true);
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
+    const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+      rejected?: string[];
+    };
+    expect(meta.rejected ?? []).not.toContain("a");
+  });
+
+  // Why: the claim lands and the disk no longer rejects the id, but the
+  // reopened page still counted it among the disk's rejections, so its
+  // next edit of that id "claimed" it again: it removed the files the
+  // claimed edit had written, its photo among them.
+  it("an edit of the id after the claim landed keeps the claimed edit's photo", async () => {
+    const { ns, page } = await deleted(true);
+    const picture = new Blob(["JPEG"], { type: "image/jpeg" });
+    const wrote = page.draft.writeObject(pin("a", "edited"), picture);
+    page.draft.reset();
+    page.draft.present(OLD);
+    await flush();
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(ns.files(OLD).has(photoKey("a")), "the claimed photo").toBe(true);
+    expect(await page.draft.writeObject(pin("a", "edited again"))).toBe(true);
+    await flush();
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain(
+      "edited again",
+    );
+    expect(ns.files(OLD).has(photoKey("a")), "the photo stays").toBe(true);
+  });
+
   // Why: the same edit, run once a Finish moved the draft to the saved
   // file's key: it landed in the old namespace under the rejection, the
   // copy carried it, and the new meta rejected the id again.

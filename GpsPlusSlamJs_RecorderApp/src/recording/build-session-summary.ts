@@ -70,8 +70,6 @@ export interface SessionSummaryInputs {
   alignmentSnapshotNuePositions: readonly Vector3[];
   /** Reference-point entries (recorder `refPoints` slice). */
   refPoints: readonly RefPointEntry[];
-  /** Phase markers dropped this recording (recorder `phaseMarkers` slice). */
-  phaseMarkerCount: number;
 }
 
 /**
@@ -102,7 +100,6 @@ export function buildSessionSummary(
     alignmentMatrix,
     alignmentSnapshotNuePositions,
     refPoints,
-    phaseMarkerCount,
   } = inputs;
 
   const firstGps = gpsPositions.length > 0 ? gpsPositions[0] : null;
@@ -117,7 +114,6 @@ export function buildSessionSummary(
     },
     gpsEventCount: gpsPositions.length,
     refPointCount: refPoints.length,
-    phaseMarkerCount,
     imageCount,
     depthSampleCount,
     errors,

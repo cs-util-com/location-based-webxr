@@ -9,6 +9,8 @@ import {
   planReducer,
   planRetakes,
   planText,
+  runStartedAt,
+  withRunStart,
   type PhotoMeta,
   type PlanAction,
   type RunPlan,
@@ -192,17 +194,19 @@ describe("the run plan by shots", () => {
     }
   });
 
-  // Why: a new run keeps how the tester likes to shoot.
+  // Why: a new run keeps how the tester likes to shoot, and starts at
+  // the reset: its zip is named by that time, not the dropped run's.
   it("resets to an empty run with the settings kept", () => {
     const p = run([
       { type: "settings", settings: { countdown: 0 } },
       { type: "size", spots: 2, extra: 2 },
       shoot("light-s1/L1", "p1"),
-      { type: "reset" },
+      { type: "reset", at: 1_700_000_000_000 },
     ]);
     expect(p).toEqual({
       ...EMPTY_PLAN,
       settings: { ...DEFAULT_SETTINGS, countdown: 0 },
+      startedAt: 1_700_000_000_000,
     });
   });
 });
@@ -382,7 +386,7 @@ describe("skipped shots", () => {
     expect(parsePlan(JSON.stringify(raw))?.skipped).toEqual(["light-s1/L3"]);
     delete raw.skipped;
     expect(parsePlan(JSON.stringify(raw))?.skipped).toEqual([]);
-    expect(run([{ type: "reset" }], p).skipped).toEqual([]);
+    expect(run([{ type: "reset", at: 1 }], p).skipped).toEqual([]);
   });
 });
 
@@ -422,5 +426,72 @@ describe("the camera report of a photo", () => {
     expect(
       parsePlan(JSON.stringify(stored))?.shots["flat-s1/F1"]?.photo.camera,
     ).toEqual({ zoom: 1 });
+  });
+});
+
+// Why this test matters: the run zip's name starts with the local time the
+// run started, so runs saved into one folder are told apart and sort by
+// when they were taken. The start must outlive a reload (a resumed run
+// keeps its name), and a plan stored before the start was recorded must
+// still give a valid name.
+describe("the run's start time", () => {
+  const T0 = new Date(2026, 0, 2, 3, 4).getTime();
+  const T1 = new Date(2026, 5, 7, 8, 9).getTime();
+
+  it("is stored with the plan and read back; a bad value is dropped alone", () => {
+    const p = withRunStart(run([shoot("light-s1/L1", "p1")]), T0);
+    expect(p.startedAt).toBeUndefined();
+    const fresh = withRunStart(EMPTY_PLAN, T0);
+    expect(fresh.startedAt).toBe(T0);
+    const started = run([shoot("light-s1/L1", "p1")], fresh);
+    expect(parsePlan(planText(started))).toEqual(started);
+    for (const bad of ["x", -1, 0, 1e300, null, true]) {
+      const raw = JSON.parse(planText(started)) as Record<string, unknown>;
+      raw.startedAt = bad;
+      const back = parsePlan(JSON.stringify(raw));
+      expect(back?.startedAt).toBeUndefined();
+      expect(Object.keys(back?.shots ?? {})).toEqual(["light-s1/L1"]);
+    }
+  });
+
+  it("is this load's time for a run not started yet, and kept once it has", () => {
+    // Nothing taken or skipped: the run starts now, even over a stale time.
+    expect(withRunStart(EMPTY_PLAN, T1).startedAt).toBe(T1);
+    expect(withRunStart({ ...EMPTY_PLAN, startedAt: T0 }, T1).startedAt).toBe(
+      T1,
+    );
+    // A resumed run keeps its original start.
+    const resumed = run(
+      [shoot("light-s1/L1", "p1")],
+      withRunStart(EMPTY_PLAN, T0),
+    );
+    expect(withRunStart(resumed, T1).startedAt).toBe(T0);
+    // A skip alone has started the run too.
+    const skipped = run(
+      [{ type: "skip", shots: ["light-s1/L1"] }],
+      withRunStart(EMPTY_PLAN, T0),
+    );
+    expect(withRunStart(skipped, T1)).toBe(skipped);
+    // A non-time leaves the plan as it is.
+    expect(withRunStart(EMPTY_PLAN, Number.NaN)).toBe(EMPTY_PLAN);
+  });
+
+  it("names the stored start, else the save time for a plan stored before it", () => {
+    const resumed = run(
+      [shoot("light-s1/L1", "p1")],
+      withRunStart(EMPTY_PLAN, T0),
+    );
+    expect(runStartedAt(resumed, T1)).toBe(T0);
+    const older = run([shoot("light-s1/L1", "p1")]);
+    expect(older.startedAt).toBeUndefined();
+    expect(runStartedAt(older, T1)).toBe(T1);
+  });
+
+  it("starts a reset run at the reset, and a reset with no valid time has none", () => {
+    const p = run([shoot("light-s1/L1", "p1")], withRunStart(EMPTY_PLAN, T0));
+    expect(run([{ type: "reset", at: T1 }], p).startedAt).toBe(T1);
+    expect(
+      run([{ type: "reset", at: Number.NaN }], p).startedAt,
+    ).toBeUndefined();
   });
 });

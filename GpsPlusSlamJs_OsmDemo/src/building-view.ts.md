@@ -447,6 +447,10 @@ file owns the material swap and when the colours are refreshed.
   over the field's own range, so a new field is a new range; leaving the old
   colours would show the previous position's relief over this position's ground —
   the half-swapped scene this demo has twice had to engineer away.
+- **`setTerrain` hands the city shadows the field's relief**
+  (`cityShadows.groundChanged(groundReliefOf(field))`): the shadow fit's
+  city box spans the terrain's lowest and highest ground, not only the
+  buildings (`city-shadows.ts.md`; `building-view-city-shadows.test.ts`).
 - **The ground plane FOLLOWS the sampled window, and that is what keeps the GLSL
   offset-free.** `setTerrain` positions the plane at the field's `centreEnu`
   (`groundPositionFor`, exported so `far-field.test.ts` can assert the

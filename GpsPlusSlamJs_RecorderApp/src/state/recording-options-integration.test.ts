@@ -80,7 +80,6 @@ describe('Recording Options Integration', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
         revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
@@ -115,7 +114,6 @@ describe('Recording Options Integration', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
         revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
@@ -339,7 +337,6 @@ describe('Recording Options Integration', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
         revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
@@ -405,7 +402,6 @@ describe('Recording Options Integration', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
         revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
@@ -470,7 +466,6 @@ describe('Recording Options Integration', () => {
         visualization: { ...DEFAULT_RECORDING_OPTIONS.visualization },
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
-        loopClosureDebug: { ...DEFAULT_RECORDING_OPTIONS.loopClosureDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
         revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };

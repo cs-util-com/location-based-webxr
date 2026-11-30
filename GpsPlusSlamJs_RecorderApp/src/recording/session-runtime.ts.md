@@ -26,6 +26,12 @@ scenario name used when it has none.
   - `imageQualityClient` — the off-thread analyzer worker, `null` when the
     quality gate is off.
   - `absCompassHudTimer` — the live magnetic-heading poll.
+  - `perfSamples`: the recording's perf-sample window
+    (`perf-sample-window.ts`), started after `startSession` and finished
+    by `stopLiveFeeds`; `null` between recordings.
+  - `logCollector`: the recording's log (`session-log-collector.ts`),
+    opened at Start and collecting until the summary is left (so a
+    packaging failure after Stop is in it), then closed and dropped.
 - `FALLBACK_SCENARIO` — the single fallback scenario name, aliasing
   `session-zip-naming.DEFAULT_SCENARIO`.
 

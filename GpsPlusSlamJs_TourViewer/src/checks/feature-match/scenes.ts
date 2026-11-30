@@ -324,12 +324,26 @@ export function nextOpen(
 
 // --- the summary ---------------------------------------------------------------
 
-/** The run's zip, named by the session token only. */
-export const runZipName = (session: string): string =>
-  `feature-match-run-${session}.zip`;
+/**
+ * The run's zip: `YYYY-MM-DD-HHMM-feature-match-run-<session>.zip`, the
+ * local date and time the run started (`startedAt`, epoch ms) first, so
+ * runs saved into one folder are told apart and sort by when they were
+ * taken. Throws a RangeError for a time that is no date.
+ */
+export function runZipName(session: string, startedAt: number): string {
+  const d = new Date(startedAt);
+  if (!Number.isFinite(d.getTime())) {
+    throw new RangeError(`runZipName: no date: ${String(startedAt)}`);
+  }
+  const two = (n: number): string => String(n).padStart(2, "0");
+  const stamp = `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+  return `${stamp}-feature-match-run-${session}.zip`;
+}
 
 export interface SummaryInput {
   readonly session: string;
+  /** The run zip's name (`runZipName`). */
+  readonly file: string;
   readonly spots: number;
   readonly extra: number;
   readonly photos: ShotPhotos;
@@ -398,8 +412,8 @@ export function summaryText(i: SummaryInput): string {
     `Pairs measured on this phone: ${String(measured)}, failed: ${String(failed)}, pending (to be measured on the PC): ${String(keys.length - measured - failed)}`,
     ...(i.methods ? [methodsLine(i.methods)] : []),
     timings,
-    `File: ${runZipName(i.session)}`,
+    `File: ${i.file}`,
     `Phone: ${i.device}`,
-    "No location, no time and no names are included.",
+    "No location and no names are included; only the file name says when the run started.",
   ].join("\n");
 }

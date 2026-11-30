@@ -1,9 +1,9 @@
 /**
  * Why these tests matter: every recorder tap that records something (the
- * reference-point mark, the phase marker) asks this predicate whether its
- * dispatch can still reach the recording's `actions/`. Saying yes in the stop
- * window, or for a state without a `recording` slice, would confirm a marker
- * on screen that the zip never gets.
+ * reference-point mark) asks this predicate whether its dispatch can still
+ * reach the recording's `actions/`. Saying yes in the stop window, or for a
+ * state without a `recording` slice, would confirm a mark on screen that the
+ * zip never gets.
  */
 import { describe, it, expect } from 'vitest';
 import { isRecordingActive } from './recording-active';

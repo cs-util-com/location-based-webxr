@@ -23,6 +23,7 @@ const {
   mockVisualizerInstance,
   mockWireOccupancyGridSubscribers,
   occupancyGridDisposers,
+  perfSampleWindowSentinel,
 } = vi.hoisted(() => {
   const mockOccupancyGridInstance = {
     addSample: vi.fn(),
@@ -34,6 +35,14 @@ const {
     dispose: vi.fn(),
   };
   const occupancyGridDisposers: Array<() => void> = [];
+  // What the mocked session handlers report as the current perf window.
+  const perfSampleWindowSentinel = {
+    frame: () => {},
+    qrCapture: () => {},
+    depthSample: vi.fn(),
+    qualityVerdict: () => {},
+    finish: () => {},
+  };
   // Constructor mocks need `function` implementations — arrow functions
   // are not constructable, so `new OccupancyGrid()` would throw (silently
   // swallowed by main.ts's best-effort try/catch).
@@ -52,6 +61,7 @@ const {
       return dispose;
     }),
     occupancyGridDisposers,
+    perfSampleWindowSentinel,
   };
 });
 
@@ -113,7 +123,7 @@ vi.mock('gps-plus-slam-app-framework/ar/depth-occluder', () => ({
   DepthOccluder: mockDepthOccluderCtor,
 }));
 // The relocalization feed registers its own frame callback; it is covered
-// in main.loop-closure-wiring.test.ts and kept out of the counts here.
+// in main.relocalization-wiring.test.ts and kept out of the counts here.
 vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
   startRelocalizationFeed: vi.fn(() => ({
     frame: vi.fn(),
@@ -125,6 +135,12 @@ vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
 
 vi.mock('gps-plus-slam-app-framework/ar/xr-frame-loop', () => ({
   registerXrFrameUpdate: mockRegisterXrFrameUpdate,
+}));
+// The perf samples' frame feed registers its own frame callback on every
+// Enter AR; kept out so the frame registry here holds only the occluder's.
+vi.mock('./recording/perf-sample-sources', () => ({
+  RECORDER_PERF_SOURCES: {},
+  wirePerfSampleFrames: vi.fn(() => () => {}),
 }));
 
 // ---------- mocks for the modules under test ----------
@@ -282,7 +298,6 @@ vi.mock('./state/recording-options', () => ({
       gpsAlignmentMarkers: true,
       compassCubes: true,
     },
-    loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
     revisitCorrection: { enabled: false },
   }),
@@ -372,6 +387,7 @@ vi.mock('./ref-points/ref-point-handlers', () => ({
 }));
 vi.mock('./recording/recording-session-handlers', () => ({
   createRecordingSessionHandlers: vi.fn().mockReturnValue({
+    getPerfSampleWindow: () => perfSampleWindowSentinel,
     handleStartRecording: vi.fn(),
     handleStopRecording: vi.fn(),
     recordCaptureFailure: vi.fn(),
@@ -408,6 +424,7 @@ import {
   type CapturedImage,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { add2dImage } from 'gps-plus-slam-app-framework/state';
+import { wirePerfSampleFrames } from './recording/perf-sample-sources';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 
@@ -429,6 +446,17 @@ describe('Occupancy-grid cube wiring in live AR', () => {
       <div id="replay-controls" class="hidden"></div>
       <div id="ref-point-picker-modal"></div>
     `;
+  });
+
+  // Why: the perf samples get their frames only through this wiring; a
+  // feed that is not registered, or that reads a window other than the
+  // session handlers' current one, records notes with zero frames.
+  it("registers the perf frame feed on Enter AR, reading the handlers' window", async () => {
+    await handleEnterARForTesting();
+
+    expect(wirePerfSampleFrames).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(wirePerfSampleFrames).mock.calls[0]![0];
+    expect(deps.getWindow()).toBe(perfSampleWindowSentinel);
   });
 
   it('creates the grid + cube visualizer on the AR world group and wires them after AR init', async () => {
@@ -715,6 +743,22 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     // Same reference — nothing was rebuilt, so no field can be dropped
     expect(dispatched).toBe(sample);
     expect(dispatched?.projectionMatrix).toEqual(sample.projectionMatrix);
+  });
+
+  // Why: depth samples arrive several times a second and are not logged one
+  // line each; the perf note's count is where their rate shows, so each one
+  // must reach the session handlers' current perf window.
+  it("counts each captured depth sample in the handlers' perf window", async () => {
+    await handleEnterARForTesting();
+    const handler = vi.mocked(initAR).mock.calls[0]?.[3]?.depth?.onCaptured;
+    perfSampleWindowSentinel.depthSample.mockClear();
+    handler!({
+      timestamp: 1,
+      cameraPos: [0, 0, 0],
+      cameraRot: [0, 0, 0, 1],
+      points: [],
+    });
+    expect(perfSampleWindowSentinel.depthSample).toHaveBeenCalledTimes(1);
   });
 
   /**

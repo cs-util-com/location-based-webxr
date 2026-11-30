@@ -51,7 +51,6 @@ function setupMinimalDOM(): void {
     <button id="btn-stop" class="hidden"></button>
     <button id="btn-ref-point" class="hidden"></button>
     <button id="btn-new-ref-point" class="hidden"></button>
-    <button id="btn-phase-mark" class="hidden"></button>
     <button id="btn-map"></button>
     <button id="btn-open-folder"></button>
     <button id="btn-choose-save"></button>
@@ -90,7 +89,6 @@ function createMockCallbacks(): UICallbacks {
     onStopRecording: vi.fn(),
     onMarkRefPoint: vi.fn(),
     onMarkNewRefPoint: vi.fn(),
-    onMarkPhase: vi.fn(),
     onToggleMap: vi.fn(),
     onMapZoomIn: vi.fn(),
     onMapZoomOut: vi.fn(),
@@ -164,7 +162,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -184,7 +181,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -231,7 +227,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -250,7 +245,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -271,7 +265,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
     `;
 
     expect(() => initUI(createMockCallbacks())).toThrow(
@@ -962,7 +955,6 @@ describe('updateStatus', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
     initUI(createMockCallbacks());
@@ -1989,7 +1981,6 @@ describe('resetUIForNewRecording', () => {
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <div id="setup-modal" class="hidden"></div>
       <div id="new-scenario-section" class="hidden"></div>
       <input id="new-scenario-name" type="text" />
@@ -2028,7 +2019,6 @@ describe('resetUIForNewRecording', () => {
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <div id="setup-modal" class="hidden"></div>
       <div id="new-scenario-section" class="hidden"></div>
       <input id="new-scenario-name" type="text" />
@@ -2347,60 +2337,6 @@ describe('setNewRefPointButtonVisible', () => {
     expect(btn.classList.contains('hidden')).toBe(true);
   });
 
-  // Why: the phase button exists only while recording (a marker outside a
-  // recording would be refused), and a new recording must not start out
-  // showing the previous walk's last number.
-  it('shows the phase button only while recording, and resets its number for the next one', async () => {
-    vi.resetModules();
-    setupMinimalDOM();
-    const fresh = await import('./hud.js');
-    const cbs = createMockCallbacks();
-    fresh.initUI(cbs);
-    const btn = document.getElementById('btn-phase-mark')!;
-
-    fresh.showRecordingControls();
-    expect(btn.classList.contains('hidden')).toBe(false);
-    fresh.setPhaseMarkButtonLabel(3);
-    expect(btn.textContent).toBe('🏁 Phase 3');
-    btn.click();
-    expect(cbs.onMarkPhase).toHaveBeenCalledOnce();
-
-    fresh.hideRecordingControls();
-    expect(btn.classList.contains('hidden')).toBe(true);
-    expect(btn.textContent).toBe('🏁 Phase');
-
-    // "New recording" from the summary goes through resetUIForNewRecording,
-    // not hideRecordingControls; it must reset the label too.
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(4);
-    fresh.resetUIForNewRecording({ keepFolder: true });
-    expect(btn.classList.contains('hidden')).toBe(true);
-    expect(btn.textContent).toBe('🏁 Phase');
-  });
-
-  // Why: the button's aria-label overrides its text for screen readers, so
-  // a label that stayed "Mark phase" hid the count from them; it must move
-  // with the visible number and drop back to "Mark phase" on every reset.
-  it('keeps the phase button aria-label in step with its count', async () => {
-    vi.resetModules();
-    setupMinimalDOM();
-    const fresh = await import('./hud.js');
-    fresh.initUI(createMockCallbacks());
-    const btn = document.getElementById('btn-phase-mark')!;
-
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(3);
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase, 3 marked');
-
-    fresh.hideRecordingControls();
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase');
-
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(5);
-    fresh.resetUIForNewRecording({ keepFolder: true });
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase');
-  });
-
   // Why: Clicking the + button should call onMarkNewRefPoint to trigger
   // handleMarkRefPoint({ forceNew: true }) via main.ts wiring.
   it('calls onMarkNewRefPoint when btn-new-ref-point is clicked', () => {
@@ -2430,7 +2366,6 @@ describe('updatePermissionStatus — Grant Permissions button visibility', () =>
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <button id="btn-map"></button>
       <button id="btn-open-folder"></button>
       <button id="btn-choose-save"></button>

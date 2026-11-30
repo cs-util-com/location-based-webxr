@@ -9,10 +9,11 @@
  * such a boundary produces a plausible-looking answer that is simply wrong,
  * which is why every consumer either declines or segments there.
  *
- * ONE list, because two consumers now depend on it and they must agree: the
- * tour viewer's capture-time geo join (which declines) and the recorder's QR
- * sighting fold (which segments). A copy that drifted would make one of them
- * silently accept what the other refuses.
+ * ONE list, because two consumers depend on it and they must agree: the
+ * tour viewer's capture-time geo join (which declines) and the QR slice's
+ * frame epoch (`qr-detected-slice.ts`, which segments: each epoch is one
+ * odometry frame). A copy that drifted would make one of them silently
+ * accept what the other refuses.
  */
 export const SEGMENTING_ACTION_TYPES = [
   'gpsData/odometryTrackingRestarted',

@@ -125,7 +125,6 @@ const {
         compassCubes: true,
         statsOverlay: false,
       },
-      loopClosureDebug: { detectorEnabled: false },
       arSpaceCorrection: { applyEnabled: false },
       revisitCorrection: { enabled: false },
     },

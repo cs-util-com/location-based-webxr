@@ -19,7 +19,7 @@ Re-exports from `gps-plus-slam-js`:
 | `arNorthBearingDeg`                              | function | AR-north bearing for compass comparison                                            |
 | `bearingDeltaDeg`                                | function | Signed difference between two bearings                                             |
 | `odometryTrackingRestarted`                      | action   | RecorderApp `main.ts`                                                              |
-| `createLoopClosureHandler`                       | factory  | RecorderApp live loop-closure detection (operator-gated, default OFF)              |
+| `createLoopClosureHandler`                       | factory  | Public API only; no app in this repo wires it (kept for external consumers)        |
 | `createGpsSlamStore`                             | factory  | RecorderApp `recording-replay.integration.test.ts`                                 |
 | `validateLicenseKey`                             | function | RecorderApp tests that exercise licensed math (e.g. visualization)                 |
 | `gpsPointSourceOf`                               | function | TourViewer keep-alive: re-votes on device fixes only (`qr-vote-keep-alive.ts`)     |
