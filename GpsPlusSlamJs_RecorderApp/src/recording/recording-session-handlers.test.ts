@@ -1616,25 +1616,24 @@ describe('handleStopRecording', () => {
   it('keeps the guard of a newer Stop when an older one settles', async () => {
     let releaseFirst: (() => void) | undefined;
     let releaseSecond: (() => void) | undefined;
-    (mockStore.writeSessionMetadata as ReturnType<typeof vi.fn>)
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFirst = resolve;
-          })
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseSecond = resolve;
-          })
-      );
+    const firstWrite = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const secondWrite = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const writeMetadata = mockStore.writeSessionMetadata as ReturnType<
+      typeof vi.fn
+    >;
+    writeMetadata
+      .mockReturnValueOnce(firstWrite)
+      .mockReturnValueOnce(secondWrite);
 
     const first = handlers.handleStopRecording();
-    await vi.waitFor(() => expect(releaseFirst).toBeDefined());
+    await vi.waitFor(() => expect(writeMetadata).toHaveBeenCalledTimes(1));
     handlers.reset();
     const second = handlers.handleStopRecording();
-    await vi.waitFor(() => expect(releaseSecond).toBeDefined());
+    await vi.waitFor(() => expect(writeMetadata).toHaveBeenCalledTimes(2));
 
     releaseFirst?.();
     await first;
