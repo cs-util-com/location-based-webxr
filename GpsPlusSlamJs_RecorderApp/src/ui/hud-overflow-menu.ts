@@ -160,6 +160,8 @@ export interface HudOverflowMenuDeps {
   readonly isRecording: () => boolean;
   /** The controls the pill must never cover, hidden ones included. */
   readonly keepOut: () => readonly Element[];
+  /** Called when the menu opens (the app closes the debug panel). */
+  readonly onOpen?: () => void;
 }
 
 export interface HudOverflowMenu {
@@ -263,7 +265,6 @@ export function createHudOverflowMenu(
   divider.setAttribute('aria-hidden', 'true');
   const dots = element('button', 'hud-more-btn', 'btn-hud-more');
   dots.type = 'button';
-  dots.setAttribute('aria-haspopup', 'menu');
   dots.setAttribute('aria-expanded', 'false');
   dots.setAttribute('aria-controls', 'hud-menu-drawer');
   dots.setAttribute('aria-label', 'More actions');
@@ -278,8 +279,10 @@ export function createHudOverflowMenu(
   const inner = element('div', 'hud-drawer-inner');
   const body = element('div', 'hud-drawer-body');
   const caption = element('div', 'hud-drawer-caption', 'hud-menu-caption');
+  // Plain buttons in a labelled group: the drawer is a disclosure (the dots
+  // carry aria-expanded), not an ARIA menu with its arrow-key contract.
   const menu = element('div', 'hud-menu', 'hud-menu');
-  menu.setAttribute('role', 'menu');
+  menu.setAttribute('role', 'group');
   menu.setAttribute('aria-label', 'More actions');
   body.append(caption, menu);
   inner.append(body);
@@ -304,7 +307,6 @@ export function createHudOverflowMenu(
   const rowFor = (item: HudMenuItem): HTMLButtonElement => {
     const row = element('button', 'hud-menu-item');
     row.type = 'button';
-    row.setAttribute('role', 'menuitem');
     row.dataset['item'] = item.id;
     const label = element('span', 'hud-menu-label');
     label.textContent = item.label;
@@ -318,7 +320,6 @@ export function createHudOverflowMenu(
     const rows: HTMLElement[] = normal.map(rowFor);
     if (debug.length > 0) {
       const heading = element('div', 'hud-menu-group-label');
-      heading.setAttribute('role', 'presentation');
       heading.textContent = 'Debug';
       rows.push(heading, ...debug.map(rowFor));
     }
@@ -434,8 +435,16 @@ export function createHudOverflowMenu(
       renderCaption();
       renderRows();
     }
+    const opening = view === 'closed';
     view = next;
     render();
+    if (opening) {
+      try {
+        deps.onOpen?.();
+      } catch (err) {
+        log.warn('The menu opened, but its onOpen hook failed:', err);
+      }
+    }
   }
 
   // --- The dots: a deliberate tap toggles ----------------------------------
@@ -579,6 +588,7 @@ export function createHudOverflowMenu(
       );
       pill.style.maxHeight = '';
       pill.style.minWidth = '';
+      document.documentElement.style.removeProperty('--hud-pill-bottom');
     },
   };
   return api;

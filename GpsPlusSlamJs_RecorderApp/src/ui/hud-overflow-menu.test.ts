@@ -143,7 +143,11 @@ describe('createHudOverflowMenu', () => {
   afterEach(() => menu.dispose());
 
   it('adds the dots with their aria state and opens and closes on them', () => {
-    expect(dots().getAttribute('aria-haspopup')).toBe('menu');
+    // A disclosure of plain buttons, not an ARIA menu.
+    expect(dots().hasAttribute('aria-haspopup')).toBe(false);
+    expect(
+      document.querySelector('[role="menu"], [role="menuitem"]')
+    ).toBeNull();
     expect(pill().classList.contains('has-more')).toBe(true);
     dots().click(); // a keyboard click (detail 0)
     expect(menu.view()).toBe('menu');
@@ -279,9 +283,41 @@ describe('createHudOverflowMenu', () => {
     });
   });
 
+  // Why: the debug panel and the open menu would stack over each other;
+  // opening the menu is the moment the app closes the panel.
+  it('calls onOpen once per opening, and a throwing hook does not break the menu', () => {
+    menu.dispose();
+    const onOpen = vi.fn(() => {
+      throw new Error('boom');
+    });
+    menu = createHudOverflowMenu({
+      pill: pill(),
+      head: pill().querySelector('.hud-pill-head')!,
+      info: document.getElementById('hud-info')!,
+      status: document.getElementById('status')!,
+      items,
+      isRecording: () => false,
+      keepOut: () => [],
+      onOpen,
+    });
+    menu.open();
+    expect(menu.view()).toBe('menu');
+    menu.showManualCopy('Copy log', 'text');
+    menu.close();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    menu.open();
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
   it('caps the pill height and removes everything it added on dispose', () => {
     expect(pill().style.maxHeight).toMatch(/px$/);
+    expect(
+      document.documentElement.style.getPropertyValue('--hud-pill-bottom')
+    ).toMatch(/px$/);
     menu.dispose();
+    expect(
+      document.documentElement.style.getPropertyValue('--hud-pill-bottom')
+    ).toBe('');
     expect(document.getElementById('btn-hud-more')).toBeNull();
     expect(document.getElementById('hud-menu-drawer')).toBeNull();
     expect(pill().classList.contains('has-more')).toBe(false);

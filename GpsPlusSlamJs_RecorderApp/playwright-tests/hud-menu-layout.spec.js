@@ -165,7 +165,11 @@ for (const vp of VIEWPORTS) {
         expect(!!c && overlaps(panel, c), `the panel covers ${id}`).toBe(false);
       }
       expect(panel.y).toBeGreaterThanOrEqual(-EPS);
-      await page.locator('#debug-wheel-close').click();
+      // Opening the menu again closes the panel, so the two never stack.
+      await more.click();
+      await expect(page.locator('#debug-wheel-panel')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
     });
 
     await test.step('over the summary, the card starts under the pill and the menu still opens', async () => {

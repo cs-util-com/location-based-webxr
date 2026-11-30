@@ -32,7 +32,7 @@ sheet`) and `nextMenuView(view, event)`, the pure open/close logic.
 viewportHeight, keepOut })`: the tallest the pill may get; a control
   counts as below the pill when it overlaps the pill's horizontal band.
 - `createHudOverflowMenu({ pill, head, info, status, items, isRecording,
-keepOut })` → `HudOverflowMenu { view(), open(), close(),
+keepOut, onOpen? })` → `HudOverflowMenu { view(), open(), close(),
 showManualCopy(title, text), layout(), dispose() }`.
   - `pill`, `head`, `info`, `status`: the pill in `index.html` and its
     parts.
@@ -40,6 +40,8 @@ showManualCopy(title, text), layout(), dispose() }`.
     with a pulsing dot, else "More actions").
   - `keepOut()`: the controls the open pill must never cover, read at each
     layout.
+  - `onOpen()` (optional): called once each time the menu opens; the app
+    closes the debug panel there. A throwing hook is logged.
 
 ## Invariants and defensive measures
 
@@ -75,7 +77,11 @@ showManualCopy(title, text), layout(), dispose() }`.
   folded), never from the pill itself: right after a close the drawer is
   still folding up, the pill still reports its open height, and the card
   would jump under the tap that closed the menu.
-- **`dispose()`** removes every node, class and listener it added.
+- **A disclosure, not an ARIA menu**: the dots carry `aria-expanded` and
+  `aria-controls`; the rows are plain buttons in a labelled group, so
+  screen readers do not promise the arrow-key handling of `role="menu"`.
+- **`dispose()`** removes every node, class, inline style and listener it
+  added, and `--hud-pill-bottom` from the document root.
 
 ## Example
 
@@ -101,5 +107,5 @@ const menu = createHudOverflowMenu({
 - `hud-overflow-menu.property.test.ts`: the height cap keeps its gaps for
   any viewport and controls, the tap guard is exactly its definition, and
   one dismiss always closes.
-- `e2e/hud-menu-layout.spec.js`: positions and gaps at phone, landscape and
+- `playwright-tests/hud-menu-layout.spec.js`: positions and gaps at phone, landscape and
   desktop sizes.

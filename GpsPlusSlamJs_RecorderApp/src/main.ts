@@ -164,10 +164,7 @@ import {
   createHudOverflowMenu,
   type HudOverflowMenu,
 } from './ui/hud-overflow-menu';
-import {
-  HUD_MENU_KEEP_OUT_IDS,
-  createHudMenuItems,
-} from './ui/hud-menu-items';
+import { HUD_MENU_KEEP_OUT_IDS, createHudMenuItems } from './ui/hud-menu-items';
 import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
@@ -915,6 +912,8 @@ function mountHudMenu(): HudOverflowMenu | null {
         const el = document.getElementById(id);
         return el ? [el] : [];
       }),
+    // The debug panel and the open menu never stack.
+    onOpen: () => debugWheel?.setOpen(false),
   });
 }
 
