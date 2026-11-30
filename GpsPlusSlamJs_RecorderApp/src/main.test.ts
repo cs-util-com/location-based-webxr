@@ -2521,39 +2521,73 @@ describe('collectTrackerErrors', () => {
    * trackers and appends human-readable error messages. Verifying the helper
    * ensures consistent error reporting across tracker types.
    */
-  it('should collect errors and reset tracker when failures exist', async () => {
+  it('should collect errors and leave the tracker untouched', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
-      getFailureCount: vi.fn().mockReturnValue(5),
+      getTotalFailureCount: vi.fn().mockReturnValue(5),
       reset: vi.fn(),
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image write failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image write failures`,
+      errors
+    );
 
     expect(errors).toEqual(['5 image write failures']);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    // Read only: the stop flow clears the trackers after the summary, so a
+    // Stop retried after a throw reads the same counts.
+    expect(mockTracker.reset).not.toHaveBeenCalled();
   });
 
   /**
    * Why this test matters:
    * When a tracker has zero failures, no error string should be pushed.
-   * The tracker should still be reset (cleanup).
    */
-  it('should reset tracker but not add errors when failure count is zero', async () => {
+  it('should add no errors when failure count is zero', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
-      getFailureCount: vi.fn().mockReturnValue(0),
+      getTotalFailureCount: vi.fn().mockReturnValue(0),
       reset: vi.fn(),
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image capture failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image capture failures`,
+      errors
+    );
 
     expect(errors).toHaveLength(0);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    expect(mockTracker.reset).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Why this test matters:
+   * every failed frame write is an image missing from the zip. A storage that
+   * fails on and off (a nearly full one: a small JPEG fits, a large one does
+   * not) resets the tracker's consecutive count on each success, and the
+   * summary used to read that count: it showed the last streak, or nothing,
+   * for a zip with images missing all over. It must report every failure.
+   */
+  it('reports every failed write, not only the last streak', async () => {
+    const { collectTrackerErrors } = await import('./main');
+    const { createWriteFailureTracker } =
+      await import('./storage/write-failure-tracker');
+    const tracker = createWriteFailureTracker({ onWarning: vi.fn() });
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordSuccess();
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordSuccess();
+    const errors: string[] = [];
+
+    collectTrackerErrors(tracker, (n) => `${n} image write failures`, errors);
+
+    expect(errors).toEqual(['3 image write failures']);
   });
 
   /**
@@ -2566,7 +2600,7 @@ describe('collectTrackerErrors', () => {
 
     const errors: string[] = [];
 
-    collectTrackerErrors(null, 'image write failures', errors);
+    collectTrackerErrors(null, (n) => `${n} image write failures`, errors);
 
     expect(errors).toHaveLength(0);
   });

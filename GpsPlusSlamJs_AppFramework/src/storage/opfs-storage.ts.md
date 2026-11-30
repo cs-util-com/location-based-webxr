@@ -45,7 +45,8 @@ await writeAction({ type: 'test/action', payload: {} }, 1);
 // Write frames during recording
 await writeFrame(imageBlob, 1);
 
-// Write metadata when session ends
+// Write metadata when session ends. A refused write rejects and leaves no
+// empty session.json behind (utils/drop-empty-file.ts).
 await writeSessionMetadata({
   version: 1,
   startedAt: '2026-01-26T10:00:00Z',

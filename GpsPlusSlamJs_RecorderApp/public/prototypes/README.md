@@ -9,3 +9,8 @@ the chosen one and the others, as inspiration for later work.
 - `hud-overflow-menu-1-corner/`, `hud-overflow-menu-2-sheet/`,
   `hud-overflow-menu-3-pill/` - three directions for an overflow menu that
   keeps the recording HUD lean (Copy log, alignment debug panel).
+- `unfinished-zip-1-alert-sheet/`, `unfinished-zip-2-guided/`,
+  `unfinished-zip-3-locked-setup/` - three directions for the screen that
+  stops a new recording while an earlier recording's zip on the phone is
+  missing data the browser still holds (complete it, save a complete copy,
+  or accept the loss on purpose).

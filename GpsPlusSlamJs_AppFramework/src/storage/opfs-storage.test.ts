@@ -531,6 +531,38 @@ describe('opfs-storage', () => {
       expect(mockWritable.abort).toHaveBeenCalled();
       expect(mockWritable.close).not.toHaveBeenCalled();
     });
+
+    // Why this test matters: a write refused after the create (a full disk
+    // refuses the bytes, not the file) left a 0-byte session.json. The user
+    // was told the zip has none while it held an empty one, which a loader
+    // then fails to parse.
+    it('leaves no empty session.json behind when the write fails', async () => {
+      const sessionHandle =
+        getSessionHandle() as unknown as MockOPFSDirectoryHandle;
+      const fileHandle = await sessionHandle.getFileHandle('session.json', {
+        create: true,
+      });
+      vi.spyOn(fileHandle, 'createWritable').mockResolvedValue({
+        write: vi.fn().mockRejectedValue(new Error('QuotaExceededError')),
+        close: vi.fn().mockResolvedValue(undefined),
+        abort: vi.fn().mockResolvedValue(undefined),
+      } as unknown as FileSystemWritableFileStream);
+
+      await expect(
+        writeSessionMetadata({
+          version: 1,
+          startedAt: '2026-01-26T10:00:00.000Z',
+          endedAt: '2026-01-26T10:30:00.000Z',
+          actionCount: 1,
+          frameCount: 1,
+          userAgent: 'Test Browser',
+        })
+      ).rejects.toThrow('QuotaExceededError');
+
+      await expect(
+        sessionHandle.getFileHandle('session.json')
+      ).rejects.toThrow();
+    });
   });
 
   describe('listSessions', () => {

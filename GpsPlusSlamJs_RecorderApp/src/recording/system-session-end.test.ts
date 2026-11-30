@@ -17,6 +17,7 @@ import {
   createSystemSessionEndHandler,
   SYSTEM_END_SAVED_TOAST,
   SYSTEM_END_INFO_TOAST,
+  SYSTEM_END_STOPPED_WITH_GAPS_TOAST,
   type SystemSessionEndDeps,
 } from './system-session-end';
 import type { AppScreen } from '../state/routing-slice';
@@ -27,7 +28,7 @@ function createDeps(
 ): SystemSessionEndDeps {
   return {
     getCurrentScreen: vi.fn(() => screen),
-    stopRecording: vi.fn().mockResolvedValue(undefined),
+    stopRecording: vi.fn().mockResolvedValue([]),
     replaceScreen: vi.fn(),
     showSetupUi: vi.fn(),
     showToast: vi.fn(),
@@ -57,6 +58,27 @@ describe('createSystemSessionEndHandler', () => {
     );
     expect(deps.replaceScreen).not.toHaveBeenCalled();
     expect(deps.showSetupUi).not.toHaveBeenCalled();
+    expect(deps.showError).not.toHaveBeenCalled();
+  });
+
+  it('system end while recording with summary errors: a neutral toast, never "saved"', async () => {
+    // Why: the final state must reflect the durable outcome. When the summary
+    // lists a missing session.json or missing images, "recording saved" is
+    // false; the toast says the recording stopped and points at the summary.
+    const deps = createDeps('recording', {
+      stopRecording: vi
+        .fn()
+        .mockResolvedValue([
+          '1 image could not be saved and is missing or empty in the zip',
+        ]),
+    });
+    const handler = createSystemSessionEndHandler(deps);
+
+    await handler({ requestedByApp: false });
+
+    expect(deps.showToast).toHaveBeenCalledExactlyOnceWith(
+      SYSTEM_END_STOPPED_WITH_GAPS_TOAST
+    );
     expect(deps.showError).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,7 @@ scenario name used when it has none.
 
 ## Public API
 
-- `SessionRuntime` — interface, nine mutable fields:
+- `SessionRuntime`: interface, eleven mutable fields:
   - `writeFailureTracker` / `captureFailureTracker` — warn-once trackers,
     created on start, collected and nulled on stop.
   - `currentSessionName` — `recording-<timestamp>`; the folder and zip name.
@@ -47,10 +47,10 @@ No functions. A type and a constant.
 - **Created fresh per factory call.** `createRecordingSessionHandlers` builds
   one `runtime` per instance, which is what the factory's "no module-level
   mutable state" invariant actually rests on.
-- **The re-entrancy flags are NOT here**, deliberately. `stopInProgress` and
-  `backDuringRecordingInProgress` guard a HANDLER against being entered twice
-  rather than describing a resource: each is false again before its handler
-  returns, while everything here outlives the call that created it. A guard also
+- **The re-entrancy flags are NOT here**, deliberately. `stopInFlight`,
+  `startInProgress` and `backDuringRecordingInProgress` guard a HANDLER against being entered twice
+  rather than describing a resource: each is cleared again when its handler
+  finishes, while everything here outlives the call that created it. A guard also
   has to stay where its handler is — one that travelled into
   `stop-recording.ts` would be re-created per call and guard nothing.
 - **Why it is a separate module at all.** Both the handler factory and the

@@ -350,6 +350,9 @@ const entryFiles = [
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer (QR near-frontal pose plan §67 #3).
   'src/utils/debug-flag.ts',
+  // Deep-imported by the Tour Viewer's recording folder; built per-file for
+  // the ./utils/* exports wildcard.
+  'src/utils/drop-empty-file.ts',
   'src/utils/failure-tracker.ts',
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.

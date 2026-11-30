@@ -33,6 +33,13 @@ const log = createLogger('SystemSessionEnd');
 export const SYSTEM_END_SAVED_TOAST =
   'AR session ended by the system — recording saved';
 
+/**
+ * Toast after an auto-stop whose summary lists missing parts (images or
+ * session.json): neutral, never "saved", and it points at the summary.
+ */
+export const SYSTEM_END_STOPPED_WITH_GAPS_TOAST =
+  'AR session ended by the system. Recording stopped; the summary lists what is missing';
+
 /** Toast when the session ended while no recording was running. */
 export const SYSTEM_END_INFO_TOAST = 'AR session ended by the system';
 
@@ -43,9 +50,10 @@ export interface SystemSessionEndDeps {
   /**
    * The regular stop flow (`recordingSessionHandlers.handleStopRecording`).
    * On success it already persists the data, replaces the `recording`
-   * history entry with `summary`, and shows the summary screen.
+   * history entry with `summary`, and shows the summary screen. Resolves to
+   * the summary's errors (empty when nothing is missing).
    */
-  stopRecording(): Promise<void>;
+  stopRecording(): Promise<readonly string[]>;
   /** `replaceScreenState` — repair the history stack without pushing. */
   replaceScreen(screen: AppScreen): void;
   /** Show the setup UI (`showSetupModal`). */
@@ -80,8 +88,14 @@ export function createSystemSessionEndHandler(
         // The regular stop flow: persists data, replaces the stale
         // `recording` history entry with `summary`, shows the summary.
         // No extra navigation here — doing it twice would corrupt history.
-        await deps.stopRecording();
-        deps.showToast(SYSTEM_END_SAVED_TOAST);
+        const errors = await deps.stopRecording();
+        // The final state reflects the durable outcome: "saved" only when
+        // the summary lists nothing missing.
+        deps.showToast(
+          errors.length === 0
+            ? SYSTEM_END_SAVED_TOAST
+            : SYSTEM_END_STOPPED_WITH_GAPS_TOAST
+        );
       } catch (err) {
         // Durable end state failed — never show a "saved" toast. Surface the
         // error and still leave the dead AR state so the user is not stuck
