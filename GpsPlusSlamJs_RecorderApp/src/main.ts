@@ -68,7 +68,11 @@ import {
   wirePendingExportsView,
 } from './ui/pending-exports-view';
 import { createPendingExportRecovery } from './recording/pending-export-recovery';
-import { loadUnfinishedRecordings } from './recording/unfinished-recordings-app';
+import {
+  bindRecordingActive,
+  loadUnfinishedRecordings,
+} from './recording/unfinished-recordings-app';
+import { isRecordingActive } from './state/recording-active';
 import { pendingExportStore } from './storage/pending-exports';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
@@ -245,6 +249,8 @@ let recordingOptions: RecordingOptions = loadRecordingOptions();
 
 let store = createNewStore();
 const storeRef = createStoreRef(store);
+// A release never deletes the folder this page is recording into.
+bindRecordingActive(() => isRecordingActive(storeRef.get().getState(), false));
 
 // The in-recording settings wheel (2026-09-02, `?debug=1` only). Mounted once
 // at init; it follows `storeRef` itself, so every store swap re-applies what

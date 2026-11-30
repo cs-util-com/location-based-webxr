@@ -18,6 +18,11 @@
  */
 
 import { writeFileOrAbort } from 'gps-plus-slam-app-framework/storage/write-file-or-abort';
+import {
+  isFolderName,
+  sessionLockKey,
+  type SessionFolderRef,
+} from './session-folders';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 
 const log = createLogger('PendingExports');
@@ -54,31 +59,17 @@ export const PENDING_EXPORTS_FILE = 'pending-exports.json';
 const FILE_VERSION = 1;
 /** A bound on the file, far above any real backlog (see {@link capped}). */
 const MAX_ENTRIES = 200;
-const MAX_NAME_LENGTH = 200;
 /** A file name as Android or a desktop gives it is far shorter. */
 const MAX_FILE_NAME_LENGTH = 255;
 /** How many dropped sessions the cap warning names before it only counts. */
 const MAX_NAMED_IN_WARNING = 10;
 
-/** A name that is safe as one OPFS path part. */
-function isPathPart(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_NAME_LENGTH &&
-    !/[/\\]/.test(value) &&
-    value !== '.' &&
-    value !== '..' &&
-    !value.startsWith('..')
-  );
-}
-
 export function isPendingExport(value: unknown): value is PendingExport {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
-    isPathPart(v.sessionName) &&
-    (isPathPart(v.scenarioName) || v.scenarioName === '') &&
+    isFolderName(v.sessionName) &&
+    (isFolderName(v.scenarioName) || v.scenarioName === '') &&
     typeof v.recordedAt === 'number' &&
     Number.isFinite(v.recordedAt) &&
     v.recordedAt >= 0
@@ -130,13 +121,14 @@ export function readPendingExportsFile(text: string | null): {
   if (!Array.isArray(entries)) return { entries: [], intact: false };
   // Last note wins and moves to the end (delete, then set), in one pass:
   // a file of any size reads in linear time.
-  const bySession = new Map<string, PendingExport>();
+  const byRecording = new Map<string, PendingExport>();
   for (const e of entries) {
     if (!isPendingExport(e)) continue;
-    bySession.delete(e.sessionName);
-    bySession.set(e.sessionName, clean(e));
+    const key = sessionLockKey(e);
+    byRecording.delete(key);
+    byRecording.set(key, clean(e));
   }
-  return { entries: capped([...bySession.values()]), intact: true };
+  return { entries: capped([...byRecording.values()]), intact: true };
 }
 
 /** The entries of a file's text (see {@link readPendingExportsFile}). */
@@ -171,7 +163,7 @@ function capped(list: PendingExport[]): PendingExport[] {
 }
 
 /**
- * The list with `entry` noted (once per session; the newest note last). A
+ * The list with `entry` noted (once per recording; the newest note last). A
  * note without a file name keeps the one an earlier note carried (Stop
  * notes the recording again without it). A note never carries `released`
  * over: a recording noted again is live, and a live recording is never
@@ -181,8 +173,8 @@ export function withPendingExport(
   list: readonly PendingExport[],
   entry: PendingExport
 ): PendingExport[] {
-  const earlier = list.find((e) => e.sessionName === entry.sessionName);
-  const next = withoutPendingExport(list, entry.sessionName);
+  const earlier = list.find((e) => sameRecording(e, entry));
+  const next = withoutPendingExport(list, entry);
   const { released: _released, ...noted } = clean(entry);
   next.push(
     noted.fileName === undefined && earlier?.fileName !== undefined
@@ -193,7 +185,7 @@ export function withPendingExport(
 }
 
 /**
- * The list with `entry`'s session marked `released`: the entry is kept
+ * The list with `entry`'s recording marked `released`: the entry is kept
  * with its fields (or added, for a recording that had none) and the flag
  * set, as the first step of a release.
  */
@@ -201,18 +193,24 @@ export function withReleasedExport(
   list: readonly PendingExport[],
   entry: PendingExport
 ): PendingExport[] {
-  const earlier = list.find((e) => e.sessionName === entry.sessionName);
-  const next = withoutPendingExport(list, entry.sessionName);
+  const earlier = list.find((e) => sameRecording(e, entry));
+  const next = withoutPendingExport(list, entry);
   next.push({ ...clean(earlier ?? entry), released: true });
   return capped(next);
 }
 
-/** The list without `sessionName`. */
+/** Whether `a` and `b` name the same recording folder: the same session
+ *  in the same scenario (two scenarios may hold a session of one name). */
+function sameRecording(a: SessionFolderRef, b: SessionFolderRef): boolean {
+  return sessionLockKey(a) === sessionLockKey(b);
+}
+
+/** The list without `ref`'s recording. */
 export function withoutPendingExport(
   list: readonly PendingExport[],
-  sessionName: string
+  ref: SessionFolderRef
 ): PendingExport[] {
-  return list.filter((e) => e.sessionName !== sessionName);
+  return list.filter((e) => !sameRecording(e, ref));
 }
 
 export interface PendingExportStore {
@@ -221,7 +219,7 @@ export interface PendingExportStore {
   /** Note a recording; resolves with the new list. Rejects when not saved. */
   add(entry: PendingExport): Promise<PendingExport[]>;
   /** Remove a recording; resolves with the new list. Rejects when not saved. */
-  remove(sessionName: string): Promise<PendingExport[]>;
+  remove(ref: SessionFolderRef): Promise<PendingExport[]>;
   /** Mark a recording released (the first step of a release), adding it
    *  when it is not listed; resolves with the new list. Rejects when not
    *  saved, and then nothing may be deleted. */
@@ -310,8 +308,7 @@ export function createPendingExportStore(
       }
       return update((list) => withPendingExport(list, entry));
     },
-    remove: (sessionName) =>
-      update((list) => withoutPendingExport(list, sessionName)),
+    remove: (ref) => update((list) => withoutPendingExport(list, ref)),
     markReleased: (entry) => {
       if (!isPendingExport(entry)) {
         return Promise.reject(new Error('Invalid pending-export entry'));

@@ -65,6 +65,7 @@ async function world() {
     handles,
     isCurrentSession: () => false,
     resetSessionHandles: vi.fn(),
+    isRecordingActive: () => false,
   };
   return { appDir, scenario, held, list, deps };
 }
@@ -117,13 +118,15 @@ describe('loadUnfinished', () => {
   });
 
   // Why this test matters: an entry whose folder is gone would be a card
-  // with nothing behind it; a load drops it.
-  it('drops an entry whose folder is gone', async () => {
+  // with nothing behind it; a load drops it, and the file handle kept for
+  // it, which nothing would ever forget otherwise.
+  it('drops an entry whose folder is gone, and its kept handle', async () => {
     const { list, deps } = await world();
     await list.add({ ...ref1, recordedAt: 5 });
 
     expect((await loadUnfinished(deps)).entries).toEqual([]);
     expect(await list.list()).toEqual([]);
+    expect(deps.handles.forget).toHaveBeenCalledWith(S1);
   });
 });
 
@@ -209,6 +212,61 @@ describe('releaseUnfinished', () => {
 
     expect(await loadUnfinished(deps)).toEqual({ entries: [], unlisted: [] });
     await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
+  });
+
+  // Why this test matters: two scenarios may each hold a session of the
+  // same name. Releasing one must mark and remove only its own entry; a
+  // crash after the mark must not make the next load delete the other.
+  it('releases only the entry of its own scenario, across a crash', async () => {
+    const { appDir, scenario, list, deps } = await world();
+    const other = await dir(await dir(appDir, 'scenarios'), 'beach');
+    await addSession(scenario, S1);
+    await addSession(other, S1);
+    const ref2 = { scenarioName: 'beach', sessionName: S1 };
+    await list.add({ ...ref1, recordedAt: 5 });
+    await list.add({ ...ref2, recordedAt: 6 });
+    const crashing = {
+      ...deps,
+      list: { ...list, remove: () => Promise.reject(new Error('crash')) },
+    };
+    vi.spyOn(scenario, 'removeEntry').mockRejectedValueOnce(new Error('crash'));
+
+    expect(await releaseUnfinished(ref1, verified, crashing)).toEqual({
+      kind: 'refused',
+      reason: 'storage-failed',
+    });
+    expect(await list.list()).toEqual([
+      { ...ref2, recordedAt: 6 },
+      { ...ref1, recordedAt: 5, released: true },
+    ]);
+
+    const found = await loadUnfinished(deps);
+    expect(found.entries).toEqual([{ ...ref2, recordedAt: 6 }]);
+    await expect(other.getDirectoryHandle(S1)).resolves.toBeDefined();
+    await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
+    expect(await list.list()).toEqual([{ ...ref2, recordedAt: 6 }]);
+  });
+
+  // Why this test matters: this page's own folders stay listed (so a
+  // failed final save blocks the next Start in the same page), but the one
+  // it is recording into right now must never be deleted from under it.
+  it('refuses the folder this page is recording into', async () => {
+    const { scenario, deps } = await world();
+    await addSession(scenario, S1);
+    const recording = {
+      ...deps,
+      isCurrentSession: () => true,
+      isRecordingActive: () => true,
+    };
+
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { kind: 'accepted-loss', confirmed: true },
+        recording
+      )
+    ).toEqual({ kind: 'refused', reason: 'recording' });
+    await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
   });
 
   // Why this test matters: the folder of the page's own recording is

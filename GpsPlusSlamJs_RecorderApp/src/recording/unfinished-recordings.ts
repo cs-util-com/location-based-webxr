@@ -81,6 +81,8 @@ type ReleaseRefusal =
   | 'grown'
   /** Another page records into the folder. */
   | 'locked'
+  /** This page is recording into the folder right now. */
+  | 'recording'
   /** The list could not be saved or the folder not deleted. */
   | 'storage-failed';
 
@@ -96,6 +98,8 @@ export interface UnfinishedDeps {
   readonly isCurrentSession: (ref: SessionFolderRef) => boolean;
   /** Drops this page's open handles into the current folder. */
   readonly resetSessionHandles: () => void;
+  /** Whether this page is recording now (into its current folder). */
+  readonly isRecordingActive: () => boolean;
   readonly now?: () => number;
 }
 
@@ -132,7 +136,7 @@ async function finishRelease(
   const ref = refOf(entry);
   if (deps.isCurrentSession(ref)) deps.resetSessionHandles();
   await deleteSessionFolder(appDir, ref);
-  await deps.list.remove(entry.sessionName);
+  await deps.list.remove(ref);
   await deps.handles.forget(entry.sessionName);
 }
 
@@ -154,7 +158,8 @@ async function keepsCard(
       await finishRelease(appDir, entry, deps);
       log.info(`Finished the interrupted release of ${key}`);
     } else if (exists === false) {
-      await deps.list.remove(entry.sessionName);
+      await deps.list.remove(refOf(entry));
+      await deps.handles.forget(entry.sessionName);
       log.info(`Dropped the entry of ${key}: its folder is gone`);
     }
   } catch (err) {
@@ -219,6 +224,9 @@ export async function releaseUnfinished(
   if (!proven(proof)) return { kind: 'refused', reason: 'unproven' };
   const key = sessionLockKey(ref);
   try {
+    if (deps.isCurrentSession(ref) && deps.isRecordingActive()) {
+      return { kind: 'refused', reason: 'recording' };
+    }
     if ((await lockedElsewhere(deps)).has(key)) {
       return { kind: 'refused', reason: 'locked' };
     }
@@ -232,15 +240,21 @@ export async function releaseUnfinished(
         return { kind: 'refused', reason: 'grown' };
       }
     }
+    // The entry of THIS folder: two scenarios may hold a session of the
+    // same name, and the other one's entry must not be marked.
     const listed = (await deps.list.list()).find(
-      (e) => e.sessionName === ref.sessionName
+      (e) => sessionLockKey(e) === key
     );
-    const entry: PendingExport = listed ?? {
-      ...ref,
-      recordedAt: recordingStartOf(ref.sessionName) ?? (deps.now ?? Date.now)(),
+    const entry: PendingExport = {
+      ...(listed ?? {
+        recordedAt:
+          recordingStartOf(ref.sessionName) ?? (deps.now ?? Date.now)(),
+      }),
+      scenarioName: ref.scenarioName,
+      sessionName: ref.sessionName,
     };
     await deps.list.markReleased(entry);
-    await finishRelease(appDir, { ...entry, ...ref }, deps);
+    await finishRelease(appDir, entry, deps);
     log.info(`Released ${key} (${proof.kind})`);
     return { kind: 'released' };
   } catch (err) {

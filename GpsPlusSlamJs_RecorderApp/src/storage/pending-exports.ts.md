@@ -19,29 +19,35 @@ The list is one JSON file in OPFS, `gps-plus-slam/pending-exports.json`:
 - `PendingExport`: `{ sessionName, scenarioName, recordedAt, fileName?, released? }`.
   `recordedAt` is the start time written at Start, replaced by the end time
   at Stop (an entry of a recording interrupted before Stop keeps the start
-  time). `scenarioName` is `''` for a recording of the flat `sessions/`
-  layout. `fileName` is the name of the zip file the user picked (its
+  time). `scenarioName` is `''` for a recording of the legacy flat
+  `sessions/` layout; only an entry marked `released` on its way out
+  names one (such a recording is otherwise listed by the folder scan
+  alone). `fileName` is the name of the zip file the user picked (its
   handle is kept in `picked-zip-handles.ts`). `released` marks a release
   under way: its proof was given, and the next load finishes it.
 - `PENDING_EXPORTS_FILE`: the file name.
-- `isPendingExport(value)`: the shape check (names are non-empty path parts
-  of at most 200 characters with no slash and no leading `..`; `recordedAt`
-  is a finite epoch ms, at least 0).
+- `isPendingExport(value)`: the shape check (names follow `isFolderName`
+  of `session-folders.ts`, the one path-part rule; `recordedAt` is a
+  finite epoch ms, at least 0).
 - `readPendingExportsFile(text | null)`: `{ entries, intact }`. Never
   throws. `intact` is false when text is there but is not a list file (not
   JSON, or no `entries` array); invalid entries inside an intact file are
   dropped.
 - `parsePendingExports(text | null)`: just the entries.
 - `corruptCopyName(at)`: `pending-exports.corrupt-<at>.json`.
-- `withPendingExport(list, entry)` / `withoutPendingExport(list, name)`:
-  pure updates (one entry per session, newest last, at most 200). Reading
-  a file keeps at most 200 too, and dedupes the same way (the last note of
-  a session wins and moves to the end, newest last) in one linear pass, so
-  a file of any size reads quickly.
-- `withReleasedExport(list, ref)`: the entry marked released (added when
-  the recording had none). A later note of the same session drops the mark.
+- `withPendingExport(list, entry)` / `withoutPendingExport(list, ref)`:
+  pure updates (one entry per recording, newest last, at most 200). A
+  recording is its scenario and session name together (`sessionLockKey`):
+  two scenarios may hold a session of one name. Reading a file keeps at
+  most 200 too, and dedupes the same way (the last note of a recording
+  wins and moves to the end, newest last) in one linear pass, so a file
+  of any size reads quickly.
+- `withReleasedExport(list, entry)`: the entry marked released (added when
+  the recording had none). A later note of the same recording drops the
+  mark.
 - `createPendingExportStore(getAppDir, now?)`: `{ list, add, markReleased, remove }`
-  over a directory handle. `add` rejects an invalid entry.
+  over a directory handle. `add` rejects an invalid entry; `remove` takes
+  a `{ scenarioName, sessionName }` ref.
 - `pendingExportStore`: the app's instance over the OPFS root.
 
 ## Invariants and defensive measures

@@ -231,9 +231,28 @@ describe('withPendingExport / withoutPendingExport', () => {
     ).toEqual(marked);
   });
 
-  it('removes by session name and leaves the others', () => {
-    expect(withoutPendingExport([a, b], 'recording-1')).toEqual([b]);
-    expect(withoutPendingExport([a, b], 'nope')).toEqual([a, b]);
+  it('removes by recording and leaves the others', () => {
+    expect(withoutPendingExport([a, b], a)).toEqual([b]);
+    expect(withoutPendingExport([a, b], { ...a, sessionName: 'nope' })).toEqual(
+      [a, b]
+    );
+  });
+
+  // Why this test matters: two scenarios may each hold a session of the
+  // same name. Keyed by session name alone, noting, marking or removing
+  // one would overwrite or drop the other's entry, and its card with it.
+  it('keeps same-named sessions of two scenarios apart', () => {
+    const twin: PendingExport = { ...a, scenarioName: 'Park', recordedAt: 9 };
+    const both = withPendingExport([a], twin);
+    expect(both).toEqual([a, twin]);
+    expect(withReleasedExport(both, twin)).toEqual([
+      a,
+      { ...twin, released: true },
+    ]);
+    expect(withoutPendingExport(both, twin)).toEqual([a]);
+    expect(
+      parsePendingExports(JSON.stringify({ version: 1, entries: both }))
+    ).toEqual(both);
   });
 });
 
@@ -250,7 +269,7 @@ describe('createPendingExportStore', () => {
       a,
       b,
     ]);
-    expect(await store.remove('recording-1')).toEqual([b]);
+    expect(await store.remove(a)).toEqual([b]);
     expect(await store.list()).toEqual([b]);
   });
 
@@ -259,7 +278,11 @@ describe('createPendingExportStore', () => {
   it('serialises concurrent writes so none is lost', async () => {
     const fake = fakeDir();
     const store = createPendingExportStore(() => Promise.resolve(fake.dir));
-    await Promise.all([store.add(a), store.add(b), store.remove('nope')]);
+    await Promise.all([
+      store.add(a),
+      store.add(b),
+      store.remove({ ...a, sessionName: 'nope' }),
+    ]);
     expect(await store.list()).toEqual([a, b]);
   });
 

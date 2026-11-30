@@ -37,7 +37,7 @@ function setup(overrides: Partial<PendingExportRecoveryDeps> = {}) {
     list: vi.fn(() => Promise.resolve(list)),
     add: vi.fn(),
     markReleased: vi.fn(),
-    remove: vi.fn((name: string) => {
+    remove: vi.fn(({ sessionName: name }: { sessionName: string }) => {
       list = list.filter((e) => e.sessionName !== name);
       return Promise.resolve(list);
     }),
@@ -209,7 +209,7 @@ describe('createPendingExportRecovery', () => {
       list: vi.fn(() => Promise.resolve(onFile)),
       add: vi.fn(),
       markReleased: vi.fn(),
-      remove: vi.fn((name: string) => {
+      remove: vi.fn(({ sessionName: name }: { sessionName: string }) => {
         onFile = onFile.filter((e) => e.sessionName !== name);
         return Promise.resolve(onFile);
       }),
@@ -411,7 +411,7 @@ describe('createPendingExportRecovery', () => {
       add: vi.fn(),
       markReleased: vi.fn(),
       remove: vi.fn(
-        (name: string) =>
+        ({ sessionName: name }: { sessionName: string }) =>
           new Promise<PendingExport[]>((resolve) => {
             pending.push(() => {
               onFile = onFile.filter((e) => e.sessionName !== name);

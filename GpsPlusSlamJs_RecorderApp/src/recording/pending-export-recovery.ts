@@ -223,7 +223,9 @@ export function createPendingExportRecovery(
       if (!ok) return;
       // The reload goes to the store current once the removal is done: that
       // is the list on screen.
-      const next = await deps.list.remove(sessionName);
+      const entry = state().entries.find((e) => e.sessionName === sessionName);
+      if (entry === undefined) return;
+      const next = await deps.list.remove(entry);
       deps.getStore().dispatch(pendingExportsLoaded(next));
     } catch (err) {
       log.error(`Removing ${sessionName} from the list failed:`, err);

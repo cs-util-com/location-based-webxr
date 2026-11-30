@@ -29,6 +29,15 @@ import {
 
 const log = createLogger('UnfinishedRecordingsApp');
 
+/** Whether this page records now; bound by `main.ts` to its store. No
+ *  recording can run before that, so the default is false. */
+let recordingActive: () => boolean = () => false;
+
+/** Bind the probe of whether this page is recording now. */
+export function bindRecordingActive(probe: () => boolean): void {
+  recordingActive = probe;
+}
+
 async function appDir(): Promise<FileSystemDirectoryHandle> {
   const root = await navigator.storage.getDirectory();
   return root.getDirectoryHandle(APP_DIR, { create: true });
@@ -50,6 +59,7 @@ function appDeps(): UnfinishedDeps {
       );
     },
     resetSessionHandles,
+    isRecordingActive: () => recordingActive(),
   };
 }
 

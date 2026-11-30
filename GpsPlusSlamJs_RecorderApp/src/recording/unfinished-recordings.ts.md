@@ -12,13 +12,13 @@ The recordings whose zip is not known to be complete, and the one way their brow
 - `releaseUnfinished(ref, proof, deps)`: `{ kind: 'released' }` or `{ kind: 'refused', reason }`. Never rejects.
   - `proof` `verified-write`: `{ bytes, sizeReadBack, filesInZip }`, a complete zip written to a picked file.
   - `proof` `accepted-loss`: `{ confirmed: true }`, the user confirmed the loss.
-  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `locked` (another page holds the folder's Web Lock), `storage-failed` (the list could not be saved or the folder not deleted).
-- `UnfinishedDeps`: `appDir`, `list` (the list store), `locks`, `ownLockKeys` (this page's own folder locks), `handles` (kept file handles), `isCurrentSession`, `resetSessionHandles`, `now`.
+  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `locked` (another page holds the folder's Web Lock), `recording` (this page is recording into the folder right now), `storage-failed` (the list could not be saved or the folder not deleted).
+- `UnfinishedDeps`: `appDir`, `list` (the list store), `locks`, `ownLockKeys` (this page's own folder locks), `handles` (kept file handles), `isCurrentSession`, `resetSessionHandles`, `isRecordingActive` (whether this page is recording now), `now`.
 
 ## The release order
 
-1. Check the proof, the lock, and (for a write) the folder's file count.
-2. Mark the entry released (`markReleased`, adding one for a recording that had none).
+1. Check the proof, that this page is not recording into the folder, the lock, and (for a write) the folder's file count.
+2. Mark the entry of exactly this recording released (`markReleased`, adding one for a recording that had none). The entry is found by scenario and session name together: another scenario's session of the same name is never marked.
 3. Drop this page's storage handles when the folder is the current session.
 4. Delete exactly the session folder (`deleteSessionFolder`).
 5. Remove the entry; forget the kept file handle.
@@ -28,7 +28,7 @@ Each step runs only after the one before it succeeded.
 ## The load-time repair
 
 - A released entry: the release is finished (steps 3 to 5); its proof was given before the mark.
-- An entry whose folder is gone: removed, so no card stands for nothing.
+- An entry whose folder is gone: removed with its kept file handle, so no card stands for nothing.
 - A folder that cannot be read keeps its entry listed.
 
 ## Invariants and defensive measures
@@ -41,9 +41,10 @@ Each step runs only after the one before it succeeded.
 
 - `unfinished-recordings.test.ts`:
   - entries and unlisted folders of both layouts listed;
-  - a locked folder neither listed nor touched; an entry whose folder is gone dropped;
+  - a locked folder neither listed nor touched; an entry whose folder is gone dropped with its kept handle;
   - exactly the session folder deleted, the kept handle forgotten;
-  - refusals without proof, after growth, and under a foreign lock;
+  - refusals without proof, after growth, under a foreign lock, and for the folder this page is recording into;
+  - a release in one scenario, with a crash after the mark, leaves the same-named session of another scenario listed;
   - a crash between delete and entry removal, and one before the delete, finished by the next load;
   - the current session's handles dropped before its delete.
 - `unfinished-recordings.property.test.ts`: random sequences of starts (both layouts, locked or not), completions (good, truncated read-back, another recording's zip), accepted losses, crashes at each release step, unlocks and reloads over the fake OPFS. After every step: a folder is gone only after a verified write of that recording or a confirmed loss; a locked folder is never gone or shown; every other folder is shown exactly once; `refPoints/`, `tour-viewer/` and other files are unchanged. With the size check removed from the proof, or the identity guard removed from `complete-zip.ts`, it fails (each guard's counterexample is also an explicit example).

@@ -156,6 +156,7 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     },
     isCurrentSession: () => false,
     resetSessionHandles: () => {},
+    isRecordingActive: () => false,
   };
 
   const recordings: Recording[] = [];
