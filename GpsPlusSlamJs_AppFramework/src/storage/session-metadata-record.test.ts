@@ -208,14 +208,16 @@ describe('writeSessionMetadata', () => {
     const writer = vi.fn().mockRejectedValue(new Error('quota exceeded'));
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await expect(writeSessionMetadata(writer, BASE)).resolves.toBeUndefined();
+    // It answers false, so the caller can tell the user the zip will have
+    // no session.json instead of losing it without a word.
+    await expect(writeSessionMetadata(writer, BASE)).resolves.toBe(false);
     error.mockRestore();
   });
 
   it('hands the writer exactly the record it built', async () => {
     const writer = vi.fn().mockResolvedValue(undefined);
 
-    await writeSessionMetadata(writer, BASE);
+    await expect(writeSessionMetadata(writer, BASE)).resolves.toBe(true);
 
     expect(writer).toHaveBeenCalledTimes(1);
     expect(writer.mock.calls[0]?.[0]).toEqual(buildSessionMetadataRecord(BASE));

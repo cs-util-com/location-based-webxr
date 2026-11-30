@@ -144,7 +144,7 @@ export interface RecordingSessionDeps {
   ) => Promise<{ refPointCount: number; observationCount: number }>;
   /** Collect error messages from a failure tracker and reset it. */
   collectTrackerErrors: (
-    tracker: { getFailureCount(): number; reset(): void } | null,
+    tracker: { getTotalFailureCount(): number; reset(): void } | null,
     label: string,
     errors: string[]
   ) => void;

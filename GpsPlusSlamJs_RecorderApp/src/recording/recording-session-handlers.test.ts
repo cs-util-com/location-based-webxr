@@ -100,6 +100,7 @@ const {
     recordSuccess: vi.fn(),
     recordFailure: vi.fn(),
     getFailureCount: vi.fn().mockReturnValue(0),
+    getTotalFailureCount: vi.fn().mockReturnValue(0),
     hasWarned: vi.fn().mockReturnValue(false),
     reset: vi.fn(),
   };
@@ -108,6 +109,7 @@ const {
     recordSuccess: vi.fn(),
     recordFailure: vi.fn(),
     getFailureCount: vi.fn().mockReturnValue(0),
+    getTotalFailureCount: vi.fn().mockReturnValue(0),
     hasWarned: vi.fn().mockReturnValue(false),
     reset: vi.fn(),
   };
@@ -404,6 +406,10 @@ import {
   selectSessionExport,
   sessionExportReducer,
 } from '../state/session-export-slice';
+import {
+  IMAGES_NOT_SAVED_LABEL,
+  SESSION_JSON_NOT_SAVED,
+} from './stop-recording';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -1457,6 +1463,44 @@ describe('handleStopRecording', () => {
         odomCoordVersion: 5,
         contextTag: 'TestScenario',
       })
+    );
+  });
+
+  // Why: a failed session.json write was only logged, so a zip without its
+  // session record (no build, no end time, no frame count) looked like a
+  // complete recording until someone opened it. The summary must say so.
+  it('names a session.json that could not be written in the summary errors', async () => {
+    (
+      mockStore.writeSessionMetadata as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+    await handlers.handleStopRecording();
+
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errors: [SESSION_JSON_NOT_SAVED],
+      })
+    );
+  });
+
+  // Why: the success path keeps the summary free of that line.
+  it('adds no session.json error when it was written', async () => {
+    await handlers.handleStopRecording();
+
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ errors: [] })
+    );
+  });
+
+  // Why: each failed frame write is an image missing from the zip; the
+  // summary line must say that, not only count "failures".
+  it('labels the image write failures as images missing from the zip', async () => {
+    await handlers.handleStopRecording();
+
+    expect(deps.collectTrackerErrors).toHaveBeenCalledWith(
+      expect.anything(),
+      IMAGES_NOT_SAVED_LABEL,
+      expect.any(Array)
     );
   });
 

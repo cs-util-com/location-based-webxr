@@ -24,6 +24,8 @@ flow that persists, packages and summarises what it produced.
 - `stopAbsCompassHudUpdates(runtime): void` — clears the live magnetic-heading
   poll. Also imported back, because `startAbsCompassHudUpdates` calls it first
   so re-arming can never leak the previous interval.
+- `IMAGES_NOT_SAVED_LABEL`, `SESSION_JSON_NOT_SAVED`: the summary error
+  texts for frames and session metadata that never reached storage.
 - `StopRecordingDeps` — the narrow slice of `RecordingSessionDeps` this needs;
   extends `ZipContributorDeps` with `setImageQualityAnalyzer`, `getMapOverlay`,
   `collectTrackerErrors` and `endArSession`.
@@ -48,11 +50,17 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    recording since 2026-09-28; this flow injects the build info and the
    query-free page url). Then note the recording on the durable
    not-yet-packaged list (`storage/pending-exports.ts`); a failed note is
-   shown but does not stop the flow.
+   shown but does not stop the flow. A failed metadata write does not stop
+   the flow either, but it becomes a summary error
+   (`SESSION_JSON_NOT_SAVED`), so the user knows the zip has no
+   session.json.
 5. Stop the periodic external sync AND wait for a sync already running
    (`stopAndSettle`): the final zip goes to the same file, and two writers on
    one file would race.
-6. Unsubscribe the store, collect tracker errors, hide the map overlay, and
+6. Unsubscribe the store, collect tracker errors (the TOTAL failure count,
+   labelled `IMAGES_NOT_SAVED_LABEL` for frame writes: every failed write is
+   an image missing from the zip, even when later writes succeeded), hide the
+   map overlay, and
    read the alignment snapshots the summary needs from the AR side.
 7. `closingAr`: end the WebXR session, so the camera and the render loop stop
    competing with the zip build.

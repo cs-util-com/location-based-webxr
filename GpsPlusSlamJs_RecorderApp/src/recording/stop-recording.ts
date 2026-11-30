@@ -71,6 +71,18 @@ import type { ImageQualityClient } from './image-quality-client';
 const log = createLogger('StopRecording');
 
 /**
+ * Summary-error label for frame writes that failed. A frame that never reached
+ * storage is not in the zip, and the summary is the user's one place to learn
+ * that before sharing it.
+ */
+export const IMAGES_NOT_SAVED_LABEL =
+  'images could not be saved and are missing from the zip';
+
+/** Summary error when the session metadata write failed. */
+export const SESSION_JSON_NOT_SAVED =
+  'The session file (session.json) could not be saved; the zip has none';
+
+/**
  * The slice of `RecordingSessionDeps` the stop flow needs.
  *
  * Narrow on purpose: see the same note in `zip-contributors.ts`. Seven of that
@@ -84,7 +96,7 @@ export interface StopRecordingDeps extends ZipContributorDeps {
   ) => void;
   getMapOverlay: () => LeafletMapOverlay | null;
   collectTrackerErrors: (
-    tracker: { getFailureCount(): number; reset(): void } | null,
+    tracker: { getTotalFailureCount(): number; reset(): void } | null,
     label: string,
     errors: string[]
   ) => void;
@@ -226,16 +238,19 @@ export async function performStop(
   // values - everything around it closes over mutable state of this factory,
   // which is why it moved first. See `session-metadata-record.ts`, in the
   // framework since the Tour Viewer's recording writes the same record.
-  await writeSessionMetadata((record) => store.writeSessionMetadata(record), {
-    endTime,
-    startTime: sessionMetadata?.startTime,
-    contextTag: sessionMetadata?.contextTag ?? FALLBACK_SCENARIO,
-    gpsPositions,
-    frameCount: imageCount,
-    userAgent: navigator.userAgent,
-    pageUrl: sanitizedPageUrl(globalThis.location?.href),
-    getBuildInfo,
-  });
+  const metadataSaved = await writeSessionMetadata(
+    (record) => store.writeSessionMetadata(record),
+    {
+      endTime,
+      startTime: sessionMetadata?.startTime,
+      contextTag: sessionMetadata?.contextTag ?? FALLBACK_SCENARIO,
+      gpsPositions,
+      frameCount: imageCount,
+      userAgent: navigator.userAgent,
+      pageUrl: sanitizedPageUrl(globalThis.location?.href),
+      getBuildInfo,
+    }
+  );
 
   // List the recording again, now with its end time, BEFORE the summary
   // appears (Start listed it first): if the page dies while the zip builds
@@ -269,9 +284,10 @@ export async function performStop(
 
   // Collect tracker errors before resetting
   const errors: string[] = [];
+  if (!metadataSaved) errors.push(SESSION_JSON_NOT_SAVED);
   deps.collectTrackerErrors(
     runtime.writeFailureTracker,
-    'image write failures',
+    IMAGES_NOT_SAVED_LABEL,
     errors
   );
   runtime.writeFailureTracker = null;

@@ -919,14 +919,16 @@ export async function waitForZeroReference(
  * @param errors - Array to push error messages into
  */
 export function collectTrackerErrors(
-  tracker: { getFailureCount(): number; reset(): void } | null,
+  tracker: { getTotalFailureCount(): number; reset(): void } | null,
   label: string,
   errors: string[]
 ): void {
   if (!tracker) {
     return;
   }
-  const failureCount = tracker.getFailureCount();
+  // The total, not the consecutive count: a success after a failure must not
+  // hide that an image is missing from the recording.
+  const failureCount = tracker.getTotalFailureCount();
   if (failureCount > 0) {
     errors.push(`${failureCount} ${label}`);
   }

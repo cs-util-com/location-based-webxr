@@ -20,9 +20,11 @@ injected instead of read from the Recorder's `utils/build-info`. Plan:
 
 - `buildSessionMetadataRecord(input): SessionMetadataRecord` - pure. No I/O,
   no clock, no store.
-- `writeSessionMetadata(writer, input): Promise<void>` - builds, writes, and
-  swallows a write failure. Not the same function as `opfs-storage`'s
-  `writeSessionMetadata` (that one IS a writer; this one is handed one).
+- `writeSessionMetadata(writer, input): Promise<boolean>` - builds, writes,
+  and never rejects: resolves `true` when written, `false` (after logging)
+  when the write failed, so the caller can tell the user. Not the same
+  function as `opfs-storage`'s `writeSessionMetadata` (that one IS a writer;
+  this one is handed one).
 - `sanitizedPageUrl(href): string | undefined` - the page url without its
   query and hash; `undefined` for a missing or empty url.
 - `SessionMetadataInput` (with the optional `getBuildInfo` getter),
