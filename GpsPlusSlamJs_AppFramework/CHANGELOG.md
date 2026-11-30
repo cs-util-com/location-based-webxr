@@ -4,6 +4,9 @@
 
 ### Added
 
+- **`visualization/occluder-mesh-worker-client`**: `flushOccluderMeshLogs()`
+  writes the open mesh-summary window of every live occluder now, so an app
+  can put the last window into a recording's log when the recording stops.
 - **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
   `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
   (p50, p95, max, hitch counts, dropped-frame estimate), now built as an

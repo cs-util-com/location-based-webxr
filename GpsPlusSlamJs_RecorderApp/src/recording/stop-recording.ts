@@ -133,9 +133,6 @@ export function stopLiveFeeds(
   // writes next, so the note is in the zip.
   runtime.perfSamples?.finish();
   runtime.perfSamples = null;
-  // The occluder lives until AR exit; its open mesh summary is written now
-  // for the same reason.
-  flushOccluderMeshLogs();
   stopImageCapture();
   // Tear down the off-thread quality analyzer (worker) for this recording
   // and clear the injected callback so the next recording starts clean.
@@ -305,6 +302,10 @@ export async function performStop(
   } catch (err) {
     log.warn('Ending the AR session at stop failed; continuing:', err);
   }
+  // The occluder lives until AR exit and meshes only on XR frames, so no
+  // window opens after this: write the open window before packaging reads
+  // the session log.
+  flushOccluderMeshLogs();
 
   // End the session BEFORE packaging, so its own endSession action is in
   // the zip, and drain that write.

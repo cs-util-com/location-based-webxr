@@ -501,12 +501,37 @@ test('in landscape over the summary, closing a folded menu leaves the card where
   await transitionsDone(page);
   // The case discriminates: the open menu folds the rows.
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
+  // Every value written during the close, not one read after it: once the
+  // drawer has folded, the resize handler corrects a wrong value, so a read
+  // that comes late on a slow runner would miss the jump.
+  await page.evaluate(() => {
+    const written = /** @type {string[]} */ ([]);
+    const observer = new MutationObserver((records) => {
+      for (const r of records) written.push(r.oldValue ?? '');
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+    });
+    Object.assign(window, { pillBottomWrites: { observer, written } });
+  });
   await page.keyboard.press('Escape');
-  const atClose = await pillBottom();
   await transitionsDone(page);
+  const writes = await page.evaluate(() => {
+    const { observer, written } = /** @type {any} */ (window).pillBottomWrites;
+    written.push(...observer.takeRecords().map((r) => r.oldValue ?? ''));
+    observer.disconnect();
+    written.push(document.documentElement.getAttribute('style') ?? '');
+    return written.map((style) => {
+      const m = /--hud-pill-bottom:\s*([\d.]+)px/.exec(style);
+      return m ? parseFloat(m[1]) : NaN;
+    });
+  });
 
-  expect(Math.abs(atClose - before)).toBeLessThanOrEqual(EPS);
-  expect(Math.abs((await pillBottom()) - before)).toBeLessThanOrEqual(EPS);
+  for (const value of writes) {
+    expect(Math.abs(value - before)).toBeLessThanOrEqual(EPS);
+  }
   const cardAfter = await box(page, '#session-summary-panel > div');
   expect(Math.abs(cardAfter.y - cardBefore.y)).toBeLessThanOrEqual(EPS);
 });

@@ -88,22 +88,13 @@ import {
 } from './stop-recording';
 import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import type { PerfSampleWindow } from './perf-sample-window';
-import {
-  createSessionLogCollector,
-  type SessionLogCollector,
-} from './session-log-collector';
+import { createSessionLogCollector } from './session-log-collector';
 import type { LatLong, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { magneticHeadingFromEnuQuat } from 'gps-plus-slam-app-framework/core';
 import type { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
 import type { MapData } from 'gps-plus-slam-app-framework/visualization/map-data';
 
 const log = createLogger('RecordingSession');
-
-/** What one press of Start opened, so a failed start closes only its own. */
-interface StartAttempt {
-  logCollector: SessionLogCollector;
-  perfSamples: PerfSampleWindow | null;
-}
 
 /** AbsCompass HUD refresh cadence. 5 Hz — readable, no DOM thrash. Immutable
  *  config, so it is module-level; the timer *handle* it drives is per-instance
@@ -280,6 +271,8 @@ export function createRecordingSessionHandlers(
    * fresh copy and proceed.
    */
   let backDuringRecordingInProgress = false;
+  /** A double tap on Start must not run a second start beside the first. */
+  let startInProgress = false;
   let stopInProgress = false;
   /**
    * The background packaging job in flight, if any. A guard like the two
@@ -400,19 +393,23 @@ export function createRecordingSessionHandlers(
   }
 
   async function handleStartRecording(): Promise<void> {
+    if (startInProgress) {
+      log.info(
+        'Start recording already in progress, ignoring duplicate request'
+      );
+      return;
+    }
+    startInProgress = true;
     // The session log opens first, so it holds the whole start.
     runtime.logCollector?.close();
-    const attempt: StartAttempt = {
-      logCollector: createSessionLogCollector(),
-      perfSamples: null,
-    };
-    runtime.logCollector = attempt.logCollector;
+    runtime.logCollector = createSessionLogCollector();
     log.info('Start recording');
     let started = false;
     try {
-      started = await startRecording(attempt);
+      started = await startRecording();
     } finally {
-      if (!started) abandonFailedStart(attempt);
+      if (!started) abandonFailedStart();
+      startInProgress = false;
     }
   }
 
@@ -420,23 +417,18 @@ export function createRecordingSessionHandlers(
    * A start that failed (no folder, or a step that threw) leaves no session
    * log and no perf timer behind: Copy log would offer a recording log for a
    * recording that never started, and the timer would keep writing notes.
-   * It closes only what this start opened: after a double tap on Start the
-   * second start may already own the runtime's log and perf samples, and a
-   * late failure of the first must not end them.
    * The sensor watches are left as they are: main runs the GPS watch before
    * any recording, as a warm-up.
    */
-  function abandonFailedStart(attempt: StartAttempt): void {
-    attempt.perfSamples?.finish();
-    if (runtime.perfSamples === attempt.perfSamples) runtime.perfSamples = null;
-    attempt.logCollector.close();
-    if (runtime.logCollector === attempt.logCollector) {
-      runtime.logCollector = null;
-    }
+  function abandonFailedStart(): void {
+    runtime.perfSamples?.finish();
+    runtime.perfSamples = null;
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
   }
 
   /** The start after the session log opened; false when it stopped early. */
-  async function startRecording(attempt: StartAttempt): Promise<boolean> {
+  async function startRecording(): Promise<boolean> {
     resetCoordinatorState();
     gpsEventVisualizer.clearAll();
     // clearAll() resets the shared visualizer to its pristine VISIBLE state (so a
@@ -549,7 +541,6 @@ export function createRecordingSessionHandlers(
     runtime.perfSamples?.finish();
     try {
       runtime.perfSamples = deps.startPerfSamples(dispatchNote);
-      attempt.perfSamples = runtime.perfSamples;
     } catch (err) {
       runtime.perfSamples = null;
       log.warn('Perf samples unavailable for this recording:', err);

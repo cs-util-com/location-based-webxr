@@ -1332,32 +1332,33 @@ describe('handleStartRecording', () => {
     expect(handlers.getSessionLogText()).toBeNull();
   });
 
-  // Why: a double tap on Start runs two starts at once. When the first one
-  // fails after the second took over, its cleanup must not close the
-  // second, running recording's session log or end its perf samples.
-  it('a failing start leaves alone the log and perf samples of a later start', async () => {
+  // Why: a double tap on Start would run two starts at once: the second
+  // would replace the first's session name, store and watches, and a late
+  // failure of either would close the session log of the one that runs.
+  // A second start while the first is in flight does nothing.
+  it('ignores a second start while the first is in flight', async () => {
     const perfs = [fakePerfSamples(), fakePerfSamples()];
     let made = 0;
     deps = createMockDeps({ startPerfSamples: () => perfs[made++]! });
     handlers = createRecordingSessionHandlers(deps);
-    let failFirstFolder: (err: Error) => void = () => {};
+    let openFirstFolder: () => void = () => {};
     mockStartStorageSession.mockImplementationOnce(
       () =>
-        new Promise<void>((_resolve, reject) => {
-          failFirstFolder = reject;
+        new Promise<void>((resolve) => {
+          openFirstFolder = resolve;
         })
     );
 
     const first = handlers.handleStartRecording();
     await handlers.handleStartRecording();
-    failFirstFolder(new Error('OPFS error'));
+    openFirstFolder();
     await first;
 
+    expect(mockStartStorageSession).toHaveBeenCalledTimes(1);
+    expect(made).toBe(1);
     expect(handlers.getPerfSampleWindow()).toBe(perfs[0]);
     expect(perfs[0]!.finish).not.toHaveBeenCalled();
     expect(handlers.getSessionLogText()).toContain('Start recording');
-    createLogger('AfterFailedStart').info('still collecting');
-    expect(handlers.getSessionLogText()).toContain('still collecting');
   });
 
   it('should include session notes in startSession dispatch', async () => {
@@ -1473,14 +1474,20 @@ describe('handleStopRecording', () => {
   });
 
   // Why: the occluder lives until AR exit, so its last mesh summary would
-  // reach the log only after the zip was built; Stop writes it before the
-  // action writes drain, while the session log still collects.
-  it('writes the open occluder mesh summary before the action writes drain', async () => {
+  // reach the session log only after packaging had read it. Stop writes it
+  // once AR has ended (no frame can open a new window after that) and
+  // before packaging builds the zip.
+  it('writes the open occluder mesh summary after AR ends and before packaging', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
     await handlers.handleStopRecording();
 
     expect(mockFlushOccluderMeshLogs).toHaveBeenCalledTimes(1);
-    expect(mockFlushOccluderMeshLogs.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
+    const flushAt = mockFlushOccluderMeshLogs.mock.invocationCallOrder[0]!;
+    expect(
+      vi.mocked(deps.endArSession).mock.invocationCallOrder[0]
+    ).toBeLessThan(flushAt);
+    expect(flushAt).toBeLessThan(
+      mockExportSessionAsZip.mock.invocationCallOrder[0]!
     );
   });
 
