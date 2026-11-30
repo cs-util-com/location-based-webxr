@@ -42,6 +42,9 @@ export function startFeatureMatchCheck(root: ParentNode = document): void {
     storage: pageStorage,
     // This page load's token for the frames JSON (no time, no place).
     session: sessionToken(crypto.getRandomValues(new Uint8Array(4))),
+    // The session's creation time: a fresh run starts at it and its zip
+    // is named by it (local time, `runZipName`).
+    startedAt: Date.now(),
     revokeUrl: (url) => URL.revokeObjectURL(url),
     photoDb: indexedDbKeyValueStore(
       typeof indexedDB === "undefined" ? undefined : indexedDB,

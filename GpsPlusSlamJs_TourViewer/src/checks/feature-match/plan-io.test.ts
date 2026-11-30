@@ -14,13 +14,17 @@ import {
   type KeyValueStorage,
 } from "./feature-match-store";
 import { createPlanIo } from "./plan-io";
-import { EMPTY_PLAN, planReducer, planText } from "./run-plan";
+import { EMPTY_PLAN, planReducer, planText, type RunPlan } from "./run-plan";
+import { runZipName } from "./scenes";
 import type { KeyValueStore } from "../../key-value-db";
 
 const encode = vi.hoisted(() => ({
   png: (): Promise<Blob> => Promise.resolve(new Blob(["png"])),
 }));
-const saved = vi.hoisted(() => ({ blobs: [] as Blob[] }));
+const saved = vi.hoisted(() => ({
+  blobs: [] as Blob[],
+  names: [] as string[],
+}));
 
 vi.mock("./bench-dom", () => ({
   captureFrame: (): Frame => ({
@@ -32,8 +36,9 @@ vi.mock("./bench-dom", () => ({
 }));
 vi.mock("gps-plus-slam-app-framework/storage", async (original) => ({
   ...(await original<object>()),
-  downloadBlob: (blob: Blob) => {
+  downloadBlob: (blob: Blob, name: string) => {
     saved.blobs.push(blob);
+    saved.names.push(name);
     return Promise.resolve(true);
   },
 }));
@@ -126,6 +131,7 @@ const zipOf = async (blob: Blob) => {
 
 beforeEach(() => {
   saved.blobs = [];
+  saved.names = [];
   encode.png = () => Promise.resolve(new Blob(["png"]));
 });
 afterEach(() => {
@@ -241,6 +247,62 @@ describe("the photo and the run zip", () => {
     expect(log.indexOf("earlier load")).toBeGreaterThanOrEqual(0);
     expect(log.indexOf(RELOAD_LINE)).toBeGreaterThan(
       log.indexOf("earlier load"),
+    );
+  });
+});
+
+// Why this test matters: the saved zip is named by the local time the run
+// started, kept across a reload, and the summary inside names the same
+// file. A plan stored before the start was recorded still saves, under
+// the save time.
+describe("the run zip's name", () => {
+  const twoPhotos = (start: RunPlan) =>
+    ["light-s1/L1", "light-s1/L2"].reduce(
+      (p, shot, i) =>
+        planReducer(p, {
+          type: "photo",
+          shot,
+          photo: {
+            id: `p${String(i)}`,
+            width: 4,
+            height: 3,
+            source: { width: 8, height: 6 },
+            greyMean: 120,
+          },
+        }),
+      start,
+    );
+  const db = () =>
+    mapDb({
+      [photoKey("p0")]: new Blob(["a"]),
+      [photoKey("p1")]: new Blob(["b"]),
+    }).db;
+
+  it("keeps a resumed run's start and names the same file in the summary", async () => {
+    const start = new Date(2026, 0, 2, 3, 4).getTime();
+    const plan = twoPhotos({ ...EMPTY_PLAN, startedAt: start });
+    const { fm, io } = setUp(memory({ [PLAN_KEY]: planText(plan) }), db());
+    await fm.restore();
+    await io.downloadAll();
+    expect(saved.names).toEqual(["2026-01-02-0304-feature-match-run-s1.zip"]);
+    const { texts } = await zipOf(saved.blobs[0]!);
+    expect(texts["feature-match-summary.txt"]).toContain(
+      "File: 2026-01-02-0304-feature-match-run-s1.zip",
+    );
+  });
+
+  it("names a plan stored before the start was recorded by the save time", async () => {
+    const plan = twoPhotos(EMPTY_PLAN);
+    const { fm, io } = setUp(memory({ [PLAN_KEY]: planText(plan) }), db());
+    await fm.restore();
+    const before = Date.now();
+    await io.downloadAll();
+    const after = Date.now();
+    const at = [before, after].map((t) => runZipName("s1", t));
+    expect(at).toContain(saved.names[0]);
+    const { texts } = await zipOf(saved.blobs[0]!);
+    expect(texts["feature-match-summary.txt"]).toContain(
+      `File: ${saved.names[0]!}`,
     );
   });
 });

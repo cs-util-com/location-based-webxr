@@ -14,7 +14,7 @@ The photo test's run zip (Download all), as a list of entries built from storage
 
 ## The layout (exact)
 
-The zip is named `runZipName(session)` = `feature-match-run-<session>.zip` (`scenes.ts`). Its entries, in this order:
+The zip is named `runZipName(session, startedAt)` = `YYYY-MM-DD-HHMM-feature-match-run-<session>.zip` (`scenes.ts`): the local time the run started (`runStartedAt` in `run-plan.ts`; a plan stored before the start was recorded takes the save time), then the kind and the page load's session token. Its entries, in this order:
 
 1. `shots/<scene id>/<shot key>-t<take>.png`, one per shot that has a photo, in run order (`planShots`), e.g. `shots/light-s1/L1-t1.png`, `shots/flat-s1/F1-t1.png`. Only the photo the plan keeps for a shot goes in; `take` is its take (2 after one retake). The PNG is the captured frame at its captured size (at most `CAPTURE_MAX` on the long side), plain (`assertPlainPng`: no EXIF, text or time chunks).
 2. Per ready derived pair, in `derivedPairs` order: `pairs/<pair id>/feature-match-frames.json`, e.g. `pairs/light-s1/L1-L2/feature-match-frames.json`, `pairs/flat-s1/F1-T90/feature-match-frames.json`. A pair is ready when both its shots have a photo.

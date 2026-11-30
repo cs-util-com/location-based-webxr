@@ -54,7 +54,13 @@ const actionArb: fc.Arbitrary<PlanAction> = fc.oneof(
       { save: "each" },
     ),
   }),
-  fc.constant({ type: "reset" as const }),
+  fc.record({
+    type: fc.constant("reset" as const),
+    at: fc.oneof(
+      fc.integer({ min: 1, max: 4_102_444_800_000 }),
+      fc.constant(Number.NaN),
+    ),
+  }),
   fc.record({
     type: fc.constant("skip" as const),
     shots: fc.array(shotArb, { maxLength: 3 }),
