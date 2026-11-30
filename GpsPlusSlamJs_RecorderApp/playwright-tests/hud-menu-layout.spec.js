@@ -355,6 +355,13 @@ test('turning the phone while the menu is open keeps the pill and its X on scree
   await more.click();
   await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
   await transitionsDone(page);
+  // The open pill keeps the width taken at the click, so it must still be
+  // wider than portrait: a status update that narrowed the row before the
+  // click would let a width pinned in pixels pass.
+  const open = await box(page, '#hud-pill');
+  expect(open.width, 'the open pill keeps the landscape width').toBeGreaterThan(
+    390
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await transitionsDone(page);
 
@@ -363,4 +370,168 @@ test('turning the phone while the menu is open keeps the pill and its X on scree
   const x = await box(page, '#btn-hud-more');
   expect(x.x).toBeGreaterThanOrEqual(-EPS);
   expect(x.x + x.width).toBeLessThanOrEqual(390 + EPS);
+});
+
+// Why: the height cap holds with the menu closed too, so the folded pill
+// never reaches Stop or the other bottom controls. In landscape the status
+// rows plus the expanded tracking details are taller than that cap; the
+// pill must not then hide its lowest rows where no one can reach them.
+// The folded info scrolls inside the cap instead.
+test('in landscape with the menu closed, info rows past the cap scroll and the pill stays clear of the controls', async ({
+  page,
+}) => {
+  // A common Android landscape size, where the rows pass the cap clearly.
+  await page.setViewportSize({ width: 800, height: 360 });
+  await fakeWebXRSupport(page);
+  await page.goto('/?debug=1');
+  await waitForTestHooks(page);
+  await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
+  await page.locator('#btn-hud-more').waitFor({ state: 'visible' });
+
+  await page.evaluate(() => {
+    const rows = [
+      ['gps-info', 'gps-accuracy', '3.2 m'],
+      ['ar-info', 'ar-tracking', 'Tracking'],
+      ['sync-info', 'sync-status', 'Synced'],
+      ['abs-compass-info', 'abs-compass-status', 'Calibrated'],
+      ['qr-info', 'qr-status', 'QR code found'],
+      ['frame-count-info', 'frame-count', '1234'],
+      ['tracking-quality', 'tq-state', 'Converged'],
+    ];
+    for (const [rowId, valueId, text] of rows) {
+      const value = document.getElementById(valueId);
+      if (value) value.textContent = text;
+      document.getElementById(rowId)?.classList.remove('hidden');
+    }
+    const details = ['convergence', 'sum-rot', 'sum-pos', 'residual'];
+    for (const id of [...details, 'gps-accuracy', 'coverage']) {
+      const el = document.getElementById(`tq-${id}`);
+      if (el) el.textContent = `${id}: 0.93`;
+    }
+    document
+      .getElementById('tracking-quality-details')
+      ?.classList.remove('hidden');
+  });
+  await transitionsDone(page);
+
+  // The case discriminates: the rows are taller than the cap.
+  const natural = await page.evaluate(() => {
+    const pill = /** @type {HTMLElement} */ (
+      document.getElementById('hud-pill')
+    );
+    const head = /** @type {HTMLElement} */ (
+      pill.querySelector('.hud-pill-head')
+    );
+    const info = /** @type {HTMLElement} */ (
+      document.getElementById('hud-info')
+    );
+    return {
+      content: head.offsetHeight + info.scrollHeight,
+      cap: parseFloat(pill.style.maxHeight),
+    };
+  });
+  expect(natural.content, 'the rows are taller than the cap').toBeGreaterThan(
+    natural.cap
+  );
+
+  const pill = await box(page, '#hud-pill');
+  for (const c of await visibleControls(page)) {
+    expect(overlaps(pill, c), `the folded pill covers ${c.id}`).toBe(false);
+  }
+
+  // The lowest row is reachable: scrolled into view, it is inside the pill.
+  await page
+    .locator('#hud-info')
+    .evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  const last = await box(page, '#tq-coverage');
+  expect(last.y).toBeGreaterThanOrEqual(pill.y - EPS);
+  expect(last.y + last.height).toBeLessThanOrEqual(pill.y + pill.height + EPS);
+});
+
+// Why: closing drops the folded rows' fold at once while the drawer still
+// has its open height for its 220 ms transition. If the rows took part of
+// that squeeze, the folded bottom read at the close would be too high, and
+// the summary card, whose top follows it, would jump under the tap that
+// closed the menu.
+test('in landscape over the summary, closing a folded menu leaves the card where it was', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await fakeWebXRSupport(page);
+  await page.goto('/?debug=1');
+  await waitForTestHooks(page);
+  await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
+  const more = page.locator('#btn-hud-more');
+  await more.waitFor({ state: 'visible' });
+  await page.evaluate(() => window.testHooks.stopRecordingWithoutAr());
+  const card = page.locator('#session-summary-panel > div').first();
+  await card.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const rows = [
+      ['gps-info', 'gps-accuracy', '3.2 m'],
+      ['ar-info', 'ar-tracking', 'Tracking'],
+      ['sync-info', 'sync-status', 'Synced'],
+      ['abs-compass-info', 'abs-compass-status', 'Calibrated'],
+      ['qr-info', 'qr-status', 'QR code found'],
+      ['frame-count-info', 'frame-count', '1234'],
+      ['tracking-quality', 'tq-state', 'Converged'],
+    ];
+    for (const [rowId, valueId, text] of rows) {
+      const value = document.getElementById(valueId);
+      if (value) value.textContent = text;
+      document.getElementById(rowId)?.classList.remove('hidden');
+    }
+  });
+  await transitionsDone(page);
+  const pillBottom = () =>
+    page.evaluate(() =>
+      parseFloat(
+        document.documentElement.style.getPropertyValue('--hud-pill-bottom')
+      )
+    );
+  // Re-measured by a close, so the value compared is one the module wrote.
+  await more.click();
+  await page.keyboard.press('Escape');
+  await transitionsDone(page);
+  const before = await pillBottom();
+  const cardBefore = await box(page, '#session-summary-panel > div');
+
+  await more.click();
+  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  await transitionsDone(page);
+  // The case discriminates: the open menu folds the rows.
+  await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
+  // Every value written during the close, not one read after it: once the
+  // drawer has folded, the resize handler corrects a wrong value, so a read
+  // that comes late on a slow runner would miss the jump.
+  await page.evaluate(() => {
+    const written = /** @type {string[]} */ ([]);
+    const observer = new MutationObserver((records) => {
+      for (const r of records) written.push(r.oldValue ?? '');
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+    });
+    Object.assign(window, { pillBottomWrites: { observer, written } });
+  });
+  await page.keyboard.press('Escape');
+  await transitionsDone(page);
+  const writes = await page.evaluate(() => {
+    const { observer, written } = /** @type {any} */ (window).pillBottomWrites;
+    written.push(...observer.takeRecords().map((r) => r.oldValue ?? ''));
+    observer.disconnect();
+    written.push(document.documentElement.getAttribute('style') ?? '');
+    return written.map((style) => {
+      const m = /--hud-pill-bottom:\s*([\d.]+)px/.exec(style);
+      return m ? parseFloat(m[1]) : NaN;
+    });
+  });
+
+  for (const value of writes) {
+    expect(Math.abs(value - before)).toBeLessThanOrEqual(EPS);
+  }
+  const cardAfter = await box(page, '#session-summary-panel > div');
+  expect(Math.abs(cardAfter.y - cardBefore.y)).toBeLessThanOrEqual(EPS);
 });

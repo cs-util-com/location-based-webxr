@@ -62,6 +62,7 @@ async function chooseSiftOnly(page) {
   for (const box of [
     "#m-xfeat",
     "#m-aliked",
+    "#m-engine",
     'input[name="size"][value="480"]',
     'input[name="size"][value="640"]',
   ]) {

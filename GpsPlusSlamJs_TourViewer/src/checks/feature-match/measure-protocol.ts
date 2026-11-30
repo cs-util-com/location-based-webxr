@@ -16,6 +16,8 @@ interface WorkerMethods {
   readonly sift: boolean;
   readonly aliked: boolean;
   readonly siftLightGlue: boolean;
+  /** The engine SIFT arms (`engine-sift-arms.ts`); off when absent. */
+  readonly engineSift?: boolean;
 }
 
 /** One pair to measure. */
@@ -50,6 +52,8 @@ export interface MeasureDone {
   readonly settings: string;
   /** The run's time with the methods' load times left out, in ms. */
   readonly measureMs: number;
+  /** Decoding each photo's PNG, in ms. */
+  readonly decodeMs?: { readonly a: number; readonly b: number };
 }
 
 export type MeasureAnswer =
@@ -83,6 +87,7 @@ export function requestOf(data: unknown): MeasureRequest | null {
     typeof m.sift === "boolean" &&
     typeof m.aliked === "boolean" &&
     typeof m.siftLightGlue === "boolean" &&
+    (m.engineSift === undefined || typeof m.engineSift === "boolean") &&
     Array.isArray(data.sizes) &&
     data.sizes.length > 0 &&
     data.sizes.every(
@@ -118,7 +123,11 @@ export function answerOf(data: unknown): MeasureAnswer | null {
         isSize(f.b) &&
         typeof data.settings === "string" &&
         typeof data.measureMs === "number" &&
-        Number.isFinite(data.measureMs);
+        Number.isFinite(data.measureMs) &&
+        (data.decodeMs === undefined ||
+          (isObj(data.decodeMs) &&
+            Number.isFinite(data.decodeMs.a) &&
+            Number.isFinite(data.decodeMs.b)));
       return ok ? (data as unknown as MeasureAnswer) : null;
     }
     default:

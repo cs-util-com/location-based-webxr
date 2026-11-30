@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   anyPairReady,
@@ -877,12 +877,24 @@ describe("the measuring queue", () => {
             xfeat: true,
             aliked: false,
             siftLightGlue: false,
+            engineSift: false,
           },
         }),
       ],
       s,
     );
     expect(nextMeasureKey(none)).toBeNull();
+    // The engine SIFT arms alone are work for the worker.
+    const engineOnly = run(
+      [
+        A.optionsChanged({
+          ...none.options,
+          methods: { ...none.options.methods, engineSift: true },
+        }),
+      ],
+      none,
+    );
+    expect(nextMeasureKey(engineOnly)).not.toBeNull();
     const noSize = run([A.optionsChanged({ ...s.options, sizes: [] })], s);
     expect(nextMeasureKey(noSize)).toBeNull();
   });
@@ -1033,35 +1045,49 @@ describe("benchWaitText", () => {
   });
 });
 
-// Why this test matters: the run zip is named by the time the run started.
-// A fresh run takes the page load's time, a resumed one keeps its stored
-// start (its name does not change at a reload), and Start over starts a
-// new run at the reset.
+// Why this test matters: the run zip is named by the time the run started:
+// its first accepted photo or skip, not the page load, so a tab opened in
+// the morning and shot in the evening is named by the evening. A resumed
+// run keeps its stored start, and Start over clears it so the next first
+// shot stamps it. The clock is read in the action's prepare, not in the
+// reducer.
 describe("the run's start time", () => {
   const T0 = new Date(2026, 0, 2, 3, 4).getTime();
   const T1 = new Date(2026, 5, 7, 8, 9).getTime();
-
-  it("takes the load's time for a fresh run and keeps a resumed run's", () => {
-    expect(
-      initialFeatureMatchState({ session: "s", startedAt: T1 }).plan.startedAt,
-    ).toBe(T1);
-    const resumed = run(
-      [shot("light-s1/L1")],
-      initialFeatureMatchState({ session: "s", startedAt: T0 }),
-    ).plan;
-    expect(
-      initialFeatureMatchState({ session: "s2", startedAt: T1, plan: resumed })
-        .plan.startedAt,
-    ).toBe(T0);
+  const at = (t: number) => vi.spyOn(Date, "now").mockReturnValue(t);
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it("starts a reset run at the reset", () => {
-    const before = Date.now();
-    const s = run(
-      [shot("light-s1/L1"), A.planReset()],
-      initialFeatureMatchState({ session: "s", startedAt: T0 }),
-    );
-    expect(s.plan.startedAt).toBeGreaterThanOrEqual(before);
-    expect(s.plan.startedAt).toBeLessThanOrEqual(Date.now());
+  it("is stamped by the first accepted shot, not the page load", () => {
+    at(T0);
+    const fresh = start();
+    expect(fresh.plan.startedAt).toBeUndefined();
+    const shot1 = run([shot("light-s1/L1")], fresh);
+    expect(shot1.plan.startedAt).toBe(T0);
+    at(T1);
+    expect(run([shot("light-s1/L2")], shot1).plan.startedAt).toBe(T0);
+    // A resumed run keeps its start at the next page load.
+    const resumed = initialFeatureMatchState({
+      session: "s2",
+      plan: shot1.plan,
+    });
+    expect(resumed.plan.startedAt).toBe(T0);
+  });
+
+  it("is stamped by a first skip, and not by a refused shot", () => {
+    at(T0);
+    expect(run([A.planSkipped(["light-s1/L1"])]).plan.startedAt).toBe(T0);
+    const refused = run([A.runStarted("speed"), shot("light-s1/L1")]);
+    expect(Object.keys(refused.plan.shots)).toHaveLength(0);
+    expect(refused.plan.startedAt).toBeUndefined();
+  });
+
+  it("is cleared by Start over and stamped again by the next first shot", () => {
+    at(T0);
+    const s = run([shot("light-s1/L1"), A.planReset()]);
+    expect(s.plan.startedAt).toBeUndefined();
+    at(T1);
+    expect(run([shot("light-s1/L1")], s).plan.startedAt).toBe(T1);
   });
 });

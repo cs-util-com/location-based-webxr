@@ -51,6 +51,15 @@ describe("requestOf", () => {
       { sizes: [Infinity] },
       { sizes: [NaN] },
       { pair: 1 },
+      // The engine arms' switch is optional, but a boolean when sent.
+      {
+        methods: {
+          sift: true,
+          aliked: false,
+          siftLightGlue: false,
+          engineSift: 1,
+        },
+      },
     ]) {
       expect(requestOf(request(bad))).toBeNull();
     }
@@ -78,8 +87,29 @@ describe("answerOf", () => {
       { frames: { a: size, b: { width: 0, height: 2 } } },
       { settings: null },
       { measureMs: Number.NaN },
+      { decodeMs: { a: 1 } },
+      { decodeMs: { a: 1, b: Number.NaN } },
+      { decodeMs: "3" },
     ]) {
       expect(answerOf(done(bad))).toBeNull();
     }
+  });
+});
+
+// Why: the engine arms and the decode timing are optional fields; a page
+// or worker without them must still be understood, and one with them
+// must keep them.
+describe("optional engine and decode fields", () => {
+  it("keeps the engine switch and the decode times", () => {
+    const methods = {
+      sift: true,
+      aliked: false,
+      siftLightGlue: false,
+      engineSift: true,
+    };
+    expect(requestOf(request({ methods }))?.methods).toEqual(methods);
+    expect(answerOf(done({ decodeMs: { a: 3, b: 4 } }))).toMatchObject({
+      decodeMs: { a: 3, b: 4 },
+    });
   });
 });

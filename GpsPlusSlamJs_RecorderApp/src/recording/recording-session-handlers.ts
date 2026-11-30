@@ -271,6 +271,8 @@ export function createRecordingSessionHandlers(
    * fresh copy and proceed.
    */
   let backDuringRecordingInProgress = false;
+  /** A double tap on Start must not run a second start beside the first. */
+  let startInProgress = false;
   let stopInProgress = false;
   /**
    * The background packaging job in flight, if any. A guard like the two
@@ -391,11 +393,42 @@ export function createRecordingSessionHandlers(
   }
 
   async function handleStartRecording(): Promise<void> {
+    if (startInProgress) {
+      log.info(
+        'Start recording already in progress, ignoring duplicate request'
+      );
+      return;
+    }
+    startInProgress = true;
     // The session log opens first, so it holds the whole start.
     runtime.logCollector?.close();
     runtime.logCollector = createSessionLogCollector();
     log.info('Start recording');
+    let started = false;
+    try {
+      started = await startRecording();
+    } finally {
+      if (!started) abandonFailedStart();
+      startInProgress = false;
+    }
+  }
 
+  /**
+   * A start that failed (no folder, or a step that threw) leaves no session
+   * log and no perf timer behind: Copy log would offer a recording log for a
+   * recording that never started, and the timer would keep writing notes.
+   * The sensor watches are left as they are: main runs the GPS watch before
+   * any recording, as a warm-up.
+   */
+  function abandonFailedStart(): void {
+    runtime.perfSamples?.finish();
+    runtime.perfSamples = null;
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
+  }
+
+  /** The start after the session log opened; false when it stopped early. */
+  async function startRecording(): Promise<boolean> {
     resetCoordinatorState();
     gpsEventVisualizer.clearAll();
     // clearAll() resets the shared visualizer to its pristine VISIBLE state (so a
@@ -443,7 +476,7 @@ export function createRecordingSessionHandlers(
         now.getTime()
       ))
     ) {
-      return;
+      return false;
     }
 
     // Subscribe to state updates AFTER storage is successfully initialized.
@@ -636,6 +669,7 @@ export function createRecordingSessionHandlers(
     // Update UI to RECORDING state
     showRecordingControls();
     updateStatus(`Recording: ${runtime.currentSessionName}`);
+    return true;
   }
 
   /**

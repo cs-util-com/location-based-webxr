@@ -594,6 +594,45 @@ describe("startMeasureQueue", () => {
   });
 });
 
+// Why: the engine arms' stage timings and the photos' decode are the
+// numbers the arms are run for; they must reach the log (and with it the
+// copied text and the run zip), and the arms must be sent when ticked.
+describe("the engine SIFT arms in the queue", () => {
+  it("sends the arms and logs the decode and stage timings", async () => {
+    const h = harness();
+    for (const a of everyShot) {
+      h.store.dispatch(a);
+    }
+    await settle();
+    expect(h.calls[0]!.job.methods).toMatchObject({ engineSift: true });
+    const stages = {
+      resizeMs: 1,
+      claheMs: null,
+      extractMs: [2, 3] as const,
+      keypoints: [5, 6] as const,
+      matchMs: 4,
+      matches: 2,
+    };
+    const nn = {
+      ...result("engine-sift-nn"),
+      label: "Engine SIFT + NN 0.8",
+      sizes: [{ longEdge: 480, error: null, stages }],
+    } as unknown as MethodResult;
+    h.calls[0]!.resolve({
+      ...doneOf([result("sift"), nn]),
+      decodeMs: { a: 7, b: 8 },
+    });
+    await settle();
+    const id = h.calls[0]!.key!.split("@")[0]!;
+    expect(h.lines).toContain(`${id}: decode: A 7.0 ms, B 8.0 ms`);
+    expect(
+      h.lines.some((l) =>
+        l.startsWith(`${id}: Engine SIFT + NN 0.8 @480: resize+grey`),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("the queue's work per store notification", () => {
   // Why this test matters: every devicemotion reading dispatches, and a
   // refused or unchanged dispatch still notifies; choosing the next pair
