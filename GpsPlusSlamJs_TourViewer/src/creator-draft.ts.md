@@ -462,9 +462,18 @@ phone offers and restores the WHOLE record, by the desktop's rule
   when it runs, as the list captured at the call minus what was claimed
   since. While its store is still the open tour's, that is what the open
   page has stopped rejecting (a claim, a refused commit's rollback); once
-  it is not (the tour closed, reopened or moved), it is what a claim by
-  that store's own meta took (`claimedElsewhere`; `follow` drops that
-  note only inside its `exclusive`, after every write queued before it).
+  it is not (the tour closed, reopened or moved), it is every id a claim
+  in that namespace took after the call, through this store object or an
+  older one of the same namespace: each claim is numbered
+  (`claimCount`), `claimedInNamespace` keeps each claimed id's latest
+  number per namespace key, and the write drops the ids numbered above
+  the count it took at its call. Per store object alone the closed
+  branch missed a claim made through an older store: a reopen closed
+  again while its held first meta write waited let its spent commit,
+  queued behind, put back the rejection the older store's claim had just
+  removed. Ids claimed before the call are already out of the captured
+  list (the claim drops them from the open lists), and a rejection
+  committed after a claim is called after it, so neither is touched.
   It never gains an id there: a rejection is committed by its own write,
   never early by one queued before it. The nesting cannot close a cycle:
   a claims task waits for nothing of `draftWrites`.
@@ -478,7 +487,9 @@ phone offers and restores the WHOLE record, by the desktop's rule
   order (the spent commit has no later write to mend the disk); a test
   that the fixture's reopen is spent (two meta writes, nothing offered),
   which both cases rest on; "a meta write issued before the close and run
-  after the claim" pins the closed store's list; "a claim that lands while
+  after the claim" pins the closed store's list; "a reopen closed while
+  its held meta write waits" pins the same list for a claim made through
+  an older store object of the namespace; "a claim that lands while
   a spent reopen reads the hosted codes" pins the rebuild.
   **Residual race:** a claim whose rewrite lands while the reopen's
   `readDraft` runs (the read's lists, assigned after it, still reject the

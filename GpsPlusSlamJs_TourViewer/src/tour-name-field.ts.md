@@ -60,7 +60,7 @@ const field = wireTourNameField(element("tour-name-input"), localStorage, {
 // One of the `ArchiveOpenCalls` that `wireTourEvents` (`tour-events.ts`)
 // builds, the creator's (`page.tourNameField` is this field):
 presentTourInfo: (tour) =>
-  field.present(tour?.manifest?.title ?? null, tour === null ? null : tourKey()),
+  field.present(tour?.manifest?.title ?? null, tour?.manifest ? tourKey() : null),
 ```
 
 ## Tests
