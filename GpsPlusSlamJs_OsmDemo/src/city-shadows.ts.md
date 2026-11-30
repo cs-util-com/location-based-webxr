@@ -65,7 +65,9 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     the shadow's configuration, and the call changes nothing (no map is
     rebuilt), whatever order the page calls it in.
   - `groundChanged(relief)`: the view's `setTerrain` hands over the new
-    field's relief (`groundReliefOf`); the city box is measured again.
+    field's relief (`groundReliefOf`); the city box is measured again,
+    unless the relief is the one it holds (the same field handed over
+    again by a change of the displacement path).
   - `castersChanged()`: a build, AR props or beacons: bumps the build
     generation and re-writes the flags. `woodsChanged()`: the woods
     governor's step, a layer generation that counts only while the woods
@@ -124,7 +126,7 @@ alone; the shadow check together with a tier, and toggled with a tier on
 rebuilding no map; the relief of a synthetic field (both signs, a missing
 post, no data), the box holding the lowest ground and the highest top
 (buildings or hills, no casters), and a new terrain rendering the far map
-again; the refusals;
+again and the same relief neither measuring nor rendering; the refusals;
 `parseCityShadows`; `followCityShadows` reaches the view once per change of
 the tier in effect, never on a sun step. `building-view-city-shadows.test.ts`:
 `setTerrain` hands the shadows each field's relief.

@@ -10,7 +10,7 @@
  * late AR dispose that wipes the city's casters).
  */
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
 import {
@@ -384,6 +384,22 @@ describe("the city box and the terrain's relief", () => {
     c.shadows.groundChanged({ lowM: -40, highM: 120 });
     c.shadows.frame(c.view);
     expect(consume(c)[1]).toBe(true);
+  });
+
+  // Why: switching the ground's displacement path hands the same field
+  // over again; the same relief must neither measure the city again (a
+  // walk of every mesh) nor render a map.
+  it("measures and renders nothing for the same relief handed over again", () => {
+    const c = city();
+    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    const walks = vi.spyOn(c.content, "traverse");
+    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.frame(c.view);
+    expect(walks).not.toHaveBeenCalled();
+    expect(consume(c)).toEqual([false, false]);
   });
 });
 

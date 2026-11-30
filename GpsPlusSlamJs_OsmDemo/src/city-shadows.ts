@@ -385,6 +385,9 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     },
     groundChanged(next) {
       if (!live()) return;
+      // The same field handed over again (a change of the displacement
+      // path): the box stands, so the city is not walked again.
+      if (next.lowM === relief.lowM && next.highM === relief.highM) return;
       relief = next;
       city = undefined;
     },
