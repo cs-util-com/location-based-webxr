@@ -21,12 +21,12 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { findDuplicateProse, formatRuns } from './duplicate-prose.js';
+import { findDuplicateProse, formatRuns, tokenizeMarkdown } from './duplicate-prose.js';
 import { matchLine } from './internal-references.js';
-import { repoRoot } from './tracked-tree.js';
+import { repoRoot, trackedFiles } from './tracked-tree.js';
 
 /**
  * The most bytes `AGENTS.md` may hold: its size when this was last set plus
@@ -38,22 +38,34 @@ const AGENTS_MD_MAX_BYTES = 10_740;
 /** The size at which one agent tool cuts a rule file: never to be reached. */
 const HARD_CEILING_BYTES = 24_000;
 
-/** The fixed rule files; skills and nested `AGENTS.md` files are found. */
+/** The fixed rule files; the others are found by `RULE_PATHSPECS`. */
 const FIXED_RULE_FILES = ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', '.github/claude-review-guidelines.md'];
+
+/** Every other file an agent loads or is told to read as rules. */
+const RULE_PATHSPECS = [
+  ':(glob)**/AGENTS.md',
+  ':(glob)**/CLAUDE.md',
+  ':(glob).claude/skills/**/*.md',
+  ':(glob).claude/agents/*.md',
+  ':(glob).claude/rules/*.md',
+];
 
 /**
  * Private locations, built from parts so this file names none of them in a
- * form a search would find: a path on the maintainers' machines, the private
- * sibling repository and its folders, and a dated private document name.
+ * form a search would find: a path on the maintainers' machines, a user's
+ * home folder, and the private sibling repository and its folders.
  *
  * @type {readonly { name: string, regex: RegExp }[]}
  */
 const PRIVATE_PATHS = Object.freeze([
   { name: 'machine path', regex: new RegExp(`\\b[A-Za-z]:[\\\\/]${'gp'}s[\\\\/]`, 'i') },
+  { name: 'user home path', regex: /\b[A-Za-z]:[\\/]Users[\\/][^\\/\s]+[\\/]/i },
   { name: 'private repository path', regex: new RegExp(`\\b${'gps-plus'}-slam/`) },
   { name: 'private folder', regex: new RegExp(`\\b${'GpsPlus'}SlamJs_(?:${'Do'}cs|${'Investi'}gation)\\b`) },
-  { name: 'dated private doc', regex: /\b\d{4}-\d{2}-\d{2}-\d{4}-[\w-]+\.md\b/ },
 ]);
+
+/** A dated document name: private unless this repository tracks it. */
+const DATED_DOC = /\b\d{4}-\d{2}-\d{2}-\d{4}-[\w-]+\.md\b/g;
 
 /**
  * The rules whose miss is expensive, each with a phrase that must stand in
@@ -65,47 +77,64 @@ const PRIVATE_PATHS = Object.freeze([
 const PINNED_RULES = Object.freeze([
   { rule: 'public text', phrase: 'Public text says what the code does and why' },
   { rule: 'never weaken a test', phrase: 'Never weaken an assertion' },
-  { rule: 'the fast gate', phrase: 'CI=1 VITEST_MAX_WORKERS=4 GATE_SKIP_BROWSER_STAGES=1 pnpm run test:changed' },
+  { rule: 'the fast gate', phrase: '`CI=1 VITEST_MAX_WORKERS=4 GATE_SKIP_BROWSER_STAGES=1 pnpm run test:changed`' },
   { rule: 'unit tests alone', phrase: '`pnpm run test:unit` alone is never enough' },
-  { rule: 'pipefail', phrase: 'set -o pipefail' },
+  { rule: 'pipefail', phrase: '`set -o pipefail`' },
+  { rule: 'gate once per step', phrase: 'Gate once per step, not per TDD cycle' },
+  { rule: 'machine-slot exit codes', phrase: 'A queue timeout exits 75 and a stalled stage 124' },
+  { rule: 'timing tables', phrase: 'are local numbers and never go into a commit' },
+  { rule: 'TDD by default', phrase: 'TDD by default' },
+  { rule: 'sidecars', phrase: 'Every production code file has a `*.md` sidecar' },
+  { rule: 'Redux app state', phrase: 'App state lives in the Redux store' },
+  { rule: 'no em dashes', phrase: 'No em dashes in anything you write' },
 ]);
 
-/** @param {string} text */
-const flat = (text) => text.replace(/\s+/g, ' ').toLowerCase();
-
-/** @param {string} path repo-relative */
+/** @param {string} path */
 const read = (path) => readFileSync(resolve(repoRoot, path), 'utf8');
+
+/** @param {string} text */
+const tokenLine = (text) => `\u0001${tokenizeMarkdown(text).tokens.map((tok) => tok.t).join('\u0001')}\u0001`;
+
+/** @param {string} text */
+const plain = (text) => text.replace(/`/g, '').replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Whether `text` states `phrase`: as the same run of detector tokens (so
+ * emphasis, links, wrapping and capitals cannot hide it), or as the same
+ * words with the code marks dropped (so a command written without backticks
+ * is found too).
+ *
+ * @param {string} text Markdown
+ * @param {string} phrase Markdown
+ */
+function holds(text, phrase) {
+  return tokenLine(text).includes(tokenLine(phrase)) || plain(text).includes(plain(phrase));
+}
 
 /**
  * The names of the private-path patterns `line` matches.
  *
  * @param {string} line
+ * @param {ReadonlySet<string>} trackedNames base names of the tracked files
  * @returns {string[]}
  */
-function privatePathHits(line) {
-  return PRIVATE_PATHS.filter((p) => p.regex.test(line)).map((p) => p.name);
+function privatePathHits(line, trackedNames) {
+  const names = PRIVATE_PATHS.filter((p) => p.regex.test(line)).map((p) => p.name);
+  if ([...line.matchAll(DATED_DOC)].some((m) => !trackedNames.has(m[0]))) names.push('dated private doc');
+  return names;
 }
 
 /**
- * Every rule file of the working tree: the fixed ones, each skill's
- * `SKILL.md` and every nested `AGENTS.md`, untracked ones included so a new
- * file is checked before it is staged.
+ * Every rule file of the working tree: the fixed ones and every file
+ * `RULE_PATHSPECS` finds, untracked ones included so a new file is checked
+ * before it is staged.
  *
  * @returns {string[]}
  */
 function ruleFiles() {
   const found = execFileSync(
     'git',
-    [
-      'ls-files',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '-z',
-      '--',
-      ':(glob)**/AGENTS.md',
-      ':(glob).claude/skills/*/SKILL.md',
-    ],
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...RULE_PATHSPECS],
     { cwd: repoRoot, encoding: 'utf8' },
   )
     .split('\0')
@@ -114,19 +143,21 @@ function ruleFiles() {
 }
 
 describe('privatePathHits', () => {
-  // Why: the private-path patterns are the one part of these checks that is
-  // new logic; each must fire on the shape it is for and stay quiet on the
-  // public names it sits next to.
-  const drive = ['C:', 'gps', 'x', 'AGENTS.md'].join('/');
+  // Why: the private-path patterns are new logic; each must fire on the
+  // shape it is for and stay quiet on the public names it sits next to.
+  const dated = `${'2099-01-01'}-0000-some-topic-plan.md`;
+  const none = new Set();
   it.each([
-    [drive, 'machine path'],
+    [['C:', 'gps', 'x', 'AGENTS.md'].join('/'), 'machine path'],
     [['c:', 'gps', 'tasks'].join('\\'), 'machine path'],
+    [['C:', 'Users', 'someone', 'notes.md'].join('/'), 'user home path'],
+    [['d:', 'users', 'someone', 'AppData'].join('\\'), 'user home path'],
     [`see ${'gps-plus'}-slam/AGENTS.md`, 'private repository path'],
     [`${'GpsPlus'}SlamJs_${'Do'}cs/docs`, 'private folder'],
     [`${'GpsPlus'}SlamJs_${'Investi'}gation/src`, 'private folder'],
-    [`docs/${'2099-01-01'}-0000-some-topic-plan.md`, 'dated private doc'],
+    [`docs/${dated}`, 'dated private doc'],
   ])('flags %j as %s', (line, name) => {
-    expect(privatePathHits(line)).toContain(name);
+    expect(privatePathHits(line, none)).toContain(name);
   });
 
   it.each([
@@ -135,8 +166,34 @@ describe('privatePathHits', () => {
     'GpsPlusSlamJs_AppFramework/src/',
     'a session named 2099-01-01_09-48-44',
     'logs/gps/today.txt',
+    'C:/Users alone',
   ])('passes %j', (line) => {
-    expect(privatePathHits(line)).toEqual([]);
+    expect(privatePathHits(line, none)).toEqual([]);
+  });
+
+  it('passes a dated doc this repository tracks, and flags one it does not', () => {
+    // Why: public dated follow-up docs exist here, and the rules tell people
+    // to file them; only a name nobody here can open is a private pointer.
+    expect(privatePathHits(`see docs/${dated}`, new Set([dated]))).toEqual([]);
+    expect(privatePathHits(`see docs/${dated} and x/${dated.replace('some', 'other')}`, new Set([dated]))).toEqual([
+      'dated private doc',
+    ]);
+  });
+});
+
+describe('holds', () => {
+  // Why: a pin compared on raw text would miss a copy restyled with
+  // emphasis or wrapped differently, the most common shape of a copy.
+  it('finds a phrase through emphasis, a line break and capitals', () => {
+    expect(holds('You must *never*\n**WEAKEN** an assertion here.', 'Never weaken an assertion')).toBe(true);
+  });
+
+  it('finds a quoted command written without its backticks', () => {
+    expect(holds('Use set -o pipefail first.', '`set -o pipefail`')).toBe(true);
+  });
+
+  it('does not find a different wording', () => {
+    expect(holds('Never weaken assertions.', 'Never weaken an assertion')).toBe(false);
   });
 });
 
@@ -163,10 +220,11 @@ describe('the rule files', () => {
     // person who decided, a decision code, a branch or pull-request number,
     // a private path or document) is a rule nobody can check. The branch
     // guard reads only added lines; this one reads the whole file.
+    const trackedNames = new Set(trackedFiles().map((p) => basename(p)));
     const hits = [];
     for (const [path, text] of texts) {
       text.split(/\r?\n/).forEach((line, i) => {
-        const names = [...matchLine(line, path), ...privatePathHits(line)];
+        const names = [...matchLine(line, path), ...privatePathHits(line, trackedNames)];
         if (names.length > 0) hits.push(`${path}:${i + 1} - ${names.join(', ')}`);
       });
     }
@@ -177,10 +235,10 @@ describe('the rule files', () => {
     // Why: these rules are short or easily paraphrased, so the detector
     // cannot hold them, and their miss is expensive (a leaked private
     // pointer, a weakened test, a skipped gate stage, a red gate read as
-    // green). The phrase pins the one home; any other rule file that states
-    // it holds a second copy.
-    expect(flat(agents)).toContain(flat(phrase));
-    const elsewhere = files.filter((p) => p !== 'AGENTS.md' && flat(texts.get(p) ?? '').includes(flat(phrase)));
+    // green, a committed local table). The phrase pins the one home; any
+    // other rule file that states it holds a second copy.
+    expect(holds(agents, phrase)).toBe(true);
+    const elsewhere = files.filter((p) => p !== 'AGENTS.md' && holds(texts.get(p) ?? '', phrase));
     expect(elsewhere, `restated outside AGENTS.md: ${elsewhere.join(', ')}`).toEqual([]);
   });
 });
@@ -224,8 +282,16 @@ describe('AGENTS.md', () => {
 
   it('lists every skill folder', () => {
     // Why: a skill nobody lists is a rule no reader is told to load.
-    const skills = ruleFiles().filter((p) => p.startsWith('.claude/skills/'));
+    const skills = ruleFiles().filter((p) => /^\.claude\/skills\/[^/]+\/SKILL\.md$/.test(p));
     const unlisted = skills.filter((p) => !agents.includes(p));
     expect(unlisted).toEqual([]);
+  });
+
+  it('names only skills that exist', () => {
+    // Why: a listed skill that is missing sends every reader to a file that
+    // is not there, so its rules silently stop applying.
+    const named = [...agents.matchAll(/\.claude\/skills\/([\w-]+)\/SKILL\.md/g)].map((m) => m[0]);
+    const missing = named.filter((p) => !existsSync(resolve(repoRoot, p)));
+    expect(missing).toEqual([]);
   });
 });

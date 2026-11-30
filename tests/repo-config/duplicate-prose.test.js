@@ -77,6 +77,14 @@ describe('tokenizeMarkdown', () => {
     expect(tokens.map((tok) => tok.line)).toEqual([1, 1, 2, 3]);
   });
 
+  it('keeps line numbers right after decomposed accented letters', () => {
+    // Why: normalising to composed letters shortens the text; if that
+    // happened after line counting, every later token would point at an
+    // earlier line than its own.
+    const { tokens } = tokenizeMarkdown(`${'café '.repeat(10)}\nnext`);
+    expect(tokens.at(-1)).toMatchObject({ t: 'next', line: 2 });
+  });
+
   it('drops HTML tags and link reference definitions', () => {
     expect(words('<a id="x"></a>Gate text\n\n[ref]: https://example.com/a')).toEqual(['gate', 'text']);
   });
@@ -165,15 +173,25 @@ describe('findDuplicateProse', () => {
 describe('structural allowances', () => {
   const title = 'How the detector finds a sentence that two rule files share today';
 
-  it('allows a run that lies wholly in a heading', () => {
+  it('allows a run that lies in a heading on both sides', () => {
     const files = [
       { path: 'a.md', text: `## ${title}\n\nBody.` },
-      { path: 'b.md', text: `As we said: ${title}.` },
+      { path: 'b.md', text: `# ${title}\n\nOther body.` },
     ];
     const { runs, allowed } = findDuplicateProse(files);
     expect(runs).toEqual([]);
     expect(allowed.map((r) => r.allowance)).toEqual([HEADING_ALLOWANCE.name]);
     expect(findDuplicateProse(files, { allowances: [] }).runs).toHaveLength(1);
+  });
+
+  it('reports a heading copied into body text', () => {
+    // Why: a long heading restated as a sentence elsewhere is a second copy
+    // of what it says; only a title repeated as a title is structural.
+    const { runs } = findDuplicateProse([
+      { path: 'a.md', text: `## ${title}\n\nBody.` },
+      { path: 'b.md', text: `As we said: ${title}.` },
+    ]);
+    expect(runs).toHaveLength(1);
   });
 
   it('allows a skill trigger on a line naming the skill, not in its own body', () => {
@@ -204,6 +222,17 @@ describe('structural allowances', () => {
     ]);
     expect(runs).toHaveLength(1);
     expect(runs[0].a.region).toBe('front-matter');
+  });
+
+  it('needs the skill name as a whole word, not inside a longer name', () => {
+    // Why: a line listing `prod-code` does not list a skill named `prod`, so
+    // the trigger of `prod` copied onto it is a copy, not a listing.
+    const trigger = 'Before writing or changing production code or a sidecar in either repository';
+    const { runs } = findDuplicateProse([
+      { path: 's/SKILL.md', text: `---\nname: prod\ndescription: ${trigger}.\n---\n` },
+      { path: 'AGENTS.md', text: `- **${trigger}:** skill \`prod-code\`.\n` },
+    ]);
+    expect(runs).toHaveLength(1);
   });
 
   it('lists the two structural allowances and no sentence list', () => {

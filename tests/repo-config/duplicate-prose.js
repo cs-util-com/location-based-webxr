@@ -84,7 +84,13 @@ function codeToken(code) {
  */
 export function tokenizeMarkdown(text) {
   if (typeof text !== 'string') throw new TypeError('tokenizeMarkdown: text must be a string');
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  // Normalised before anything is masked or counted, so the lines the
+  // tokens point at are the lines the text was split into.
+  const lines = text
+    .replace(/\r\n?/g, '\n')
+    .normalize('NFC')
+    .replace(/[’‘]/g, "'")
+    .split('\n');
   const { end: fmEnd, skillName, keep } = readFrontMatter(lines);
   /** @type {string[]} */
   const codes = [];
@@ -134,7 +140,7 @@ export function tokenizeMarkdown(text) {
   const tokens = [];
   let line = 1;
   let scanned = 0;
-  for (const m of prose.normalize('NFC').replace(/[’‘]/g, "'").matchAll(TOKEN)) {
+  for (const m of prose.matchAll(TOKEN)) {
     for (let k = scanned; k < m.index; k++) if (prose[k] === '\n') line++;
     scanned = m.index;
     const t = m[1] !== undefined ? codes[Number(m[1])] : m[0].toLowerCase();
@@ -165,10 +171,13 @@ function side(tokens, from, length, file) {
   };
 }
 
-/** A run that lies wholly inside a heading on either side: titles repeat by design. */
+/**
+ * A run that lies wholly inside a heading on both sides: titles repeat by
+ * design. A heading restated as body text elsewhere is a copy.
+ */
 export const HEADING_ALLOWANCE = Object.freeze({
   name: 'heading',
-  allows: (run) => run.a.region === 'heading' || run.b.region === 'heading',
+  allows: (run) => run.a.region === 'heading' && run.b.region === 'heading',
 });
 
 /**
@@ -189,9 +198,21 @@ export const TRIGGER_ALLOWANCE = Object.freeze({
         other.region !== 'front-matter' &&
         other.path !== fm.path &&
         fm.skillName !== null &&
-        other.lines.includes(fm.skillName),
+        namesWholeWord(other.lines, fm.skillName),
     ),
 });
+
+/**
+ * Whether `text` names `name` as a whole word: `prod` is not named by
+ * `prod-code` or `product`.
+ *
+ * @param {string} text
+ * @param {string} name
+ */
+function namesWholeWord(text, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(text);
+}
 
 /** @type {readonly Allowance[]} */
 export const STRUCTURAL_ALLOWANCES = Object.freeze([HEADING_ALLOWANCE, TRIGGER_ALLOWANCE]);

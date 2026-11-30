@@ -21,7 +21,7 @@ It catches copies, not paraphrases: a sentence reworded or with one word changed
 
 ## Normalisation
 
-- Line endings become `\n`; text is NFC-normalised and a typographic apostrophe becomes a plain one.
+- Line endings become `\n`; text is NFC-normalised and a typographic apostrophe becomes a plain one, before anything is masked or counted, so line numbers stay right after decomposed letters.
 - **Front matter** (a `---` block at the very start): the delimiters and keys go; the values of `description` and `when_to_use` (with their indented continuation lines) stay as prose in region `front-matter`; `name` gives `skillName`; every other key is dropped.
 - **Code is one token:** each line of a fenced code block, and each code span (which may wrap, but not across a blank line), becomes a single token, its inner whitespace collapsed and its case kept. A quoted command shared by two files therefore weighs one word, so it cannot by itself make a run.
 - HTML tags and link reference definitions go; a link or image keeps only its text, also when the text wraps across lines.
@@ -39,12 +39,12 @@ It catches copies, not paraphrases: a sentence reworded or with one word changed
 
 Only two, both structural, neither a list of sentences:
 
-- `heading`: a run that lies wholly inside a heading on either side. Titles repeat by design.
-- `skill trigger`: a run whose one side lies wholly in a skill's front matter (`description` or `when_to_use`) and whose other side is in another file, on lines that name the skill (its front-matter `name`). A trigger is meant to be stated where the skill is listed too. The skill's own body restating its trigger is NOT allowed: that is a second copy.
+- `heading`: a run that lies wholly inside a heading on both sides. Titles repeat by design; a heading restated as body text elsewhere is a copy and is reported.
+- `skill trigger`: a run whose one side lies wholly in a skill's front matter (`description` or `when_to_use`) and whose other side is in another file, on lines that name the skill (its front-matter `name`, as a whole word: `prod-code` does not name `prod`). A trigger is meant to be stated where the skill is listed too. The skill's own body restating its trigger is NOT allowed: that is a second copy.
 
 ## The recall sweep, and why N is 8
 
-Measured on 2026-11-30 over `CONTRIBUTING.md`, `.github/claude-review-guidelines.md` and `README.md` (commit 1ec243e77). Each sample is the first L words of a real sentence of one of these files (skipping cuts that would leave a code span, bold or link open), injected as a new paragraph at a random blank line (outside code blocks) of each other file, with one word set in bold and a line break at a random word. A sample counts as found when a reported run covers the injected lines and has its other side in the source file. The second half changes the middle word of the sample before injecting it.
+Measured over `CONTRIBUTING.md`, `.github/claude-review-guidelines.md` and `README.md` as they stood before the rules moved into `AGENTS.md`. Each sample is the first L words of a real sentence of one of these files (skipping cuts that would leave a code span, bold or link open), injected as a new paragraph at a random blank line (outside code blocks) of each other file, with one word set in bold and a line break at a random word. A sample counts as found when a reported run covers the injected lines and has its other side in the source file. The second half changes the middle word of the sample before injecting it.
 
 | sample                  | n   | N=6 | N=8 | N=10 | N=12 | N=15 |
 | ----------------------- | --- | --- | --- | ---- | ---- | ---- |
@@ -62,9 +62,14 @@ Measured on 2026-11-30 over `CONTRIBUTING.md`, `.github/claude-review-guidelines
 - **N=8** is the smallest limit with no reported run on today's files, and it finds 98% of copied 12-word sentences, two thirds of copied 8-word ones, and a 20-word sentence with one word changed. N=10 would keep the 12-word recall (97%) but lose every 8-word copy and a third of the edited 20-word ones; N=6 adds the three runs above, each a phrase two files may legitimately share.
 - **What would change the choice:** a reported run at N=8 on a rule file that is not a copy (two independently written sentences sharing 8 words), more than a handful of times; then N=10 is the next choice, at the recall cost above. Short rules (under about 10 words) and paraphrases are outside what any N here can hold: a key phrase pinned in its one home, with a check that it is absent from every other rule file, holds those.
 
-## Overlaps between `CONTRIBUTING.md` and the review guidelines today
+## Overlaps between the rule files
 
-None at any N from 6 to 15: the two files share no run of 6 or more words. Both state the sidecar rule and its exemption for test files, but in different words, so the detector cannot see it; that overlap is a paraphrase, the limit named above.
+None: `CONTRIBUTING.md` and the review guidelines state no rule themselves and point at `AGENTS.md`, and `agent-rules.test.js` runs the detector over every rule file with no run reported. A paraphrase stays outside what the detector sees; the pinned phrases of `agent-rules.test.js` hold the rules whose paraphrase would be expensive.
+
+## Known limits
+
+- A wide table whose rows repeat the same cells can show as a run repeated inside one file; table rows are not yet split into cells.
+- A paraphrase or a sentence with a word changed in its middle (see the sweep above).
 
 ## Examples
 
@@ -80,6 +85,6 @@ if (runs.length > 0) throw new Error(formatRuns(runs));
 
 ## Tests
 
-- `duplicate-prose.test.js`: tokenisation (emphasis, links across lines, code spans and fenced lines as one token, front matter, line numbers after a wrapped code span, HTML and reference definitions), a copy found with both locations, found through restyling, a repeat inside one file without self-overlap, a run under the limit not reported, a shared command not making a run, one run per pair, input validation, both allowances and their limits.
-- `duplicate-prose.property.test.js`: a run of `minTokens` or more words copied and restyled (emphasis, a link, capitals, line breaks) into another file is always found; two files sharing fewer than `minTokens` consecutive words give no run; any code span is exactly one token.
-- `agent-rules.test.js` runs the detector at the default run length over the rule files of this repository (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the review guidelines, every skill and nested `AGENTS.md`).
+- `duplicate-prose.test.js`: tokenisation (emphasis, links across lines, code spans and fenced lines as one token, front matter, line numbers after a wrapped code span and after decomposed letters, HTML and reference definitions), a copy found with both locations, found through restyling, a repeat inside one file without self-overlap, a run under the limit not reported, a shared command not making a run, one run per pair, input validation, both allowances and their limits (a heading copied into body text is reported; a skill name must match as a whole word).
+- `duplicate-prose.property.test.js`: a run of `minTokens` or more words copied and restyled (emphasis, a link, capitals, line breaks) into another file is always found; two files sharing fewer than `minTokens` consecutive words give no run between them (a filler repeated inside one file may give a self-run, which this property leaves aside); any code span is exactly one token.
+- `agent-rules.test.js` runs the detector at the default run length over the rule files of this repository (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the review guidelines, every skill file, nested `AGENTS.md` and `CLAUDE.md`, and any `.claude/agents/` or `.claude/rules/` file).

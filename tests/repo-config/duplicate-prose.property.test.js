@@ -100,10 +100,14 @@ describe('findDuplicateProse properties', () => {
             ],
             { minTokens },
           );
-          expect(runs).toEqual([]);
+          // Only runs between the two files: a filler word repeated inside
+          // one file is a run of that file with itself, which this property
+          // does not constrain.
+          expect(runs.filter((r) => r.a.path !== r.b.path)).toEqual([]);
         },
       ),
-      { numRuns: 300 },
+      // The shape that showed a self-run, kept so the cross-file scope stays covered.
+      { numRuns: 300, examples: [[{ minTokens: 2, shared: ['ab'], a: ['hh', 'hh', 'hh', 'hh'], b: [] }]] },
     );
   });
 
