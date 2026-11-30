@@ -6,7 +6,7 @@
  *
  * WHY IN THE PILL. A new floating button would compete with Stop, Mark Point
  * and the map pill for the thumb; the pill is already there, top left, away
- * from all of them. The pill keeps one width open or folded, so the dots
+ * from all of them. The pill keeps its folded width while open, so the dots
  * never move and a second tap on the same spot closes it.
  *
  * WHY A PRESS GUARD. Testers walk with the phone; a press that slides or is
@@ -35,8 +35,6 @@ export const KEEP_OUT_GAP_PX = 8;
 export const VIEWPORT_GAP_PX = 16;
 /** The pill never gets shorter than this (px): the status row and a row. */
 export const MIN_PILL_HEIGHT_PX = 88;
-/** The widest the pill gets (the manual-copy sheet), px. */
-export const MAX_PILL_WIDTH_PX = 440;
 
 export type MenuView = 'closed' | 'menu' | 'sheet';
 /**
@@ -135,16 +133,13 @@ export interface RectLike {
 export function pillHeightLimit(input: {
   readonly pillTop: number;
   readonly pillLeft: number;
-  readonly viewportWidth: number;
+  readonly pillRight: number;
   readonly viewportHeight: number;
   readonly keepOut: readonly RectLike[];
 }): number {
-  const bandRight =
-    input.pillLeft +
-    Math.min(MAX_PILL_WIDTH_PX, input.viewportWidth - 2 * VIEWPORT_GAP_PX);
   let limit = input.viewportHeight - VIEWPORT_GAP_PX;
   for (const rect of input.keepOut) {
-    if (rect.right > input.pillLeft && rect.left < bandRight) {
+    if (rect.right > input.pillLeft && rect.left < input.pillRight) {
       limit = Math.min(limit, rect.top - KEEP_OUT_GAP_PX);
     }
   }
@@ -397,7 +392,7 @@ export function createHudOverflowMenu(
     const limit = pillHeightLimit({
       pillTop: rect.top,
       pillLeft: rect.left,
-      viewportWidth: window.innerWidth,
+      pillRight: rect.right,
       viewportHeight: window.innerHeight,
       keepOut,
     });
@@ -427,6 +422,14 @@ export function createHudOverflowMenu(
   function go(event: MenuEvent): void {
     const next = nextMenuView(view, event);
     if (next === view) return;
+    // Open, the pill keeps its folded width: folding the info rows or
+    // showing the sheet must not narrow or widen it, or the X would move
+    // away from where the dots were.
+    if (view === 'closed') {
+      pill.style.minWidth = `${pill.getBoundingClientRect().width}px`;
+    } else if (next === 'closed') {
+      pill.style.minWidth = '';
+    }
     if (next === 'menu') {
       renderCaption();
       renderRows();
@@ -575,6 +578,7 @@ export function createHudOverflowMenu(
         'compact'
       );
       pill.style.maxHeight = '';
+      pill.style.minWidth = '';
     },
   };
   return api;

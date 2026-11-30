@@ -84,7 +84,7 @@ describe('pillHeightLimit', () => {
   const base = {
     pillTop: 16,
     pillLeft: 16,
-    viewportWidth: 390,
+    pillRight: 290,
     viewportHeight: 844,
   };
   it('stops a gap above a control in the pill band', () => {
@@ -99,8 +99,7 @@ describe('pillHeightLimit', () => {
     expect(
       pillHeightLimit({
         ...base,
-        viewportWidth: 1440,
-        keepOut: [{ top: 300, left: 1300, right: 1400 }],
+        keepOut: [{ top: 300, left: 300, right: 400 }],
       })
     ).toBe(844 - VIEWPORT_GAP_PX - 16);
   });
@@ -251,6 +250,33 @@ describe('createHudOverflowMenu', () => {
     document.getElementById('hud-menu-sheet-done')!.click();
     expect(menu.view()).toBe('closed');
     expect(document.getElementById('hud-menu-manual-text')).toBeNull();
+  });
+
+  // Why: folding the info rows or showing the sheet would otherwise narrow
+  // or widen the pill, and the X would move away from where the dots were.
+  it('pins the folded width while open, through the sheet, and frees it on close', () => {
+    vi.spyOn(pill(), 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(16, 16, 322, 60)
+    );
+    expect(pill().style.minWidth).toBe('');
+    menu.open();
+    expect(pill().style.minWidth).toBe('322px');
+    menu.showManualCopy('Copy log', 'text');
+    expect(pill().style.minWidth).toBe('322px');
+    menu.close();
+    expect(pill().style.minWidth).toBe('');
+    menu.open();
+    menu.dispose();
+    expect(pill().style.minWidth).toBe('');
+    menu = createHudOverflowMenu({
+      pill: pill(),
+      head: pill().querySelector('.hud-pill-head')!,
+      info: document.getElementById('hud-info')!,
+      status: document.getElementById('status')!,
+      items,
+      isRecording: () => false,
+      keepOut: () => [],
+    });
   });
 
   it('caps the pill height and removes everything it added on dispose', () => {

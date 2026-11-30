@@ -148,6 +148,9 @@ for (const vp of VIEWPORTS) {
       await page.locator('[data-item="copy-log"]').click();
       const done = page.locator('#hud-menu-sheet-done');
       await expect(done).toBeVisible();
+      // The sheet keeps the pill's width, so the X sits where the dots were.
+      const sheetDots = await box(page, '#btn-hud-more');
+      expect(Math.abs(sheetDots.x - closedDots.x)).toBeLessThanOrEqual(EPS);
       await expect(page.locator('#toast-container')).toBeVisible();
       await done.click();
       await expect(more).toHaveAttribute('aria-expanded', 'false');
@@ -260,7 +263,12 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
   const infoBottom = await page.evaluate(
     ({ drawer, stopTop, gap }) => {
       const rows = [
-        ['gps-info', 'gps-accuracy', '3.2 m'],
+        // Wider than the pill's minimum, so folding the rows could narrow it.
+        [
+          'gps-info',
+          'gps-accuracy',
+          '3.2 m, fused from 14 satellites, HDOP 0.8, walking at 1.2 m/s',
+        ],
         ['ar-info', 'ar-tracking', 'Tracking'],
         ['frame-count-info', 'frame-count', '1234'],
         ['sync-info', 'sync-status', 'Synced'],
@@ -290,12 +298,16 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
   expect(natural, 'the viewport alone would not stop it').toBeLessThanOrEqual(
     390 - VIEWPORT_GAP_PX
   );
+  const foldedDots = await box(page, '#btn-hud-more');
 
   await more.click();
   const row = page.locator('[data-item="copy-log"]');
   await expect(row).toBeVisible();
   await transitionsDone(page);
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
+  // Folding the rows keeps the pill's width, so the X sits where the dots were.
+  const openDots = await box(page, '#btn-hud-more');
+  expect(Math.abs(openDots.x - foldedDots.x)).toBeLessThanOrEqual(EPS);
   const pill = await box(page, '#hud-pill');
   expect(pill.y + pill.height).toBeLessThanOrEqual(
     stop.y - KEEP_OUT_GAP_PX + EPS

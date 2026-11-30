@@ -10,7 +10,6 @@ import fc from 'fast-check';
 
 import {
   KEEP_OUT_GAP_PX,
-  MAX_PILL_WIDTH_PX,
   MIN_PILL_HEIGHT_PX,
   TAP_MAX_MS,
   TAP_SLOP_PX,
@@ -26,7 +25,7 @@ describe('pillHeightLimit (properties)', () => {
   it('keeps the gap above every control in the band, unless the minimum wins', () => {
     fc.assert(
       fc.property(
-        fc.integer({ min: 300, max: 2000 }),
+        fc.integer({ min: 88, max: 1000 }),
         fc.integer({ min: 300, max: 1400 }),
         fc.integer({ min: 0, max: 60 }),
         fc.array(
@@ -37,7 +36,7 @@ describe('pillHeightLimit (properties)', () => {
           }),
           { maxLength: 6 }
         ),
-        (vw, vh, top, boxes) => {
+        (width, vh, top, boxes) => {
           const keepOut = boxes.map((b) => ({
             top: b.top,
             left: b.left,
@@ -46,7 +45,7 @@ describe('pillHeightLimit (properties)', () => {
           const limit = pillHeightLimit({
             pillTop: top,
             pillLeft: 16,
-            viewportWidth: vw,
+            pillRight: 16 + width,
             viewportHeight: vh,
             keepOut,
           });
@@ -54,8 +53,7 @@ describe('pillHeightLimit (properties)', () => {
           // Above the minimum, the cap keeps both gaps: to the viewport's
           // bottom and to every control in the pill's band.
           const bottom = top + limit;
-          const bandRight =
-            16 + Math.min(MAX_PILL_WIDTH_PX, vw - 2 * VIEWPORT_GAP_PX);
+          const bandRight = 16 + width;
           const ceilings = [
             vh - VIEWPORT_GAP_PX,
             ...keepOut

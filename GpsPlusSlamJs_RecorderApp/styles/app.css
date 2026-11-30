@@ -61,7 +61,9 @@ body {
 /* --- HUD status pill and its menu drawer (ui/hud-overflow-menu.ts) ---
    [BEHAVIORAL] The pill keeps ONE width open or folded (.has-more), so the
    dots never move and a second tap on the same spot closes it. The drawer
-   never widens the pill (contain: inline-size). The JS caps the pill's
+   and the sheet never widen the pill (contain: inline-size), and the JS
+   pins the open pill's min-width to its folded width, so folding the info
+   rows never narrows it. The JS caps the pill's
    max-height so it never reaches the bottom controls; .compact folds the
    info rows away when the open drawer would not fit, and the drawer
    scrolls as a last resort. --hud-pill-bottom is the folded pill's bottom,
@@ -87,9 +89,6 @@ body {
   box-shadow:
     0 10px 30px rgb(0 0 0 / 45%),
     0 0 0 1px rgb(255 255 255 / 10%);
-}
-.hud-pill.is-sheet {
-  width: min(440px, calc(100vw - 2rem));
 }
 .hud-pill-head {
   display: flex;
@@ -270,6 +269,7 @@ body {
 
 /* The manual-copy sheet, after a refused clipboard. */
 .hud-sheet {
+  contain: inline-size;
   display: none;
   flex: 0 1 auto;
   min-height: 0;

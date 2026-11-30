@@ -19,8 +19,6 @@ button that competes for the thumb.
   - `VIEWPORT_GAP_PX` (16): the least gap to the viewport's bottom.
   - `MIN_PILL_HEIGHT_PX` (88): the height cap never goes under this (the
     head plus one row), so the menu stays reachable on a tiny screen.
-  - `MAX_PILL_WIDTH_PX` (440): the widest the pill gets (the sheet); the
-    horizontal band in which a control counts as below the pill.
 - `MenuView` (`closed | menu | sheet`), `MenuEvent` (`toggle | dismiss |
 sheet`) and `nextMenuView(view, event)`, the pure open/close logic.
 - `PressPoint` and `isDeliberateTap(down, up, slop?, maxMs?)`: same pointer,
@@ -30,8 +28,9 @@ sheet`) and `nextMenuView(view, event)`, the pure open/close logic.
   `row` is a `CopyButton` view of the menu row, so the framework's busy
   handling works on it.
 - `visibleMenuRows(items)` → `{ normal, debug }`.
-- `RectLike` and `pillHeightLimit({ pillTop, pillLeft, viewportWidth,
-viewportHeight, keepOut })`: the tallest the pill may get.
+- `RectLike` and `pillHeightLimit({ pillTop, pillLeft, pillRight,
+viewportHeight, keepOut })`: the tallest the pill may get; a control
+  counts as below the pill when it overlaps the pill's horizontal band.
 - `createHudOverflowMenu({ pill, head, info, status, items, isRecording,
 keepOut })` → `HudOverflowMenu { view(), open(), close(),
 showManualCopy(title, text), layout(), dispose() }`.
@@ -44,9 +43,12 @@ showManualCopy(title, text), layout(), dispose() }`.
 
 ## Invariants and defensive measures
 
-- **One width open or folded** (`.has-more` sets a minimum width and the
-  drawer has `contain: inline-size`), so the dots never move and a second
-  tap on the same spot closes the menu.
+- **One width open or folded**: `.has-more` sets a minimum width, the
+  drawer and the sheet have `contain: inline-size`, and opening pins the
+  pill's `min-width` to its folded width (cleared on close and dispose),
+  so neither folding the info rows (`.compact`) nor the sheet moves the
+  X away from where the dots were, and a second tap on the same spot
+  closes the menu.
 - **The press guard**: the press is judged at pointerup and the toggle runs
   at the click. A slide or a held press (a brushing palm, a scroll that
   started on the dots) does nothing. A keyboard click (detail 0) always
