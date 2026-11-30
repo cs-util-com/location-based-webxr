@@ -25,6 +25,7 @@ import {
   getArWorldGroup,
   getDepthInfoFromFrame,
   getScene,
+  type CameraFrameCaptureConfig,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import type { QrLevelLookupState } from '../qr/qr-level-source';
 import {
@@ -74,6 +75,10 @@ export interface WireArSceneDeps {
   readonly onQrLevelState?: (text: string, state: QrLevelLookupState) => void;
   /** QR store state changed (once per animation frame at most) - HUD refresh. */
   readonly onQrStateChanged?: () => void;
+  /** Each QR camera capture's cost, for the perf samples. */
+  readonly onQrCaptureTiming?: NonNullable<
+    CameraFrameCaptureConfig['onCaptureTiming']
+  >;
 }
 
 export function wireArScene({
@@ -87,6 +92,7 @@ export function wireArScene({
   liveFrameBlobs,
   onQrLevelState,
   onQrStateChanged,
+  onQrCaptureTiming,
 }: WireArSceneDeps): void {
   // Issue 4: Create alignment lerper for smooth alignment transitions
   resources.alignmentLerper = createAlignmentLerper(arWorldGroup);
@@ -282,6 +288,7 @@ export function wireArScene({
         resources.qrSightingFeeder = feeder;
       },
       ...(onPlaced ? { onDebugObjectPlaced: onPlaced } : {}),
+      ...(onQrCaptureTiming ? { onCaptureTiming: onQrCaptureTiming } : {}),
     });
     return () => {
       unsubscribeQrRecording();

@@ -19,6 +19,7 @@ import {
   ZIP_FILE_TYPE,
 } from 'gps-plus-slam-app-framework/storage';
 import { showToast, TOAST_DURATION_ERROR } from './toast';
+import { wireCopyLogButton, type CopyLogButton } from './copy-log-button';
 import type { SessionExportView } from './session-export-view';
 import { formatDistance } from 'gps-plus-slam-app-framework/utils/format-distance';
 import type {
@@ -39,6 +40,11 @@ interface SessionSummaryCallbacks {
   /** Called when user clicks "View Logs" - optional */
   onViewLogs?: () => void;
   /**
+   * The log text the Copy Log button copies, read at the tap; without it
+   * the button does nothing.
+   */
+  getLogText?: () => string;
+  /**
    * Called when the user taps the zip button: it shares a ready zip or
    * retries a failed packaging, depending on the store's state.
    */
@@ -52,11 +58,6 @@ export interface SessionSummaryData {
   readonly gpsEventCount: number;
   /** Number of reference points marked */
   readonly refPointCount: number;
-  /**
-   * Number of phase markers dropped with the "Mark phase" button. Optional
-   * so a caller without markers can leave it out; shown as 0 then.
-   */
-  readonly phaseMarkerCount?: number;
   /** Number of images captured */
   readonly imageCount: number;
   /** Number of depth samples taken */
@@ -112,12 +113,14 @@ export interface SessionSummaryData {
 
 // --- Cached DOM Elements ---
 
+/** The Copy Log button's wiring; reset each time a summary is shown. */
+let copyLogButton: CopyLogButton | null = null;
+
 let cachedElements: {
   panel: HTMLElement;
   duration: HTMLElement;
   gpsCount: HTMLElement;
   refPoints: HTMLElement;
-  phaseMarkers: HTMLElement;
   images: HTMLElement;
   depthSamples: HTMLElement;
   failedWrites: HTMLElement | null;
@@ -266,7 +269,6 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
   const duration = getRequiredElement('summary-duration');
   const gpsCount = getRequiredElement('summary-gps-count');
   const refPoints = getRequiredElement('summary-ref-points');
-  const phaseMarkers = getRequiredElement('summary-phase-markers');
   const images = getRequiredElement('summary-images');
   const depthSamples = getRequiredElement('summary-depth-samples');
   const failedWrites = document.getElementById('summary-failed-writes');
@@ -296,7 +298,6 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
     duration,
     gpsCount,
     refPoints,
-    phaseMarkers,
     images,
     depthSamples,
     failedWrites,
@@ -330,6 +331,30 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
       callbacks.onViewLogs?.();
     });
   }
+
+  // Copy Log, beside View Logs: the outcome on the button and as a toast,
+  // and the text pre-selected below the buttons when the clipboard refuses.
+  copyLogButton?.dispose();
+  copyLogButton = null;
+  const btnCopyLog = document.getElementById(
+    'btn-copy-log'
+  ) as HTMLButtonElement | null;
+  const logFallback = document.getElementById('summary-log-fallback');
+  const getLogText = callbacks.getLogText;
+  if (btnCopyLog && logFallback && getLogText) {
+    copyLogButton = wireCopyLogButton({
+      button: btnCopyLog,
+      fallbackHost: logFallback,
+      getText: getLogText,
+      notify: (message, severity) =>
+        showToast(
+          message,
+          severity === 'error'
+            ? { severity, duration: TOAST_DURATION_ERROR }
+            : { severity }
+        ),
+    });
+  }
 }
 
 /**
@@ -350,7 +375,6 @@ export function showSessionSummary(data: SessionSummaryData): void {
   );
   cachedElements.gpsCount.textContent = String(data.gpsEventCount);
   cachedElements.refPoints.textContent = String(data.refPointCount);
-  cachedElements.phaseMarkers.textContent = String(data.phaseMarkerCount ?? 0);
   cachedElements.images.textContent = String(data.imageCount);
   cachedElements.depthSamples.textContent = String(data.depthSampleCount);
 
@@ -482,5 +506,7 @@ export function hideSessionSummary(): void {
     currentMapInstance = null;
   }
 
+  // A manual-copy box from this summary is not the next recording's log.
+  copyLogButton?.reset();
   cachedElements.panel.classList.add('hidden');
 }

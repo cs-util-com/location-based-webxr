@@ -10,9 +10,9 @@
  * seconds while `recording.isRecording` is still true, so a dispatch in that
  * window could land after the export listed `actions/`.
  *
- * One implementation for every handler that records something on a tap (the
- * reference-point mark, the phase marker), so they can never disagree about
- * when a tap still counts.
+ * One implementation for every handler that records something on a tap
+ * (today the reference-point mark), so they can never disagree about when a
+ * tap still counts.
  *
  * @see recording-active.ts.md
  */

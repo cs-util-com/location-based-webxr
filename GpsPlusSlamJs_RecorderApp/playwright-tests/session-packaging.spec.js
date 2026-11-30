@@ -116,13 +116,18 @@ test.describe('setup screen: not packaged yet', () => {
     await row.getByRole('button', { name: '📦 Package zip' }).click();
     const toast = page.locator('#toast-container');
     await expect(toast).toContainText('no longer on this device');
+    // The toast lets taps through (pointer-events: none), which hit tests
+    // skip, so it takes them for this one stacking check only.
     const onTop = await toast.evaluate((el) => {
-      const r = el.getBoundingClientRect();
+      const html = /** @type {HTMLElement} */ (el);
+      const r = html.getBoundingClientRect();
+      html.style.pointerEvents = 'auto';
       const hit = document.elementFromPoint(
         r.left + r.width / 2,
         r.top + r.height / 2
       );
-      return hit !== null && el.contains(hit);
+      html.style.pointerEvents = '';
+      return hit !== null && html.contains(hit);
     });
     expect(onTop).toBe(true);
     await expect(

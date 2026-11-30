@@ -17,6 +17,8 @@ import type { FailureTracker } from 'gps-plus-slam-app-framework/utils/failure-t
 import type { SyncManager } from '../storage/sync-manager';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 import type { ImageQualityClient } from './image-quality-client';
+import type { PerfSampleWindow } from './perf-sample-window';
+import type { SessionLogCollector } from './session-log-collector';
 
 /**
  * Single fallback used everywhere a scenario name is needed but unavailable.
@@ -84,4 +86,16 @@ export interface SessionRuntime {
    * on stop.
    */
   absCompassHudTimer: ReturnType<typeof setInterval> | null;
+  /**
+   * This recording's perf samples (a `perf-sample` note every 10 s). Created
+   * right after `startSession`; finished, which writes the partial window,
+   * when the live feeds stop.
+   */
+  perfSamples: PerfSampleWindow | null;
+  /**
+   * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
+   * Opened at Start and collecting until the summary is left (so a
+   * packaging failure after Stop is in it), then closed and dropped.
+   */
+  logCollector: SessionLogCollector | null;
 }

@@ -17,6 +17,7 @@ import {
   updateDeviceOrientation,
 } from 'gps-plus-slam-app-framework/state/gps-event-coordinator';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
+import { recordDiagnostic } from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
@@ -85,6 +86,9 @@ import {
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import type { PerfSampleWindow } from './perf-sample-window';
+import { createSessionLogCollector } from './session-log-collector';
 import type { LatLong, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { magneticHeadingFromEnuQuat } from 'gps-plus-slam-app-framework/core';
 import type { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
@@ -157,6 +161,19 @@ export interface RecordingSessionDeps {
    * when none is running.
    */
   endArSession: () => Promise<void>;
+  /**
+   * Start this recording's perf samples, writing each note through
+   * `dispatchNote` into the recording's store. Main owns the window's
+   * sources (frames, renderer, scene counts); null starts none.
+   */
+  startPerfSamples: (
+    dispatchNote: (note: DiagnosticNote) => void
+  ) => PerfSampleWindow | null;
+  /**
+   * Write this recording's one `device-info` note through `dispatchNote`.
+   * Main reads the device, the XR session and the build.
+   */
+  recordDeviceInfo: (dispatchNote: (note: DiagnosticNote) => void) => void;
 }
 
 export interface RecordingSessionHandlers {
@@ -181,6 +198,17 @@ export interface RecordingSessionHandlers {
 
   /** Get the current session name. */
   getCurrentSessionName(): string;
+  /**
+   * The current or last recording's log as text, until the summary is left;
+   * null outside a recording. `maxChars` bounds it as the collector's
+   * `text(maxChars)` does.
+   */
+  getSessionLogText(maxChars?: number): string | null;
+  /**
+   * The current recording's perf samples, for the frame feed and the QR
+   * capture hook, which outlive single recordings; null between recordings.
+   */
+  getPerfSampleWindow(): PerfSampleWindow | null;
   /** Set the current session name. */
   setCurrentSessionName(name: string): void;
 
@@ -228,6 +256,8 @@ export function createRecordingSessionHandlers(
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
+    perfSamples: null,
+    logCollector: null,
   };
 
   /**
@@ -361,6 +391,9 @@ export function createRecordingSessionHandlers(
   }
 
   async function handleStartRecording(): Promise<void> {
+    // The session log opens first, so it holds the whole start.
+    runtime.logCollector?.close();
+    runtime.logCollector = createSessionLogCollector();
     log.info('Start recording');
 
     resetCoordinatorState();
@@ -461,6 +494,25 @@ export function createRecordingSessionHandlers(
       })
     );
 
+    // The diagnostics notes start with the session: the device-info note
+    // once, the perf samples' first window covering the first seconds. A
+    // failure costs that note or the samples only.
+    const dispatchNote = (note: DiagnosticNote): void => {
+      store.dispatch(recordDiagnostic(note));
+    };
+    try {
+      deps.recordDeviceInfo(dispatchNote);
+    } catch (err) {
+      log.warn('Device info unavailable for this recording:', err);
+    }
+    runtime.perfSamples?.finish();
+    try {
+      runtime.perfSamples = deps.startPerfSamples(dispatchNote);
+    } catch (err) {
+      runtime.perfSamples = null;
+      log.warn('Perf samples unavailable for this recording:', err);
+    }
+
     // Load and visualize prior reference points from this scenario
     loadPriorReferencePoints().catch((err) => {
       log.error('Unhandled error loading prior ref points:', err);
@@ -505,10 +557,14 @@ export function createRecordingSessionHandlers(
           // previous recording's Worker can't leak, matching this block's
           // stated contract.
           runtime.imageQualityClient?.dispose();
-          runtime.imageQualityClient = createImageQualityAnalyzer(
-            imageConfig.qualityFilter
-          );
-          deps.setImageQualityAnalyzer(runtime.imageQualityClient.analyze);
+          const client = createImageQualityAnalyzer(imageConfig.qualityFilter);
+          runtime.imageQualityClient = client;
+          // Each verdict also counts into the perf sample's rejections.
+          deps.setImageQualityAnalyzer(async (frame) => {
+            const verdict = await client.analyze(frame);
+            runtime.perfSamples?.qualityVerdict(verdict);
+            return verdict;
+          });
           log.info('Image-quality gate enabled (off-thread blur/blackness)');
         } catch (err) {
           // The worker is constructed synchronously; on a locked-down
@@ -712,6 +768,8 @@ export function createRecordingSessionHandlers(
     // a session with QR off writes no outcomes, so a stale list would be
     // shown as if it described the recording just finished.
     runtime.latestQrAnchorOutcomes = [];
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
 
     runtime.currentSessionName = '';
   }
@@ -730,6 +788,9 @@ export function createRecordingSessionHandlers(
     handleSharePressed,
     isStopInProgress: () => stopInProgress,
     getCurrentSessionName: () => runtime.currentSessionName,
+    getSessionLogText: (maxChars) =>
+      runtime.logCollector?.text(maxChars) ?? null,
+    getPerfSampleWindow: () => runtime.perfSamples,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;
     },

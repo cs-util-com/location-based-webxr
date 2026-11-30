@@ -20,7 +20,7 @@ export const SHARE_BUSY_LABEL = 'Sharing…';
 export const DISMISS_LABEL = 'Remove from list';
 /** What a zip rebuilt from the stored files holds, and what it cannot. */
 export const RECOVERED_ZIP_NOTE =
-  'The zip holds the recording and its reference points, not the COLMAP points or QR levels.';
+  'The zip holds the recording and its reference points, not the COLMAP points, QR levels or session log.';
 
 interface PendingExportRow {
   readonly sessionName: string;

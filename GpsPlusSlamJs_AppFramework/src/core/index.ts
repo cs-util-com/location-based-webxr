@@ -44,10 +44,11 @@ export {
   // Actions
   odometryTrackingRestarted,
 
-  // Live loop-closure handler factory (2026-07-06 recorder wiring): feed raw
-  // WebXR poses per frame; dispatches arLoopClosureDetected on a >1 m jump so
-  // recordings finally capture loop closures. Gated by the operator's
-  // `loopClosureDebug.detectorEnabled` recording option (default OFF).
+  // Live loop-closure handler factory: feed raw WebXR poses per frame; it
+  // dispatches arLoopClosureDetected on a >1 m jump. No app in this repo
+  // wires it today (the recorder records relocalizations through the
+  // relocalization feed instead); it stays exported because it is public API
+  // of a published package.
   createLoopClosureHandler,
 
   // Store factory (test/integration use)

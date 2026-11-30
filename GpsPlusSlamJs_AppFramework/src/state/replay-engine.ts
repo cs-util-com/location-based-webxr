@@ -152,10 +152,12 @@ export function extractActionTimestamp(action: ReplayAction): number | null {
       return typeof payload.atMs === 'number' ? payload.atMs : null;
 
     case 'phaseMarkers/phaseMarked':
-      // payload.timestamp - epoch ms (`Date.now()` at the tap). Same reason
-      // as the note above: a null here zeroed the delay on both sides of
-      // every marker. The slice accepts 0, and pacing on 0 would make the
-      // delay after it the max clamp, so only a positive finite epoch counts.
+      // payload.timestamp - epoch ms (`Date.now()` at the tap). No app
+      // records phase markers any more, but older recordings hold them, so
+      // this case stays for their replay pacing: same reason as the note
+      // above, a null here zeroed the delay on both sides of every marker.
+      // Recorded markers may carry 0, and pacing on 0 would make the delay
+      // after it the max clamp, so only a positive finite epoch counts.
       return Number.isFinite(payload.timestamp) &&
         (payload.timestamp as number) > 0
         ? (payload.timestamp as number)

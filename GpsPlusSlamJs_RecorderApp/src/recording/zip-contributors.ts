@@ -15,6 +15,7 @@ import { createQrLevelZipContributor } from '../qr/qr-level-zip-contributor';
 import { getOccupancyGrid } from '../state/occupancy-grid-provider';
 import { createRefPointsZipContributor } from '../storage/ref-points-zip-contributor';
 import { getCurrentScenarioHandle } from '../storage/scenario-storage';
+import { createSessionLogZipContributor } from './session-log-collector';
 import { selectFrameTilesInWebXR } from 'gps-plus-slam-app-framework/state';
 import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
 import type { RecorderStore } from '../state/recorder-store';
@@ -81,5 +82,6 @@ export function buildZipContributors(
       getMinConfidence: () =>
         deps.getRecordingOptions().occupancy.minConfidence,
     }),
+    createSessionLogZipContributor(() => runtime.logCollector),
   ];
 }

@@ -202,8 +202,8 @@ const EXPECTED = {
   ],
   GpsPlusSlamJs_RecorderApp: [
     'playwright-tests/alignment-timing.spec.js: boots, prints its parameters and the device, offers the swept repeat counts, and refuses to run empty',
-    'playwright-tests/debug-wheel.spec.js: is absent without the flag - no gear, and the hook reports null',
-    'playwright-tests/debug-wheel.spec.js: with ?debug=1 the gear opens a panel, a preset change reaches the wheel, and the sun check asks first',
+    'playwright-tests/debug-wheel.spec.js: is absent without the flag - the menu has no debug entry, and the hook reports null',
+    'playwright-tests/debug-wheel.spec.js: with ?debug=1 the HUD menu opens the panel, a preset change reaches the wheel, and the sun check asks first',
     'playwright-tests/enter-ar-flow.spec.js: clicking enabled Enter AR hides the setup modal, for a new scenario and for an existing one',
     'playwright-tests/enter-ar-flow.spec.js: Enter AR enables without opening a folder; folder section collapsed by default',
     'playwright-tests/map-browser.spec.js: a full-bleed map under floating overlays: search, tile selection, playback and close',

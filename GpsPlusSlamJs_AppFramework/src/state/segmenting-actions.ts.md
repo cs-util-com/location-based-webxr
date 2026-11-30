@@ -23,7 +23,8 @@ simply wrong.
 
 - **One list, because two consumers depend on it** and they must agree: the
   tour viewer's capture-time geo join (which **declines** such a recording)
-  and the recorder's QR sighting fold (which **segments** at the boundary). A
+  and the QR slice's frame epoch (`qr-detected-slice.ts`, which **segments**
+  at the boundary: each epoch is one odometry frame). A
   copy that drifted would let one silently accept what the other refuses.
 - It lists action TYPE strings rather than importing the action creators,
   because one consumer scans a recorded action stream where only the type

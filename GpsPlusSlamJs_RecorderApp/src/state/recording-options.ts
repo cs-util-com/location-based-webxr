@@ -98,7 +98,6 @@ export interface RecordingOptionsInput {
   visualization?: Partial<VisualizationOptions>;
   qr?: Partial<QrCaptureOptions>;
   compassDebug?: Partial<CompassDebugOptions>;
-  loopClosureDebug?: Partial<LoopClosureDebugOptions>;
   arSpaceCorrection?: Partial<ArSpaceCorrectionOptions>;
 }
 
@@ -150,24 +149,6 @@ export interface CompassDebugOptions {
    * 0.1 as the whole-session optimum — the slider exists to field-test both.
    */
   voteWeight: number;
-}
-
-/**
- * Live loop-closure capture toggles (experimental, default OFF).
- *
- * When `detectorEnabled` is on, the recorder feeds every AR frame's raw WebXR
- * pose into the library's `createLoopClosureHandler`, so an AR relocalization
- * jump (>1 m between consecutive frames) dispatches `arLoopClosureDetected`
- * into the session store — and therefore into the recording. This is the
- * missing producer that has kept the whole corpus loop-closure-free (the
- * pair-refresh T5 verdict is blocked on such recordings). It also changes the
- * LIVE alignment (each closure Bézier-deforms the stored trajectory), which is
- * why it stays an operator opt-in. See
- * GpsPlusSlamJs_Docs/docs/2026-07-06-2228-recorder-loop-closure-detector-wiring-plan.md.
- */
-export interface LoopClosureDebugOptions {
-  /** Wire the live loop-closure handler into the AR frame loop. Default OFF. */
-  detectorEnabled: boolean;
 }
 
 /**
@@ -524,8 +505,6 @@ export type RecordingOptions = {
   qr: QrCaptureOptions;
   /** Compass alignment debug toggles (Stage 0 / Stage C / consistency gate) */
   compassDebug: CompassDebugOptions;
-  /** Live loop-closure capture toggles (experimental, default OFF) */
-  loopClosureDebug: LoopClosureDebugOptions;
   /** AR content correction after a relocalization (default ON) */
   arSpaceCorrection: ArSpaceCorrectionOptions;
 };
@@ -635,12 +614,6 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     experiment: false,
     consensusSolverComparison: false,
     voteWeight: 0.1,
-  },
-  loopClosureDebug: {
-    // OFF by default: with it ON every AR relocalization jump dispatches
-    // arLoopClosureDetected into the recording AND deforms the live
-    // alignment — an experimental capture feature until corpus-validated.
-    detectorEnabled: false,
   },
   arSpaceCorrection: {
     // ON by default: the correction only moves scene content; the
@@ -848,23 +821,6 @@ export function compassStoreOptions(
     enableConsensusSolverComparison: compass.consensusSolverComparison,
     compassVoteWeight: priorActive ? compass.voteWeight : undefined,
   };
-}
-
-/**
- * Validate and normalize the loop-closure capture toggles. Boolean-or-default
- * per field; a missing/corrupted/pre-feature value falls back to the OFF
- * default so a bad persisted value can never silently wire the detector in.
- */
-export function validateLoopClosureDebugOptions(
-  options: Partial<LoopClosureDebugOptions>
-): LoopClosureDebugOptions {
-  return validateOptionFields(
-    options,
-    DEFAULT_RECORDING_OPTIONS.loopClosureDebug,
-    {
-      detectorEnabled: { kind: 'bool' },
-    }
-  );
 }
 
 /**
@@ -1157,9 +1113,6 @@ export function validateRecordingOptions(
     visualization: validateVisualizationOptions(options.visualization ?? {}),
     qr: validateQrOptions(options.qr ?? {}),
     compassDebug: validateCompassDebugOptions(options.compassDebug ?? {}),
-    loopClosureDebug: validateLoopClosureDebugOptions(
-      options.loopClosureDebug ?? {}
-    ),
     arSpaceCorrection: validateArSpaceCorrectionOptions(
       options.arSpaceCorrection
     ),

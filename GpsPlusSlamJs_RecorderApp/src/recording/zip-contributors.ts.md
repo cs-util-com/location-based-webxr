@@ -11,6 +11,9 @@ points, the QR anchor level, and the COLMAP reconstruction tree.
   - `runtime` — a `SessionRuntime`. Read for `currentSessionName`; **written**
     for `latestQrAnchorOutcomes` (see below).
   - `deps` — anything satisfying `ZipContributorDeps`.
+- The contributors: reference points, QR levels, COLMAP, and the session
+  log (`diagnostics/logs.txt` from `runtime.logCollector`, nothing without
+  one; see `session-log-collector.ts.md`).
 - `ZipContributorDeps` — the narrow slice of `RecordingSessionDeps` this needs:
   `getStore`, `getQrSightingFeeder`, `getRecordingOptions`.
 
@@ -51,11 +54,12 @@ const result = await exportScenarioSessionAsZip(scenarioName, sessionName, {
 
 ## Tests
 
-No direct tests. Its behaviour is covered through both call paths by
-`recording-session-handlers.test.ts` (85 tests, none edited when this module was
-extracted) and by the contributors' own suites —
-`ref-points-zip-contributor`, `qr-level-zip-contributor` and
-`colmap-zip-contributor` each test what they emit.
+- `zip-contributors.test.ts`: the list holds one `diagnostics` contributor,
+  and it writes `logs.txt` from `runtime.logCollector`.
+- `recording-session-handlers.test.ts` covers both call paths, and the
+  contributors' own suites (`ref-points-zip-contributor`,
+  `qr-level-zip-contributor`, `colmap-zip-contributor`,
+  `session-log-collector`) test what each emits.
 
 Worth knowing if you add a test here: the `onOutcomes` write into `runtime` is
 the one piece of behaviour that is this module's rather than a contributor's, so

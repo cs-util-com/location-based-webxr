@@ -76,16 +76,30 @@ import {
   initAR,
   endARSession,
   rebindTrackingStore,
-  getCurrentArPose,
   getScene,
   getCamera,
   getArWorldGroup,
+  getRenderer,
   type ArSessionCallbacks,
   type CapturedImage,
   type DepthSample,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
-import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
 import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocalization-feed';
+import { createPerfSampleWindow } from './recording/perf-sample-window';
+import {
+  RECORDER_PERF_SOURCES,
+  wirePerfSampleFrames,
+} from './recording/perf-sample-sources';
+import {
+  SESSION_LOG_COPY_MAX_CHARS,
+  loggerRingText,
+} from './recording/session-log-collector';
+import {
+  prefetchUaCh,
+  readLiveDeviceInfo,
+  type UaChPrefetch,
+} from './recording/device-info-note';
+import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -106,7 +120,6 @@ import {
   hasReadFolderPermission,
 } from './storage/external-file-storage';
 import { createRecordingSessionHandlers } from './recording/recording-session-handlers';
-import { createPhaseMarkerHandler } from './recording/phase-marker-handler';
 import { createSystemSessionEndHandler } from './recording/system-session-end';
 import {
   createFolderManager,
@@ -131,10 +144,7 @@ import {
   replaceScreenState,
   getCurrentScreen,
 } from './ui/navigation';
-import {
-  createRecorderStore,
-  type RecorderStore,
-} from './state/recorder-store';
+import { createRecorderStore } from './state/recorder-store';
 import { add2dImage } from 'gps-plus-slam-app-framework/state';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import {
@@ -149,14 +159,15 @@ import {
 } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 
 import type { LatLong } from 'gps-plus-slam-app-framework/core';
-import {
-  createLoopClosureHandler,
-  odometryTrackingRestarted,
-} from 'gps-plus-slam-app-framework/core';
-import { isSegmentingActionType } from 'gps-plus-slam-app-framework/state/segmenting-actions';
+import { odometryTrackingRestarted } from 'gps-plus-slam-app-framework/core';
 import { createStoreRef } from './state/store-ref';
 import { debugUiEnabledFromSearch } from 'gps-plus-slam-app-framework/utils/debug-flag';
 import { createDebugWheel, type DebugWheel } from './ui/hud-debug-wheel';
+import {
+  createHudOverflowMenu,
+  type HudOverflowMenu,
+} from './ui/hud-overflow-menu';
+import { HUD_MENU_KEEP_OUT_IDS, createHudMenuItems } from './ui/hud-menu-items';
 import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
@@ -239,6 +250,9 @@ const storeRef = createStoreRef(store);
 // the tester touched. `null` for every ordinary user - the flag is the only
 // surface change (see ui/hud-debug-wheel.ts.md).
 let debugWheel: DebugWheel | null = null;
+// The HUD's overflow menu, mounted once at init (its open state is
+// transient UI, kept inside it).
+let hudMenu: HudOverflowMenu | null = null;
 /** The AR sun check (sun-overlay plan M3), `?debug=1` only, like the wheel. */
 let sunCheckUi: SunCheckUi | null = null;
 
@@ -262,30 +276,6 @@ const arSessionResources = createArSessionResources();
  * code against a fresh accumulator.
  */
 const qrHud = createQrHudState({ hashId: qrCodeId });
-
-/**
- * Wrap a store so a frame-moving action also tells the QR sighting fold.
- *
- * The loop-closure handler dispatches `arLoopClosureDetected` from inside
- * itself and offers no callback, so the only place to notice it is the store
- * it was handed. Without this the segmentation gate exists but can never fire
- * for a loop closure, and the mint would average two odometry frames into a
- * plausible-looking anchor.
- */
-function segmentAwareStore(target: RecorderStore): RecorderStore {
-  return {
-    ...target,
-    dispatch: ((action: unknown) => {
-      const type = (action as { type?: unknown }).type;
-      if (typeof type === 'string' && isSegmentingActionType(type)) {
-        arSessionResources.qrSightingFeeder?.noteFrameChange();
-      }
-      return target.dispatch(
-        action as Parameters<RecorderStore['dispatch']>[0]
-      );
-    }) as RecorderStore['dispatch'],
-  };
-}
 
 /**
  * Refresh the HUD's QR row. Called from the camera-frame callback, which is
@@ -348,6 +338,10 @@ type ImageQualityAnalyzerFn = NonNullable<
 >;
 let activeImageQualityAnalyzer: ImageQualityAnalyzerFn | null = null;
 
+// The UA-CH model and platform version, read once at init (async) for the
+// device-info note; null until it resolves.
+let uaChPrefetch: UaChPrefetch = { read: () => null };
+
 // Replay mode handlers — encapsulates all replay state and event handlers
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
 const replayHandlers = createReplayHandlers({
@@ -380,6 +374,22 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   setImageQualityAnalyzer: (analyzer) => {
     activeImageQualityAnalyzer = analyzer;
   },
+  recordDeviceInfo: (dispatchNote) => {
+    dispatchNote(
+      readLiveDeviceInfo({
+        renderer: getRenderer(),
+        uaCh: uaChPrefetch,
+        getBuildInfo,
+        nowEpochMs: () => Date.now(),
+      })
+    );
+  },
+  startPerfSamples: (dispatchNote) =>
+    createPerfSampleWindow({
+      dispatchNote,
+      nowEpochMs: () => Date.now(),
+      sources: RECORDER_PERF_SOURCES,
+    }),
   createNewStore,
   getRecordingOptions: () => recordingOptions,
   getMapOverlay: () => arSessionResources.mapOverlay,
@@ -406,13 +416,6 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
 const refPointHandlers = createRefPointHandlers({
   getStore: () => store,
   getCurrentSessionName: () => recordingSessionHandlers.getCurrentSessionName(),
-  isStopInProgress: () => recordingSessionHandlers.isStopInProgress(),
-});
-
-// Phase markers: one tap drops the next numbered test-protocol marker into
-// the running recording (annotation only, read by nothing in fusion).
-const phaseMarkerHandler = createPhaseMarkerHandler({
-  getStore: () => store,
   isStopInProgress: () => recordingSessionHandlers.isStopInProgress(),
 });
 
@@ -543,64 +546,6 @@ export function getCurrentScenarioName(): string {
  */
 export function setCurrentScenarioName(name: string): void {
   folderManager.setCurrentScenarioName(name);
-}
-
-/**
- * Wire the live loop-closure capture (recording-options `loopClosureDebug`,
- * default OFF). Feeds each frame's RAW WebXR pose (the reducer converts
- * frames itself) into the library handler, so an AR relocalization jump
- * (>1 m between consecutive frames) dispatches `arLoopClosureDetected` into
- * the session store — and therefore into the recording. This is the corpus
- * producer the pair-refresh T5 verdict is blocked on; see
- * GpsPlusSlamJs_Docs/docs/2026-07-06-2228-recorder-loop-closure-detector-wiring-plan.md.
- *
- * Returns the teardown (unregister the frame feed + drop the handler), for
- * registration in `arSessionScope`.
- */
-function wireLoopClosureCapture(): () => void {
-  // Scratch tuples reused per frame (quality-review F-11): `processPose`
-  // snapshots the VALUES and never retains the arrays (guaranteed + pinned
-  // by test since quality-review H-3), so feeding reused scratch is safe and
-  // avoids two allocations per XR frame while the detector is enabled.
-  const scratchPos: [number, number, number] = [0, 0, 0];
-  const scratchRot: [number, number, number, number] = [0, 0, 0, 1];
-  let boundStore: unknown = null;
-  const unregisterFrame = registerXrFrameUpdate(() => {
-    // Lazy (re)bind to the CURRENT store: `store` swaps per recording
-    // session, and dispatching into a stale store would silently drop the
-    // closures from the recording. A rebind starts with empty last-pose
-    // memory — correct for a fresh session/frame.
-    if (boundStore !== store) {
-      // The handler dispatches `arLoopClosureDetected` itself, which rewrites
-      // stored trajectory — another odometry-frame change that stored QR
-      // poses do not follow. There is no callback for it, so the segmentation
-      // gate is told through the store the handler is given.
-      arSessionResources.loopClosureHandler = createLoopClosureHandler(
-        segmentAwareStore(store)
-      );
-      boundStore = store;
-    }
-    // `getCurrentArPose()` is nulled by the framework on tracking loss and
-    // only repopulated AFTER this callback ran on the recovery frame, so the
-    // first pose the handler sees after a reset is genuinely fresh — a
-    // recovery jump can never be misread as a loop closure.
-    const pose = getCurrentArPose();
-    if (!pose) {
-      return;
-    }
-    scratchPos[0] = pose.position.x;
-    scratchPos[1] = pose.position.y;
-    scratchPos[2] = pose.position.z;
-    scratchRot[0] = pose.orientation.x;
-    scratchRot[1] = pose.orientation.y;
-    scratchRot[2] = pose.orientation.z;
-    scratchRot[3] = pose.orientation.w;
-    arSessionResources.loopClosureHandler!.processPose(scratchPos, scratchRot);
-  });
-  return () => {
-    unregisterFrame();
-    arSessionResources.loopClosureHandler = null;
-  };
 }
 
 /**
@@ -935,6 +880,50 @@ export function collectTrackerErrors(
 
 // --- End testing exports ---
 
+/**
+ * The log text Copy log copies: the recording's, bounded to what the
+ * clipboard can carry, else the logger's last lines.
+ */
+const currentLogText = (): string =>
+  recordingSessionHandlers.getSessionLogText(SESSION_LOG_COPY_MAX_CHARS) ??
+  loggerRingText();
+
+/** Mounts the HUD menu into the status pill; null without the pill. */
+function mountHudMenu(): HudOverflowMenu | null {
+  const pill = document.getElementById('hud-pill');
+  const head = pill?.querySelector<HTMLElement>('.hud-pill-head');
+  const info = document.getElementById('hud-info');
+  const status = document.getElementById('status');
+  if (!pill || !head || !info || !status) return null;
+  return createHudOverflowMenu({
+    pill,
+    head,
+    info,
+    status,
+    items: createHudMenuItems({
+      copyLog: {
+        getText: currentLogText,
+        notify: (message, severity) =>
+          showToast(
+            message,
+            severity === 'error'
+              ? { severity, duration: TOAST_DURATION_ERROR }
+              : { severity }
+          ),
+      },
+      getDebugPanel: () => debugWheel,
+    }),
+    isRecording: () => storeRef.get().getState().recording.isRecording,
+    keepOut: () =>
+      HUD_MENU_KEEP_OUT_IDS.flatMap((id) => {
+        const el = document.getElementById(id);
+        return el ? [el] : [];
+      }),
+    // The debug panel and the open menu never stack.
+    onOpen: () => debugWheel?.setOpen(false),
+  });
+}
+
 async function main(): Promise<void> {
   log.info('Initializing...');
 
@@ -942,6 +931,10 @@ async function main(): Promise<void> {
   // runtime (the HUD debug wheel): a vertical swipe that starts on one
   // scrolls instead of editing it (2026-07-27 feedback, 2026-09-30 report).
   guardSlidersIn(document);
+
+  // The device-info note's UA-CH values resolve async; start now so a
+  // recording started a few seconds later has them.
+  uaChPrefetch = prefetchUaCh(globalThis.navigator);
 
   // Load recording options from localStorage (before any other init)
   recordingOptions = loadRecordingOptions();
@@ -1021,9 +1014,6 @@ async function main(): Promise<void> {
     onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
     onMarkNewRefPoint: () =>
       refPointHandlers.handleMarkRefPoint({ forceNew: true }),
-    onMarkPhase: () => {
-      phaseMarkerHandler.markPhase();
-    },
     onToggleMap: handleToggleMap,
     onMapZoomIn: handleMapZoomIn,
     onMapZoomOut: handleMapZoomOut,
@@ -1037,9 +1027,8 @@ async function main(): Promise<void> {
   // the e2e harness, which never enters a real AR session. It follows
   // `storeRef` itself and dispatches nothing until touched.
   if (debugUiEnabledFromSearch(window.location.search) && !debugWheel) {
-    const controlsRoot = document.getElementById('controls');
     const overlayRoot = document.getElementById('app');
-    if (controlsRoot && overlayRoot) {
+    if (overlayRoot) {
       sunCheckUi = createRecorderSunCheck({
         storeRef,
         appContainer: overlayRoot,
@@ -1055,13 +1044,16 @@ async function main(): Promise<void> {
       const sunCheck = sunCheckUi;
       debugWheel = createDebugWheel({
         storeRef,
-        controlsRoot,
         overlayRoot,
         onSunCheckChange: (on) => sunCheck.setEnabled(on),
       });
       debugWheel.attach();
     }
   }
+
+  // The HUD menu, for everyone in every HUD state: Copy log, and the debug
+  // panel above when `?debug=1` mounted it.
+  if (!hudMenu) hudMenu = mountHudMenu();
 
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
@@ -1073,6 +1065,8 @@ async function main(): Promise<void> {
       // Issue #5: Show log panel from summary screen
       showLogPanel();
     },
+    // The recording's own log; the logger's last lines outside one.
+    getLogText: currentLogText,
     onSharePressed: () => {
       void recordingSessionHandlers.handleSharePressed();
     },
@@ -1269,22 +1263,21 @@ async function handleEnterAR(): Promise<void> {
       );
     }
 
-    // Live loop-closure capture (experimental, default OFF): the per-frame
-    // feed is registered only when the operator opted in — OFF keeps the
-    // frame loop untouched (zero cost).
-    arSessionScope.wire(
-      'Loop-closure capture',
-      recordingOptions.loopClosureDebug.detectorEnabled,
-      () => wireLoopClosureCapture()
+    // The relocalization feed runs on every Enter AR: it is the only
+    // producer of the recording's relocalization actions, so no setting
+    // switches it off. A start failure is logged by the scope and never
+    // stops Enter AR.
+    arSessionScope.wire('Relocalization feed', true, () =>
+      wireRelocalizationFeed()
     );
-    // The relocalization feed runs by default. While the legacy loop-closure
-    // detector is on it stays off, so one frame jump is never recorded
-    // twice (as a loop closure and as a relocalization). A start failure is
-    // logged by the scope and never stops Enter AR.
-    arSessionScope.wire(
-      'Relocalization feed',
-      !recordingOptions.loopClosureDebug.detectorEnabled,
-      () => wireRelocalizationFeed()
+    // The perf samples' frame feed. It reads the current recording's window
+    // each frame (a finished window ignores late frames), so it runs for the
+    // whole AR session.
+    arSessionScope.wire('Perf samples', true, () =>
+      wirePerfSampleFrames({
+        getWindow: () => recordingSessionHandlers.getPerfSampleWindow(),
+        getRendererInfo: () => getRenderer()?.info ?? null,
+      })
     );
 
     // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back
@@ -1357,19 +1350,13 @@ async function handleEnterAR(): Promise<void> {
           // An origin reset is not a relocalization: the feed starts over.
           arSessionResources.relocalizationFeed?.forget();
           store.dispatch(odometryTrackingRestarted(payload));
-          // Origin reset: clear the loop-closure handler's last-pose memory
-          // (deactivate ⇒ reset) before re-arming — the reference-space jump
-          // is an origin correction, not a relocalization loop closure.
-          arSessionResources.loopClosureHandler?.setTrackingActive(false);
-          arSessionResources.loopClosureHandler?.setTrackingActive(true);
           updateArInfo('');
           log.info('AR tracking restarted — alignment correction dispatched');
         },
         onLost: () => {
           updateArInfo('⚠️ LOST');
-          // Stop feeding poses + forget the last pose: the pose jump across a
-          // loss must never be recorded as a loop closure.
-          arSessionResources.loopClosureHandler?.setTrackingActive(false);
+          // Forget the last pose: the pose jump across a loss must never be
+          // recorded as a relocalization.
           arSessionResources.relocalizationFeed?.forget();
           showError(
             'AR tracking lost. Try moving to a well-lit area with more visual features.'
@@ -1378,7 +1365,6 @@ async function handleEnterAR(): Promise<void> {
         // Seamless recovery (Case 1: same coordinate frame) — clears the
         // "LOST" UI warning without dispatching an alignment correction.
         onRecovered: () => {
-          arSessionResources.loopClosureHandler?.setTrackingActive(true);
           arSessionResources.relocalizationFeed?.forget();
           updateArInfo('');
           log.info('AR tracking recovered (same coordinate frame)');
@@ -1465,6 +1451,10 @@ async function handleEnterAR(): Promise<void> {
         // The row follows recorded detections too, not only camera frames: the
         // capture veto pauses frames while a level fetch is in flight.
         onQrStateChanged: refreshQrStatus,
+        onQrCaptureTiming: (timing) =>
+          recordingSessionHandlers
+            .getPerfSampleWindow()
+            ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
@@ -1603,8 +1593,11 @@ function handleImageCaptured(image: CapturedImage): void {
 /**
  * Handle a captured depth sample - dispatch action for replay.
  * Depth samples are stored directly in Redux actions (not separate files)
- * because at 1 Hz with ~9 points per sample, the data is lightweight (~1-2 KB).
+ * because with ~9 points per sample the data is lightweight (~1-2 KB), even
+ * at the several samples per second a phone delivers.
  * This enables integration tests to process depth data during replay.
+ * Not logged per sample: the action already carries each one into the zip,
+ * and the perf note counts them per window.
  */
 function handleDepthSampleCaptured(sample: DepthSample): void {
   // Dispatch the sampler's payload AS-IS. Re-building it field-by-field
@@ -1612,7 +1605,7 @@ function handleDepthSampleCaptured(sample: DepthSample): void {
   // 2026-06-12-1130-payload-rebuild-field-drop-audit.md F1) — without it the
   // occupancy grid cannot unproject the sample's points.
   store.dispatch(recordDepthSample(sample));
-  log.info(`Recorded depth sample with ${sample.points.length} points`);
+  recordingSessionHandlers.getPerfSampleWindow()?.depthSample();
 }
 
 function handleToggleMap(): void {
@@ -1708,6 +1701,11 @@ export function handleStartRecordingForTesting(): Promise<void> {
  */
 export function handleStopRecordingForTesting(): Promise<void> {
   return recordingSessionHandlers.handleStopRecording();
+}
+
+/** Exported for testing: the text both Copy log surfaces copy. */
+export function currentLogTextForTesting(): string {
+  return currentLogText();
 }
 
 /**
