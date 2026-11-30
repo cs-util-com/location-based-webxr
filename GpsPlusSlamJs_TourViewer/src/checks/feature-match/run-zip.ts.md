@@ -40,7 +40,7 @@ The frames JSON, pretty-printed (2 spaces) with a final newline, fields in this 
 - `turn`: only for a rotation pair, `{ degrees: 0 | 90 | 180, direction: "cw" }`, the clockwise turn of B's square.
 - `device`: the device facts (`DeviceInfo` of `bench-report.ts`).
 
-No time and no place anywhere: the JSON fields are this fixed list, the PNGs are plain, and `plan-io.ts` packs the zip `timeless` (every entry dated 1980-01-01, no extended time field).
+No place anywhere, and one time only: the run's start in the zip's name, which the summary's `File:` line and the log's download lines repeat. The JSON fields are this fixed list, the PNGs are plain, the log's own times are seconds since the page load, and `plan-io.ts` packs the zip `timeless` (every entry dated 1980-01-01, no extended time field). For a plan stored without a start the name and the `File:` line carry the save time instead, so such a run packs to the same bytes only within one minute.
 
 ## Invariants and assumptions
 
