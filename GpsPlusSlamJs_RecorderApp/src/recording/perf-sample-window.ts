@@ -175,7 +175,7 @@ export function createPerfSampleWindow(
       over50Ms: histogram.countOver(50),
       over100Ms: histogram.countOver(100),
       droppedFrames: stats.droppedFrames,
-      refreshIntervalMs: stats.refreshIntervalMs,
+      refreshIntervalMs: orNull(stats.refreshIntervalMs),
       ...renderFields(render),
       ...heapFields(heap),
       qrCaptures,

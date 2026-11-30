@@ -72,6 +72,20 @@ describe('createPerfSampleWindow', () => {
     });
   });
 
+  // Why: the refresh interval comes from the previous window's p50, a raw
+  // float (32.20000000298023 on a device); the note rounds it like the
+  // other ms fields, while the dropped-frame estimate keeps the exact value.
+  it('rounds the refresh interval to 0.1 ms in the note', () => {
+    const { notes, sampler } = setup();
+    for (let i = 0; i < 20; i++) sampler.frame(16.66, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    for (let i = 0; i < 20; i++) sampler.frame(16.66, null);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+
+    expect(notes[1]!.detail['refreshIntervalMs']).toBe(16.7);
+    expect(notes[1]!.detail['droppedFrames']).toBe(0);
+  });
+
   // A reader infers the frame rate from p50; the first window has no
   // earlier p50, so its dropped-frame estimate is null rather than a guess.
   it('estimates dropped frames from the previous window p50', () => {

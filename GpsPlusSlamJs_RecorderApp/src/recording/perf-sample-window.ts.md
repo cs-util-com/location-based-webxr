@@ -37,8 +37,8 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
 
 - the scene counts from `sources.readSceneCounts`, by name;
 - `windowMs`, `final`;
-- `frames`, `p50Ms`, `p95Ms`, `maxMs` (rounded to 0.1), `over33Ms`,
-  `over50Ms`, `over100Ms`, `droppedFrames`, `refreshIntervalMs`, from the
+- `frames`, `p50Ms`, `p95Ms`, `maxMs`, `refreshIntervalMs` (each rounded to
+  0.1), `over33Ms`, `over50Ms`, `over100Ms`, `droppedFrames`, from the
   framework's `createFrameHistogram` (`utils/frame-histogram`), one per
   window;
 - `drawCalls`, `triangles`, `programs`: the last frame's main render
