@@ -38,6 +38,12 @@ const entryFiles = [
   'src/ar/ar-content-watcher.ts',
   'src/ar/relocalization-feed.ts',
   'src/ar/pose-committer.ts',
+  // Revisit correction: the feed that runs the correction worker for a
+  // session and the registry that re-places placed content - deep-imported
+  // by apps.
+  'src/ar/revisit-correction-feed.ts',
+  'src/ar/revisit-worker.ts',
+  'src/ar/revisit-correction-registry.ts',
   // Shared scene-graph builder for live AR and replay. Both `webxr-session.ts`
   // and `replay-scene.ts` (themselves dist entries) import it, and the `./ar/*`
   // exports wildcard advertises the subpath, so it must be built per-file.
@@ -213,6 +219,7 @@ const entryFiles = [
   'src/state/ar-space-world.ts',
   'src/state/combined-root-state.ts',
   'src/state/create-slam-app-store.ts',
+  'src/state/odometry-frame-slice.ts',
   'src/state/persistence-middleware.ts',
   'src/state/recording-slice.ts',
   'src/state/tracking-slice.ts',

@@ -33,6 +33,7 @@ import type { CameraFollower } from 'gps-plus-slam-app-framework/visualization/c
 import type { AlignmentLerper } from 'gps-plus-slam-app-framework/visualization/alignment-lerper';
 import type { PerfStatsOverlayHandle } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 import type { RefPointViewWiring } from '../ui/ref-point-view-wiring';
+import type { RevisitCorrectionWiring } from './wire-revisit-correction';
 
 export interface ArSessionResources {
   /**
@@ -64,6 +65,8 @@ export interface ArSessionResources {
   qrSightingFeeder: QrSightingFeeder | null;
   /** 3D ref-point spheres + live-map markers, following store swaps. */
   refPointViews: RefPointViewWiring | null;
+  /** The revisit correction (off by default); captures and depth samples go to it. */
+  revisitCorrection: RevisitCorrectionWiring | null;
 }
 
 /** A record with every slot empty — one per app, reused across sessions. */
@@ -77,5 +80,6 @@ export function createArSessionResources(): ArSessionResources {
     qrProducer: null,
     qrSightingFeeder: null,
     refPointViews: null,
+    revisitCorrection: null,
   };
 }

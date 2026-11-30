@@ -270,6 +270,15 @@ const arSessionScope = createArSessionScope();
 const arSessionResources = createArSessionResources();
 
 /**
+ * The log of the current or last AR session's revisit correction, for the
+ * HUD menu's Copy revisit correction log entry. A handle to a diagnostic
+ * text buffer, not app state: nothing renders from it, replays it or undoes it, and it must
+ * outlive the session (the tester copies it after leaving AR), which the
+ * AR-scoped resource slot does not.
+ */
+let revisitLog: (() => string) | null = null;
+
+/**
  * The QR HUD row's per-session state. It lives in its own module because it
  * MUST be cleared when an AR session starts: as three module-level values here
  * nothing reset them, so a second session opened showing the previous one's
@@ -914,6 +923,7 @@ function mountHudMenu(): HudOverflowMenu | null {
           ),
       },
       getDebugPanel: () => debugWheel,
+      getRevisitLog: () => revisitLog?.() ?? null,
     }),
     isRecording: () => storeRef.get().getState().recording.isRecording,
     keepOut: () =>
@@ -1414,6 +1424,9 @@ async function handleEnterAR(): Promise<void> {
       // Fire-and-forget: the handler resolves its own errors (showError); the
       // framework callback contract is synchronous.
       onSessionEnd: (info) => {
+        // The revisit worker and its tiles stop with the session, not at
+        // the next Enter AR; the log stays readable for the copy button.
+        arSessionResources.revisitCorrection?.dispose();
         void systemSessionEndHandler(info);
       },
     };
@@ -1461,6 +1474,9 @@ async function handleEnterAR(): Promise<void> {
             .getPerfSampleWindow()
             ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
+      const revisit = arSessionResources.revisitCorrection;
+      // The log function only, so the session's scene is not kept alive.
+      if (revisit) revisitLog = revisit.logText;
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(
@@ -1583,6 +1599,9 @@ function handleImageCaptured(image: CapturedImage): void {
     })
   );
 
+  // The revisit correction (when on) checks the capture on its worker.
+  arSessionResources.revisitCorrection?.onCapture(image);
+
   // Write the image blob to disk asynchronously
   // Track failures to warn user if storage becomes unavailable
   // A1 fix: route through store.writeFrame() so NullStorageBackend works in replay
@@ -1610,6 +1629,7 @@ function handleDepthSampleCaptured(sample: DepthSample): void {
   // 2026-06-12-1130-payload-rebuild-field-drop-audit.md F1) — without it the
   // occupancy grid cannot unproject the sample's points.
   store.dispatch(recordDepthSample(sample));
+  arSessionResources.revisitCorrection?.onDepth(sample);
   recordingSessionHandlers.getPerfSampleWindow()?.depthSample();
 }
 
@@ -1805,6 +1825,9 @@ if (
       setStore: (newStore) => {
         store = newStore;
         storeRef.set(newStore);
+      },
+      setRevisitLog: (text) => {
+        revisitLog = text === null ? null : () => text;
       },
     })
   );

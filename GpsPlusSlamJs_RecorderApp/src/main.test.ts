@@ -451,6 +451,7 @@ vi.mock('./state/recording-options', () => {
         compassCubes: true,
       },
       arSpaceCorrection: { applyEnabled: false },
+      revisitCorrection: { enabled: false },
     }),
   };
 });

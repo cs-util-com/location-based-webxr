@@ -85,6 +85,8 @@ export interface E2eHookDeps {
   getStore: () => RecorderStore;
   /** Swap main.ts's store (and its `storeRef`), as a recording start does. */
   setStore: (store: RecorderStore) => void;
+  /** Stand in for an AR session's revisit correction log (null: none). */
+  setRevisitLog: (text: string | null) => void;
 }
 
 /**
@@ -97,6 +99,9 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
   let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
     populateScenarios,
+    // The revisit correction log copy entry (HUD menu entry): Playwright
+    // has no AR session to write a log, so a spec injects one.
+    setRevisitLog: deps.setRevisitLog,
     // The in-recording settings wheel: lets a spec read what the wheel holds
     // after a tap, and prove it is absent without the flag (null) - dispatch
     // itself is unit-tested, e2e proves gating + wiring.

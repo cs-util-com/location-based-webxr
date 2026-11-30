@@ -4,6 +4,29 @@
 
 ### Added
 
+- **Revisit correction** (experimental): corrects the drift of the raw
+  odometry when the camera comes back to a place seen earlier, from the
+  library's revisit worker. Four new deep entries:
+  - **`ar/revisit-correction-feed`**: `createRevisitCorrectionFeed`,
+    `startRevisitCorrectionFeed` (the worker client on one AR session; posts
+    corrections into the store as `revisitCorrectionReceived`, records every
+    check record as a `diagnostics/note` of kind `revisit-check`, and keeps
+    a bounded copyable log).
+  - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
+    (re-places registered scene objects from the store's correction; frozen
+    by a frame move), `selectRevisitCorrection`.
+  - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
+    worker file.
+  - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
+    `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
+    frame (relocalization, origin reset, tracking restart).
+- **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
+  app's `extraReducers.odometryFrame` now throws, as for the other built-in
+  slices.
+- **Needs `gps-plus-slam-js` 1.27.0 or later**, the release that ships
+  `gps-plus-slam-js/revisit-worker`: the dependency range is raised to
+  `^1.27.0`.
+
 - **`FailureTracker.getTotalFailureCount()`** (`utils/failure-tracker`):
   every failure since creation or `reset()`; a success does not clear it.
   A required member of the exported interface, so a hand-written

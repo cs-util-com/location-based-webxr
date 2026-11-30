@@ -99,6 +99,7 @@ export interface RecordingOptionsInput {
   qr?: Partial<QrCaptureOptions>;
   compassDebug?: Partial<CompassDebugOptions>;
   arSpaceCorrection?: Partial<ArSpaceCorrectionOptions>;
+  revisitCorrection?: Partial<RevisitCorrectionOptions>;
 }
 
 /**
@@ -161,6 +162,17 @@ export interface CompassDebugOptions {
 export interface ArSpaceCorrectionOptions {
   /** Correct AR content after a relocalization. Default ON. */
   applyEnabled: boolean;
+}
+
+/**
+ * The revisit correction: a worker recognises places the camera saw
+ * before and corrects the drift of the raw odometry; the frame tiles placed
+ * before move onto the corrected path, and each correction is recorded.
+ * Read once at Enter AR. Experimental, default OFF.
+ */
+export interface RevisitCorrectionOptions {
+  /** Run the revisit correction worker in AR sessions. Default OFF. */
+  enabled: boolean;
 }
 
 /**
@@ -507,6 +519,8 @@ export type RecordingOptions = {
   compassDebug: CompassDebugOptions;
   /** AR content correction after a relocalization (default ON) */
   arSpaceCorrection: ArSpaceCorrectionOptions;
+  /** Revisit correction of the odometry drift (default OFF) */
+  revisitCorrection: RevisitCorrectionOptions;
 };
 
 // --- Constants ---
@@ -619,6 +633,11 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     // ON by default: the correction only moves scene content; the
     // observation itself is recorded with the setting on or off.
     applyEnabled: true,
+  },
+  revisitCorrection: {
+    // OFF by default: an experimental worker that re-places the frame
+    // tiles when it recognises a revisited place.
+    enabled: false,
   },
 };
 
@@ -1089,6 +1108,23 @@ export function validateArSpaceCorrectionOptions(
 }
 
 /**
+ * Validate and normalize the revisit correction toggle. Boolean-or-default:
+ * a missing, corrupted or pre-feature value falls back to the OFF default,
+ * so only an explicit `true` switches the worker on.
+ */
+export function validateRevisitCorrectionOptions(
+  options: Partial<RevisitCorrectionOptions> = {}
+): RevisitCorrectionOptions {
+  return validateOptionFields(
+    options,
+    DEFAULT_RECORDING_OPTIONS.revisitCorrection,
+    {
+      enabled: { kind: 'bool' },
+    }
+  );
+}
+
+/**
  * Validate and normalize a full RecordingOptions object.
  * Merges with defaults and clamps invalid values.
  *
@@ -1115,6 +1151,9 @@ export function validateRecordingOptions(
     compassDebug: validateCompassDebugOptions(options.compassDebug ?? {}),
     arSpaceCorrection: validateArSpaceCorrectionOptions(
       options.arSpaceCorrection
+    ),
+    revisitCorrection: validateRevisitCorrectionOptions(
+      options.revisitCorrection
     ),
   };
 }

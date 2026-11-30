@@ -1757,6 +1757,24 @@ No errors</pre>
                   >Correct AR content after a relocalization</span
                 >
               </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="revisit-correction-enabled"
+                  class="w-4 h-4 accent-blue-500"
+                />
+                <span class="text-sm text-gray-200"
+                  >Correct drift on revisits (experimental, off by
+                  default)</span
+                >
+              </label>
+              <p class="text-[11px] text-gray-400">
+                Recognises places you walk past again in the captured images and
+                corrects the drift of the tracking; frame tiles placed before
+                move back onto their place. Needs image capture and depth
+                sampling. Applies on the next session. After a session, the HUD
+                menu copies its log (Copy revisit correction log).
+              </p>
             </div>
           </div>
 

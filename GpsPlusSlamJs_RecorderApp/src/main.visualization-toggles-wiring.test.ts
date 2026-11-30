@@ -126,6 +126,7 @@ const {
         statsOverlay: false,
       },
       arSpaceCorrection: { applyEnabled: false },
+      revisitCorrection: { enabled: false },
     },
   };
 });

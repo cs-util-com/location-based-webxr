@@ -766,6 +766,18 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles when you walk back to a place seen earlier. It runs only in the live AR session; a replay does not re-place anything yet. It needs `gps-plus-slam-js` 1.27.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
+  1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
+  2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
+  3. Open `http://localhost:5173` in Chrome on the phone.
+  4. In Settings:
+     - keep "Capture images during recording" on;
+     - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
+     - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
+     - tick "Correct drift on revisits" and save.
+  5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
+  6. Walk a loop that comes back to its start. Watch the frame tiles placed on the first lap: when you come back, they move back onto their place. The ref-point spheres and the fused GPS markers do not move in this version, so they disagree with the tiles by the correction.
+  7. After the session, and before the next Enter AR with the setting on (which starts a new log), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
 
 ### Tech Stack
 

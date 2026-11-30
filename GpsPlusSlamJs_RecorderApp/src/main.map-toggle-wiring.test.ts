@@ -172,6 +172,7 @@ vi.mock('./state/recording-options', () => ({
       compassCubes: true,
     },
     arSpaceCorrection: { applyEnabled: false },
+    revisitCorrection: { enabled: false },
   }),
 }));
 vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({

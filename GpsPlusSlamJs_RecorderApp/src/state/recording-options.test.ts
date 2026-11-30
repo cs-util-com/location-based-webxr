@@ -30,6 +30,7 @@ import {
   type CompassDebugOptions,
   compassStoreOptions,
   validateArSpaceCorrectionOptions,
+  validateRevisitCorrectionOptions,
   validateQrOptions,
   validateRecordingOptions,
   DEFAULT_RECORDING_OPTIONS,
@@ -1109,6 +1110,42 @@ describe('recording-options', () => {
     });
   });
 
+  describe('validateRevisitCorrectionOptions', () => {
+    // Why these tests matter: the revisit correction runs an experimental
+    // worker and moves the frame tiles, so it is OFF by default; a corrupted
+    // or pre-feature stored value must fall back to OFF, and only an explicit
+    // true may switch it on.
+    it('returns the OFF default and keeps only an explicit true', () => {
+      expect(validateRevisitCorrectionOptions({})).toEqual({ enabled: false });
+      expect(DEFAULT_RECORDING_OPTIONS.revisitCorrection).toEqual({
+        enabled: false,
+      });
+      expect(validateRevisitCorrectionOptions({ enabled: true })).toEqual({
+        enabled: true,
+      });
+      expect(
+        validateRevisitCorrectionOptions({
+          enabled: 'yes' as unknown as boolean,
+        })
+      ).toEqual({ enabled: false });
+      expect(
+        validateRevisitCorrectionOptions({ enabled: 1 as unknown as boolean })
+      ).toEqual({ enabled: false });
+    });
+
+    it('validateRecordingOptions carries revisitCorrection without aliasing the defaults, and a pre-feature blob gets OFF', () => {
+      const opts = validateRecordingOptions({
+        revisitCorrection: { enabled: true },
+      });
+      expect(opts.revisitCorrection).toEqual({ enabled: true });
+      const fresh = validateRecordingOptions({});
+      expect(fresh.revisitCorrection).toEqual({ enabled: false });
+      expect(fresh.revisitCorrection).not.toBe(
+        DEFAULT_RECORDING_OPTIONS.revisitCorrection
+      );
+    });
+  });
+
   describe('validateVisualizationOptions', () => {
     /**
      * Why these tests matter (Finding B / DB-1b of
@@ -1392,6 +1429,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
       localStorageMock.getItem.mockReturnValueOnce(JSON.stringify(stored));
 
@@ -1487,6 +1525,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       saveRecordingOptions(options);
@@ -1515,6 +1554,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       saveRecordingOptions(options);
@@ -1804,6 +1844,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       saveRecordingOptions(customOptions);
@@ -1830,6 +1871,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
 
       saveRecordingOptions(options1);
@@ -1865,6 +1907,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       });
 
       // Reset
@@ -1928,6 +1971,7 @@ describe('recording-options', () => {
         qr: { ...DEFAULT_RECORDING_OPTIONS.qr },
         compassDebug: { ...DEFAULT_RECORDING_OPTIONS.compassDebug },
         arSpaceCorrection: { ...DEFAULT_RECORDING_OPTIONS.arSpaceCorrection },
+        revisitCorrection: { ...DEFAULT_RECORDING_OPTIONS.revisitCorrection },
       };
       localStorageMock.setItem(CUSTOM_KEY, JSON.stringify(custom));
 
