@@ -9,7 +9,11 @@
  * @see measure-worker-core.ts.md
  */
 import type { Frame } from "./bench-image";
-import { runSettings, type MethodSelection } from "./bench-methods";
+import {
+  runSettings,
+  type Backend,
+  type MethodSelection,
+} from "./bench-methods";
 import { errorText } from "./bench-net";
 import {
   runBenchmark,
@@ -17,6 +21,11 @@ import {
   type MethodResult,
   type MethodRunner,
 } from "./bench-run";
+import {
+  engineKeepId,
+  runEngineArms,
+  type EngineLoaded,
+} from "./engine-sift-arms";
 import { requestOf, type MeasureAnswer } from "./measure-protocol";
 import { rotationSquare } from "./rotation-square";
 
@@ -33,10 +42,15 @@ export interface MeasureEnv {
    * pair. One per worker: a worker started again starts empty.
    */
   readonly kept: KeptRunners;
+  /** Loads the engine SIFT arms' tools and model; absent: they never run. */
+  readonly loadEngine?: (backend: Backend) => Promise<EngineLoaded>;
 }
 
-/** Loaded method runners by method id (their ONNX sessions, sift.js). */
-type KeptRunners = Map<string, Promise<MethodRunner>>;
+/**
+ * Loaded method runners by method id (their ONNX sessions, sift.js), and
+ * the engine SIFT arms' load under `engineKeepId` (an id no method has).
+ */
+type KeptRunners = Map<string, Promise<MethodRunner | EngineLoaded>>;
 
 /** The note a runner loaded for an earlier pair adds to its result. */
 const KEPT_NOTE = "loaded for an earlier pair";
@@ -49,8 +63,9 @@ const runsModel = (m: BenchMethod): boolean => m.backend !== undefined;
  * is kept in `kept`, later pairs take it with an init time of 0, and the
  * per-pair dispose is a no-op. A load that fails is forgotten, so the
  * next pair tries again. At most one model method keeps its sessions:
- * loading one first disposes the others' kept runners (with two ticked,
- * each pair loads both). The fetched model bytes stay in the worker's
+ * loading one first disposes the other model methods' kept runners (with
+ * two ticked, each pair loads both); the engine arms' load stays beside
+ * it. The fetched model bytes stay in the worker's
  * fetch memo, and a session's dispose may free its memory later.
  * The backend asked for is kept: a failed load reports it.
  */
@@ -63,7 +78,8 @@ function keepLoaded(
     label: m.label,
     ...(m.backend === undefined ? {} : { backend: m.backend }),
     init: async () => {
-      const had = kept.get(m.id);
+      // Method ids never start with the engine prefix: this entry is a runner.
+      const had = kept.get(m.id) as Promise<MethodRunner> | undefined;
       if (had === undefined && runsModel(m)) {
         for (const other of methods) {
           if (other.id !== m.id && runsModel(other)) {
@@ -121,9 +137,19 @@ function dropFailed(results: readonly MethodResult[], kept: KeptRunners) {
   }
 }
 
-/** Drops the kept runners of methods not built for this pair (unticked). */
-function dropUnbuilt(methods: readonly BenchMethod[], kept: KeptRunners) {
+/**
+ * Drops the kept runners of methods not built for this pair (unticked),
+ * and the engine load unless `engineId` asks for it.
+ */
+function dropUnbuilt(
+  methods: readonly BenchMethod[],
+  kept: KeptRunners,
+  engineId: string | null,
+) {
   const built = new Set(methods.map((m) => m.id));
+  if (engineId !== null) {
+    built.add(engineId);
+  }
   for (const id of [...kept.keys()]) {
     if (!built.has(id)) {
       drop(kept, id);
@@ -147,6 +173,48 @@ export function measureMsOf(results: readonly MethodResult[]): number {
     }
   }
   return ms;
+}
+
+/**
+ * Runs the engine SIFT arms on the pair: their load is kept like a model
+ * method's, beside at most one kept model method, and dropped after a
+ * pair where anything failed, so the next pair loads it again. `ms` is the arms' run time, loads left out.
+ */
+async function measureEngine(
+  env: MeasureEnv & { loadEngine: (b: Backend) => Promise<EngineLoaded> },
+  backend: Backend,
+  built: readonly BenchMethod[],
+  a: Frame,
+  b: Frame,
+  log: (line: string) => void,
+): Promise<{ results: MethodResult[]; ms: number }> {
+  const id = engineKeepId(backend);
+  const had = env.kept.get(id) as Promise<EngineLoaded> | undefined;
+  if (had === undefined) {
+    log("Engine SIFT arms: loading");
+  }
+  const p = had ?? env.loadEngine(backend);
+  env.kept.set(id, p);
+  let loaded: EngineLoaded;
+  try {
+    loaded = await p;
+  } catch (e) {
+    env.kept.delete(id);
+    throw e;
+  }
+  const t0 = env.now();
+  const results = await runEngineArms(loaded, a, b, env.now, had === undefined);
+  const ms = env.now() - t0;
+  if (
+    loaded.failed ||
+    results.some(
+      (r) => r.error !== null || r.sizes.some((s) => s.error !== null),
+    )
+  ) {
+    drop(env.kept, id);
+  }
+  log(`Engine SIFT arms took ${ms.toFixed(0)} ms`);
+  return { results, ms };
 }
 
 const hasJob = (data: unknown): number | null => {
@@ -199,8 +267,13 @@ async function answer(
   const { job } = req;
   let a: Frame;
   let b: Frame;
+  let decodeMs: { a: number; b: number };
   try {
-    [a, b] = await Promise.all([env.decode(req.a), env.decode(req.b)]);
+    const t0 = env.now();
+    a = await env.decode(req.a);
+    const t1 = env.now();
+    b = await env.decode(req.b);
+    decodeMs = { a: t1 - t0, b: env.now() - t1 };
   } catch (e) {
     post({
       type: "failed",
@@ -218,13 +291,25 @@ async function answer(
       { pair: req.pair, backends: [], precisions: [], runs: 1 },
       await env.webgpu(),
     );
+    const { engineSift, ...picked } = req.methods;
     const built = env.build({
-      ...req.methods,
+      ...picked,
       xfeat: false,
       backends: settings.backends,
       precisions: settings.precisions,
     });
-    dropUnbuilt(built, env.kept);
+    const backend = settings.backends[0];
+    const engineEnv =
+      engineSift === true &&
+      env.loadEngine !== undefined &&
+      backend !== undefined
+        ? { ...env, loadEngine: env.loadEngine }
+        : null;
+    dropUnbuilt(
+      built,
+      env.kept,
+      engineEnv && backend ? engineKeepId(backend) : null,
+    );
     const methods = keepLoaded(built, env.kept);
     const log = (line: string) => post({ type: "progress", job, line });
     log(settings.line);
@@ -235,16 +320,21 @@ async function answer(
       { now: env.now, yieldToUi: () => Promise.resolve(), log },
     );
     dropFailed(results, env.kept);
+    const engine =
+      engineEnv && backend
+        ? await measureEngine(engineEnv, backend, built, a, b, log)
+        : { results: [], ms: 0 };
     post({
       type: "done",
       job,
-      results,
+      results: [...results, ...engine.results],
       frames: {
         a: { width: a.width, height: a.height },
         b: { width: b.width, height: b.height },
       },
       settings: settings.line,
-      measureMs: measureMsOf(results),
+      measureMs: measureMsOf(results) + engine.ms,
+      decodeMs,
     });
   } catch (e) {
     post({ type: "failed", job, message: errorText(e) });

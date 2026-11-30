@@ -47,8 +47,8 @@ No functions. A type and a constant.
 - **Created fresh per factory call.** `createRecordingSessionHandlers` builds
   one `runtime` per instance, which is what the factory's "no module-level
   mutable state" invariant actually rests on.
-- **The re-entrancy flags are NOT here**, deliberately. `stopInFlight` and
-  `backDuringRecordingInProgress` guard a HANDLER against being entered twice
+- **The re-entrancy flags are NOT here**, deliberately. `stopInFlight`,
+  `startInProgress` and `backDuringRecordingInProgress` guard a HANDLER against being entered twice
   rather than describing a resource: each is cleared again when its handler
   finishes, while everything here outlives the call that created it. A guard also
   has to stay where its handler is — one that travelled into

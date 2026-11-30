@@ -223,6 +223,19 @@ export function toGray(frame: Frame): Float32Array {
   return g;
 }
 
+/** Grey as whole levels 0..255: Rec. 601 luma, rounded (the 8-bit image CLAHE works on). */
+export function toGrayBytes(frame: Frame): Uint8Array {
+  const n = frame.width * frame.height;
+  const g = new Uint8Array(n);
+  const s = frame.rgba;
+  for (let i = 0; i < n; i++) {
+    g[i] = Math.round(
+      0.299 * s[i * 4]! + 0.587 * s[i * 4 + 1]! + 0.114 * s[i * 4 + 2]!,
+    );
+  }
+  return g;
+}
+
 /** Brightness and contrast of a frame: Rec. 601 luma in 0..255. */
 export interface GreyStats {
   readonly mean: number;

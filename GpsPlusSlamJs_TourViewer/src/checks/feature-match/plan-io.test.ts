@@ -86,15 +86,10 @@ const settle = async (n = 3): Promise<void> => {
 };
 
 /** A store and the page's plan io over it, without a DOM. */
-const setUp = (
-  storage: KeyValueStorage,
-  db: KeyValueStore,
-  startedAt?: number,
-) => {
+const setUp = (storage: KeyValueStorage, db: KeyValueStore) => {
   const fm = createFeatureMatchStore({
     storage,
     session: "s1",
-    ...(startedAt === undefined ? {} : { startedAt }),
     revokeUrl: () => undefined,
     photoDb: db,
     photoDbFailed: () => undefined,
@@ -318,22 +313,45 @@ describe("the run zip's name", () => {
     );
   });
 
-  // Why: the page hands the store its load time; a fresh run must start
-  // at it, keep it in the stored plan and save under it. Without the
-  // store passing it on, the run would be named by the save time.
-  it("starts a fresh run at the store's startedAt and saves under it", async () => {
-    const start = new Date(2026, 0, 2, 3, 4).getTime();
+  // Why: a fresh run starts at its first photo, not when the page (and
+  // its store) was made; the stored plan keeps that start and the zip is
+  // saved under it.
+  it("starts a fresh run at its first photo and saves under it", async () => {
+    const created = new Date(2026, 0, 2, 3, 4).getTime();
+    const first = new Date(2026, 0, 2, 19, 30).getTime();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(created);
     const storage = memory();
-    const { fm, io } = setUp(storage, mapDb().db, start);
+    const { fm, io } = setUp(storage, mapDb().db);
     await fm.restore();
+    clock.mockReturnValue(first);
     expect(io.shoot()).toBe(true);
+    clock.mockReturnValue(first + 3_600_000);
     expect(io.shoot()).toBe(true);
     await settle();
     const stored = parsePlan(storage.getItem(PLAN_KEY));
     expect(Object.keys(stored?.shots ?? {})).toHaveLength(2);
-    expect(stored?.startedAt).toBe(start);
+    expect(stored?.startedAt).toBe(first);
     await io.downloadAll();
-    expect(saved.names).toEqual(["2026-01-02-0304-feature-match-run-s1.zip"]);
+    expect(saved.names).toEqual(["2026-01-02-1930-feature-match-run-s1.zip"]);
+  });
+
+  // Why: a name that cannot be made (a clock that gives no date) must end
+  // the save as failed and say why; outside the try it stranded the page
+  // in "saving" with every button off.
+  it("ends the save and reports the error when the name cannot be made", async () => {
+    const plan = twoPhotos(EMPTY_PLAN);
+    const { fm, io, fail } = setUp(
+      memory({ [PLAN_KEY]: planText(plan) }),
+      db(),
+    );
+    await fm.restore();
+    vi.spyOn(Date, "now").mockReturnValue(Number.NaN);
+    await io.downloadAll();
+    expect(saved.names).toHaveLength(0);
+    expect(fm.store.getState().busy).toBe("idle");
+    expect(fm.store.getState().runZip.phase).toBe("failed");
+    expect(fm.store.getState().runZip.text).toContain("RangeError");
+    expect(fail).toHaveBeenCalledWith("download", expect.any(RangeError));
   });
 
   // Why: the name and the summary's File: line must come from one clock

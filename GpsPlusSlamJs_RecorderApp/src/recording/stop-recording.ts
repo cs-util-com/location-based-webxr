@@ -29,6 +29,7 @@ import {
 } from 'gps-plus-slam-app-framework/sensors/gps';
 import { endSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
+import { flushOccluderMeshLogs } from 'gps-plus-slam-app-framework/visualization/occluder-mesh-worker-client';
 import {
   hideAbsCompass,
   hideFrameCount,
@@ -335,6 +336,10 @@ export async function performStop(
   } catch (err) {
     log.warn('Ending the AR session at stop failed; continuing:', err);
   }
+  // The occluder lives until AR exit and meshes only on XR frames, so no
+  // window opens after this: write the open window before packaging reads
+  // the session log.
+  flushOccluderMeshLogs();
 
   // End the session BEFORE packaging, so its own endSession action is in
   // the zip, and drain that write.

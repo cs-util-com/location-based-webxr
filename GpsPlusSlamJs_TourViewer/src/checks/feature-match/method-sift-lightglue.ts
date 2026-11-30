@@ -9,13 +9,18 @@
  */
 import { toGray } from "./bench-image";
 import {
-  fetchBytes,
   lookupIn,
   summarizeResources,
   type DownloadRecord,
   type LoadDeps,
 } from "./bench-net";
-import type { BenchMethod, Features, MethodRunner } from "./bench-run";
+import type {
+  BenchMethod,
+  Features,
+  LoadTiming,
+  MethodRunner,
+} from "./bench-run";
+import { cachedModelBytes } from "./model-cache";
 import { pairsFromMatches, pickName } from "./aliked-io";
 import {
   loadOrtRuntime,
@@ -72,19 +77,99 @@ function defaultModelUrl(): string {
   return base ? new URL(SIFT_LIGHTGLUE_PATH, base).href : SIFT_LIGHTGLUE_PATH;
 }
 
-async function matchWith(
-  ort: OrtApi,
-  session: OrtSession,
-  a: Features,
-  b: Features,
-): Promise<Int32Array> {
-  if (a.count === 0 || b.count === 0) {
-    return new Int32Array(0);
-  }
-  const feeds = lightGlueSiftFeeds(
-    a.payload as LightGlueSiftFrame,
-    b.payload as LightGlueSiftFrame,
+/** The model loaded into a session, and what loading it cost. */
+export interface SiftLightGlueModel {
+  readonly ort: OrtApi;
+  readonly session: OrtSession;
+  readonly load: LoadTiming;
+  /** The model file and the onnxruntime-web runtime. */
+  readonly downloads: readonly DownloadRecord[];
+  /** What went wrong with the model cache, if anything. */
+  readonly notes: readonly string[];
+}
+
+/**
+ * The runtime, the model (from the Cache API when a checked copy is
+ * there, else the network, then kept) and a session on `backend`.
+ *
+ * @throws Error on a failed download, a model whose sha256 is not the
+ *   expected one (before any session), or a session that cannot start.
+ */
+export async function loadSiftLightGlueModel(
+  backend: AlikedBackend,
+  deps: LoadDeps,
+  options: Pick<SiftLightGlueOptions, "modelUrl" | "sha256"> = {},
+): Promise<SiftLightGlueModel> {
+  const url = options.modelUrl ?? defaultModelUrl();
+  const expected = (options.sha256 ?? SIFT_LIGHTGLUE_SHA256).toLowerCase();
+  const ort = await loadOrtRuntime(deps);
+  let hashMs = 0;
+  const model = await cachedModelBytes(
+    url,
+    "SIFT LightGlue matcher",
+    {
+      fetch: deps.fetch,
+      now: deps.now,
+      lookup: lookupIn(deps),
+      caches: deps.caches ?? null,
+    },
+    async (bytes) => {
+      const t = deps.now();
+      const hash = await sha256Hex(bytes);
+      hashMs += deps.now() - t;
+      return hash === expected
+        ? null
+        : `SIFT LightGlue matcher: sha256 ${hash.slice(0, 12)}... of ${String(bytes.byteLength)} bytes is not the pinned model's ${expected.slice(0, 12)}... (wrong file from ${url})`;
+    },
   );
+  const t0 = deps.now();
+  const session = await ort.InferenceSession.create(model.bytes, {
+    executionProviders: [backend],
+  });
+  const sessionMs = deps.now() - t0;
+  const downloads: DownloadRecord[] = [model.record];
+  const runtime = summarizeResources(
+    deps.resources(),
+    ORT_PREFIX,
+    "onnxruntime-web runtime",
+  );
+  if (runtime) {
+    downloads.push(runtime);
+  }
+  return {
+    ort,
+    session,
+    load: {
+      modelFrom: model.from,
+      modelMs: model.ms,
+      modelBytes: model.bytes.byteLength,
+      hashMs,
+      sessionMs,
+    },
+    downloads,
+    notes: model.notes,
+  };
+}
+
+/** The model's raw output on a pair: B's index per keypoint of A (-1: none) and its score. */
+export interface LightGlueOutput {
+  readonly matches0: ArrayLike<number | bigint>;
+  /** Null when the model has no second output. */
+  readonly mscores0: ArrayLike<number> | null;
+}
+
+/**
+ * One model run on a pair of frames with keypoints.
+ *
+ * @throws Error when the model gives no `matches0`.
+ */
+export async function runSiftLightGlue(
+  model: Pick<SiftLightGlueModel, "ort" | "session">,
+  a: LightGlueSiftFrame,
+  b: LightGlueSiftFrame,
+): Promise<LightGlueOutput> {
+  const { ort, session } = model;
+  const feeds = lightGlueSiftFeeds(a, b);
   const ins = session.inputNames;
   const out = await session.run(
     Object.fromEntries(
@@ -94,15 +179,33 @@ async function matchWith(
       ]),
     ),
   );
-  const m = out[pickName(session.outputNames, "matches0", 0)];
+  const names = session.outputNames;
+  const m = out[pickName(names, "matches0", 0)];
   if (!m) {
     throw new Error("SIFT LightGlue: no matches0 output");
   }
-  return pairsFromMatches(
-    m.data as ArrayLike<number | bigint>,
-    a.count,
-    b.count,
+  const scores =
+    names.length > 1 ? out[pickName(names, "mscores0", 1)] : undefined;
+  return {
+    matches0: m.data as ArrayLike<number | bigint>,
+    mscores0: (scores?.data as ArrayLike<number> | undefined) ?? null,
+  };
+}
+
+async function matchWith(
+  model: Pick<SiftLightGlueModel, "ort" | "session">,
+  a: Features,
+  b: Features,
+): Promise<Int32Array> {
+  if (a.count === 0 || b.count === 0) {
+    return new Int32Array(0);
+  }
+  const out = await runSiftLightGlue(
+    model,
+    a.payload as LightGlueSiftFrame,
+    b.payload as LightGlueSiftFrame,
   );
+  return pairsFromMatches(out.matches0, a.count, b.count);
 }
 
 /** SIFT keypoints matched by the SIFT LightGlue model, on one backend. */
@@ -112,47 +215,27 @@ export function siftLightGlueMethod(
   options: SiftLightGlueOptions = {},
 ): BenchMethod {
   const max = options.maxFeatures ?? SIFT_LIGHTGLUE_MAX_FEATURES;
-  const expected = (options.sha256 ?? SIFT_LIGHTGLUE_SHA256).toLowerCase();
   return {
     id: `sift-lightglue-${backend}`,
     backend,
     label: `SIFT + LightGlue (onnxruntime-web) ${backend}`,
     async init(): Promise<MethodRunner> {
-      const url = options.modelUrl ?? defaultModelUrl();
-      const ort = await loadOrtRuntime(deps);
       const detect = siftApi(await deps.importModule(SIFT_URL));
-      const net = { fetch: deps.fetch, now: deps.now, lookup: lookupIn(deps) };
-      const model = await fetchBytes(url, "SIFT LightGlue matcher", net);
-      const tHash = deps.now();
-      const hash = await sha256Hex(model.bytes);
-      const hashMs = deps.now() - tHash;
-      if (hash !== expected) {
-        throw new Error(
-          `SIFT LightGlue matcher: sha256 ${hash.slice(0, 12)}... of ${String(model.bytes.byteLength)} bytes is not the pinned model's ${expected.slice(0, 12)}... (wrong file from ${url})`,
-        );
-      }
-      const t0 = deps.now();
-      const session = await ort.InferenceSession.create(model.bytes, {
-        executionProviders: [backend],
-      });
-      const initMs = deps.now() - t0;
-      const downloads: DownloadRecord[] = [model.record];
-      for (const [prefix, label] of [
-        [ORT_PREFIX, "onnxruntime-web runtime"],
-        [SIFT_URL, "sift.js"],
-      ] as const) {
-        const r = summarizeResources(deps.resources(), prefix, label);
-        if (r) {
-          downloads.push(r);
-        }
+      const model = await loadSiftLightGlueModel(backend, deps, options);
+      const { session, load } = model;
+      const downloads: DownloadRecord[] = [...model.downloads];
+      const sift = summarizeResources(deps.resources(), SIFT_URL, "sift.js");
+      if (sift) {
+        downloads.push(sift);
       }
       return {
         backend: `${backend} (execution provider)`,
         downloads,
-        initMs,
+        initMs: load.sessionMs,
         notes: [
           `max ${String(max)} SIFT keypoints per frame (sift.js, ${options.place ?? "main thread"}), RootSIFT descriptors, sigma scales, orientations in (-pi, pi]`,
-          `init = session created; model sha256 checked in ${hashMs.toFixed(0)} ms (not in init)`,
+          `init = session created; model from ${load.modelFrom} in ${load.modelMs.toFixed(0)} ms, sha256 checked in ${load.hashMs.toFixed(0)} ms (neither in init)`,
+          ...model.notes,
         ],
         extract: (frame) => {
           const r = detect(toGray(frame), frame.width, frame.height, max);
@@ -176,7 +259,7 @@ export function siftLightGlueMethod(
             payload: lg,
           });
         },
-        match: (a, b) => matchWith(ort, session, a, b),
+        match: (a, b) => matchWith(model, a, b),
         dispose: () => {
           session.release().catch(() => undefined);
         },
