@@ -44,6 +44,8 @@ import {
   planPhotos,
   planReducer,
   planShots,
+  planUntouched,
+  withRunStart,
   type PhotoMeta,
   type PlanAction,
   type RunPlan,
@@ -320,13 +322,15 @@ const DEFAULT_SPEED_OPTIONS: SpeedOptions = {
 
 export interface InitialInput {
   readonly session: string;
+  /** This page load's time (epoch ms): a fresh run starts at it. */
+  readonly startedAt?: number;
   readonly flat?: FlatProgress;
   readonly plan?: RunPlan;
 }
 
 /** A fresh run starts on the intro; a started one on the run or the end. */
 function startScreen(p: RunPlan): GuidedScreen {
-  if (Object.keys(p.shots).length === 0 && p.skipped.length === 0) {
+  if (planUntouched(p)) {
     return "intro";
   }
   return planNextOpen(p, -1) === null ? "end" : "run";
@@ -334,9 +338,10 @@ function startScreen(p: RunPlan): GuidedScreen {
 
 /** The first state. */
 export function initialFeatureMatchState(i: InitialInput): FeatureMatchState {
+  const plan = i.plan ?? EMPTY_PLAN;
   return {
     session: i.session,
-    plan: i.plan ?? EMPTY_PLAN,
+    plan: i.startedAt === undefined ? plan : withRunStart(plan, i.startedAt),
     guided: {
       count: null,
       screen: startScreen(i.plan ?? EMPTY_PLAN),
@@ -823,7 +828,11 @@ const slice = createSlice({
         settings,
       }),
     ),
-    planReset: planCase((_: void) => ({ type: "reset" })),
+    /** Start over; the new run starts now (the clock is read here, not in the reducer). */
+    planReset: {
+      reducer: planCase((at: number) => ({ type: "reset", at })),
+      prepare: () => ({ payload: Date.now() }),
+    },
     /**
      * A countdown second, or null to end it (taken or cancelled). Refused
      * while busy, for a shot that is not the current one, and for a count

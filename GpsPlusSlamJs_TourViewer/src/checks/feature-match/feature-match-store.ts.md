@@ -6,7 +6,7 @@ The store of the feature matching check page (`configureStore` over `feature-mat
 
 ## Public API
 
-- `createFeatureMatchStore({ storage, session, revokeUrl, photoDb?, photoDbFailed?, previewOf?, lock? })` returns:
+- `createFeatureMatchStore({ storage, session, startedAt?, revokeUrl, photoDb?, photoDbFailed?, previewOf?, lock? })` returns:
   - `store`: the Redux store.
   - `sides`: the side tables, keyed by the ids the state holds: `photos` (a plan photo's PNG, a `Promise<Blob>`, held only until its write succeeded), `previews` (a plan photo's small `Frame` for the views, `PREVIEW_EDGE` on the long side), `results` (a measured pair's matches JSON by result key, held until written), `urls` (the Blob URL of the prepared flat zip), `flatFrames` (the reference being marked and its preview), `flatPhotos` (each surface's photos, by surface id).
   - `restore()`: the start below. Never rejects. Runs once per store: a later call returns the first call's promise, so the run zip awaits it before it reads the state.
