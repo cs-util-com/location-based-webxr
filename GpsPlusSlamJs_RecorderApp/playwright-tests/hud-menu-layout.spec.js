@@ -69,6 +69,12 @@ const overlaps = (a, b) =>
   a.y < b.bottom - EPS &&
   a.y + a.height > b.top + EPS;
 
+/** Waits until no CSS transition runs (the drawer unfolds over 220 ms). @param {import('@playwright/test').Page} page */
+const transitionsDone = (page) =>
+  page.waitForFunction(() =>
+    document.getAnimations().every((a) => !(a instanceof CSSTransition))
+  );
+
 for (const vp of VIEWPORTS) {
   test(`at ${vp.width}x${vp.height} (${vp.name}) the open menu keeps its width and clears every control`, async ({
     page,
@@ -187,6 +193,39 @@ for (const vp of VIEWPORTS) {
           })
         )
         .toBe(true);
+    });
+
+    // Why: a tap outside closes the menu at pointerdown and the same tap's
+    // click lands a moment later. If closing moved the summary card (its top
+    // padding follows the pill's folded bottom), that click would hit
+    // whatever slid under the finger instead of the button the user aimed at.
+    await test.step('closing the menu over the summary leaves the card in place for the same tap', async () => {
+      await page.keyboard.press('Escape');
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      const target = page.locator('#btn-view-logs');
+      await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await transitionsDone(page);
+      const cardBefore = await box(page, '#session-summary-panel > div');
+      await more.click();
+      await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+      await transitionsDone(page);
+      const aim = await box(page, '#btn-view-logs');
+      await page.mouse.click(aim.x + aim.width / 2, aim.y + aim.height / 2);
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#log-panel')).toBeVisible();
+      await transitionsDone(page);
+      const cardAfter = await box(page, '#session-summary-panel > div');
+      expect(Math.abs(cardAfter.y - cardBefore.y)).toBeLessThanOrEqual(EPS);
+      // The folded bottom the summary reads is the folded pill's real bottom.
+      const pill = await box(page, '#hud-pill');
+      const folded = await page.evaluate(() =>
+        parseFloat(
+          document.documentElement.style.getPropertyValue('--hud-pill-bottom')
+        )
+      );
+      expect(Math.abs(folded - (pill.y + pill.height))).toBeLessThanOrEqual(
+        EPS
+      );
     });
   });
 }

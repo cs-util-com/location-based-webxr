@@ -69,7 +69,10 @@ showManualCopy(title, text), layout(), dispose() }`.
 - **The open state is transient UI**, kept here and not in the store.
 - **`--hud-pill-bottom`** on the document root tracks the folded pill's
   bottom (a guarded `ResizeObserver`), so the session summary starts under
-  it.
+  it. It is measured from the info rows (or the first row when they are
+  folded), never from the pill itself: right after a close the drawer is
+  still folding up, the pill still reports its open height, and the card
+  would jump under the tap that closed the menu.
 - **`dispose()`** removes every node, class and listener it added.
 
 ## Example
