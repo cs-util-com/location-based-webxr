@@ -229,7 +229,7 @@ async function measureEngine(
   ) {
     drop(env.kept, id);
   }
-  log(`Engine SIFT arms: done in ${ms.toFixed(0)} ms`);
+  log(`Engine SIFT arms took ${ms.toFixed(0)} ms`);
   return { results, ms };
 }
 
