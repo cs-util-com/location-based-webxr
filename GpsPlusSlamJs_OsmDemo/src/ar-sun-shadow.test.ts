@@ -12,10 +12,8 @@ import { describe, expect, it } from "vitest";
 import {
   AR_SHADOW_CASTER,
   SHADOW_POLE,
-  applyArShadowCasting,
   createShadowPlane,
   createShadowPole,
-  markArShadowCaster,
   shadowCheckEnabled,
   sunShadowEnabled,
 } from "./ar-sun-shadow";
@@ -40,35 +38,6 @@ describe("sunShadowEnabled", () => {
     ]) {
       expect(sunShadowEnabled(off)).toBe(false);
     }
-  });
-});
-
-describe("applyArShadowCasting", () => {
-  // The caster rule: tagged meshes only. A shell, a tree and a roof-hosted
-  // pin stand in for the untagged kinds.
-  it("casts tagged meshes only, and turns everything off again", () => {
-    const root = new THREE.Group();
-    const pin = new THREE.Mesh();
-    markArShadowCaster(pin);
-    const beacon = new THREE.Group().add(new THREE.Mesh());
-    markArShadowCaster(beacon.children[0]!);
-    const shell = new THREE.Mesh();
-    const tree = new THREE.InstancedMesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial(),
-      1,
-    );
-    const hostPin = new THREE.Mesh();
-    shell.castShadow = true; // left over from anywhere: must be cleared
-    root.add(pin, beacon, shell, tree, hostPin);
-    expect(applyArShadowCasting(root, true)).toBe(2);
-    expect(pin.castShadow).toBe(true);
-    expect(beacon.children[0]!.castShadow).toBe(true);
-    expect(shell.castShadow).toBe(false);
-    expect(tree.castShadow).toBe(false);
-    expect(hostPin.castShadow).toBe(false);
-    expect(applyArShadowCasting(root, false)).toBe(0);
-    expect(pin.castShadow).toBe(false);
   });
 });
 

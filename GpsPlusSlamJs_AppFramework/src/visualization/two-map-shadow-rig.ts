@@ -156,7 +156,9 @@ export function casterGeneration(
           `the generation of ${layer} must be finite, got ${generation}`
         );
       }
-      return `${layer}:${generation}`;
+      // Encoded, so a layer name holding `|` or `:` cannot alias another
+      // layer set.
+      return `${encodeURIComponent(layer)}:${generation}`;
     });
   return [`build:${buildGeneration}`, ...casting].join('|');
 }

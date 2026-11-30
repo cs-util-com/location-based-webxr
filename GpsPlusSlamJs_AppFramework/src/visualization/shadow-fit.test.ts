@@ -7,6 +7,7 @@
  * throw instead. The worked examples pin the plan's numbers (a step table,
  * a ramp, a fade far plane) so a changed default is a visible diff.
  */
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -73,6 +74,30 @@ describe('snapShadowCentre', () => {
     const zenith = snapShadowCentre([0.1, 0, 0.1], [0, 1, 0], 1024, 1024);
     expect(zenith[0]).toBeCloseTo(0, 12);
     expect(zenith[2]).toBeCloseTo(0, 12);
+  });
+
+  // The grid must be three's own shadow camera grid: a sun a hair off the
+  // zenith has a true lateral axis in three (only an exactly vertical one is
+  // nudged to world x), so snapping on world x there would swim the edges.
+  it("snaps on three's lookAt axes for a sun a hair off the zenith", () => {
+    const tiny = 1e-10;
+    const sunDir = new THREE.Vector3(tiny, 1, tiny).normalize();
+    const dir: [number, number, number] = [sunDir.x, sunDir.y, sunDir.z];
+    const texel = 2;
+    const snapped = snapShadowCentre([0.7, 0, 0.3], dir, 1024, 1024);
+    const m = new THREE.Matrix4().lookAt(
+      sunDir,
+      new THREE.Vector3(),
+      new THREE.Vector3(0, 1, 0)
+    );
+    const x = new THREE.Vector3();
+    const y = new THREE.Vector3();
+    m.extractBasis(x, y, new THREE.Vector3());
+    const point = new THREE.Vector3(...snapped);
+    for (const axis of [x, y]) {
+      const u = point.dot(axis) / texel;
+      expect(Math.abs(u - Math.round(u))).toBeLessThan(1e-6);
+    }
   });
 
   it('throws for a non-finite input, R <= 0 or a bad map size', () => {

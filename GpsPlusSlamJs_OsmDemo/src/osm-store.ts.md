@@ -68,6 +68,19 @@ The framework slice's own behaviour (the `fetchFailed` / `nonFatalError` split, 
   ignored.
 - `selectAmbientOcclusion(state)`.
 
+## Building shadows
+
+- `DemoRootState.cityShadows` - the user's CHOICE for the building shadows:
+  `off`, `auto`, `low`, `phone` or `high` (`ShadowChoice`). Starts at
+  `CreateDemoStoreOptions.cityShadows` (default `off`; `main.ts` passes the
+  link's `?cityShadows=`). A view setting like the AO.
+- `cityShadowsChanged(choice)` - its one action; a payload that is not a
+  choice is ignored.
+- `selectCityShadows(state)`, and `selectEffectiveShadowTier(state,
+deviceClass)`: the tier in effect through the framework's
+  `effectiveShadowTier` (`auto` takes the device class's tier, which may be
+  `off`). The rule is the framework's; the slice is the demo's.
+
 ## The colour scheme (colour schemes plan 2026-11-10-0841 section 4.4)
 
 - `DemoRootState.colourScheme` - the chosen scheme, a demo-owned reducer beside

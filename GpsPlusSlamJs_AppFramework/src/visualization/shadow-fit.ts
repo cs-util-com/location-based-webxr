@@ -86,9 +86,11 @@ function assertSteps(steps: readonly number[]): void {
  */
 function lightAxes(sunDir: Vec3): [Vec3, Vec3] {
   const [sx, sy, sz] = sunDir;
-  // up x s with up = (0, 1, 0).
+  // up x s with up = (0, 1, 0). Only an exactly vertical sun has no x:
+  // three nudges that one to the world x axis, and uses the true axis for
+  // any other, however close to the zenith.
   const length = Math.hypot(sz, sx);
-  const x: Vec3 = length < 1e-9 ? [1, 0, 0] : [sz / length, 0, -sx / length];
+  const x: Vec3 = length === 0 ? [1, 0, 0] : [sz / length, 0, -sx / length];
   const y: Vec3 = [
     sy * x[2] - sz * x[1],
     sz * x[0] - sx * x[2],

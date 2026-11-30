@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+
+import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
+
+import { BuildingView } from "./building-view.js";
+
+/**
+ * WHY THESE TESTS MATTER. The light dialog's building shadows switch moves
+ * the view to a new tier, which recompiles every lit program. The view must
+ * hold its frames while `compileAsync` runs (the recompile never lands in a
+ * frame, not even one already scheduled), end the hold with one frame
+ * either way, and on a failed link go back to the tier it had, so the
+ * picture never shows a half-switched state. `BuildingView` builds a
+ * `WebGLRenderer` and cannot be constructed here, so these run the REAL
+ * methods on a minimal view.
+ */
+interface FakeProgram {
+  name: string;
+  diagnostics?: { runnable: boolean; programLog: string };
+  getUniforms: () => unknown;
+}
+
+interface SwitchView {
+  container: { dataset: Record<string, string | undefined> };
+  cityShadows: { setTier: (tier: ShadowTier) => void };
+  renderer: {
+    debug: { checkShaderErrors: boolean; onShaderError: null };
+    properties: { get: (m: unknown) => unknown };
+    compileAsync: () => Promise<unknown>;
+  };
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  framesHeld: boolean;
+  frame: number | undefined;
+  requestFrame: () => void;
+  cancelFrame: () => void;
+  setCityShadows: (tier: ShadowTier) => void;
+}
+
+const linked = (name: string): FakeProgram => ({
+  name,
+  diagnostics: { runnable: true, programLog: "" },
+  getUniforms: () => ({}),
+});
+const unlinked = (name: string): FakeProgram => ({
+  name,
+  diagnostics: { runnable: false, programLog: "too many uniforms" },
+  getUniforms: () => ({}),
+});
+
+/**
+ * A view with one mesh whose material's current program is the one
+ * `programFor` names for the tier being compiled, as three picks a program
+ * per light state; three keeps the older ones too.
+ */
+function minimalView(
+  programFor: (tier: ShadowTier) => FakeProgram = (t) => linked(t),
+) {
+  const tiers: ShadowTier[] = [];
+  const heldAtFrame: boolean[] = [];
+  const material = new THREE.MeshStandardMaterial();
+  let current: FakeProgram | undefined;
+  let finishCompile!: () => void;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const view: SwitchView = {
+    container: { dataset: { cityShadows: "off" } },
+    cityShadows: { setTier: (tier) => tiers.push(tier) },
+    renderer: {
+      debug: { checkShaderErrors: true, onShaderError: null },
+      properties: {
+        get: (m) => (m === material ? { currentProgram: current } : {}),
+      },
+      compileAsync: () => {
+        current = programFor(view.container.dataset["cityShadows"] as never);
+        return new Promise((resolve) => (finishCompile = () => resolve(0)));
+      },
+    },
+    scene,
+    camera: new THREE.PerspectiveCamera(),
+    framesHeld: false,
+    frame: undefined,
+    requestFrame: () => heldAtFrame.push(view.framesHeld),
+    cancelFrame: () =>
+      (
+        BuildingView.prototype as unknown as {
+          cancelFrame(this: unknown): void;
+        }
+      ).cancelFrame.call(view),
+    setCityShadows: (tier) =>
+      BuildingView.prototype.setCityShadows.call(view, tier),
+  };
+  const switchTo = (tier: ShadowTier) =>
+    BuildingView.prototype.switchCityShadows.call(view, tier);
+  return { view, tiers, heldAtFrame, finish: () => finishCompile(), switchTo };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("BuildingView.switchCityShadows, the switch's recompile", () => {
+  it("holds frames while compiling, then draws one frame on the new tier", async () => {
+    const { view, tiers, heldAtFrame, finish, switchTo } = minimalView();
+    const done = switchTo("high");
+    expect(view.framesHeld).toBe(true);
+    expect(tiers).toEqual(["high"]);
+    expect(view.container.dataset["cityShadows"]).toBe("high");
+    finish();
+    await expect(done).resolves.toBeNull();
+    expect(view.framesHeld).toBe(false);
+    // The tier change's own request came while held; the last one after.
+    expect(heldAtFrame.at(-1)).toBe(false);
+  });
+
+  it("goes back to the tier before when a program did not link", async () => {
+    const { view, tiers, finish, switchTo } = minimalView((tier) =>
+      tier === "high" ? unlinked("MeshStandardMaterial") : linked(tier),
+    );
+    const done = switchTo("high");
+    finish();
+    await expect(done).resolves.toContain("MeshStandardMaterial");
+    expect(tiers).toEqual(["high", "off"]);
+    expect(view.container.dataset["cityShadows"]).toBe("off");
+    expect(view.framesHeld).toBe(false);
+  });
+
+  // Why: the boot path sets the link's tier with no check, and three keeps
+  // a material's failed program until the material is disposed. Turning
+  // the shadows off must still succeed, or the switch would revert into
+  // the broken tier and could never leave it.
+  it("turns off a tier whose programs failed", async () => {
+    const { view, tiers, finish, switchTo } = minimalView((tier) =>
+      tier === "high" ? unlinked("MeshStandardMaterial") : linked(tier),
+    );
+    view.container.dataset["cityShadows"] = "high";
+    const off = switchTo("off");
+    finish();
+    await expect(off).resolves.toBeNull();
+    expect(tiers).toEqual(["off"]);
+    expect(view.container.dataset["cityShadows"]).toBe("off");
+  });
+
+  // Why: `requestFrame` refuses while held, but a frame scheduled just
+  // before the hold began would still draw mid-compile, the synchronous
+  // recompile the hold exists to avoid.
+  it("cancels a frame already scheduled when the hold starts", async () => {
+    const cancel = vi.fn();
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    const { view, finish, switchTo } = minimalView();
+    view.frame = 42;
+    const done = switchTo("high");
+    expect(cancel).toHaveBeenCalledWith(42);
+    expect(view.frame).toBeUndefined();
+    finish();
+    await done;
+  });
+
+  it("requestFrame schedules nothing while frames are held", () => {
+    const raf = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", raf);
+    const view = { suspended: false, framesHeld: true, frame: undefined };
+    (
+      BuildingView.prototype as unknown as { requestFrame(this: unknown): void }
+    ).requestFrame.call(view);
+    expect(raf).not.toHaveBeenCalled();
+    view.framesHeld = false;
+    (
+      BuildingView.prototype as unknown as { requestFrame(this: unknown): void }
+    ).requestFrame.call(view);
+    expect(raf).toHaveBeenCalledTimes(1);
+  });
+});

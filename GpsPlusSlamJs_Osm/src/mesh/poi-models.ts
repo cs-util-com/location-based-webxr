@@ -6,7 +6,8 @@
  * vorkommen, ich finde, die haben verdient, ihr eigenes kleines prozedurales
  * Low-Polygon 3D-Modell zu bekommen"_ — the sheet has ~700 rows, so the owner
  * chose the fifty most common by the sheet's own `Count` column. The ranking is
- * `poi-ranking.ts`; the shapes are here.
+ * checked over the captured counts in `scripts/poi-usage-counts.test.mjs`; the
+ * shapes are here.
  *
  * WHAT MAKES THESE "BESPOKE" RATHER THAN A SHAPE FAMILY. The owner was offered
  * ~12 parametrised primitives covering fifty values and rejected it, because it
@@ -560,6 +561,13 @@ export const GROUND_ALIGNED_KINDS: ReadonlySet<string> = new Set([
   "leisure=pitch",
   "leisure=swimming_pool",
 ]);
+
+/**
+ * How many kinds get a model: the most common eligible kinds by worldwide
+ * usage. `scripts/poi-usage-counts.test.mjs` checks the registry against a
+ * ranking of the captured usage counts.
+ */
+export const POI_MODEL_LIMIT = 50;
 
 /** Every model, keyed by `key=value`. */
 export const POI_MODELS: ReadonlyMap<string, PoiModel> = new Map(

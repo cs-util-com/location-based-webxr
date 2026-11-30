@@ -999,10 +999,11 @@ export class AffordanceIndex {
    * (`GpsPlusSlamJs_Docs/docs/2026-07-31-1005-osm-spatial-index-design.md` §1) —
    * and NOT defensible on capability: the same doc reframes the index as a
    * requirement for AR frame-loop queries, which this shape cannot answer at
-   * all. That index was planned to ship (`…2026-08-10-0634-osm-spatial-index-build-plan.md`
-   * §1: "`flatbush` ships, as a real `dependencies` entry"); the supporting
-   * modules landed and the index did not, so `package.json` still has no
-   * `dependencies` block. See
+   * all. That index was planned (`…2026-08-10-0634-osm-spatial-index-build-plan.md`
+   * §1 proposed `flatbush` as a runtime dependency); the supporting modules
+   * landed and the index did not, so `flatbush` is only a devDependency, used
+   * by tests and benchmarks, nothing of it is bundled, and `package.json` has
+   * no `dependencies` block. See
    * `GpsPlusSlamJs_Docs/docs/2026-08-13-2305-osm-spatial-structure-review-findings.md`.
    *
    * The ~21,800 this used to quote is RETRACTED (2026-08-09) — see

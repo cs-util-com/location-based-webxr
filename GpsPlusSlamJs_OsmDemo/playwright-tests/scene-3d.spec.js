@@ -26,6 +26,7 @@ import {
   pinQuestClock,
   expectNoPanelOpen,
   setting,
+  settledFrame,
   focusPageForHotkeys,
   SUN_PIN_DATE,
 } from "./fixtures.js";
@@ -1994,6 +1995,55 @@ test.describe("the time of day", () => {
   // test halve both what one run must fit into the timeout and what a retry
   // repeats, for one extra boot.
   const DAY_HALVES = [DAY_POINTS.slice(0, 3), DAY_POINTS.slice(3)];
+  /**
+   * Moves the time slider to the first step at or after the pinned minute
+   * of the booted day (see THE SLIDER LANDS above) and asserts the chip
+   * reads that minute.
+   */
+  const slideToPinnedMinute = async (page, label, date, time) => {
+    const landed = await page.evaluate(
+      async ({ date, time }) => {
+        // A dev-server URL resolved from the page root, not a node path:
+        // it has an exact `ignoreUnresolved` entry in the repo-root
+        // `knip.json`. Rename the module and both places move.
+        const clock = await import("/src/sun-clock.ts");
+        const place = { lat: 50.9231, lng: 6.9445 };
+        const [y, m, d] = date.split("-").map(Number);
+        const hours = clock.parseSolarTime(time);
+        if (hours === null) throw new Error(`bad time ${time}`);
+        const day = { year: y, month: m, day: d };
+        const pinned = clock.instantAt(day, place, hours);
+        const input = document.getElementById("sun-time");
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error("no #sun-time");
+        }
+        // The app maps a value as value / SUN_SLIDER_STEPS (1000, a
+        // constant in `src/main.ts`), not by the control's own `max`,
+        // so the control must span exactly 0 to that constant.
+        if (Number(input.min) !== 0) {
+          throw new Error(`slider min ${input.min}, not 0`);
+        }
+        const steps = 1000;
+        if (Number(input.max) !== steps) {
+          throw new Error(`slider max ${input.max}, not ${steps}`);
+        }
+        const value = Math.ceil(
+          clock.instantToSlider(pinned, place) * steps - 1e-9,
+        );
+        input.value = String(value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        const instant = clock.sliderToInstant(value / steps, day, place);
+        return { value, offsetSeconds: (instant - pinned) / 1000 };
+      },
+      { date, time },
+    );
+    console.log(
+      `${label}: slider ${landed.value}, ${landed.offsetSeconds.toFixed(1)} s after the pinned minute`,
+    );
+    await expect(page.locator("#sun-chip")).toHaveAccessibleName(
+      `Sun time ${time}`,
+    );
+  };
   for (const points of DAY_HALVES) {
     const [first] = points;
     if (first === undefined) throw new Error("no day points");
@@ -2016,54 +2066,7 @@ test.describe("the time of day", () => {
         [label, date, time, approvedLit, share = 0.5, minBuildingLuma = null],
       ] of points.entries()) {
         await test.step(`at ${label}`, async () => {
-          if (index > 0) {
-            const landed = await page.evaluate(
-              async ({ date, time }) => {
-                // A dev-server URL resolved from the page root, not a node path:
-                // it has an exact `ignoreUnresolved` entry in the repo-root
-                // `knip.json`. Rename the module and both places move.
-                const clock = await import("/src/sun-clock.ts");
-                const place = { lat: 50.9231, lng: 6.9445 };
-                const [y, m, d] = date.split("-").map(Number);
-                const hours = clock.parseSolarTime(time);
-                if (hours === null) throw new Error(`bad time ${time}`);
-                const day = { year: y, month: m, day: d };
-                const pinned = clock.instantAt(day, place, hours);
-                const input = document.getElementById("sun-time");
-                if (!(input instanceof HTMLInputElement)) {
-                  throw new Error("no #sun-time");
-                }
-                // The app maps a value as value / SUN_SLIDER_STEPS (1000, a
-                // constant in `src/main.ts`), not by the control's own `max`,
-                // so the control must span exactly 0 to that constant.
-                if (Number(input.min) !== 0) {
-                  throw new Error(`slider min ${input.min}, not 0`);
-                }
-                const steps = 1000;
-                if (Number(input.max) !== steps) {
-                  throw new Error(`slider max ${input.max}, not ${steps}`);
-                }
-                const value = Math.ceil(
-                  clock.instantToSlider(pinned, place) * steps - 1e-9,
-                );
-                input.value = String(value);
-                input.dispatchEvent(new Event("input", { bubbles: true }));
-                const instant = clock.sliderToInstant(
-                  value / steps,
-                  day,
-                  place,
-                );
-                return { value, offsetSeconds: (instant - pinned) / 1000 };
-              },
-              { date, time },
-            );
-            console.log(
-              `${label}: slider ${landed.value}, ${landed.offsetSeconds.toFixed(1)} s after the pinned minute`,
-            );
-            await expect(page.locator("#sun-chip")).toHaveAccessibleName(
-              `Sun time ${time}`,
-            );
-          }
+          if (index > 0) await slideToPinnedMinute(page, label, date, time);
           await expectHeatRampLoudest(
             page,
             label,
@@ -2074,6 +2077,53 @@ test.describe("the time of day", () => {
         });
       }
     });
+  }
+
+  // THE SAME FLOORS WITH THE BUILDING SHADOWS ON: shadows only darken, so
+  // the lit surfaces are the bound they can break (the heat grid's margin
+  // only rises over a darker backdrop). New rows, not new bounds: each tier
+  // that draws a different shadow (two maps, one map) at every day point.
+  // The phone tier is the two-map shape at a smaller map size. On a red,
+  // the response is the ramp's full-strength elevation raised through 8,
+  // 12, 16 and 20 degrees, never a lower bound.
+  for (const tier of ["high", "low"]) {
+    for (const points of DAY_HALVES) {
+      const [first] = points;
+      if (first === undefined) throw new Error("no day points");
+      test(`with the ${tier} building shadows the lit surfaces hold their floor at ${points.map(([label]) => label).join(", ")}`, async ({
+        page,
+      }) => {
+        await stubNetwork(page);
+        await page.goto(
+          `/?lat=${50.9231}&lng=${6.9445}&date=${first[1]}&time=${first[2]}&ao=off&cityShadows=${tier}`,
+        );
+        await waitForRefresh(page);
+        await expect(page.locator("#scene")).toHaveAttribute(
+          "data-city-shadows",
+          tier,
+        );
+        // The scene `expectHeatRampLoudest` measures the lit surfaces in.
+        await setting(page, "#layer-woods", (c) => c.uncheck());
+        await setting(page, "#layer-tint", (c) => c.uncheck());
+        await page.locator("#layer-cells").uncheck();
+        for (const [
+          index,
+          [label, date, time, approvedLit, share = 0.5],
+        ] of points.entries()) {
+          await test.step(`at ${label}`, async () => {
+            if (index > 0) await slideToPinnedMinute(page, label, date, time);
+            await settledChroma(page);
+            const lit = await litSurfaceLuma(page);
+            console.log(
+              `building shadows ${tier} at ${label}: lit surfaces ${lit.toFixed(1)} (approved ${approvedLit}, floor ${(approvedLit * share).toFixed(1)})`,
+            );
+            expect(lit, `lit surfaces at ${label}`).toBeGreaterThan(
+              approvedLit * share,
+            );
+          });
+        }
+      });
+    }
   }
 
   for (const [
@@ -2835,45 +2885,6 @@ test.describe("the ambient occlusion", () => {
   const readoutLuma = async (page) => {
     const text = (await page.locator("#light-readout").textContent()) ?? "";
     return Number(/Lit surfaces (\d+(?:\.\d+)?)/.exec(text)?.[1] ?? Number.NaN);
-  };
-  /**
-   * Stores the settled frame under `key`: three reads 250 ms apart that agree
-   * exactly, so a repaint still in flight is never taken for the result.
-   */
-  const settledFrame = async (page, key) => {
-    let stable = 0;
-    await expect
-      .poll(
-        async () => {
-          const same = await page.evaluate((k) => {
-            const el = document.querySelector("#scene canvas");
-            if (!(el instanceof HTMLCanvasElement)) return false;
-            const probe = document.createElement("canvas");
-            probe.width = el.width;
-            probe.height = el.height;
-            const ctx = probe.getContext("2d");
-            if (ctx === null) return false;
-            ctx.drawImage(el, 0, 0);
-            const now = ctx.getImageData(0, 0, probe.width, probe.height);
-            const before = window[k];
-            window[k] = now;
-            if (
-              before === undefined ||
-              before.data.length !== now.data.length
-            ) {
-              return false;
-            }
-            for (let i = 0; i < now.data.length; i += 1) {
-              if (now.data[i] !== before.data[i]) return false;
-            }
-            return true;
-          }, key);
-          stable = same ? stable + 1 : 0;
-          return stable;
-        },
-        { timeout: 45_000, intervals: [250] },
-      )
-      .toBeGreaterThanOrEqual(3);
   };
   /** How frame `onKey` differs from frame `offKey`, per pixel. */
   const compare = (page, onKey, offKey) =>

@@ -1,0 +1,412 @@
+/**
+ * Tests for OsmDemo's city shadow wiring, with real three.js objects and no
+ * renderer.
+ *
+ * Why this file matters: the rules themselves are the framework's and are
+ * tested there; what can break here is the DATA (a layer that casts or
+ * receives where it must not, or the AR prototype's flags changing) and the
+ * EVENTS (a build that does not reach the controller as a caster change, a
+ * woods step that re-renders a map, a suspend that keeps 64 MiB of maps, a
+ * late AR dispose that wipes the city's casters).
+ */
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+
+import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
+import {
+  castingMode,
+  type ShadowCastingMode,
+  type ShadowTier,
+} from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
+
+import {
+  createShadowPlane,
+  createShadowPole,
+  markArShadowCaster,
+} from "./ar-sun-shadow.js";
+import {
+  CITY_LAYER_KEY,
+  CITY_SHADOW_LAYERS,
+  createCityShadows,
+  followCityShadows,
+  parseCityShadows,
+} from "./city-shadows.js";
+import { cityShadowsChanged, createDemoStore, sunMoved } from "./osm-store.js";
+
+const DEG = Math.PI / 180;
+const sunAt = (azDeg: number, elDeg: number): [number, number, number] => [
+  Math.cos(elDeg * DEG) * Math.cos(azDeg * DEG),
+  Math.sin(elDeg * DEG),
+  Math.cos(elDeg * DEG) * Math.sin(azDeg * DEG),
+];
+
+function tagged(layer: string): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 30, 10));
+  mesh.position.y = 15;
+  mesh.userData[CITY_LAYER_KEY] = layer;
+  return mesh;
+}
+
+/** A small city: one of each layer, a tagged pin, the AR props. */
+function city() {
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
+  scene.add(sun, sun.target);
+  const content = new THREE.Group();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10));
+  scene.add(content, ground);
+  const meshes = {
+    buildings: tagged("buildings"),
+    roads: tagged("roads"),
+    trees: tagged("trees"),
+    woods: tagged("woods"),
+    furniture: tagged("furniture"),
+    plates: tagged("plates"),
+    areas: tagged("areas"),
+    cells: new THREE.Mesh(),
+  };
+  // A ground pin inside the poi layer's group: the AR tag wins.
+  const poi = new THREE.Group();
+  poi.userData[CITY_LAYER_KEY] = "poi";
+  const pin = new THREE.Mesh();
+  markArShadowCaster(pin);
+  poi.add(pin);
+  const plane = createShadowPlane(25, 0.4);
+  const pole = createShadowPole();
+  content.add(...Object.values(meshes), poi, plane, pole);
+  const renderer = {
+    shadowMap: { enabled: false, type: THREE.BasicShadowMap },
+  } as unknown as THREE.WebGLRenderer;
+  const shadows = createCityShadows({
+    renderer,
+    sun,
+    scene,
+    content,
+    ground,
+    groundHalfExtentM: 2400,
+  });
+  shadows.sunChanged(sunAt(200, 30));
+  const view = {
+    target: [0, 0, 0] as [number, number, number],
+    cameraDistanceM: 200,
+  };
+  return {
+    scene,
+    sun,
+    content,
+    ground,
+    meshes,
+    pin,
+    plane,
+    pole,
+    renderer,
+    shadows,
+    view,
+  };
+}
+
+type City = ReturnType<typeof city>;
+
+function flags(c: City): Record<string, [boolean, boolean]> {
+  const out: Record<string, [boolean, boolean]> = {};
+  for (const [name, mesh] of Object.entries(c.meshes)) {
+    out[name] = [mesh.castShadow, mesh.receiveShadow];
+  }
+  out["pin"] = [c.pin.castShadow, c.pin.receiveShadow];
+  out["pole"] = [c.pole.castShadow, c.pole.receiveShadow];
+  out["plane"] = [c.plane.castShadow, c.plane.receiveShadow];
+  out["ground"] = [c.ground.castShadow, c.ground.receiveShadow];
+  return out;
+}
+
+/** Which maps were asked to render since the last call (three clears it). */
+function consume(c: City): [boolean, boolean] {
+  const far = c.scene.children.find(
+    (o): o is THREE.DirectionalLight =>
+      o instanceof THREE.DirectionalLight && o !== c.sun,
+  );
+  const out: [boolean, boolean] = [
+    c.sun.shadow.needsUpdate,
+    far?.shadow.needsUpdate ?? false,
+  ];
+  c.sun.shadow.needsUpdate = false;
+  if (far) far.shadow.needsUpdate = false;
+  return out;
+}
+
+describe("CITY_SHADOW_LAYERS", () => {
+  // The city mode's casters and receivers: buildings cast; the ground,
+  // roads and trees receive; cells, plates, areas, furniture and pins
+  // neither (the heat ramp must stay the loudest thing).
+  it("flags the city's casters and receivers in the city mode", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    expect(c.shadows.mode).toBe("city");
+    expect(flags(c)).toEqual({
+      buildings: [true, true],
+      roads: [false, true],
+      trees: [false, true],
+      woods: [false, true],
+      furniture: [false, false],
+      plates: [false, false],
+      areas: [false, false],
+      cells: [false, false],
+      pin: [false, false],
+      pole: [false, false],
+      plane: [false, true],
+      ground: [false, true],
+    });
+  });
+
+  // The AR prototype's flags before the city shadows existed: only tagged
+  // objects cast, only in AR, and only the plane receives.
+  it("reproduces the AR prototype's flags in the ar and off modes", () => {
+    const c = city();
+    c.shadows.setArCasting(true);
+    expect(c.shadows.mode).toBe("ar");
+    const ar = flags(c);
+    expect(ar["pin"]).toEqual([true, false]);
+    expect(ar["pole"]).toEqual([true, false]);
+    expect(ar["plane"]).toEqual([false, true]);
+    for (const name of [
+      "buildings",
+      "roads",
+      "trees",
+      "woods",
+      "cells",
+      "ground",
+    ]) {
+      expect(ar[name]).toEqual([false, false]);
+    }
+    expect(c.shadows.casterCount).toBe(2);
+    c.shadows.setArCasting(false);
+    expect(c.shadows.mode).toBe("off");
+    const off = flags(c);
+    for (const [name, value] of Object.entries(off)) {
+      expect(value).toEqual(name === "plane" ? [false, true] : [false, false]);
+    }
+  });
+});
+
+describe("createCityShadows: events", () => {
+  // A full build is a caster change: both maps; a re-anchor moves the
+  // ground and with it the city box: the far map only.
+  it("renders both maps for a build and the far map for a re-anchor", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+    c.shadows.castersChanged();
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([true, true]);
+    c.ground.position.x = 600;
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, true]);
+  });
+
+  // Trees do not cast, so a woods governor step must re-render nothing
+  // (and so cannot thin the woods further in a timelapse).
+  it("renders no map for a woods step", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    c.shadows.woodsChanged();
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+  });
+
+  // The maps are freed while AR owns the GPU and rendered once on return.
+  it("releases on suspend and renders both maps once after resume", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    c.shadows.suspend();
+    expect(c.sun.shadow.intensity).toBe(0);
+    expect(c.sun.shadow.map).toBeNull();
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+    c.shadows.resume();
+    expect(c.shadows.mode).toBe("city");
+    expect(c.sun.shadow.intensity).toBe(1);
+    expect(consume(c)).toEqual([true, true]);
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+  });
+
+  // The caster-wipe order: AR starts, the view suspends, AR casting ends
+  // only after the view resumed. The city must keep casting.
+  it("keeps the city casting after resume, then an AR dispose", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.setArCasting(true);
+    c.shadows.suspend();
+    expect(c.shadows.mode).toBe("ar");
+    expect(c.meshes.buildings.castShadow).toBe(false);
+    expect(c.pin.castShadow).toBe(true);
+    c.shadows.resume();
+    c.shadows.setArCasting(false);
+    expect(c.shadows.mode).toBe("city");
+    expect(c.meshes.buildings.castShadow).toBe(true);
+    expect(c.pin.castShadow).toBe(false);
+  });
+
+  // Every order of the held inputs gives the flags of the derived mode.
+  it("writes the derived mode's flags after any order of events", () => {
+    type Step = (c: City) => void;
+    const steps: Record<string, Step> = {
+      arOn: (c) => c.shadows.setArCasting(true),
+      arOff: (c) => c.shadows.setArCasting(false),
+      suspend: (c) => c.shadows.suspend(),
+      resume: (c) => c.shadows.resume(),
+      rebuild: (c) => c.shadows.castersChanged(),
+      cityOn: (c) => c.shadows.setTier("phone"),
+      cityOff: (c) => c.shadows.setTier("off"),
+    };
+    const names = Object.keys(steps);
+    let seed = 7;
+    const next = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed;
+    };
+    for (let run = 0; run < 40; run += 1) {
+      const c = city();
+      const held = {
+        arCasting: false,
+        suspended: false,
+        cityTier: "off" as ShadowTier,
+      };
+      for (let i = 0; i < 8; i += 1) {
+        const name = names[next() % names.length]!;
+        steps[name]!(c);
+        if (name === "arOn") held.arCasting = true;
+        if (name === "arOff") held.arCasting = false;
+        if (name === "suspend") held.suspended = true;
+        if (name === "resume") held.suspended = false;
+        if (name === "cityOn") held.cityTier = "phone";
+        if (name === "cityOff") held.cityTier = "off";
+        const mode: ShadowCastingMode = castingMode(held);
+        expect(c.shadows.mode).toBe(mode);
+        const expected = c.content.clone(true);
+        applyShadowCasting(expected, mode, CITY_SHADOW_LAYERS);
+        const want: boolean[] = [];
+        const got: boolean[] = [];
+        expected.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh)
+            want.push(o.castShadow, o.receiveShadow);
+        });
+        c.content.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) got.push(o.castShadow, o.receiveShadow);
+        });
+        expect(got).toEqual(want);
+      }
+    }
+  });
+});
+
+describe("createCityShadows: the sun and the shadow check", () => {
+  it("leaves the sun as it was with the tier off", () => {
+    const c = city();
+    c.shadows.frame(c.view);
+    expect(c.sun.castShadow).toBe(false);
+    expect(c.renderer.shadowMap.enabled).toBe(false);
+    expect(
+      c.scene.children.filter((o) => o instanceof THREE.DirectionalLight),
+    ).toHaveLength(1);
+  });
+
+  // `?shadowCheck=1` with `?cityShadows=1`: the controller owns the map's
+  // configuration; switching the city off leaves the check's caster on.
+  it("keeps the controller's configuration under the shadow check, and the check after", () => {
+    const c = city();
+    c.shadows.setShadowCheck(true);
+    c.shadows.setArCasting(true);
+    expect(c.sun.castShadow).toBe(true);
+    c.shadows.setTier("high");
+    c.shadows.setShadowCheck(true);
+    expect(c.sun.shadow.autoUpdate).toBe(false);
+    expect(c.sun.shadow.mapSize.x).toBe(2048);
+    expect(c.renderer.shadowMap.type).toBe(THREE.PCFShadowMap);
+    c.shadows.setTier("off");
+    expect(c.sun.castShadow).toBe(true);
+    expect(c.shadows.mode).toBe("ar");
+  });
+
+  it("refuses a sun outside the scene and a bad ground extent", () => {
+    const base = city();
+    const config = {
+      renderer: base.renderer,
+      sun: new THREE.DirectionalLight(),
+      scene: base.scene,
+      content: base.content,
+      ground: base.ground,
+      groundHalfExtentM: 2400,
+    };
+    expect(() => createCityShadows(config)).toThrow(RangeError);
+    expect(() =>
+      createCityShadows({ ...config, sun: base.sun, groundHalfExtentM: 0 }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("followCityShadows", () => {
+  // Why this test matters: a timelapse dispatches a sun step every frame,
+  // and while the switch compiles the store still holds the old choice. A
+  // follower that re-applied the store's tier on every dispatch would undo
+  // the switch mid-compile and re-create the controller; it must reach the
+  // view only when the tier in effect changes.
+  it("tells the view only when the tier in effect changes", () => {
+    const { store } = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+      cityShadows: "off",
+    });
+    const shown: ShadowTier[] = [];
+    const stop = followCityShadows(store, "desktop", {
+      setCityShadows: (tier) => shown.push(tier),
+    });
+    expect(shown).toEqual(["off"]);
+    for (let i = 1; i <= 5; i++) {
+      store.dispatch(sunMoved(Date.UTC(2026, 5, 21, 6, i)));
+    }
+    expect(shown).toEqual(["off"]);
+    store.dispatch(cityShadowsChanged("auto"));
+    store.dispatch(sunMoved(Date.UTC(2026, 5, 21, 7)));
+    expect(shown).toEqual(["off", "high"]);
+    // `high` is `auto`'s tier on a desktop: the same tier, no call.
+    store.dispatch(cityShadowsChanged("high"));
+    expect(shown).toEqual(["off", "high"]);
+    stop();
+    store.dispatch(cityShadowsChanged("off"));
+    expect(shown).toEqual(["off", "high"]);
+  });
+});
+
+describe("parseCityShadows", () => {
+  // `1` and `on` mean auto; a tier forces it; anything else is off, and a
+  // typo says so once instead of silently showing no shadows.
+  it("reads the link's choice", () => {
+    const warnings: string[] = [];
+    const warn = (m: string): void => {
+      warnings.push(m);
+    };
+    expect(parseCityShadows("", warn)).toBe("off");
+    for (const on of [
+      "?cityShadows=1",
+      "?cityShadows=on",
+      "?cityShadows=TRUE",
+    ]) {
+      expect(parseCityShadows(on, warn)).toBe("auto");
+    }
+    for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
+      expect(parseCityShadows(`?cityShadows=${tier}`, warn)).toBe(tier);
+    }
+    expect(warnings).toEqual([]);
+    expect(parseCityShadows("?cityShadows=ultra", warn)).toBe("off");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("ultra");
+  });
+});

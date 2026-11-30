@@ -49,7 +49,7 @@ function makeSource(
   overrides: Partial<ConstructorParameters<typeof OverpassSource>[0]> = {},
 ) {
   return new OverpassSource({
-    userAgent: "gps-plus-slam-osm-tests/1.0 (+https://example.invalid)",
+    userAgent: "osm-h3-tests/1.0 (+https://example.invalid)",
     fetchImpl: fetchImpl as unknown as typeof fetch,
     random: () => 0,
     now: () => 1_000_000,

@@ -7,7 +7,7 @@ contributes to the status line. Replaces the branch-per-layer form that
 `BuildingView.render` had grown into.
 
 Since 2026-10-06 the buildings and trees rows build through the Osm library's
-`gps-plus-slam-osm/three` (`buildingObjects`, `treeObjects`; since 2026-10-11
+`osm-h3/three` (`buildingObjects`, `treeObjects`; since 2026-10-11
 the roads row too, `roadObjects` plus this demo's lift, round-4 plan
 2026-10-11-0122 DEC-R4-7), and every row
 wraps its buffers with the library's `geometryFrom`: the globe draws the same
@@ -31,6 +31,9 @@ the counters and the layers only OsmDemo draws.
 - `drawMeshLayers(mesh, layers?) → { objects, stats }` — builds every enabled
   layer. No error modes: an empty layer yields no objects, and an unknown key in
   `layers` is ignored because the loop is driven by the table, not by the input.
+  Every built object carries `userData.cityLayer` set to its row's layer
+  unless its builder set one (the furniture's): the city shadows' layer table
+  (`city-shadows.ts`) reads it.
 - `showCosmetic(root, visible)` - shows or hides every object under `root`
   tagged `userData.cosmetic` (the woods layer), leaving mapped objects alone.
   Absolute, so idempotent after a rebuild. `BuildingView.setArShellMaterial`

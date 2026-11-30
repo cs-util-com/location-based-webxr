@@ -120,6 +120,18 @@ export interface LightDialogDeps {
     readonly initial: boolean;
     readonly onChange: (on: boolean) => void;
   };
+  /**
+   * The building shadows switch, when the page offers one. Not a light
+   * setting either. `onChange` switches them and resolves once the view
+   * drew with the new programs, or rejects when they did not link (the view
+   * is then back as it was). `available` false: the device's tier is off,
+   * and the switch is shown disabled with the reason.
+   */
+  readonly buildingShadows?: {
+    readonly initial: boolean;
+    readonly available: boolean;
+    readonly onChange: (on: boolean) => Promise<void>;
+  };
 }
 
 export interface LightDialog {
@@ -158,6 +170,65 @@ const messageOf = (error: unknown) =>
 const afterPaint = (callback: () => void) => {
   requestAnimationFrame(() => setTimeout(callback, 0));
 };
+
+/**
+ * The building shadows switch and its note. The recompile can take long on
+ * a phone: the in-progress state paints first, the switch stays disabled
+ * until the view drew with the new programs, and a failure puts it back and
+ * says why. `settled` runs after either. No elements without a config.
+ */
+function shadowsSwitch(
+  config: LightDialogDeps["buildingShadows"],
+  nextFrame: (callback: () => void) => void,
+  showError: (message: string) => void,
+  settled: () => void,
+): HTMLElement[] {
+  if (config === undefined) return [];
+  const label = document.createElement("label");
+  label.className = "light-row";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "light-shadows";
+  // Unavailable is never shown on: the view draws no shadow there.
+  box.checked = config.initial && config.available;
+  box.disabled = !config.available;
+  const text = document.createElement("span");
+  text.textContent = "Building shadows";
+  label.append(box, text);
+  const note = document.createElement("p");
+  note.id = "light-shadows-note";
+  note.className = "light-note";
+  note.setAttribute("aria-live", "polite");
+  note.hidden = config.available;
+  note.textContent = "Not available on this device";
+  box.addEventListener("change", () => {
+    const wanted = box.checked;
+    box.disabled = true;
+    note.textContent = "Compiling shaders…";
+    note.hidden = false;
+    nextFrame(() => {
+      // Called at once; a throw before any promise exists still reverts.
+      new Promise<void>((resolve) => resolve(config.onChange(wanted)))
+        .then(
+          () => {
+            box.checked = wanted;
+          },
+          (error: unknown) => {
+            box.checked = !wanted;
+            showError(
+              `Could not switch the building shadows: ${messageOf(error)}`,
+            );
+          },
+        )
+        .finally(() => {
+          box.disabled = false;
+          note.hidden = true;
+          settled();
+        });
+    });
+  });
+  return [label, note];
+}
 
 /** Builds the (hidden) panel and returns its handle. */
 export function createLightDialog(deps: LightDialogDeps): LightDialog {
@@ -335,6 +406,12 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     deps.ambientOcclusion?.onChange(aoBox.checked);
     if (!panel.hidden) brightness();
   });
+
+  readout.before(
+    ...shadowsSwitch(deps.buildingShadows, nextFrame, deps.showError, () => {
+      if (!panel.hidden) brightness();
+    }),
+  );
 
   reset.addEventListener("click", () => {
     touched.clear();

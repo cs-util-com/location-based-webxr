@@ -27,7 +27,7 @@
 //
 // WHY THE PACKAGE LIST IS HARD-CODED. No manifest field distinguishes
 // "published to npm" from "not": `gps-plus-slam-recorder` and
-// `gps-plus-slam-osm` both lack `"private": true` and are both 404 on the
+// `osm-h3` both lack `"private": true` and are both 404 on the
 // registry, while `gps-plus-slam-app-framework` is published. Deriving the
 // set would be wrong in a way that reads as correct.
 
@@ -42,8 +42,8 @@ const REPO_ROOT = path.resolve(here, '../..');
 const GUARDED = [
   // Published to npm (1.24.0 as of 2026-09-08).
   'GpsPlusSlamJs_AppFramework',
-  // NOT published - the publish workflow fires only on an `app-framework@`
-  // tag - but it declares a floor, and an unrun floor misleads whether or
+  // Published as `osm-h3` by publish-osm-h3.yml on an `osm-h3@` tag (not
+  // yet on npm), and it declares a floor; an unrun floor misleads whether or
   // not anyone can install it today.
   'GpsPlusSlamJs_Osm',
 ];

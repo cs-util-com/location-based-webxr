@@ -117,6 +117,18 @@ describe('casterGeneration', () => {
     expect(casterGeneration(3, { buildings: 2 }, 'off', TABLE)).toBe('build:3');
   });
 
+  // Two different layer sets must never give the same key, or a caster
+  // change renders no map: a name holding the separators must not alias.
+  it('keeps layer names with separators apart', () => {
+    const casts: ShadowLayerRows = {
+      rows: {},
+      fallback: { off: on, ar: on, city: on },
+    };
+    const a = casterGeneration(1, { 'a:1|b': 2 }, 'city', casts);
+    const b = casterGeneration(1, { a: 1, b: 2 }, 'city', casts);
+    expect(a).not.toBe(b);
+  });
+
   it('refuses a non-finite generation', () => {
     expect(() => casterGeneration(Number.NaN, {}, 'city', TABLE)).toThrow(
       RangeError

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The package is named `osm-h3`** (was `gps-plus-slam-osm`, never
+  published). Imports change from `gps-plus-slam-osm` and
+  `gps-plus-slam-osm/<entry>` to `osm-h3` and `osm-h3/<entry>`; the entry
+  points are unchanged. The README states that the project is not endorsed by
+  or affiliated with the OpenStreetMap Foundation, and the package is released
+  by `.github/workflows/publish-osm-h3.yml` on an `osm-h3@<version>` tag.
+- **The built rule-table snapshot is smaller and carries nothing
+  OSM-derived** (`rules`): `DEFAULT_RULE_TABLE_CSV` no longer has the
+  sheet's `Description` (OpenStreetMap wiki text), `w` and `Count`
+  (taginfo usage counts) columns, nor the id-less rows below the table; the
+  parsed `RuleTable` is unchanged apart from its `skipped` list, which no
+  longer reports those rows. The live sheet keeps every column.
+- **The built JavaScript carries no source comments**; the `.d.ts` files keep
+  their JSDoc, and `@__PURE__` annotations stay.
+
 ### Added
 
 - **Buildings, roads and trees can draw a mix of their looks** (`three`):
@@ -33,3 +50,11 @@
   does, and `AppliedGroundTint.setLookWeights` re-mixes the palette.
   `setNeutral` sets the colour the tint fades to at its edge, on either
   kind of tint.
+
+### Removed
+
+- **`rankPoiKinds`, `parseUsageCount` and `RankedPoiKind`** (`mesh`): the
+  ranking of POI kinds by usage count read the `Count` column, which no
+  longer ships; it now runs in a test over the usage counts the rule-table
+  importer captures outside the package. `POI_MODEL_LIMIT` is still exported
+  from `mesh`.

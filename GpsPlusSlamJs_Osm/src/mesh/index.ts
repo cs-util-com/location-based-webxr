@@ -186,12 +186,6 @@ export {
   prism,
   slabOnLegs,
 } from "./poi-primitives.js";
-export type { RankedPoiKind } from "./poi-ranking.js";
-export {
-  POI_MODEL_LIMIT,
-  parseUsageCount,
-  rankPoiKinds,
-} from "./poi-ranking.js";
 
 export type {
   BuildTreesOptions,

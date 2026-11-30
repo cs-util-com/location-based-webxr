@@ -33,8 +33,9 @@ nearSize, farSize? }`.
 - `casterGeneration(build, layers, mode, table)`: a string such as
   `'build:3|buildings:2'` that changes when the build changes or a layer
   that CASTS in this mode changes, and never for a layer that does not
-  cast; layer order does not matter. `RangeError` for a non-finite
-  generation.
+  cast; layer order does not matter; layer names are URI-encoded, so a
+  name holding `|` or `:` cannot alias another layer set. `RangeError` for
+  a non-finite generation.
 - `MapRenderPlan { near, far, again }` and `planMapRenders(input)`, with
   `input` `{ near, far, split, farDeferred? }`: with `split`, a frame that
   wants both renders the near map and asks for one more frame (`again`)

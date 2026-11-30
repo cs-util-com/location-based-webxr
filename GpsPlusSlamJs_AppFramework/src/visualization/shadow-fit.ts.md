@@ -24,7 +24,9 @@ fadeFraction: 0.9 }`.
   `lookAt` basis: x = (sz, 0, -sx) / len, y = s x x), so maps rendered from
   different snapped centres put the same world point on whole-texel
   offsets and edges do not crawl when the map re-centres. Depth along the
-  sun is untouched; idempotent.
+  sun is untouched; idempotent. Only an exactly vertical sun (len = 0) uses
+  the world x axis, as three's `lookAt` nudge does; a sun a hair off the
+  zenith keeps its true axis.
 - `shadowStrengthAt(elevationDeg, { floorDeg?, fullDeg? })`: 0 at or below
   the floor, 1 at or above full strength, linear between.
 - `CityBox { centre, halfExtentM, maxHeightM }`: the loaded city's square,
