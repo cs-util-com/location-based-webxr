@@ -200,9 +200,10 @@ export interface RecordingSessionHandlers {
   getCurrentSessionName(): string;
   /**
    * The current or last recording's log as text, until the summary is left;
-   * null outside a recording.
+   * null outside a recording. `maxChars` bounds it as the collector's
+   * `text(maxChars)` does.
    */
-  getSessionLogText(): string | null;
+  getSessionLogText(maxChars?: number): string | null;
   /**
    * The current recording's perf samples, for the frame feed and the QR
    * capture hook, which outlive single recordings; null between recordings.
@@ -787,7 +788,8 @@ export function createRecordingSessionHandlers(
     handleSharePressed,
     isStopInProgress: () => stopInProgress,
     getCurrentSessionName: () => runtime.currentSessionName,
-    getSessionLogText: () => runtime.logCollector?.text() ?? null,
+    getSessionLogText: (maxChars) =>
+      runtime.logCollector?.text(maxChars) ?? null,
     getPerfSampleWindow: () => runtime.perfSamples,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;

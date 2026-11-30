@@ -15,6 +15,15 @@
  * kept; the lines in between go, and the header and a marker
  * line at the gap say how many.
  *
+ * WHY A SHORTER COPY. Android hands clipboard text to the system in one
+ * transaction of about 1 MB, and its strings are two bytes a character, so
+ * a full log can be refused by the system while `writeText` still
+ * resolves: "Copied" with nothing on the clipboard. Copy log therefore
+ * takes `text(SESSION_LOG_COPY_MAX_CHARS)`: the header, about the first
+ * 20000 characters, then the newest lines up to 200000 characters in all,
+ * with one line saying how many lines were left out and that the full log
+ * is in the zip. The zip keeps the whole text.
+ *
  * @see session-log-collector.ts.md
  */
 
@@ -33,10 +42,19 @@ export const SESSION_LOG_MAX_LINE_CHARS = 4096;
 /** The contributor's zip folder; the file is `diagnostics/logs.txt`. */
 export const SESSION_LOG_ZIP_SUBDIR = 'diagnostics';
 export const SESSION_LOG_FILE_NAME = 'logs.txt';
+/** The most characters a Copy log copy holds (see WHY A SHORTER COPY). */
+export const SESSION_LOG_COPY_MAX_CHARS = 200_000;
+/** Of those, about this many go to the session's first lines. */
+const SESSION_LOG_COPY_HEAD_CHARS = 20_000;
 
 export interface SessionLogCollector {
-  /** The header and the kept lines, one per line. */
-  text(): string;
+  /**
+   * The header and the kept lines, one per line. With `maxChars`, a text
+   * over it keeps the header, the first lines and the newest ones, with a
+   * marker counting the lines left out (`omittedMarkerLine`); `maxChars`
+   * must leave room for the header, the marker and a line or two.
+   */
+  text(maxChars?: number): string;
   /** Stops collecting; the text stays readable. Idempotent. */
   close(): void;
 }
@@ -74,14 +92,23 @@ export function droppedMarkerLine(dropped: number): string {
   return `# ... ${dropped} lines dropped here ...`;
 }
 
+/** The marker line where a Copy log copy left lines out. */
+export function omittedMarkerLine(omitted: number): string {
+  return `# ... ${omitted} lines left out of this copy; the full log is in the zip as ${SESSION_LOG_ZIP_SUBDIR}/${SESSION_LOG_FILE_NAME} ...`;
+}
+
 /**
  * The text of a log: a header, then the head lines, the marker where lines
- * were dropped, and the newest lines.
+ * were dropped, and the newest lines. Over `maxChars` it keeps the header,
+ * the head lines that fit in about the first 20000 characters and the
+ * newest lines that fit the rest, with one marker for every line between
+ * (the dropped ones included), so there is never more than one gap.
  */
 function formatLogText(
   head: readonly string[],
   dropped: number,
-  newest: readonly string[] = []
+  newest: readonly string[] = [],
+  maxChars = Infinity
 ): string {
   const kept = head.length + newest.length;
   const header =
@@ -89,7 +116,37 @@ function formatLogText(
       ? `# ${kept} log lines`
       : `# ${kept} log lines, ${dropped} lines dropped after the first ${head.length}`;
   const gap = dropped === 0 ? [] : [droppedMarkerLine(dropped)];
-  return `${[header, ...head, ...gap, ...newest].join('\n')}\n`;
+  const full = `${[header, ...head, ...gap, ...newest].join('\n')}\n`;
+  if (full.length <= maxChars) return full;
+
+  const lines = [...head, ...newest];
+  const size = (line: string): number => line.length + 1;
+  // Room left once the header and the widest marker are in.
+  let room = maxChars - size(header) - size(omittedMarkerLine(kept + dropped));
+  // With dropped lines, the start stops at the head and the end at the
+  // newest lines, so the dropped ones stay inside the one gap.
+  const startMax = dropped > 0 ? head.length : lines.length;
+  const startRoom = Math.min(SESSION_LOG_COPY_HEAD_CHARS, room);
+  let start = 0;
+  let startChars = 0;
+  while (start < startMax && startChars + size(lines[start]!) <= startRoom) {
+    startChars += size(lines[start]!);
+    start++;
+  }
+  room -= startChars;
+  const endMax = dropped > 0 ? newest.length : lines.length - start;
+  let end = 0;
+  while (end < endMax && size(lines[lines.length - 1 - end]!) <= room) {
+    room -= size(lines[lines.length - 1 - end]!);
+    end++;
+  }
+  const omitted = kept + dropped - start - end;
+  return `${[
+    header,
+    ...lines.slice(0, start),
+    omittedMarkerLine(omitted),
+    ...lines.slice(lines.length - end),
+  ].join('\n')}\n`;
 }
 
 /**
@@ -141,11 +198,13 @@ export function createSessionLogCollector(
     add(capLogLine(formatLogLine(entry)));
   });
   return {
-    text: () =>
-      formatLogText(head, dropped, [
-        ...ring.slice(ringStart),
-        ...ring.slice(0, ringStart),
-      ]),
+    text: (maxChars) =>
+      formatLogText(
+        head,
+        dropped,
+        [...ring.slice(ringStart), ...ring.slice(0, ringStart)],
+        maxChars
+      ),
     close() {
       unsubscribe?.();
       unsubscribe = null;

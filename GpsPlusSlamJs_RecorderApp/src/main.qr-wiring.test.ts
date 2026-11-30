@@ -264,6 +264,9 @@ vi.mock('./recording/recording-session-handlers', () => ({
     recordWriteFailure: vi.fn(),
     getCurrentSessionName: vi.fn().mockReturnValue(''),
     getPerfSampleWindow: () => perfWindow,
+    getSessionLogText: vi.fn(
+      (maxChars?: number) => `session log, at most ${maxChars}`
+    ),
     reset: vi.fn(),
   }),
 }));
@@ -280,7 +283,11 @@ vi.mock('./storage/folder-manager', () => ({
 }));
 
 // Import after all mocks are set up.
-import { handleEnterARForTesting, resetMainState } from './main';
+import {
+  currentLogTextForTesting,
+  handleEnterARForTesting,
+  resetMainState,
+} from './main';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
 
 describe('Live-QR wiring in live AR (qr.enabled)', () => {
@@ -362,5 +369,14 @@ describe('Live-QR wiring in live AR (qr.enabled)', () => {
     mockGetArWorldGroup.mockReturnValueOnce(null);
     await handleEnterARForTesting();
     expect(mockWireQrRecording).not.toHaveBeenCalled();
+  });
+});
+
+// Why: a full session log is about 2 MB, more than Android's clipboard
+// takes in one transaction; both Copy log surfaces read this one function,
+// so it must ask the session handlers for the bounded text.
+describe('Copy log text', () => {
+  it('asks for the session log bounded to 200000 characters', () => {
+    expect(currentLogTextForTesting()).toBe('session log, at most 200000');
   });
 });

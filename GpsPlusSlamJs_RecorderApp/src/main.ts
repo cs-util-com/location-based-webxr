@@ -90,7 +90,10 @@ import {
   RECORDER_PERF_SOURCES,
   wirePerfSampleFrames,
 } from './recording/perf-sample-sources';
-import { loggerRingText } from './recording/session-log-collector';
+import {
+  SESSION_LOG_COPY_MAX_CHARS,
+  loggerRingText,
+} from './recording/session-log-collector';
 import {
   prefetchUaCh,
   readLiveDeviceInfo,
@@ -877,9 +880,13 @@ export function collectTrackerErrors(
 
 // --- End testing exports ---
 
-/** The log text Copy log copies: the recording's, else the logger's last lines. */
+/**
+ * The log text Copy log copies: the recording's, bounded to what the
+ * clipboard can carry, else the logger's last lines.
+ */
 const currentLogText = (): string =>
-  recordingSessionHandlers.getSessionLogText() ?? loggerRingText();
+  recordingSessionHandlers.getSessionLogText(SESSION_LOG_COPY_MAX_CHARS) ??
+  loggerRingText();
 
 /** Mounts the HUD menu into the status pill; null without the pill. */
 function mountHudMenu(): HudOverflowMenu | null {
@@ -1694,6 +1701,11 @@ export function handleStartRecordingForTesting(): Promise<void> {
  */
 export function handleStopRecordingForTesting(): Promise<void> {
   return recordingSessionHandlers.handleStopRecording();
+}
+
+/** Exported for testing: the text both Copy log surfaces copy. */
+export function currentLogTextForTesting(): string {
+  return currentLogText();
 }
 
 /**
