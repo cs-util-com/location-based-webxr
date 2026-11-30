@@ -34,6 +34,15 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
     `viewErrorAtRotationPx`, `estimateQrSizeFromDepth` and
     `estimateQrSizeFromDepthDense`.
 
+### Changed
+
+- **Occluder mesh log** (`createOccluderMeshWorker`): one debug line per
+  10 s window while meshes arrive, instead of one per mesh (about 4.5 lines
+  a second on a phone, half of a recording's session log). The line counts
+  every mesh and gives the cell range, the modes, the average and longest
+  build time and how many meshes ran on the main thread; `dispose` writes
+  the last, partial window. No API change.
+
 ### Fixed
 
 - **The robust plane fit samples every point count** (`ar/qr/qr-size-from-depth`,

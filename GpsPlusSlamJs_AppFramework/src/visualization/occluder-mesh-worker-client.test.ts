@@ -68,35 +68,67 @@ describe('createOccluderMeshWorker', () => {
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('logs mesh duration + cell count per completed job (the freshness numbers the Phase-2 gate field walk reads)', () => {
+  // Why: one line per mesh was about 4.5 lines a second on a phone, half of
+  // a recording's session log. The developer still reads the occluder's
+  // refresh latency and grid size, so one line per 10 s window carries the
+  // count, the cell range, the mode and the average and longest build time,
+  // and no mesh goes uncounted. Swept over mesh intervals from 50 ms to 3 s.
+  it.each([50, 220, 1000, 3000])(
+    'logs one summary per 10 s window that counts every mesh (a mesh every %i ms)',
+    (intervalMs) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(0);
+        clearLogBuffer();
+        const { driver, dispose } = createOccluderMeshWorker(() => {
+          throw new Error('no worker in this env');
+        });
+        const meshes = Math.ceil(30_000 / intervalMs);
+        for (let i = 0; i < meshes; i++) {
+          driver.request(CELLS, CELL, 'per-face', undefined, () => {});
+          vi.advanceTimersByTime(intervalMs);
+        }
+        dispose();
+
+        const lines = getLogBuffer()
+          .filter((e) => e.tag === 'OccluderMeshWorker')
+          .map((e) => e.message)
+          .filter((m) => m.startsWith('Meshed'));
+        expect(lines.length).toBeGreaterThanOrEqual(1);
+        expect(lines.length).toBeLessThanOrEqual(30_000 / 10_000 + 1);
+        const counted = lines.reduce(
+          (sum, m) => sum + Number(/^Meshed (\d+) times/.exec(m)![1]),
+          0
+        );
+        expect(counted).toBe(meshes);
+        expect(lines[0]).toMatch(
+          /^Meshed \d+ times in \d+ s: 4 cells \(per-face\), avg \d+ ms, max \d+ ms, \d+ on the main thread$/
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  // Why: the last window of a session (or a short one) must not be lost when
+  // the occluder goes away before 10 s have passed.
+  it('writes the partial window at dispose', () => {
     clearLogBuffer();
-    const posted: MeshWorkerRequest[] = [];
-    const fakeWorker = {
-      onmessage: null as ((event: { data: unknown }) => void) | null,
-      onerror: null as ((event: unknown) => void) | null,
-      postMessage: (message: MeshWorkerRequest): void => {
-        posted.push(message);
-      },
-      terminate: vi.fn(),
-    };
-    const { driver, dispose } = createOccluderMeshWorker(
-      () => fakeWorker as unknown as Worker
-    );
-
-    driver.request(CELLS, CELL, 'greedy', undefined, () => {});
-    const { response } = runMeshRequest(posted[0]!);
-    fakeWorker.onmessage?.({ data: response });
-
-    const entries = getLogBuffer().filter(
-      (e) => e.tag === 'OccluderMeshWorker' && e.message.includes('cells')
-    );
-    expect(entries).toHaveLength(1);
-    // The log line must carry the numbers the field checklist needs: input
-    // size, mesh mode, and the wall-clock duration.
-    expect(entries[0]!.message).toMatch(/4 cells/);
-    expect(entries[0]!.message).toMatch(/greedy/);
-    expect(entries[0]!.message).toMatch(/\d+ ms/);
+    const { driver, dispose } = createOccluderMeshWorker(() => {
+      throw new Error('no worker in this env');
+    });
+    for (let i = 0; i < 3; i++) {
+      driver.request(CELLS, CELL, 'greedy', undefined, () => {});
+    }
+    const meshLines = () =>
+      getLogBuffer().filter(
+        (e) => e.tag === 'OccluderMeshWorker' && e.message.startsWith('Meshed')
+      );
+    expect(meshLines()).toHaveLength(0);
     dispose();
+    expect(meshLines().map((e) => e.message)).toEqual([
+      expect.stringMatching(/^Meshed 3 times in \d+ s: 4 cells \(greedy\), /),
+    ]);
   });
 
   it('recovers to synchronous meshing when the worker errors before ever meshing (module load failure)', () => {
