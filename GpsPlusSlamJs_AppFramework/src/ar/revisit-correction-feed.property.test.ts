@@ -73,6 +73,9 @@ describe('revisit correction feed properties', () => {
             seen.push(c.generation);
         });
         let lastMove = -Infinity;
+        // The worker's segment: each reset starts a new one, announced by
+        // the worker's reset record, and its corrections carry it.
+        let segment = 0;
         const moves: number[] = [];
         const want: number[] = [];
         steps.forEach((step, i) => {
@@ -81,6 +84,13 @@ describe('revisit correction feed properties', () => {
             lastMove = clock;
             moves.push(clock);
             store.dispatch(originReset(null));
+            segment += 1;
+            worker.onmessage?.({
+              data: {
+                type: 'check',
+                record: { kind: 'reset', t: clock, segment },
+              },
+            } as MessageEvent);
             return;
           }
           const first = clock - step.back;
@@ -90,7 +100,7 @@ describe('revisit correction feed properties', () => {
               [first, 0, 0, 0, 0],
               [first + 1000, 0.1, 0, 0, 1],
             ],
-            { generation: i + 1 }
+            { generation: i + 1, segment }
           );
           worker.onmessage?.({
             data: { type: 'correction', correction: wire },

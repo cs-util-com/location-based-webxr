@@ -169,26 +169,42 @@ describe('createRevisitCorrectionFeed', () => {
   });
 
   // Why: a correction solved before the reset arrives after it; dispatched,
-  // it would carry maps of the old frame into the new one.
+  // it would carry maps of the old frame into the new one. The client
+  // refuses one of the old segment; the feed's own guard catches one of a
+  // segment the worker started on its own before the reset reached it.
   it('drops a correction that was solved before the last reset', () => {
     const { worker, store, setClock, feed } = setup();
     setClock(25_000);
     store.dispatch(originReset(null));
+    // Old segment: the client refuses it before the feed sees it.
     const { source: _s, ...wire } = CORRECTION;
     worker.emit({ type: 'correction', correction: wire });
     expect(selectRevisitCorrection(store.getState())).toBeNull();
-    expect(feed.logText()).toMatch(/dropped correction 1/);
-    // One of the new segment goes through.
+    expect(feed.logText()).not.toMatch(/switch 1 /);
+    // A segment the worker started at 15 s, before the reset reached it:
+    // the client lets it through, the feed drops it by its node times.
+    const inFlight = correctionOf(
+      [
+        [15_000, 0, 0, 0, 0],
+        [20_000, 0.4, 0, 0.1, 2],
+      ],
+      { segment: 1, generation: 2 }
+    );
+    const { source: _u, ...inFlightWire } = inFlight;
+    worker.emit({ type: 'correction', correction: inFlightWire });
+    expect(selectRevisitCorrection(store.getState())).toBeNull();
+    expect(feed.logText()).toMatch(/dropped correction 2/);
+    // One of the segment the reset started goes through.
     const next = correctionOf(
       [
         [26_000, 0, 0, 0, 0],
         [36_000, 0.3, 0, 0, 1],
       ],
-      { segment: 1, generation: 2 }
+      { segment: 2, generation: 3 }
     );
     const { source: _t, ...nextWire } = next;
     worker.emit({ type: 'correction', correction: nextWire });
-    expect(selectRevisitCorrection(store.getState())?.generation).toBe(2);
+    expect(selectRevisitCorrection(store.getState())?.generation).toBe(3);
   });
 
   // Why: a new recording swaps the store; its corrections must not join

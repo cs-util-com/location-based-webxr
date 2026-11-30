@@ -340,12 +340,20 @@ describe('wireRevisitCorrection', () => {
       expect(
         worker.posted.filter((m) => m.type === 'reset').map((m) => m.reason)
       ).toContain('new recording');
+      // The worker answers the reset with a new segment.
+      worker.emit({
+        type: 'check',
+        record: { kind: 'reset', t: T0, segment: 1 },
+      });
       worker.emit({
         type: 'correction',
-        correction: wire([
-          [T0 + 1_000, 0, 0, 0, 0],
-          [T0 + 2_000, 0.1, 0, 0, 1],
-        ]),
+        correction: {
+          ...wire([
+            [T0 + 1_000, 0, 0, 0, 0],
+            [T0 + 2_000, 0.1, 0, 0, 1],
+          ]),
+          segment: 1,
+        },
       });
       expect(selectRevisitCorrection(next.getState())).not.toBeNull();
     } finally {
