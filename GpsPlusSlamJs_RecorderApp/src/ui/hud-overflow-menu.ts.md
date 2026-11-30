@@ -103,10 +103,16 @@ const menu = createHudOverflowMenu({
 - `hud-overflow-menu.test.ts` (jsdom): `nextMenuView`, `isDeliberateTap`,
   `visibleMenuRows` and `pillHeightLimit` cases; the dots' aria state, the
   slid press, the item order and the caption, the outside tap reaching its
-  target, the status and Escape, the busy row, the manual-copy sheet, and
-  dispose.
+  target, the status and Escape, the busy row, the manual-copy sheet, the
+  width pinned while open (under the max-width) and released on close and
+  dispose, `onOpen` called once per opening and a throwing hook only
+  logged, no menu roles on the disclosure, and dispose removing
+  `--hud-pill-bottom`.
 - `hud-overflow-menu.property.test.ts`: the height cap keeps its gaps for
   any viewport and controls, the tap guard is exactly its definition, and
   one dismiss always closes.
 - `playwright-tests/hud-menu-layout.spec.js`: positions and gaps at phone, landscape and
-  desktop sizes.
+  desktop sizes; closing the menu over the summary leaves the card in place
+  for the same tap; in landscape with the status rows shown the open pill
+  folds them and stays above Stop; turning the phone while the menu is
+  open keeps the pill and its X on screen.
