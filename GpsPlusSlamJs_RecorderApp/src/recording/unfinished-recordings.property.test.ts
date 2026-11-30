@@ -243,7 +243,11 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
       expect(outcome.verified).toBe(true);
       mayGo.add(keyOf(rec));
     }
-    if (!outcome.verified) return;
+    // The release must check the size on its own, so a short read-back is
+    // offered to it whatever completeZip said. A same-size file that is not
+    // the zip only completeZip's entry read-back can tell: the size proof
+    // cannot, so that one is not offered unverified.
+    if (!outcome.verified && mode !== 'truncated') return;
     const released = await releaseUnfinished(
       rec.ref,
       {
@@ -254,7 +258,9 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
       },
       crashDeps
     );
-    if (crashDeps === deps && !held.has(keyOf(rec))) {
+    if (!outcome.verified) {
+      expect(released).toEqual({ kind: 'refused', reason: 'unproven' });
+    } else if (crashDeps === deps && !held.has(keyOf(rec))) {
       expect(released).toEqual({ kind: 'released' });
     }
   }
