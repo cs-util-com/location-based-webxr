@@ -24,7 +24,7 @@
  *
  * The log is a bounded list of plain lines (one per check record, switch,
  * reset, skip and stop), with a stats line of the client's counters added
- * when it is read: a diagnostic buffer for the copy button, not app state.
+ * when it is read: a diagnostic buffer for the copy entry, not app state.
  * Every check record also goes into the attached store as a
  * `diagnostics/note` (kind `revisit-check`), so a recording carries them.
  *

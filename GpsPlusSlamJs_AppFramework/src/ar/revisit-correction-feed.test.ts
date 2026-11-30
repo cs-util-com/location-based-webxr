@@ -176,9 +176,11 @@ describe('createRevisitCorrectionFeed', () => {
     const { worker, store, setClock, feed } = setup();
     setClock(25_000);
     store.dispatch(originReset(null));
-    // Old segment: the client refuses it before the feed sees it.
+    // Old segment: the client refuses it before the feed sees it, so its
+    // counter of delivered corrections stays at 0.
     const { source: _s, ...wire } = CORRECTION;
     worker.emit({ type: 'correction', correction: wire });
+    expect(feed.stats()?.corrections).toBe(0);
     expect(selectRevisitCorrection(store.getState())).toBeNull();
     expect(feed.logText()).not.toMatch(/switch 1 /);
     // A segment the worker started at 15 s, before the reset reached it:
@@ -192,6 +194,7 @@ describe('createRevisitCorrectionFeed', () => {
     );
     const { source: _u, ...inFlightWire } = inFlight;
     worker.emit({ type: 'correction', correction: inFlightWire });
+    expect(feed.stats()?.corrections).toBe(1);
     expect(selectRevisitCorrection(store.getState())).toBeNull();
     expect(feed.logText()).toMatch(/dropped correction 2/);
     // One of the segment the reset started goes through.

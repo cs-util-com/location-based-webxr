@@ -10,7 +10,7 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
   - `onPlaced(object, capturedAt?)`: register a frame tile whose raw pose was just written, dated by its capture time. It is `undefined` when off. A call without `capturedAt` is ignored. A tile the registry refuses (not under the group, for example) is skipped with one warning per wiring.
   - `onCapture(image)`: offer a captured image (`timestamp`, `blob`, raw `position` and `rotation`) to the worker. The image goes with the last render frame's view projection, and with the recent depth sample nearest its own time when one pairs with it.
   - `onDepth(sample)`: keep the sample among the last eight.
-  - `logText`: the feed's log function itself, for the copy button, so a caller that keeps it holds the feed's text only, not the session's scene. It stays readable after `dispose`; it is `''` when the switch is off, and gives the reason when the worker did not start.
+  - `logText`: the feed's log function itself, for the copy entry, so a caller that keeps it holds the feed's text only, not the session's scene. It stays readable after `dispose`; it is `''` when the switch is off, and gives the reason when the worker did not start.
   - `dispose()`: the session end (`main.ts` calls it from the session-end callback; the AR scope calls it again at the next Enter AR). It stops following store swaps, terminates the worker (the feed logs `session end`) and freezes the tiles. It is idempotent.
 - The default `createWorker` (module-private) makes the module worker from `../workers/revisit-correction.worker.ts`, or returns `null` where `Worker` is undefined.
 - `DEPTH_PAIR_WINDOW_MS` (500): a depth sample further than this from a capture is not passed with it.
@@ -55,4 +55,4 @@ revisit.dispose();
   - a store swap is followed;
   - dispose terminates the worker and keeps the log;
   - a tile the registry refuses is skipped without a throw.
-- `main.loop-closure-wiring.test.ts` ("revisit correction session end") checks that an Enter AR with the setting off never calls `wireRevisitCorrection` (no worker, no XR frame hook), and that with it on the wiring is disposed at the session end.
+- `main.relocalization-wiring.test.ts` ("revisit correction session end") checks that an Enter AR with the setting off never calls `wireRevisitCorrection` (no worker, no XR frame hook), and that with it on the wiring is disposed at the session end.

@@ -67,7 +67,7 @@ export interface RevisitCorrectionWiring {
   onCapture(image: RevisitCaptureLike): void;
   /** Keep a depth sample for the next captures to pair with. */
   onDepth(sample: DepthSample): void;
-  /** The session's log (what the copy button copies); kept after dispose. */
+  /** The session's log (what the copy entry copies); kept after dispose. */
   readonly logText: () => string;
   /** Session end: stop the worker, freeze the tiles, follow no store. Idempotent. */
   dispose(): void;

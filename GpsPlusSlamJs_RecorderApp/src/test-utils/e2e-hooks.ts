@@ -99,7 +99,7 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
   let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
     populateScenarios,
-    // The revisit correction log copy button (settings modal): Playwright
+    // The revisit correction log copy entry (HUD menu entry): Playwright
     // has no AR session to write a log, so a spec injects one.
     setRevisitLog: deps.setRevisitLog,
     // The in-recording settings wheel: lets a spec read what the wheel holds

@@ -48,14 +48,14 @@ declare global {
       finishPackagingWithoutAr: (ok: boolean) => void;
       updatePermissionStatus: (result: PermissionCheckResult) => void;
       setPermissionsReady: (ready: boolean) => void;
+      /** Stand in for an AR session's revisit correction log (null: none). */
+      setRevisitLog: (text: string | null) => void;
       /**
        * Show a real toast (2026-08-24). Exists so the toast has e2e coverage
        * at all: it is the one UI this app moved onto the framework's shared
        * mechanism, and its behaviour â attach on show, text written one task
        * later, removed on linger â is only fully observable in a browser.
        */
-      /** Stand in for an AR session's revisit correction log (null: none). */
-      setRevisitLog: (text: string | null) => void;
       showToast: (
         message: string,
         options?: { duration?: number; severity?: 'info' | 'warning' | 'error' }
