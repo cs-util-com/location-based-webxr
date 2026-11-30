@@ -9,7 +9,8 @@ A string-keyed store in the browser's IndexedDB: one database with one object st
 - `interface KeyValueStore` - `get`, `put`, `delete` by string key and `keys()`; every call may reject.
 - `indexedDbKeyValueStore(factory: IDBFactory | undefined, name, storeName): KeyValueStore | null`
   - database `name` (version 1) with one object store `storeName` (out-of-line keys), created at the upgrade;
-  - opened on first use; a failed or blocked open rejects and is tried again at the next call;
+  - opened on first use and reused across calls; a failed or blocked open rejects and is tried again at the next call;
+  - drops the cached connection on `close`, and closes then drops it on `versionchange` (so another tab's upgrade is not blocked), opening fresh at the next call;
   - one transaction per call, resolved at `complete`, rejected at `error` or `abort`;
   - `keys()` is `getAllKeys` as strings;
   - null where the browser has no IndexedDB.
@@ -29,4 +30,4 @@ await db?.keys(); // ["a"]
 
 ## Tests
 
-`editor/scan-memory.test.ts`, `indexedDbHandleStore` - on a small hand-written IndexedDB stand-in: the database and one-time upgrade, one open for many calls, a failed open tried again, a blocked open and a failed transaction rejecting, and a named database listing its keys.
+`editor/scan-memory.test.ts`, `indexedDbHandleStore` - on a small hand-written IndexedDB stand-in: the database and one-time upgrade, one open for many calls, a failed open tried again, a blocked open and a failed transaction rejecting, a named database listing its keys, reopening after a `close` event, and closing then reopening after a `versionchange` event.

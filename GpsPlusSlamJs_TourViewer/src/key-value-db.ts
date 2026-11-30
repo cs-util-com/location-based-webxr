@@ -18,8 +18,9 @@ export interface KeyValueStore {
 /**
  * The browser's IndexedDB as a {@link KeyValueStore}: database `name`
  * with one object store `storeName`, opened on first use (a failed open is
- * tried again at the next call), one transaction per call. Null where the
- * browser has no IndexedDB.
+ * tried again at the next call, and a closed or upgrading connection is
+ * dropped so the next call opens fresh), one transaction per call. Null
+ * where the browser has no IndexedDB.
  */
 export function indexedDbKeyValueStore(
   factory: IDBFactory | undefined,
@@ -29,13 +30,23 @@ export function indexedDbKeyValueStore(
   if (factory === undefined) return null;
   let db: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
-    db ??= new Promise<IDBDatabase>((resolve, reject) => {
+    if (db !== null) return db;
+    const opened = new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(name, 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore(storeName);
       };
       request.onsuccess = () => {
-        resolve(request.result);
+        const connection = request.result;
+        const drop = () => {
+          if (db === opened) db = null;
+        };
+        connection.onclose = drop;
+        connection.onversionchange = () => {
+          connection.close();
+          drop();
+        };
+        resolve(connection);
       };
       request.onerror = () => {
         reject(request.error ?? new Error("IndexedDB did not open"));
@@ -44,10 +55,11 @@ export function indexedDbKeyValueStore(
         reject(new Error("IndexedDB is blocked by another tab"));
       };
     }).catch((err: unknown) => {
-      db = null;
+      if (db === opened) db = null;
       throw err;
     });
-    return db;
+    db = opened;
+    return opened;
   };
   const run = async <T>(
     mode: IDBTransactionMode,

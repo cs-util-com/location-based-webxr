@@ -330,51 +330,85 @@ interface FakeIdbLog {
   opens: { name: string; version: number }[];
   created: string[];
   modes: string[];
+  closes: number;
+}
+
+/** One opened connection of {@link fakeIdb}: rejects transactions once closed. */
+interface FakeIdbConnection {
+  closed: boolean;
+  onclose?: (() => void) | null;
+  onversionchange?: (() => void) | null;
+  createObjectStore(name: string): void;
+  close(): void;
+  transaction(_name: string, mode: string): Record<string, unknown>;
 }
 
 /**
  * A small IndexedDB stand-in with the surface the adapter uses: `open`
  * with an upgrade on first open, one object store, `get`/`put`/`delete`
- * requests whose results are read at the transaction's `complete`.
+ * requests whose results are read at the transaction's `complete`, and
+ * per-open connections that can receive `close` or `versionchange`.
  * `failOpens` opens fail first; `blocked` makes every open blocked;
  * `failTx` makes every transaction fail.
  */
 function fakeIdb(
   options: { failOpens?: number; blocked?: boolean; failTx?: boolean } = {},
-): { factory: IDBFactory; log: FakeIdbLog; data: Map<string, unknown> } {
-  const log: FakeIdbLog = { opens: [], created: [], modes: [] };
+): {
+  factory: IDBFactory;
+  log: FakeIdbLog;
+  data: Map<string, unknown>;
+  fireClose: () => void;
+  fireVersionChange: () => void;
+} {
+  const log: FakeIdbLog = { opens: [], created: [], modes: [], closes: 0 };
   const data = new Map<string, unknown>();
   let failOpens = options.failOpens ?? 0;
   let version = 0;
+  let current: FakeIdbConnection | null = null;
   const later = (fn: () => void) => setTimeout(fn, 0);
-  const db = {
-    createObjectStore(name: string) {
-      log.created.push(name);
-    },
-    transaction(_name: string, mode: string) {
-      log.modes.push(mode);
-      const tx: Record<string, unknown> = {};
-      const request = (result: unknown) => ({ result });
-      tx.objectStore = () => ({
-        get: (key: string) => request(data.get(key)),
-        put: (value: unknown, key: string) => {
-          data.set(key, value);
-          return request(key);
-        },
-        delete: (key: string) => {
-          data.delete(key);
-          return request(undefined);
-        },
-        getAllKeys: () => request([...data.keys()]),
-      });
-      later(() => {
-        if (options.failTx === true) {
-          tx.error = new DOMException("quota", "QuotaExceededError");
-          (tx.onerror as () => void)();
-        } else (tx.oncomplete as () => void)();
-      });
-      return tx;
-    },
+  const openConnection = (): FakeIdbConnection => {
+    const conn: FakeIdbConnection = {
+      closed: false,
+      createObjectStore(name: string) {
+        log.created.push(name);
+      },
+      close() {
+        conn.closed = true;
+        log.closes += 1;
+      },
+      transaction(_name: string, mode: string) {
+        if (conn.closed) {
+          throw new DOMException(
+            "The database connection is closing.",
+            "InvalidStateError",
+          );
+        }
+        log.modes.push(mode);
+        const tx: Record<string, unknown> = {};
+        const request = (result: unknown) => ({ result });
+        tx.objectStore = () => ({
+          get: (key: string) => request(data.get(key)),
+          put: (value: unknown, key: string) => {
+            data.set(key, value);
+            return request(key);
+          },
+          delete: (key: string) => {
+            data.delete(key);
+            return request(undefined);
+          },
+          getAllKeys: () => request([...data.keys()]),
+        });
+        later(() => {
+          if (options.failTx === true) {
+            tx.error = new DOMException("quota", "QuotaExceededError");
+            (tx.onerror as () => void)();
+          } else (tx.oncomplete as () => void)();
+        });
+        return tx;
+      },
+    };
+    current = conn;
+    return conn;
   };
   const factory = {
     open(name: string, v: number) {
@@ -388,7 +422,7 @@ function fakeIdb(
           request.error = new DOMException("denied", "UnknownError");
           return (request.onerror as () => void)();
         }
-        request.result = db;
+        request.result = openConnection();
         if (version < v) {
           version = v;
           (request.onupgradeneeded as () => void)();
@@ -398,7 +432,19 @@ function fakeIdb(
       return request;
     },
   };
-  return { factory: factory as unknown as IDBFactory, log, data };
+  return {
+    factory: factory as unknown as IDBFactory,
+    log,
+    data,
+    fireClose: () => {
+      if (current === null) return;
+      current.closed = true;
+      current.onclose?.();
+    },
+    fireVersionChange: () => {
+      current?.onversionchange?.();
+    },
+  };
 }
 
 describe("indexedDbHandleStore", () => {
@@ -421,6 +467,7 @@ describe("indexedDbHandleStore", () => {
     await store?.delete("tour-1");
     expect(await store?.get("tour-1")).toBeUndefined();
     expect(log.opens).toEqual([{ name: "tour-editor-scans", version: 1 }]);
+    expect(log.closes).toBe(0);
     expect(log.created).toEqual(["scans"]);
     expect(log.modes).toEqual([
       "readwrite",
@@ -461,5 +508,34 @@ describe("indexedDbHandleStore", () => {
     const { factory } = fakeIdb({ failTx: true });
     const store = indexedDbHandleStore(factory);
     await expect(store?.put("tour-1", "x")).rejects.toThrow("quota");
+  });
+
+  // Why: the browser can close an open IndexedDB connection on its own (for
+  // example when site data is cleared); keeping the dead handle cached would
+  // make every later call reject until the page is reloaded.
+  it("opens again and succeeds after a close event", async () => {
+    const { factory, log, fireClose } = fakeIdb();
+    const store = indexedDbKeyValueStore(factory, "photos-db", "photos");
+    await store?.put("p1", 1);
+    fireClose();
+    expect(await store?.get("p1")).toBe(1);
+    await store?.put("p2", 2);
+    expect(log.opens).toHaveLength(2);
+    expect(await store?.keys()).toEqual(["p1", "p2"]);
+  });
+
+  // Why: another tab upgrading the database fires versionchange and stays
+  // blocked until open connections close; closing and dropping the cached
+  // handle unblocks the upgrade and lets the next call open a fresh connection.
+  it("closes the connection on versionchange and opens again at the next call", async () => {
+    const { factory, log, fireVersionChange } = fakeIdb();
+    const store = indexedDbKeyValueStore(factory, "photos-db", "photos");
+    await store?.put("p1", 1);
+    fireVersionChange();
+    expect(log.closes).toBe(1);
+    expect(await store?.get("p1")).toBe(1);
+    await store?.put("p2", 2);
+    expect(log.opens).toHaveLength(2);
+    expect(await store?.keys()).toEqual(["p1", "p2"]);
   });
 });
