@@ -121,6 +121,55 @@ async function earlierContextTag(
   }
 }
 
+/** What the folder's action files tell, in file order. */
+interface ActionScan {
+  fixes: { latitude: number; longitude: number; source?: string }[];
+  actionTypes: Set<string>;
+  /** The newest action file's modification time, at least the start. */
+  endTime: number;
+}
+
+async function actionsFolderOf(
+  folder: FileSystemDirectoryHandle
+): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    return await folder.getDirectoryHandle(ACTIONS_DIR);
+  } catch {
+    return null; // No actions directory: an empty recording.
+  }
+}
+
+async function scanActions(
+  folder: FileSystemDirectoryHandle,
+  startedAtMs: number
+): Promise<ActionScan> {
+  const scan: ActionScan = {
+    fixes: [],
+    actionTypes: new Set<string>(),
+    endTime: startedAtMs,
+  };
+  const actions = await actionsFolderOf(folder);
+  if (actions === null) return scan;
+  const names: string[] = [];
+  for await (const name of actions.keys()) {
+    if (name.endsWith('.json')) names.push(name);
+  }
+  for (const name of names.sort()) {
+    const file = await (await actions.getFileHandle(name)).getFile();
+    scan.endTime = Math.max(scan.endTime, file.lastModified);
+    let action: unknown;
+    try {
+      action = JSON.parse(await file.text());
+    } catch {
+      continue;
+    }
+    const type = (action as { type?: unknown } | null)?.type;
+    if (typeof type === 'string') scan.actionTypes.add(type);
+    scan.fixes.push(...recordedFixes(action));
+  }
+  return scan;
+}
+
 /**
  * `session.json` for a folder whose page never wrote one:
  * - the start from `startedAtMs` (the folder's name), the end from the
@@ -140,34 +189,10 @@ export async function buildOrphanSessionMetadata(
   chooseTag: (evidence: RecordingTagEvidence) => string,
   frameCount = 0
 ): Promise<SessionMetadataRecord> {
-  const fixes: { latitude: number; longitude: number; source?: string }[] = [];
-  const actionTypes = new Set<string>();
-  let endTime = startedAtMs;
-  let actions: FileSystemDirectoryHandle | null = null;
-  try {
-    actions = await folder.getDirectoryHandle(ACTIONS_DIR);
-  } catch {
-    // No actions directory: an empty recording.
-  }
-  if (actions !== null) {
-    const names: string[] = [];
-    for await (const name of actions.keys()) {
-      if (name.endsWith('.json')) names.push(name);
-    }
-    for (const name of names.sort()) {
-      const file = await (await actions.getFileHandle(name)).getFile();
-      endTime = Math.max(endTime, file.lastModified);
-      let action: unknown;
-      try {
-        action = JSON.parse(await file.text());
-      } catch {
-        continue;
-      }
-      const type = (action as { type?: unknown } | null)?.type;
-      if (typeof type === 'string') actionTypes.add(type);
-      fixes.push(...recordedFixes(action));
-    }
-  }
+  const { fixes, actionTypes, endTime } = await scanActions(
+    folder,
+    startedAtMs
+  );
   const contextTag = chooseTag({
     earlierTag: await earlierContextTag(folder),
     actionTypes,
