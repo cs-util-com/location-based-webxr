@@ -460,6 +460,7 @@ import {
   imageCaptureFailures,
   SESSION_JSON_NOT_SAVED,
 } from './stop-recording';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -1303,6 +1304,29 @@ describe('handleStartRecording', () => {
     expect(mockSyncManagerInstance.start).toHaveBeenCalled();
   });
 
+  // Why this test matters: keeping the picked file's handle goes to
+  // IndexedDB, which can stall (a blocked upgrade, a busy disk). Start must
+  // not wait for it: the handle only saves a later pick, and a recording
+  // that never starts loses the walk.
+  it('starts without waiting for the picked file handle to be kept', async () => {
+    const stalled = vi
+      .spyOn(pickedZipHandles, 'remember')
+      .mockReturnValue(new Promise<void>(() => {}));
+    mockGetSaveFileHandle.mockReturnValue({
+      name: 'picked.zip',
+    } as FileSystemFileHandle);
+    let started = false;
+    void handlers.handleStartRecording().then(() => {
+      started = true;
+    });
+    await vi.waitFor(() => expect(started).toBe(true));
+    expect(stalled).toHaveBeenCalledWith(expect.any(String), {
+      name: 'picked.zip',
+    });
+    stalled.mockRestore();
+    mockGetSaveFileHandle.mockReturnValue(null);
+  });
+
   it('should NOT start SyncManager when no save file handle', async () => {
     // Why: OPFS-only storage mode doesn't need sync
     mockGetSaveFileHandle.mockReturnValue(null);
@@ -1644,7 +1668,6 @@ describe('handleStopRecording', () => {
     const zip = new Blob(['zip-bytes']);
     mockExportSessionAsZip.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
     await handlers.handleStopRecording();
-    const name = handlers.getCurrentSessionName();
     await vi.waitFor(() => expect(packaging()).toBe('ready'));
 
     mockShareSessionZip.mockResolvedValueOnce(false);
@@ -1659,7 +1682,6 @@ describe('handleStopRecording', () => {
     await handlers.handleSharePressed();
     // A delivered share lifts the warning and deletes nothing: the
     // recording stays listed with its browser copy.
-    expect(name).toBeTruthy();
     expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
     expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);

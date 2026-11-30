@@ -387,7 +387,9 @@ export function createRecordingSessionHandlers(
       recordedAt,
       ...(picked ? { fileName: picked.name } : {}),
     });
-    if (picked) await pickedZipHandles.remember(sessionName, picked);
+    // Not awaited: IndexedDB can stall, and the kept handle only saves a
+    // later pick (`remember` never rejects).
+    if (picked) void pickedZipHandles.remember(sessionName, picked);
     return true;
   }
 
