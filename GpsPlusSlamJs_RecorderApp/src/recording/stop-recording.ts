@@ -397,14 +397,16 @@ function zipFilenameForSession(): string {
 
 /**
  * The background half of Stop (and its retry): build this recording's zip
- * while the summary is on screen. With a save location picked (desktop) the
- * zip is written to that file too.
+ * while the summary is on screen. With a save file picked the zip is
+ * written to that file too.
  *
  * Never rejects; the outcome lands in the store as `ready` or `failed`.
  * A ready zip that only lives in this page is not safe yet: the leave-page
  * warning stays until it is shared (or the user confirms leaving the
- * summary), the recovery list entry until it is shared. Only a zip written
- * to the picked save file is delivered and released here.
+ * summary), and the recovery list entry stays until a verified write to
+ * the picked file or a confirmed loss releases the recording. A share
+ * releases nothing. Only a zip written to the picked save file is
+ * released here, and only when its write is verified.
  */
 export function startPackaging(
   runtime: SessionRuntime,

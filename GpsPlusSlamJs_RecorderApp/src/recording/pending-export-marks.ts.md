@@ -19,7 +19,7 @@ recording counts as safe is written once.
   nothing proves it reached a file, so the recording stays listed and its
   browser copy is kept.
 - `recordingWrittenToFile(ref, proof)`: the zip was written to the save file
-  the user picked (desktop). Lifts the warning, then releases the recording
+  the user picked. Lifts the warning, then releases the recording
   through `releaseRecordingFolder` (`unfinished-recordings-app.ts`), which
   checks the proof (size read back, no file added since) before it deletes
   the folder. Synchronous; the release runs in the background.

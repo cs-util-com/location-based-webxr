@@ -800,8 +800,8 @@ export function createRecordingSessionHandlers(
    *
    * It lifts the `beforeunload` warning: Stop leaves it on until the zip is
    * ready, so after a FAILED packaging it is still on here, and the user has
-   * just confirmed leaving. The recording itself stays in OPFS, and on the
-   * recovery list unless its zip was delivered (which released it then).
+   * just confirmed leaving. The recording itself stays in OPFS and on the
+   * recovery list unless a verified write to the picked file released it.
    */
   function cleanupForNewRecording(): void {
     // Teardown parity with performStop: this path must also stop the

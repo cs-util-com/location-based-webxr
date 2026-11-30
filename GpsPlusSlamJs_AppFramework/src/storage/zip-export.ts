@@ -303,6 +303,10 @@ async function addSessionEntries(
     options?.onProgress
   );
 
+  // Caller-supplied extension contributors. Each owns a single top-level
+  // subdir; the framework prepends that subdir to every file path, and the
+  // composed path is what gets validated, so a contributor cannot write
+  // outside its own namespace.
   const contributors = options?.contributors ?? [];
   const seenSubdirs = new Set<string>();
   for (const contributor of contributors) {
@@ -323,6 +327,10 @@ async function addSessionEntries(
 
     const addFile: ZipContributorAddFile = async (relativePath, blob) => {
       const path = `${subdir}/${relativePath}`;
+      // The shared rule set (zip-entry-path.ts): absolute paths,
+      // backslashes, '.'/'..' segments, empty segments and trailing slashes
+      // are all rejected. Without it, a contributor could escape its subdir
+      // (e.g. `../actions/000001.json`) and overwrite framework-owned files.
       try {
         assertSafeZipEntryPaths([path]);
       } catch (err) {
