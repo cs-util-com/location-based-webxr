@@ -349,6 +349,19 @@ export function wireCreatorDraft(deps: {
    * stays rejected.
    */
   const claimedElsewhere = new WeakMap<DraftFileStore, Set<string>>();
+  /**
+   * Every claim by a namespace's own meta (`claimElsewhere`) gets the next
+   * number, and `claimedInNamespace` keeps, per namespace key, each claimed
+   * id's latest number. A meta write takes `claimCount` at its call and,
+   * once its store is no longer the open tour's, drops every id claimed in
+   * its namespace after that, through WHICHEVER store object: a claim made
+   * through an older store of the same namespace is a claim of the same
+   * files. Per store (`claimedElsewhere`) that claim was missed, and a
+   * write of a reopen that had closed again put the rejection back. A few
+   * ids per namespace for the page's life; never pruned.
+   */
+  let claimCount = 0;
+  const claimedInNamespace = new Map<string, Map<string, number>>();
 
   /**
    * The claims made by a namespace's own meta (`claimElsewhere`), one
@@ -386,6 +399,17 @@ export function wireCreatorDraft(deps: {
       }
       claimed.add(id);
       const wrote = await writeMetaWithout(store, id);
+      // Numbered with the drop from the open lists below, in one step: a
+      // meta write called before it captured the id and is numbered below
+      // the claim; one called after it never captured the id.
+      const namespace = draftKeyForTour(tourUrl);
+      let numbered = claimedInNamespace.get(namespace);
+      if (numbered === undefined) {
+        numbered = new Map();
+        claimedInNamespace.set(namespace, numbered);
+      }
+      claimCount += 1;
+      numbered.set(id, claimCount);
       // The same tour reopened meanwhile, through a new store object: its
       // read may predate this claim, so its lists still reject the id, and
       // its sweep (queued behind this write) would remove the edit, its
@@ -885,18 +909,20 @@ export function wireCreatorDraft(deps: {
     // a claim by an earlier store object of this namespace, once the tour
     // reopened). When it runs, the list drops what was claimed since the
     // call: what this page has stopped rejecting while the store is still
-    // the open tour's, else what a claim by this store's own meta took
-    // (`claimedElsewhere`; a `follow` drops that note only inside its
-    // `exclusive`, after every write queued before it). It never gains an
-    // id, so no rejection is committed before its own write.
+    // the open tour's, else what a claim in this namespace took after the
+    // call, through this store object or an older one of the same
+    // namespace (`claimedInNamespace`). It never gains an id, so no
+    // rejection is committed before its own write.
+    const namespace = draftKeyForTour(tourUrl);
+    const calledAt = claimCount;
     return draftWrites.run(metaChainKey(tourUrl), () =>
-      claims.run(draftKeyForTour(tourUrl), async () => {
+      claims.run(namespace, async () => {
+        const claimedSince = (id: string): boolean =>
+          (claimedInNamespace.get(namespace)?.get(id) ?? 0) > calledAt;
         const rejected =
           draftStore === store
             ? meta.rejected.filter((id) => draftRejected.includes(id))
-            : meta.rejected.filter(
-                (id) => claimedElsewhere.get(store)?.has(id) !== true,
-              );
+            : meta.rejected.filter((id) => !claimedSince(id));
         const wrote = await writeDraftMeta(store, { ...meta, rejected });
         // In call order (one chain per meta), so the last landed is the
         // disk's list.
