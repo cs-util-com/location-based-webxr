@@ -20,8 +20,8 @@ object counts. The window is pure; this module touches the frame loop,
   - `refSpheres` is the number of reference-point spheres in the scene:
     one per H3 cell of the `refPoints` slice, which holds the scenario's
     known reference points (imported from its earlier recordings) as well
-    as the points taken in this one. So it is non-zero from the first window
-    in a scenario with earlier reference points, even when none is taken in
+    as the points taken in this one. So it is non-zero once the zero reference is
+    set in a scenario with earlier reference points, even when none is taken in
     this recording; a point taken in a cell that already has a sphere does
     not add one.
 - `RECORDER_PERF_SOURCES`: the two reads above, as the window's `sources`.
