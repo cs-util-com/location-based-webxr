@@ -425,9 +425,11 @@ export function createHudOverflowMenu(
     if (next === view) return;
     // Open, the pill keeps its folded width: folding the info rows or
     // showing the sheet must not narrow or widen it, or the X would move
-    // away from where the dots were.
+    // away from where the dots were. Never past the pill's own max-width:
+    // a width taken in landscape must still fit after turning the phone.
     if (view === 'closed') {
-      pill.style.minWidth = `${pill.getBoundingClientRect().width}px`;
+      const folded = pill.getBoundingClientRect().width;
+      pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
     } else if (next === 'closed') {
       pill.style.minWidth = '';
     }

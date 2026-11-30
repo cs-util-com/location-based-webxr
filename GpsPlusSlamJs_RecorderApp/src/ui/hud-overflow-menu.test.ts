@@ -258,15 +258,16 @@ describe('createHudOverflowMenu', () => {
 
   // Why: folding the info rows or showing the sheet would otherwise narrow
   // or widen the pill, and the X would move away from where the dots were.
+  // The pin stays under the pill's max-width, so it fits after a rotation.
   it('pins the folded width while open, through the sheet, and frees it on close', () => {
     vi.spyOn(pill(), 'getBoundingClientRect').mockReturnValue(
       new DOMRect(16, 16, 322, 60)
     );
     expect(pill().style.minWidth).toBe('');
     menu.open();
-    expect(pill().style.minWidth).toBe('322px');
+    expect(pill().style.minWidth).toBe('min(322px, calc(100vw - 2rem))');
     menu.showManualCopy('Copy log', 'text');
-    expect(pill().style.minWidth).toBe('322px');
+    expect(pill().style.minWidth).toBe('min(322px, calc(100vw - 2rem))');
     menu.close();
     expect(pill().style.minWidth).toBe('');
     menu.open();

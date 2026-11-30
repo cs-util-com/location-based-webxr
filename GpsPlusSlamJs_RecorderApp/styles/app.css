@@ -62,8 +62,9 @@ body {
    [BEHAVIORAL] The pill keeps ONE width open or folded (.has-more), so the
    dots never move and a second tap on the same spot closes it. The drawer
    and the sheet never widen the pill (contain: inline-size), and the JS
-   pins the open pill's min-width to its folded width, so folding the info
-   rows never narrows it. The JS caps the pill's
+   pins the open pill's min-width to its folded width (never past its
+   max-width, so it still fits after a rotation), so folding the info rows
+   never narrows it. The JS caps the pill's
    max-height so it never reaches the bottom controls; .compact folds the
    info rows away when the open drawer would not fit, and the drawer
    scrolls as a last resort. --hud-pill-bottom is the folded pill's bottom,

@@ -324,3 +324,43 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
   });
   expect(onTop, 'Copy log takes its own tap').toBe(true);
 });
+
+// Why: the open pill keeps its folded width so the X stays put, but a width
+// taken in landscape must not outlast a rotation: pinned in pixels it would
+// push the X and the sheet's Done past a portrait screen's edge.
+test('turning the phone while the menu is open keeps the pill and its X on screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await fakeWebXRSupport(page);
+  await page.goto('/?debug=1');
+  await waitForTestHooks(page);
+  await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
+  const more = page.locator('#btn-hud-more');
+  await more.waitFor({ state: 'visible' });
+  // A row wider than a portrait screen, so the folded landscape pill is too.
+  await page.evaluate(() => {
+    const value = document.getElementById('gps-accuracy');
+    if (value)
+      value.textContent =
+        '3.2 m, fused from 14 satellites, HDOP 0.8, walking at 1.2 m/s, heading 271 degrees';
+    document.getElementById('gps-info')?.classList.remove('hidden');
+  });
+  const folded = await box(page, '#hud-pill');
+  expect(
+    folded.width,
+    'the landscape pill is wider than portrait'
+  ).toBeGreaterThan(390);
+
+  await more.click();
+  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  await transitionsDone(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await transitionsDone(page);
+
+  const pill = await box(page, '#hud-pill');
+  expect(pill.x + pill.width).toBeLessThanOrEqual(390 + EPS);
+  const x = await box(page, '#btn-hud-more');
+  expect(x.x).toBeGreaterThanOrEqual(-EPS);
+  expect(x.x + x.width).toBeLessThanOrEqual(390 + EPS);
+});

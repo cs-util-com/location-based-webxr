@@ -48,7 +48,8 @@ showManualCopy(title, text), layout(), dispose() }`.
 - **One width open or folded**: `.has-more` sets a minimum width, the
   drawer and the sheet have `contain: inline-size`, and opening pins the
   pill's `min-width` to its folded width (cleared on close and dispose),
-  so neither folding the info rows (`.compact`) nor the sheet moves the
+  never past the pill's own `max-width` (`calc(100vw - 2rem)`), so a
+  width taken in landscape still fits after turning the phone. So neither folding the info rows (`.compact`) nor the sheet moves the
   X away from where the dots were, and a second tap on the same spot
   closes the menu.
 - **The press guard**: the press is judged at pointerup and the toggle runs
