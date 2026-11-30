@@ -28,7 +28,9 @@ it (the Tour Viewer's `editor3d-input.ts`, `groundMenu` and
   items' order: `{ run, title? }` (the command, and a title saying what
   it would do) or `{ why }` (the reason it cannot act). `returnFocus` is
   asked when the menu closes (a draw may have replaced the element it
-  names); null or none: the menu's own. `close()`; `isOpen()`.
+  names); null or none: the menu's own. `close()` closes it from the
+  app, the focus back as after Escape when the menu held it (else the
+  focus stays where it is); `isOpen()`.
 - `GroundPlace` - a spot on the ground (`{ lat, lon, alt }`, the
   ground's ellipsoidal height): what a ground menu's commands act at.
 
@@ -86,7 +88,8 @@ ground.openAt({ x: 120, y: 80 }, [
   and in its title, does nothing, and loses both when offered again; an
   item past the offers; the arrows, Home and End; a wheel over the view,
   and one over the menu that leaves it open; Escape; the
-  focus back where the opening asked; Tab and a press outside; a press
+  focus back where the opening asked; `close()` taking the focus back
+  only when the menu held it; Tab and a press outside; a press
   inside; a contextmenu on an item kept from the browser's menu, the
   menu still open; an app's own label.
 - `scene-menu.property.test.ts` (fast-check): inside the view wherever it

@@ -254,6 +254,23 @@ describe("createSceneMenu", () => {
     expect(scene.isOpen()).toBe(false);
   });
 
+  // Why: the app closes the menu itself when what it acts on changes (a
+  // paste selecting its copy). A keyboard user's focus was on an item, so
+  // a close that left it there dropped it to the page's body once the
+  // menu hid: the next key reached nothing. Focus elsewhere stays put.
+  it("close() takes the focus back when the menu held it, and only then", () => {
+    const { scene, one, canvas } = setUp();
+    scene.openAt({ x: 50, y: 60 }, []);
+    expect(document.activeElement).toBe(one);
+    scene.close();
+    expect(document.activeElement).toBe(canvas);
+    const elsewhere = document.getElementById("elsewhere") as HTMLElement;
+    scene.openAt({ x: 50, y: 60 }, []);
+    elsewhere.focus();
+    scene.close();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   // Why: a key that opens the menu (the context-menu key, Shift+F10)
   // moves the focus into it, so the contextmenu event the same key raises
   // next lands on an item: the browser's own menu must not open over the

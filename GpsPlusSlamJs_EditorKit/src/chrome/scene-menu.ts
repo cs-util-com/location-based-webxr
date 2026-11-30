@@ -47,6 +47,10 @@ export interface SceneMenu {
     offers: readonly SceneMenuOffer[],
     returnFocus?: () => HTMLElement | null,
   ): void;
+  /** Close it from the app (what it acts on changed, the view went):
+   *  the focus goes back as after Escape when the menu held it, so a
+   *  keyboard user's focus never drops to the page's body; elsewhere it
+   *  stays. */
   close(): void;
   isOpen(): boolean;
 }
@@ -193,7 +197,7 @@ export function createSceneMenu(deps: {
       items[0]?.focus();
     },
     close() {
-      close(false);
+      close(menu.contains(document.activeElement));
     },
     isOpen,
   };
