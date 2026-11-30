@@ -14,10 +14,7 @@ import {
   MockOPFSFileHandle,
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { createPendingExportStore } from '../storage/pending-exports';
-import {
-  SESSION_LOCK_PREFIX,
-  countFolderFiles,
-} from '../storage/session-folders';
+import { SESSION_LOCK_PREFIX } from '../storage/session-folders';
 import { completeZip } from './complete-zip';
 import {
   loadUnfinished,
@@ -30,7 +27,9 @@ type Op =
   | {
       readonly k: 'complete';
       readonly i: number;
-      readonly mode: 'ok' | 'truncated' | 'wrong-file';
+      readonly mode: 'ok' | 'truncated' | 'garbled' | 'wrong-file';
+      /** A killed recording: session.json is rebuilt in `prepare`. */
+      readonly rebuild: boolean;
     }
   | { readonly k: 'loss'; readonly i: number }
   | {
@@ -59,8 +58,10 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
       mode: fc.constantFrom(
         'ok' as const,
         'truncated' as const,
+        'garbled' as const,
         'wrong-file' as const
       ),
+      rebuild: fc.boolean(),
     }),
   },
   fc.record({ k: fc.constant('loss' as const), i: fc.nat(7) }),
@@ -168,11 +169,21 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
 
   async function completeAndRelease(
     rec: Recording,
-    mode: 'ok' | 'truncated' | 'wrong-file',
-    crashDeps: UnfinishedDeps = deps
+    mode: 'ok' | 'truncated' | 'garbled' | 'wrong-file',
+    crashDeps: UnfinishedDeps = deps,
+    rebuild = false
   ): Promise<void> {
     const folder = await folderOf(rec);
     if (folder === null) return;
+    const prepare = () => {
+      if (rebuild) {
+        (folder as MockOPFSDirectoryHandle).setStoredContent(
+          'session.json',
+          '{"rebuilt":true}'
+        );
+      }
+      return Promise.resolve();
+    };
     const fileName = `${rec.ref.sessionName}.zip`;
     if (mode === 'wrong-file') {
       const other = recordings.find(
@@ -203,38 +214,48 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
         requestPermission: () => Promise.resolve('granted' as const),
       }
     );
-    if (mode === 'truncated') {
-      // A provider that keeps less than it was given.
+    if (mode === 'truncated' || mode === 'garbled') {
+      // A provider that keeps less than it was given, or the right number
+      // of bytes but not the zip.
       const real = handle.getFile.bind(handle);
       let calls = 0;
       vi.spyOn(handle, 'getFile').mockImplementation(async () => {
         calls += 1;
         const file = await real();
-        return calls === 1
-          ? file
-          : new File([await file.slice(1).arrayBuffer()], fileName);
+        if (calls === 1) return file;
+        return mode === 'truncated'
+          ? new File([await file.slice(1).arrayBuffer()], fileName)
+          : new File([new Uint8Array(file.size)], fileName);
       });
     }
-    const filesInZip = await countFolderFiles(folder);
     const outcome = await completeZip('same-file', {
       sessionHandle: folder,
       storedHandle: handle,
       suggestedName: fileName,
       contributors: [],
+      prepare,
       win: {},
     });
     if (outcome.kind !== 'written') return;
-    if (mode === 'ok') mayGo.add(keyOf(rec));
-    await releaseUnfinished(
+    if (mode === 'ok') {
+      // The proof a completion gives must be enough for its release.
+      expect(outcome.verified).toBe(true);
+      mayGo.add(keyOf(rec));
+    }
+    if (!outcome.verified) return;
+    const released = await releaseUnfinished(
       rec.ref,
       {
         kind: 'verified-write',
         bytes: outcome.bytes,
         sizeReadBack: outcome.sizeReadBack,
-        filesInZip,
+        filesInZip: outcome.filesInZip,
       },
       crashDeps
     );
+    if (crashDeps === deps && !held.has(keyOf(rec))) {
+      expect(released).toEqual({ kind: 'released' });
+    }
   }
 
   type Handlers = {
@@ -258,7 +279,7 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     },
     complete: async (op) => {
       const rec = pick(op.i);
-      if (rec) await completeAndRelease(rec, op.mode);
+      if (rec) await completeAndRelease(rec, op.mode, deps, op.rebuild);
     },
     loss: async (op) => {
       const rec = pick(op.i);
@@ -279,7 +300,7 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
           ? { ...deps, list: { ...list, markReleased: crash } }
           : op.at === 'remove'
             ? { ...deps, list: { ...list, remove: crash } }
-            : deps;
+            : { ...deps };
       const spy =
         op.at === 'delete'
           ? vi.spyOn(rec.parent, 'removeEntry').mockImplementationOnce(crash)
@@ -353,13 +374,20 @@ describe('unfinished recordings over random sequences', () => {
           numRuns: 150,
           // Each guard's own counterexample, run first on every run.
           examples: [
-            [[START, { k: 'complete', i: 0, mode: 'truncated' }]],
+            [
+              [
+                START,
+                { k: 'complete', i: 0, mode: 'truncated', rebuild: false },
+              ],
+            ],
+            [[START, { k: 'complete', i: 0, mode: 'garbled', rebuild: false }]],
+            [[START, { k: 'complete', i: 0, mode: 'ok', rebuild: true }]],
             [
               [
                 START,
                 START,
-                { k: 'complete', i: 0, mode: 'ok' },
-                { k: 'complete', i: 1, mode: 'wrong-file' },
+                { k: 'complete', i: 0, mode: 'ok', rebuild: false },
+                { k: 'complete', i: 1, mode: 'wrong-file', rebuild: false },
               ],
             ],
             [

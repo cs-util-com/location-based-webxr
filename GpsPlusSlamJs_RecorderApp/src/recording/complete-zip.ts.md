@@ -6,16 +6,20 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 
 ## Public API
 
-- `zipIdentity(picked, sessionHandle)`: `'empty' | 'same' | 'other'`.
+- `zipIdentity(picked, sessionHandle)`: `'empty' | 'same' | 'other' | 'unreadable'`.
   - `same`: the picked zip holds an `actions/000001.json` byte-equal to the session's own.
-  - `other`: anything else, a file that is no zip and a session without a first action included.
+  - `other`: any other zip, a zip without a first action and any zip for a session without one included.
+  - `unreadable`: a non-empty file that does not read as a zip. It may be this recording's own zip, damaged, so it is told apart from `other`; it is not overwritten either.
 - `completeZip(target, request)`: `CompleteOutcome`. Never rejects. Call it in the user's click (the permission request and the pickers need the gesture).
   - `target` `same-file`: the kept handle's `requestPermission({ mode: 'readwrite' })` first; then the open dialog (`pickWritableFile`); where the browser has no open dialog, the save dialog.
   - `target` `new-file`: the save dialog (`pickSaveFile`) with `request.suggestedName`.
   - `request`: `sessionHandle`, `storedHandle`, `suggestedName`, `contributors` (the same sections the 60 s sync writes, `zip-contributors.ts`), `prepare` (run before the build: the orphan `session.json` rebuild, empty-file drops), `onProgress`, `win`.
 - `CompleteOutcome`:
-  - `written`: `{ handle, fileName, bytes, sizeReadBack, verified }`; `verified` is `sizeReadBack === bytes && bytes > 0`.
+  - `written`: `{ handle, fileName, bytes, sizeReadBack, filesInZip, verified }`.
+    - `filesInZip`: the session folder's file count, taken after `prepare` and before the zip is built. It is the release proof's `filesInZip`; a count taken by the caller before the call would miss the `session.json` that `prepare` writes, and the release would be refused as `grown`.
+    - `verified`: `bytes > 0`, the size read back equals `bytes`, and the file, opened again, lists as many file entries as the build wrote. The size alone proves little (the bytes are counted at the sink, so they equal the size by construction); the entry count also proves the end-of-archive record is there.
   - `wrong-file`: the picked file holds another recording's zip; nothing was written.
+  - `unreadable-file`: the picked file does not read as a zip; nothing was written.
   - `cancelled`, `unavailable`: no file; nothing was written.
   - `failed`: `{ message }`; the picked file keeps its old content.
 
@@ -31,8 +35,10 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 
 - `complete-zip.test.ts`:
   - the identity of an empty file, the own zip, another zip, a zip without actions, a file that is no zip, and a session without a first action;
-  - another recording's zip refused and byte-identical after;
+  - another recording's zip refused and byte-identical after; a file that is no zip refused as `unreadable-file`, unchanged;
+  - `filesInZip` counted after a `prepare` that writes `session.json`;
+  - a file read back with the right size but no zip directory is not `verified`;
   - `sparse/`, `qr/` and `diagnostics/` carried over, the size read back equal to the bytes written, progress reported;
   - the kept handle used before any dialog; the open dialog, then the save dialog, when its permission is refused;
   - a dismissed dialog is `cancelled`; a failed write is `failed` and keeps the old zip; a size read back that differs is not `verified`.
-- `unfinished-recordings.property.test.ts` drives it with random sequences (see there).
+- `unfinished-recordings.property.test.ts` drives it with random sequences (see there), a `prepare` that rebuilds `session.json` included; every completion that writes cleanly must give a proof its release accepts.

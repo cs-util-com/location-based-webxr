@@ -16,8 +16,12 @@
  *   streamed into the file's writable and aborted on any failure, so the
  *   file keeps its old content until a complete zip replaces it.
  * - PROOF BEFORE ANY DELETE. The outcome `written` carries the bytes
- *   streamed and the size read back from the file; the caller deletes the
- *   browser copy only when they are equal.
+ *   streamed, the size read back from the file, and the folder's file count
+ *   taken after `prepare` and before the zip was built. It is `verified`
+ *   only when the size read back equals the bytes and the file, opened
+ *   again, lists as many entries as were written (which also proves its
+ *   end-of-archive record is there). The caller deletes the browser copy
+ *   only on that proof.
  *
  * @see complete-zip.ts.md
  */
@@ -43,6 +47,7 @@ import {
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { countFolderFiles } from '../storage/session-folders';
 
 const log = createLogger('CompleteZip');
 
@@ -65,18 +70,24 @@ const PICKED_ZIP_LIMITS = {
 export type CompleteTarget = 'same-file' | 'new-file';
 
 export type CompleteOutcome =
-  /** The zip is in the file, and its size read back equals what was
-   *  written when `verified`. */
+  /** The zip is in the file; `verified` when its size read back equals
+   *  what was written and it lists every entry written. */
   | {
       readonly kind: 'written';
       readonly handle: FileSystemFileHandle;
       readonly fileName: string;
       readonly bytes: number;
       readonly sizeReadBack: number | null;
+      /** The session folder's file count when the zip was built (after
+       *  `prepare`): the release proof's `filesInZip`. */
+      readonly filesInZip: number;
       readonly verified: boolean;
     }
   /** The picked file holds another recording's zip: nothing was written. */
   | { readonly kind: 'wrong-file'; readonly fileName: string }
+  /** The picked file is not empty and does not read as a zip (it may be
+   *  this recording's, damaged): nothing was written. */
+  | { readonly kind: 'unreadable-file'; readonly fileName: string }
   /** The picker was dismissed: nothing was written. */
   | { readonly kind: 'cancelled' }
   /** No picker here: nothing was written. */
@@ -156,13 +167,14 @@ async function entriesBelongTo(
 
 /**
  * Whether `picked` may be overwritten with the session's zip: `empty`, the
- * session's own zip (`same`), or anything else (`other`, a file that is no
- * zip included).
+ * session's own zip (`same`), another zip (`other`), or a file that does
+ * not read as a zip at all (`unreadable`: a damaged zip cannot be told
+ * apart from any other file, so it is not overwritten either).
  */
 export async function zipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
-): Promise<'empty' | 'same' | 'other'> {
+): Promise<'empty' | 'same' | 'other' | 'unreadable'> {
   if (picked.size === 0) return 'empty';
   const own = await firstActionOf(sessionHandle);
   try {
@@ -175,7 +187,7 @@ export async function zipIdentity(
     return belongs ? 'same' : 'other';
   } catch (err) {
     log.info('The picked file does not read as a zip:', messageOf(err));
-    return 'other';
+    return 'unreadable';
   }
 }
 
@@ -248,30 +260,53 @@ async function writeZip(
   handle: FileSystemFileHandle,
   picked: Blob,
   request: CompleteZipRequest
-): Promise<number> {
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
   const options = {
     contributors: request.contributors,
     ...(request.onProgress ? { onProgress: request.onProgress } : {}),
   };
   if (picked.size === 0) {
-    return (
-      await streamSessionZipToFile(request.sessionHandle, handle, options)
-    ).bytes;
+    return streamSessionZipToFile(request.sessionHandle, handle, options);
   }
   // The old zip stays readable while the new one is written: the browser
   // writes into a swap file and replaces the file only at close().
   const budget = DecompressionBudget.forArchive(picked.size);
   return withCappedZipEntries(
     picked,
-    async (entries) =>
-      (
-        await streamSessionZipToFile(request.sessionHandle, handle, {
-          ...options,
-          carryOver: carriedEntries(entries.filter(isFileEntry), budget),
-        })
-      ).bytes,
+    (entries) =>
+      streamSessionZipToFile(request.sessionHandle, handle, {
+        ...options,
+        carryOver: carriedEntries(entries.filter(isFileEntry), budget),
+      }),
     PICKED_ZIP_LIMITS
   );
+}
+
+/**
+ * The written file as the provider gives it back: its size, and how many
+ * file entries its directory lists (null when it does not read as a zip,
+ * so its end-of-archive record was not found). Never rejects.
+ */
+async function readBack(
+  handle: FileSystemFileHandle
+): Promise<{ size: number | null; entries: number | null }> {
+  let file: File;
+  try {
+    file = await handle.getFile();
+  } catch {
+    return { size: null, entries: null };
+  }
+  try {
+    const entries = await withCappedZipEntries(
+      file,
+      (all) => Promise.resolve(all.filter(isFileEntry).length),
+      PICKED_ZIP_LIMITS
+    );
+    return { size: file.size, entries };
+  } catch (err) {
+    log.warn(`${handle.name} does not read as a zip after the write:`, err);
+    return { size: file.size, entries: null };
+  }
 }
 
 /**
@@ -287,23 +322,29 @@ export async function completeZip(
   const { handle } = resolved;
   try {
     const picked = await handle.getFile();
-    if ((await zipIdentity(picked, request.sessionHandle)) === 'other') {
+    const identity = await zipIdentity(picked, request.sessionHandle);
+    if (identity === 'other') {
       log.warn(`Refused ${handle.name}: it holds another recording's zip`);
       return { kind: 'wrong-file', fileName: handle.name };
     }
+    if (identity === 'unreadable') {
+      log.warn(`Refused ${handle.name}: it does not read as a zip`);
+      return { kind: 'unreadable-file', fileName: handle.name };
+    }
     await request.prepare?.();
-    const bytes = await writeZip(handle, picked, request);
-    const sizeReadBack = await handle
-      .getFile()
-      .then((file) => file.size)
-      .catch(() => null);
+    // Counted after prepare (which may add session.json) and before the
+    // zip is built: a file the folder gains later is in no zip.
+    const filesInZip = await countFolderFiles(request.sessionHandle);
+    const { bytes, fileCount } = await writeZip(handle, picked, request);
+    const back = await readBack(handle);
     return {
       kind: 'written',
       handle,
       fileName: handle.name,
       bytes,
-      sizeReadBack,
-      verified: sizeReadBack === bytes && bytes > 0,
+      sizeReadBack: back.size,
+      filesInZip,
+      verified: bytes > 0 && back.size === bytes && back.entries === fileCount,
     };
   } catch (err) {
     log.error(`Completing the zip into ${handle.name} failed:`, err);

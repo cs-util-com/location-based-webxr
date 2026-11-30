@@ -98,7 +98,9 @@ describe('zipIdentity', () => {
     expect(await zipIdentity(new Blob([own]), session)).toBe('same');
     expect(await zipIdentity(new Blob([other]), session)).toBe('other');
     expect(await zipIdentity(new Blob([noActions]), session)).toBe('other');
-    expect(await zipIdentity(new Blob(['not a zip']), session)).toBe('other');
+    expect(await zipIdentity(new Blob(['not a zip']), session)).toBe(
+      'unreadable'
+    );
   });
 
   // Why this test matters: a session that never wrote its first action
@@ -248,6 +250,73 @@ describe('completeZip', () => {
     expect(
       new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
     ).toEqual(old);
+  });
+
+  // Why this test matters: a damaged zip may be this recording's own, so
+  // the card must not claim it belongs to another recording; it is still
+  // never overwritten, since nothing proves it is this recording's.
+  it('refuses a file that does not read as a zip, unchanged', async () => {
+    const session = await sessionFolder();
+    const { parent, handle } = pickedFile('PK damaged');
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toEqual({ kind: 'unreadable-file', fileName: 'rec.zip' });
+    expect(parent.getStoredContentAsString('rec.zip')).toBe('PK damaged');
+  });
+
+  // Why this test matters: a killed recording gets its session.json in
+  // `prepare`, inside the completion; a file count taken before would be
+  // short by that file and every such release would be refused as grown.
+  it('counts the folder after prepare, for the release proof', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const prepare = vi.fn(() => {
+      session.setStoredContent('session.json', '{"rebuilt":true}');
+      return Promise.resolve();
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle, prepare })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      filesInZip: 3,
+      verified: true,
+    });
+  });
+
+  // Why this test matters: the bytes counted at the sink equal the file
+  // size by construction, so size alone proves little; a file the
+  // provider gives back with the right size but no readable zip directory
+  // must not count as proof.
+  it('is not verified when the file read back lists no zip', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const realGetFile = handle.getFile.bind(handle);
+    let calls = 0;
+    vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+      calls += 1;
+      const real = await realGetFile();
+      return calls === 1
+        ? real
+        : new File([new Uint8Array(real.size)], 'rec.zip');
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: false });
+    if (outcome.kind === 'written') {
+      expect(outcome.sizeReadBack).toBe(outcome.bytes);
+    }
   });
 
   // Why this test matters: a file whose size read back differs from what
