@@ -12,7 +12,7 @@
 // with the section 2.2 disclaimer in its README. A `.github/**` change is
 // checked locally only by tests like this one.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -57,18 +57,10 @@ describe('osm-h3 package identity', () => {
   // two `gps-plus-slam-osm-*` packages are different packages.
   it('no file of the package uses the old name, outside the CHANGELOG', () => {
     const OLD_NAME = /gps-plus-slam-osm(?!-tiles|-demo)/;
-    const offenders = [];
-    const walk = (dir) => {
-      for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
-        const path = `${dir}/${entry.name}`;
-        if (entry.isDirectory()) {
-          if (!['node_modules', 'dist', 'coverage'].includes(entry.name)) walk(path);
-        } else if (path !== `${PACKAGE_DIR}/CHANGELOG.md` && OLD_NAME.test(read(path))) {
-          offenders.push(path);
-        }
-      }
-    };
-    walk(PACKAGE_DIR);
+    const offenders = trackedFiles()
+      .filter((file) => file.startsWith(`${PACKAGE_DIR}/`))
+      .filter((file) => file !== `${PACKAGE_DIR}/CHANGELOG.md`)
+      .filter((file) => OLD_NAME.test(readTracked(file)));
     expect(offenders).toEqual([]);
   });
 
