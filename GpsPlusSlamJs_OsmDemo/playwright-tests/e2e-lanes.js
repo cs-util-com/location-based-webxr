@@ -30,6 +30,7 @@ export const SPECS = {
   "data-and-caching.spec.js": 2,
   "loading-visibility.spec.js": 2,
   "scene-frame.spec.js": 2,
+  "city-shadows.spec.js": 2,
   "map-and-cells.spec.js": 3,
   "hud-layout.spec.js": 3,
   "layers-and-ground.spec.js": 3,

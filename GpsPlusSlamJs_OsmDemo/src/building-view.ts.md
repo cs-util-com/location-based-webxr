@@ -276,7 +276,7 @@ map scored.
     exactly the features the 2D view scored, because one pipeline still produces
     both. Two fetch paths would let a discrepancy be the data rather than the
     geometry.
-- **The package produces buffers; this file makes meshes.** `gps-plus-slam-osm`
+- **The package produces buffers; this file makes meshes.** `osm-h3`
   must not depend on `three` (plan §4.2), so it stops at `Float32Array` /
   `Uint32Array` and the consumer does the three lines that follow. That split is
   what made moving the build into a worker a small change rather than a rewrite.
@@ -309,7 +309,7 @@ map scored.
   The camera is parked at `(140, 110, 140)` looking at the origin, with nothing
   in the scene naming a compass direction — so a city mirrored north/south looks
   exactly like a correct one.
-  - That is not hypothetical. `gps-plus-slam-osm` emitted a left-handed mesh
+  - That is not hypothetical. `osm-h3` emitted a left-handed mesh
     frame (ENU north at `+z`) until 2026-07-29, and this view — whose whole job
     is to make the mesh checkable by eye — could not show it. It was found in a
     code review instead, and fixed as a breaking change.
@@ -323,16 +323,48 @@ map scored.
 
 ## The AR sun shadow's casting (shadow plan 2026-09-23-2343, M3)
 
-- `setArShadowCasting(on)`: while on, every object tagged at build time
-  (`ar-sun-shadow.ts`'s `markArShadowCaster`: ground POI pins, quest beacons,
-  the test pole) casts, and nothing else does. HELD and re-applied after
+- `setArShadowCasting(on)`: a HELD input of the city shadows
+  (`city-shadows.ts`), which derive the caster mode from it, the suspended
+  state and the city tier, and write both shadow flags from OsmDemo's layer
+  table. With no city tier, while on, every object tagged at build time
+  (`ar-sun-shadow.ts`'s `markArShadowCaster`: ground POI pins, quest
+  beacons, the test pole) casts, and nothing else does. Re-applied after
   `render()` and `setQuestBeacons()`, because rebuilt objects are born not
   casting (a source-text test pins both re-applies).
 - `arShadowCasterSignature`: `generation:count`, bumped on every re-apply;
   the shadow map's `casterGeneration`.
+- `setCityShadows(tier)`: the building shadows' tier in effect (`off`,
+  `low`, `phone`, `high`; `main.ts` passes `selectEffectiveShadowTier`).
+  Published as `data-city-shadows`. Each frame, before the render, the
+  city shadows' `frame` decides which maps render (a sun step, a caster
+  change, a re-centre or a zoom step; never an orbit); a split frame asks
+  for one more frame. `data-city-shadow-renders` counts the map renders.
+  `finishSunStep` hands the sun direction over, the mesh build and the
+  woods governor's step count as caster events, `suspend` releases the maps
+  and `resume` renders them once. `?perf=1`'s log carries the tier, the
+  map renders and the CPU ms of the last frame that rendered a map.
+- `switchCityShadows(tier) -> Promise<string | null>`: the light dialog's
+  switch. Moves to `tier` (`setCityShadows`) and compiles every program for
+  it with the framework's `compileAndCheckPrograms` while frames are HELD
+  (`requestFrame` schedules nothing; the view keeps its last frame), so the
+  recompile never lands in a frame. A frame already scheduled when the hold
+  starts is cancelled (`cancelFrame`, as `suspend` does); a queued
+  `atNextFrame` task stays queued and runs in the frame the hold ends with.
+  Resolves `null` once compiled, or the failure's message after going back
+  to the tier before. The check reads only the programs the scene's
+  materials use now, so leaving a tier whose programs failed (three keeps
+  those until the material is disposed) succeeds, while a retry of that
+  tier still fails; a compile past the check's 15 s timeout is a failure,
+  so the hold always ends, with one requested frame.
+  `building-view-city-shadows.test.ts` runs the real methods on a minimal
+  view.
+- `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
+  `data-frames`; the timelapse e2e holds the map renders to it.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
-  tagged casters on. three then compiles every lit material with
+  tagged casters on. With a city tier on, the city's controller keeps the
+  shadow's map size, update policy and pose; the check only holds its
+  inputs, and its sun keeps casting after the city tier goes off. three then compiles every lit material with
   `USE_SHADOWMAP` (whatever the object's `receiveShadow`), which is what
   the AR sun shadow does to the same materials in a session no e2e can
   enter. Nothing receives, so the picture is unchanged. The container reads
@@ -361,7 +393,7 @@ and W6 replaced that with assertions over the real instance matrices in
 rather than through a helper it happened to call. The class itself needs a
 `WebGLRenderer` and
 so cannot be constructed under vitest; the e2e suite exercises it instead. The
-geometry it renders is tested in `gps-plus-slam-osm`'s `mesh/buildings.test.ts`
+geometry it renders is tested in `osm-h3`'s `mesh/buildings.test.ts`
 (including the differential triangulation harness against `earcut`) and
 `mesh/mesh-orientation.test.ts` (the frame).
 
@@ -415,6 +447,10 @@ file owns the material swap and when the colours are refreshed.
   over the field's own range, so a new field is a new range; leaving the old
   colours would show the previous position's relief over this position's ground —
   the half-swapped scene this demo has twice had to engineer away.
+- **`setTerrain` hands the city shadows the field's relief**
+  (`cityShadows.groundChanged(groundReliefOf(field))`): the shadow fit's
+  city box spans the terrain's lowest and highest ground, not only the
+  buildings (`city-shadows.ts.md`; `building-view-city-shadows.test.ts`).
 - **The ground plane FOLLOWS the sampled window, and that is what keeps the GLSL
   offset-free.** `setTerrain` positions the plane at the field's `centreEnu`
   (`groundPositionFor`, exported so `far-field.test.ts` can assert the

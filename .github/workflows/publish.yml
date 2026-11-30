@@ -60,10 +60,14 @@ jobs:
         # shipped to npm; the GitHub release tag is metadata. Abort fast if
         # they disagree so a typo in the GitHub UI cannot ship.
         working-directory: GpsPlusSlamJs_AppFramework
+        # The tag comes in through env, so the shell reads it as data: pasted
+        # into the script, a crafted tag name would run as shell code.
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           PKG_VERSION="app-framework@$(node -p "require('./package.json').version")"
-          if [ "$PKG_VERSION" != "${{ github.event.release.tag_name }}" ]; then
-            echo "::error::Release tag ${{ github.event.release.tag_name }} does not match package.json version $PKG_VERSION"
+          if [ "$PKG_VERSION" != "$TAG" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $PKG_VERSION"
             exit 1
           fi
 
@@ -82,12 +86,13 @@ jobs:
       # authorization mismatch is the misleading
       #   `404 Not Found - PUT https://registry.npmjs.org/<name>`
       # — not a 401/403. The step is read-only and never blocks.
+      #
+      # The runner exports ACTIONS_ID_TOKEN_REQUEST_URL and _TOKEN itself
+      # (because of `id-token: write`); the step reads them as they are. Only
+      # the decoded claims are printed, never the token or the raw response.
       - name: Trusted-Publishing diagnostic (read-only)
         if: always()
         working-directory: GpsPlusSlamJs_AppFramework
-        env:
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
         run: |
           echo "::group::GitHub OIDC claims that will be presented to npm"
           # Request an OIDC token with the npm audience and decode its
@@ -95,12 +100,11 @@ jobs:
           # exchanges for an npm credential, so the values printed here
           # are byte-for-byte what npm matches against the registered
           # Trusted Publisher entry.
-          ID_TOKEN_RESPONSE=$(curl -sSL \
+          ID_TOKEN=$(curl -sSL \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org")
-          ID_TOKEN=$(echo "$ID_TOKEN_RESPONSE" | node -e 'process.stdin.on("data",d=>{try{process.stdout.write(JSON.parse(d).value||"")}catch(e){}})')
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | node -e 'process.stdin.on("data",d=>{try{process.stdout.write(JSON.parse(d).value||"")}catch(e){}})')
           if [ -z "$ID_TOKEN" ]; then
-            echo "::warning::Could not obtain OIDC token. Response: $ID_TOKEN_RESPONSE"
+            echo "::warning::Could not obtain an OIDC token (the request failed or its answer held no token)"
           else
             # Decode the payload (middle segment of the JWT)
             echo "$ID_TOKEN" | awk -F. '{print $2}' | base64 -d 2>/dev/null \
@@ -148,8 +152,10 @@ jobs:
         #
         # Pre-releases land on the `next` dist-tag so `pnpm install
         # gps-plus-slam-app-framework` keeps installing the GA `latest`.
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          if [ "${{ github.event.release.prerelease }}" = "true" ]; then
+          if [ "$PRERELEASE" = "true" ]; then
             pnpm publish --access public --no-git-checks --tag next
           else
             pnpm publish --access public --no-git-checks

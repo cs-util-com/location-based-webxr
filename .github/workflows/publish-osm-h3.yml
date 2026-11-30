@@ -1,0 +1,127 @@
+name: Publish osm-h3 to npm
+
+# Publishes the Osm package (`GpsPlusSlamJs_Osm`, npm name `osm-h3`) to the
+# npm registry when a GitHub Release whose tag starts with `osm-h3@` (for
+# example `osm-h3@0.1.0`) is published on this repository. Modelled on
+# publish.yml, which publishes the app framework on `app-framework@` tags;
+# the two tag prefixes keep the release streams apart.
+#
+# Authentication: npm Trusted Publishing (OIDC). No NPM_TOKEN secret. The
+# trusted publisher is registered on npmjs.com -> osm-h3 -> Settings ->
+# Trusted Publisher with provider GitHub Actions, organization cs-util-com,
+# repository location-based-webxr, workflow filename publish-osm-h3.yml and
+# no environment. npm matches the workflow FILENAME, so renaming this file
+# breaks publishing until the entry on npmjs.com is changed too. The entry
+# must allow direct `npm publish` (newer entries default to staged publishing
+# only), because this workflow publishes directly.
+#
+# The first version is published by hand, since npm only offers the
+# trusted-publisher settings for a package that exists. A new trusted-publisher
+# entry must then see its first successful publish within 2 days, or it expires
+# and has to be set up again (docs.npmjs.com/trusted-publishers). So register
+# the entry only when the next `osm-h3@` release is ready to go out.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # required for Trusted Publishing OIDC and provenance
+
+jobs:
+  publish:
+    # Only osm-h3 releases. Every other release tag falls through to a no-op.
+    if: startsWith(github.event.release.tag_name, 'osm-h3@')
+    # GitHub-hosted on purpose: npm does not accept OIDC from self-hosted
+    # runners.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          # The exact tagged commit, so a later push to main cannot change
+          # what gets published.
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          # The package's engines floor (>=26.0.0) and the line CI builds on.
+          node-version: "26"
+          cache: "pnpm"
+          # Even without a token, the registry-url line in .npmrc is needed
+          # so pnpm targets the public registry.
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Verify tag matches package.json version
+        # package.json#version is what ships; the tag is metadata. Stop
+        # before publishing if they disagree, so a typo in the GitHub UI
+        # cannot ship.
+        working-directory: GpsPlusSlamJs_Osm
+        # The tag comes in through env, so the shell reads it as data: pasted
+        # into the script, a crafted tag name would run as shell code.
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          PKG_VERSION="osm-h3@$(node -p "require('./package.json').version")"
+          if [ "$PKG_VERSION" != "$TAG" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $PKG_VERSION"
+            exit 1
+          fi
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Read-only diagnostic: npm answers an OIDC mismatch with a misleading
+      # `404 Not Found - PUT https://registry.npmjs.org/osm-h3`, not a 401 or
+      # 403. This prints the claims npm will match and the trusted-publisher
+      # entry npm has saved, so the log of a failed publish shows both sides.
+      # The runner exports ACTIONS_ID_TOKEN_REQUEST_URL and _TOKEN itself
+      # (because of `id-token: write`); the step reads them as they are. Only
+      # the decoded claims are printed, never the token or the raw response.
+      - name: Trusted-Publishing diagnostic (read-only)
+        if: always()
+        run: |
+          echo "::group::GitHub OIDC claims that will be presented to npm"
+          ID_TOKEN=$(curl -sSL \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | node -e 'process.stdin.on("data",d=>{try{process.stdout.write(JSON.parse(d).value||"")}catch(e){}})')
+          if [ -z "$ID_TOKEN" ]; then
+            echo "::warning::Could not obtain an OIDC token (the request failed or its answer held no token)"
+          else
+            echo "$ID_TOKEN" | awk -F. '{print $2}' | base64 -d 2>/dev/null \
+              | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{const c=JSON.parse(d);for(const k of ["iss","aud","sub","repository","repository_owner","workflow","workflow_ref","job_workflow_ref","ref","ref_type","sha","environment","event_name","run_id","actor"]){if(k in c)console.log(`  ${k}: ${JSON.stringify(c[k])}`)}}catch(e){console.log("  (failed to parse)",e.message)}})'
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Trusted Publisher entries npm has saved for osm-h3"
+          curl -sSL "https://registry.npmjs.org/-/package/osm-h3/access" \
+            | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{console.log(JSON.stringify(JSON.parse(d),null,2))}catch(e){console.log(d)}})' \
+            || echo "  (endpoint not reachable or not JSON)"
+          echo "::endgroup::"
+
+          echo "::group::What to compare"
+          echo "    Organization: cs-util-com           (OIDC: repository_owner)"
+          echo "    Repository:   location-based-webxr  (OIDC: repository, after the slash)"
+          echo "    Workflow:     publish-osm-h3.yml    (OIDC: workflow_ref filename)"
+          echo "    Environment:  (blank)               (OIDC: environment, must be absent)"
+          echo "::endgroup::"
+
+      - name: Publish osm-h3
+        working-directory: GpsPlusSlamJs_Osm
+        # `pnpm publish` does the Trusted Publishing OIDC exchange itself
+        # (pnpm 11). `prepublishOnly` (`build` + `verify:pack`) runs inside
+        # it. No NODE_AUTH_TOKEN: the id-token permission and the entry on
+        # npmjs.com authorize the publish. `--no-git-checks`: the checkout is
+        # a detached HEAD. No `--provenance`: npm adds provenance itself for
+        # a trusted publish from a public repository. A pre-release lands on
+        # `next`, so a plain install keeps getting `latest`.
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          if [ "$PRERELEASE" = "true" ]; then
+            pnpm publish --access public --no-git-checks --tag next
+          else
+            pnpm publish --access public --no-git-checks
+          fi

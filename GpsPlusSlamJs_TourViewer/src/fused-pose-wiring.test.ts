@@ -12,6 +12,7 @@
  * the average fails the stable-pose tests below.
  */
 import { finishRunning } from "./finish-status.js";
+import { setLevels, tourManifestIs } from "./test-support/open-tour.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildObjectPoints,
@@ -513,7 +514,7 @@ describe("the creator measures and mints with the fused pose", () => {
     const c = creator({ aligned: true });
     c.codes.setInHand({ id: "an-earlier-code", json: "{}" }, null);
     // Hosted: the tour already carries it.
-    c.ctx.currentLevels = new Map([["an-earlier-code", { qr: {} } as never]]);
+    setLevels(c.ctx, new Map([["an-earlier-code", { qr: {} } as never]]));
     for (let i = 0; i < 7; i++) c.detect(i);
     await vi.waitFor(() => {
       expect(c.codes.inHand()?.id).not.toBe("an-earlier-code");
@@ -531,7 +532,7 @@ describe("the creator measures and mints with the fused pose", () => {
     const c = creator({ aligned: true });
     const earlier = { id: "an-earlier-code", json: "{}" };
     c.codes.setInHand(earlier, null);
-    c.ctx.currentLevels = new Map([["an-earlier-code", { qr: {} } as never]]);
+    setLevels(c.ctx, new Map([["an-earlier-code", { qr: {} } as never]]));
     idHold.text = TEXT;
     idHold.calls = 0;
     idHold.failFrom = 2;
@@ -558,9 +559,9 @@ describe("the creator measures and mints with the fused pose", () => {
       entries: [],
       hostedFileName: () => null,
     } as never;
-    c.ctx.tourManifestStatus = "settled";
+    tourManifestIs(c.ctx, "settled");
     c.codes.setInHand({ id: "hosted", json: "{}" }, null);
-    c.ctx.currentLevels = new Map([["hosted", { qr: {} } as never]]);
+    setLevels(c.ctx, new Map([["hosted", { qr: {} } as never]]));
     let release: () => void = () => undefined;
     idHold.text = TEXT;
     idHold.calls = 0;
@@ -677,9 +678,12 @@ describe("the creator measures and mints with the fused pose", () => {
   it("solves and measures a code at the size the tour stores for it", async () => {
     const c = creator({ aligned: true });
     const id = await qrCodeId(TEXT);
-    c.ctx.currentLevels = new Map([
-      [id, { version: 1, qr: { text: TEXT, physicalSizeM: 0.3 } } as never],
-    ]);
+    setLevels(
+      c.ctx,
+      new Map([
+        [id, { version: 1, qr: { text: TEXT, physicalSizeM: 0.3 } } as never],
+      ]),
+    );
     // The controller fetches a code's level before it solves the code.
     const level = await captured.configs.at(-1)!.fetchLevel(TEXT);
     expect(level.qr.physicalSizeM).toBe(0.3);
@@ -798,7 +802,7 @@ describe("the creator measures and mints with the fused pose", () => {
       expect(first.dom.status.textContent).toMatch(/added to the open tour/);
 
       const withCodes = creator({ aligned: true, codeTour: s.codeTour });
-      withCodes.ctx.currentLevels = new Map([["other", { qr: {} } as never]]);
+      setLevels(withCodes.ctx, new Map([["other", { qr: {} } as never]]));
       for (let i = 0; i < 7; i++) withCodes.detect(i);
       await vi.waitFor(() => {
         expect(withCodes.codes.inHand()).not.toBeNull();
@@ -834,7 +838,7 @@ describe("the creator measures and mints with the fused pose", () => {
         aligned: true,
         codeTour: stub({ kind: "quiet" }).codeTour,
       });
-      c.ctx.tourLabel = "a.zip";
+      tourManifestIs(c.ctx, "settled", "a.zip");
       c.detect(0);
       expect(c.dom.status.textContent).toMatch(/Tour: a.zip/);
     });

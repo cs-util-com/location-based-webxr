@@ -43,6 +43,20 @@ WebGL.
     redraws one frame) and re-reads the brightness while open. It is not a
     light setting: `onChange(settings)`, Copy, Reset and the light link never
     carry it; the page keeps it in the store, and `?ao=off` seeds it.
+  - `deps.buildingShadows?`: `{ initial, available, onChange(on) }`, the
+    "Building shadows" checkbox (`#light-shadows`) after the AO's, with its
+    note (`#light-shadows-note`). Switching recompiles every lit program,
+    so it follows the async-UI rule: the change disables the box and says
+    "Compiling shaders…" FIRST, then (after `nextFrame`, so that state has
+    painted) calls `onChange(on)`, which resolves once the view drew with
+    the new programs or rejects when they did not link. On success the box
+    shows the new state; on a failure it shows the old one again and the
+    reason goes to `showError` ("Could not switch the building shadows:
+    ..."). Either way the box is enabled again, the note hidden and the
+    brightness re-read while open. `available` false (the device's tier is
+    off): the box is disabled and unchecked whatever `initial` says, and
+    the note reads "Not available on this device". Not a light setting either: Copy, Reset and the link never
+    carry it.
 - `LightDialog`:
   - `open`, `toggle()` and `close()`. Opening shows the settings in force
     on every slider and readout (a release-applied thumb left uncommitted
@@ -89,6 +103,8 @@ WebGL.
     saying the sky is shown less cool than named; for the same reason as
     the veil's note;
   - `#light-ao`, the ambient occlusion checkbox (only when offered);
+  - `#light-shadows` and `#light-shadows-note`, the building shadows
+    checkbox and its note (only when offered);
   - `#light-readout`;
   - `#light-back`, `#light-check`, `#light-copy`, `#light-reset` and
     `#light-close`.
@@ -186,7 +202,11 @@ dialog.toggle();
     once, with the reason sent to `showError`, and a stale "Copied" dropped;
   - the ambient occlusion checkbox: its initial state, the change reaching
     `onChange` at once with a brightness re-read, Reset leaving it alone, and
-    no checkbox when the page offers none.
+    no checkbox when the page offers none;
+  - the building shadows checkbox: the in-progress state painted before
+    `onChange` runs and held until it settles, the new state on success,
+    the old state and the reason on a failure, the disabled state with its
+    note where the device has no tier, and no checkbox when not offered.
 - `playwright-tests/scene-3d.spec.js`, "the light dialog", covers:
   - the button, the `l` key and Escape;
   - each lever brightening June noon, the URL surviving a reload, and the

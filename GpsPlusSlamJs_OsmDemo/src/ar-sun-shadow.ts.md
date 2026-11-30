@@ -28,14 +28,15 @@ lives in `ar-mode.ts`.
 - `AR_SHADOW_CASTER`, `markArShadowCaster(object)`: the userData tag of an
   object that casts. It is set where the object is BUILT: ground POI pins
   (`mesh-layers.ts`), quest beacon meshes (`quest-beacon.ts`) and the pole.
-- `applyArShadowCasting(root, on)`: sets `castShadow` on every mesh under
-  `root`, true only for tagged meshes while `on`. Returns the number of
-  casters, which feeds the map's caster generation.
+- `AR_SHADOW_PLANE_LAYER`: the shadow plane's `cityLayer` tag. The flags
+  are written by `city-shadows.ts` (its layer table: tagged meshes cast in
+  the `ar` mode only, the plane receives in every mode).
 - `SHADOW_POLE`, `createShadowPole()`: the 1.5 m × 5 cm test caster, standing
   on its base, tagged (plan §7 finding 1).
 - `createShadowPlane(halfWidthM, opacity)`: a `ShadowMaterial` square that
   draws only the shadow. It never casts, has no fog, does not write depth,
-  and has a negative polygon offset against the coplanar ground layers.
+  and has a negative polygon offset against the coplanar ground layers. It
+  carries the `cityLayer` tag `AR_SHADOW_PLANE_LAYER`.
   `RangeError` for a bad size or opacity.
 
 ## Invariants & assumptions
@@ -53,7 +54,7 @@ lives in `ar-mode.ts`.
 if (sunShadowEnabled(location.search)) {
   const pole = createShadowPole();
   const plane = createShadowPlane(SUN_SHADOW.halfWidthM, shadowOpacity(0.3));
-  applyArShadowCasting(contentRoot, true);
+  view.setArShadowCasting(true); // the city shadows' table writes the flags
 }
 ```
 

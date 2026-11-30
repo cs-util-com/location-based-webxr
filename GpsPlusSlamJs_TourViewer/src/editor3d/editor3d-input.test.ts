@@ -65,6 +65,8 @@ function setup(
     selected?: string | null;
     handle?: GizmoHandle | null;
     pick?: string | null;
+    /** What `objectAt` finds (an object drawn under the pointer). */
+    object?: string | null;
     keysFree?: boolean;
     world?: GestureWorld;
     clickPx?: number;
@@ -80,6 +82,7 @@ function setup(
     target: (id) => (id === "pin" ? PIN : (options.targets?.[id] ?? null)),
     handleAt: vi.fn(() => options.handle ?? null),
     pickAt: () => options.pick ?? null,
+    objectAt: () => options.object ?? null,
     world: options.world ?? WORLD,
     preview: vi.fn((_t, p) => {
       log.push(p === null ? "preview:clear" : "preview");
@@ -107,6 +110,7 @@ function setup(
     duplicate: vi.fn(),
     say: vi.fn(),
     groundMenu: vi.fn(),
+    objectMenu: vi.fn(),
     keysFree: () => options.keysFree ?? true,
   };
   // The view's box holds the canvas and a dock over it, as on the page.
@@ -792,6 +796,7 @@ describe("the ground menu", () => {
         lon: PIN.geo.lon + 30 / 74_000,
         alt: 518.5,
       },
+      null,
     );
     // A right click selects nothing.
     expect(t.page.select).not.toHaveBeenCalled();
@@ -804,14 +809,14 @@ describe("the ground menu", () => {
       world: { ...WORLD, groundUnder: () => ({ miss: "not-loaded" }) },
     });
     context(t.element, { x: 5, y: 5 });
-    expect(t.page.groundMenu).toHaveBeenCalledWith({ x: 5, y: 5 }, null);
+    expect(t.page.groundMenu).toHaveBeenCalledWith({ x: 5, y: 5 }, null, null);
     t.input.dispose();
     const u = setup({
       selected: null,
       world: { ...WORLD, groundAt: () => null },
     });
     context(u.element, { x: 5, y: 5 });
-    expect(u.page.groundMenu).toHaveBeenCalledWith({ x: 5, y: 5 }, null);
+    expect(u.page.groundMenu).toHaveBeenCalledWith({ x: 5, y: 5 }, null, null);
     u.input.dispose();
   });
 
@@ -869,6 +874,7 @@ describe("the ground menu", () => {
       expect(t.page.groundMenu).toHaveBeenCalledWith(
         { x: 10, y: 10 },
         expect.objectContaining({ alt: 518.5 }),
+        "pin",
       );
       // A browser that sends its own contextmenu as well: still once.
       context(t.element, { x: 10, y: 10 });
@@ -915,7 +921,95 @@ describe("the ground menu", () => {
     const t = setup({ selected: null });
     context(t.dock, { x: 5, y: 5 });
     expect(t.page.groundMenu).not.toHaveBeenCalled();
+    expect(t.page.objectMenu).not.toHaveBeenCalled();
     t.input.dispose();
+  });
+
+  // Why: "Paste here" pastes into the station whose found circle was
+  // pressed; the ground menu must name that station (the one a click
+  // there would select), or none outside every circle.
+  it("names the station whose circle the ground pressed is in", () => {
+    const t = setup({ selected: null, pick: "station:a" });
+    context(t.element, { x: 30, y: 40 });
+    expect(t.page.groundMenu).toHaveBeenCalledWith(
+      { x: 30, y: 40 },
+      expect.objectContaining({ alt: 518.5 }),
+      "station:a",
+    );
+    expect(t.page.objectMenu).not.toHaveBeenCalled();
+    t.input.dispose();
+  });
+});
+
+describe("the object menu", () => {
+  function context(target: EventTarget, at: ScreenPoint): MouseEvent {
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: at.x,
+      clientY: at.y,
+      button: 2,
+    });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  // Why: a right click on an object acts on that object (Copy, Cut,
+  // Paste, Duplicate, Delete), not on the ground behind it; the ground
+  // menu would offer a new station where the creator pointed at a note.
+  it("a right click on an object opens it for that object, not the ground menu", () => {
+    const t = setup({ selected: null, object: "pin", pick: "pin" });
+    t.element.dispatchEvent(
+      pointer("pointerdown", { x: 30, y: 40 }, { button: 2, buttons: 2 }),
+    );
+    window.dispatchEvent(pointer("pointerup", { x: 30, y: 40 }, { button: 2 }));
+    const event = context(t.element, { x: 30, y: 40 });
+    expect(event.defaultPrevented).toBe(true);
+    expect(t.page.objectMenu).toHaveBeenCalledTimes(1);
+    expect(t.page.objectMenu).toHaveBeenCalledWith({ x: 30, y: 40 }, "pin");
+    expect(t.page.groundMenu).not.toHaveBeenCalled();
+    // The page selects it for the menu; the input selects nothing.
+    expect(t.page.select).not.toHaveBeenCalled();
+    t.input.dispose();
+  });
+
+  // Why: a browser that sends its contextmenu while the right button is
+  // still down must still tell a click from a pan by the release.
+  it("opens on the release of a right click whose contextmenu came while the button was down", () => {
+    const t = setup({ selected: null, object: "pin" });
+    t.element.dispatchEvent(
+      pointer("pointerdown", { x: 30, y: 40 }, { button: 2, buttons: 2 }),
+    );
+    context(t.element, { x: 30, y: 40 });
+    expect(t.page.objectMenu).not.toHaveBeenCalled();
+    window.dispatchEvent(pointer("pointerup", { x: 30, y: 40 }, { button: 2 }));
+    expect(t.page.objectMenu).toHaveBeenCalledWith({ x: 30, y: 40 }, "pin");
+    t.input.dispose();
+  });
+
+  // Why: a phone has no right click: a finger held on an object opens
+  // its menu, once, and lifting the finger selects nothing more.
+  it("a finger held on an object opens it once, and its release selects nothing", () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ selected: null, object: "pin" });
+      t.element.dispatchEvent(
+        pointer("pointerdown", { x: 10, y: 10 }, { touch: true }),
+      );
+      vi.advanceTimersByTime(LONG_PRESS.holdMs);
+      expect(t.page.objectMenu).toHaveBeenCalledTimes(1);
+      expect(t.page.objectMenu).toHaveBeenCalledWith({ x: 10, y: 10 }, "pin");
+      context(t.element, { x: 10, y: 10 });
+      expect(t.page.objectMenu).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(
+        pointer("pointerup", { x: 10, y: 10 }, { touch: true }),
+      );
+      expect(t.page.select).not.toHaveBeenCalled();
+      expect(t.page.groundMenu).not.toHaveBeenCalled();
+      t.input.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

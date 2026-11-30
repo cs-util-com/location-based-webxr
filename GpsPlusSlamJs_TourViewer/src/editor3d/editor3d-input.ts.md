@@ -20,12 +20,13 @@ move the camera only, and a second finger during a drag cancels it.
   - `surface` - the canvas: only a press on it is the scene's (the docks
     over the view keep theirs), and pointer positions are read against it;
   - `scene: InputScene` - `target(selection)`, `handleAt(pointer)`,
-    `pickAt(pointer)`, `world`, `preview(target, preview | null)`,
+    `objectAt(pointer)`, `pickAt(pointer)`, `world`, `preview(target, preview | null)`,
     `hover(handle)`, `lockCamera(on)`, `frame(selection)` (two
     fingers are the camera controls' own; see below);
   - `page: InputPage` - `dispatch`, `selected()`, `select(id)`,
     `commit(edit)`, `remove(selection)`, `duplicate(selection)`,
-    `say(text)`, `groundMenu(point, place | null)`, `keysFree(event)`.
+    `say(text)`, `groundMenu(point, place | null, station | null)`,
+    `objectMenu(point, id)`, `keysFree(event)`.
   - Returns `frame()` (each frame: a drag waiting for its ground tries
     again; a gesture whose selection changed meanwhile is cancelled),
     `cancel()` (a gesture under way ends unwritten: an undo or a redo),
@@ -62,8 +63,12 @@ move the camera only, and a second finger during a drag cancels it.
   a click of the disc over no member (or over another object) keeps the
   group selected.
 
-- **The ground menu:** a `contextmenu` on the canvas never opens the
-  browser's menu. It opens the page's ground menu (`groundMenu`) with the
+- **The object and ground menus:** a `contextmenu` on the canvas never
+  opens the browser's menu. Over an object the layer picks
+  (`objectAt`: the layer alone, not a station's found circle) it opens
+  the page's object menu (`objectMenu`) for that object; elsewhere the
+  page's ground menu (`groundMenu`) with the station whose found circle
+  holds the point (`pickAt`; null: none, for its Paste here) and the
   ground's place under the pointer (`GestureWorld`: the sampled ground's
   point, its place and the ground's ellipsoidal height there; null where
   none has loaded) - unless the press moved (a right drag pans: the
@@ -168,3 +173,9 @@ pinch opening nothing. `long-press.ts`'s own sweep is in
 `../editor/long-press.test.ts`.
 
 `editor3d-input.test.ts` also covers the keys on a locked station: nothing committed, said once a press, delete still works.
+
+`editor3d-input.test.ts` also covers the object menu: a right click, a
+`contextmenu` sent while the button is down, and a finger held still, over
+an object the layer picks, each opening the object menu for it and not the
+ground menu; and the ground menu naming the station whose found circle
+holds the point.

@@ -46,6 +46,7 @@ import type {
   TourViewerSession,
   TourViewerStore,
 } from "./tour-viewer-session.js";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 import { odomNueFromWebXr } from "./visit-anchoring.js";
 import { inputText } from "./input-text.js";
 
@@ -192,7 +193,7 @@ export function wireCreatorPlacement(deps: {
     const alignment = deps.alignmentInfo();
     return (
       ctx.session !== null &&
-      ctx.tourManifestStatus === "settled" &&
+      selectManifestStatus(ctx.store.getState()) === "settled" &&
       alignment.hasMatrix &&
       (alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES ||
         deps.codeVoted?.() === true) &&

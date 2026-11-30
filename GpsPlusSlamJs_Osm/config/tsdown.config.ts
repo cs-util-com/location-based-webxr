@@ -109,6 +109,16 @@ export default defineConfig({
   outDir: resolve(projectRoot, "dist"),
   clean: true,
   outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
+  // The shipped JavaScript carries no source comments: they are working notes
+  // for this repository, not documentation for a consumer, and a published
+  // version can never be replaced. rolldown already drops plain `//` and `/* */`
+  // comments; this drops JSDoc too while keeping legal comments (`@license`,
+  // `/*!`) and the `@__PURE__` annotations a consumer's bundler tree-shakes by.
+  // The `.d.ts` files keep their JSDoc: that IS the API documentation.
+  // Pinned by scripts/build-output.test.mjs.
+  outputOptions: {
+    comments: { legal: true, annotation: true, jsdoc: false },
+  },
   deps: {
     // h3-js is a peer dependency: it must resolve to the consumer's copy, not a
     // second bundled one. Two h3-js instances would silently produce two

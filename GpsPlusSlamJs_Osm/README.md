@@ -1,4 +1,4 @@
-# gps-plus-slam-osm
+# osm-h3
 
 OpenStreetMap → H3 affordance index.
 
@@ -9,7 +9,7 @@ answers to "can you walk here / play here / safely spawn a virtual object here".
 This package is **pure data**. Its core has no dependency on Three.js, on
 `gps-plus-slam-app-framework`, or on `gps-plus-slam-js`. Persistence, Web
 Workers and rendering are all injected or done by the consumer. The one
-exception is opt-in: the `gps-plus-slam-osm/three` entry point turns a built
+exception is opt-in: the `osm-h3/three` entry point turns a built
 city into three.js objects (three.js is an optional peer, loaded only by that
 entry), because two apps draw the same city (OsmDemo and the globe lab;
 globe city plan 2026-10-05-0040 §14).
@@ -25,6 +25,14 @@ globe city plan 2026-10-05-0040 §14).
 > The published rationale — the design, the iteration order and what is still
 > open — is in [`ARCHITECTURE.md`](./ARCHITECTURE.md), which is the document to
 > read next.
+
+## Not an OpenStreetMap Foundation project
+
+OpenStreetMap and OSM are trademarks of the OpenStreetMap Foundation. The
+package name uses "OSM" because the package works with OpenStreetMap data, as
+section 3.3.6 of the
+[OSMF Trademark Policy](https://osmfoundation.org/wiki/Trademark_Policy)
+permits. This project is not endorsed by or affiliated with the OpenStreetMap Foundation.
 
 ## Attribution — you must display this
 
@@ -125,9 +133,9 @@ import {
   thresholdFor,
   connectedComponents,
   buildRegions,
-} from "gps-plus-slam-osm";
+} from "osm-h3";
 import { latLngToCell } from "h3-js";
-import { SCORE_CHUNK_RES } from "gps-plus-slam-osm";
+import { SCORE_CHUNK_RES } from "osm-h3";
 
 const store = new MemoryBlobStore(); // or your own OPFS/IndexedDB implementation
 const source = new CachingSource(
@@ -187,7 +195,7 @@ Four things worth knowing before you rely on the output:
 ## Installation
 
 ```bash
-pnpm add gps-plus-slam-osm h3-js
+pnpm add osm-h3 h3-js
 ```
 
 `h3-js` is a **peer dependency** (`>=4.2.1` — the version that first shipped `polygonToCellsExperimental`, which cell coverage requires) so that your application and this
@@ -214,6 +222,26 @@ properties, enums or namespaces) and `verbatimModuleSyntax` (a type is
 imported with `type`, or the stripped import asks the browser for a name that
 does not exist), and relative imports carry `.js`. The labs' route table is
 `GpsPlusSlamJs_DesignSystem/serve-routes.mjs`.
+
+## Releasing
+
+`.github/workflows/publish-osm-h3.yml` publishes the package to npm through
+npm Trusted Publishing (OIDC, no token) when a GitHub Release with a tag
+`osm-h3@<version>` is published. The tag must equal `osm-h3@` plus
+`package.json#version`, or the workflow stops before publishing; a release
+marked as a pre-release lands on the `next` dist-tag. Releases of the app
+framework use `app-framework@` tags and `publish.yml`, so the two streams
+never trigger each other.
+
+The first version is published by hand (`pnpm publish --access public` in
+this folder), because npm offers the trusted-publisher settings only for a
+package that already exists. Then register the trusted publisher on npmjs.com
+(osm-h3, Settings, Trusted Publisher: GitHub Actions, organization
+`cs-util-com`, repository `location-based-webxr`, workflow
+`publish-osm-h3.yml`, no environment). A new trusted-publisher entry must see
+its first successful publish within 2 days, or it expires and has to be set up
+again ([npm docs](https://docs.npmjs.com/trusted-publishers)), so register it
+only when the next release is ready to go out.
 
 ## License
 

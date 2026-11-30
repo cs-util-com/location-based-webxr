@@ -22,7 +22,7 @@ const page = new DOMParser().parseFromString(
 // The menus get their role from menu-button.ts at run time: named by id.
 const items = [
   ...page.querySelectorAll<HTMLElement>(
-    ':is(#file-menu, #edit-menu, #view-menu) [role^="menuitem"]',
+    ':is(#file-menu, #edit-menu, #view-menu, #scene-menu, #object-menu) [role^="menuitem"]',
   ),
 ];
 
@@ -58,8 +58,31 @@ describe("edit.html's menu items", () => {
       "edit-duplicate": "Control+D",
       "edit-delete": "Delete",
       "edit-add": "Control+K",
+      "object-copy": "Control+C",
+      "object-cut": "Control+X",
+      "object-paste": "Control+V",
+      "object-duplicate": "Control+D",
+      "object-delete": "Delete",
       "studio-top": "T",
       "studio-frame": "F",
     });
+  });
+
+  // Why: the object menu (a right click on an object or a tree row) is
+  // the Edit menu's selection commands where the creator pointed; the
+  // same words and keys in both, so neither teaches the other wrong.
+  it("give the object menu the Edit menu's selection commands, words and keys", () => {
+    const of = (menu: string) =>
+      [...page.querySelectorAll<HTMLElement>(`${menu} [role="menuitem"]`)].map(
+        (item) => ({
+          words: item.textContent.replace(/\s+/g, " ").trim(),
+          keys: item.getAttribute("aria-keyshortcuts"),
+        }),
+      );
+    const edit = of("#edit-menu").filter((item) =>
+      /^(Copy|Cut|Paste|Duplicate|Delete)/.test(item.words),
+    );
+    expect(of("#object-menu")).toEqual(edit);
+    expect(edit).toHaveLength(5);
   });
 });

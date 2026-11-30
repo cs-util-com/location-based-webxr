@@ -33,7 +33,7 @@ import {
   type RacingProviderStats,
   type GeoidModel,
   type LatLng,
-} from "gps-plus-slam-osm";
+} from "osm-h3";
 
 import { DEM_ATTRIBUTION_ENTRIES } from "./dem-provider.js";
 import { pickDefaultCategory } from "./default-category.js";
@@ -104,6 +104,8 @@ import {
 import { startArMode, type ArMode } from "./ar-mode.js";
 import { autoElevationEnabled } from "./ar-elevation-auto.js";
 import { shadowCheckEnabled, sunShadowEnabled } from "./ar-sun-shadow.js";
+import { followCityShadows, parseCityShadows } from "./city-shadows.js";
+import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
@@ -149,11 +151,7 @@ import {
 import { attachSheetDrag } from "./sheet-drag.js";
 import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
-import {
-  heightfieldFrom,
-  TERRAIN_EXTENT_M,
-  type Heightfield,
-} from "gps-plus-slam-osm";
+import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
 import { createTerrainCycle } from "./terrain-cycle.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
@@ -199,6 +197,8 @@ import {
   inventedRoofsChanged,
   markingsChanged,
   selectAmbientOcclusion,
+  selectCityShadows,
+  cityShadowsChanged,
   selectColourScheme,
   selectInventedRoofs,
   selectMarkings,
@@ -447,6 +447,8 @@ async function main(): Promise<void> {
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
+    // THE BUILDING SHADOWS (?cityShadows=1, a tier, or auto); off when absent.
+    cityShadows: parseCityShadows(window.location.search),
     // THE LINK'S SCHEME (colour schemes plan 2026-11-10-0841, D6); unknown
     // names open the default with one warning.
     colourScheme: resolveLookChoice(
@@ -710,6 +712,14 @@ async function main(): Promise<void> {
     writeLight(lightUrl, value);
   }, LIGHT_URL_SAMPLE_MS);
   const lightOpen = el("light-open");
+  // The building shadows' device class (a coarse pointer is a phone, as for
+  // the woods governor) and the choice the switch turns on: the link's tier
+  // when it named one (a forced tier for testing), else `auto`.
+  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
+    ? "phone"
+    : "desktop";
+  const bootShadows = selectCityShadows(store.getState());
+  const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
   const lightDialog = createLightDialog({
     parent: el("scene"),
     opener: lightOpen,
@@ -758,12 +768,33 @@ async function main(): Promise<void> {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
     },
+    // The view switches first (it holds frames over the recompile); the
+    // store takes the choice only once the programs linked.
+    buildingShadows: {
+      initial: bootShadows !== "off",
+      available: effectiveShadowTier(shadowOn, shadowDevice) !== "off",
+      onChange: async (on) => {
+        const choice = on ? shadowOn : "off";
+        const failure = await buildingView.switchCityShadows(
+          effectiveShadowTier(choice, shadowDevice),
+        );
+        if (failure !== null) throw new Error(failure);
+        store.dispatch(cityShadowsChanged(choice));
+      },
+    },
   });
   // The view follows the store's AO switch: one redraw, no rebuild.
-  buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
-  store.subscribe(() => {
+  const followViewSettings = (): void => {
     buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
-  });
+  };
+  followViewSettings();
+  store.subscribe(followViewSettings);
+  // And the building shadows' tier in effect on this device class, only
+  // when it changes (a timelapse dispatches every frame, also while the
+  // switch compiles). The link's tier is set here with no link check: the
+  // city's materials do not exist yet at boot, and the switch can always
+  // turn a tier that failed off.
+  followCityShadows(store, shadowDevice, buildingView);
   // THE SUN FOLLOWER (`sun-follow.ts`): the one place the view follows the
   // store's sun (the sun step, its light, the look weights) and the holder
   // of the drivers' timers. Whether the drawn city is the blend is the
@@ -1824,7 +1855,7 @@ async function main(): Promise<void> {
    */
   const geoid = async (): Promise<GeoidModel> => {
     if (geoidModel === undefined) {
-      const { egm96Geoid } = await import("gps-plus-slam-osm/elevation/egm96");
+      const { egm96Geoid } = await import("osm-h3/elevation/egm96");
       geoidModel = egm96Geoid();
     }
     return geoidModel;

@@ -147,6 +147,11 @@ export const shotKey = (pose: PoseId, q: number): string =>
 export interface FeatureMatchStoreDeps {
   readonly storage: KeyValueStorage;
   readonly session: string;
+  /**
+   * When this page load started (epoch ms; `Date.now()` when left out): a
+   * run not started yet starts at it, a resumed run keeps its stored start.
+   */
+  readonly startedAt?: number;
   /** `URL.revokeObjectURL`. */
   readonly revokeUrl: (url: string) => void;
   /** Where the plan's photos outlive a reload; null keeps them in memory. */
@@ -306,6 +311,7 @@ export function createFeatureMatchStore(deps: FeatureMatchStoreDeps) {
     reducer: featureMatchReducer,
     preloadedState: initialFeatureMatchState({
       session: deps.session,
+      startedAt: deps.startedAt ?? Date.now(),
       ...(flat ? { flat } : {}),
       ...(plan ? { plan } : {}),
     }),

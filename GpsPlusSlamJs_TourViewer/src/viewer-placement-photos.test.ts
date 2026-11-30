@@ -10,6 +10,7 @@
  * read none of their files.
  */
 import { describe, expect, it, vi } from "vitest";
+import { tourManifestIs } from "./test-support/open-tour.js";
 import { Scene, Texture } from "three";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import type {
@@ -174,7 +175,7 @@ function harness(input: {
     loadContentEntry: loadEntry,
   } as unknown as TourSession;
   ctx.tourDocument.open(tourOf(input.objects ?? []));
-  ctx.tourManifestStatus = "settled";
+  tourManifestIs(ctx, "settled");
   ctx.scanGate = { kind: "passed", via: "code" };
   const seams = {
     schedule: () => () => undefined,

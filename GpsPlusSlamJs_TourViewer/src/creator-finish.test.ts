@@ -33,6 +33,7 @@ import {
   finishFailed,
   finishRunning,
 } from "./finish-status.js";
+import { tourManifestIs } from "./test-support/open-tour.js";
 import { describe, expect, it, vi } from "vitest";
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import { existsSync, readFileSync } from "node:fs";
@@ -305,7 +306,7 @@ async function wireFinishable(options: {
     ) as object),
     ...options.sessionExtras,
   }) as never;
-  ctx.tourManifestStatus = "settled";
+  tourManifestIs(ctx, "settled");
   const tour = ctx.tourDocument;
   // Opened as the page opens a creator's tour (`archive-open.ts`); a
   // recording's camera captures start no station.

@@ -104,8 +104,8 @@ listed in `index.html.md`. The concerns and their modules:
   instrument (`qr-perf-report.ts`) is created and handed to the viewer
   pipeline and the AR entry; its report is the Copy log's next section.
   `hooks.stopStations` stops the follower (and its travel) and pauses
-  every voice; `hooks.releaseTourMedia` (a
-  tour's close) lets every voice go (`narration.reset()`).
+  every voice; the open path's `releaseTourMedia` (a
+  tour's close, `tour-events.ts`) lets every voice go (`narration.reset()`).
 - `viewer-placement.ts` - the viewer pipeline and the photo placement
   (`createViewerPlacement`).
 - `ar-entry.ts` - the AR entry, the runtime start/end, the status line
@@ -198,29 +198,26 @@ listed in `index.html.md`. The concerns and their modules:
   `storedCodeVotes` (the viewer placement's vote half for a creator's
   pipeline at a stored code; null until wired), `creatorCanStartOnCodes`
   (whether a creator may start AR without location; false until wired),
-  `presentTourForPrint`, and `presentLocalTour` - a FILE-opened tour, tour
-  kit plan K0: the print step keeps asking for a link and a creator's
-  wizard opens step 3, or stays in step 5, without remembering a link;
-  and `presentUnverifiedLink` - step 2's link printed unverified;
-  and `presentTourCodes` - the print step re-reads the codes, when the
-  tour's arrive and whenever the creator setup's set of codes changes
-  (follow-up F16);
-  and `presentTourInfo` - for a visitor, `visitor-start.ts`'s page
-  (with `URL.createObjectURL` and `pictureProblem` for the cover) and the
-  contact line under `#error` (`tour-contact.ts`, also re-rendered by a
-  `MutationObserver` on the error box: W2 of the tour editor plan
-  2026-10-17-1816), shown too while the open tour is not finished yet
-  (`tour-unfinished.ts`: the start page says so); for a creator, the note
-  under the visitor link (`#visitor-link-note`, `unfinishedNote`: what a
-  visitor of the hosted file reads while it is not finished) and step 3's "Tour name" field
-  (`tour-name-field.ts`), which renames the tour through
-  `setup.renameTour` when it is left - and at every Finish's start
-  (`beforeFinish`), since that tap may not fire "change" - and says a
-  refusal in `#tour-name-error`),
   and callers read the hooks at call time - which
   is what keeps the modules free of import cycles (`check:cycles` is in
   the gate). A hook read before its owner is wired is the no-op from
   `createUnwiredHooks()`, never a throw.
+- **The open path's calls are passed at construction, not hooks:**
+  `wireArchiveOpen` is wired last and takes `wireTourEvents(...)`
+  (`tour-events.ts`) over the print panel, the wizard, the creator
+  setup, the viewer placement, the AR entry and the mode's views
+  (`tourViews`: for a visitor, `visitor-start.ts`'s page with
+  `URL.createObjectURL` and `pictureProblem` for the cover, the contact
+  line under `#error` (`tour-contact.ts`, also re-rendered by a
+  `MutationObserver` on the error box: W2 of the tour editor plan
+  2026-10-17-1816) and the visitor screen's line; for a creator, step
+  3's "Tour name" field (`tour-name-field.ts`, which renames the tour
+  through `setup.renameTour` when it is left - and at every Finish's
+  start, `beforeFinish`, since that tap may not fire "change" - and says
+  a refusal in `#tour-name-error`) and the note under the visitor link
+  (`#visitor-link-note`)). The creator setup's set of codes changing
+  re-reads the print step's codes directly (`print.presentCodes()`,
+  follow-up F16).
 - The mode (`?qr=` present = visitor, else creator; DEC-N1) is read once
   at boot (switching = reload); `?nocache=1` or a
   browser without the Cache API means no cache store (the Storage section
@@ -260,7 +257,9 @@ sidecars name the unit tests beneath each concern.
 
 ## Leaving with an unsaved tour file (UI round 1, U2)
 
-`hooks.confirmLeaveTour` asks `setup.leaveQuestion()` (`finish-guard.ts`)
+The open's `confirmLeaveTour` call (an `ArchiveOpenCalls` member built
+by `wireTourEvents` in `tour-events.ts`) asks `setup.leaveQuestion()`
+(`finish-guard.ts`)
 before another tour replaces the open one while the creator's rebuilt file
 was not saved, and a `beforeunload` handler asks the browser's own question
 before the page goes (partial on Android; the draft survives the rest).

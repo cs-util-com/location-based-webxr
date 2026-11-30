@@ -1,13 +1,9 @@
 /**
- * Why this test matters (S1 milestone review #4): a tour opened INTO a
- * running AR session is placed from the open path at once
- * (`hooks.tryPlaceTour()`), and its content lives in `tour.json`. The
- * content's placement waits while the manifest is "pending" - but only if
- * the open has SAID it is pending before it calls the trigger. Called
- * first, the trigger sees the teardown's "settled" with no manifest,
- * places nothing, and latches that for the whole session. The order is a
- * property of one function's source, which no behavioural test of the
- * open (its session is mocked away) reaches.
+ * Why this test matters: the open's readiness mark is what the e2e reads,
+ * and the open's session is mocked away in the behavioural tests, so the
+ * guard on it is pinned in the source. (The open's other order, the
+ * manifest pending before the first placement trigger, is behavioural in
+ * `tour-events.wiring.test.ts`.)
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,19 +13,6 @@ const source = readFileSync(
   fileURLToPath(new URL("./archive-open.ts", import.meta.url)),
   "utf8",
 );
-
-describe("the open marks the manifest pending before it places the tour", () => {
-  it("sets the pending status before the first placement trigger after the session is installed", () => {
-    const installed = source.indexOf("ctx.session = opened;");
-    expect(installed).toBeGreaterThan(-1);
-    const after = source.slice(installed);
-    const pending = after.indexOf('ctx.tourManifestStatus = "pending";');
-    const trigger = after.indexOf("hooks.tryPlaceTour();");
-    expect(pending).toBeGreaterThan(-1);
-    expect(trigger).toBeGreaterThan(-1);
-    expect(pending).toBeLessThan(trigger);
-  });
-});
 
 describe("only the open in place marks the tour settled (follow-up F14)", () => {
   // Why: the e2e read "settled" as "this tour is open". An older open whose

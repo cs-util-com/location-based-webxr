@@ -9,6 +9,7 @@
  * new walk takes the reached blocks out again.
  */
 import { describe, expect, it, vi } from "vitest";
+import { tourManifestIs } from "./test-support/open-tour.js";
 import { Object3D, Scene, Vector3 } from "three";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import type {
@@ -173,7 +174,7 @@ function harness(
     loadContentEntry: () => Promise.resolve(new Blob([])),
   } as unknown as TourSession;
   ctx.tourDocument.open(tourOf([], { stations: [...stations] }));
-  ctx.tourManifestStatus = "settled";
+  tourManifestIs(ctx, "settled");
   ctx.scanGate = { kind: "passed", via: "code" };
   const labels: string[] = [];
   const seams = {

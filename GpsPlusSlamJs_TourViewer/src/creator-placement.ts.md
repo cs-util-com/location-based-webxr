@@ -74,7 +74,8 @@ troubleshooting recording's record of each placement. Split out of
     the tour opens - from its printed code through the camera
     (`scan-open.ts`), or from a link or a file - and the panel's first
     line says so (`NO_TOUR_PLACING_LOCKED` in `qr-author-mode.ts`).
-  - **Open means its manifest settled** (`ctx.tourManifestStatus`), not
+  - **Open means its manifest settled** (the store's `viewerSession`,
+    `selectManifestStatus`), not
     only the session set: the page sets the session before `tour.json`
     has arrived, and only the manifest's settle opens the tour document
     (`archive-open.ts`). A pin placed in between landed in the "no tour"

@@ -66,7 +66,7 @@ const SITES_OUT_DIR = join(OUT_DIR, "sites");
  */
 const FETCH_RES = 10;
 const USER_AGENT =
-  "gps-plus-slam-osm-fixture-capture/0.1 (+https://github.com/cs-util-com/location-based-webxr)";
+  "osm-h3-fixture-capture/0.1 (+https://github.com/cs-util-com/location-based-webxr)";
 
 /**
  * Independently operated instance first. During development the main

@@ -96,6 +96,7 @@ import {
   type TourViewerSession,
   type TourViewerStore,
 } from "./tour-viewer-session.js";
+import { selectManifestStatus } from "./viewer-session-slice.js";
 
 /** A tour without stations: one array, so the gate's memo on the
  *  stations holds while there are none. */
@@ -369,7 +370,11 @@ export function wireArEntry(deps: {
   function unfinishedTour(): {
     unfinished?: { readonly contact: string | undefined };
   } {
-    if (mode !== "visitor" || ctx.tourManifestStatus !== "settled") return {};
+    if (
+      mode !== "visitor" ||
+      selectManifestStatus(ctx.store.getState()) !== "settled"
+    )
+      return {};
     const manifest = ctx.tourDocument.manifest();
     return tourUnfinished(manifest)
       ? { unfinished: { contact: manifest?.contact } }

@@ -16,6 +16,11 @@
  */
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import {
+  setLevelTexts,
+  setLevels,
+  tourManifestIs,
+} from "./test-support/open-tour.js";
+import {
   finishErrorLine,
   finishFailed,
   finishRunning,
@@ -1058,18 +1063,21 @@ describe(
     it("names the code in the refused line when the tour has several", async () => {
       const a = await firstVisit();
       // The tour also holds another code, listed before this page's.
-      a.ctx.currentLevels = new Map([
-        [
-          "other0000001",
-          {
-            version: 1,
-            qr: {
-              text: "https://example.invalid/?qr=other",
-              physicalSizeM: 0.16,
-            },
-          } as never,
-        ],
-      ]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [
+            "other0000001",
+            {
+              version: 1,
+              qr: {
+                text: "https://example.invalid/?qr=other",
+                physicalSizeM: 0.16,
+              },
+            } as never,
+          ],
+        ]),
+      );
       a.beginVisit();
       a.setAlignment(yawAlignment(0, [60, 400, 0]));
       a.seeTheCode();
@@ -1417,7 +1425,7 @@ async function openFinishableTour(
     loadEntryText: (filename: string) =>
       Promise.resolve(levels.find((l) => l.path === filename)?.data ?? ""),
   } as never;
-  a.ctx.tourManifestStatus = "settled";
+  tourManifestIs(a.ctx, "settled");
   // The tour's file is the empty one, unless the test already gave the
   // page a tour; work placed before it opened comes along (scan-to-open
   // plan §9 #5).
@@ -1701,10 +1709,13 @@ describe(
       await openFinishableTour(a, { levels: [stored] });
       // As the tour's open sets them (`archive-open.ts`): the parsed levels
       // and their texts.
-      a.ctx.currentLevels = new Map([
-        [stored.id, parseQrLevel(JSON.parse(stored.json) as unknown)],
-      ]);
-      a.ctx.currentLevelTexts = new Map([[stored.id, stored.json]]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [stored.id, parseQrLevel(JSON.parse(stored.json) as unknown)],
+        ]),
+      );
+      setLevelTexts(a.ctx, new Map([[stored.id, stored.json]]));
       a.setAlignment(yawAlignment(30, [20, 401, -8]));
       // B, new: measured first, it takes the hand.
       await a.mint(
@@ -2059,9 +2070,12 @@ describe(
       const hosted = await storedByAnEarlierPage();
       const a = authoring();
       await openFinishableTour(a, { levels: [hosted] });
-      a.ctx.currentLevels = new Map([
-        [hosted.id, parseQrLevel(JSON.parse(hosted.json) as unknown)],
-      ]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [hosted.id, parseQrLevel(JSON.parse(hosted.json) as unknown)],
+        ]),
+      );
       a.setAlignment(SECOND);
       await a.mint();
 
@@ -2096,10 +2110,13 @@ describe(
       const hosted = await storedByAnEarlierPage();
       const a = authoring();
       await openFinishableTour(a, { levels: [hosted] });
-      a.ctx.currentLevels = new Map([
-        [hosted.id, parseQrLevel(JSON.parse(hosted.json) as unknown)],
-      ]);
-      a.ctx.currentLevelTexts = new Map([[hosted.id, hosted.json]]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [hosted.id, parseQrLevel(JSON.parse(hosted.json) as unknown)],
+        ]),
+      );
+      setLevelTexts(a.ctx, new Map([[hosted.id, hosted.json]]));
       a.setAlignment(SECOND);
       await a.mint();
       expect(lastKept(a)).toBe("hosted-level");
@@ -2223,18 +2240,21 @@ describe("the creator's scan card", { timeout: SLOW_MS }, () => {
 
   /** A tour with a measured code, as far as the card reads one. */
   function measuredTour(a: ReturnType<typeof authoring>): void {
-    a.ctx.currentLevels = new Map([
-      [
-        "measured0001",
-        {
-          version: 1,
-          qr: {
-            physicalSizeM: 0.16,
-            geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
-          },
-        } as never,
-      ],
-    ]);
+    setLevels(
+      a.ctx,
+      new Map([
+        [
+          "measured0001",
+          {
+            version: 1,
+            qr: {
+              physicalSizeM: 0.16,
+              geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
+            },
+          } as never,
+        ],
+      ]),
+    );
   }
 
   it("asks first for the code, until this visit has seen it - and never blocks placing", async () => {
@@ -2289,9 +2309,10 @@ describe("the creator's scan card", { timeout: SLOW_MS }, () => {
 
   it("never shows for a tour without a measured code", () => {
     const a = authoring();
-    a.ctx.currentLevels = new Map([
-      ["bare00000001", { version: 1, qr: {} } as never],
-    ]);
+    setLevels(
+      a.ctx,
+      new Map([["bare00000001", { version: 1, qr: {} } as never]]),
+    );
     a.beginVisit();
     a.setup.renderAuthorReadout();
     expect(a.scanCard.root.hidden).toBe(true);
@@ -3433,7 +3454,7 @@ describe(
     it("names the code on the result screen whenever the tour has several, even if one decided", async () => {
       const { a } = await twoStoredCodesSeenAgain({ onlyA: true });
       await openFinishableTour(a);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(a.dom.finishStatus.textContent).toMatch(/Code \d: /);
@@ -3449,7 +3470,7 @@ describe(
     it("says on the result screen when the visit was turned a lot to fit the code", async () => {
       const { a } = await secondVisit({ yawDeg: 70, northM: 3, walkM: 10 });
       await openFinishableTour(a);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(a.dom.finishStatus.textContent).toMatch(
@@ -3491,7 +3512,7 @@ describe(
         )!.object.geo;
       expect(worldOf(bank).distanceTo(worldOf(placed))).toBeLessThan(0.1);
       await openFinishableTour(a);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(a.dom.finishStatus.textContent).toMatch(
@@ -3540,7 +3561,7 @@ describe(
     it("says nothing of a turn when the visit fits the code within the threshold", async () => {
       const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 10 });
       await openFinishableTour(a);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(a.dom.finishStatus.textContent).not.toMatch(/disagree/);
@@ -3549,7 +3570,7 @@ describe(
     it("names each code on the result screen when the tour has several", async () => {
       const { a } = await twoStoredCodesSeenAgain();
       await openFinishableTour(a);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(a.dom.finishStatus.textContent).toMatch(/Code 1: /);
@@ -3802,7 +3823,7 @@ describe(
         await flush();
         a.endVisit();
         await openFinishableTour(a);
-        a.ctx.tourManifestStatus = "settled";
+        tourManifestIs(a.ctx, "settled");
         a.dom.finishButton.click();
         await finished(a.ctx);
         expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
@@ -3911,19 +3932,22 @@ describe(
         walkM: 30,
       });
       // A second code of the tour stands right at the near pin.
-      a.ctx.currentLevels = new Map([
-        [
-          "other0000001",
-          {
-            version: 1,
-            qr: {
-              text: "https://example.invalid/?qr=other",
-              physicalSizeM: 0.16,
-              geo: { ...before.get("near")!, rotation: [0, 0, 0, 1] },
-            },
-          } as never,
-        ],
-      ]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [
+            "other0000001",
+            {
+              version: 1,
+              qr: {
+                text: "https://example.invalid/?qr=other",
+                physicalSizeM: 0.16,
+                geo: { ...before.get("near")!, rotation: [0, 0, 0, 1] },
+              },
+            } as never,
+          ],
+        ]),
+      );
       a.endVisit();
       expect(a.codes.inHand()?.json).not.toBe(stored.json);
       expect(codePosition(a)?.applied).toBe(true);
@@ -4060,7 +4084,7 @@ describe(
 
       const a = authoring();
       await openFinishableTour(a, { levels: [hosted] });
-      a.ctx.currentLevels = new Map([[hosted.id, parseQrLevel(parsed)]]);
+      setLevels(a.ctx, new Map([[hosted.id, parseQrLevel(parsed)]]));
       expect(a.ctx.activeSizeM).not.toBeCloseTo(0.3, 3);
       a.setAccuracy(5);
       a.setAlignment(yawAlignment(20, [3, 400, 0]));
@@ -4085,7 +4109,7 @@ describe(
       a.setWalk(walkOf(30, 4));
       a.seeTheCode();
       await flush();
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
@@ -4615,9 +4639,10 @@ describe(
       const inHand = a.codes.inHand()!;
       const otherText = `${TEXT}&n=2`;
       const otherId = await qrCodeId(otherText);
-      a.ctx.currentLevels = new Map([
-        [otherId, parseQrLevel(JSON.parse(inHand.json) as unknown)],
-      ]);
+      setLevels(
+        a.ctx,
+        new Map([[otherId, parseQrLevel(JSON.parse(inHand.json) as unknown)]]),
+      );
       for (let i = 0; i < 8; i += 1) {
         captured.configs.at(-1)?.onDetection?.({
           ...detection(i),
@@ -4670,7 +4695,7 @@ describe(
         10_000,
       );
       const second = a.codes.inHand()!;
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
@@ -5132,9 +5157,12 @@ describe(
       const stored = a.codes.inHand()!;
       a.endVisit();
       // Code A is the tour's now, as a hosted level.
-      a.ctx.currentLevels = new Map([
-        [stored.id, parseQrLevel(JSON.parse(stored.json) as unknown)],
-      ]);
+      setLevels(
+        a.ctx,
+        new Map([
+          [stored.id, parseQrLevel(JSON.parse(stored.json) as unknown)],
+        ]),
+      );
 
       a.beginVisit();
       // Walked distances must be known for the nearest-code rule; a GPS
@@ -5613,7 +5641,7 @@ describe(
       (
         a.ctx.session as unknown as { readWholeArchive: () => Promise<Blob> }
       ).readWholeArchive = () => Promise.reject(new Error("offline"));
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
@@ -5649,7 +5677,7 @@ describe(
       (
         a.ctx.session as unknown as { readWholeArchive: () => Promise<Blob> }
       ).readWholeArchive = () => Promise.reject(new Error("offline"));
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
@@ -5725,7 +5753,7 @@ describe(
       await a.mint();
       a.endVisit();
       await visitSeeing(a, 30);
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
@@ -5785,7 +5813,7 @@ describe(
       (
         a.ctx.session as unknown as { readWholeArchive: () => Promise<Blob> }
       ).readWholeArchive = () => Promise.reject(new Error("offline"));
-      a.ctx.tourManifestStatus = "settled";
+      tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
       expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();

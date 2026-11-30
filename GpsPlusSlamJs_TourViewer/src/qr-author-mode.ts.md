@@ -67,10 +67,10 @@ codeSeen, dismissed })` - the AR visit's first hint, on the creator's
   session, its `tour.json` still loading): "Your tour is still opening.
   You can place once it is open, so nothing is lost." Placing is locked
   then too, since only the manifest's settle opens the tour document.
-  `creator-setup.ts` leads with it while `ctx.tourManifestStatus` is
-  `pending`.
+  `creator-setup.ts` leads with it while the open tour's manifest is
+  `pending` (`selectManifestStatus`).
 - `TOUR_BROKEN_PLACING_LOCKED` - the third sibling, once the open tour's
-  `tour.json` did not read (`ctx.tourManifestStatus` `broken`): "Your
+  `tour.json` did not read (`selectManifestStatus` `broken`): "Your
   tour's file did not read, so placing stays locked. Open the tour
   again." Placing stays locked then, and `finishBlockedLead` is silent
   while no work is held (`finishReadiness` says `not-measured` first), so
