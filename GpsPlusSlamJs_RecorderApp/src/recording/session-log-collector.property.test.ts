@@ -77,10 +77,14 @@ describe('createSessionLogCollector (properties)', () => {
   it('bounds the copy, keeps the header and both ends, and counts what it leaves out', () => {
     fc.assert(
       fc.property(
-        fc.array(fc.integer({ min: 0, max: 5000 }), { maxLength: 80 }),
-        fc.integer({ min: 1, max: 100 }),
+        // Long enough sessions that most cases are over the bound.
+        fc.array(fc.integer({ min: 0, max: 5000 }), {
+          minLength: 15,
+          maxLength: 80,
+        }),
+        fc.integer({ min: 15, max: 100 }),
         fc.integer({ min: 0, max: 110 }),
-        fc.integer({ min: 30_000, max: 120_000 }),
+        fc.integer({ min: 30_000, max: 60_000 }),
         (lengths, cap, headLines, maxChars) => {
           let listener: ((entry: LogEntry) => void) | null = null;
           const collector = createSessionLogCollector({
@@ -104,11 +108,10 @@ describe('createSessionLogCollector (properties)', () => {
           const copy = collector.text(maxChars);
           const fullLines = full.trimEnd().split('\n');
           const lines = copy.trimEnd().split('\n');
-          if (full.length <= maxChars) {
-            expect(copy).toBe(full);
-            return;
-          }
           expect(copy.length).toBeLessThanOrEqual(maxChars);
+          // A text that fits is copied whole; only a longer one is cut.
+          expect(copy === full).toBe(full.length <= maxChars);
+          fc.pre(full.length > maxChars);
           expect(lines[0]).toBe(fullLines[0]);
           expect(lines[1]).toBe(fullLines[1]);
           expect(lines.at(-1)).toBe(fullLines.at(-1));
