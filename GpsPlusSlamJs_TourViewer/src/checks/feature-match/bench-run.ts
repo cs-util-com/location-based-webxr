@@ -102,12 +102,6 @@ export interface StageTiming {
   readonly extractMs: readonly [number, number];
   /** Matching the two frames' features (nearest neighbour or a model run). */
   readonly matchMs: number;
-  /** The geometric check of the matches. */
-  readonly verifyMs: number;
-  /** Matches the geometric check kept; 0 when it found no model. */
-  readonly inliers: number;
-  /** The check's sampling rounds. */
-  readonly verifyIters: number;
   readonly keypoints: readonly [number, number];
   readonly matches: number;
 }

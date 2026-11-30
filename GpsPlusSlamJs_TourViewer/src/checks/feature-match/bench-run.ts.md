@@ -9,7 +9,7 @@ The benchmark loop: loads each method, runs it per input size with a warm-up and
 - `CORRECT_TOL_PX = 3`.
 - `Features { count, descriptorBytes, x, y, payload }` (keypoints in frame pixels; `payload` is the method's own descriptor data).
 - `MethodRunner { backend, downloads, initMs, notes, extract(frame), match(a, b), dispose() }`; `BenchMethod { id, label, backend?, init() }`: `backend` is the one asked for, on a method that runs a model (ONNX Runtime, LiteRT); SIFT has none.
-- `StageTiming { resizeMs, claheMs: [a, b] | null, extractMs: [a, b], keypoints: [a, b], matchMs, matches, verifyMs, inliers, verifyIters }`: one size's stages, recorded by the engine SIFT arms (`engine-sift-arms.ts`) as `SizeResult.stages`; the benchmark loop records none.
+- `StageTiming { resizeMs, claheMs: [a, b] | null, extractMs: [a, b], keypoints: [a, b], matchMs, matches }`: one size's stages, recorded by the engine SIFT arms (`engine-sift-arms.ts`) as `SizeResult.stages`; the benchmark loop records none.
 - `LoadTiming { modelFrom: "cache" | "network", modelMs, modelBytes, hashMs, sessionMs }`: a model load, as `MethodResult.load`.
 - `BenchInput { a, b, warp | null }`; `MethodResult` (with one `SizeResult` per size); `BenchHooks { now, yieldToUi, log, onSize? }`.
 - `Points { x, y }` and `SizeSample { a, b, pairs }`: the keypoints of both frames and the match pairs (`pairs[2k]` an index into `a`, `pairs[2k+1]` into `b`) of the last timed round, in the pixels of the size computed (`SizeResult.width x height`). `SizeResult.sample` is that sample, or null when the size failed.

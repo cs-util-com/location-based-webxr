@@ -612,9 +612,6 @@ describe("the engine SIFT arms in the queue", () => {
       keypoints: [5, 6] as const,
       matchMs: 4,
       matches: 2,
-      verifyMs: 1,
-      inliers: 0,
-      verifyIters: 0,
     };
     const nn = {
       ...result("engine-sift-nn"),

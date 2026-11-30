@@ -8,11 +8,12 @@
  *   and 0.2;
  * - the same LightGlue arms on a CLAHE front end (tiles 8, clip 2).
  *
- * Every arm's matches go through one geometric check (essential matrix
- * by sampled 8-point fits), and every stage is timed per pair (`StageTiming`). sift.js and
- * geometry.js (Splat.js, MIT) are imported at run time from a pinned
- * commit; the model loads once per worker (`loadEngine`), from the Cache
- * API when a checked copy is there.
+ * The arms report raw matches with both keypoint sets, like every other
+ * method; checking them against the scene's geometry is the PC's job,
+ * from the run zip. Every stage is timed per pair (`StageTiming`).
+ * sift.js (Splat.js, MIT) is imported at run time from a pinned commit;
+ * the model loads once per worker (`loadEngine`), from the Cache API when
+ * a checked copy is there.
  *
  * @see engine-sift-arms.ts.md
  */
@@ -53,10 +54,6 @@ import {
   type SiftKeypoints,
 } from "./sift-lightglue-io";
 
-/** geometry.js at the same pinned commit as sift.js; it has no imports. */
-export const GEOMETRY_URL =
-  "https://cdn.jsdelivr.net/gh/arrival-space/splat.js@a84620c05f210a304b2d8de1d5c9f19d3657126f/src/sfm/geometry.js";
-
 /** Long edges of the nearest neighbour arm. */
 const ENGINE_NN_EDGES: readonly number[] = [480, 640];
 /** The long edge of the LightGlue arms. */
@@ -67,19 +64,6 @@ const ENGINE_MAX_FEATURES = 2000;
 const ENGINE_RATIO = 0.8;
 /** LightGlue matches are kept when their score is above the bar. */
 const SCORE_BARS: readonly number[] = [0.1, 0.2];
-
-/**
- * The geometric check's parameters. Photos carry no intrinsics, so the
- * focal length is assumed (0.75 x the long edge, a typical phone main
- * camera's field of view); a wrong focal length moves the threshold in
- * pixels, not which matches agree.
- */
-export const VERIFY = {
-  focalPerLongEdge: 0.75,
-  thresholdPx: 1,
-  maxIters: 2000,
-  seed: 1,
-} as const;
 
 /** Kept-runner ids and every arm's id start with this. */
 export const ENGINE_ID_PREFIX = "engine-sift-";
@@ -100,48 +84,21 @@ type DetectSift = (
   peakScale: number,
 ) => SiftKeypoints;
 
-/** What geometry.js `ransacE` writes into its stats argument. */
-interface RansacStats {
-  iters?: number;
-}
-
-/** geometry.js `ransacE`: points as `[x, y]` in normalized units. */
-export type RansacE = (
-  x1s: number[][],
-  x2s: number[][],
-  thresh: number,
-  rng: () => number,
-  maxIters: number,
-  stats: RansacStats,
-) => { readonly inliers: readonly number[] } | null;
-
-/** The run-time imported functions the arms use. */
+/** The run-time imported function the arms use. */
 export interface EngineTools {
   readonly detect: DetectSift;
-  readonly ransacE: RansacE;
-  readonly makeRng: (seed: number) => () => number;
 }
 
-function exported(mod: unknown, name: string, file: string): unknown {
+/** sift.js's `detectSift`, or an error saying it is missing. */
+export function engineToolsOf(sift: unknown): EngineTools {
   const fn =
-    typeof mod === "object" && mod !== null
-      ? (mod as Record<string, unknown>)[name]
+    typeof sift === "object" && sift !== null
+      ? (sift as Record<string, unknown>)["detectSift"]
       : undefined;
   if (typeof fn !== "function") {
-    throw new Error(`${file}: no ${name} export`);
+    throw new Error("sift.js: no detectSift export");
   }
-  return fn;
-}
-
-/** The functions from the two modules, or an error naming what is missing. */
-export function engineToolsOf(sift: unknown, geometry: unknown): EngineTools {
-  return {
-    detect: exported(sift, "detectSift", "sift.js") as DetectSift,
-    ransacE: exported(geometry, "ransacE", "geometry.js") as RansacE,
-    makeRng: exported(geometry, "makeRng", "geometry.js") as (
-      seed: number,
-    ) => () => number,
-  };
+  return { detect: fn as DetectSift };
 }
 
 /**
@@ -240,52 +197,6 @@ export function pairsAboveScore(
   return Int32Array.from(pairs);
 }
 
-/** What the geometric check found. */
-export interface Verification {
-  readonly inliers: number;
-  readonly iters: number;
-}
-
-/**
- * The matches' essential matrix by sampled 8-point fits (`VERIFY`): how many agree with
- * the best one and how many rounds it took. Fewer than 8 matches cannot
- * give a model: 0 inliers, 0 rounds. Both frames have `width` x `height`.
- */
-export function verifyMatches(
-  pairs: Int32Array,
-  a: Points,
-  b: Points,
-  width: number,
-  height: number,
-  tools: Pick<EngineTools, "ransacE" | "makeRng">,
-): Verification {
-  const n = pairs.length / 2;
-  if (n < 8) {
-    return { inliers: 0, iters: 0 };
-  }
-  const f = VERIFY.focalPerLongEdge * Math.max(width, height);
-  const cx = (width - 1) / 2;
-  const cy = (height - 1) / 2;
-  const x1s: number[][] = [];
-  const x2s: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const ia = pairs[2 * i]!;
-    const ib = pairs[2 * i + 1]!;
-    x1s.push([(a.x[ia]! - cx) / f, (a.y[ia]! - cy) / f]);
-    x2s.push([(b.x[ib]! - cx) / f, (b.y[ib]! - cy) / f]);
-  }
-  const stats: RansacStats = {};
-  const res = tools.ransacE(
-    x1s,
-    x2s,
-    VERIFY.thresholdPx / f,
-    tools.makeRng(VERIFY.seed),
-    VERIFY.maxIters,
-    stats,
-  );
-  return { inliers: res?.inliers.length ?? 0, iters: stats.iters ?? 0 };
-}
-
 /** A load that worked, or why it did not. */
 type Loaded<T> =
   | { readonly ok: true; readonly value: T }
@@ -304,7 +215,7 @@ interface EngineLightGlue {
 export interface EngineLoaded {
   readonly backend: AlikedBackend;
   readonly tools: Loaded<EngineTools>;
-  /** Importing sift.js and geometry.js. */
+  /** Importing sift.js. */
   readonly toolsMs: number;
   readonly toolDownloads: readonly DownloadRecord[];
   readonly lightGlue: Loaded<EngineLightGlue>;
@@ -314,7 +225,7 @@ export interface EngineLoaded {
 }
 
 /**
- * Loads sift.js, geometry.js and the LightGlue model on `backend`. Never
+ * Loads sift.js and the LightGlue model on `backend`. Never
  * rejects: a failure is kept in the result, so the arms that do not need
  * the failed part still run (no model: the nearest neighbour arm runs).
  */
@@ -329,25 +240,20 @@ export async function loadEngine(
   const t0 = deps.now();
   let tools: Loaded<EngineTools>;
   try {
-    const [sift, geometry] = await Promise.all([
-      deps.importModule(SIFT_URL),
-      deps.importModule(GEOMETRY_URL),
-    ]);
-    tools = { ok: true, value: engineToolsOf(sift, geometry) };
+    tools = {
+      ok: true,
+      value: engineToolsOf(await deps.importModule(SIFT_URL)),
+    };
   } catch (e) {
     tools = { ok: false, error: `init: ${errorText(e)}` };
   }
   const toolsMs = deps.now() - t0;
-  const toolDownloads: DownloadRecord[] = [];
-  for (const [url, label] of [
-    [SIFT_URL, "sift.js"],
-    [GEOMETRY_URL, "geometry.js"],
-  ] as const) {
-    const r = summarizeResources(deps.resources(), url, label);
-    if (r) {
-      toolDownloads.push(r);
-    }
-  }
+  const siftDownload = summarizeResources(
+    deps.resources(),
+    SIFT_URL,
+    "sift.js",
+  );
+  const toolDownloads: DownloadRecord[] = siftDownload ? [siftDownload] : [];
   let lightGlue: Loaded<EngineLightGlue>;
   if (!tools.ok) {
     lightGlue = tools;
@@ -409,7 +315,6 @@ const lgId = (clahe: boolean, bar: number, backend: string): string =>
 const lgLabel = (clahe: boolean, bar: number, backend: string): string =>
   `Engine SIFT${clahe ? ` + CLAHE ${claheName(CLAHE_T8C2)}` : ""} + LightGlue ${String(bar)} ${backend}`;
 
-const VERIFY_NOTE = `verify: essential matrix from sampled 8-point fits (geometry.js ransacE), assumed focal ${String(VERIFY.focalPerLongEdge)} x long edge, principal point at the centre, Sampson threshold ${String(VERIFY.thresholdPx)} px, at most ${String(VERIFY.maxIters)} rounds, seed ${String(VERIFY.seed)}; no level check (photos carry no camera tilt)`;
 const SIFT_NOTE = `sift.js contrast scale 1, first octave 0, up to ${String(ENGINE_MAX_FEATURES)} keypoints plus orientation duplicates; grey rounded to 0..255 after resizing`;
 const KEPT_NOTE = "loaded for an earlier pair";
 
@@ -491,31 +396,23 @@ function failedSize(longEdge: number, error: string): SizeResult {
   };
 }
 
-/** A size's result from its features, matches and check. */
+/** A size's result from its features and raw matches. */
 function measured(
   p: Prepared,
   fe: Extracted,
   pairs: Int32Array,
   matchMs: number,
-  tools: EngineTools,
   bytesPerKeypoint: number,
-  now: () => number,
 ): SizeResult {
   const [ka, kb] = fe.kp;
   const a = points(ka);
   const b = points(kb);
-  const t = now();
-  const v = verifyMatches(pairs, a, b, p.width, p.height, tools);
-  const verifyMs = now() - t;
   const kp = lowerMedian([ka.n, kb.n]);
   const stages: StageTiming = {
     resizeMs: p.resizeMs,
     claheMs: fe.claheMs,
     extractMs: fe.extractMs,
     matchMs,
-    verifyMs,
-    inliers: v.inliers,
-    verifyIters: v.iters,
     keypoints: [ka.n, kb.n],
     matches: pairs.length / 2,
   };
@@ -604,7 +501,7 @@ export async function runEngineArms(
       const t = now();
       const pairs = ratioMatches(ka.desc, ka.n, kb.desc, kb.n);
       const matchMs = now() - t;
-      nnSizes.push(measured(p, p.plain, pairs, matchMs, tools, DIM, now));
+      nnSizes.push(measured(p, p.plain, pairs, matchMs, DIM));
     } catch (e) {
       nnSizes.push(failedSize(edge, errorText(e)));
     }
@@ -619,10 +516,7 @@ export async function runEngineArms(
       notes: [
         SIFT_NOTE,
         `mutual nearest neighbour with the ratio test ${String(ENGINE_RATIO)} both ways (L2)`,
-        VERIFY_NOTE,
-        ...(fresh
-          ? ["init = sift.js and geometry.js imported, download included"]
-          : kept),
+        ...(fresh ? ["init = sift.js imported, download included"] : kept),
       ],
       sizes: nnSizes,
       error: null,
@@ -656,10 +550,7 @@ export async function runEngineArms(
       const matchMs = now() - t;
       for (const arm of mine) {
         const pairs = pairsAboveScore(out, ka.n, kb.n, arm.bar);
-        sizeOf.set(
-          arm.id,
-          measured(p, fe, pairs, matchMs, tools, DIM * 4, now),
-        );
+        sizeOf.set(arm.id, measured(p, fe, pairs, matchMs, DIM * 4));
       }
     } catch (e) {
       for (const arm of mine) {
@@ -684,7 +575,6 @@ export async function runEngineArms(
           : []),
         `every keypoint into LightGlue (RootSIFT, UBC bin order); matches kept above score ${String(arm.bar)}`,
         "one model session for the four LightGlue arms and one model run per front end; the 640 px plain keypoints are the nearest neighbour arm's, so shared stage times appear in each arm",
-        VERIFY_NOTE,
         ...(first ? lg.value.notes : []),
         ...(fresh
           ? [

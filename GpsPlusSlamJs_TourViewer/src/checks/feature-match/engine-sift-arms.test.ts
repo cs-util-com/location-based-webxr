@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import { matchesInfo } from "./bench-export";
 import { makeFrame } from "./bench-image";
 import type { LoadDeps } from "./bench-net";
 import {
   engineToolsOf,
-  GEOMETRY_URL,
   loadEngine,
   pairsAboveScore,
   ratioMatches,
   runEngineArms,
-  verifyMatches,
-  VERIFY,
   type EngineLoaded,
   type EngineTools,
-  type RansacE,
 } from "./engine-sift-arms";
 import { SIFT_URL } from "./method-sift";
 import type { SiftLightGlueModel } from "./method-sift-lightglue";
@@ -41,12 +38,7 @@ function detect(_g: Float32Array, w: number, h: number, max: number) {
   };
 }
 
-const ransacE: RansacE = (x1s, _x2s, _t, _rng, _max, stats) => {
-  stats.iters = 7;
-  return { inliers: x1s.map((_, i) => i).filter((i) => i % 2 === 0) };
-};
-
-const tools: EngineTools = { detect, ransacE, makeRng: () => () => 0.5 };
+const tools: EngineTools = { detect };
 
 /** LightGlue stand-in: identity matches, score i / N. */
 function lightGlue(fail = false) {
@@ -163,22 +155,17 @@ describe("runEngineArms", () => {
       [
         "claheMs",
         "extractMs",
-        "inliers",
         "keypoints",
         "matchMs",
         "matches",
         "resizeMs",
-        "verifyIters",
-        "verifyMs",
       ].sort(),
     );
     expect(nn.claheMs).toBeNull();
     expect(nn.extractMs).toHaveLength(2);
     expect(nn.keypoints).toEqual([N, N]);
     expect(nn.matches).toBe(N);
-    expect(nn.inliers).toBe(N / 2);
-    expect(nn.verifyIters).toBe(7);
-    for (const v of [nn.resizeMs, nn.matchMs, nn.verifyMs, ...nn.extractMs]) {
+    for (const v of [nn.resizeMs, nn.matchMs, ...nn.extractMs]) {
       expect(v).toBeGreaterThan(0);
     }
     const clahe = r[3]!.sizes[0]!.stages!;
@@ -192,6 +179,68 @@ describe("runEngineArms", () => {
     const r = await runEngineArms(loaded(), frame(), frame(), clock(), true);
     expect(r[1]!.sizes[0]!.matches).toBe(N - 2);
     expect(r[2]!.sizes[0]!.matches).toBe(N - 3);
+  });
+
+  // Why: the phone runs no geometric check; the PC does, from the run
+  // zip. The matches JSON must carry, per arm and bar, both keypoint sets
+  // (all of them, mapped to the saved frames) at the computed size and the
+  // matched pairs.
+  it("writes both keypoint sets and every arm's pairs to the matches JSON", async () => {
+    const r = await runEngineArms(loaded(), frame(), frame(), clock(), true);
+    const json = JSON.parse(
+      matchesInfo(r, {
+        a: { width: 64, height: 48 },
+        b: { width: 64, height: 48 },
+      }),
+    ) as {
+      methods: {
+        id: string;
+        sizes: {
+          width: number;
+          height: number;
+          keypointsA: [number, number][];
+          keypointsB: [number, number][];
+          matches: [number, number][];
+        }[];
+      }[];
+    };
+    const ids = (from: number) =>
+      Array.from({ length: N - from }, (_, k) => [k + from, k + from]);
+    expect(
+      json.methods.map((m) => [
+        m.id,
+        m.sizes.map((s) => [
+          s.width,
+          s.height,
+          s.keypointsA.length,
+          s.keypointsB.length,
+          s.matches,
+        ]),
+      ]),
+    ).toEqual([
+      [
+        "engine-sift-nn",
+        [
+          [480, 360, N, N, ids(0)],
+          [640, 480, N, N, ids(0)],
+        ],
+      ],
+      ["engine-sift-lg-0.1-webgpu", [[640, 480, N, N, ids(2)]]],
+      ["engine-sift-lg-0.2-webgpu", [[640, 480, N, N, ids(3)]]],
+      ["engine-sift-clahe-lg-0.1-webgpu", [[640, 480, N, N, ids(2)]]],
+      ["engine-sift-clahe-lg-0.2-webgpu", [[640, 480, N, N, ids(3)]]],
+    ]);
+    // Keypoints are in the saved frames' pixels, not the computed size's.
+    for (const m of json.methods) {
+      for (const s of m.sizes) {
+        for (const [x, y] of [...s.keypointsA, ...s.keypointsB]) {
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThan(64);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y).toBeLessThan(48);
+        }
+      }
+    }
   });
 
   // Why: the model load is reported once, on the pair that loaded it;
@@ -228,8 +277,8 @@ describe("runEngineArms", () => {
     ).toBe(true);
   });
 
-  // Why: no model must not cost the nearest neighbour arm; no sift.js or
-  // geometry.js leaves nothing to run, and every arm says why.
+  // Why: no model must not cost the nearest neighbour arm; no sift.js
+  // leaves nothing to run, and every arm says why.
   it("splits load failures between the arms", async () => {
     const noModel = await runEngineArms(
       loaded({
@@ -325,45 +374,6 @@ describe("pairsAboveScore", () => {
   });
 });
 
-describe("verifyMatches", () => {
-  // Why: under 8 matches no essential matrix exists: no robust fit is run.
-  it("gives 0 inliers below 8 matches", () => {
-    const pts = { x: new Float32Array(7), y: new Float32Array(7) };
-    const pairs = Int32Array.from({ length: 14 }, (_, i) => i >> 1);
-    let called = false;
-    const r = verifyMatches(pairs, pts, pts, 100, 50, {
-      ransacE: () => ((called = true), null),
-      makeRng: () => () => 0,
-    });
-    expect(r).toEqual({ inliers: 0, iters: 0 });
-    expect(called).toBe(false);
-  });
-
-  // Why: the check works in normalized units: centre at 0, the pixel
-  // threshold divided by the assumed focal length.
-  it("normalizes with the assumed focal length", () => {
-    const n = 8;
-    const pts = {
-      x: new Float32Array(n).fill(49.5),
-      y: new Float32Array(n).fill(24.5),
-    };
-    const pairs = Int32Array.from({ length: 2 * n }, (_, i) => i >> 1);
-    let seen: { x: number[][]; t: number; max: number } | null = null;
-    const r = verifyMatches(pairs, pts, pts, 100, 50, {
-      ransacE: (x1s, _x2s, t, _rng, max, stats) => {
-        seen = { x: x1s, t, max };
-        stats.iters = 3;
-        return null;
-      },
-      makeRng: () => () => 0,
-    });
-    expect(r).toEqual({ inliers: 0, iters: 3 });
-    expect(seen!.x[0]).toEqual([0, 0]);
-    expect(seen!.t).toBeCloseTo(VERIFY.thresholdPx / (0.75 * 100), 12);
-    expect(seen!.max).toBe(VERIFY.maxIters);
-  });
-});
-
 describe("loadEngine", () => {
   const deps = (mods: Record<string, unknown>): LoadDeps => ({
     importModule: (url) =>
@@ -374,7 +384,6 @@ describe("loadEngine", () => {
     now: () => 0,
     resources: () => [],
   });
-  const geometry = { ransacE, makeRng: () => () => 0 };
   const model = (): Promise<SiftLightGlueModel> =>
     Promise.resolve({
       ort: {} as SiftLightGlueModel["ort"],
@@ -400,7 +409,7 @@ describe("loadEngine", () => {
   it("keeps the tools when the model fails", async () => {
     const e = await loadEngine(
       "wasm",
-      deps({ [SIFT_URL]: { detectSift: detect }, [GEOMETRY_URL]: geometry }),
+      deps({ [SIFT_URL]: { detectSift: detect } }),
       () => Promise.reject(new Error("HTTP 404")),
     );
     expect(e.tools.ok).toBe(true);
@@ -414,12 +423,12 @@ describe("loadEngine", () => {
     let asked = false;
     const e = await loadEngine(
       "wasm",
-      deps({ [SIFT_URL]: { detectSift: detect }, [GEOMETRY_URL]: {} }),
+      deps({ [SIFT_URL]: {} }),
       () => ((asked = true), model()),
     );
     expect(e.tools).toEqual({
       ok: false,
-      error: "init: Error: geometry.js: no ransacE export",
+      error: "init: Error: sift.js: no detectSift export",
     });
     expect(asked).toBe(false);
   });
@@ -428,7 +437,7 @@ describe("loadEngine", () => {
   it("loads everything and disposes quietly", async () => {
     const e = await loadEngine(
       "webgpu",
-      deps({ [SIFT_URL]: { detectSift: detect }, [GEOMETRY_URL]: geometry }),
+      deps({ [SIFT_URL]: { detectSift: detect } }),
       model,
     );
     expect(e.failed).toBe(false);
@@ -438,8 +447,6 @@ describe("loadEngine", () => {
 
   // Why: the export check names the file a wrong module came from.
   it("names sift.js when detectSift is missing", () => {
-    expect(() => engineToolsOf({}, geometry)).toThrow(
-      "sift.js: no detectSift export",
-    );
+    expect(() => engineToolsOf(null)).toThrow("sift.js: no detectSift export");
   });
 });

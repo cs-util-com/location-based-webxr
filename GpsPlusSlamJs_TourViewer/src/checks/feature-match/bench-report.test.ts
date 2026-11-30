@@ -201,9 +201,6 @@ const stages = {
   keypoints: [1500, 1400] as const,
   matchMs: 250,
   matches: 300,
-  verifyMs: 9,
-  inliers: 180,
-  verifyIters: 42,
 };
 
 // Why: the stage timings are what the engine arms are run for; the copied
@@ -212,7 +209,7 @@ const stages = {
 describe("timingLines", () => {
   it("writes every stage, CLAHE only when it ran", () => {
     expect(stageText(stages)).toBe(
-      "resize+grey 2.0 ms | CLAHE 3.0+4.0 ms | extract 100+120 ms | kp 1500/1400 | match 250 ms | matches 300 | verify 9.0 ms: 180 inliers in 42 rounds",
+      "resize+grey 2.0 ms | CLAHE 3.0+4.0 ms | extract 100+120 ms | kp 1500/1400 | match 250 ms | matches 300",
     );
     expect(stageText({ ...stages, claheMs: null })).not.toContain("CLAHE");
   });

@@ -14,7 +14,7 @@ The benchmark's output: rows of the results table and the plain-text report a te
 - `deviceLines(device)`: the device facts as report lines; the speed test report (`bench-timing.ts`) starts with the same lines.
 - `formatReport(input)`: a header, the device lines, the settings, then per method `## <label>`, the backend and init time, one line per download, the notes, and one line per size (`@320 (320x240): extract a / b ms | match ... | kp ... | desc .../frame | matches ... | correct ...`).
 
-- `stageText(stages)`: one size's stages on one line, `resize+grey 2.0 ms | CLAHE 3.0+4.0 ms | extract 100+120 ms | kp 1500/1400 | match 250 ms | matches 300 | verify 9.0 ms: 180 inliers in 42 rounds` (the CLAHE part only when it ran).
+- `stageText(stages)`: one size's stages on one line, `resize+grey 2.0 ms | CLAHE 3.0+4.0 ms | extract 100+120 ms | kp 1500/1400 | match 250 ms | matches 300` (the CLAHE part only when it ran).
 - `timingLines(results, decodeMs?)`: a measured pair's timing lines for the log: the decode first (`decode: A x ms, B y ms`), then per method its model load (`<label>: model from cache, 45.8 MB in x ms, sha256 x ms, session x ms`) and per size `<label> @640: <stageText>`. Empty when no method records a load or stages, so a pair without the engine arms gets no lone decode line.
 
 ## Invariants

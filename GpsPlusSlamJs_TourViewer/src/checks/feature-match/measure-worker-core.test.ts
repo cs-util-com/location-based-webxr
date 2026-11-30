@@ -449,8 +449,6 @@ function fakeEngine(fail = false) {
         angle: [],
         desc: new Uint8Array(0),
       }),
-      ransacE: () => null,
-      makeRng: () => () => 0,
     };
     return Promise.resolve({
       backend,

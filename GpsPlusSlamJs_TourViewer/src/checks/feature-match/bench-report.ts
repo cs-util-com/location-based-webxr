@@ -168,8 +168,7 @@ export function stageText(s: StageTiming): string {
     `resize+grey ${formatMs(s.resizeMs)} ms` +
     (s.claheMs === null ? "" : ` | CLAHE ${pairMs(s.claheMs)} ms`) +
     ` | extract ${pairMs(s.extractMs)} ms | kp ${String(s.keypoints[0])}/${String(s.keypoints[1])}` +
-    ` | match ${formatMs(s.matchMs)} ms | matches ${String(s.matches)}` +
-    ` | verify ${formatMs(s.verifyMs)} ms: ${String(s.inliers)} inliers in ${String(s.verifyIters)} rounds`
+    ` | match ${formatMs(s.matchMs)} ms | matches ${String(s.matches)}`
   );
 }
 

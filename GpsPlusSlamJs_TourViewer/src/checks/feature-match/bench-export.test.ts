@@ -495,9 +495,6 @@ describe("matchesInfo timing fields", () => {
     keypoints: [2, 1] as const,
     matchMs: 4,
     matches: 1,
-    verifyMs: 5,
-    inliers: 0,
-    verifyIters: 0,
   };
   const load = {
     modelFrom: "network" as const,
