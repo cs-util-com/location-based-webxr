@@ -12,6 +12,10 @@ adding one object here; the menu only lays the list out.
 - `HUD_MENU_COPY_LOG_LABEL` (`Copy log`), the title of the manual-copy
   sheet as well. The debug entry's label (`Alignment debug panel`) is
   module-private.
+- `HUD_MENU_KEEP_OUT_IDS`: the ids of the controls the open menu must never
+  cover (its `keepOut`): Start, Stop, the recording dot, Mark Point, New
+  Reference Point and the map pill of the recording row, and in replay the
+  play/speed pill, the progress, the camera toggle and the replay map pill.
 - `HudMenuDebugPanel`: the `toggle()` the debug entry calls (the debug
   wheel's).
 - `createHudMenuItems({ copyLog, getDebugPanel })`:
@@ -48,6 +52,9 @@ createHudOverflowMenu({ ...pillParts, items, isRecording, keepOut });
 
 ## Tests
 
+- `hud-menu-keep-out.test.ts` (reads `index.html`): every keep-out id
+  exists, and every button of the recording and the replay row sits inside
+  a kept-out control.
 - `hud-menu-items.test.ts`: the copied path (write, toast, menu closed, row
   enabled), the refused path (no error toast, sheet with the text, menu kept),
   and the debug entry's visibility and close-then-toggle order.

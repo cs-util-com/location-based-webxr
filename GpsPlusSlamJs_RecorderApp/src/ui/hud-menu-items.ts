@@ -19,6 +19,23 @@ import {
 import type { HudMenuItem } from './hud-overflow-menu';
 
 export const HUD_MENU_COPY_LOG_LABEL = 'Copy log';
+
+/**
+ * The controls the open menu must never cover (ids in `index.html`): the
+ * recording row, and in replay the playback row.
+ */
+export const HUD_MENU_KEEP_OUT_IDS: readonly string[] = Object.freeze([
+  'btn-start',
+  'btn-stop',
+  'recording-indicator',
+  'btn-ref-point',
+  'btn-new-ref-point',
+  'map-pill',
+  'replay-play-pill',
+  'replay-progress',
+  'btn-camera-toggle',
+  'replay-map-pill',
+]);
 const HUD_MENU_DEBUG_PANEL_LABEL = 'Alignment debug panel';
 
 /** The part of the debug wheel the menu opens and closes. */
