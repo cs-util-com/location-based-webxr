@@ -91,6 +91,7 @@ describe('createPerfSampleWindow', () => {
     const { notes, sampler } = setup();
     for (let i = 0; i < 5; i++) sampler.frame(20, null);
     sampler.qrCapture(4);
+    sampler.depthSample();
     sampler.qualityVerdict({ accept: false, reason: 'blurry' });
     vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
     vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
@@ -100,6 +101,7 @@ describe('createPerfSampleWindow', () => {
       p50Ms: null,
       qrCaptures: 0,
       qrCaptureMs: 0,
+      depthSamples: 0,
       qualityChecked: 0,
       qualityRejected: 0,
     });
@@ -162,6 +164,21 @@ describe('createPerfSampleWindow', () => {
       gpsMarkers: 12,
       occupancyCells: null,
     });
+  });
+
+  // Why: depth samples are no longer logged one line each (that alone was
+  // about a third of a session log); the note's per-window count is now
+  // where a reader sees how often they arrived.
+  it('counts the depth samples of each window, and none after finish', () => {
+    const { notes, sampler } = setup();
+    sampler.depthSample();
+    sampler.depthSample();
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    sampler.depthSample();
+    sampler.finish();
+    sampler.depthSample();
+
+    expect(notes.map((n) => n.detail['depthSamples'])).toEqual([2, 1]);
   });
 
   it('counts QR captures with their total time and quality rejections per reason', () => {

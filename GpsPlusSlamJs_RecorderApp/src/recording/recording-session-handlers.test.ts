@@ -501,6 +501,7 @@ function fakePerfSamples() {
   return {
     frame: vi.fn(),
     qrCapture: vi.fn(),
+    depthSample: vi.fn(),
     qualityVerdict: vi.fn(),
     finish: vi.fn(),
   };
@@ -1456,6 +1457,7 @@ describe('handleStopRecording', () => {
     const perf = {
       frame: vi.fn(),
       qrCapture: vi.fn(),
+      depthSample: vi.fn(),
       qualityVerdict: vi.fn(),
       finish: vi.fn(),
     };

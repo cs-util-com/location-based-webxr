@@ -75,6 +75,8 @@ export interface PerfSampleWindow {
   frame(intervalMs: number, render: PerfRenderStats | null): void;
   /** One QR camera capture and the ms it took (blit, readback, copy). */
   qrCapture(ms: number): void;
+  /** One recorded depth sample. */
+  depthSample(): void;
   /** One image-quality verdict. */
   qualityVerdict(verdict: {
     readonly accept: boolean;
@@ -149,6 +151,7 @@ export function createPerfSampleWindow(
   let render: PerfRenderStats | null = null;
   let qrCaptures = 0;
   let qrCaptureMs = 0;
+  let depthSamples = 0;
   let qualityChecked = 0;
   const rejections = new Map<string, number>();
   const failOpens = new Map<string, number>();
@@ -177,6 +180,7 @@ export function createPerfSampleWindow(
       ...heapFields(heap),
       qrCaptures,
       qrCaptureMs: round1(qrCaptureMs),
+      depthSamples,
       qualityChecked,
       ...countFields('qualityRejected', 'rejected', rejections),
       ...countFields('qualityFailOpen', 'failOpen', failOpens),
@@ -196,6 +200,7 @@ export function createPerfSampleWindow(
     histogram = newHistogram();
     qrCaptures = 0;
     qrCaptureMs = 0;
+    depthSamples = 0;
     qualityChecked = 0;
     rejections.clear();
     failOpens.clear();
@@ -214,6 +219,9 @@ export function createPerfSampleWindow(
       if (finished || !(Number.isFinite(ms) && ms >= 0)) return;
       qrCaptures++;
       qrCaptureMs += ms;
+    },
+    depthSample() {
+      if (!finished) depthSamples++;
     },
     qualityVerdict(verdict) {
       if (finished) return;

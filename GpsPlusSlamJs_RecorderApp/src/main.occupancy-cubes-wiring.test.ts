@@ -39,6 +39,7 @@ const {
   const perfSampleWindowSentinel = {
     frame: () => {},
     qrCapture: () => {},
+    depthSample: vi.fn(),
     qualityVerdict: () => {},
     finish: () => {},
   };
@@ -741,6 +742,22 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     // Same reference — nothing was rebuilt, so no field can be dropped
     expect(dispatched).toBe(sample);
     expect(dispatched?.projectionMatrix).toEqual(sample.projectionMatrix);
+  });
+
+  // Why: depth samples arrive several times a second and are not logged one
+  // line each; the perf note's count is where their rate shows, so each one
+  // must reach the session handlers' current perf window.
+  it("counts each captured depth sample in the handlers' perf window", async () => {
+    await handleEnterARForTesting();
+    const handler = vi.mocked(initAR).mock.calls[0]?.[3]?.depth?.onCaptured;
+    perfSampleWindowSentinel.depthSample.mockClear();
+    handler!({
+      timestamp: 1,
+      cameraPos: [0, 0, 0],
+      cameraRot: [0, 0, 0, 1],
+      points: [],
+    });
+    expect(perfSampleWindowSentinel.depthSample).toHaveBeenCalledTimes(1);
   });
 
   /**

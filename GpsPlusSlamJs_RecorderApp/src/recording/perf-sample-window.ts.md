@@ -9,7 +9,7 @@ frame rate, the render cost, the heap and the scene grew over the session,
 lined up with every other recorded event.
 
 The window is pure apart from its timer: the numbers come in through
-`frame`, `qrCapture` and `qualityVerdict`, and through the two optional
+`frame`, `qrCapture`, `depthSample` and `qualityVerdict`, and through the two optional
 end-of-window reads in `sources`. `perf-sample-sources.ts` is the part that
 reads the frame loop, `renderer.info` and the visualizers.
 
@@ -23,6 +23,8 @@ reads the frame loop, `renderer.info` and the visualizers.
     non-positive interval is ignored (the first XR frame has `dt` 0). A
     non-null `render` replaces the last one seen in the window.
   - `qrCapture(ms)`: one QR camera capture and its cost.
+  - `depthSample()`: one recorded depth sample (`main.ts` calls it for
+    each one instead of logging a line per sample).
   - `qualityVerdict({ accept, reason? })`: one image-quality verdict.
   - `finish()`: writes the final note (`final: true`) and stops the timer.
     Idempotent; every call after it is ignored.
@@ -43,6 +45,8 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
   (`programs` null when the renderer does not list them);
 - `heapUsedMb`, `heapLimitMb`, rounded to 0.1;
 - `qrCaptures`, `qrCaptureMs`;
+- `depthSamples`: the depth samples recorded in the window (several per
+  second on a phone);
 - `qualityChecked`, `qualityRejected` and one `rejected:<reason>` per
   reason seen in the window;
 - `qualityFailOpen` and one `failOpen:<reason>` per reason: accepted

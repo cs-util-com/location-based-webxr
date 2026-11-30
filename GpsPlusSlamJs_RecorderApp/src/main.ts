@@ -1586,8 +1586,11 @@ function handleImageCaptured(image: CapturedImage): void {
 /**
  * Handle a captured depth sample - dispatch action for replay.
  * Depth samples are stored directly in Redux actions (not separate files)
- * because at 1 Hz with ~9 points per sample, the data is lightweight (~1-2 KB).
+ * because with ~9 points per sample the data is lightweight (~1-2 KB), even
+ * at the several samples per second a phone delivers.
  * This enables integration tests to process depth data during replay.
+ * Not logged per sample: the action already carries each one into the zip,
+ * and the perf note counts them per window.
  */
 function handleDepthSampleCaptured(sample: DepthSample): void {
   // Dispatch the sampler's payload AS-IS. Re-building it field-by-field
@@ -1595,7 +1598,7 @@ function handleDepthSampleCaptured(sample: DepthSample): void {
   // 2026-06-12-1130-payload-rebuild-field-drop-audit.md F1) — without it the
   // occupancy grid cannot unproject the sample's points.
   store.dispatch(recordDepthSample(sample));
-  log.info(`Recorded depth sample with ${sample.points.length} points`);
+  recordingSessionHandlers.getPerfSampleWindow()?.depthSample();
 }
 
 function handleToggleMap(): void {
