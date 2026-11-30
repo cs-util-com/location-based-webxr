@@ -347,9 +347,10 @@ interface FakeIdbConnection {
  * A small IndexedDB stand-in with the surface the adapter uses: `open`
  * with an upgrade on first open, one object store, `get`/`put`/`delete`
  * requests whose results are read at the transaction's `complete`, and
- * per-open connections that can receive `close` or `versionchange`.
- * `failOpens` opens fail first; `blocked` makes every open blocked;
- * `failTx` makes every transaction fail.
+ * per-open connections that can receive `close` or `versionchange` by
+ * connection index (defaulting to the newest). `failOpens` opens fail
+ * first; `blocked` makes every open blocked; `failTx` makes every
+ * transaction fail.
  */
 function fakeIdb(
   options: { failOpens?: number; blocked?: boolean; failTx?: boolean } = {},
@@ -357,14 +358,14 @@ function fakeIdb(
   factory: IDBFactory;
   log: FakeIdbLog;
   data: Map<string, unknown>;
-  fireClose: () => void;
-  fireVersionChange: () => void;
+  fireClose: (index?: number) => void;
+  fireVersionChange: (index?: number) => void;
 } {
   const log: FakeIdbLog = { opens: [], created: [], modes: [], closes: 0 };
   const data = new Map<string, unknown>();
   let failOpens = options.failOpens ?? 0;
   let version = 0;
-  let current: FakeIdbConnection | null = null;
+  const connections: FakeIdbConnection[] = [];
   const later = (fn: () => void) => setTimeout(fn, 0);
   const openConnection = (): FakeIdbConnection => {
     const conn: FakeIdbConnection = {
@@ -407,7 +408,7 @@ function fakeIdb(
         return tx;
       },
     };
-    current = conn;
+    connections.push(conn);
     return conn;
   };
   const factory = {
@@ -432,17 +433,24 @@ function fakeIdb(
       return request;
     },
   };
+  const target = (index?: number): FakeIdbConnection => {
+    const conn = connections[index ?? connections.length - 1];
+    if (conn === undefined) {
+      throw new Error(`fakeIdb: no connection at index ${String(index)}`);
+    }
+    return conn;
+  };
   return {
     factory: factory as unknown as IDBFactory,
     log,
     data,
-    fireClose: () => {
-      if (current === null) return;
-      current.closed = true;
-      current.onclose?.();
+    fireClose: (index?: number) => {
+      const conn = target(index);
+      conn.closed = true;
+      conn.onclose?.();
     },
-    fireVersionChange: () => {
-      current?.onversionchange?.();
+    fireVersionChange: (index?: number) => {
+      target(index).onversionchange?.();
     },
   };
 }
@@ -452,8 +460,9 @@ describe("indexedDbHandleStore", () => {
   // A real handle read back from IndexedDB crashes the headless test
   // browsers, so the e2e runs on a stand-in store and these tests are the
   // adapter's only check: its database, its one-time upgrade, one open for
-  // many calls, a failed open tried again, and failures that reject (the
-  // memory above turns a rejection into "nothing remembered").
+  // many calls, a failed open tried again, reopening after a dropped
+  // connection, and failures that reject (the memory above turns a rejection
+  // into "nothing remembered").
   it("is null where the browser has no IndexedDB", () => {
     expect(indexedDbHandleStore(undefined)).toBeNull();
   });
@@ -511,31 +520,45 @@ describe("indexedDbHandleStore", () => {
   });
 
   // Why: the browser can close an open IndexedDB connection on its own (for
-  // example when site data is cleared); keeping the dead handle cached would
-  // make every later call reject until the page is reloaded.
-  it("opens again and succeeds after a close event", async () => {
-    const { factory, log, fireClose } = fakeIdb();
-    const store = indexedDbKeyValueStore(factory, "photos-db", "photos");
-    await store?.put("p1", 1);
-    fireClose();
-    expect(await store?.get("p1")).toBe(1);
-    await store?.put("p2", 2);
-    expect(log.opens).toHaveLength(2);
-    expect(await store?.keys()).toEqual(["p1", "p2"]);
-  });
+  // example when site data is cleared), and a connection left open blocks
+  // another tab's upgrade or delete until it closes on versionchange. Dropping
+  // the cached handle lets the next call open again instead of failing on a
+  // dead connection; if another tab upgraded to a newer schema version, the
+  // reopen at version 1 then rejects until the page reloads.
+  it.each([
+    ["close", 0],
+    ["versionchange", 1],
+  ] as const)(
+    "drops the cached connection on %s and opens again at the next call",
+    async (event, expectedCloses) => {
+      const { factory, log, fireClose, fireVersionChange } = fakeIdb();
+      const store = indexedDbKeyValueStore(factory, "photos-db", "photos");
+      await store?.put("p1", 1);
+      if (event === "close") fireClose();
+      else fireVersionChange();
+      expect(log.closes).toBe(expectedCloses);
+      expect(await store?.get("p1")).toBe(1);
+      await store?.put("p2", 2);
+      expect(log.opens).toHaveLength(2);
+      expect(await store?.keys()).toEqual(["p1", "p2"]);
+    },
+  );
 
-  // Why: another tab upgrading the database fires versionchange and stays
-  // blocked until open connections close; closing and dropping the cached
-  // handle unblocks the upgrade and lets the next call open a fresh connection.
-  it("closes the connection on versionchange and opens again at the next call", async () => {
-    const { factory, log, fireVersionChange } = fakeIdb();
+  // Why: a browser can deliver the close event of an older connection after a
+  // newer connection is already cached (for example after versionchange closed
+  // the first connection and a later call opened a replacement). Clearing the
+  // cache without checking connection identity would drop the live replacement
+  // and force an extra open.
+  it("keeps a newer cached connection when a stale connection fires close", async () => {
+    const { factory, log, fireClose, fireVersionChange } = fakeIdb();
     const store = indexedDbKeyValueStore(factory, "photos-db", "photos");
     await store?.put("p1", 1);
-    fireVersionChange();
-    expect(log.closes).toBe(1);
-    expect(await store?.get("p1")).toBe(1);
+    fireVersionChange(0);
     await store?.put("p2", 2);
+    fireClose(0);
+    await store?.put("p3", 3);
     expect(log.opens).toHaveLength(2);
-    expect(await store?.keys()).toEqual(["p1", "p2"]);
+    expect(log.closes).toBe(1);
+    expect(await store?.keys()).toEqual(["p1", "p2", "p3"]);
   });
 });

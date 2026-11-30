@@ -10,7 +10,7 @@ A string-keyed store in the browser's IndexedDB: one database with one object st
 - `indexedDbKeyValueStore(factory: IDBFactory | undefined, name, storeName): KeyValueStore | null`
   - database `name` (version 1) with one object store `storeName` (out-of-line keys), created at the upgrade;
   - opened on first use and reused across calls; a failed or blocked open rejects and is tried again at the next call;
-  - drops the cached connection on `close`, and closes then drops it on `versionchange` (so another tab's upgrade is not blocked), opening fresh at the next call;
+  - drops the cached connection on `close`, and closes then drops it on `versionchange` (a connection left open blocks another tab's upgrade or delete; closing it unblocks that); the next call opens again, and a newer schema version then rejects with `VersionError`. Only the currently cached connection's event clears the cache, so a late `close` from an older connection never drops a newer one;
   - one transaction per call, resolved at `complete`, rejected at `error` or `abort`;
   - `keys()` is `getAllKeys` as strings;
   - null where the browser has no IndexedDB.
@@ -18,6 +18,7 @@ A string-keyed store in the browser's IndexedDB: one database with one object st
 ## Invariants and assumptions
 
 - Values go in by structured clone, so a `FileSystemFileHandle`, a `Blob` or typed arrays are stored as they are.
+- The database version is fixed at 1: after another tab upgrades the schema to a newer version, an open tab rejects every later call with `VersionError` until it reloads (callers treat a rejection as "nothing remembered").
 - The adapter never swallows a failure; each caller decides what a rejection means (the scan memory: nothing remembered; the feature match check: a lost photo and a logged error).
 
 ## Example
@@ -30,4 +31,4 @@ await db?.keys(); // ["a"]
 
 ## Tests
 
-`editor/scan-memory.test.ts`, `indexedDbHandleStore` - on a small hand-written IndexedDB stand-in: the database and one-time upgrade, one open for many calls, a failed open tried again, a blocked open and a failed transaction rejecting, a named database listing its keys, reopening after a `close` event, and closing then reopening after a `versionchange` event.
+`editor/scan-memory.test.ts`, `indexedDbHandleStore` - on a small hand-written IndexedDB stand-in: the database and one-time upgrade, one open for many calls, a failed open tried again, a blocked open and a failed transaction rejecting, a named database listing its keys, dropping and reopening after `close` or `versionchange` (closing the handle on `versionchange`), and keeping a newer cached connection when a stale connection fires `close`.
