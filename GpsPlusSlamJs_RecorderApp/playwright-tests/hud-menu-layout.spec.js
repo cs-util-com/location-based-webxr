@@ -355,6 +355,13 @@ test('turning the phone while the menu is open keeps the pill and its X on scree
   await more.click();
   await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
   await transitionsDone(page);
+  // The open pill keeps the width taken at the click, so it must still be
+  // wider than portrait: a status update that narrowed the row before the
+  // click would let a width pinned in pixels pass.
+  const open = await box(page, '#hud-pill');
+  expect(open.width, 'the open pill keeps the landscape width').toBeGreaterThan(
+    390
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await transitionsDone(page);
 

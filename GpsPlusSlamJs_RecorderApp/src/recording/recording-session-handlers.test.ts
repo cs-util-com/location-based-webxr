@@ -1427,6 +1427,22 @@ describe('handleStopRecording', () => {
     expect(handlers.getSessionLogText()).toBeNull();
   });
 
+  // Why: Copy log passes its character bound through this getter; a
+  // getter that dropped it would hand the clipboard the whole session log
+  // (about 2 MB), more than Android takes in one transaction.
+  it('bounds the session log text to the maxChars it is given', async () => {
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const log = createLogger('Bounded');
+    for (let i = 0; i < 40; i++) log.info(`line ${i} ${'z'.repeat(100)}`);
+    const maxChars = 2000;
+
+    expect(handlers.getSessionLogText()!.length).toBeGreaterThan(maxChars);
+    const copy = handlers.getSessionLogText(maxChars)!;
+    expect(copy.length).toBeLessThanOrEqual(maxChars);
+    expect(copy).toMatch(/^# \.\.\. \d+ lines left out of this copy/m);
+  });
+
   // Why: a collector that is never unsubscribed keeps every later log line
   // of the tab in memory and keeps collecting after its session ended.
   it('closes the old session log at a second Start and when the summary is left', async () => {

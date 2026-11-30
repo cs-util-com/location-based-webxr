@@ -22,7 +22,10 @@
  * takes `text(SESSION_LOG_COPY_MAX_CHARS)`: the header, about the first
  * 20000 characters, then the newest lines up to 200000 characters in all,
  * with one line saying how many lines were left out and that the full log
- * is in the zip. The zip keeps the whole text.
+ * is in the zip. The zip keeps the whole text. Outside a recording Copy log
+ * copies the logger's ring, 100 lines of up to 4096 characters (about
+ * 410000 at worst), under the same bound; its marker names no zip, since
+ * there is none.
  *
  * @see session-log-collector.ts.md
  */
@@ -92,9 +95,17 @@ export function droppedMarkerLine(dropped: number): string {
   return `# ... ${dropped} lines dropped here ...`;
 }
 
-/** The marker line where a Copy log copy left lines out. */
-export function omittedMarkerLine(omitted: number): string {
-  return `# ... ${omitted} lines left out of this copy; the full log is in the zip as ${SESSION_LOG_ZIP_SUBDIR}/${SESSION_LOG_FILE_NAME} ...`;
+/**
+ * The marker line where a Copy log copy left lines out; it names the zip's
+ * file only when there is one (a session log, not the logger's ring).
+ */
+export function omittedMarkerLine(
+  omitted: number,
+  fullLogInZip = true
+): string {
+  return fullLogInZip
+    ? `# ... ${omitted} lines left out of this copy; the full log is in the zip as ${SESSION_LOG_ZIP_SUBDIR}/${SESSION_LOG_FILE_NAME} ...`
+    : `# ... ${omitted} lines left out of this copy ...`;
 }
 
 /**
@@ -126,13 +137,15 @@ function cutLogText(
   head: readonly string[],
   dropped: number,
   newest: readonly string[],
-  maxChars: number
+  maxChars: number,
+  fullLogInZip: boolean
 ): string {
   const lines = [...head, ...newest];
   const total = lines.length + dropped;
+  const marker = (omitted: number): string =>
+    omittedMarkerLine(omitted, fullLogInZip);
   // Room left once the header and the widest marker are in.
-  const room =
-    maxChars - (header.length + 1) - (omittedMarkerLine(total).length + 1);
+  const room = maxChars - (header.length + 1) - (marker(total).length + 1);
   const start = linesThatFit(
     dropped > 0 ? head : lines,
     Math.min(SESSION_LOG_COPY_HEAD_CHARS, room)
@@ -145,7 +158,7 @@ function cutLogText(
   return `${[
     header,
     ...lines.slice(0, start.count),
-    omittedMarkerLine(total - start.count - end),
+    marker(total - start.count - end),
     ...lines.slice(lines.length - end),
   ].join('\n')}\n`;
 }
@@ -153,13 +166,14 @@ function cutLogText(
 /**
  * The text of a log: a header, then the head lines, the marker where lines
  * were dropped, and the newest lines; cut by `cutLogText` when longer than
- * `maxChars`.
+ * `maxChars`, its marker naming the zip when `fullLogInZip`.
  */
 function formatLogText(
   head: readonly string[],
   dropped: number,
-  newest: readonly string[] = [],
-  maxChars = Infinity
+  newest: readonly string[],
+  maxChars = Infinity,
+  fullLogInZip = true
 ): string {
   const kept = head.length + newest.length;
   const header =
@@ -170,19 +184,24 @@ function formatLogText(
   const full = `${[header, ...head, ...gap, ...newest].join('\n')}\n`;
   return full.length <= maxChars
     ? full
-    : cutLogText(header, head, dropped, newest, maxChars);
+    : cutLogText(header, head, dropped, newest, maxChars, fullLogInZip);
 }
 
 /**
  * The logger's ring (its last 100 lines) as log text: what Copy log copies
- * outside a recording.
+ * outside a recording. With `maxChars` it is cut like a session copy, its
+ * marker naming no zip.
  */
 export function loggerRingText(
-  entries: readonly LogEntry[] = getLogBuffer()
+  entries: readonly LogEntry[] = getLogBuffer(),
+  maxChars?: number
 ): string {
   return formatLogText(
     entries.map((e) => capLogLine(formatLogLine(e))),
-    0
+    0,
+    [],
+    maxChars,
+    false
   );
 }
 

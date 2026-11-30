@@ -146,6 +146,7 @@ await handlers.handleStopRecording();
   - Build metadata inclusion and best-effort fallback when lookup fails
   - Back-during-recording confirmation flow
   - Write/capture failure tracker proxies
+  - Session log: readable from Start until the summary is left, collecting after Stop, closed at a second Start, and `getSessionLogText(maxChars)` passing its bound on
   - Cleanup and full reset
   - **Sentry 7319627943 regression** (`handleStopRecording` describe): a second Stop tap while the first final sync is in flight must not throw and must stop the sync manager + show the summary exactly once; `cleanupForNewRecording` racing the in-flight sync must not double-stop (capture-local defense); the Stop button is marked busy when stopping begins even when the final sync rejects.
 - The `setStopButtonBusy` DOM behavior itself is covered in `../ui/hud.test.ts`.
