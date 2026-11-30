@@ -56,7 +56,7 @@ describe('createSessionLogCollector', () => {
   });
 
   // Why: a phone in AR logs several lines a second; the default cap must
-  // hold a long session's start and its last half hour or so.
+  // hold a long session's start and roughly its last 40 minutes.
   it('keeps the first 1000 and the newest 19000 lines over the default cap and marks the gap', () => {
     const f = feed();
     const collector = createSessionLogCollector({ subscribe: f.subscribe });

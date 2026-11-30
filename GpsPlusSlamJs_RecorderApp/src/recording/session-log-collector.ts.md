@@ -48,8 +48,9 @@ diagnostics/logs.txt ...`.
 - **Bounded, both ends kept**: at most 20000 lines of at most 4096
   characters. That bound is a worst case of about 80 MB of text, reached
   only by a log of nothing but maximal lines; real lines are about 100
-  characters, so a full log is about 2 MB. A phone in AR logs several lines
-  a second, so the cap holds roughly the last 40 minutes of a session. The
+  characters, so a full log is about 2 MB. A phone in AR logs about 8 lines
+  a second, so the newest 19000 lines are roughly the last 40 minutes of a
+  session. The
   first 1000 stay (setup problems show at the start), the newest 19000 are
   a ring (what led to Stop), and the lines between go; the
   header and a marker line at the gap count them, so a reader knows the
