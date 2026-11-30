@@ -482,3 +482,58 @@ describe("sessionToken", () => {
     expect(() => sessionToken(new Uint8Array(3))).toThrow(RangeError);
   });
 });
+
+// Why: the PC side reads the engine arms' stage timings, the model load
+// and the decode times from the run zip's matches JSON; they must be
+// there when recorded and absent (not zero) when not.
+describe("matchesInfo timing fields", () => {
+  const frames = { a: { width: 8, height: 4 }, b: { width: 8, height: 4 } };
+  const stages = {
+    resizeMs: 1,
+    claheMs: null,
+    extractMs: [2, 3] as const,
+    keypoints: [2, 1] as const,
+    matchMs: 4,
+    matches: 1,
+    verifyMs: 5,
+    inliers: 0,
+    verifyIters: 0,
+  };
+  const load = {
+    modelFrom: "network" as const,
+    modelBytes: 10,
+    modelMs: 6,
+    hashMs: 7,
+    sessionMs: 8,
+  };
+  const about = {
+    files: { a: "a.png", b: "b.png" },
+    context: "idle" as const,
+    hidden: false,
+    settings: "s",
+    methods: { engineSift: true },
+    sizes: [4],
+  };
+
+  it("carries the stages, the load and the decode", () => {
+    const info = JSON.parse(
+      matchesInfo([{ ...method([size({ stages })]), load }], frames, {
+        ...about,
+        decodeMs: { a: 9, b: 10 },
+      }),
+    ) as {
+      measured: { decodeMs: unknown };
+      methods: { load: unknown; sizes: { timing: unknown }[] }[];
+    };
+    expect(info.measured.decodeMs).toEqual({ a: 9, b: 10 });
+    expect(info.methods[0]!.load).toEqual(load);
+    expect(info.methods[0]!.sizes[0]!.timing).toEqual(stages);
+  });
+
+  it("leaves them out when nothing was recorded", () => {
+    const text = matchesInfo([method([size({})])], frames, about);
+    for (const key of ["decodeMs", '"load"', '"timing"']) {
+      expect(text).not.toContain(key);
+    }
+  });
+});

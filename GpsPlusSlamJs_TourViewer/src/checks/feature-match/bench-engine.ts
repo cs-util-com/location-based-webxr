@@ -200,6 +200,7 @@ const readOptions = (root: ParentNode): BenchOptions => ({
     xfeat: checked(root, "#m-xfeat"),
     aliked: checked(root, "#m-aliked"),
     siftLightGlue: checked(root, "#m-siftlg"),
+    engineSift: checked(root, "#m-engine"),
   },
   backends: tickedValues(root, "backend"),
   models: tickedValues(root, "model"),

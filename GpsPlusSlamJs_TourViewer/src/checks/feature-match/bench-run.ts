@@ -86,6 +86,42 @@ export interface SizeResult {
   /** The last timed round's keypoints and matches; null when the size failed. */
   readonly sample: SizeSample | null;
   readonly error: string | null;
+  /** Each stage's time on this pair; only methods that record them. */
+  readonly stages?: StageTiming;
+}
+
+/**
+ * One pair's stage by stage cost at one size (ms), for methods that
+ * record it: per image where a stage runs per image (A, B).
+ */
+export interface StageTiming {
+  /** Both frames resized and turned to 8-bit grey. */
+  readonly resizeMs: number;
+  /** Contrast-limited equalisation per image; null when not applied. */
+  readonly claheMs: readonly [number, number] | null;
+  readonly extractMs: readonly [number, number];
+  /** Matching the two frames' features (nearest neighbour or a model run). */
+  readonly matchMs: number;
+  /** The geometric check of the matches. */
+  readonly verifyMs: number;
+  /** Matches the geometric check kept; 0 when it found no model. */
+  readonly inliers: number;
+  /** The check's sampling rounds. */
+  readonly verifyIters: number;
+  readonly keypoints: readonly [number, number];
+  readonly matches: number;
+}
+
+/** How a method's model was loaded, once per worker (ms, bytes). */
+export interface LoadTiming {
+  readonly modelFrom: "cache" | "network";
+  /** Reading the model bytes from the cache or the network. */
+  readonly modelMs: number;
+  readonly modelBytes: number;
+  /** The sha256 check of the bytes. */
+  readonly hashMs: number;
+  /** Creating the inference session. */
+  readonly sessionMs: number;
 }
 
 export interface MethodResult {
@@ -97,6 +133,8 @@ export interface MethodResult {
   readonly notes: readonly string[];
   readonly sizes: readonly SizeResult[];
   readonly error: string | null;
+  /** The model load, on the pair that loaded it; methods that record it. */
+  readonly load?: LoadTiming;
 }
 
 export interface BenchHooks {

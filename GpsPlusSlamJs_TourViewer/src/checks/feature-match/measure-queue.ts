@@ -11,6 +11,8 @@
 import { matchesInfo } from "./bench-export";
 import type { MethodResult } from "./bench-run";
 import { errorText, isDownloadError } from "./bench-net";
+import { timingLines } from "./bench-report";
+import { ENGINE_ID_PREFIX } from "./engine-sift-arms";
 import {
   featureMatchActions as A,
   nextMeasureKey,
@@ -46,9 +48,12 @@ export interface MeasureQueueDeps {
 }
 
 /** The selection box of a worker method, by its id; null for SIFT. */
-function boxOf(id: string): "aliked" | "siftLightGlue" | null {
+function boxOf(id: string): "aliked" | "siftLightGlue" | "engineSift" | null {
   if (id.startsWith("aliked-lightglue-")) {
     return "aliked";
+  }
+  if (id.startsWith(ENGINE_ID_PREFIX)) {
+    return "engineSift";
   }
   return id.startsWith("sift-lightglue-") ? "siftLightGlue" : null;
 }
@@ -138,6 +143,7 @@ export function startMeasureQueue(deps: MeasureQueueDeps): () => void {
       sift: o.methods.sift,
       aliked: o.methods.aliked,
       siftLightGlue: o.methods.siftLightGlue,
+      engineSift: o.methods.engineSift,
     };
     const sizes = o.sizes
       .map(Number)
@@ -163,6 +169,7 @@ export function startMeasureQueue(deps: MeasureQueueDeps): () => void {
       sift: methods.sift,
       aliked: methods.aliked && !offBoxes.has("aliked"),
       siftLightGlue: methods.siftLightGlue && !offBoxes.has("siftLightGlue"),
+      engineSift: methods.engineSift && !offBoxes.has("engineSift"),
     };
     const guard = deps.guard();
     try {
@@ -190,6 +197,9 @@ export function startMeasureQueue(deps: MeasureQueueDeps): () => void {
         },
         (line) => log(`${pair.id}: ${line}`),
       );
+      for (const line of timingLines(done.results, done.decodeMs)) {
+        log(`${pair.id}: ${line}`);
+      }
       // A failed size on WebGPU (a lost device, or an error the device
       // keeps giving), or a failed load of a method that loaded before in
       // this page load (a device lost between pairs or in the new worker),
@@ -262,6 +272,7 @@ export function startMeasureQueue(deps: MeasureQueueDeps): () => void {
         settings: done.settings,
         methods,
         sizes,
+        ...(done.decodeMs ? { decodeMs: done.decodeMs } : {}),
         // A rotation pair is measured on the centre squares, B turned: its
         // keypoints are in those squares' pixels, not the shot files'.
         ...(turn === null

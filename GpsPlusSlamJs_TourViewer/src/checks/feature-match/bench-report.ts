@@ -5,7 +5,11 @@
  * @see bench-report.ts.md
  */
 import { formatBytes } from "./bench-net";
-import { CORRECT_TOL_PX, type MethodResult } from "./bench-run";
+import {
+  CORRECT_TOL_PX,
+  type MethodResult,
+  type StageTiming,
+} from "./bench-run";
 import { formatMs } from "./bench-stats";
 
 /** What the page learns about the device; null where the browser hides it. */
@@ -150,6 +154,51 @@ function methodLines(r: MethodResult): string[] {
         ` | kp ${num(s.keypoints)} | desc ${formatBytes(s.descriptorBytes)}/frame` +
         ` | matches ${num(s.matches)}` +
         (s.correct === null ? "" : ` | correct ${num(s.correct)}`),
+    );
+  }
+  return lines;
+}
+
+const pairMs = (v: readonly [number, number]): string =>
+  `${formatMs(v[0])}+${formatMs(v[1])}`;
+
+/** A size's stages as one line (A+B where a stage runs per image). */
+export function stageText(s: StageTiming): string {
+  return (
+    `resize+grey ${formatMs(s.resizeMs)} ms` +
+    (s.claheMs === null ? "" : ` | CLAHE ${pairMs(s.claheMs)} ms`) +
+    ` | extract ${pairMs(s.extractMs)} ms | kp ${String(s.keypoints[0])}/${String(s.keypoints[1])}` +
+    ` | match ${formatMs(s.matchMs)} ms | matches ${String(s.matches)}` +
+    ` | verify ${formatMs(s.verifyMs)} ms: ${String(s.inliers)} inliers in ${String(s.verifyIters)} rounds`
+  );
+}
+
+/**
+ * The timing lines of a measured pair for the log: the photos' decode,
+ * each model load and each size's stages. Empty when no method records
+ * stages (the decode alone says little).
+ */
+export function timingLines(
+  results: readonly MethodResult[],
+  decodeMs?: { readonly a: number; readonly b: number },
+): string[] {
+  const lines: string[] = [];
+  for (const r of results) {
+    if (r.load) {
+      const l = r.load;
+      lines.push(
+        `${r.label}: model from ${l.modelFrom}, ${formatBytes(l.modelBytes)} in ${formatMs(l.modelMs)} ms, sha256 ${formatMs(l.hashMs)} ms, session ${formatMs(l.sessionMs)} ms`,
+      );
+    }
+    for (const s of r.sizes) {
+      if (s.stages) {
+        lines.push(`${r.label} @${String(s.longEdge)}: ${stageText(s.stages)}`);
+      }
+    }
+  }
+  if (lines.length > 0 && decodeMs) {
+    lines.unshift(
+      `decode: A ${formatMs(decodeMs.a)} ms, B ${formatMs(decodeMs.b)} ms`,
     );
   }
   return lines;

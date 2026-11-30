@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeFrame, type Frame } from "./bench-image";
 import type { BenchMethod, MethodResult } from "./bench-run";
 import type { MethodSelection } from "./bench-methods";
+import type { EngineLoaded, EngineTools } from "./engine-sift-arms";
 import type { MeasureAnswer } from "./measure-protocol";
 import {
   handleMeasure,
@@ -430,5 +431,131 @@ describe("handleMeasure never rejects", () => {
     }
     expect(posted.at(-1)?.type).toBe("done");
     expect(e.kept.size).toBe(0);
+  });
+});
+
+/** An engine load whose sift.js finds nothing (no model run needed). */
+function fakeEngine(fail = false) {
+  const count = { load: 0, dispose: 0, backends: [] as string[] };
+  const loadEngine = (backend: "webgpu" | "wasm"): Promise<EngineLoaded> => {
+    count.load += 1;
+    count.backends.push(backend);
+    const tools: EngineTools = {
+      detect: () => ({
+        n: 0,
+        x: [],
+        y: [],
+        scale: [],
+        angle: [],
+        desc: new Uint8Array(0),
+      }),
+      ransacE: () => null,
+      makeRng: () => () => 0,
+    };
+    return Promise.resolve({
+      backend,
+      tools: { ok: true, value: tools },
+      toolsMs: 5,
+      toolDownloads: [],
+      lightGlue: fail
+        ? { ok: false, error: "init: HTTP 404" }
+        : {
+            ok: true,
+            value: {
+              run: () => Promise.reject(new Error("not run")),
+              load: {
+                modelFrom: "cache",
+                modelMs: 1,
+                modelBytes: 1,
+                hashMs: 1,
+                sessionMs: 1,
+              },
+              downloads: [],
+              notes: [],
+              dispose: () => undefined,
+            },
+          },
+      failed: fail,
+      dispose: () => {
+        count.dispose += 1;
+      },
+    });
+  };
+  return { loadEngine, count };
+}
+
+const ENGINE_REQUEST = {
+  methods: {
+    sift: true,
+    aliked: false,
+    siftLightGlue: false,
+    engineSift: true,
+  },
+};
+
+// Why these tests matter: the engine SIFT arms hold the 46 MB model; it
+// must load once per worker like a model method, give way to (and take
+// the place of) another model method's session, and load again after a
+// pair where it failed.
+describe("handleMeasure runs the engine SIFT arms", () => {
+  it("appends the five arms, times the decode and keeps the load", async () => {
+    const eng = fakeEngine();
+    const { e } = env({ loadEngine: eng.loadEngine });
+    const posted = await run(request({ job: 1, ...ENGINE_REQUEST }), e);
+    const last = posted.at(-1)!;
+    expect(last.type).toBe("done");
+    const ids = resultsOf(posted).map((r) => r.id);
+    expect(ids).toEqual([
+      "fake",
+      "engine-sift-nn",
+      "engine-sift-lg-0.1-wasm",
+      "engine-sift-lg-0.2-wasm",
+      "engine-sift-clahe-lg-0.1-wasm",
+      "engine-sift-clahe-lg-0.2-wasm",
+    ]);
+    expect(last).toMatchObject({ decodeMs: { a: 10, b: 10 } });
+    await run(request({ job: 2, ...ENGINE_REQUEST }), e);
+    expect(eng.count.load).toBe(1);
+    expect(eng.count.backends).toEqual(["wasm"]);
+    expect([...e.kept.keys()]).toContain("engine-sift-wasm");
+  });
+
+  it("does not run or keep the arms when they are not asked for", async () => {
+    const eng = fakeEngine();
+    const { e } = env({ loadEngine: eng.loadEngine });
+    await run(request({ job: 1, ...ENGINE_REQUEST }), e);
+    const posted = await run(request({ job: 2 }), e);
+    await Promise.resolve();
+    expect(resultsOf(posted).map((r) => r.id)).toEqual(["fake"]);
+    expect(e.kept.has("engine-sift-wasm")).toBe(false);
+    expect(eng.count.dispose).toBe(1);
+  });
+
+  it("loads again after a pair whose load failed", async () => {
+    const eng = fakeEngine(true);
+    const { e } = env({ loadEngine: eng.loadEngine });
+    const posted = await run(request({ job: 1, ...ENGINE_REQUEST }), e);
+    expect(resultsOf(posted).at(-1)!.error).toBe("init: HTTP 404");
+    await run(request({ job: 2, ...ENGINE_REQUEST }), e);
+    expect(eng.count.load).toBe(2);
+  });
+
+  it("keeps one model in memory: the arms and a model method drop each other", async () => {
+    const ok = { extract: false, init: false };
+    const model = countingMethod(ok, { id: "m-wasm", backend: "wasm" });
+    const eng = fakeEngine();
+    const { e } = env({
+      build: () => [model.method],
+      loadEngine: eng.loadEngine,
+    });
+    await run(request({ job: 1, ...ENGINE_REQUEST }), e);
+    await Promise.resolve();
+    // The model method loaded first, then the arms dropped its session.
+    expect(model.count.dispose).toBe(1);
+    await run(request({ job: 2, ...ENGINE_REQUEST }), e);
+    await Promise.resolve();
+    expect(eng.count.dispose).toBe(1);
+    expect(eng.count.load).toBe(2);
+    expect(model.count.init).toBe(2);
   });
 });

@@ -45,7 +45,6 @@ import {
   planReducer,
   planShots,
   planUntouched,
-  withRunStart,
   type PhotoMeta,
   type PlanAction,
   type RunPlan,
@@ -80,6 +79,8 @@ export interface BenchOptions {
     readonly xfeat: boolean;
     readonly aliked: boolean;
     readonly siftLightGlue: boolean;
+    /** The engine SIFT arms, on photo pairs only. */
+    readonly engineSift: boolean;
   };
   readonly backends: readonly string[];
   readonly models: readonly string[];
@@ -302,7 +303,13 @@ export interface FeatureMatchState {
 
 /** The options as the page's controls start. */
 const DEFAULT_OPTIONS: BenchOptions = {
-  methods: { sift: true, xfeat: true, aliked: true, siftLightGlue: false },
+  methods: {
+    sift: true,
+    xfeat: true,
+    aliked: true,
+    siftLightGlue: false,
+    engineSift: true,
+  },
   backends: ["webgpu", "wasm"],
   models: ["fp16", "fp32"],
   sizes: ["320", "480", "640"],
@@ -322,8 +329,6 @@ const DEFAULT_SPEED_OPTIONS: SpeedOptions = {
 
 export interface InitialInput {
   readonly session: string;
-  /** This page load's time (epoch ms): a fresh run starts at it. */
-  readonly startedAt?: number;
   readonly flat?: FlatProgress;
   readonly plan?: RunPlan;
 }
@@ -341,10 +346,10 @@ export function initialFeatureMatchState(i: InitialInput): FeatureMatchState {
   const plan = i.plan ?? EMPTY_PLAN;
   return {
     session: i.session,
-    plan: i.startedAt === undefined ? plan : withRunStart(plan, i.startedAt),
+    plan,
     guided: {
       count: null,
-      screen: startScreen(i.plan ?? EMPTY_PLAN),
+      screen: startScreen(plan),
       retake: false,
       choice: "now",
     },
@@ -459,7 +464,10 @@ export const anyPairReady = (p: RunPlan): boolean =>
  * a module worker) and at least one size.
  */
 const queueHasWork = (o: BenchOptions): boolean =>
-  (o.methods.sift || o.methods.aliked || o.methods.siftLightGlue) &&
+  (o.methods.sift ||
+    o.methods.aliked ||
+    o.methods.siftLightGlue ||
+    o.methods.engineSift) &&
   o.sizes.some((v) => Number(v) > 0);
 
 /**
@@ -770,16 +778,29 @@ const slice = createSlice({
       ...p,
     })),
     planMoved: planCase((index: number) => ({ type: "move", index })),
-    planShotTaken: planCase((p: { shot: string; photo: PhotoMeta }) => ({
-      type: "photo",
-      ...p,
-    })),
+    /** A photo for a shot; the clock is read here (the first one starts the run), not in the reducer. */
+    planShotTaken: {
+      reducer: planCase(
+        (p: { shot: string; photo: PhotoMeta; at: number }) => ({
+          type: "photo",
+          ...p,
+        }),
+      ),
+      prepare: (p: { shot: string; photo: PhotoMeta }) => ({
+        payload: { ...p, at: Date.now() },
+      }),
+    },
     planShotLost: planCase((shot: string) => ({ type: "lost", shot })),
     /** "Skip photo" / "Skip scene": the open shots named are left for later. */
-    planSkipped: planCase((shots: readonly string[]) => ({
-      type: "skip",
-      shots,
-    })),
+    planSkipped: {
+      reducer: planCase((p: { shots: readonly string[]; at: number }) => ({
+        type: "skip",
+        ...p,
+      })),
+      prepare: (shots: readonly string[]) => ({
+        payload: { shots, at: Date.now() },
+      }),
+    },
     /** The guided view shows `screen`; refused for an unknown one. */
     guidedShown(s: Draft, a: PayloadAction<GuidedScreen>) {
       if (GUIDED_SCREENS.includes(a.payload) && s.guided.screen !== a.payload) {
@@ -828,11 +849,8 @@ const slice = createSlice({
         settings,
       }),
     ),
-    /** Start over; the new run starts now (the clock is read here, not in the reducer). */
-    planReset: {
-      reducer: planCase((at: number) => ({ type: "reset", at })),
-      prepare: () => ({ payload: Date.now() }),
-    },
+    /** Start over; the new run starts at its first shot or skip. */
+    planReset: planCase<void>(() => ({ type: "reset" })),
     /**
      * A countdown second, or null to end it (taken or cancelled). Refused
      * while busy, for a shot that is not the current one, and for a count

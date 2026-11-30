@@ -229,6 +229,8 @@ export interface MatchesAbout {
   readonly settings: string;
   readonly methods: Readonly<Record<string, boolean>>;
   readonly sizes: readonly number[];
+  /** Decoding each photo, in ms. */
+  readonly decodeMs?: { readonly a: number; readonly b: number };
   /**
    * A rotation pair: both frames were cut to these centre squares of the
    * shot files and B turned clockwise, so the keypoints are in the
@@ -279,6 +281,7 @@ export function matchesInfo(
             settings: about.settings,
             methods: about.methods,
             sizes: about.sizes,
+            ...(about.decodeMs ? { decodeMs: about.decodeMs } : {}),
             ...(about.square
               ? {
                   square: {
@@ -295,6 +298,7 @@ export function matchesInfo(
       label: r.label,
       backend: r.backend,
       error: r.error,
+      ...(r.load ? { load: r.load } : {}),
       sizes: r.sizes.map((s) => ({
         longEdge: s.longEdge,
         width: s.width,
@@ -308,6 +312,7 @@ export function matchesInfo(
               s.sample!.pairs[2 * i + 1]!,
             ])
           : [],
+        ...(s.stages ? { timing: s.stages } : {}),
       })),
     })),
   })}\n`;

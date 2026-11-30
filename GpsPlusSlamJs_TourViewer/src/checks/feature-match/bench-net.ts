@@ -1,3 +1,5 @@
+import type { CacheStorageLike } from "./model-cache";
+
 /**
  * Downloads and their cost for the feature matching benchmark: timed
  * fetches of model files, and the size and time of runtime code read from
@@ -153,6 +155,11 @@ export interface LoadDeps {
   readonly now: () => number;
   /** The page's resource timing entries so far. */
   readonly resources: () => readonly ResourceLike[];
+  /**
+   * The Cache API that keeps large model files between page loads
+   * (`model-cache.ts`); absent or null: every load fetches them.
+   */
+  readonly caches?: CacheStorageLike | null;
 }
 
 /** The resource timing entry of one URL, if the browser kept one. */

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   formatReport,
   hasJspi,
+  stageText,
   tableRows,
+  timingLines,
   UNKNOWN_DEVICE,
   type DeviceInfo,
 } from "./bench-report";
@@ -189,5 +191,55 @@ describe("UNKNOWN_DEVICE", () => {
     expect(text).toContain("sizes (long edge): 320; runs: 1, no warm-up");
     expect(text).toContain("model: -, platform version: -");
     expect(text).toContain("webgpu: -");
+  });
+});
+
+const stages = {
+  resizeMs: 2,
+  claheMs: [3, 4] as const,
+  extractMs: [100, 120] as const,
+  keypoints: [1500, 1400] as const,
+  matchMs: 250,
+  matches: 300,
+  verifyMs: 9,
+  inliers: 180,
+  verifyIters: 42,
+};
+
+// Why: the stage timings are what the engine arms are run for; the copied
+// log must carry every stage, and a pair without stages must not grow a
+// lone decode line.
+describe("timingLines", () => {
+  it("writes every stage, CLAHE only when it ran", () => {
+    expect(stageText(stages)).toBe(
+      "resize+grey 2.0 ms | CLAHE 3.0+4.0 ms | extract 100+120 ms | kp 1500/1400 | match 250 ms | matches 300 | verify 9.0 ms: 180 inliers in 42 rounds",
+    );
+    expect(stageText({ ...stages, claheMs: null })).not.toContain("CLAHE");
+  });
+
+  it("puts the decode first, then each load and each size's stages", () => {
+    const r: MethodResult = {
+      ...ok,
+      label: "LG",
+      load: {
+        modelFrom: "cache",
+        modelBytes: 2048,
+        modelMs: 30,
+        hashMs: 40,
+        sessionMs: 900,
+      },
+      sizes: [{ ...ok.sizes[0]!, longEdge: 640, stages }],
+    };
+    const lines = timingLines([r], { a: 50, b: 60 });
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe("decode: A 50.0 ms, B 60.0 ms");
+    expect(lines[1]).toMatch(
+      /^LG: model from cache, .* in 30\.0 ms, sha256 40\.0 ms, session 900 ms$/,
+    );
+    expect(lines[2]).toBe(`LG @640: ${stageText(stages)}`);
+  });
+
+  it("is empty when no method records a load or stages", () => {
+    expect(timingLines([ok, failed], { a: 1, b: 2 })).toEqual([]);
   });
 });

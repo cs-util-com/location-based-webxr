@@ -11,7 +11,7 @@ Two workers use it:
 
 ## Public API
 
-- `serveMeasureWorker(pick = identity)`: call once at the top of a module worker entry.
+- `serveMeasureWorker(pick = identity)`: call once at the top of a module worker entry. The worker's `caches` (the Cache API, null where absent) goes into the load deps, so the SIFT + LightGlue model is read from the persistent model cache (`model-cache.ts`), and `loadEngine` loads the engine SIFT arms (`engine-sift-arms.ts`).
 
 ## Invariants and defensive measures
 
