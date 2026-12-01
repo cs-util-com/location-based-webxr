@@ -663,8 +663,6 @@ function lossDialog(cards: readonly UnfinishedCard[]): HTMLElement {
   return box;
 }
 
-/** Draw the open dialog; returns its identity, so a redraw that would not
- *  change it keeps the tick and the focus. */
 /** The cards the open dialog is about that the list still holds. A load
  *  can drop them while the dialog is open (the sheet hidden meanwhile). */
 function dialogCards(state: UnfinishedSheetState): UnfinishedCard[] {
@@ -701,6 +699,8 @@ function closeOrphanDialog(
   return true;
 }
 
+/** Draw the open dialog; returns its identity, so a redraw that would not
+ *  change it keeps the tick and the focus. */
 function renderDialog(
   root: HTMLElement,
   scrim: HTMLElement,
