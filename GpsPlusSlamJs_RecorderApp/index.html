@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="/styles/tailwind.css" />
     <link rel="stylesheet" href="/styles/leaflet.css" />
     <link rel="stylesheet" href="/styles/app.css" />
+    <link rel="stylesheet" href="/styles/unfinished-sheet.css" />
   </head>
   <body class="bg-black text-white font-sans">
     <div id="app">
@@ -602,28 +603,13 @@ No errors</pre>
               </p>
             </div>
 
-            <!-- Recordings whose zip never left the device (interrupted,    -->
-            <!-- closed while packaging, or never shared). Hidden while the  -->
-            <!-- list is empty; drawn by pending-exports-view.ts.            -->
-            <section
-              id="pending-exports"
-              aria-labelledby="pending-exports-title"
-              class="hidden mb-4 p-4 rounded-lg border border-amber-500 bg-amber-500/15 text-sm text-amber-100"
-            >
-              <h2
-                id="pending-exports-title"
-                class="font-semibold text-base mb-1"
-              >
-                Not shared yet
-              </h2>
-              <p class="mb-2">
-                These recordings are saved on this device, but their zip never
-                left it: the recording was interrupted, the page closed while it
-                was packaged, or the zip was not shared. Package and share them,
-                or remove them from this list (their files stay on the device).
-              </p>
-              <ul id="pending-exports-list" class="space-y-2"></ul>
-            </section>
+            <!-- Phone storage is short of a zip rewrite plus a recording:  -->
+            <!-- one line, drawn by unfinished-sheet.ts.                       -->
+            <p
+              id="setup-space-line"
+              class="hidden mb-4 text-sm text-amber-300"
+              role="status"
+            ></p>
 
             <!-- Collapsible Help Section (Issue 2 - User Feedback 2026-01-27) -->
             <details id="help-section" class="mb-4" open>
@@ -1946,6 +1932,20 @@ No errors</pre>
         </div>
       </div>
     </div>
+
+    <!-- Recordings whose zip on the phone is incomplete: a blocking sheet -->
+    <!-- over the setup screen, and its dialogs (unfinished-sheet.ts).    -->
+    <div id="unfinished-sheet-backdrop" class="hidden"></div>
+    <section
+      id="unfinished-sheet"
+      class="uz hidden"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="uz-title"
+      aria-describedby="uz-intro"
+    ></section>
+    <div id="unfinished-scrim" class="hidden"></div>
+    <div id="unfinished-dialog" class="uz"></div>
 
     <!-- Entry point -->
     <script type="module" src="/src/main.ts"></script>

@@ -54,21 +54,30 @@ import {
   initSessionSummary,
   hideSessionSummary,
   renderSessionExport,
-  shareSessionZip,
 } from './ui/session-summary';
-import { exportStoredRecordingAsZip } from './storage/scenario-zip-export';
 import {
   summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
 } from './ui/session-export-view';
 import { selectSessionExport } from './state/session-export-slice';
+import { wireUnfinishedSheet } from './ui/unfinished-sheet';
+import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
+import { completeZip } from './recording/complete-zip';
+import { repairSessionFolder } from './recording/repair-session-folder';
 import {
-  initPendingExportsView,
-  wirePendingExportsView,
-} from './ui/pending-exports-view';
-import { createPendingExportRecovery } from './recording/pending-export-recovery';
-import { pendingExportStore } from './storage/pending-exports';
+  bindRecordingActive,
+  loadUnfinishedRecordings,
+  openRecording,
+  releaseRecordingFolder,
+} from './recording/unfinished-recordings-app';
+import { isRecordingActive } from './state/recording-active';
+import { selectStartBlock } from './state/unfinished-sheet-slice';
+import { pickedZipHandles } from './storage/picked-zip-handles';
+import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
+import { measureFolder } from './storage/session-folders';
+import { requestPersistentStorage } from './storage/storage-space';
+import { setUnfinishedBlock } from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -100,6 +109,7 @@ import {
   type UaChPrefetch,
 } from './recording/device-info-note';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
+import { sanitizedPageUrl } from 'gps-plus-slam-app-framework/storage/session-metadata-record';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -244,6 +254,8 @@ let recordingOptions: RecordingOptions = loadRecordingOptions();
 
 let store = createNewStore();
 const storeRef = createStoreRef(store);
+// A release never deletes the folder this page is recording into.
+bindRecordingActive(() => isRecordingActive(storeRef.get().getState(), false));
 
 // The in-recording settings wheel (2026-09-02, `?debug=1` only). Mounted once
 // at init; it follows `storeRef` itself, so every store swap re-applies what
@@ -936,6 +948,62 @@ function mountHudMenu(): HudOverflowMenu | null {
   });
 }
 
+/** The sheet's roots in index.html; null on a page without them. */
+function unfinishedSheetRoots() {
+  const get = (id: string) => document.getElementById(id);
+  const [backdrop, sheet, scrim, dialog] = [
+    'unfinished-sheet-backdrop',
+    'unfinished-sheet',
+    'unfinished-scrim',
+    'unfinished-dialog',
+  ].map(get);
+  if (!backdrop || !sheet || !scrim || !dialog) return null;
+  return {
+    backdrop,
+    sheet,
+    scrim,
+    dialog,
+    setupSpaceLine: get('setup-space-line'),
+  };
+}
+
+/** Wire the unfinished-zips sheet to the store and the Enter AR gate. */
+function wireUnfinishedRecordingsSheet(): void {
+  const roots = unfinishedSheetRoots();
+  if (roots === null) return;
+  const actions = createUnfinishedSheetActions({
+    getStore: () => storeRef.get(),
+    load: loadUnfinishedRecordings,
+    release: releaseRecordingFolder,
+    complete: completeZip,
+    openRecording,
+    // A recording killed before Stop has no session.json; the zip gets
+    // one rebuilt from the folder, written by this page's build.
+    prepare: (session, ref) =>
+      repairSessionFolder(session, ref, {
+        userAgent: navigator.userAgent,
+        pageUrl: sanitizedPageUrl(location.href),
+        getBuildInfo,
+      }),
+    countFolder: measureFolder,
+    // The scenario's refPoints of this session; qr/, sparse/ and the
+    // session log come from the picked zip's carry-over.
+    contributors: (opened, ref) => [
+      createRefPointsZipContributor(opened.scenario, ref.sessionName),
+    ],
+    recallHandle: (key) => pickedZipHandles.recall(key),
+    estimate: async () => navigator.storage?.estimate?.(),
+    win: window,
+  });
+  wireUnfinishedSheet(
+    storeRef,
+    roots,
+    actions,
+    setUnfinishedBlock,
+    selectStartBlock
+  );
+}
+
 async function main(): Promise<void> {
   log.info('Initializing...');
 
@@ -1094,26 +1162,15 @@ async function main(): Promise<void> {
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
 
-  // The setup screen lists recordings whose zip never left the device, so
-  // a page that died while recording, packaging or before the share loses
-  // nothing. Its zips carry the scenario's ref points for the session.
-  const pendingExportRecovery = createPendingExportRecovery({
-    list: pendingExportStore,
-    getStore: () => store,
-    exportZip: exportStoredRecordingAsZip,
-    share: shareSessionZip,
-    confirm: showConfirmDialog,
-    // A toast: the HUD status line sits under the setup screen.
-    showError: (message) =>
-      showToast(message, { severity: 'error', duration: TOAST_DURATION_ERROR }),
-  });
-  wirePendingExportsView(
-    storeRef,
-    initPendingExportsView(document.getElementById('pending-exports'), {
-      onPackage: (name) => void pendingExportRecovery.packageOrShare(name),
-      onDismiss: (name) => void pendingExportRecovery.dismiss(name),
-    }),
-    () => void pendingExportRecovery.refresh()
+  // The setup screen's blocking sheet: recordings whose zip on the phone
+  // is incomplete. Each one is completed (into the picked file, or a new
+  // one) or its loss accepted before the next recording; until then Enter
+  // AR stays disabled. Each store swap loads the list again.
+  wireUnfinishedRecordingsSheet();
+  // Ask the browser to keep this origin's storage when the disk runs low;
+  // the answer is only logged (storage-space.ts logs a refusal).
+  void requestPersistentStorage(navigator.storage).then((granted) =>
+    log.info(`Persistent storage: ${String(granted)}`)
   );
 
   // Initialize log panel (tap status to show, or from summary)
@@ -1475,8 +1532,10 @@ async function handleEnterAR(): Promise<void> {
             ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
       const revisit = arSessionResources.revisitCorrection;
-      // The log function only, so the session's scene is not kept alive.
-      if (revisit) revisitLog = revisit.logText;
+      // The log function only, so the session's scene is not kept alive. A
+      // session without the correction has no log: the menu must not offer
+      // an earlier session's as this one's.
+      revisitLog = revisit ? revisit.logText : null;
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(

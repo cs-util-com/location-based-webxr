@@ -35,7 +35,7 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `pendingExports`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`.
 - `RECORDER_QR_MAX_HISTORY` — live QR history cap the recorder opts into.
 - `RootState`, `AppDispatch` — convenience type aliases.
 
@@ -50,9 +50,9 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
   `extraReducers` — the framework factory has no concept of them.
 - `sessionExport` (the stop step and the zip packaging) is NOT persisted: it
   describes this page's work.
-- `pendingExports` (the setup screen's mirror of the not-yet-packaged list)
-  is NOT persisted either: it would write other sessions' names into a
-  recording.
+- `unfinishedSheet` (the setup screen's sheet of recordings whose zip is
+  incomplete) is NOT persisted either: it would write other sessions' names
+  into a recording.
 - `refPoints/*` and `qrDetected/*` actions are whitelisted for
   persistence via `persistedExtraPrefixes`, derived from the slices' own
   action types (never string literals).

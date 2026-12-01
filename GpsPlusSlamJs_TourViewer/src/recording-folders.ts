@@ -30,22 +30,34 @@ import {
   formatTimestamp,
   writeFileOrAbort,
 } from "gps-plus-slam-app-framework/storage";
-import { recordedGpsEventPayloads } from "gps-plus-slam-app-framework/utils/gps-event-actions";
 import {
-  buildSessionMetadataRecord,
-  type SessionMetadataRecord,
-} from "gps-plus-slam-app-framework/storage/session-metadata-record";
-import type { BuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
-import { dropEmptyFile } from "gps-plus-slam-app-framework/utils/drop-empty-file";
-import { holdLock } from "gps-plus-slam-app-framework/storage/save-target";
+  buildOrphanSessionMetadata,
+  recordingStartOf,
+  SESSION_METADATA_FILE,
+  type RecordingEnvironment,
+  type RecordingTagEvidence,
+} from "gps-plus-slam-app-framework/storage/orphan-session-metadata";
+import {
+  dropEmptyFile,
+  dropEmptyFiles,
+} from "gps-plus-slam-app-framework/utils/drop-empty-file";
+import {
+  heldFolderLocks,
+  holdFolderLock,
+  type FolderLocks,
+} from "gps-plus-slam-app-framework/storage/folder-locks";
+
+export {
+  recordedFixes,
+  recordingStartOf,
+  type RecordingEnvironment,
+} from "gps-plus-slam-app-framework/storage/orphan-session-metadata";
 
 /** Where this app's recordings live, under the OPFS root. Both apps share
  *  one origin; the Recorder's recordings are in `gps-plus-slam/sessions/`. */
 const APP_DIR = "gps-plus-slam";
 const RECORDINGS_DIR = "tour-viewer";
 
-/** The metadata file's name in a recording folder (the Recorder's layout). */
-const SESSION_METADATA_FILE = "session.json";
 const ACTIONS_DIR = "actions";
 /** The saved marker's key in the folder's `DraftFileStore`. */
 const SAVED_MARKER_KEY = "saved";
@@ -78,33 +90,6 @@ export const SAVED_RECORDING_MIN_AGE_MS = 24 * HOUR_MS;
  */
 export const EMPTY_RECORDING_MIN_AGE_MS = HOUR_MS;
 
-const FOLDER_NAME =
-  /^recording-(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})utc(?:-\d+)?$/;
-
-/**
- * The start time a recording folder's name carries (`createSessionInDirectory`
- * names it `recording-<formatTimestamp>` with a `-N` suffix on a collision),
- * or null for any name this app did not write - a calendar-impossible date
- * included, which is why the parse is checked by formatting it back.
- */
-export function recordingStartOf(name: string): number | null {
-  const m = FOLDER_NAME.exec(name);
-  if (m === null) return null;
-  const [year, month, day, hour, minute, second] = m
-    .slice(1, 7)
-    .map((part) => Number(part));
-  const ms = Date.UTC(
-    year ?? 0,
-    (month ?? 0) - 1,
-    day ?? 0,
-    hour ?? 0,
-    minute ?? 0,
-    second ?? 0,
-  );
-  const stamp = name.slice("recording-".length).replace(/-\d+$/, "");
-  return formatTimestamp(new Date(ms)) === stamp ? ms : null;
-}
-
 /** The recording zip's name, from the folder's start time. */
 export function recordingFileName(startedAt: Date): string {
   return `tour-recording-${formatTimestamp(startedAt)}.zip`;
@@ -120,53 +105,32 @@ export function recordingFileName(startedAt: Date): string {
 const LOCK_PREFIX = "gps-plus-slam/tour-viewer/";
 
 /** The Web Locks this module needs (`navigator.locks`). */
-export type RecordingLocks = Pick<LockManager, "query" | "request">;
+export type RecordingLocks = FolderLocks;
 
 /**
- * Hold the folder's lock until the page goes: the framework's `holdLock`
- * with `withoutLocks: "refuse"`, whose hold is never released here, so the
- * lock is released only when the browser drops the page. Resolves once the browser answered - true
- * when the lock is now held, false when another page holds the name (the
- * request is `ifAvailable`, so it never waits for a lock held for a page's
- * life), without Web Locks, or when the request fails. The page takes it
- * BEFORE it creates the folder (M1b review #2), so a folder another page's
- * cleanup can see is already held. Without Web Locks nothing is held (and
- * the next page's offer may then offer a folder another open tab still
- * records into - the tab's own writes then fail visibly on its marker).
+ * Hold the folder's lock until the page goes (the framework's
+ * `holdFolderLock` under this app's prefix). True once held; false when
+ * another page holds the name, without Web Locks, or when the request
+ * fails. The page takes it BEFORE it creates the folder,
+ * so a folder another page's cleanup can see is already held. Without Web
+ * Locks nothing is held (and the next page's offer may then offer a folder
+ * another open tab still records into - the tab's own writes then fail
+ * visibly on its marker).
  */
-export async function holdRecordingFolder(
+export function holdRecordingFolder(
   locks: RecordingLocks | undefined,
   folderName: string,
 ): Promise<boolean> {
-  // Never released: the browser drops the lock with the page.
-  const hold = await holdLock(locks, folderName, {
-    prefix: LOCK_PREFIX,
-    withoutLocks: "refuse",
-  });
-  return hold.granted;
+  return holdFolderLock(locks, LOCK_PREFIX, folderName);
 }
 
 /** The folders a live page holds or waits for (none without Web Locks, or
  *  when the query fails). A pending request counts: its page is alive and
  *  wants that folder. */
-export async function heldRecordingFolders(
+export function heldRecordingFolders(
   locks: RecordingLocks | undefined,
 ): Promise<Set<string>> {
-  const held = new Set<string>();
-  try {
-    const snapshot = await locks?.query();
-    for (const lock of [
-      ...(snapshot?.held ?? []),
-      ...(snapshot?.pending ?? []),
-    ]) {
-      if (lock.name?.startsWith(LOCK_PREFIX) === true) {
-        held.add(lock.name.slice(LOCK_PREFIX.length));
-      }
-    }
-  } catch {
-    // No answer: nothing is known to be held.
-  }
-  return held;
+  return heldFolderLocks(locks, LOCK_PREFIX);
 }
 
 /** The recordings directory, or null when it does not exist (and `create`
@@ -512,146 +476,26 @@ export async function packRecordingFolder(
   };
 }
 
-function finiteOrNull(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-/** A recorded GPS action's fixes, in order: one for a `recordGpsEvent`,
- *  every event of a `recordGpsEventBatch` (core 1.26; the viewer's device
- *  fix with its keep-alive ring), none for anything else. A fix without
- *  finite coordinates is skipped alone. Each keeps its source stamp, so the
- *  session record counts every sample (`actionCount`) but only device fixes
- *  as coverage - a code's votes sit where nobody walked. */
-export function recordedFixes(
-  action: unknown,
-): { latitude: number; longitude: number; source?: string }[] {
-  const fixes: { latitude: number; longitude: number; source?: string }[] = [];
-  for (const event of recordedGpsEventPayloads(action)) {
-    const point = (
-      event as {
-        rawGpsPoint?: {
-          latitude?: unknown;
-          longitude?: unknown;
-          source?: unknown;
-        };
-      } | null
-    )?.rawGpsPoint;
-    const latitude = finiteOrNull(point?.latitude);
-    const longitude = finiteOrNull(point?.longitude);
-    if (latitude === null || longitude === null) continue;
-    const source = point?.source;
-    // A stamp that is not a string cannot be a known source: it becomes
-    // 'unknown' (as the core reads it), never dropped - absent reads device.
-    fixes.push(
-      source === undefined
-        ? { latitude, longitude }
-        : {
-            latitude,
-            longitude,
-            source: typeof source === "string" ? source : "unknown",
-          },
-    );
-  }
-  return fixes;
-}
-
-/** What the page that saves an orphan knows about itself. */
-export interface RecordingEnvironment {
-  userAgent: string;
-  pageUrl: string | undefined;
-  /** The page's build stamp; may throw where it was never injected. */
-  getBuildInfo?: () => BuildInfo;
-}
-
-/** The tag an earlier save wrote into the folder, or null. */
-async function earlierContextTag(
-  folder: FileSystemDirectoryHandle,
-): Promise<string | null> {
-  try {
-    const text = await (
-      await (await folder.getFileHandle(SESSION_METADATA_FILE)).getFile()
-    ).text();
-    const tag = (JSON.parse(text) as { contextTag?: unknown }).contextTag;
-    return tag === AUTHORING_CONTEXT_TAG || tag === VIEWING_CONTEXT_TAG
-      ? tag
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * `session.json` for a folder whose page never wrote one (it was killed),
- * built from the folder's own files, as the live save builds it from what
- * it wrote:
- * - the start from the folder's name, the end from the newest action
- *   file's modification time;
- * - the coverage and count from its GPS actions;
- * - the tag from an earlier save's `session.json`, else from its log
- *   actions (`tourAuthoring/*` or `tourViewing/*`), else `fallbackTag`
- *   (the saving page's own - a recording with neither kind of log action
- *   is one where nothing was placed or locked, so the label decides
- *   nothing).
- * An action file that does not parse is skipped: a killed tab can leave a
- * truncated last write, which the Recorder's loader skips the same way.
- */
-async function buildOrphanSessionMetadata(
-  folder: FileSystemDirectoryHandle,
-  startedAtMs: number,
-  environment: RecordingEnvironment,
+/** The tag of a killed recording: an earlier save's, else the kind of its
+ *  log actions (`tourAuthoring/*` or `tourViewing/*`), else `fallbackTag`
+ *  (the saving page's own - a recording with neither kind of log action is
+ *  one where nothing was placed or locked, so the label decides nothing). */
+function orphanContextTag(
+  { earlierTag, actionTypes }: RecordingTagEvidence,
   fallbackTag: RecordingContextTag,
-): Promise<SessionMetadataRecord> {
-  const fixes: { latitude: number; longitude: number }[] = [];
-  let endTime = startedAtMs;
-  let authoring = false;
-  let viewing = false;
-  let actions: FileSystemDirectoryHandle | null = null;
-  try {
-    actions = await folder.getDirectoryHandle(ACTIONS_DIR);
-  } catch {
-    // No actions directory: an empty recording.
+): RecordingContextTag {
+  if (
+    earlierTag === AUTHORING_CONTEXT_TAG ||
+    earlierTag === VIEWING_CONTEXT_TAG
+  ) {
+    return earlierTag;
   }
-  if (actions !== null) {
-    const names: string[] = [];
-    for await (const name of actions.keys()) {
-      if (name.endsWith(".json")) names.push(name);
-    }
-    for (const name of names.sort()) {
-      const file = await (await actions.getFileHandle(name)).getFile();
-      endTime = Math.max(endTime, file.lastModified);
-      let action: unknown;
-      try {
-        action = JSON.parse(await file.text());
-      } catch {
-        continue;
-      }
-      const type = (action as { type?: unknown } | null)?.type;
-      if (typeof type === "string") {
-        authoring ||= type.startsWith("tourAuthoring/");
-        viewing ||= type.startsWith("tourViewing/");
-      }
-      fixes.push(...recordedFixes(action));
-    }
-  }
-  const contextTag =
-    (await earlierContextTag(folder)) ??
-    (viewing && !authoring
-      ? VIEWING_CONTEXT_TAG
-      : authoring && !viewing
-        ? AUTHORING_CONTEXT_TAG
-        : fallbackTag);
-  return buildSessionMetadataRecord({
-    startTime: startedAtMs,
-    endTime,
-    contextTag,
-    gpsPositions: fixes,
-    frameCount: 0,
-    userAgent: environment.userAgent,
-    pageUrl: environment.pageUrl,
-    ...(environment.getBuildInfo === undefined
-      ? {}
-      : { getBuildInfo: environment.getBuildInfo }),
-  });
+  const types = [...actionTypes];
+  const authoring = types.some((type) => type.startsWith("tourAuthoring/"));
+  const viewing = types.some((type) => type.startsWith("tourViewing/"));
+  if (viewing && !authoring) return VIEWING_CONTEXT_TAG;
+  if (authoring && !viewing) return AUTHORING_CONTEXT_TAG;
+  return fallbackTag;
 }
 
 /**
@@ -675,16 +519,16 @@ export async function packOrphanRecording(
   // in place, the page-open listing (which counts names) would find more
   // files than the marker (which counts content) and offer the saved
   // orphan on every open.
-  const { actions, names } = await actionFileNames(folder);
+  const { actions } = await actionFileNames(folder);
   if (actions !== null) {
-    for (const file of names) await dropEmptyFile(actions, file);
+    await dropEmptyFiles(actions, (file) => file.endsWith(".json"));
   }
   return packRecordingFolder(folder, new Date(startedAtMs), async () => {
     const record = await buildOrphanSessionMetadata(
       folder,
       startedAtMs,
       environment,
-      fallbackTag,
+      (evidence) => orphanContextTag(evidence, fallbackTag),
     );
     const handle = await folder.getFileHandle(SESSION_METADATA_FILE, {
       create: true,

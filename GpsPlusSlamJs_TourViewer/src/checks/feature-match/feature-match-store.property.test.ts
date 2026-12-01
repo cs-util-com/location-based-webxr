@@ -10,7 +10,7 @@ import {
   type KeyValueStorage,
 } from "./feature-match-store";
 import { planPhotoIds } from "./run-plan";
-import type { KeyValueStore } from "../../key-value-db";
+import type { KeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 
 const SHOTS = [
   "light-s1/L1",

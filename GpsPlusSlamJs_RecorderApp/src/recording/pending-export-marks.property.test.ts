@@ -1,9 +1,10 @@
 /**
  * Why these tests matter: whatever the list store does (resolve or reject),
  * listing a recording never rejects and shows a toast exactly when the
- * write failed, and releasing always lifts the leave-page warning. A
- * regression on either would either abort a recording over a bookkeeping
- * file or leave a released recording guarded forever.
+ * write failed; a share never releases a recording, and a write to the
+ * picked file always lifts the leave-page warning and hands its proof to
+ * the release. A regression would abort a recording over a bookkeeping
+ * file, delete a recording on a share, or leave a written one guarded.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
@@ -23,10 +24,15 @@ vi.mock('../ui/toast', () => ({
   showToast: mockShowToast,
   TOAST_DURATION_ERROR: 8000,
 }));
+const { mockRelease } = vi.hoisted(() => ({ mockRelease: vi.fn() }));
+vi.mock('./unfinished-recordings-app', () => ({
+  releaseRecordingFolder: mockRelease,
+}));
 
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingDelivered,
+  recordingWrittenToFile,
 } from './pending-export-marks';
 
 const name = fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/);
@@ -58,18 +64,37 @@ describe('pending-export-marks (properties)', () => {
     );
   });
 
-  it('releasing always lifts the warning and removes that recording', async () => {
+  it('a share never releases; a write always lifts the warning and hands its proof on', async () => {
     await fc.assert(
-      fc.asyncProperty(name, fc.boolean(), async (sessionName, fails) => {
-        mockDisable.mockClear();
-        mockStore.remove.mockReset();
-        if (fails) mockStore.remove.mockRejectedValue(new Error('x'));
-        else mockStore.remove.mockResolvedValue([]);
-        releaseRecording(sessionName);
-        await Promise.resolve();
-        expect(mockDisable).toHaveBeenCalledTimes(1);
-        expect(mockStore.remove).toHaveBeenCalledWith(sessionName);
-      }),
+      fc.asyncProperty(
+        name,
+        name,
+        fc.nat(),
+        fc.boolean(),
+        async (sessionName, scenarioName, bytes, released) => {
+          mockDisable.mockClear();
+          mockRelease.mockReset();
+          mockRelease.mockResolvedValue(
+            released
+              ? { kind: 'released' }
+              : { kind: 'refused', reason: 'unproven' }
+          );
+          recordingDelivered();
+          expect(mockRelease).not.toHaveBeenCalled();
+          const ref = { scenarioName, sessionName };
+          const proof = {
+            kind: 'verified-write',
+            bytes,
+            sizeReadBack: bytes,
+            filesInZip: 1,
+          } as const;
+          recordingWrittenToFile(ref, proof);
+          await Promise.resolve();
+          expect(mockDisable).toHaveBeenCalledTimes(2);
+          expect(mockRelease).toHaveBeenCalledWith(ref, proof);
+          expect(mockStore.remove).not.toHaveBeenCalled();
+        }
+      ),
       { numRuns: 50 }
     );
   });

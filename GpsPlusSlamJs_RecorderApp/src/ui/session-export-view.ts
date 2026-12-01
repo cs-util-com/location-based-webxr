@@ -43,10 +43,7 @@ export interface SessionExportView {
  * "Finishing zip…"; plain "Packaging…" before the first report. Shared by
  * the summary and the setup screen's recovery rows.
  */
-export function packagingProgressLabel(
-  filesDone: number,
-  filesTotal: number
-): string {
+function packagingProgressLabel(filesDone: number, filesTotal: number): string {
   if (filesTotal > 0 && filesDone < filesTotal) {
     return `Packaging ${filesDone} / ${filesTotal} files…`;
   }
@@ -144,7 +141,7 @@ export function summaryExitDecision(
 /** The question asked when {@link summaryExitDecision} says `confirm`. */
 export function summaryExitConfirmMessage(s: SessionExportState): string {
   if (s.packaging === 'ready') {
-    return 'The zip of this recording has not been shared yet. Leave anyway? The recording stays stored on this device, under Not shared yet on the setup screen.';
+    return 'The zip of this recording has not been shared yet. Leave anyway? The recording stays stored on this device, and the setup screen offers to complete its zip.';
   }
   return 'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.';
 }

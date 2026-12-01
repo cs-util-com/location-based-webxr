@@ -1278,14 +1278,14 @@ describe('Stop-phase support', () => {
   });
 
   /**
-   * Why this test matters: the not-yet-packaged list is setup-screen state
+   * Why this test matters: the unfinished-zips sheet is setup-screen state
    * loaded from its own file; written into a recording it would leak other
    * sessions' names into it.
    */
-  it('never persists pendingExports actions, even while recording', async () => {
+  it('never persists unfinishedSheet actions, even while recording', async () => {
     const { writeAction } =
       await import('gps-plus-slam-app-framework/storage/opfs-storage');
-    const { pendingExportsLoaded } = await import('./pending-exports-slice');
+    const { unfinishedLoaded } = await import('./unfinished-sheet-slice');
     const s = createRecorderStore();
     s.dispatch(
       startSession({
@@ -1297,12 +1297,13 @@ describe('Stop-phase support', () => {
     vi.mocked(writeAction).mockClear();
 
     s.dispatch(
-      pendingExportsLoaded([
-        { sessionName: 'old', scenarioName: 'S', recordedAt: 1 },
-      ])
+      unfinishedLoaded({
+        entries: [{ sessionName: 'old', scenarioName: 'S', recordedAt: 1 }],
+        unlisted: [],
+      })
     );
 
-    expect(s.getState().pendingExports.entries).toHaveLength(1);
+    expect(s.getState().unfinishedSheet.cards).toHaveLength(1);
     expect(writeAction).not.toHaveBeenCalled();
   });
 });

@@ -24,7 +24,7 @@ export interface KeyValueStore {
 export function indexedDbKeyValueStore(
   factory: IDBFactory | undefined,
   name: string,
-  storeName: string,
+  storeName: string
 ): KeyValueStore | null {
   if (factory === undefined) return null;
   let db: Promise<IDBDatabase> | null = null;
@@ -38,10 +38,10 @@ export function indexedDbKeyValueStore(
         resolve(request.result);
       };
       request.onerror = () => {
-        reject(request.error ?? new Error("IndexedDB did not open"));
+        reject(request.error ?? new Error('IndexedDB did not open'));
       };
       request.onblocked = () => {
-        reject(new Error("IndexedDB is blocked by another tab"));
+        reject(new Error('IndexedDB is blocked by another tab'));
       };
     }).catch((err: unknown) => {
       db = null;
@@ -51,7 +51,7 @@ export function indexedDbKeyValueStore(
   };
   const run = async <T>(
     mode: IDBTransactionMode,
-    op: (store: IDBObjectStore) => IDBRequest<T>,
+    op: (store: IDBObjectStore) => IDBRequest<T>
   ): Promise<T> => {
     const database = await open();
     return new Promise<T>((resolve, reject) => {
@@ -61,21 +61,21 @@ export function indexedDbKeyValueStore(
         resolve(request.result);
       };
       const failed = () => {
-        reject(tx.error ?? new Error("IndexedDB transaction failed"));
+        reject(tx.error ?? new Error('IndexedDB transaction failed'));
       };
       tx.onerror = failed;
       tx.onabort = failed;
     });
   };
   return {
-    get: (key) => run("readonly", (store) => store.get(key)),
+    get: (key) => run('readonly', (store) => store.get(key)),
     put: async (key, value) => {
-      await run("readwrite", (store) => store.put(value, key));
+      await run('readwrite', (store) => store.put(value, key));
     },
     delete: async (key) => {
-      await run("readwrite", (store) => store.delete(key));
+      await run('readwrite', (store) => store.delete(key));
     },
     keys: async () =>
-      (await run("readonly", (store) => store.getAllKeys())).map(String),
+      (await run('readonly', (store) => store.getAllKeys())).map(String),
   };
 }

@@ -1,0 +1,305 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  cardStatsFound,
+  selectUnfinishedSheet,
+  unfinishedSheetReducer,
+} from '../state/unfinished-sheet-slice';
+import type { CompleteOutcome } from './complete-zip';
+import {
+  createUnfinishedSheetActions,
+  LOAD_TIMEOUT_MS,
+  ZIP_UNCHANGED,
+  type UnfinishedSheetDeps,
+} from './unfinished-sheet-actions';
+import type { ReleaseOutcome } from './unfinished-recordings';
+
+const A = { scenarioName: 'park', sessionName: 'recording-1000' };
+const B = { scenarioName: 'park', sessionName: 'recording-2000' };
+const keyA = 'scenarios/park/recording-1000';
+const keyB = 'scenarios/park/recording-2000';
+const folder = {} as FileSystemDirectoryHandle;
+const storedHandle = { name: 'a.zip' } as never;
+
+function written(over: Partial<CompleteOutcome> = {}): CompleteOutcome {
+  return {
+    kind: 'written',
+    handle: {} as FileSystemFileHandle,
+    fileName: 'a.zip',
+    bytes: 100,
+    sizeReadBack: 100,
+    filesInZip: 7,
+    verified: true,
+    carriedOver: true,
+    ...over,
+  } as CompleteOutcome;
+}
+
+function setup(over: Partial<UnfinishedSheetDeps> = {}) {
+  const store = configureStore({
+    reducer: { unfinishedSheet: unfinishedSheetReducer },
+  });
+  const deps: UnfinishedSheetDeps = {
+    getStore: () => store,
+    load: vi.fn(() =>
+      Promise.resolve({
+        entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+        unlisted: [{ ...B, recordedAt: 2000 }],
+      })
+    ),
+    release: vi.fn((): Promise<ReleaseOutcome> =>
+      Promise.resolve({ kind: 'released' })
+    ),
+    complete: vi.fn(() => Promise.resolve(written())),
+    openRecording: vi.fn(() =>
+      Promise.resolve({ session: folder, scenario: null })
+    ),
+    prepare: vi.fn(() => Promise.resolve()),
+    countFolder: vi.fn(() => Promise.resolve({ images: 3, bytes: 50 })),
+    contributors: () => [],
+    recallHandle: vi.fn(() => Promise.resolve(storedHandle)),
+    estimate: vi.fn(() => Promise.resolve({ quota: 1e12, usage: 0 })),
+    win: {},
+    ...over,
+  };
+  const actions = createUnfinishedSheetActions(deps);
+  const sheet = () => selectUnfinishedSheet(store.getState());
+  const card = (key: string) => sheet().cards.find((c) => c.key === key);
+  return { store, deps, actions, sheet, card };
+}
+
+describe('unfinished sheet actions', () => {
+  // Why this test matters: the sheet must show listed and unlisted
+  // recordings, then their counts, and a failed load must block, not hide.
+  it('loads, counts, and fails closed', async () => {
+    const t = setup();
+    await t.actions.refresh();
+    expect(t.sheet().cards.map((c) => [c.key, c.listed, c.stats])).toEqual([
+      [keyA, true, { images: 3, bytes: 50 }],
+      [keyB, false, { images: 3, bytes: 50 }],
+    ]);
+    expect(t.sheet().space).toBeNull();
+    const failing = setup({
+      load: vi.fn(() => Promise.reject(new Error('opfs'))),
+    });
+    await failing.actions.refresh();
+    expect(failing.sheet().loadFailed).toBe(true);
+  });
+
+  // Why this test matters: a complete zip in the same file deletes the
+  // browser copy only with the write's own proof, and says so.
+  it('completes the same file and releases with its proof', async () => {
+    const t = setup();
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'same-file',
+      expect.objectContaining({
+        storedHandle,
+        suggestedName: 'a.zip',
+        sessionHandle: folder,
+      })
+    );
+    // The folder is made whole inside the completion, before its build.
+    await vi.mocked(t.deps.complete).mock.calls[0]?.[1].prepare?.();
+    expect(t.deps.prepare).toHaveBeenCalledWith(folder, A);
+    expect(t.deps.release).toHaveBeenCalledWith(A, expect.anything());
+    expect(vi.mocked(t.deps.release).mock.calls[0]?.[1]).toEqual({
+      kind: 'verified-write',
+      bytes: 100,
+      sizeReadBack: 100,
+      filesInZip: 7,
+    });
+    expect(t.card(keyA)).toMatchObject({
+      phase: 'done',
+      notice: {
+        kind: 'ok',
+        text: 'Zip complete: a.zip, with all 3 images. Browser copy deleted.',
+      },
+    });
+  });
+
+  // Why this test matters: every attempt that wrote nothing must leave the
+  // card open, delete nothing, and say the zip on the phone is unchanged.
+  it.each<[CompleteOutcome, string]>([
+    [{ kind: 'cancelled' }, 'nothing was written'],
+    [{ kind: 'unavailable' }, 'cannot open a file picker'],
+    [{ kind: 'wrong-file', fileName: 'b.zip' }, 'another recording'],
+    [{ kind: 'unreadable-file', fileName: 'a.zip' }, 'does not read as a zip'],
+    [{ kind: 'failed', message: 'disk full' }, 'disk full'],
+  ])('keeps the card open after %o', async (outcome, words) => {
+    const t = setup({ complete: vi.fn(() => Promise.resolve(outcome)) });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain(words);
+    expect(t.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
+  });
+
+  // Why this test matters: a write that did not read back, a refused
+  // release and a thrown error must all keep the browser copy and the card.
+  it('keeps the card when the proof or the release fails', async () => {
+    const unverified = setup({
+      complete: vi.fn(() => Promise.resolve(written({ verified: false }))),
+    });
+    await unverified.actions.refresh();
+    await unverified.actions.complete(keyA, 'same-file');
+    expect(unverified.deps.release).not.toHaveBeenCalled();
+    expect(unverified.card(keyA)?.notice?.text).toContain(
+      'still in browser storage'
+    );
+
+    const refused = setup({
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'refused', reason: 'grown' })
+      ),
+    });
+    await refused.actions.refresh();
+    await refused.actions.complete(keyA, 'same-file');
+    expect(refused.card(keyA)).toMatchObject({ phase: 'open' });
+    expect(refused.card(keyA)?.notice?.text).toContain('gained files');
+
+    const thrown = setup({
+      complete: vi.fn(() => Promise.reject(new Error('boom'))),
+    });
+    await thrown.actions.refresh();
+    await thrown.actions.complete(keyA, 'new-file');
+    expect(thrown.card(keyA)?.phase).toBe('open');
+    expect(thrown.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
+  });
+
+  // Why this test matters: a new file reads the kept zip for its
+  // carry-over; when nothing was carried, the old zip still holds the QR,
+  // point and log files, so the notice must say to keep both.
+  it('saves a new file and says when to keep the old zip', async () => {
+    const t = setup({
+      complete: vi.fn(() =>
+        Promise.resolve(written({ fileName: 'a (1).zip' }))
+      ),
+    });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'new-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'new-file',
+      expect.objectContaining({ storedHandle })
+    );
+    expect(t.card(keyA)?.notice?.text).toBe(
+      'Complete zip saved as a (1).zip. The incomplete a.zip is still next to it: copy the new one off the phone. Browser copy deleted.'
+    );
+
+    const alone = setup({
+      complete: vi.fn(() =>
+        Promise.resolve(written({ fileName: 'a (1).zip', carriedOver: false }))
+      ),
+    });
+    await alone.actions.refresh();
+    await alone.actions.complete(keyA, 'new-file');
+    expect(alone.card(keyA)?.notice?.text).toBe(
+      'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks. Browser copy deleted.'
+    );
+  });
+
+  // Why this test matters: the picker needs the click's user activation,
+  // which a slow IndexedDB read can outlast; the kept handle is recalled
+  // when the guide opens and reused by the click.
+  it('recalls the kept handle when the guide opens', async () => {
+    const t = setup();
+    await t.actions.refresh();
+    t.actions.openGuide(keyA);
+    expect(t.deps.recallHandle).toHaveBeenCalledWith(keyA);
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: "Complete all" is a queue of single picks,
+  // smallest first, each one guided; leaving the guide stops it.
+  it('runs Complete all smallest first, one guided pick at a time', async () => {
+    const t = setup();
+    await t.actions.refresh();
+    t.store.dispatch(cardStatsFound({ key: keyA, images: 9, bytes: 900 }));
+    t.actions.completeAll();
+    expect(t.sheet().dialog).toEqual({ kind: 'guide', key: keyB });
+    await t.actions.complete(keyB, 'same-file');
+    expect(t.sheet().dialog).toEqual({ kind: 'guide', key: keyA });
+    t.actions.closeGuide();
+    expect(t.sheet().dialog).toBeNull();
+    expect(t.sheet().queue).toBeNull();
+    expect(t.sheet().queueStop).toEqual({ at: null });
+  });
+
+  // Why this test matters: while the releases of a confirmed loss run,
+  // each card shows it is deleting and a second confirm does nothing.
+  it('marks the cards deleting and ignores a second confirm', async () => {
+    let answer: (o: ReleaseOutcome) => void = () => undefined;
+    const t = setup({
+      release: vi.fn(
+        () => new Promise<ReleaseOutcome>((resolve) => (answer = resolve))
+      ),
+    });
+    await t.actions.refresh();
+    t.actions.askLoss([keyA]);
+    const first = t.actions.confirmLoss();
+    expect(t.card(keyA)?.phase).toBe('deleting');
+    await t.actions.confirmLoss();
+    t.actions.askLoss([keyB]);
+    expect(t.sheet().dialog).toBeNull();
+    answer({ kind: 'released' });
+    await first;
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)?.phase).toBe('lost');
+  });
+
+  // Why this test matters: a load that never answers must not leave Enter
+  // AR waiting forever; after the limit the sheet offers its retry.
+  it('fails a load that does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ load: vi.fn(() => new Promise<never>(() => {})) });
+      const done = t.actions.refresh();
+      expect(t.sheet().checking).toBe(true);
+      await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+      await done;
+      expect(t.sheet()).toMatchObject({ loadFailed: true, checking: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why this test matters: a card whose folder is already gone (Stop's own
+  // release, a moment before) must not stay as a dead card; a fresh load
+  // drops it.
+  it('reloads when a recording can no longer be opened', async () => {
+    const t = setup({ openRecording: vi.fn(() => Promise.resolve(null)) });
+    await t.actions.refresh();
+    vi.mocked(t.deps.load).mockResolvedValue({ entries: [], unlisted: [] });
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.load).toHaveBeenCalledTimes(2);
+    expect(t.card(keyA)).toBeUndefined();
+  });
+
+  // Why this test matters: a loss is only taken after the confirm, with
+  // the accepted-loss proof, and a failed delete keeps the card open.
+  it('accepts a loss only on confirm', async () => {
+    const t = setup({
+      release: vi
+        .fn<UnfinishedSheetDeps['release']>()
+        .mockResolvedValueOnce({ kind: 'released' })
+        .mockResolvedValueOnce({ kind: 'refused', reason: 'locked' }),
+    });
+    await t.actions.refresh();
+    t.actions.askLoss([]);
+    expect(t.sheet().dialog).toEqual({ kind: 'loss', keys: [keyA, keyB] });
+    expect(t.deps.release).not.toHaveBeenCalled();
+    await t.actions.confirmLoss();
+    expect(vi.mocked(t.deps.release).mock.calls[0]?.[1]).toEqual({
+      kind: 'accepted-loss',
+      confirmed: true,
+    });
+    expect(t.card(keyA)?.phase).toBe('lost');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.card(keyB)?.notice?.text).toContain('another tab');
+    await t.actions.confirmLoss();
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
+  });
+});

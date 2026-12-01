@@ -22,7 +22,7 @@ import {
   type RunPlan,
 } from "./run-plan";
 import { runZipName } from "./scenes";
-import type { KeyValueStore } from "../../key-value-db";
+import type { KeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 
 const encode = vi.hoisted(() => ({
   png: (): Promise<Blob> => Promise.resolve(new Blob(["png"])),

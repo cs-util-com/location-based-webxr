@@ -38,6 +38,11 @@ import {
   extractElementById,
   loadFullIndexHtml,
 } from '../test-utils/html-fixtures.js';
+import {
+  setUnfinishedBlock,
+  UNFINISHED_CHECKING_HINT,
+  UNFINISHED_HINT,
+} from './hud-enter-ar-gate.js';
 
 /**
  * Creates a minimal DOM structure for testing.
@@ -278,6 +283,20 @@ describe('validateEnterButton', () => {
     document.body.innerHTML = '';
     // Reset permissions state to default (false) for each test
     setPermissionsReady(false);
+    // These tests are about the other requirements; the sheet's own block
+    // (closed until its first load answers) is tested on its own.
+    setUnfinishedBlock(null);
+  });
+
+  /**
+   * Why this test matters:
+   * A page whose unfinished-zips sheet never loads (its roots missing, its
+   * storage hanging) must keep Enter AR closed, not open by default.
+   */
+  it('starts closed until the unfinished-zips check answers', async () => {
+    vi.resetModules();
+    const { hudState: fresh } = await import('./hud-state.js');
+    expect(fresh.unfinishedBlock).toBe('checking');
   });
 
   /**
@@ -347,6 +366,40 @@ describe('validateEnterButton', () => {
 
     validateEnterButton();
 
+    expect(btnEnterAR.disabled).toBe(false);
+  });
+
+  /**
+   * Why this test matters: a new recording must wait while a recording's
+   * zip on the phone still needs a decision, even when everything else is
+   * ready, and the button must come back once each one is decided.
+   */
+  it('keeps Enter AR disabled while an incomplete zip needs a decision', () => {
+    setupMinimalDOM();
+    initUI(createMockCallbacks());
+    setSaveLocationSelected(true);
+    setPermissionsReady(true);
+    const scenarioSelect = document.getElementById(
+      'scenario-select'
+    ) as HTMLSelectElement;
+    const option = document.createElement('option');
+    option.value = 'test-scenario';
+    scenarioSelect.appendChild(option);
+    scenarioSelect.value = 'test-scenario';
+    const btnEnterAR = document.getElementById(
+      'btn-enter-ar'
+    ) as HTMLButtonElement;
+    const hint = document.getElementById('enter-ar-hint') as HTMLElement;
+
+    setUnfinishedBlock('checking');
+    expect(btnEnterAR.disabled).toBe(true);
+    expect(hint.textContent).toBe(UNFINISHED_CHECKING_HINT);
+
+    setUnfinishedBlock('undecided');
+    expect(btnEnterAR.disabled).toBe(true);
+    expect(hint.textContent).toBe(UNFINISHED_HINT);
+
+    setUnfinishedBlock(null);
     expect(btnEnterAR.disabled).toBe(false);
   });
 

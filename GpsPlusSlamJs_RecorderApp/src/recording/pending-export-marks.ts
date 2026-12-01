@@ -3,11 +3,11 @@
  * have not left the device as a zip (`storage/pending-exports.ts`).
  *
  * A recording goes on the list as soon as its folder exists (Start) and once
- * more at Stop, with its end time. It comes off only when the zip left the
- * page (a delivered share or download) or when the zip was written to the
- * picked save file. Whatever happens in between (a crash while recording, a
- * page closed while packaging, a zip never shared, a summary left without
- * sharing) leaves it listed for the setup screen.
+ * more at Stop, with its end time. It comes off only when a complete zip
+ * was written to the picked save file and its size read back equal (then
+ * its browser copy is deleted too). A delivered share only lifts the
+ * leave-page warning. Whatever happens otherwise (a crash while recording,
+ * a page closed while packaging, a zip only shared) leaves it listed.
  * See pending-export-marks.ts.md.
  */
 
@@ -16,8 +16,11 @@ import {
   pendingExportStore,
   type PendingExport,
 } from '../storage/pending-exports';
+import type { SessionFolderRef } from '../storage/session-folders';
 import { disableBeforeUnloadWarning } from '../ui/navigation';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
+import type { ReleaseProof } from './unfinished-recordings';
+import { releaseRecordingFolder } from './unfinished-recordings-app';
 
 const log = createLogger('PendingExportMarks');
 
@@ -41,14 +44,33 @@ export async function noteRecordingNotDelivered(
 }
 
 /**
- * The recording's zip is safe (delivered, or written to the save file): lift
- * the leave-page warning and take it off
- * the list. A failed removal is only logged: the row shows once more on the
- * setup screen and can be removed there.
+ * The recording's zip left the page (a delivered share or download): lift
+ * the leave-page warning. The recording stays on the list and its folder
+ * stays: a share proves nothing about the zip that arrived, so only a
+ * size-verified write to the picked file, or a confirmed loss, ever
+ * releases it.
  */
-export function releaseRecording(sessionName: string): void {
+export function recordingDelivered(): void {
   disableBeforeUnloadWarning();
-  pendingExportStore.remove(sessionName).catch((err: unknown) => {
-    log.warn('Could not take the recording off the recovery list:', err);
+}
+
+/**
+ * The recording's zip was written to the picked file: lift the leave-page
+ * warning, and release the recording (delete its browser copy, take it off
+ * the list) when `proof` holds. A refusal is only logged: the recording
+ * stays listed for the setup screen. Synchronous; the release runs in the
+ * background.
+ */
+export function recordingWrittenToFile(
+  ref: SessionFolderRef,
+  proof: ReleaseProof
+): void {
+  disableBeforeUnloadWarning();
+  void releaseRecordingFolder(ref, proof).then((outcome) => {
+    if (outcome.kind === 'refused') {
+      log.warn(
+        `Kept the browser copy of ${ref.sessionName} (${outcome.reason})`
+      );
+    }
   });
 }

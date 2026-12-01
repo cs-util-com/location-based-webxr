@@ -302,6 +302,13 @@ const entryFiles = [
   'src/storage/picker-errors.ts',
   'src/storage/autosave.ts',
   'src/storage/save-slot-wait.ts',
+  // Shared by the Tour Viewer and the Recorder for their recording folders
+  // (the per-folder Web Lock, the rebuilt session.json of a killed
+  // recording, the IndexedDB store of picked-file handles): deep imports
+  // through the ./storage/* wildcard, so per-file entries.
+  'src/storage/folder-locks.ts',
+  'src/storage/orphan-session-metadata.ts',
+  'src/storage/key-value-db.ts',
   'src/storage/file-picker.ts',
 
   // test-utils/ (advertised in `exports`; consumed by RecorderApp tests)
@@ -353,6 +360,9 @@ const entryFiles = [
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
   'src/utils/drop-empty-file.ts',
+  // The free storage of a quota estimate, for both apps' low-storage
+  // warnings; deep-imported through ./utils/*.
+  'src/utils/free-storage.ts',
   'src/utils/failure-tracker.ts',
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.

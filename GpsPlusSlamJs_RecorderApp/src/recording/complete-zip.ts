@@ -1,0 +1,403 @@
+/**
+ * Completing an unfinished recording's zip: write the whole recording from
+ * the browser copy into the zip file on the phone, so nothing is missing
+ * from it any more.
+ *
+ * - THE SAME FILE FIRST. `same-file` asks the browser again for write
+ *   access to the file the user picked at Start (its kept handle), and
+ *   opens the file picker only when that is unavailable or refused;
+ *   `new-file` saves a complete copy under a new name instead.
+ * - NEVER ANOTHER RECORDING'S ZIP. A picked file is accepted only when it
+ *   is empty or its zip holds an `actions/000001.json` byte-equal to the
+ *   session's own; anything else is refused unchanged.
+ * - NEVER WORSE THAN BEFORE. Entries of the old zip the rebuild does not
+ *   produce (`sparse/`, `qr/`, `diagnostics/`: the session log lived only
+ *   in the recording page's memory) are carried over, and the write is
+ *   streamed into the file's writable and aborted on any failure, so the
+ *   file keeps its old content until a complete zip replaces it.
+ * - PROOF BEFORE ANY DELETE. The outcome `written` carries the bytes
+ *   streamed, the size read back from the file, and the folder's file count
+ *   taken after `prepare` and before the zip was built. It is `verified`
+ *   only when the size read back equals the bytes and the file, opened
+ *   again, lists as many entries as were written (which also proves its
+ *   end-of-archive record is there). The caller deletes the browser copy
+ *   only on that proof.
+ *
+ * @see complete-zip.ts.md
+ */
+
+import type { Entry, FileEntry } from '@zip.js/zip.js';
+import {
+  DecompressionBudget,
+  readZipEntryBlob,
+} from 'gps-plus-slam-app-framework/storage';
+import {
+  pickSaveFile,
+  pickWritableFile,
+  type PickerWindow,
+  type SavePickerWindow,
+  type WritableFileHandle,
+} from 'gps-plus-slam-app-framework/storage/save-target';
+import {
+  streamSessionZipToFile,
+  ZIP_FILE_TYPE,
+  type CarriedZipEntry,
+  type ZipExportContributor,
+  type ZipExportProgress,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
+import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { countFolderFiles } from '../storage/session-folders';
+
+const log = createLogger('CompleteZip');
+
+/** The action file every recording writes first: the identity of a zip. */
+const FIRST_ACTION_PATH = 'actions/000001.json';
+
+/**
+ * How large a picked zip's directory may be. A recording's own zip holds
+ * one entry per image and per action, so an hour-long recording passes the
+ * framework's default of 20 000 entries meant for downloaded tours; these
+ * caps still stop a file that is no recording from exhausting memory (a
+ * directory entry is under 100 bytes, so 200 000 entries fit in 32 MiB).
+ */
+const PICKED_ZIP_LIMITS = {
+  maxEntries: 200_000,
+  maxDirectoryBytes: 32 * 1024 * 1024,
+} as const;
+
+/** Where the complete zip goes. */
+export type CompleteTarget = 'same-file' | 'new-file';
+
+export type CompleteOutcome =
+  /** The zip is in the file; `verified` when its size read back equals
+   *  what was written and it lists every entry written. */
+  | {
+      readonly kind: 'written';
+      readonly handle: FileSystemFileHandle;
+      readonly fileName: string;
+      readonly bytes: number;
+      readonly sizeReadBack: number | null;
+      /** The session folder's file count when the zip was built (after
+       *  `prepare`): the release proof's `filesInZip`. */
+      readonly filesInZip: number;
+      readonly verified: boolean;
+      /** An old zip's entries (`qr/`, `sparse/`, `diagnostics/`) were
+       *  carried into the file; false when it was written from the browser
+       *  copy alone, so an old zip beside it still holds what it lacks. */
+      readonly carriedOver: boolean;
+    }
+  /** The picked file holds another recording's zip: nothing was written. */
+  | { readonly kind: 'wrong-file'; readonly fileName: string }
+  /** The picked file is not empty and does not read as a zip (it may be
+   *  this recording's, damaged): nothing was written. */
+  | { readonly kind: 'unreadable-file'; readonly fileName: string }
+  /** The picker was dismissed: nothing was written. */
+  | { readonly kind: 'cancelled' }
+  /** No picker here: nothing was written. */
+  | { readonly kind: 'unavailable' }
+  /** Nothing usable was written (the picked file is unchanged). */
+  | { readonly kind: 'failed'; readonly message: string };
+
+/** What a completion needs. */
+export interface CompleteZipRequest {
+  /** The recording's folder in OPFS. */
+  readonly sessionHandle: FileSystemDirectoryHandle;
+  /** The file picked at Start, when its handle was kept. For `same-file`
+   *  it is the target; for an empty target (a new file) it is read, when
+   *  the browser lets it be, as the old zip whose entries are carried over. */
+  readonly storedHandle: WritableFileHandle | null;
+  /** The name the save dialog suggests for `new-file`. */
+  readonly suggestedName: string;
+  /** The zip's extra sections, as the recording's own sync wrote them. */
+  readonly contributors: readonly ZipExportContributor[];
+  /** Runs before the zip is built (the rebuilt `session.json` of a killed
+   *  recording, the empty files of killed writes dropped). */
+  readonly prepare?: () => Promise<void>;
+  readonly onProgress?: (progress: ZipExportProgress) => void;
+  readonly win: PickerWindow & SavePickerWindow;
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** A zip entry's path without a leading `./`. */
+function entryPath(entry: Entry): string {
+  return entry.filename.startsWith('./')
+    ? entry.filename.slice(2)
+    : entry.filename;
+}
+
+function isFileEntry(entry: Entry): entry is FileEntry {
+  return !entry.directory;
+}
+
+/** The session's own first action, or null when it has none. */
+async function firstActionOf(
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<Uint8Array | null> {
+  try {
+    const actions = await sessionHandle.getDirectoryHandle('actions');
+    const file = await (await actions.getFileHandle('000001.json')).getFile();
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether the zip's entries belong to the session: its
+ * `actions/000001.json` equals `own` byte for byte. A session without a
+ * first action can prove no zip its own, so it matches none.
+ */
+async function entriesBelongTo(
+  files: readonly FileEntry[],
+  own: Uint8Array | null,
+  budget: DecompressionBudget
+): Promise<boolean> {
+  if (own === null) return false;
+  const first = files.find((entry) => entryPath(entry) === FIRST_ACTION_PATH);
+  if (first === undefined) return false;
+  const blob = await readZipEntryBlob(first, budget, 'application/json');
+  return sameBytes(new Uint8Array(await blob.arrayBuffer()), own);
+}
+
+/**
+ * Whether `picked` may be overwritten with the session's zip: `empty`, the
+ * session's own zip (`same`), another zip (`other`), or a file that does
+ * not read as a zip at all (`unreadable`: a damaged zip cannot be told
+ * apart from any other file, so it is not overwritten either).
+ */
+export async function zipIdentity(
+  picked: Blob,
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<'empty' | 'same' | 'other' | 'unreadable'> {
+  if (picked.size === 0) return 'empty';
+  const own = await firstActionOf(sessionHandle);
+  try {
+    const budget = DecompressionBudget.forArchive(picked.size);
+    const belongs = await withCappedZipEntries(
+      picked,
+      (entries) => entriesBelongTo(entries.filter(isFileEntry), own, budget),
+      PICKED_ZIP_LIMITS
+    );
+    return belongs ? 'same' : 'other';
+  } catch (err) {
+    log.info('The picked file does not read as a zip:', messageOf(err));
+    return 'unreadable';
+  }
+}
+
+type Resolved =
+  | { readonly kind: 'handle'; readonly handle: FileSystemFileHandle }
+  | Exclude<CompleteOutcome, { kind: 'written' | 'wrong-file' }>;
+
+/** Write access to the kept handle, asked in the user's gesture. */
+async function grantedStoredHandle(
+  handle: WritableFileHandle | null
+): Promise<FileSystemFileHandle | null> {
+  if (handle === null || typeof handle.requestPermission !== 'function') {
+    return null;
+  }
+  try {
+    const state = await handle.requestPermission({ mode: 'readwrite' });
+    return state === 'granted' ? handle : null;
+  } catch (err) {
+    log.info('Write access to the kept zip was refused:', messageOf(err));
+    return null;
+  }
+}
+
+/**
+ * Whether the kept handle's file still exists. A zip copied off the phone
+ * by USB and deleted there leaves a handle that fails with NotFoundError on
+ * every try; the picker is the way on. Any other error is left to the
+ * write, which reports it.
+ */
+async function stillThere(handle: FileSystemFileHandle): Promise<boolean> {
+  try {
+    await handle.getFile();
+    return true;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotFoundError') {
+      log.info(`The kept ${handle.name} is gone; opening the picker`);
+      return false;
+    }
+    return true;
+  }
+}
+
+/**
+ * The kept zip, as the old zip to carry over into an empty target: only
+ * when it reads without a new permission and is this recording's own.
+ * Null otherwise; never rejects.
+ */
+async function keptOldZip(request: CompleteZipRequest): Promise<Blob | null> {
+  if (request.storedHandle === null) return null;
+  try {
+    const file = await request.storedHandle.getFile();
+    if (file.size === 0) return null;
+    return (await zipIdentity(file, request.sessionHandle)) === 'same'
+      ? file
+      : null;
+  } catch (err) {
+    log.info('The kept zip cannot be read for its carry-over:', messageOf(err));
+    return null;
+  }
+}
+
+/** The file the zip goes into, for `target`. Must start in the click. */
+async function resolveTarget(
+  target: CompleteTarget,
+  request: CompleteZipRequest
+): Promise<Resolved> {
+  if (target === 'same-file') {
+    const stored = await grantedStoredHandle(request.storedHandle);
+    if (stored !== null && (await stillThere(stored))) {
+      return { kind: 'handle', handle: stored };
+    }
+    const pick = await pickWritableFile(request.win, ZIP_FILE_TYPE);
+    switch (pick.kind) {
+      case 'picked':
+        return pick.writable
+          ? { kind: 'handle', handle: pick.handle }
+          : { kind: 'failed', message: 'Write access to the zip was refused' };
+      case 'unreadable':
+        return { kind: 'failed', message: pick.reason };
+      case 'cancelled':
+        return pick;
+      case 'unavailable':
+        // No open dialog here: the save dialog still reaches the file.
+        break;
+    }
+  }
+  const pick = await pickSaveFile(
+    request.win,
+    request.suggestedName,
+    ZIP_FILE_TYPE
+  );
+  return pick.kind === 'picked'
+    ? { kind: 'handle', handle: pick.handle }
+    : pick;
+}
+
+/** The old zip's entries, read lazily, for the carry-over. */
+function carriedEntries(
+  files: readonly FileEntry[],
+  budget: DecompressionBudget
+): CarriedZipEntry[] {
+  return files.map((entry) => ({
+    path: entryPath(entry),
+    read: () => readZipEntryBlob(entry, budget, 'application/octet-stream'),
+  }));
+}
+
+/** Stream the zip into `handle`, carrying over `old`'s entries. */
+async function writeZip(
+  handle: FileSystemFileHandle,
+  old: Blob | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
+  const options = {
+    contributors: request.contributors,
+    ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+  };
+  if (old === null) {
+    return streamSessionZipToFile(request.sessionHandle, handle, options);
+  }
+  // The old zip stays readable while the new one is written: the browser
+  // writes into a swap file and replaces the file only at close().
+  const budget = DecompressionBudget.forArchive(old.size);
+  return withCappedZipEntries(
+    old,
+    (entries) =>
+      streamSessionZipToFile(request.sessionHandle, handle, {
+        ...options,
+        carryOver: carriedEntries(entries.filter(isFileEntry), budget),
+      }),
+    PICKED_ZIP_LIMITS
+  );
+}
+
+/**
+ * The written file as the provider gives it back: its size, and how many
+ * file entries its directory lists (null when it does not read as a zip,
+ * so its end-of-archive record was not found). Never rejects.
+ */
+async function readBack(
+  handle: FileSystemFileHandle
+): Promise<{ size: number | null; entries: number | null }> {
+  let file: File;
+  try {
+    file = await handle.getFile();
+  } catch {
+    return { size: null, entries: null };
+  }
+  try {
+    const entries = await withCappedZipEntries(
+      file,
+      (all) => Promise.resolve(all.filter(isFileEntry).length),
+      PICKED_ZIP_LIMITS
+    );
+    return { size: file.size, entries };
+  } catch (err) {
+    log.warn(`${handle.name} does not read as a zip after the write:`, err);
+    return { size: file.size, entries: null };
+  }
+}
+
+/**
+ * Complete the recording's zip into `target`. Call it in the user's click:
+ * the permission request and the pickers need the gesture. Never rejects.
+ */
+export async function completeZip(
+  target: CompleteTarget,
+  request: CompleteZipRequest
+): Promise<CompleteOutcome> {
+  const resolved = await resolveTarget(target, request);
+  if (resolved.kind !== 'handle') return resolved;
+  const { handle } = resolved;
+  try {
+    const picked = await handle.getFile();
+    const identity = await zipIdentity(picked, request.sessionHandle);
+    if (identity === 'other') {
+      log.warn(`Refused ${handle.name}: it holds another recording's zip`);
+      return { kind: 'wrong-file', fileName: handle.name };
+    }
+    if (identity === 'unreadable') {
+      log.warn(`Refused ${handle.name}: it does not read as a zip`);
+      return { kind: 'unreadable-file', fileName: handle.name };
+    }
+    await request.prepare?.();
+    // Counted after prepare (which may add session.json) and before the
+    // zip is built: a file the folder gains later is in no zip.
+    const filesInZip = await countFolderFiles(request.sessionHandle);
+    // An empty target (a new file) still gets the old zip's sections when
+    // the kept zip can be read.
+    const old = picked.size > 0 ? picked : await keptOldZip(request);
+    const { bytes, fileCount } = await writeZip(handle, old, request);
+    const back = await readBack(handle);
+    return {
+      kind: 'written',
+      handle,
+      fileName: handle.name,
+      bytes,
+      sizeReadBack: back.size,
+      filesInZip,
+      verified: bytes > 0 && back.size === bytes && back.entries === fileCount,
+      carriedOver: old !== null,
+    };
+  } catch (err) {
+    log.error(`Completing the zip into ${handle.name} failed:`, err);
+    return { kind: 'failed', message: messageOf(err) };
+  }
+}

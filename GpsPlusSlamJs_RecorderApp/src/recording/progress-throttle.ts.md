@@ -5,8 +5,8 @@
 The one throttle for zip build progress. A build reports once per file, and
 every report would be a store dispatch and a re-render: the summary's label,
 or on the setup screen a rebuilt recovery row that loses the focused button.
-Both zip builds (`packaging-job.ts` after Stop, `pending-export-recovery.ts`
-from the setup screen) report through it.
+Both zip builds (`packaging-job.ts` after Stop, `unfinished-sheet-actions.ts`
+from the setup screen's unfinished-zips sheet) report through it.
 
 ## Public API
 

@@ -77,9 +77,9 @@ setup problems show, was lost by the time anyone looked.
   (`cleanupForNewRecording`) closes and drops it. The crash-safety syncs
   and the zip build read it through `runtime.logCollector` when they run,
   so the zip holds the log up to its build.
-- **No collector, no file**: a recording packaged by the recovery list after
-  a reload has no collector and gets no `logs.txt`; the recovery row's note
-  (`ui/pending-exports-view.ts`) says the session log is not in that zip.
+- **No collector, no file**: a recording completed from the setup screen's
+  unfinished-zips sheet after a reload has no collector; its `logs.txt`
+  comes only from the carry-over of the picked zip (a new file has none).
 - **Privacy**: the log can hold scenario and folder names and the
   recording-options dump, and whatever else a module logs. It goes wherever
   the zip is shared, like the rest of the recording, and the Copy log text

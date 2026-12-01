@@ -1,0 +1,74 @@
+# `recording/unfinished-sheet-actions.ts`
+
+## Purpose
+
+What the buttons of the unfinished-zips sheet do:
+
+- load the cards;
+- complete a recording's zip into the file on the phone or into a new file;
+- run "Complete all" as a queue of single picks;
+- accept a loss.
+
+Every attempt ends in the store (`state/unfinished-sheet-slice.ts`) in one of two ways:
+
+- a decided card;
+- an open card with one sentence that says what happened.
+
+A cancel or a failure never changes the zip on the phone, and its notice says so (`ZIP_UNCHANGED`).
+
+## Public API
+
+- `createUnfinishedSheetActions(deps)` returns these actions:
+  - `refresh()`:
+    - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
+    - then counts each card's browser copy, names first and sizes later;
+    - then checks the space with `spaceBeforeStart`;
+    - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
+  - `complete(key, target)`:
+    - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
+    - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
+    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files;
+    - progress is throttled into `writeProgressed`.
+    - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
+      - when released, the card is `done`;
+      - when refused, the card stays open with the reason.
+    - A recording that can no longer be opened (most often released by Stop a moment ago) is reported, and the list is loaded again, which drops its card.
+    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. A write that did not read back says that the recording is still in browser storage.
+    - It is called inside the click, so the picker keeps its user gesture.
+  - `completeAll()`: queues the open cards, smallest browser copy first, and opens the guide of the first. After each `done` the next guide opens; a card that stays open stops the queue with a note.
+  - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".
+  - `askLoss(keys)`: opens the loss confirm; with an empty list it covers every open card.
+  - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
+  - `closeDialog()`.
+  - `close()`: "Continue to setup", once every card is decided.
+- `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
+
+## Dependencies
+
+All IO is injected (`UnfinishedSheetDeps`):
+
+- the store;
+- `load` and `release` (`unfinished-recordings-app.ts`);
+- `complete` (`complete-zip.ts`);
+- `openRecording` and `countFolder` (`measureFolder`);
+- `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
+- `contributors` (`createRefPointsZipContributor`);
+- `recallHandle` (`picked-zip-handles.ts`, by the card's key);
+- `estimate`;
+- the picker window.
+
+`main.ts` binds them.
+
+## Invariants and defensive measures
+
+- Nothing is deleted without a proof that `releaseUnfinished` accepts; this module never deletes by itself.
+- One write at a time (the slice refuses a second `writeStarted`).
+- A thrown error is caught and becomes an open card with a notice.
+
+## Known limits
+
+- A new file gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); otherwise its notice says to keep both zips.
+
+## Tests
+
+`unfinished-sheet-actions.test.ts`: covers load and count, failing closed, the release proof, each outcome that writes nothing, an unverified write, a refused release, a thrown error, a new file, the order and stop of "Complete all", and the loss confirm.

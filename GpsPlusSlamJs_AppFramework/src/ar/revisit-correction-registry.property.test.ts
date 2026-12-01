@@ -29,7 +29,7 @@ import {
   rawPose,
   replacementError,
   sceneWithContainer,
-} from './revisit-correction-registry.test-helpers';
+} from '../test-utils/revisit-correction-fixtures';
 
 const T0 = 1_700_000_000_000;
 

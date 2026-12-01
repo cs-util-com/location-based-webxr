@@ -19,6 +19,7 @@ import {
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { recordDiagnostic } from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
+import { navigateTo } from '../state/routing-slice';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
@@ -68,8 +69,11 @@ import { shareSessionZip } from '../ui/session-summary';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingDelivered,
 } from './pending-export-marks';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { sessionLockKey } from '../storage/session-folders';
+import { requestPersistentStorage } from '../storage/storage-space';
 import {
   selectSessionExport,
   stopReset,
@@ -375,7 +379,24 @@ export function createRecordingSessionHandlers(
       showError('Failed to create session folder. Check folder permissions.');
       return false;
     }
-    await noteRecordingNotDelivered({ sessionName, scenarioName, recordedAt });
+    // Keep this origin's storage when the disk runs low: the browser copy
+    // is the recording until its zip is complete.
+    void requestPersistentStorage(globalThis.navigator?.storage);
+    const picked = getSaveFileHandle();
+    await noteRecordingNotDelivered({
+      sessionName,
+      scenarioName,
+      recordedAt,
+      ...(picked ? { fileName: picked.name } : {}),
+    });
+    // Not awaited: IndexedDB can stall, and the kept handle only saves a
+    // later pick (`remember` never rejects).
+    if (picked) {
+      void pickedZipHandles.remember(
+        sessionLockKey({ scenarioName, sessionName }),
+        picked
+      );
+    }
     return true;
   }
 
@@ -461,6 +482,13 @@ export function createRecordingSessionHandlers(
 
     // Create new store for this session
     const store = deps.createNewStore();
+    // The screen does not change with the store: a fresh store starts on
+    // 'setup', and every view that follows the store would take it for the
+    // setup screen (the unfinished-zips sheet would count every recording
+    // folder) until the recording screen is pushed.
+    store.dispatch(
+      navigateTo(deps.getStore().getState().routing.currentScreen)
+    );
     deps.setStore(store);
     // Finding #1 (2026-05-23 user feedback): the WebXR session captured a
     // reference to the PREVIOUS store at app boot. If we do not re-point it
@@ -695,17 +723,21 @@ export function createRecordingSessionHandlers(
       log.info('Stop recording already in progress, joining it');
       return stopInFlight;
     }
-    // Clear only our own guard: reset() may have dropped it and a newer
-    // Stop installed its own before this one settled.
-    const p: Promise<readonly string[]> = runStop().finally(() => {
-      if (stopInFlight === p) stopInFlight = null;
-    });
+    setStopButtonBusy(true);
+    // The guard is in place before any of runStop runs: its synchronous
+    // start dispatches, and a listener re-entering Stop from there must
+    // join this one. Clear only our own guard: reset() may have dropped it
+    // and a newer Stop installed its own before this one settled.
+    const p: Promise<readonly string[]> = Promise.resolve()
+      .then(runStop)
+      .finally(() => {
+        if (stopInFlight === p) stopInFlight = null;
+      });
     stopInFlight = p;
     return p;
   }
 
   async function runStop(): Promise<readonly string[]> {
-    setStopButtonBusy(true);
     try {
       const errors = await performStop(runtime, deps);
       // The summary is on screen; the zip packs in the background and
@@ -766,10 +798,12 @@ export function createRecordingSessionHandlers(
     if (state.packaging !== 'ready') return;
     const kept = keptZipFor(state.sessionName);
     if (!kept) return;
-    // Only a zip that left the page releases the recording.
+    // A zip that left the page lifts the leave warning; the recording
+    // stays listed with its browser copy (a share proves nothing about the
+    // zip that arrived).
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
       deps.getStore().dispatch(zipDelivered(kept.sessionName));
-      releaseRecording(kept.sessionName);
+      recordingDelivered();
     }
   }
 
@@ -784,8 +818,8 @@ export function createRecordingSessionHandlers(
    *
    * It lifts the `beforeunload` warning: Stop leaves it on until the zip is
    * ready, so after a FAILED packaging it is still on here, and the user has
-   * just confirmed leaving. The recording itself stays in OPFS, and on the
-   * recovery list unless its zip was delivered (which released it then).
+   * just confirmed leaving. The recording itself stays in OPFS and on the
+   * recovery list unless a verified write to the picked file released it.
    */
   function cleanupForNewRecording(): void {
     // Teardown parity with performStop: this path must also stop the

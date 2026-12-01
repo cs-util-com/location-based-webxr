@@ -1,8 +1,10 @@
 /**
- * Test-only helpers for the revisit correction registry: synthetic
+ * Test-only fixtures for the revisit correction registry and feed: synthetic
  * corrections, a scene with a non-trivial alignment and parent chain, and
  * an independent check of the re-placement through the library's own
  * correction functions.
+ *
+ * Sidecar: `revisit-correction-fixtures.ts.md`.
  */
 import * as THREE from 'three';
 import {

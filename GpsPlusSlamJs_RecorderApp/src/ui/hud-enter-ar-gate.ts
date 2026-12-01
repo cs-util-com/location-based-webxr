@@ -12,12 +12,31 @@ import type { PermissionCheckResult } from 'gps-plus-slam-app-framework/sensors/
 import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter';
 import { hudState } from './hud-state';
 
+/** The hint while a recording's zip still needs a decision. */
+export const UNFINISHED_HINT = 'Decide about the incomplete zips first';
+
+/** The hint until the check for incomplete zips has answered. */
+export const UNFINISHED_CHECKING_HINT = 'Checking for incomplete zips…';
+
+/**
+ * Set why the unfinished-zips sheet holds the next recording (null: it
+ * does not), and re-validate the Enter AR button when the setup screen is
+ * drawn.
+ */
+export function setUnfinishedBlock(
+  block: (typeof hudState)['unfinishedBlock']
+): void {
+  hudState.unfinishedBlock = block;
+  if (hudState.cachedElements) validateEnterButton();
+}
+
 /**
  * Enable/disable the Enter AR button based on form validity.
  * Also updates the hint text to guide users on what action is needed.
  *
  * Requirements (Issue 1a-fix; folder requirement dropped per the 2026-06-05
  * setup-UX decision D5 — the read folder is an optional import/recovery step):
+ * 0. No recording's zip may still need a decision (the unfinished-zips sheet)
  * 1. Save location must be chosen (for writing new recording)
  * 2. Permissions must be ready (camera, location)
  * 3. A scenario must be selected or new scenario name entered
@@ -42,7 +61,13 @@ export function validateEnterButton(): void {
   // load from OPFS without a folder. The folder is an optional import/recovery
   // step (see setFolderImportExpanded + the 2026-06-05 recorder setup-UX
   // decision D5), so only the save location, permissions, and a scenario gate.
-  if (!hudState.saveLocationSelected) {
+  // An incomplete zip on the phone comes first: a new recording waits until
+  // each one has a decision (the unfinished-zips sheet).
+  if (hudState.unfinishedBlock === 'checking') {
+    hintText = UNFINISHED_CHECKING_HINT;
+  } else if (hudState.unfinishedBlock === 'undecided') {
+    hintText = UNFINISHED_HINT;
+  } else if (!hudState.saveLocationSelected) {
     hintText = 'Choose a save location for this recording';
   } else if (!hudState.permissionsReady) {
     hintText = 'Grant required permissions to continue';

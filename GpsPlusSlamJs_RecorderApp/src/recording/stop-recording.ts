@@ -42,8 +42,10 @@ import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import { showSessionSummary } from '../ui/session-summary';
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingWrittenToFile,
 } from './pending-export-marks';
+import type { ReleaseProof } from './unfinished-recordings';
+import { countRecordingFiles } from './unfinished-recordings-app';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import {
   generateSessionFilename,
@@ -72,15 +74,31 @@ const log = createLogger('StopRecording');
 
 /**
  * Summary line for frame writes that failed. A frame that never reached
- * storage is not in the zip (or is there empty, when the write was refused
- * after its file was created), and the summary is the user's one place to
- * learn that before sharing it.
+ * storage is not in the zip (a refused write drops the empty file it
+ * created), and the summary is the user's one place to learn that.
  */
 export function imagesNotSaved(count: number): string {
   return count === 1
-    ? '1 image could not be saved and is missing or empty in the zip'
-    : `${count} images could not be saved and are missing or empty in the zip`;
+    ? '1 image could not be saved and is missing from the zip'
+    : `${count} images could not be saved and are missing from the zip`;
 }
+
+/**
+ * Summary line for action writes that failed (`recording.failedWriteCount`,
+ * read after the final drain). Each is a gap in the recorded actions.
+ */
+export function actionsNotSaved(count: number): string {
+  return count === 1
+    ? '1 recorded action could not be saved and is missing from the zip'
+    : `${count} recorded actions could not be saved and are missing from the zip`;
+}
+
+/**
+ * Summary line for a drain of the pending frame or action writes that
+ * failed at Stop: the end of the recording may not have reached storage.
+ */
+export const FINAL_SAVE_FAILED =
+  'The last writes could not be finished, so the end of the recording may be missing from the zip';
 
 /** Summary line for frames the camera could not capture. */
 export function imageCaptureFailures(count: number): string {
@@ -176,12 +194,20 @@ export function stopLiveFeeds(
   hideQrStatus();
 }
 
-/** Await one drain step; a failure is logged and the stop carries on. */
-async function drain(label: string, run: () => Promise<void>): Promise<void> {
+/**
+ * Await one drain step; a failure is logged and the stop carries on.
+ * Resolves to whether it succeeded, for the summary's errors.
+ */
+async function drain(
+  label: string,
+  run: () => Promise<void>
+): Promise<boolean> {
   try {
     await run();
+    return true;
   } catch (err) {
     log.error(`Failed to flush pending ${label}:`, err);
+    return false;
   }
 }
 
@@ -230,12 +256,16 @@ export async function performStop(
   store.dispatch(stopStepReached('saving'));
   // Frame writes are fire-and-forget at their call site; one still in
   // flight would be missing from the zip's images/.
-  await drain('frame writes', () => store.flushPendingFrameWrites());
+  let drained = await drain('frame writes', () =>
+    store.flushPendingFrameWrites()
+  );
   // Drain the persistence middleware's async WriteQueue BEFORE anything
   // reads this session's `actions/` - an action dispatched moments before
   // Stop could otherwise land after the export listed the directory and
   // silently miss the zip.
-  await drain('action writes', () => store.flushPendingActionWrites());
+  drained =
+    (await drain('action writes', () => store.flushPendingActionWrites())) &&
+    drained;
 
   const state = store.getState();
   const sessionMetadata = state.recording.sessionMetadata;
@@ -344,7 +374,14 @@ export async function performStop(
   // End the session BEFORE packaging, so its own endSession action is in
   // the zip, and drain that write.
   store.dispatch(endSession());
-  await drain('action writes', () => store.flushPendingActionWrites());
+  drained =
+    (await drain('action writes', () => store.flushPendingActionWrites())) &&
+    drained;
+  if (!drained) errors.push(FINAL_SAVE_FAILED);
+  // Read fresh: the drains above can still fail writes, endSession's own
+  // among them.
+  const failedWriteCount = store.getState().recording.failedWriteCount;
+  if (failedWriteCount > 0) errors.push(actionsNotSaved(failedWriteCount));
 
   // Build summary data (pure derivation: see build-session-summary.ts).
   // The QR verdicts come from the zip build; the summary shows them once
@@ -356,7 +393,7 @@ export async function performStop(
     depthSampleCount,
     errors: [...errors],
     qrAnchors: [],
-    failedWriteCount: state.recording.failedWriteCount,
+    failedWriteCount,
     gpsPositions,
     odometryPositions: gpsEvents?.odometryPositions ?? [],
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,
@@ -395,14 +432,16 @@ function zipFilenameForSession(): string {
 
 /**
  * The background half of Stop (and its retry): build this recording's zip
- * while the summary is on screen. With a save location picked (desktop) the
- * zip is written to that file too.
+ * while the summary is on screen. With a save file picked the zip is
+ * written to that file too.
  *
  * Never rejects; the outcome lands in the store as `ready` or `failed`.
  * A ready zip that only lives in this page is not safe yet: the leave-page
  * warning stays until it is shared (or the user confirms leaving the
- * summary), the recovery list entry until it is shared. Only a zip written
- * to the picked save file is delivered and released here.
+ * summary), and the recovery list entry stays until a verified write to
+ * the picked file or a confirmed loss releases the recording. A share
+ * releases nothing. Only a zip written to the picked save file is
+ * released here, and only when its write is verified.
  */
 export function startPackaging(
   runtime: SessionRuntime,
@@ -410,7 +449,40 @@ export function startPackaging(
 ): Promise<boolean> {
   const store = deps.getStore();
   const sessionName = runtime.currentSessionName;
-  let wroteSaveFile = false;
+
+  /** Write the zip to the picked file and keep the proof of it: the bytes
+   *  written, the size read back, and the folder's file count before. */
+  async function writeToSaveFile(
+    saveHandle: FileSystemFileHandle,
+    scenarioName: string,
+    session: string,
+    options: Parameters<typeof syncScenarioSessionToExternalZip>[3]
+  ) {
+    const filesInZip = await countRecordingFiles({
+      scenarioName,
+      sessionName: session,
+    });
+    const result = await syncScenarioSessionToExternalZip(
+      saveHandle,
+      scenarioName,
+      session,
+      options
+    );
+    const sizeReadBack = await Promise.resolve()
+      .then(() => saveHandle.getFile())
+      .then((file) => file.size)
+      .catch(() => null);
+    written = {
+      kind: 'verified-write',
+      bytes: result.blob.size,
+      sizeReadBack,
+      // An unreadable count proves nothing: -1 is never accepted.
+      filesInZip: filesInZip ?? -1,
+    };
+    return result;
+  }
+  // The proof of the zip written to the picked file, once it is there.
+  let written: ReleaseProof | null = null;
   return runPackagingJob({
     dispatch: store.dispatch,
     getState: store.getState,
@@ -426,15 +498,7 @@ export function startPackaging(
       if (!saveHandle) {
         return exportScenarioSessionAsZip(scenarioName, sessionName, options);
       }
-      return syncScenarioSessionToExternalZip(
-        saveHandle,
-        scenarioName,
-        sessionName,
-        options
-      ).then((result) => {
-        wroteSaveFile = true;
-        return result;
-      });
+      return writeToSaveFile(saveHandle, scenarioName, sessionName, options);
     },
     keepBlob: (name, blob) => {
       runtime.keptZip = { sessionName: name, blob };
@@ -446,10 +510,14 @@ export function startPackaging(
       return outcomes;
     },
     onReady: () => {
-      // The picked file holds the zip: nothing is left to lose.
-      if (!wroteSaveFile) return;
+      // The picked file holds the zip: the browser copy goes when the size
+      // read back proves it whole.
+      if (written === null) return;
       store.dispatch(zipDelivered(sessionName));
-      releaseRecording(sessionName);
+      recordingWrittenToFile(
+        { scenarioName: scenarioNameOf(store), sessionName },
+        written
+      );
     },
     // A toast: the HUD status line sits under the summary.
     onFailed: (message) =>

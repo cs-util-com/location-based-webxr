@@ -1,0 +1,414 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BlobReader,
+  BlobWriter,
+  TextReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from '@zip.js/zip.js';
+import {
+  MockOPFSDirectoryHandle,
+  MockOPFSFileHandle,
+} from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import {
+  completeZip,
+  zipIdentity,
+  type CompleteZipRequest,
+} from './complete-zip';
+
+const OWN_FIRST = '{"type":"gpsData/recordGpsEvent","n":1}';
+
+async function sessionFolder(
+  first = OWN_FIRST
+): Promise<MockOPFSDirectoryHandle> {
+  const session = new MockOPFSDirectoryHandle('recording-x');
+  const actions = (await session.getDirectoryHandle('actions', {
+    create: true,
+  })) as MockOPFSDirectoryHandle;
+  actions.setStoredContent('000001.json', first);
+  actions.setStoredContent('000002.json', '{"type":"b"}');
+  return session;
+}
+
+async function zipOf(
+  entries: Record<string, string>
+): Promise<Uint8Array<ArrayBuffer>> {
+  const writer = new ZipWriter(new BlobWriter('application/zip'));
+  for (const [path, text] of Object.entries(entries)) {
+    await writer.add(path, new TextReader(text));
+  }
+  const blob = await writer.close();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function entriesOf(bytes: ArrayBuffer): Promise<Map<string, string>> {
+  const reader = new ZipReader(new BlobReader(new Blob([bytes])));
+  const out = new Map<string, string>();
+  for (const entry of await reader.getEntries()) {
+    if (entry.directory) continue;
+    const data = await entry.getData(new Uint8ArrayWriter());
+    out.set(entry.filename, new TextDecoder().decode(data));
+  }
+  await reader.close();
+  return out;
+}
+
+/** A picked file holding `content`, its write permission granted. */
+function pickedFile(content: Uint8Array | string | null) {
+  const parent = new MockOPFSDirectoryHandle('downloads');
+  if (content !== null) {
+    parent.setStoredContent(
+      'rec.zip',
+      typeof content === 'string' ? content : content.slice().buffer
+    );
+  }
+  const handle = new MockOPFSFileHandle('rec.zip', parent, 'rec.zip');
+  const granted = Object.assign(handle, {
+    requestPermission: vi.fn(() => Promise.resolve('granted' as const)),
+  });
+  return { parent, handle: granted };
+}
+
+function request(
+  session: MockOPFSDirectoryHandle,
+  overrides: Partial<CompleteZipRequest> = {}
+): CompleteZipRequest {
+  return {
+    sessionHandle: session,
+    storedHandle: null,
+    suggestedName: 'recording-x.zip',
+    contributors: [],
+    win: {},
+    ...overrides,
+  };
+}
+
+describe('zipIdentity', () => {
+  // Why this test matters: the guard is what keeps a completion from
+  // overwriting another recording's zip; only an empty file or a zip whose
+  // first action equals the session's own may be replaced.
+  it('tells an empty file, the own zip and anything else apart', async () => {
+    const session = await sessionFolder();
+    const own = await zipOf({ 'actions/000001.json': OWN_FIRST });
+    const other = await zipOf({ 'actions/000001.json': '{"type":"other"}' });
+    const noActions = await zipOf({ 'qr/a.png': 'x' });
+
+    expect(await zipIdentity(new Blob([]), session)).toBe('empty');
+    expect(await zipIdentity(new Blob([own]), session)).toBe('same');
+    expect(await zipIdentity(new Blob([other]), session)).toBe('other');
+    expect(await zipIdentity(new Blob([noActions]), session)).toBe('other');
+    expect(await zipIdentity(new Blob(['not a zip']), session)).toBe(
+      'unreadable'
+    );
+  });
+
+  // Why this test matters: a session that never wrote its first action
+  // cannot prove any zip its own, so it may only fill an empty file.
+  it('matches no zip for a session without a first action', async () => {
+    const session = new MockOPFSDirectoryHandle('recording-y');
+    const zip = await zipOf({ 'actions/000001.json': OWN_FIRST });
+    expect(await zipIdentity(new Blob([zip]), session)).toBe('other');
+  });
+});
+
+describe('completeZip', () => {
+  // Why this test matters: a user who picks a different recording's zip
+  // by mistake must lose nothing; the file stays byte-identical and the
+  // outcome tells the caller not to release anything.
+  it("refuses another recording's zip and leaves it unchanged", async () => {
+    const session = await sessionFolder();
+    const other = await zipOf({ 'actions/000001.json': '{"type":"other"}' });
+    const { parent, handle } = pickedFile(other);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toEqual({ kind: 'wrong-file', fileName: 'rec.zip' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(other);
+  });
+
+  // Why this test matters: the old zip holds sections the rebuild cannot
+  // produce (the COLMAP export, QR images, the session log of the page
+  // that recorded); completing must never make the zip poorer, and the
+  // proof the caller deletes on must be the size read back from the file.
+  it('carries over sparse/, qr/ and diagnostics/ and reads the size back', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'sparse/0/cameras.txt': 'cams',
+      'qr/code-1.png': 'qr',
+      'diagnostics/session-log.txt': 'log',
+    });
+    const { parent, handle } = pickedFile(old);
+    const progress = vi.fn();
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle, onProgress: progress })
+    );
+
+    expect(outcome.kind).toBe('written');
+    if (outcome.kind !== 'written') return;
+    const stored = parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0);
+    expect(outcome.verified).toBe(true);
+    expect(outcome.sizeReadBack).toBe(stored.byteLength);
+    expect(outcome.bytes).toBe(stored.byteLength);
+    const entries = await entriesOf(stored);
+    expect(entries.get('actions/000001.json')).toBe(OWN_FIRST);
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('sparse/0/cameras.txt')).toBe('cams');
+    expect(entries.get('qr/code-1.png')).toBe('qr');
+    expect(entries.get('diagnostics/session-log.txt')).toBe('log');
+    expect(progress).toHaveBeenCalled();
+  });
+
+  // Why this test matters: the kept handle is the "same file" the user
+  // picked at Start; asking its permission again must come before any
+  // dialog, so the common case is one tap.
+  it('uses the kept handle before any picker', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const showOpenFilePicker = vi.fn();
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle, win: { showOpenFilePicker } })
+    );
+
+    expect(outcome.kind).toBe('written');
+    expect(handle.requestPermission).toHaveBeenCalledWith({
+      mode: 'readwrite',
+    });
+    expect(showOpenFilePicker).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: when the kept permission is refused the user
+  // must still reach the file, by the open dialog, or by the save dialog
+  // where the browser has no open dialog.
+  it('falls back to the open dialog, then the save dialog', async () => {
+    const session = await sessionFolder();
+    const refused = pickedFile(null).handle;
+    refused.requestPermission.mockResolvedValue('denied' as never);
+    const viaOpen = pickedFile(null);
+    const showOpenFilePicker = vi.fn(() => Promise.resolve([viaOpen.handle]));
+
+    const opened = await completeZip(
+      'same-file',
+      request(session, { storedHandle: refused, win: { showOpenFilePicker } })
+    );
+    expect(opened.kind).toBe('written');
+    expect(showOpenFilePicker).toHaveBeenCalledTimes(1);
+
+    const viaSave = pickedFile(null);
+    const showSaveFilePicker = vi.fn(() => Promise.resolve(viaSave.handle));
+    const saved = await completeZip(
+      'same-file',
+      request(session, { storedHandle: refused, win: { showSaveFilePicker } })
+    );
+    expect(saved.kind).toBe('written');
+    expect(showSaveFilePicker).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: "Save as a new file" must not make the
+  // recording poorer than its old zip: when the kept zip can be read, its
+  // qr/, sparse/ and diagnostics/ go into the new file too; when it
+  // cannot, the outcome says nothing was carried, so the old zip is kept.
+  it('carries the kept zip into a new file when it can be read', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/code-1.png': 'qr',
+      'diagnostics/session-log.txt': 'log',
+    });
+    const kept = pickedFile(old);
+    const fresh = pickedFile(null);
+    const showSaveFilePicker = vi.fn(() => Promise.resolve(fresh.handle));
+
+    const outcome = await completeZip(
+      'new-file',
+      request(session, {
+        storedHandle: kept.handle,
+        win: { showSaveFilePicker },
+      })
+    );
+
+    if (outcome.kind !== 'written') throw new Error(outcome.kind);
+    expect(outcome.carriedOver).toBe(true);
+    const entries = await entriesOf(
+      fresh.parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0)
+    );
+    expect(entries.get('qr/code-1.png')).toBe('qr');
+    expect(entries.get('diagnostics/session-log.txt')).toBe('log');
+
+    const unreadable = pickedFile(old);
+    vi.spyOn(unreadable.handle, 'getFile').mockRejectedValue(
+      new DOMException('no permission', 'NotAllowedError')
+    );
+    const alone = await completeZip(
+      'new-file',
+      request(session, {
+        storedHandle: unreadable.handle,
+        win: {
+          showSaveFilePicker: () => Promise.resolve(pickedFile(null).handle),
+        },
+      })
+    );
+    expect(alone).toMatchObject({ kind: 'written', carriedOver: false });
+  });
+
+  // Why this test matters: a zip copied off the phone and deleted leaves a
+  // kept handle that fails with NotFoundError on every try; the user must
+  // reach the picker instead of a failure that repeats forever.
+  it('opens the picker when the kept file is gone', async () => {
+    const session = await sessionFolder();
+    const gone = pickedFile(null).handle;
+    vi.spyOn(gone, 'getFile').mockRejectedValue(
+      new DOMException('gone', 'NotFoundError')
+    );
+    const viaOpen = pickedFile(null);
+    const showOpenFilePicker = vi.fn(() => Promise.resolve([viaOpen.handle]));
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: gone, win: { showOpenFilePicker } })
+    );
+
+    expect(outcome.kind).toBe('written');
+    expect(showOpenFilePicker).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: a dismissed dialog writes nothing and must not
+  // read as a failure the caller would surface as an error.
+  it('reports a dismissed dialog as cancelled', async () => {
+    const session = await sessionFolder();
+    const showSaveFilePicker = vi.fn(() =>
+      Promise.reject(new DOMException('dismissed', 'AbortError'))
+    );
+    const outcome = await completeZip(
+      'new-file',
+      request(session, { win: { showSaveFilePicker } })
+    );
+    expect(outcome).toEqual({ kind: 'cancelled' });
+  });
+
+  // Why this test matters: a write that fails half-way leaves the old zip
+  // in place, and the outcome must never be `written`, so no delete
+  // follows.
+  it('reports a failed write and keeps the old zip', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({ 'actions/000001.json': OWN_FIRST });
+    const { parent, handle } = pickedFile(old);
+    const writable = await handle.createWritable();
+    (writable.write as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('QuotaExceededError')
+    );
+    vi.spyOn(handle, 'createWritable').mockResolvedValue(writable);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toEqual({ kind: 'failed', message: 'QuotaExceededError' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(old);
+  });
+
+  // Why this test matters: a damaged zip may be this recording's own, so
+  // the card must not claim it belongs to another recording; it is still
+  // never overwritten, since nothing proves it is this recording's.
+  it('refuses a file that does not read as a zip, unchanged', async () => {
+    const session = await sessionFolder();
+    const { parent, handle } = pickedFile('PK damaged');
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toEqual({ kind: 'unreadable-file', fileName: 'rec.zip' });
+    expect(parent.getStoredContentAsString('rec.zip')).toBe('PK damaged');
+  });
+
+  // Why this test matters: a killed recording gets its session.json in
+  // `prepare`, inside the completion; a file count taken before would be
+  // short by that file and every such release would be refused as grown.
+  it('counts the folder after prepare, for the release proof', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const prepare = vi.fn(() => {
+      session.setStoredContent('session.json', '{"rebuilt":true}');
+      return Promise.resolve();
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle, prepare })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      filesInZip: 3,
+      verified: true,
+    });
+  });
+
+  // Why this test matters: the bytes counted at the sink equal the file
+  // size by construction, so size alone proves little; a file the
+  // provider gives back with the right size but no readable zip directory
+  // must not count as proof.
+  it('is not verified when the file read back lists no zip', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const realGetFile = handle.getFile.bind(handle);
+    let calls = 0;
+    vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+      calls += 1;
+      const real = await realGetFile();
+      return calls === 1
+        ? real
+        : new File([new Uint8Array(real.size)], 'rec.zip');
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: false });
+    const written = outcome as Extract<typeof outcome, { kind: 'written' }>;
+    expect(written.sizeReadBack).toBe(written.bytes);
+  });
+
+  // Why this test matters: a file whose size read back differs from what
+  // was streamed (a provider that truncated it) must not count as proof.
+  it('is not verified when the size read back differs', async () => {
+    const session = await sessionFolder();
+    const { handle } = pickedFile(null);
+    const realGetFile = handle.getFile.bind(handle);
+    let calls = 0;
+    vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+      calls += 1;
+      // The existence check and the identity read see the real file;
+      // the read-back after the write sees a short one.
+      return calls <= 2 ? realGetFile() : new File(['short'], 'rec.zip');
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      sizeReadBack: 5,
+      verified: false,
+    });
+  });
+});
