@@ -118,15 +118,18 @@ describe('tour markdown parse work', () => {
 
   // Why: over every mark, only about 2 chunks in 1000 reached the
   // quadratic emphasis walk this parser once had, so 50 runs would miss a
-  // defect that rare. Over the inline marks alone about 4 in 1000 do (22 of
-  // 5 000 sampled chunks; 10 in 1000 without `(` and `)`, which dilute the
-  // emphasis marks but let a link close), and the slope already shows from
-  // 2 k to 32 k characters at a quarter of the cost, so 700 runs here find
-  // it with about 95 % odds (every seed of 1 to 4 and 7 did).
+  // defect that rare. Over the inline marks alone about 5 in 1000 do
+  // (29 of 5 000 sampled chunks, with `(` and `)` included so links close),
+  // and the 16x slope already clears MAX_SLOPE_RATIO from 512 to 8 192
+  // characters on every one of those chunks (minimum ratio 2.73; the same
+  // 29 of 5 000 fail at 2 k to 32 k). Powers of two align chunk boundaries
+  // across both sizes so linear chunks stay flat (max ratio 1.07 over
+  // 20 000 sampled chunks), while keeping 700 runs fast enough to find a
+  // 4-6 in 1000 defect with about 95-98 % odds (every seed of 1 to 20 did).
   it('stays linear on random chunks of the inline marks', () => {
     fc.assert(
       fc.property(chunkOf(INLINE_ALPHABET), (chunk) => {
-        expect(slopeRatio(chunk, 2_000, 32_000)).toBeLessThan(MAX_SLOPE_RATIO);
+        expect(slopeRatio(chunk, 512, 8_192)).toBeLessThan(MAX_SLOPE_RATIO);
       }),
       { numRuns: 700, seed: 7 }
     );
