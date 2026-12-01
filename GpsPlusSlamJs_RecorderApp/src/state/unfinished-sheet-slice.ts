@@ -1,9 +1,10 @@
 /**
  * The setup screen's sheet of recordings whose zip on the phone is not
- * known to be complete: one card per recording, what happened to it in
- * this page, the "Complete all" queue, the open dialog and the space
- * warning. Not persisted: the list file and the OPFS folders are the
- * source, loaded into each store. See unfinished-sheet-slice.ts.md.
+ * known to be complete: one card per recording (with its read-only zip match
+ * outcome), what happened to it in this page, the active or last zip matching
+ * scan (`matchScan`), the "Complete all" queue, the open dialog and the
+ * free-space reading. Not persisted: the list file and the OPFS folders are
+ * the source, loaded into each store. See unfinished-sheet-slice.ts.md.
  */
 
 import { createSlice, type Draft, type PayloadAction } from '@reduxjs/toolkit';
@@ -16,6 +17,11 @@ import {
   sessionLockKey,
   type SessionFolderRef,
 } from '../storage/session-folders';
+import {
+  PLANNED_RECORDING_MINUTES,
+  RECORDING_BYTES_PER_MINUTE,
+  spaceBeforeStart,
+} from '../storage/storage-space';
 
 /** Where a card stands. `done` and `lost` are decisions: they no longer
  *  block, and stay on the sheet until it is closed. `writing` and
@@ -28,6 +34,39 @@ type NoticeKind = 'warn' | 'err' | 'ok' | 'gone';
 export interface CardNotice {
   readonly kind: NoticeKind;
   readonly text: string;
+  /** When true, picking the same zip again cannot succeed, so the card
+   *  offers only saving a new file and accepting the loss. */
+  readonly noRetry?: boolean;
+}
+
+/** Result of matching a card's browser copy against picked zips on the phone. */
+export type CardZipMatch =
+  | {
+      readonly status: 'complete';
+      readonly fileName: string;
+      readonly zipBytes: number;
+      readonly filesChecked: number;
+      readonly filesFound: number;
+    }
+  | {
+      readonly status: 'incomplete';
+      readonly fileName: string;
+      readonly zipBytes: number;
+      readonly filesChecked: number;
+      readonly filesFound: number;
+      readonly missingImages: number;
+      readonly missingOther: number;
+    }
+  | { readonly status: 'none' };
+
+/** Progress and outcome of the sheet's read-only zip matching scan. */
+interface MatchScanState {
+  readonly running: boolean;
+  readonly checked: number;
+  readonly total: number;
+  readonly unreadable: number;
+  readonly cancelled: boolean;
+  readonly notice: string | null;
 }
 
 export interface UnfinishedCard extends SessionFolderRef {
@@ -42,6 +81,8 @@ export interface UnfinishedCard extends SessionFolderRef {
   readonly fileName: string | null;
   /** What the browser copy holds, once counted (names come first). */
   readonly stats: { readonly images: number; readonly bytes: number } | null;
+  /** Outcome of matching this recording against picked zips, or null before matching. */
+  readonly zipMatch: CardZipMatch | null;
   readonly phase: CardPhase;
   readonly notice: CardNotice | null;
   /** How far the zip being written is; only while `writing`. */
@@ -55,7 +96,9 @@ type SheetDialog =
   /** Names the file to pick before the picker opens. */
   | { readonly kind: 'guide'; readonly key: string }
   /** Asks to confirm a loss, for one card or several. */
-  | { readonly kind: 'loss'; readonly keys: readonly string[] };
+  | { readonly kind: 'loss'; readonly keys: readonly string[] }
+  /** Asks to confirm freeing browser copies whose matched zips are complete. */
+  | { readonly kind: 'free-complete'; readonly keys: readonly string[] };
 
 export interface UnfinishedSheetState {
   /** A load has finished in this store (until then, nothing is known). */
@@ -73,12 +116,10 @@ export interface UnfinishedSheetState {
    *  left; shown until the next action. */
   readonly queueStop: { readonly at: string | null } | null;
   readonly dialog: SheetDialog | null;
-  /** Free space when it is short of what comes next; null when there is
-   *  room or nothing is known. */
-  readonly space: {
-    readonly freeBytes: number;
-    readonly neededBytes: number;
-  } | null;
+  /** Free storage bytes from the last estimate, or null when nothing is known. */
+  readonly freeBytes: number | null;
+  /** Current or last read-only zip matching scan, or null before any scan. */
+  readonly matchScan: MatchScanState | null;
 }
 
 const initialState: UnfinishedSheetState = {
@@ -90,7 +131,8 @@ const initialState: UnfinishedSheetState = {
   queue: null,
   queueStop: null,
   dialog: null,
-  space: null,
+  freeBytes: null,
+  matchScan: null,
 };
 
 /** A recording folder found without a list entry. */
@@ -126,6 +168,7 @@ function card(
     recordedAt,
     fileName,
     stats: null,
+    zipMatch: null,
     phase: 'open',
     notice: null,
     progress: null,
@@ -184,10 +227,74 @@ function mergedCards(
     old.delete(c.key);
     if (known === undefined) next.push(c);
     else if (isBusy(known)) next.push(known);
-    else next.push({ ...c, stats: known.stats, notice: known.notice });
+    else {
+      next.push({
+        ...c,
+        stats: known.stats,
+        zipMatch: known.zipMatch,
+        notice: known.notice,
+      });
+    }
   }
   for (const c of old.values()) if (c.phase !== 'open') next.push(c);
   return next;
+}
+
+function isBetterCardMatch(
+  next: CardZipMatch,
+  current: CardZipMatch | null
+): boolean {
+  if (current === null || current.status === 'none') return true;
+  if (next.status === 'none') return false;
+  if (next.status === 'complete') return true;
+  if (current.status === 'complete') return false;
+  return next.filesFound >= current.filesFound;
+}
+
+function startDeleting(
+  state: Draft<UnfinishedSheetState>,
+  keys: readonly string[],
+  accept: (card: Draft<UnfinishedCard>) => boolean
+): void {
+  if (state.cards.some(isBusy)) return;
+  for (const key of keys) {
+    const c = find(state, key);
+    if (!c || c.phase !== 'open' || !accept(c)) continue;
+    c.phase = 'deleting';
+    c.notice = null;
+  }
+  state.dialog = null;
+  state.queueStop = null;
+}
+
+function validatedMultiDialog(
+  state: Draft<UnfinishedSheetState>,
+  kind: 'loss' | 'free-complete',
+  keys: readonly string[]
+): Draft<SheetDialog> | null {
+  if (keys.length === 0) return null;
+  const ok = (k: string) => {
+    const c = find(state, k);
+    if (!c || c.phase !== 'open') return false;
+    return kind === 'loss' || c.zipMatch?.status === 'complete';
+  };
+  return keys.every(ok) ? { kind, keys: [...keys] } : null;
+}
+
+function validatedDialog(
+  state: Draft<UnfinishedSheetState>,
+  d: SheetDialog
+): Draft<SheetDialog> | null {
+  if (state.cards.some(isBusy)) return null;
+  if (d?.kind === 'guide') {
+    return find(state, d.key)?.phase === 'open'
+      ? { kind: 'guide', key: d.key }
+      : null;
+  }
+  if (d?.kind === 'loss' || d?.kind === 'free-complete') {
+    return validatedMultiDialog(state, d.kind, d.keys);
+  }
+  return null;
 }
 
 const unfinishedSheetSlice = createSlice({
@@ -255,15 +362,85 @@ const unfinishedSheetSlice = createSlice({
     /** The confirmed loss of these open cards started: each shows that
      *  its browser copy is being deleted, and nothing else can start. */
     lossStarted(state, action: PayloadAction<readonly string[]>) {
-      if (state.cards.some(isBusy)) return;
-      for (const key of action.payload ?? []) {
-        const c = find(state, key);
-        if (!c || c.phase !== 'open') continue;
-        c.phase = 'deleting';
-        c.notice = null;
+      startDeleting(state, action.payload ?? [], () => true);
+    },
+    /** Confirmed freeing of browser copies whose matched zips are complete. */
+    freeCompleteStarted(state, action: PayloadAction<readonly string[]>) {
+      startDeleting(
+        state,
+        action.payload ?? [],
+        (c) => c.zipMatch?.status === 'complete'
+      );
+    },
+    /** Read-only matching of picked zips started. */
+    matchScanStarted(state, action: PayloadAction<number>) {
+      const total = isCount(action.payload) ? action.payload : 0;
+      state.matchScan = {
+        running: true,
+        checked: 0,
+        total,
+        unreadable: 0,
+        cancelled: false,
+        notice: null,
+      };
+    },
+    /** Read-only zip matching moved forward (monotonic). */
+    matchScanProgressed(
+      state,
+      action: PayloadAction<{ checked: number; total: number }>
+    ) {
+      if (!state.matchScan?.running) return;
+      const { checked, total } = action.payload ?? {};
+      if (!isCount(checked) || !isCount(total) || checked > total) return;
+      if (checked < state.matchScan.checked) return;
+      state.matchScan.checked = checked;
+      state.matchScan.total = total;
+    },
+    /** A picked zip matched an open card; upgrades only. */
+    cardZipMatched(
+      state,
+      action: PayloadAction<{ key: string; match: CardZipMatch }>
+    ) {
+      const { key, match } = action.payload ?? {};
+      const c = find(state, key);
+      if (!c || c.phase !== 'open' || !match) return;
+      if (isBetterCardMatch(match, c.zipMatch)) c.zipMatch = match;
+    },
+    /** Read-only zip matching settled (finished or cancelled). */
+    matchScanFinished(
+      state,
+      action: PayloadAction<{
+        checked: number;
+        total: number;
+        unreadable: number;
+        cancelled: boolean;
+        notice: string | null;
+      }>
+    ) {
+      const p = action.payload;
+      if (
+        !p ||
+        !isCount(p.checked) ||
+        !isCount(p.total) ||
+        !isCount(p.unreadable)
+      ) {
+        return;
       }
-      state.dialog = null;
-      state.queueStop = null;
+      state.matchScan = {
+        running: false,
+        checked: p.checked,
+        total: p.total,
+        unreadable: p.unreadable,
+        cancelled: Boolean(p.cancelled),
+        notice: p.notice,
+      };
+      if (!p.cancelled && p.checked > 0) {
+        for (const c of state.cards) {
+          if (c.phase === 'open' && c.zipMatch === null) {
+            c.zipMatch = { status: 'none' };
+          }
+        }
+      }
     },
     /** The write moved on: the writing card only, never backwards. */
     writeProgressed(
@@ -323,38 +500,23 @@ const unfinishedSheetSlice = createSlice({
     },
     /** Open a dialog for open cards only; none while an attempt runs. */
     dialogOpened(state, action: PayloadAction<SheetDialog>) {
-      const d = action.payload;
-      if (state.cards.some(isBusy)) return;
-      const open = (k: string) => find(state, k)?.phase === 'open';
-      if (d?.kind === 'guide' && open(d.key)) {
-        state.dialog = { kind: 'guide', key: d.key };
-      } else if (
-        d?.kind === 'loss' &&
-        d.keys.length > 0 &&
-        d.keys.every(open)
-      ) {
-        state.dialog = { kind: 'loss', keys: [...d.keys] };
-      }
+      const next = validatedDialog(state, action.payload);
+      if (next !== null) state.dialog = next;
     },
     dialogClosed(state) {
       state.dialog = null;
     },
-    /** The space check's result (null: room, or nothing known). */
-    spaceChecked(
-      state,
-      action: PayloadAction<{ freeBytes: number; neededBytes: number } | null>
-    ) {
-      const s = action.payload;
-      state.space =
-        s && isCount(s.freeBytes) && isCount(s.neededBytes)
-          ? { freeBytes: s.freeBytes, neededBytes: s.neededBytes }
-          : null;
+    /** Free storage bytes from the latest estimate (null when unavailable). */
+    spaceChecked(state, action: PayloadAction<number | null>) {
+      const free = action.payload;
+      state.freeBytes = isCount(free) ? free : null;
     },
     /** "Continue to setup": the decided cards leave the sheet. */
     sheetClosed(state) {
       if (state.cards.some(isUndecided)) return;
       state.cards = [];
       state.queueStop = null;
+      state.matchScan = null;
     },
   },
 });
@@ -366,6 +528,11 @@ export const {
   cardStatsFound,
   writeStarted,
   lossStarted,
+  freeCompleteStarted,
+  matchScanStarted,
+  matchScanProgressed,
+  cardZipMatched,
+  matchScanFinished,
   writeProgressed,
   cardSettled,
   queueStarted,
@@ -401,4 +568,35 @@ export type StartBlock = 'checking' | 'undecided' | null;
 export function selectStartBlock(state: UnfinishedSheetState): StartBlock {
   if (state.loadFailed || state.cards.some(isUndecided)) return 'undecided';
   return state.loaded ? null : 'checking';
+}
+
+/** Space shortfall computed from one state snapshot so the needed figure
+ *  and whether it includes a zip rewrite never come from different moments. */
+interface SheetSpaceShortfall {
+  readonly freeBytes: number;
+  readonly neededBytes: number;
+  readonly includesRewrite: boolean;
+}
+
+export function selectSpaceShortfall(
+  state: UnfinishedSheetState
+): SheetSpaceShortfall | null {
+  if (state.freeBytes === null) return null;
+  const rewrites = state.cards
+    .filter((c) => isUndecided(c) && c.zipMatch?.status !== 'complete')
+    .map((c) => {
+      const browserBytes = c.stats?.bytes ?? 0;
+      return c.zipMatch?.status === 'incomplete'
+        ? { browserBytes, oldZipBytes: c.zipMatch.zipBytes }
+        : browserBytes;
+    });
+  const shortfall = spaceBeforeStart(
+    { quota: state.freeBytes, usage: 0 },
+    rewrites
+  );
+  if (shortfall === null) return null;
+  const includesRewrite =
+    shortfall.neededBytes >
+    RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES;
+  return { ...shortfall, includesRewrite };
 }

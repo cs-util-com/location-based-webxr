@@ -7,8 +7,12 @@ import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actio
 import {
   cardSettled,
   cardStatsFound,
+  cardZipMatched,
   dialogOpened,
   lossStarted,
+  matchScanFinished,
+  matchScanProgressed,
+  matchScanStarted,
   queueStarted,
   queueStopped,
   selectStartBlock,
@@ -61,6 +65,11 @@ function fakeActions(): UnfinishedSheetActions {
     closeGuide: vi.fn(),
     askLoss: vi.fn(),
     confirmLoss: vi.fn(() => Promise.resolve()),
+    matchFolder: vi.fn(() => Promise.resolve()),
+    matchFiles: vi.fn(() => Promise.resolve()),
+    cancelMatch: vi.fn(),
+    askFreeComplete: vi.fn(),
+    confirmFreeComplete: vi.fn(() => Promise.resolve()),
     closeDialog: vi.fn(),
     close: vi.fn(),
   };
@@ -129,6 +138,7 @@ describe('unfinished sheet view', () => {
         recordedAt: null,
         fileName: null,
         stats: null,
+        zipMatch: null,
         phase: 'open',
         notice: null,
         progress: null,
@@ -237,6 +247,31 @@ describe('unfinished sheet view', () => {
     );
     expect(text(sheet)).not.toContain('incomplete');
     expect(sheet.querySelector('details.why')).toBeNull();
+  });
+
+  // Why this test matters: an unmatched card with no stored zip name must
+  // show a UTC name hint derived from its folder timestamp instead of "Zip
+  // name not known", along with the short explanation of why it is not exact.
+  it('shows a UTC name hint and reason line on unmatched cards with a start time', () => {
+    const t = setup();
+    const timed = {
+      scenarioName: 'park',
+      sessionName: 'recording-2026-11-24_00-05-00utc',
+    };
+    t.store.dispatch(
+      unfinishedLoaded({
+        entries: [],
+        unlisted: [{ ...timed, recordedAt: Date.UTC(2026, 10, 24, 0, 5, 0) }],
+      })
+    );
+    const card = t.r.sheet.querySelector('article.card') as Element;
+    expect(text(card)).toContain(
+      'probably named 2026-11-23_23-… or 2026-11-24_00-…utc.zip'
+    );
+    expect(text(card)).not.toContain('Zip name not known');
+    expect(text(card)).toContain('UTC');
+    expect(text(card)).toContain('save dialog');
+    expect(text(card)).toContain('rename');
   });
 
   // Why this test matters: while a zip is written the user sees progress
@@ -384,6 +419,33 @@ describe('unfinished sheet view', () => {
     ).toEqual(['Try again: pick the zip', 'Save as a new file', 'Accept loss']);
   });
 
+  // Why this test matters: when the recorder cannot tell whether a zip is
+  // the recording's own, picking the zip again cannot succeed; the card must
+  // offer only Save as a new file and Accept loss.
+  it('offers only Save as a new file and Accept loss when retry cannot help', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: {
+          kind: 'warn',
+          text: 'Cannot tell whether a.zip is this recording.',
+          noRetry: true,
+        },
+      })
+    );
+    const card = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(card)).toContain('Cannot tell whether a.zip');
+    expect(
+      [...card.querySelectorAll('button')].map((b) => b.textContent)
+    ).toEqual(['Save as a new file', 'Accept loss']);
+  });
+
   // Why this test matters: the guide names the file to pick and its main
   // button starts the write in the same click (the picker needs it).
   it('guides one pick and closes on Escape', () => {
@@ -454,15 +516,13 @@ describe('unfinished sheet view', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
-      spaceChecked({
-        freeBytes: 100 * 1024 * 1024,
-        neededBytes: 700 * 1024 * 1024,
-      })
+      cardStatsFound({ key: keyA, images: 4, bytes: 50 * 1024 * 1024 })
     );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
     expect(t.r.setupSpaceLine?.classList.contains('hidden')).toBe(false);
     expect(t.r.setupSpaceLine?.textContent).toContain('100 MB free');
     expect(t.r.sheet.querySelector('.space-line')?.textContent).toContain(
-      '700 MB needed'
+      'complete a zip and record 20 minutes'
     );
   });
 
@@ -480,14 +540,43 @@ describe('unfinished sheet view', () => {
         })
       );
     }
-    t.store.dispatch(
-      spaceChecked({
-        freeBytes: 100 * 1024 * 1024,
-        neededBytes: 300 * 1024 * 1024,
-      })
-    );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
     expect(t.r.setupSpaceLine?.textContent).toBe(
-      'Phone storage is low: 100 MB free, about 300 MB needed to record 20 minutes.'
+      'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
+    );
+  });
+
+  // Why this test matters: right after the last card is decided, before a
+  // new storage estimate returns, the space line must recompute both its
+  // number and its sentence from the same state so it never pairs "needed to
+  // record 20 minutes" with a figure that still includes the zip rewrite.
+  it('recomputes the space figure and sentence together when the last card settles', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardStatsFound({ key: keyA, images: 4, bytes: 300 * 1024 * 1024 })
+    );
+    t.store.dispatch(
+      cardStatsFound({ key: keyB, images: 2, bytes: 50 * 1024 * 1024 })
+    );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
+    const before = t.r.setupSpaceLine?.textContent ?? '';
+    expect(before).toContain('complete a zip and record 20 minutes');
+    expect(before).not.toContain('600 MB needed');
+
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({
+          key,
+          phase: 'lost',
+          notice: { kind: 'gone', text: 'gone' },
+        })
+      );
+    }
+    // No second spaceChecked yet: the single paint right after settling must
+    // already drop the zip rewrite from the figure as well as the sentence.
+    expect(t.r.setupSpaceLine?.textContent).toBe(
+      'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
     );
   });
 
@@ -508,5 +597,309 @@ describe('unfinished sheet view', () => {
     expect(retry.disabled).toBe(true);
     t.store.dispatch(unfinishedLoadFailed());
     expect(text(t.r.sheet)).toContain('Checking failed again');
+  });
+
+  // Why this test matters: the sheet must offer both folder and multi-file
+  // read-only matching buttons, show live progress with Cancel while keeping
+  // cards usable, render the three matched groups without per-card buttons on
+  // complete cards, and confirm freeing complete copies in one dialog.
+  it('renders zip matching controls, progress with cancel, three groups, and free-complete confirm', () => {
+    const t = setup();
+    const C = { scenarioName: 'park', sessionName: 'recording-c' };
+    const keyC = 'scenarios/park/recording-c';
+    t.store.dispatch(
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+        unlisted: [
+          { ...B, recordedAt: null },
+          { ...C, recordedAt: null },
+        ],
+      })
+    );
+
+    t.click('match-folder');
+    expect(t.actions.matchFolder).toHaveBeenCalledTimes(1);
+    t.click('match-files');
+    expect(t.actions.matchFiles).toHaveBeenCalledTimes(1);
+
+    // Progress while matching keeps card buttons enabled and offers Cancel.
+    t.store.dispatch(matchScanStarted(189));
+    t.store.dispatch(matchScanProgressed({ checked: 40, total: 189 }));
+    expect(text(t.r.sheet)).toContain('Checked 40 of 189 zips');
+    const completeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
+      `button[data-act="guide"][data-key="${keyA}"]`
+    );
+    expect(completeBtn?.disabled).toBe(false);
+    t.click('match-cancel');
+    expect(t.actions.cancelMatch).toHaveBeenCalledTimes(1);
+
+    // Three groups after matching.
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          fileName: 'real-a.zip',
+          zipBytes: 1024,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'incomplete',
+          fileName: 'real-b.zip',
+          zipBytes: 512,
+          filesChecked: 6,
+          filesFound: 4,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 189,
+        total: 189,
+        unreadable: 0,
+        cancelled: false,
+        notice: 'Checked 189 zips.',
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual([
+      'Zip complete',
+      'Zip misses files',
+      'No zip found',
+    ]);
+
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('real-a.zip');
+    expect(cardA.querySelectorAll('button')).toHaveLength(0);
+
+    const cardB = t.r.sheet.querySelector(
+      `article[data-key="${keyB}"]`
+    ) as Element;
+    expect(text(cardB)).toContain('real-b.zip');
+    expect(text(cardB)).toContain('Zip misses 2 images');
+    expect(
+      cardB.querySelector(`button[data-act="guide"][data-key="${keyB}"]`)
+    ).not.toBeNull();
+    expect(
+      t.r.sheet.querySelector(
+        `article[data-key="${keyC}"] button[data-act="guide"]`
+      )
+    ).not.toBeNull();
+
+    // Sheet-wide button opens confirm dialog; confirming calls confirmFreeComplete.
+    const freeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
+      'button[data-act="free-complete"]'
+    );
+    expect(freeBtn?.textContent).toBe(
+      'Free 1 browser copy whose zip is complete'
+    );
+    t.click('free-complete');
+    expect(t.actions.askFreeComplete).toHaveBeenCalledTimes(1);
+
+    t.store.dispatch(dialogOpened({ kind: 'free-complete', keys: [keyA] }));
+    expect(text(t.r.dialog)).toContain('Free 1 browser copy?');
+    t.click('free-complete-confirm');
+    expect(t.actions.confirmFreeComplete).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.actions.closeDialog).toHaveBeenCalled();
+  });
+
+  // Why this test matters: when non-image files are missing from a matched
+  // zip, the card must say "misses N files" (not images); and when only
+  // complete cards remain open, there must be a single free-complete button
+  // (no duplicate in the foot) and no disabled "Complete all 0".
+  it('words non-image missing counts as files and shows one free-complete button without a duplicate in the foot', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a.zip',
+          zipBytes: 256,
+          filesChecked: 5,
+          filesFound: 2,
+          missingImages: 1,
+          missingOther: 2,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'complete',
+          fileName: 'b.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    expect(text(t.r.sheet)).toContain('Zip misses 3 files (1 image)');
+
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'done' },
+      })
+    );
+    const freeButtons = t.r.sheet.querySelectorAll<HTMLButtonElement>(
+      'button[data-act="free-complete"]'
+    );
+    expect(freeButtons).toHaveLength(1);
+    expect(freeButtons[0]?.textContent).toBe(
+      'Free 1 browser copy whose zip is complete'
+    );
+    expect(
+      t.r.sheet.querySelector('.foot button[data-act="complete-all"]')
+    ).toBeNull();
+  });
+
+  // Why this test matters: a card already decided before zip matching keeps
+  // zipMatch === null; matched grouping must never file a completed or lost
+  // recording under "No zip found".
+  it('keeps cards decided before matching out of the No zip found group', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'Zip complete: a.zip.' },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'complete',
+          fileName: 'b.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        notice: 'Checked 1 zip: 1 complete, 0 missing files, 0 not found.',
+      })
+    );
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).not.toContain('No zip found');
+    expect(groups).toEqual(['Zip complete', 'Decided']);
+  });
+
+  // Why this test matters: completing an incomplete-matched card must move it
+  // to "Decided" and drop its stale "Zip misses..." warning line so the card
+  // never shows "Zip misses 2 images" right above "Zip complete".
+  it('moves cards decided after matching to Decided and hides their stale match line', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 5,
+          filesFound: 3,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'complete',
+          fileName: 'b.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: {
+          kind: 'ok',
+          text: 'Zip complete: a.zip. Browser copy deleted.',
+        },
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual(['Zip complete', 'Decided']);
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).not.toContain('Zip misses');
+    expect(text(cardA)).toContain('Zip complete: a.zip');
+  });
+
+  // Why this test matters: after a cancelled scan (or while a scan is still
+  // running) cards that have not been reached keep zipMatch === null; filing
+  // them under "No zip found" falsely implies their zips do not exist on the
+  // phone. They must be grouped under "Not checked yet".
+  it('groups unchecked cards under Not checked yet when a scan is cancelled or running', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(matchScanStarted(50));
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 1,
+        total: 50,
+        unreadable: 0,
+        cancelled: true,
+        notice: 'Stopped after checking 1 of 50 zips.',
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).not.toContain('No zip found');
+    expect(groups).toEqual(['Zip complete', 'Not checked yet']);
   });
 });

@@ -103,12 +103,20 @@ describe('zipIdentity', () => {
     );
   });
 
-  // Why this test matters: a session that never wrote its first action
-  // cannot prove any zip its own, so it may only fill an empty file.
-  it('matches no zip for a session without a first action', async () => {
-    const session = new MockOPFSDirectoryHandle('recording-y');
+  // Why this test matters: a session whose first action is missing or empty
+  // cannot prove any zip its own, so zipIdentity must return 'unknown'
+  // rather than calling the picked zip another recording's file.
+  it('returns unknown when the session has no readable first action', async () => {
+    const missing = new MockOPFSDirectoryHandle('recording-y');
     const zip = await zipOf({ 'actions/000001.json': OWN_FIRST });
-    expect(await zipIdentity(new Blob([zip]), session)).toBe('other');
+    expect(await zipIdentity(new Blob([zip]), missing)).toBe('unknown');
+    expect(await zipIdentity(new Blob([]), missing)).toBe('empty');
+    expect(await zipIdentity(new Blob(['not a zip']), missing)).toBe(
+      'unreadable'
+    );
+
+    const emptyFirst = await sessionFolder('');
+    expect(await zipIdentity(new Blob([zip]), emptyFirst)).toBe('unknown');
   });
 });
 
@@ -130,6 +138,26 @@ describe('completeZip', () => {
     expect(
       new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
     ).toEqual(other);
+  });
+
+  // Why this test matters: when the session has no first action to compare
+  // against, completeZip must refuse to overwrite a non-empty zip and report
+  // unknown-identity so the sheet points to saving a new file or accepting
+  // the loss instead of blaming the user for picking the wrong file.
+  it('reports unknown-identity unchanged when the session lacks a first action', async () => {
+    const session = new MockOPFSDirectoryHandle('recording-y');
+    const existing = await zipOf({ 'actions/000001.json': OWN_FIRST });
+    const { parent, handle } = pickedFile(existing);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toEqual({ kind: 'unknown-identity', fileName: 'rec.zip' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(existing);
   });
 
   // Why this test matters: the old zip holds sections the rebuild cannot

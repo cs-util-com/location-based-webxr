@@ -197,6 +197,31 @@
 .uz .group-title.calm {
   color: var(--muted);
 }
+.uz .group-title.ok {
+  color: var(--green);
+}
+.uz .match-progress {
+  align-items: center;
+  justify-content: space-between;
+}
+.uz .match-cancel {
+  min-height: 40px;
+  padding: 6px 14px;
+  flex: none;
+}
+.uz .card.matched-ok {
+  border-left-color: var(--green);
+  background: var(--card-2);
+}
+.uz .freelist {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .uz .group-title .count {
   font-weight: 600;
   letter-spacing: 0;

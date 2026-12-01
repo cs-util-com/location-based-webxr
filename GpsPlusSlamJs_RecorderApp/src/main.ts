@@ -80,7 +80,7 @@ import { pickedZipHandles } from './storage/picked-zip-handles';
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
 import { requestPersistentStorage } from './storage/storage-space';
-import { setUnfinishedBlock } from './ui/hud-enter-ar-gate';
+import { setUnfinishedBlock, UNFINISHED_HINT } from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -1323,8 +1323,6 @@ async function handleRequestPermissions(): Promise<void> {
   }
 }
 
-const START_BLOCKED_TEXT = 'Decide about the incomplete zips first';
-
 /**
  * The start block's own guard: the disabled button and the sheet's backdrop
  * are the UI, this is the rule. A recording may not start while an
@@ -1336,13 +1334,13 @@ function refuseBlockedStart(what: string): boolean {
     return false;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
-  showError(START_BLOCKED_TEXT);
+  showError(UNFINISHED_HINT);
   return true;
 }
 
 /** Enter AR; rejects when refused, so the HUD keeps the setup screen. */
 async function handleEnterAR(): Promise<void> {
-  if (refuseBlockedStart('Enter AR')) throw new Error(START_BLOCKED_TEXT);
+  if (refuseBlockedStart('Enter AR')) throw new Error(UNFINISHED_HINT);
   await enterAr();
 }
 

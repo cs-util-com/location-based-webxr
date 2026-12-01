@@ -3310,18 +3310,15 @@ describe('Enter AR start block', () => {
     const { initAR } =
       await import('gps-plus-slam-app-framework/ar/webxr-session');
     const { showError } = await import('./ui/hud');
+    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
     const { handleEnterARForTesting } = await import('./main');
     mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
 
     // It rejects, so the HUD keeps the setup screen and hides Start (the
     // HUD's own test pins that), and says why.
-    await expect(handleEnterARForTesting()).rejects.toThrow(
-      'Decide about the incomplete zips first'
-    );
+    await expect(handleEnterARForTesting()).rejects.toThrow(UNFINISHED_HINT);
     expect(initAR).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith(
-      'Decide about the incomplete zips first'
-    );
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
 
     mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
     await handleEnterARForTesting();
@@ -3335,15 +3332,14 @@ describe('Enter AR start block', () => {
    */
   it('refuses the Start tap while the start is blocked', async () => {
     const { showRecordingControls, showError } = await import('./ui/hud');
+    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
     const { handleStartTapForTesting } = await import('./main');
     setCurrentScenarioName('TestScenario');
     mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
 
     await handleStartTapForTesting();
     expect(showRecordingControls).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith(
-      'Decide about the incomplete zips first'
-    );
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
 
     mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
     await handleStartTapForTesting();

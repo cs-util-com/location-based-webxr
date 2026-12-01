@@ -231,6 +231,43 @@ export async function countFolderFiles(
 
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
 
+/** One file under a session folder, using the zip writer's relative path. */
+export interface SessionFileEntry {
+  readonly relativePath: string;
+  readonly size: number;
+  readonly isImage: boolean;
+}
+
+/**
+ * Every file under `folder`, using the exact relative path mapping that
+ * `zip-export.ts` writes into a session zip (`basePath/name`, no leading `/`),
+ * with each file's byte size and whether it is an image.
+ */
+export async function listSessionFiles(
+  folder: FileSystemDirectoryHandle,
+  basePath = '',
+  out: SessionFileEntry[] = []
+): Promise<SessionFileEntry[]> {
+  for await (const handle of folder.values()) {
+    const relativePath = basePath ? `${basePath}/${handle.name}` : handle.name;
+    if (handle.kind === 'file') {
+      const file = await (await folder.getFileHandle(handle.name)).getFile();
+      out.push({
+        relativePath,
+        size: file.size,
+        isImage: IMAGE_FILE.test(handle.name),
+      });
+    } else {
+      await listSessionFiles(
+        await folder.getDirectoryHandle(handle.name),
+        relativePath,
+        out
+      );
+    }
+  }
+  return out;
+}
+
 /** What a folder holds, for its card: its image files and the size of all
  *  its files, nested folders included. Rejects when it cannot be read. */
 export async function measureFolder(

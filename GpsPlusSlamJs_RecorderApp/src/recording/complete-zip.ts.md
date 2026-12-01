@@ -6,9 +6,11 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 
 ## Public API
 
-- `zipIdentity(picked, sessionHandle)`: `'empty' | 'same' | 'other' | 'unreadable'`.
+- `PICKED_ZIP_LIMITS`, `entryPath`, `isFileEntry`, `readSessionFirstAction`, `readZipFirstAction`, `matchFirstAction`: the shared identity primitives that both `zipIdentity` and batch zip matching (`match-picked-zips.ts`) use so one rule decides zip ownership everywhere.
+- `zipIdentity(picked, sessionHandle)`: `'empty' | 'same' | 'other' | 'unknown' | 'unreadable'`.
   - `same`: the picked zip holds an `actions/000001.json` byte-equal to the session's own.
-  - `other`: any other zip, a zip without a first action and any zip for a session without one included.
+  - `other`: any other zip, including a zip without a first action.
+  - `unknown`: a readable zip for a session whose own `actions/000001.json` is missing, empty or unreadable, so the recorder cannot tell whether the zip is the recording's own.
   - `unreadable`: a non-empty file that does not read as a zip. It may be this recording's own zip, damaged, so it is told apart from `other`; it is not overwritten either.
 - `completeZip(target, request)`: `CompleteOutcome`. Never rejects. Call it in the user's click (the permission request and the pickers need the gesture).
   - `target` `same-file`: the kept handle's `requestPermission({ mode: 'readwrite' })` first (skipped when its file is gone: a `NotFoundError` from a zip copied off the phone and deleted there); then the open dialog (`pickWritableFile`); where the browser has no open dialog, the save dialog.
@@ -20,6 +22,7 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
     - `filesInZip`: the session folder's file count, taken after `prepare` and before the zip is built. It is the release proof's `filesInZip`; a count taken by the caller before the call would miss the `session.json` that `prepare` writes, and the release would be refused as `grown`.
     - `verified`: `bytes > 0`, the size read back equals `bytes`, and the file, opened again, lists as many file entries as the build wrote. The size alone proves little (the bytes are counted at the sink, so they equal the size by construction); the entry count also proves the end-of-archive record is there.
   - `wrong-file`: the picked file holds another recording's zip; nothing was written.
+  - `unknown-identity`: the session lacks a readable first action, so the picked zip cannot be verified; nothing was written.
   - `unreadable-file`: the picked file does not read as a zip; nothing was written.
   - `cancelled`, `unavailable`: no file; nothing was written.
   - `failed`: `{ message }`; the picked file keeps its old content.
@@ -34,7 +37,7 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 
 ## Known limits
 
-- An empty first action file (a killed tab's unfinished first write) leaves the browser copy without a readable first action, so it has no identity: every picked zip is then `other`, and only "Save as a new file" or Accept loss remain for it. (The repair then drops that empty file.)
+- An empty or missing first action file (for example a killed tab's unfinished first write) leaves the browser copy without a readable first action, so it has no identity: every readable non-empty zip is then `unknown`, and only "Save as a new file" or Accept loss remain for it. (The repair drops an empty file.)
 
 ## Tests
 

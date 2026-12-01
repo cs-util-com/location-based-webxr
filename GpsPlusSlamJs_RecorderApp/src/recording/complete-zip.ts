@@ -45,7 +45,10 @@ import {
   type ZipExportContributor,
   type ZipExportProgress,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
-import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import {
+  MAX_ACTION_FILE_SIZE,
+  withCappedZipEntries,
+} from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { countFolderFiles } from '../storage/session-folders';
 
@@ -61,13 +64,16 @@ const FIRST_ACTION_PATH = 'actions/000001.json';
  * caps still stop a file that is no recording from exhausting memory (a
  * directory entry is under 100 bytes, so 200 000 entries fit in 32 MiB).
  */
-const PICKED_ZIP_LIMITS = {
+export const PICKED_ZIP_LIMITS = {
   maxEntries: 200_000,
   maxDirectoryBytes: 32 * 1024 * 1024,
 } as const;
 
 /** Where the complete zip goes. */
 export type CompleteTarget = 'same-file' | 'new-file';
+
+/** Result of comparing a picked file against a session folder. */
+export type ZipIdentity = 'empty' | 'same' | 'other' | 'unknown' | 'unreadable';
 
 export type CompleteOutcome =
   /** The zip is in the file; `verified` when its size read back equals
@@ -89,6 +95,9 @@ export type CompleteOutcome =
     }
   /** The picked file holds another recording's zip: nothing was written. */
   | { readonly kind: 'wrong-file'; readonly fileName: string }
+  /** The session's own first action cannot be read, so the recorder cannot
+   *  verify whether the picked zip belongs to it: nothing was written. */
+  | { readonly kind: 'unknown-identity'; readonly fileName: string }
   /** The picked file is not empty and does not read as a zip (it may be
    *  this recording's, damaged): nothing was written. */
   | { readonly kind: 'unreadable-file'; readonly fileName: string }
@@ -123,27 +132,45 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-function entryPath(entry: Entry): string {
+export function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
 }
 
-function isFileEntry(entry: Entry): entry is FileEntry {
+export function isFileEntry(entry: Entry): entry is FileEntry {
   return !entry.directory;
 }
 
-/** The session's own first action, or null when it has none. */
-async function firstActionOf(
+/** The session's own first action, or null when missing, empty or unreadable. */
+export async function readSessionFirstAction(
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<Uint8Array | null> {
   try {
     const actions = await sessionHandle.getDirectoryHandle('actions');
     const file = await (await actions.getFileHandle('000001.json')).getFile();
+    if (file.size === 0) return null;
     return new Uint8Array(await file.arrayBuffer());
   } catch {
     return null;
   }
+}
+
+/** Read `actions/000001.json` from a zip's file entries, or null when absent or empty. */
+export async function readZipFirstAction(
+  files: readonly FileEntry[],
+  budget: DecompressionBudget
+): Promise<Uint8Array | null> {
+  const first = files.find((entry) => entryPath(entry) === FIRST_ACTION_PATH);
+  if (first === undefined || first.uncompressedSize === 0) return null;
+  const blob = await readZipEntryBlob(
+    first,
+    budget,
+    'application/json',
+    MAX_ACTION_FILE_SIZE
+  );
+  if (blob.size === 0) return null;
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -155,42 +182,46 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Whether the zip's entries belong to the session: its
- * `actions/000001.json` equals `own` byte for byte. A session without a
- * first action can prove no zip its own, so it matches none.
+ * Compare a zip's first action against a session's own first action:
+ * `'unknown'` when the session has none, `'same'` when byte-equal, else `'other'`.
  */
-async function entriesBelongTo(
-  files: readonly FileEntry[],
-  own: Uint8Array | null,
-  budget: DecompressionBudget
-): Promise<boolean> {
-  if (own === null) return false;
-  const first = files.find((entry) => entryPath(entry) === FIRST_ACTION_PATH);
-  if (first === undefined) return false;
-  const blob = await readZipEntryBlob(first, budget, 'application/json');
-  return sameBytes(new Uint8Array(await blob.arrayBuffer()), own);
+export function matchFirstAction(
+  zipFirst: Uint8Array | null,
+  sessionFirst: Uint8Array | null
+): 'same' | 'other' | 'unknown' {
+  if (sessionFirst === null) return 'unknown';
+  if (zipFirst === null) return 'other';
+  return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
 /**
  * Whether `picked` may be overwritten with the session's zip: `empty`, the
- * session's own zip (`same`), another zip (`other`), or a file that does
- * not read as a zip at all (`unreadable`: a damaged zip cannot be told
- * apart from any other file, so it is not overwritten either).
+ * session's own zip (`same`), another zip (`other`), a readable zip whose
+ * identity cannot be checked because the session has no readable first
+ * action (`unknown`), or a file that does not read as a zip at all
+ * (`unreadable`: a damaged zip cannot be told apart from any other file,
+ * so it is not overwritten either).
  */
 export async function zipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
-): Promise<'empty' | 'same' | 'other' | 'unreadable'> {
+): Promise<ZipIdentity> {
   if (picked.size === 0) return 'empty';
-  const own = await firstActionOf(sessionHandle);
+  const own = await readSessionFirstAction(sessionHandle);
   try {
     const budget = DecompressionBudget.forArchive(picked.size);
-    const belongs = await withCappedZipEntries(
+    return await withCappedZipEntries(
       picked,
-      (entries) => entriesBelongTo(entries.filter(isFileEntry), own, budget),
+      async (entries) => {
+        if (own === null) return 'unknown';
+        const zipFirst = await readZipFirstAction(
+          entries.filter(isFileEntry),
+          budget
+        );
+        return matchFirstAction(zipFirst, own);
+      },
       PICKED_ZIP_LIMITS
     );
-    return belongs ? 'same' : 'other';
   } catch (err) {
     log.info('The picked file does not read as a zip:', messageOf(err));
     return 'unreadable';
@@ -199,7 +230,10 @@ export async function zipIdentity(
 
 type Resolved =
   | { readonly kind: 'handle'; readonly handle: FileSystemFileHandle }
-  | Exclude<CompleteOutcome, { kind: 'written' | 'wrong-file' }>;
+  | Exclude<
+      CompleteOutcome,
+      { kind: 'written' | 'wrong-file' | 'unknown-identity' }
+    >;
 
 /** Write access to the kept handle, asked in the user's gesture. */
 async function grantedStoredHandle(
@@ -372,6 +406,12 @@ export async function completeZip(
     if (identity === 'other') {
       log.warn(`Refused ${handle.name}: it holds another recording's zip`);
       return { kind: 'wrong-file', fileName: handle.name };
+    }
+    if (identity === 'unknown') {
+      log.warn(
+        `Refused ${handle.name}: the session has no readable first action to verify it`
+      );
+      return { kind: 'unknown-identity', fileName: handle.name };
     }
     if (identity === 'unreadable') {
       log.warn(`Refused ${handle.name}: it does not read as a zip`);

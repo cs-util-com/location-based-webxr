@@ -17,15 +17,18 @@ again into each store.
   - `recordedAt`: the list entry's time, or the start the folder name carries, or null;
   - `fileName`: the zip picked at Start, or null;
   - `stats`: `{ images, bytes }` once counted, else null;
+  - `zipMatch`: `CardZipMatch | null` (`complete`, `incomplete` with `missingImages`/`missingOther`/`zipBytes`, or `none`); preserved across reloads;
   - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
-  - `notice`: `{ kind: warn | err | ok | gone, text }` or null;
+  - `notice`: `{ kind: warn | err | ok | gone, text, noRetry? }` or null (`noRetry` hides the same-file retry when picking a zip again cannot succeed);
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
-- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, space }`.
+- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, freeBytes, matchScan }`.
   - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
   - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
-- `SheetDialog`: one of these two:
+  - `matchScan`: `{ running, checked, total, unreadable, cancelled, notice } | null`.
+- `SheetDialog`: one of these three:
   - `{ kind: 'guide', key }` names the file to pick;
-  - `{ kind: 'loss', keys }` confirms a loss.
+  - `{ kind: 'loss', keys }` confirms a loss;
+  - `{ kind: 'free-complete', keys }` confirms freeing browser copies whose matched zips are complete.
 - Reducers:
   - `unfinishedLoaded({ entries, unlisted })`:
     - the found recordings become the cards, and released entries are dropped;
@@ -38,6 +41,8 @@ again into each store.
   - `cardStatsFound({ key, images, bytes })`.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; this closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
+  - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
+  - `matchScanStarted(total)`, `matchScanProgressed({ checked, total })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice })` (marks remaining unmatched open cards `none` when finished uncancelled).
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
@@ -46,10 +51,11 @@ again into each store.
   - `queueStopped()`.
   - `dialogOpened(dialog)`: for open cards only, and never over a running attempt.
   - `dialogClosed()`.
-  - `spaceChecked(shortfall | null)`.
+  - `spaceChecked(freeBytes | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
 - `selectUnfinishedSheet(state)`: the slice, or its initial state.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
+- `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
 
 ## Invariants and defensive measures

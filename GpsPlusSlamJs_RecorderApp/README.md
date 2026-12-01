@@ -230,9 +230,13 @@ When recording stops, display a summary overlay with:
 A recording is written to the browser's own storage (OPFS) while it runs and into the zip file picked at Start. The recorder lists each recording until a read-back of the picked zip proves it complete; Stop takes it off the list only then. Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision (the hint says "Checking for incomplete zips…" until the list has been read):
 
 - **Zip incomplete:** recordings the list knows. "Complete zip" writes the browser copy into the same picked file (the browser asks for write access again); "Save as a new file" writes a complete zip elsewhere and carries the old zip's QR, point and log files over when the old file can still be read, or says to keep both.
-- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete; the same two actions apply.
+- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete; unmatched cards show a UTC filename hint derived from the 15 minutes before Start.
+- **Match zips on the phone:** "Pick zips folder" (`showDirectoryPicker({ mode: 'read' })`) and "Pick zip files" (`showOpenFilePicker({ multiple: true })`) scan the zips read-only, matching each recording by byte-equal `actions/000001.json` and comparing every session file's path and uncompressed size against the zip's central directory (with progress and Cancel while keeping the sheet usable). Matching splits cards into three groups:
+  - **Zip complete:** every file of the browser copy is in the matched zip with equal size. One sheet-wide action ("Free N browser copies whose zip is complete") deletes their browser copies behind a single confirm via `releaseUnfinished` with a `matched-zip` proof (subject to the same `grown`, `no-metadata`, `locked`, and `recording` refusals as a verified write).
+  - **Zip misses files:** shows the matched zip's real filename and how many images or files are missing. "Complete zip" writes through the per-file path (asking `requestPermission({ mode: 'readwrite' })` first when the zip came from "Pick zip files", and never writing through a picked directory).
+  - **No zip found:** keeps the card's existing actions and UTC name hint.
 - **"Accept loss"** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog; the card shows "Deleting…" until it is done.
-- "Complete all" walks the cards one by one and stops at the first that is cancelled or fails, naming it.
+- "Complete all" walks the open cards that still need rewriting one by one and stops at the first that is cancelled or fails, naming it.
 
 The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
 

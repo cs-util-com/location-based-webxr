@@ -16,14 +16,14 @@ const log = createLogger('StorageSpace');
 const MB = 1024 * 1024;
 
 /**
- * Disk needed to rewrite a zip of size S into the picked file, as a
- * multiple of S. While the rewrite runs the phone holds the browser copy of
- * the recording (S), the swap file the browser writes the new zip into (S)
- * and the old zip until the swap; the old zip is smaller than S and lives
- * outside the origin's quota, so two copies plus a tenth for the zip's own
- * overhead and the carried entries is the estimate.
+ * Disk needed to rewrite a zip of size S into the picked file when the old
+ * zip's size is not known, as a multiple of S. While the rewrite runs the
+ * disk holds the browser copy of the recording (S), the swap file the
+ * browser writes the new zip into (S), and the old zip until the swap (up
+ * to S when it missed only the last sync window), plus a fifth for zip
+ * headers and carried entries.
  */
-export const ZIP_REWRITE_FACTOR = 2.2;
+export const ZIP_REWRITE_FACTOR = 3.2;
 
 /**
  * What a recording writes per minute, for the space check before Start:
@@ -52,9 +52,27 @@ function shortfall(
   return { freeBytes, neededBytes };
 }
 
-/** The bytes a zip rewrite of `zipBytes` needs (see {@link ZIP_REWRITE_FACTOR}). */
-export function bytesToRewrite(zipBytes: number): number {
-  return Math.ceil(Math.max(0, zipBytes) * ZIP_REWRITE_FACTOR);
+/** One pending rewrite: either browser-copy bytes alone or with a known old zip size. */
+type PendingRewriteSize =
+  number | { readonly browserBytes: number; readonly oldZipBytes?: number };
+
+/**
+ * The bytes a zip rewrite of `zipBytes` needs. When `oldZipBytes` is known,
+ * the peak is browser copy + new zip + old zip size (without a separate
+ * header-overhead allowance on the new swap file, which is small against the
+ * planned recording budget); otherwise {@link ZIP_REWRITE_FACTOR} covers an
+ * old zip as large as the new one plus headers and carried entries.
+ */
+export function bytesToRewrite(zipBytes: number, oldZipBytes?: number): number {
+  const copy = Math.max(0, Number.isFinite(zipBytes) ? zipBytes : 0);
+  if (
+    oldZipBytes !== undefined &&
+    Number.isFinite(oldZipBytes) &&
+    oldZipBytes >= 0
+  ) {
+    return Math.ceil(copy * 2 + oldZipBytes);
+  }
+  return Math.ceil(copy * ZIP_REWRITE_FACTOR);
 }
 
 /**
@@ -64,9 +82,10 @@ export function bytesToRewrite(zipBytes: number): number {
  */
 export function spaceForCompletion(
   estimate: StorageEstimate | undefined,
-  zipBytes: number
+  zipBytes: number,
+  oldZipBytes?: number
 ): SpaceShortfall | null {
-  return shortfall(estimate, bytesToRewrite(zipBytes));
+  return shortfall(estimate, bytesToRewrite(zipBytes, oldZipBytes));
 }
 
 /**
@@ -77,13 +96,18 @@ export function spaceForCompletion(
  */
 export function spaceBeforeStart(
   estimate: StorageEstimate | undefined,
-  unfinishedZipBytes: readonly number[]
+  unfinishedZipBytes: readonly PendingRewriteSize[]
 ): SpaceShortfall | null {
-  const largest = unfinishedZipBytes.reduce((a, b) => Math.max(a, b), 0);
+  const largest = unfinishedZipBytes.reduce<number>((max, item) => {
+    const need =
+      typeof item === 'number'
+        ? bytesToRewrite(item)
+        : bytesToRewrite(item.browserBytes, item.oldZipBytes);
+    return Math.max(max, need);
+  }, 0);
   return shortfall(
     estimate,
-    bytesToRewrite(largest) +
-      RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES
+    largest + RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES
   );
 }
 

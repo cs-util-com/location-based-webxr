@@ -22,7 +22,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `refresh()`:
     - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
     - then counts each card's browser copy, names first and sizes later;
-    - then checks the space with `spaceBeforeStart`, over the undecided cards only (a completed or lost card's zip needs no room); a completion and an accepted loss check it again;
+    - then reads free space from `estimate` into `spaceChecked` (the slice's `selectSpaceShortfall` computes the shortfall from the undecided cards); a completion and an accepted loss refresh the free-space reading;
     - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
@@ -37,12 +37,17 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
       - when released, the card is `done`;
       - when refused, the card stays open with the reason.
     - A recording that can no longer be opened (most often released by Stop a moment ago) is reported, and the list is loaded again, which drops its card.
-    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. A write that did not read back says that the recording is still in browser storage.
+    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. `unknown-identity` sets `noRetry: true` so the card points to saving a new file or accepting the loss. A write that did not read back says that the recording is still in browser storage.
     - It is called inside the click, so the picker keeps its user gesture.
   - `completeAll()`: queues the open cards, smallest browser copy first, and opens the guide of the first. After each `done` the next guide opens; a card that stays open stops the queue with a note.
   - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".
   - `askLoss(keys)`: opens the loss confirm; with an empty list it covers every open card.
   - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
+  - `matchFolder()`: opens `showDirectoryPicker({ mode: 'read' })`, collects read-only zip sources (`writableHandle: null`), and runs `matchPickedZips` with progress and cancel support. Never writes through a picked directory.
+  - `matchFiles()`: opens `showOpenFilePicker({ multiple: true })`, wraps the handles (preserving them in an in-memory map for "Complete" so `completeZip` asks `requestPermission({ mode: 'readwrite' })` on the matched file first), and runs the same matching.
+  - `cancelMatch()`: aborts an active zip matching scan; matches already found stay.
+  - `askFreeComplete()`: opens the single confirm dialog for all open cards matched as `complete`.
+  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: 'same', filesChecked, filesFound }`. Refused cards stay open with their refusal notice.
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
@@ -82,5 +87,6 @@ All IO is injected (`UnfinishedSheetDeps`):
 - the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
 - each outcome that writes nothing, an unverified write and a thrown error;
 - a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
-- the kept handle recalled when the guide opens and reused while still being read, and a completion that goes on without a handle that does not come;
-- the order and stop of "Complete all", and the loss confirm.
+- the kept handle recalled when the guide opens and reused while still being read, a rejecting recall handled without an unhandled rejection, and a completion that goes on without a handle that does not come;
+- the order and stop of "Complete all", and the loss confirm;
+- read-only folder and multi-file matching, summary not-found counts on the first scan, handle synchronization across repeated scans, folder enumeration failures, superseded scans, and confirmed `matched-zip` release.

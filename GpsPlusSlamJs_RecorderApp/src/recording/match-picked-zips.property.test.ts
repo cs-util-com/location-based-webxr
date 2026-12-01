@@ -1,0 +1,342 @@
+/**
+ * Property test over fake OPFS sessions and fake picked zips: for random sets
+ * of sessions and picked zips (complete, missing files, wrong file sizes,
+ * another session's, older layout, unreadable, without actions/000001.json),
+ * a browser copy is released ONLY when its matched zip holds every file of
+ * that session with equal uncompressed size AND the user confirmed.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
+import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
+import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import { createPendingExportStore } from '../storage/pending-exports';
+import {
+  matchPickedZips,
+  type MatchCandidateSession,
+  type PickedZipSource,
+} from './match-picked-zips';
+import {
+  releaseUnfinished,
+  type UnfinishedDeps,
+} from './unfinished-recordings';
+
+type ZipVariant =
+  | 'complete'
+  | 'missing-image'
+  | 'missing-action'
+  | 'wrong-size'
+  | 'other-session'
+  | 'older-layout'
+  | 'unreadable'
+  | 'no-first-action';
+
+interface SessionSpec {
+  readonly hasFirstAction: boolean;
+  readonly hasMetadata: boolean;
+  readonly extraImages: number;
+  readonly zipVariants: readonly ZipVariant[];
+  readonly userConfirmed: boolean;
+}
+
+const variantArb: fc.Arbitrary<ZipVariant> = fc.constantFrom(
+  'complete',
+  'missing-image',
+  'missing-action',
+  'wrong-size',
+  'other-session',
+  'older-layout',
+  'unreadable',
+  'no-first-action'
+);
+
+const sessionSpecArb: fc.Arbitrary<SessionSpec> = fc.record({
+  hasFirstAction: fc.boolean(),
+  hasMetadata: fc.boolean(),
+  extraImages: fc.integer({ min: 1, max: 3 }),
+  zipVariants: fc.array(variantArb, { minLength: 0, maxLength: 3 }),
+  userConfirmed: fc.boolean(),
+});
+
+async function sub(
+  parent: MockOPFSDirectoryHandle,
+  name: string
+): Promise<MockOPFSDirectoryHandle> {
+  return (await parent.getDirectoryHandle(name, {
+    create: true,
+  })) as MockOPFSDirectoryHandle;
+}
+
+async function makeZip(
+  entries: Record<string, string>
+): Promise<Uint8Array<ArrayBuffer>> {
+  const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+  for (const [path, text] of Object.entries(entries)) {
+    await writer.add(path, new TextReader(text));
+  }
+  const blob = await writer.close();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function buildZipForVariant(
+  variant: ZipVariant,
+  sessionFiles: Record<string, string>,
+  sessionId: string
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (variant === 'unreadable') {
+    return new TextEncoder().encode('PK corrupt');
+  }
+  if (variant === 'no-first-action') {
+    const entries = { ...sessionFiles };
+    delete entries['actions/000001.json'];
+    return makeZip(entries);
+  }
+  if (variant === 'other-session') {
+    return makeZip({
+      ...sessionFiles,
+      'actions/000001.json': `{"session":"foreign-${sessionId}"}`,
+    });
+  }
+  if (variant === 'older-layout') {
+    // Older zip writer stored frames/ instead of images/.
+    const entries: Record<string, string> = {};
+    for (const [path, text] of Object.entries(sessionFiles)) {
+      entries[path.replace(/^images\//, 'frames/')] = text;
+    }
+    return makeZip(entries);
+  }
+  if (variant === 'missing-image') {
+    const entries = { ...sessionFiles };
+    delete entries['images/frame-000001.jpg'];
+    return makeZip(entries);
+  }
+  if (variant === 'missing-action') {
+    const entries = { ...sessionFiles };
+    delete entries['actions/000002.json'];
+    return makeZip(entries);
+  }
+  if (variant === 'wrong-size') {
+    return makeZip({
+      ...sessionFiles,
+      // Same path, different uncompressed byte length.
+      'images/frame-000001.jpg': `${sessionFiles['images/frame-000001.jpg'] ?? ''}-extra`,
+    });
+  }
+  // 'complete'
+  return makeZip(sessionFiles);
+}
+
+async function seedSession(
+  scenario: MockOPFSDirectoryHandle,
+  spec: SessionSpec,
+  index: number
+): Promise<{
+  session: MockOPFSDirectoryHandle;
+  sessionName: string;
+  files: Record<string, string>;
+}> {
+  const sessionName = `recording-2026-01-02_10-00-${String(index).padStart(2, '0')}utc`;
+  const session = await sub(scenario, sessionName);
+  const files: Record<string, string> = {};
+
+  if (spec.hasMetadata) {
+    files['session.json'] = `{"contextTag":"park","i":${index}}`;
+    session.setStoredContent('session.json', files['session.json']);
+  }
+  const actionsDir = await sub(session, 'actions');
+  if (spec.hasFirstAction) {
+    files['actions/000001.json'] = `{"type":"start","session":${index}}`;
+    actionsDir.setStoredContent('000001.json', files['actions/000001.json']);
+  }
+  files['actions/000002.json'] = `{"type":"gps","session":${index}}`;
+  actionsDir.setStoredContent('000002.json', files['actions/000002.json']);
+
+  const imagesDir = await sub(session, 'images');
+  for (let img = 1; img <= spec.extraImages; img += 1) {
+    const fileName = `frame-${String(img).padStart(6, '0')}.jpg`;
+    const content = `img-${index}-${img}`;
+    files[`images/${fileName}`] = content;
+    imagesDir.setStoredContent(fileName, content);
+  }
+  return { session, sessionName, files };
+}
+
+async function verifyReleases(
+  scenario: MockOPFSDirectoryHandle,
+  deps: UnfinishedDeps,
+  refs: ReadonlyMap<
+    string,
+    { scenarioName: string; sessionName: string; confirmed: boolean }
+  >,
+  matched: Awaited<ReturnType<typeof matchPickedZips>>,
+  expectedComplete: ReadonlySet<string>,
+  expectedReleasable: ReadonlySet<string>
+): Promise<void> {
+  for (const [key, ref] of refs.entries()) {
+    const match = matched.matches.get(key);
+    const isComplete = match?.status === 'complete';
+    expect(isComplete).toBe(expectedComplete.has(key));
+    if (!isComplete || !ref.confirmed) continue;
+    const outcome = await releaseUnfinished(
+      { scenarioName: ref.scenarioName, sessionName: ref.sessionName },
+      {
+        kind: 'matched-zip',
+        identity: 'same',
+        filesChecked: match.filesChecked,
+        filesFound: match.filesFound,
+      },
+      deps
+    );
+    expect(outcome).toEqual(
+      expectedReleasable.has(key)
+        ? { kind: 'released' }
+        : { kind: 'refused', reason: 'no-metadata' }
+    );
+  }
+  for (const [key, ref] of refs.entries()) {
+    const exists = await scenario.getDirectoryHandle(ref.sessionName).then(
+      () => true,
+      () => false
+    );
+    expect(exists).toBe(!expectedReleasable.has(key));
+  }
+}
+
+async function checkScenario(specs: readonly SessionSpec[]): Promise<void> {
+  const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+  const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
+  const list = createPendingExportStore(() => Promise.resolve(appDir));
+  const deps: UnfinishedDeps = {
+    appDir: () => Promise.resolve(appDir),
+    list,
+    locks: {
+      query: () => Promise.resolve({ held: [], pending: [] }),
+      request: vi.fn(),
+    },
+    ownLockKeys: () => new Set(),
+    handles: {
+      remember: () => Promise.resolve(),
+      recall: () => Promise.resolve(null),
+      forget: () => Promise.resolve(),
+    },
+    isCurrentSession: () => false,
+    resetSessionHandles: () => {},
+    isRecordingActive: () => false,
+  };
+
+  const candidates: MatchCandidateSession[] = [];
+  const zips: PickedZipSource[] = [];
+  const expectedComplete = new Set<string>();
+  const expectedReleasable = new Set<string>();
+  const refs = new Map<
+    string,
+    { scenarioName: string; sessionName: string; confirmed: boolean }
+  >();
+
+  for (let i = 0; i < specs.length; i += 1) {
+    const spec = specs[i]!;
+    const { session, sessionName, files } = await seedSession(
+      scenario,
+      spec,
+      i
+    );
+    const key = `scenarios/park/${sessionName}`;
+    refs.set(key, {
+      scenarioName: 'park',
+      sessionName,
+      confirmed: spec.userConfirmed,
+    });
+    candidates.push({ key, openSession: () => Promise.resolve(session) });
+
+    for (let z = 0; z < spec.zipVariants.length; z += 1) {
+      const variant = spec.zipVariants[z]!;
+      const bytes = await buildZipForVariant(variant, files, `${i}-${z}`);
+      zips.push({
+        name: `zip-${i}-${z}-${variant}.zip`,
+        getFile: () =>
+          Promise.resolve(new File([bytes], `zip-${i}-${z}-${variant}.zip`)),
+        writableHandle: null,
+      });
+    }
+
+    if (spec.hasFirstAction && spec.zipVariants.includes('complete')) {
+      expectedComplete.add(key);
+      if (spec.hasMetadata && spec.userConfirmed) expectedReleasable.add(key);
+    }
+  }
+
+  // Matching itself must be read-only: every folder still exists after it.
+  const matched = await matchPickedZips(candidates, zips);
+  for (const { sessionName } of refs.values()) {
+    await expect(
+      scenario.getDirectoryHandle(sessionName)
+    ).resolves.toBeDefined();
+  }
+
+  await verifyReleases(
+    scenario,
+    deps,
+    refs,
+    matched,
+    expectedComplete,
+    expectedReleasable
+  );
+}
+
+describe('matched-zip release property over fake OPFS and fake zips', () => {
+  // Why this test matters: deleting a browser copy based on a picked zip is
+  // irreversible; this verifies across random combinations of sessions and
+  // zips (including wrong-size entries, missing files, older layouts,
+  // unreadable files and unconfirmed matches) that a folder is deleted only
+  // when its matched zip holds every file with equal size and the user
+  // confirmed.
+  it('releases a browser copy only for a confirmed exact-size complete match', async () => {
+    await expect(
+      fc.assert(
+        fc.asyncProperty(
+          fc.array(sessionSpecArb, { minLength: 1, maxLength: 5 }),
+          checkScenario
+        ),
+        {
+          numRuns: 60,
+          // Explicit counterexamples, including wrong-size and unconfirmed.
+          examples: [
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  zipVariants: ['wrong-size'],
+                  userConfirmed: true,
+                },
+              ],
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  zipVariants: ['complete'],
+                  userConfirmed: false,
+                },
+              ],
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  zipVariants: ['older-layout'],
+                  userConfirmed: true,
+                },
+              ],
+            ],
+          ],
+        }
+      )
+    ).resolves.toBeUndefined();
+  }, 120_000);
+});
