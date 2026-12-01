@@ -239,6 +239,31 @@ describe('unfinished sheet view', () => {
     expect(sheet.querySelector('details.why')).toBeNull();
   });
 
+  // Why this test matters: an unmatched card with no stored zip name must
+  // show a UTC name hint derived from its folder timestamp instead of "Zip
+  // name not known", along with the short explanation of why it is not exact.
+  it('shows a UTC name hint and reason line on unmatched cards with a start time', () => {
+    const t = setup();
+    const timed = {
+      scenarioName: 'park',
+      sessionName: 'recording-2026-11-24_00-05-00utc',
+    };
+    t.store.dispatch(
+      unfinishedLoaded({
+        entries: [],
+        unlisted: [{ ...timed, recordedAt: Date.UTC(2026, 10, 24, 0, 5, 0) }],
+      })
+    );
+    const card = t.r.sheet.querySelector('article.card') as Element;
+    expect(text(card)).toContain(
+      'probably named 2026-11-23_23-… or 2026-11-24_00-…utc.zip'
+    );
+    expect(text(card)).not.toContain('Zip name not known');
+    expect(text(card)).toContain('UTC');
+    expect(text(card)).toContain('save dialog');
+    expect(text(card)).toContain('rename');
+  });
+
   // Why this test matters: while a zip is written the user sees progress
   // and no other action can start.
   it('shows progress and disables every action while writing', () => {

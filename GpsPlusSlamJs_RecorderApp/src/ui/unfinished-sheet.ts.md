@@ -45,6 +45,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 - The retry after a failed load reads "Checking…" while the load runs, and a second failure says "Checking failed again".
 - A stopped "Complete all" names its card by the card's title.
 - A failure notice comes from the actions and keeps the card's three ways out, except when `notice.noRetry` is true (cannot verify any zip against the browser copy), where the card offers only "Save as a new file" and "Accept loss".
+- Cards without a known zip filename show `zipNameHintForSession(card.sessionName)` (UTC date and hour covering the 15 minutes before Start) with `ZIP_NAME_HINT_REASON`, falling back to "Zip name not known" only when the folder name holds no start time.
 - Focus moves to the sheet title when the sheet first shows, and to the dialog title when a dialog opens.
 
 ## Tests

@@ -22,6 +22,10 @@ import {
 } from '../state/unfinished-sheet-slice';
 import { followStore, type StoreRef } from '../state/store-ref';
 import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
+import {
+  ZIP_NAME_HINT_REASON,
+  zipNameHintForSession,
+} from '../recording/zip-name-hint';
 
 /** The roots in `index.html`. */
 export interface UnfinishedSheetRoots {
@@ -354,6 +358,22 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
   return [row];
 }
 
+function cardFileBox(card: UnfinishedCard): HTMLElement {
+  const file = el('div', 'file');
+  const names = el('div');
+  const hint =
+    card.fileName === null ? zipNameHintForSession(card.sessionName) : null;
+  names.append(
+    el('span', 'fname mono', card.fileName ?? hint ?? 'Zip name not known'),
+    el('span', 'fsub', countsText(card))
+  );
+  if (hint !== null) {
+    names.append(el('span', 'fsub', ZIP_NAME_HINT_REASON));
+  }
+  file.append(icon('zip'), names);
+  return file;
+}
+
 function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
   const box = el(
     'article',
@@ -376,16 +396,7 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
       )
     );
   }
-  if (isUndecided(card)) {
-    const file = el('div', 'file');
-    const names = el('div');
-    names.append(
-      el('span', 'fname mono', card.fileName ?? 'Zip name not known'),
-      el('span', 'fsub', countsText(card))
-    );
-    file.append(icon('zip'), names);
-    box.append(file);
-  }
+  if (isUndecided(card)) box.append(cardFileBox(card));
   if (card.notice) box.append(notice(card.notice.kind, card.notice.text));
   if (card.phase === 'writing') box.append(progress(card));
   if (card.phase === 'deleting') box.append(deleting());
@@ -570,8 +581,12 @@ function guideDialog(
   title.id = 'uz-dialog-title';
   title.tabIndex = -1;
   const big = el('div', 'bigfile');
+  const guideName =
+    card.fileName ??
+    zipNameHintForSession(card.sessionName) ??
+    "This recording's zip";
   big.append(
-    el('div', 'name mono', card.fileName ?? "This recording's zip"),
+    el('div', 'name mono', guideName),
     el('div', 'sub', `Incomplete. ${cardHeading(card).title}`)
   );
   const col = el('div', 'btn-col');
