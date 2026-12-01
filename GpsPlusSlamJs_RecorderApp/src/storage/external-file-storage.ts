@@ -10,8 +10,8 @@
  *
  * ON ANDROID: Chrome for Android has the File System Access API, with
  * `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`,
- * since version 132 (Chrome 132 release notes), and a zip picked there is written through its handle
- * (seen on an Android phone in the field). A directory picked there is
+ * since version 132 (Chrome 132 release notes), and a zip picked there is
+ * written through its handle (seen on an Android phone in the field). A directory picked there is
  * READ-ONLY: writes through its handle fail. So only the save file is ever
  * written; the folder is only read. The recording itself is protected by
  * OPFS (`opfs-storage.ts`) until its zip is complete.
