@@ -238,7 +238,7 @@ test.describe('setup screen: incomplete zips', () => {
 
     // The one card left: its loss, from the foot.
     await sheet(page)
-      .getByRole('button', { name: 'Accept loss for it…' })
+      .getByRole('button', { name: 'Accept loss…', exact: true })
       .click();
     await dialog(page).getByRole('checkbox').check();
     await dialog(page)

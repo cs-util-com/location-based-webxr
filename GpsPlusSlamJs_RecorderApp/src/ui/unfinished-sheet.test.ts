@@ -279,6 +279,22 @@ describe('unfinished sheet view', () => {
     expect(text(t.r.sheet)).toContain('Deleting…');
   });
 
+  // Why this test matters: the foot's loss link must name what it acts on:
+  // all of several, the one left, and nothing at all once every open card
+  // is deleting (never "Accept loss for all 0").
+  it('labels the foot loss link by the open cards left', () => {
+    const t = setup();
+    t.load();
+    const link = () =>
+      t.r.sheet.querySelector<HTMLButtonElement>('button[data-act="loss-all"]');
+    expect(link()?.textContent).toBe('Accept loss for all 2…');
+    t.store.dispatch(lossStarted([keyB]));
+    t.store.dispatch(cardSettled({ key: keyB, phase: 'lost', notice: null }));
+    expect(link()?.textContent).toBe('Accept loss…');
+    t.store.dispatch(lossStarted([keyA]));
+    expect(link()).toBeNull();
+  });
+
   // Why this test matters: the note of a stopped "Complete all" names the
   // card the way the card itself is titled, not by its folder name.
   it('names the card "Complete all" stopped at by its title', () => {

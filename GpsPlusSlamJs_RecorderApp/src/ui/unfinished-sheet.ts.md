@@ -6,7 +6,7 @@ The setup screen's blocking sheet of recordings whose zip on the phone is incomp
 
 - two groups of cards: "Zip incomplete" (recordings the list knows) and the calmer "Status unknown, maybe complete" (folders without a list entry, whose zip may well be complete);
 - a card per recording, each with "Complete zip", "Save as a new file" and "Accept loss";
-- a foot with "Complete all" and "Accept loss for all";
+- a foot with "Complete all" and "Accept loss for all" ("Accept loss…" for the one open card left, and no link while no card is open);
 - two dialogs: the guide, which names the file to pick, and the loss confirm, which needs a tick.
 
 The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` only. Recording data never reaches `innerHTML`; the icons are SVG built from constant paths.

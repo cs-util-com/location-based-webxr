@@ -451,15 +451,21 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
       completeAllLabel(state, open, busy),
       undefined,
       off
-    ),
-    button(
-      'link-btn danger-link',
-      'loss-all',
-      open === 1 ? 'Accept loss for it…' : `Accept loss for all ${open}…`,
-      undefined,
-      off
     )
   );
+  // With no open card left (the last ones deleting) there is nothing to
+  // accept a loss for, so the link goes rather than offer "all 0".
+  if (open > 0) {
+    row.append(
+      button(
+        'link-btn danger-link',
+        'loss-all',
+        open === 1 ? 'Accept loss…' : `Accept loss for all ${open}…`,
+        undefined,
+        off
+      )
+    );
+  }
   const lock = el('p', 'foot-lock');
   lock.append(
     icon('lock'),
