@@ -9,7 +9,7 @@ Whether the browser storage has room for what comes next: rewriting a recording'
 - `ZIP_REWRITE_FACTOR` (3.2): the browser copy (S) plus the swap file the new zip is written into (S) plus an old zip up to S until the swap, plus a fifth for zip headers and carried entries.
 - `RECORDING_BYTES_PER_MINUTE` (30 MB): a generous round figure for images at the default capture rate; a high one warns early, a low one would stay silent on a phone that then fills up mid-walk.
 - `PLANNED_RECORDING_MINUTES` (20): a typical walk, not the longest.
-- `bytesToRewrite(zipBytes, oldZipBytes?)`: `ceil(zipBytes * 2 + oldZipBytes)` when `oldZipBytes` is known (browser copy + new zip + old zip), else `ceil(zipBytes * 3.2)`.
+- `bytesToRewrite(zipBytes, oldZipBytes?)`: `ceil(zipBytes * 2 + oldZipBytes)` when `oldZipBytes` is known (browser copy + new zip + old zip, omitting a separate header allowance on the new swap file), else `ceil(zipBytes * 3.2)`.
 - `spaceForCompletion(estimate, zipBytes, oldZipBytes?)`: a `SpaceShortfall` `{ freeBytes, neededBytes }`, or null when there is room or no usable estimate.
 - `spaceBeforeStart(estimate, unfinishedZipBytes)`: the next walk (600 MB) plus the largest pending rewrite (each entry is a byte count or `{ browserBytes, oldZipBytes }`); rewrites run one at a time and each frees its copy, so they do not add up.
 - `requestPersistentStorage(storage)`: `navigator.storage.persist()`, resolving with the answer or null. Never rejects.

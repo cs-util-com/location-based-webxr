@@ -461,9 +461,11 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
       )
     );
   }
-  if (isUndecided(card)) box.append(cardFileBox(card));
-  const matchLine = cardMatchLine(card);
-  if (matchLine !== null) box.append(matchLine);
+  if (isUndecided(card)) {
+    box.append(cardFileBox(card));
+    const matchLine = cardMatchLine(card);
+    if (matchLine !== null) box.append(matchLine);
+  }
   if (card.notice) box.append(notice(card.notice.kind, card.notice.text));
   box.append(...cardPhaseSection(card, busy));
   return box;
@@ -643,23 +645,38 @@ function matchSection(
   return parts;
 }
 
+function appendCardGroup(
+  parts: HTMLElement[],
+  label: string,
+  cards: readonly UnfinishedCard[],
+  busy: boolean,
+  tone = ''
+): void {
+  if (cards.length === 0) return;
+  parts.push(
+    groupTitle(label, cards.length, tone),
+    ...cards.map((c) => cardElement(c, busy))
+  );
+}
+
 function matchedCardGroups(
   state: UnfinishedSheetState,
   busy: boolean
 ): HTMLElement[] {
   const parts: HTMLElement[] = [];
-  const complete = state.cards.filter((c) => c.zipMatch?.status === 'complete');
+  const complete = state.cards.filter(
+    (c) => isUndecided(c) && c.zipMatch?.status === 'complete'
+  );
   const incomplete = state.cards.filter(
-    (c) => c.zipMatch?.status === 'incomplete'
+    (c) => isUndecided(c) && c.zipMatch?.status === 'incomplete'
   );
   const none = state.cards.filter(
-    (c) =>
-      isUndecided(c) && (c.zipMatch === null || c.zipMatch.status === 'none')
+    (c) => isUndecided(c) && c.zipMatch?.status === 'none'
   );
-  const decided = state.cards.filter(
-    (c) =>
-      !isUndecided(c) && (c.zipMatch === null || c.zipMatch.status === 'none')
+  const unchecked = state.cards.filter(
+    (c) => isUndecided(c) && c.zipMatch === null
   );
+  const decided = state.cards.filter((c) => !isUndecided(c));
   if (complete.length > 0) {
     parts.push(groupTitle('Zip complete', complete.length, 'ok'));
     const openComplete = complete.filter((c) => c.phase === 'open').length;
@@ -676,24 +693,10 @@ function matchedCardGroups(
     }
     parts.push(...complete.map((c) => cardElement(c, busy)));
   }
-  if (incomplete.length > 0) {
-    parts.push(
-      groupTitle('Zip misses files', incomplete.length),
-      ...incomplete.map((c) => cardElement(c, busy))
-    );
-  }
-  if (none.length > 0) {
-    parts.push(
-      groupTitle('No zip found', none.length, 'calm'),
-      ...none.map((c) => cardElement(c, busy))
-    );
-  }
-  if (decided.length > 0) {
-    parts.push(
-      groupTitle('Decided', decided.length, 'ok'),
-      ...decided.map((c) => cardElement(c, busy))
-    );
-  }
+  appendCardGroup(parts, 'Zip misses files', incomplete, busy);
+  appendCardGroup(parts, 'No zip found', none, busy, 'calm');
+  appendCardGroup(parts, 'Not checked yet', unchecked, busy, 'calm');
+  appendCardGroup(parts, 'Decided', decided, busy, 'ok');
   return parts;
 }
 

@@ -58,8 +58,10 @@ type PendingRewriteSize =
 
 /**
  * The bytes a zip rewrite of `zipBytes` needs. When `oldZipBytes` is known,
- * the peak is browser copy + new zip + old zip size; otherwise
- * {@link ZIP_REWRITE_FACTOR} covers an old zip as large as the new one.
+ * the peak is browser copy + new zip + old zip size (without a separate
+ * header-overhead allowance on the new swap file, which is small against the
+ * planned recording budget); otherwise {@link ZIP_REWRITE_FACTOR} covers an
+ * old zip as large as the new one plus headers and carried entries.
  */
 export function bytesToRewrite(zipBytes: number, oldZipBytes?: number): number {
   const copy = Math.max(0, Number.isFinite(zipBytes) ? zipBytes : 0);

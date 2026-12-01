@@ -811,4 +811,95 @@ describe('unfinished sheet view', () => {
     expect(groups).not.toContain('No zip found');
     expect(groups).toEqual(['Zip complete', 'Decided']);
   });
+
+  // Why this test matters: completing an incomplete-matched card must move it
+  // to "Decided" and drop its stale "Zip misses..." warning line so the card
+  // never shows "Zip misses 2 images" right above "Zip complete".
+  it('moves cards decided after matching to Decided and hides their stale match line', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 5,
+          filesFound: 3,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'complete',
+          fileName: 'b.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: {
+          kind: 'ok',
+          text: 'Zip complete: a.zip. Browser copy deleted.',
+        },
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual(['Zip complete', 'Decided']);
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).not.toContain('Zip misses');
+    expect(text(cardA)).toContain('Zip complete: a.zip');
+  });
+
+  // Why this test matters: after a cancelled scan (or while a scan is still
+  // running) cards that have not been reached keep zipMatch === null; filing
+  // them under "No zip found" falsely implies their zips do not exist on the
+  // phone. They must be grouped under "Not checked yet".
+  it('groups unchecked cards under Not checked yet when a scan is cancelled or running', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(matchScanStarted(50));
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 1,
+        total: 50,
+        unreadable: 0,
+        cancelled: true,
+        notice: 'Stopped after checking 1 of 50 zips.',
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).not.toContain('No zip found');
+    expect(groups).toEqual(['Zip complete', 'Not checked yet']);
+  });
 });
