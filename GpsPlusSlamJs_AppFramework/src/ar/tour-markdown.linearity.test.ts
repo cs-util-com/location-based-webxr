@@ -123,9 +123,9 @@ describe('tour markdown parse work', () => {
   // links close), 5.7 in 1000 do (285 of 50 000 sampled chunks, seed 7;
   // 700 runs find it with 98.2 % odds, and every seed of 1 to 20 catches
   // it). Measuring 512 against 8 192 runs all 700 chunks in about 0.5 s
-  // on a desktop (file total ~1.5 s to 2 s) and still catches every
-  // removed-bottom chunk with wide margin (129 of 20 000 sampled chunks,
-  // seed 7; minimum ratio 2.40).
+  // on a desktop and still catches every removed-bottom chunk sampled
+  // with wide margin (129 of 20 000 sampled chunks, seed 7; minimum
+  // ratio 2.40).
   //
   // Alignment and margin: the truncated tail cancels across the pair when
   // chunk length divides 8 192 - 512 = 7 680, so lengths 1..6, 8, 10 and
