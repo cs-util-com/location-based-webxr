@@ -2032,6 +2032,12 @@ describe('handleStopRecording', () => {
         recordedAt: expect.any(Number),
       })
     );
+    // A released entry is on its way out of the list: the last note must
+    // not carry the mark.
+    expect(mockPendingExportStore.add.mock.lastCall?.[0]).not.toHaveProperty(
+      'released',
+      true
+    );
     expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
     expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
   });

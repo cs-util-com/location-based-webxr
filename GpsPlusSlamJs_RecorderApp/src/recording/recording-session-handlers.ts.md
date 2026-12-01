@@ -145,6 +145,7 @@ await handlers.handleStopRecording();
   - Session log: readable from Start until the summary is left, collecting after Stop, closed at a second Start, and `getSessionLogText(maxChars)` passing its bound on
   - A failed start (no folder, a later step that throws) closes the session log and finishes the perf samples
   - A second start while the first is in flight does nothing: one folder, one perf window, the first's log kept
+  - A recording whose final save and zip both failed stays in the recovery list, noted without the released mark, and its browser copy is kept
   - Stop writes the occluder's open mesh summary after AR ends and before packaging
   - Cleanup and full reset
   - **Sentry 7319627943 regression** (`handleStopRecording` describe): a second Stop tap while the first final sync is in flight must not throw and must stop the sync manager + show the summary exactly once; `cleanupForNewRecording` racing the in-flight sync must not double-stop (capture-local defense); the Stop button is marked busy when stopping begins even when the final sync rejects.
