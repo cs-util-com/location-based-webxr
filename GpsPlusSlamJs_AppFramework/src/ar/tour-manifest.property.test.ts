@@ -3,12 +3,13 @@
  * visitor's reads it, on different phones, days apart. The property that
  * makes that safe is exact round-trip: any manifest the writer accepts
  * parses back to the same records - every station's geo pose and every
- * block's local pose bit for bit (nothing may nudge a local pose) - for
- * every mix of stations, free and story blocks of every kind, choices and
- * quizzes, details, station descriptions and card images the
- * generators can produce, not only the hand-written examples. A tour of a
- * newer minor is never written back: it was read without what this
- * reader does not know.
+ * block's local pose bit for bit (nothing may nudge a local pose) - across
+ * the bounded manifests this file generates (one to four stations sized by
+ * `MANIFEST_CHILDREN_SIZE`: free blocks in every world view, single- and
+ * multi-story stations with short stories of blocks, choices and quizzes,
+ * tour details, station descriptions and card images, without plain
+ * folders), not only the hand-written examples. A tour of a newer minor is
+ * never written back: it was read without what this reader does not know.
  */
 
 // Activates the core library's licence before any module under test loads.
@@ -48,47 +49,68 @@ const tourDescriptionArbitrary = fc.option(
   { nil: undefined }
 );
 
-/** A generated tour with the tour's own fields and each station's
- *  description and card image. */
-const manifest = tourManifestArbitrary({
-  maxStories: 1,
+/**
+ * Per-station children caps for generated manifests (keeping the file well
+ * under the 10 s unit-test budget while exercising multi-story serialization):
+ * - `maxStories: 2` keeps 0, 1 and 2 stories per station so stations with two
+ *   stories reach `serializeTourManifest`, while giving up 3+ stories per
+ *   station.
+ * - `maxFreeBlocks: 3` keeps 0 to 3 free blocks interleaved with stories and
+ *   draws enough free blocks across 150 manifests to hit every world view,
+ *   while giving up 4+ free blocks per station.
+ * - `maxStoryChildren: 2` keeps empty stories, single-child stories and
+ *   two-child stories mixing blocks, choices and quizzes, while giving up
+ *   longer stories of 3+ children (`tour-story.property.test.ts` covers longer
+ *   stories and larger stations on the parse side, up to 12 children and 8
+ *   stories).
+ * - `maxFolders` stays at its default 0 (nested plain folders are covered by
+ *   `tour-folders.property.test.ts`).
+ */
+const MANIFEST_CHILDREN_SIZE = {
+  maxStories: 2,
   maxFreeBlocks: 3,
   maxStoryChildren: 2,
-}).chain((record) => {
-  const stations = record.stations as Record<string, unknown>[];
-  return fc
-    .record({
-      extras: fc.array(stationExtraArbitrary, {
-        minLength: stations.length,
-        maxLength: stations.length,
-      }),
-      needsNoGps: needsNoGpsArbitrary,
-      tourId: optionalTourIdArbitrary,
-      description: tourDescriptionArbitrary,
-      cover: imagePick,
-    })
-    .map(({ extras, needsNoGps, tourId, description, cover }) => {
-      const firstBlock = (s: Record<string, unknown>) =>
-        (s.children as { id: string }[])[0]?.id ?? 'no-block';
-      const named = (pick: string, s: Record<string, unknown>) =>
-        pick === 'block' ? firstBlock(s) : pick;
-      return {
-        ...record,
-        stations: stations.map((s, i) => {
-          const { description: d, image } = extras[i]!;
-          return {
-            ...s,
-            ...(d === undefined ? {} : { description: d }),
-            ...(image === undefined ? {} : { image: named(image, s) }),
-          };
+} as const;
+
+/** A generated tour with the tour's own fields and each station's
+ *  description and card image. */
+const manifest = tourManifestArbitrary(MANIFEST_CHILDREN_SIZE).chain(
+  (record) => {
+    const stations = record.stations as Record<string, unknown>[];
+    return fc
+      .record({
+        extras: fc.array(stationExtraArbitrary, {
+          minLength: stations.length,
+          maxLength: stations.length,
         }),
-        ...(needsNoGps === undefined ? {} : { needsNoGps }),
-        ...(tourId === undefined ? {} : { tourId }),
-        ...(description === undefined ? {} : { description }),
-        ...(cover === undefined ? {} : { cover: named(cover, stations[0]!) }),
-      };
-    });
-});
+        needsNoGps: needsNoGpsArbitrary,
+        tourId: optionalTourIdArbitrary,
+        description: tourDescriptionArbitrary,
+        cover: imagePick,
+      })
+      .map(({ extras, needsNoGps, tourId, description, cover }) => {
+        const firstBlock = (s: Record<string, unknown>) =>
+          (s.children as { id: string }[])[0]?.id ?? 'no-block';
+        const named = (pick: string, s: Record<string, unknown>) =>
+          pick === 'block' ? firstBlock(s) : pick;
+        return {
+          ...record,
+          stations: stations.map((s, i) => {
+            const { description: d, image } = extras[i]!;
+            return {
+              ...s,
+              ...(d === undefined ? {} : { description: d }),
+              ...(image === undefined ? {} : { image: named(image, s) }),
+            };
+          }),
+          ...(needsNoGps === undefined ? {} : { needsNoGps }),
+          ...(tourId === undefined ? {} : { tourId }),
+          ...(description === undefined ? {} : { description }),
+          ...(cover === undefined ? {} : { cover: named(cover, stations[0]!) }),
+        };
+      });
+  }
+);
 
 /** The ids of the tour's image assets. */
 function imageIds(m: ReturnType<typeof parseTourManifest>): Set<string> {
@@ -101,12 +123,12 @@ describe('tour manifest (properties)', () => {
   // bit, parsing is idempotent, a written file is a byte-for-byte fixed point,
   // stations, children and card images stay where they were written; and,
   // collected over the runs, the generator reaches every block kind, every
-  // story child kind, free blocks and every world view (were it to miss one,
-  // every claim above would silently skip it). Unseeded, so every run draws
-  // new manifests: at 150 manifests (up to 3 free blocks and 1 story of up to
-  // 2 children per station, across 1 to 4 stations) the coverage claims held
-  // in 20 of 20 repeated runs, leaving a wide margin for every world view.
-  // Each claim carries its own failure message.
+  // story child kind, free blocks, stations with two stories and every world
+  // view (were it to miss one, every claim above would silently skip it).
+  // Unseeded, so every run draws new manifests: with `MANIFEST_CHILDREN_SIZE`,
+  // the coverage claims held in 19 of 20 repeated runs at 75 manifests (one
+  // run missed a video world view) and in 10 of 10 at 150 manifests. Each
+  // claim carries its own failure message.
   it('every manifest the writer accepts: identity, idempotent parse, a byte fixed point, stations and card images kept; the generator reaches every kind and world view', () => {
     // The generator's free views must be exactly the format's (a long
     // text's lectern and reading sign once went untested because the
@@ -116,6 +138,7 @@ describe('tour manifest (properties)', () => {
     const storyKinds = new Set<string>();
     const views = new Set<string>();
     let free = 0;
+    let multiStoryStations = 0;
     fc.assert(
       fc.property(manifest, (m) => {
         const dropped: string[] = [];
@@ -128,7 +151,9 @@ describe('tour manifest (properties)', () => {
         });
         for (const station of parsed.stations) {
           for (const block of tourStationBlocks(station)) kinds.add(block.kind);
-          for (const child of tourStories(station).flatMap((s) => s.children)) {
+          const stories = tourStories(station);
+          if (stories.length >= 2) multiStoryStations++;
+          for (const child of stories.flatMap((s) => s.children)) {
             storyKinds.add(isTourStoryBlock(child) ? 'block' : child.kind);
           }
         }
@@ -219,6 +244,7 @@ describe('tour manifest (properties)', () => {
       'quiz',
     ]);
     expect(free, 'free blocks').toBeGreaterThan(0);
+    expect(multiStoryStations, 'stations with two stories').toBeGreaterThan(0);
     expect(views, 'every free view').toEqual(
       new Set(Object.values(TOUR_FREE_BLOCK_VIEWS).flat())
     );
