@@ -1811,6 +1811,14 @@ export function handleEnterARForTesting(): Promise<void> {
 
 /**
  * Exported for testing purposes.
+ * What the HUD menu's Copy revisit correction log entry would copy.
+ */
+export function getRevisitLogForTesting(): string | null {
+  return revisitLog?.() ?? null;
+}
+
+/**
+ * Exported for testing purposes.
  * Overrides the module-level recording options (normally loaded once at
  * bootstrap / reloaded in `main()`), so a test can exercise an Enter-AR path
  * under a specific option set (e.g. `occupancy.liveOcclusion`) without

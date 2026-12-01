@@ -486,6 +486,10 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   getDepthSampleCount: vi.fn().mockReturnValue(0),
 }));
 
+// The scene wiring is replaced so a test can say which AR-session
+// resources it leaves (the default mocks give no scene, so it never runs).
+vi.mock('./ar/wire-ar-scene', () => ({ wireArScene: vi.fn() }));
+
 /**
  * Extract the `callbacks` struct handed to the mocked initAR (4th argument).
  * Since the pre-init setter fold (surface-reduction step 1), every wiring
@@ -3222,5 +3226,51 @@ describe('handleRefPointIndexingSettled', () => {
 
     expect(setFolderImportProgress).toHaveBeenCalledWith(null);
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Revisit correction log', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    vi.mocked(getScene).mockReturnValue(null);
+    vi.mocked(getArWorldGroup).mockReturnValue(null);
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the copy button outlives the session, so the
+   * log is kept after AR ends. An Enter AR with the setting off has no log
+   * of its own, and the menu must not hand out the earlier session's as
+   * this one's.
+   */
+  it('forgets the earlier log when the next AR session runs without it', async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { wireArScene } = await import('./ar/wire-ar-scene');
+    const { handleEnterARForTesting, getRevisitLogForTesting } =
+      await import('./main');
+    vi.mocked(getScene).mockReturnValue({} as never);
+    vi.mocked(getArWorldGroup).mockReturnValue({} as never);
+    const withRevisit = (on: boolean) =>
+      vi.mocked(wireArScene).mockImplementationOnce(({ resources }) => {
+        resources.revisitCorrection = on
+          ? ({ logText: () => 'first session log' } as never)
+          : null;
+      });
+
+    withRevisit(true);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBe('first session log');
+
+    withRevisit(false);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBeNull();
   });
 });

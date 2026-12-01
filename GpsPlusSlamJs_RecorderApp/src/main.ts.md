@@ -141,7 +141,7 @@ This module is the entry point that runs on page load. It also exports the follo
     `onGridSize` telemetry (one `[OccupancyGrid] <n> cells` log per ~30 s) so a
     log export correlates grid growth with the fps trend.
 
-- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR, `main.ts` keeps the session's `logText` in `revisitLog`, or null when the session runs without the correction (so the menu never offers an earlier session's log as this one's), for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)). That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
+- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR, `main.ts` keeps the session's `logText` in `revisitLog`, or null when the session runs without the correction (so the menu never offers an earlier session's log as this one's), for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)); `getRevisitLogForTesting()` reads it in tests. That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
 
 - **Map-centric recording browser (Step 4C) lives in
   [ui/map-browser-launcher.ts](ui/map-browser-launcher.ts.md)** (extracted from
@@ -176,6 +176,7 @@ import './main';
   - Session summary data collection
   - Progress tracking (frame/action counters)
   - Reference point deduplication (imported + scenario)
+  - The revisit correction log: an Enter AR without the correction forgets the earlier session's log
   - **Soft reset** (Issue 4): tests for `resetForNewRecording()`:
     - Calls all cleanup functions (hideSessionSummary, resetForNewSession, etc.)
     - Creates a fresh store
