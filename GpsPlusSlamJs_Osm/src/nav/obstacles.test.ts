@@ -37,8 +37,10 @@ import {
   buildObstacleIndex,
   crossesObstacle,
   obstacleLevelsAt,
+  type Obstacle,
   type ObstacleIndex,
 } from "./obstacles.js";
+import { uniqueObstacles } from "../test-utils/obstacle-index.js";
 import { DEFAULT_BARRIER_HEIGHT_M } from "../mesh/barriers.js";
 import { PASSAGE_CORRIDOR_M } from "./building-passages.js";
 import type { Bbox } from "../spatial/clip.js";
@@ -332,7 +334,22 @@ describe("buildObstacleIndex", () => {
       { natural: "water", water: "river" },
     );
 
-    const features = [whollyOutside, partlyOutside, river];
+    const passageThroughPartly: OsmFeature = {
+      type: "way",
+      id: 93,
+      geometry: [
+        { lat: HOME.lat + STEP * 5, lng: HOME.lng },
+        { lat: HOME.lat + STEP * 5, lng: HOME.lng + STEP * 90 },
+      ],
+      tags: { highway: "footway", tunnel: "building_passage" },
+    };
+
+    const features = [
+      whollyOutside,
+      partlyOutside,
+      river,
+      passageThroughPartly,
+    ];
     const unclipped = buildObstacleIndex(features);
     const clipped = buildObstacleIndex(features, undefined, {
       clipWaterTo: box,
@@ -340,15 +357,13 @@ describe("buildObstacleIndex", () => {
 
     const summaryFor = (index: ObstacleIndex, key: string) => {
       const cells = new Set<string>();
-      const heights = new Set<number>();
-      for (const cell of index.cells) {
-        for (const obstacle of index.obstaclesIn(cell)) {
-          if (obstacle.feature !== key) continue;
-          cells.add(cell);
-          heights.add(obstacle.heightM);
-        }
+      const obstacles: Obstacle[] = [];
+      for (const [obstacle, covered] of uniqueObstacles(index)) {
+        if (obstacle.feature !== key) continue;
+        obstacles.push(obstacle);
+        for (const cell of covered) cells.add(cell);
       }
-      return { cells, heights };
+      return { cells, obstacles };
     };
 
     const unclippedWholly = summaryFor(unclipped, "way/90");
@@ -358,12 +373,15 @@ describe("buildObstacleIndex", () => {
     const unclippedRiver = summaryFor(unclipped, "way/92");
     const clippedRiver = summaryFor(clipped, "way/92");
 
-    // Verify the fixture actually exercises both regimes and water clipping.
+    // Verify the fixture actually exercises both regimes, passages and water clipping.
     expect(unclippedWholly.cells.size).toBeGreaterThan(0);
+    expect(unclippedWholly.obstacles).toHaveLength(1);
     for (const cell of unclippedWholly.cells) {
       const [lat] = cellToLatLng(cell);
       expect(lat).toBeGreaterThan(box.north);
     }
+    expect(unclippedPartly.obstacles).toHaveLength(1);
+    expect(unclippedPartly.obstacles[0]!.passages).toBeDefined();
     const partlyLngs = [...unclippedPartly.cells].map(
       (cell) => cellToLatLng(cell)[1],
     );
@@ -372,10 +390,13 @@ describe("buildObstacleIndex", () => {
     expect(clippedRiver.cells.size).toBeGreaterThan(0);
     expect(clippedRiver.cells.size).toBeLessThan(unclippedRiver.cells.size);
 
+    // Compare the deduplicated building obstacles whole (heightM, rings,
+    // passages) alongside their covered cells, so clipping a footprint or its
+    // passage without dropping every cell is still caught.
     expect(clippedWholly.cells).toEqual(unclippedWholly.cells);
-    expect(clippedWholly.heights).toEqual(unclippedWholly.heights);
+    expect(clippedWholly.obstacles).toEqual(unclippedWholly.obstacles);
     expect(clippedPartly.cells).toEqual(unclippedPartly.cells);
-    expect(clippedPartly.heights).toEqual(unclippedPartly.heights);
+    expect(clippedPartly.obstacles).toEqual(unclippedPartly.obstacles);
   });
 });
 
@@ -692,11 +713,9 @@ describe("crossesObstacle — what finally makes a wall block", () => {
     };
 
     const index = buildObstacleIndex([outline, part]);
-    const indexed = new Set<string>();
-    for (const cell of index.cells) {
-      for (const obstacle of index.obstaclesIn(cell))
-        indexed.add(obstacle.feature);
-    }
+    const indexed = new Set(
+      [...uniqueObstacles(index).keys()].map((obstacle) => obstacle.feature),
+    );
 
     expect(indexed.has("way/24")).toBe(true);
     expect(indexed.has("way/23")).toBe(false);
@@ -980,11 +999,9 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
       block,
       passage({ tunnel: "building_passage" }),
     ]);
-    const indexed = new Set<string>();
-    for (const cell of index.cells) {
-      for (const obstacle of index.obstaclesIn(cell))
-        indexed.add(obstacle.feature);
-    }
+    const indexed = new Set(
+      [...uniqueObstacles(index).keys()].map((obstacle) => obstacle.feature),
+    );
     expect(indexed.has("way/30")).toBe(true);
   });
 });

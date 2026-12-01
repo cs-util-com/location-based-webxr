@@ -267,12 +267,14 @@ floor. While they read the same, no geometry change could have been visible.
 `obstacles.test.ts` - coverage and its absence, barrier filtering, resolved vs
 default heights, the no-ENU assertion, bent barriers (both legs, counted once),
 unusable geometry, `clipWaterTo` leaving buildings wholly or partly outside the
-box unchanged (cells and `heightM`), and every `obstacleLevelsAt` invariant
-above.
+box unchanged (cells, `heightM`, `rings` and `passages`), and every
+`obstacleLevelsAt` invariant above.
 
 `../testdata/sites/site-invented-roof-obstacles.test.ts` - on all 12 sites,
 every indexed building at exactly the height `buildBuildings` draws it with
 invented roofs (same frame), and at the library height with the option off.
+Builds each site's index with water clipped to `site.bbox` (`clipWaterTo`) for
+test runtime; `obstacles.test.ts` pins that the clip touches no building.
 
 **Mutation-checked**, all eight caught, including the one that only became
 catchable after a bent-barrier fixture was added.
