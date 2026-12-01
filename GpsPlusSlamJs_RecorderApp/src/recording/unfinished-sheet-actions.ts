@@ -275,19 +275,31 @@ export function createUnfinishedSheetActions(
   const cardOf = (key: string) => state().cards.find((c) => c.key === key);
   /** The kept file handles, recalled when the guide opens, so the click
    *  that follows reaches the picker without waiting on IndexedDB (the
-   *  browser's user activation for the picker is short). Only an answer is
-   *  kept: a read that never settles must not hold every later attempt. */
+   *  browser's user activation for the picker is short). A read still
+   *  running is reused; each use waits on it at most its own
+   *  `RECALL_TIMEOUT_MS`, so a read that never settles holds no attempt. */
   const recalled = new Map<string, WritableFileHandle | null>();
+  const reading = new Map<string, Promise<WritableFileHandle | null>>();
+  const readOf = (key: string): Promise<WritableFileHandle | null> => {
+    const running = reading.get(key);
+    if (running !== undefined) return running;
+    const read = deps
+      .recallHandle(key)
+      .then((handle) => {
+        recalled.set(key, handle);
+        return handle;
+      })
+      .finally(() => reading.delete(key));
+    reading.set(key, read);
+    return read;
+  };
   const recallOf = (
     card: UnfinishedCard
   ): Promise<WritableFileHandle | null> => {
     if (recalled.has(card.key)) {
       return Promise.resolve(recalled.get(card.key) ?? null);
     }
-    const read = deps.recallHandle(card.key).then((handle) => {
-      recalled.set(card.key, handle);
-      return handle;
-    });
+    const read = readOf(card.key);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
       timer = setTimeout(() => {

@@ -287,20 +287,20 @@ describe('unfinished sheet actions', () => {
 
   // Why this test matters: the picker needs the click's user activation,
   // which a slow IndexedDB read can outlast; the kept handle is recalled
-  // when the guide opens and reused by the click.
+  // when the guide opens and reused by the click, even while it is still
+  // being read.
   it('recalls the kept handle when the guide opens', async () => {
     const t = setup();
     await t.actions.refresh();
     t.actions.openGuide(keyA);
     expect(t.deps.recallHandle).toHaveBeenCalledWith(keyA);
-    await Promise.resolve();
     await t.actions.complete(keyA, 'same-file');
     expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });
 
   // Why this test matters: IndexedDB can stall. A completion, "Save as a
   // new file" included, must go on without the kept handle after a short
-  // wait, and a read that never answered must not hold the next attempt.
+  // wait; each attempt waits its own short time on a read still running.
   it.each(['same-file', 'new-file'] as const)(
     'goes on without a kept handle that does not come (%s)',
     async (target) => {
@@ -318,7 +318,6 @@ describe('unfinished sheet actions', () => {
           target,
           expect.objectContaining({ storedHandle: null })
         );
-        expect(t.deps.recallHandle).toHaveBeenCalledTimes(2);
       } finally {
         vi.useRealTimers();
       }
