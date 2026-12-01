@@ -454,6 +454,31 @@ describe('unfinished sheet view', () => {
     );
   });
 
+  // Why this test matters: once every zip is decided no zip is left to
+  // complete; the line must name only what still needs the room.
+  it('names only the recording in the space line when no zip is left', () => {
+    const t = setup();
+    t.load();
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({
+          key,
+          phase: 'lost',
+          notice: { kind: 'gone', text: 'gone' },
+        })
+      );
+    }
+    t.store.dispatch(
+      spaceChecked({
+        freeBytes: 100 * 1024 * 1024,
+        neededBytes: 300 * 1024 * 1024,
+      })
+    );
+    expect(t.r.setupSpaceLine?.textContent).toBe(
+      'Phone storage is low: 100 MB free, about 300 MB needed to record 20 minutes.'
+    );
+  });
+
   // Why this test matters: a failed load shows a retry, never an empty
   // screen, and keeps blocking; the retry shows that it runs, and a retry
   // that fails as well says so, or a tap on it looks dead.

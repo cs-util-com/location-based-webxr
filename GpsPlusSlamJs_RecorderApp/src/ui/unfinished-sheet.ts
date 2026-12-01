@@ -140,7 +140,11 @@ function countsText(card: UnfinishedCard): string {
 /** The space warning, one line; null when there is room or nothing known. */
 function spaceLine(state: UnfinishedSheetState): string | null {
   if (state.space === null) return null;
-  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to complete a zip and record 20 minutes.`;
+  // With every zip decided only the coming recording needs the room.
+  const what = state.cards.some(isUndecided)
+    ? 'complete a zip and record 20 minutes'
+    : 'record 20 minutes';
+  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to ${what}.`;
 }
 
 /** Whether the sheet shows: on the setup screen, while it has a card or
