@@ -52,6 +52,7 @@ function setup(over: Partial<UnfinishedSheetDeps> = {}) {
     openRecording: vi.fn(() =>
       Promise.resolve({ session: folder, scenario: null })
     ),
+    prepare: vi.fn(() => Promise.resolve()),
     countFolder: vi.fn(() => Promise.resolve({ images: 3, bytes: 50 })),
     contributors: () => [],
     recallHandle: vi.fn(() => Promise.resolve(storedHandle)),
@@ -97,6 +98,9 @@ describe('unfinished sheet actions', () => {
         sessionHandle: folder,
       })
     );
+    // The folder is made whole inside the completion, before its build.
+    await vi.mocked(t.deps.complete).mock.calls[0]?.[1].prepare?.();
+    expect(t.deps.prepare).toHaveBeenCalledWith(folder, A);
     expect(t.deps.release).toHaveBeenCalledWith(A, expect.anything());
     expect(vi.mocked(t.deps.release).mock.calls[0]?.[1]).toEqual({
       kind: 'verified-write',

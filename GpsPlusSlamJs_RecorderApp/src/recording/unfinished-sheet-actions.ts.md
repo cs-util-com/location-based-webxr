@@ -48,6 +48,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `load` and `release` (`unfinished-recordings-app.ts`);
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);
+- `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
 - `contributors` (`createRefPointsZipContributor`);
 - `recallHandle` (`picked-zip-handles.ts`);
 - `estimate`;
@@ -64,7 +65,6 @@ All IO is injected (`UnfinishedSheetDeps`):
 ## Known limits
 
 - A new file holds no carry-over from the picked zip (`qr/`, `sparse/`, the diagnostics log): the new-file target writes into an empty file.
-- A recording killed before Stop is completed without a rebuilt `session.json` (no `prepare`).
 
 ## Tests
 

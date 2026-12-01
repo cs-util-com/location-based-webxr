@@ -80,6 +80,12 @@ export interface UnfinishedSheetDeps {
   readonly openRecording: (
     ref: SessionFolderRef
   ) => Promise<OpenedRecording | null>;
+  /** Make a killed recording's folder whole before its zip is built (the
+   *  missing `session.json`, the empty files). Rejects when it cannot. */
+  readonly prepare: (
+    session: FileSystemDirectoryHandle,
+    ref: SessionFolderRef
+  ) => Promise<void>;
   /** What a recording's folder holds. Rejects when it cannot be read. */
   readonly countFolder: (
     folder: FileSystemDirectoryHandle
@@ -129,6 +135,7 @@ function zipNameOf(card: UnfinishedCard): string {
 const REFUSAL_TEXT: Record<string, string> = {
   unproven: 'the write could not be confirmed',
   grown: 'the recording gained files after the zip was built',
+  'no-metadata': 'the recording has no session.json',
   locked: 'another tab is recording into it',
   recording: 'this page is recording into it',
   'storage-failed': 'the browser storage refused',
@@ -343,6 +350,7 @@ export function createUnfinishedSheetActions(
             : null,
         suggestedName: zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
+        prepare: () => deps.prepare(opened.session, refOf(card)),
         onProgress: report,
         win: deps.win,
       });

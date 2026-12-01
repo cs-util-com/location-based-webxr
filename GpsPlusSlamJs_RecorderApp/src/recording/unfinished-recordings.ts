@@ -24,7 +24,10 @@ import {
   heldFolderLocks,
   type FolderLocks,
 } from 'gps-plus-slam-app-framework/storage/folder-locks';
-import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
+import {
+  recordingStartOf,
+  SESSION_METADATA_FILE,
+} from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type {
   PendingExport,
@@ -79,6 +82,10 @@ type ReleaseRefusal =
   | 'unproven'
   /** The folder holds files the zip does not: written after it was built. */
   | 'grown'
+  /** The folder has no `session.json`, so its zip would be refused when
+   *  read; the browser copy stays until one is written or the loss is
+   *  accepted. */
+  | 'no-metadata'
   /** Another page records into the folder. */
   | 'locked'
   /** This page is recording into the folder right now. */
@@ -222,9 +229,23 @@ async function refusal(
   if ((await lockedElsewhere(deps)).has(sessionLockKey(ref))) return 'locked';
   if (proof.kind !== 'verified-write') return null;
   const folder = await openSessionFolder(appDir, ref);
-  return folder !== null && (await countFolderFiles(folder)) > proof.filesInZip
-    ? 'grown'
-    : null;
+  if (folder === null) return null;
+  if (!(await hasMetadata(folder))) return 'no-metadata';
+  return (await countFolderFiles(folder)) > proof.filesInZip ? 'grown' : null;
+}
+
+/** Whether `folder` holds a non-empty `session.json`. */
+async function hasMetadata(
+  folder: FileSystemDirectoryHandle
+): Promise<boolean> {
+  try {
+    const file = await (
+      await folder.getFileHandle(SESSION_METADATA_FILE)
+    ).getFile();
+    return file.size > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

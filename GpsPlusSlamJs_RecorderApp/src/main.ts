@@ -64,6 +64,7 @@ import { selectSessionExport } from './state/session-export-slice';
 import { wireUnfinishedSheet } from './ui/unfinished-sheet';
 import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
 import { completeZip } from './recording/complete-zip';
+import { repairSessionFolder } from './recording/repair-session-folder';
 import {
   bindRecordingActive,
   loadUnfinishedRecordings,
@@ -108,6 +109,7 @@ import {
   type UaChPrefetch,
 } from './recording/device-info-note';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
+import { sanitizedPageUrl } from 'gps-plus-slam-app-framework/storage/session-metadata-record';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -975,6 +977,14 @@ function wireUnfinishedRecordingsSheet(): void {
     release: releaseRecordingFolder,
     complete: completeZip,
     openRecording,
+    // A recording killed before Stop has no session.json; the zip gets
+    // one rebuilt from the folder, written by this page's build.
+    prepare: (session, ref) =>
+      repairSessionFolder(session, ref, {
+        userAgent: navigator.userAgent,
+        pageUrl: sanitizedPageUrl(location.href),
+        getBuildInfo,
+      }),
     countFolder: measureFolder,
     // The scenario's refPoints of this session; qr/, sparse/ and the
     // session log come from the picked zip's carry-over.

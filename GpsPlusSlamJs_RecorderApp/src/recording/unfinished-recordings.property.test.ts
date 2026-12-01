@@ -273,6 +273,15 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     outcome: Extract<CompleteOutcome, { kind: 'written' }>,
     crashDeps: UnfinishedDeps
   ): Promise<void> {
+    // A folder neither its page nor `prepare` gave a session.json must
+    // stay: its zip would be refused when read.
+    const folder = await folderOf(rec);
+    const hasMetadata =
+      folder !== null &&
+      (await folder.getFileHandle('session.json').then(
+        () => true,
+        () => false
+      ));
     const released = await releaseUnfinished(
       rec.ref,
       {
@@ -285,6 +294,10 @@ async function runSequence(ops: readonly Op[]): Promise<void> {
     );
     if (!outcome.verified) {
       expect(released).toEqual({ kind: 'refused', reason: 'unproven' });
+    } else if (!hasMetadata) {
+      if (crashDeps === deps && !held.has(keyOf(rec))) {
+        expect(released).toEqual({ kind: 'refused', reason: 'no-metadata' });
+      }
     } else if (crashDeps === deps && !held.has(keyOf(rec))) {
       expect(released).toEqual({ kind: 'released' });
     }

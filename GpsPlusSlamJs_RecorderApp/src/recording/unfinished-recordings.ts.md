@@ -12,7 +12,7 @@ The recordings whose zip is not known to be complete, and the one way their brow
 - `releaseUnfinished(ref, proof, deps)`: `{ kind: 'released' }` or `{ kind: 'refused', reason }`. Never rejects.
   - `proof` `verified-write`: `{ bytes, sizeReadBack, filesInZip }`, a complete zip written to a picked file.
   - `proof` `accepted-loss`: `{ confirmed: true }`, the user confirmed the loss.
-  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `locked` (another page holds the folder's Web Lock), `recording` (this page is recording into the folder right now), `storage-failed` (the list could not be saved or the folder not deleted).
+  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `no-metadata` (a verified write of a folder without a non-empty `session.json`: its zip would be refused when read), `locked` (another page holds the folder's Web Lock), `recording` (this page is recording into the folder right now), `storage-failed` (the list could not be saved or the folder not deleted).
 - `UnfinishedDeps`: `appDir`, `list` (the list store), `locks`, `ownLockKeys` (this page's own folder locks), `handles` (kept file handles), `isCurrentSession`, `resetSessionHandles`, `isRecordingActive` (whether this page is recording now), `now`.
 
 ## The release order
@@ -43,7 +43,8 @@ Each step runs only after the one before it succeeded.
   - entries and unlisted folders of both layouts listed;
   - a locked folder neither listed nor touched; an entry whose folder is gone dropped with its kept handle;
   - exactly the session folder deleted, the kept handle forgotten;
-  - refusals without proof, after growth, under a foreign lock, and for the folder this page is recording into;
+  - refusals without proof, after growth, under a foreign lock, for the folder this page is recording into, and for a verified write of a folder without `session.json`;
+  - a killed recording completed through `repairSessionFolder` zips a rebuilt `session.json` and still releases;
   - a release in one scenario, with a crash after the mark, leaves the same-named session of another scenario listed;
   - a crash between delete and entry removal, and one before the delete, finished by the next load;
   - the current session's handles dropped before its delete.

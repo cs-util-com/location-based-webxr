@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
+import {
+  MockOPFSDirectoryHandle,
+  MockOPFSFileHandle,
+} from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { createPendingExportStore } from '../storage/pending-exports';
 import type { PickedZipHandles } from '../storage/picked-zip-handles';
 import { SESSION_LOCK_PREFIX } from '../storage/session-folders';
+import { completeZip } from './complete-zip';
+import { repairSessionFolder } from './repair-session-folder';
 import {
   loadUnfinished,
   releaseUnfinished,
@@ -30,6 +36,7 @@ async function addSession(
     '000001.json',
     `{"n":"${name}"}`
   );
+  session.setStoredContent('session.json', '{"contextTag":"park"}');
   return session;
 }
 
@@ -74,7 +81,7 @@ const verified = {
   kind: 'verified-write',
   bytes: 10,
   sizeReadBack: 10,
-  filesInZip: 1,
+  filesInZip: 2,
 } as const;
 const ref1 = { scenarioName: 'park', sessionName: S1 };
 
@@ -293,5 +300,89 @@ describe('releaseUnfinished', () => {
     );
 
     expect(order).toEqual(['reset', 'delete']);
+  });
+
+  // Why this test matters: a zip without session.json is refused by the
+  // Tour Viewer, so a verified write of such a folder must not delete the
+  // only copy that could still be repaired.
+  it('refuses a verified release of a folder without session.json', async () => {
+    const { scenario, deps } = await world();
+    const session = await addSession(scenario, S1);
+    await session.removeEntry('session.json');
+
+    expect(
+      await releaseUnfinished(ref1, { ...verified, filesInZip: 1 }, deps)
+    ).toEqual({ kind: 'refused', reason: 'no-metadata' });
+    await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
+  });
+});
+
+/** The text of every file entry in a zip. */
+async function zipTexts(blob: Blob): Promise<Map<string, string>> {
+  const reader = new ZipReader(new BlobReader(blob));
+  const out = new Map<string, string>();
+  for (const entry of await reader.getEntries()) {
+    if (!entry.directory) {
+      out.set(entry.filename, await entry.getData(new TextWriter()));
+    }
+  }
+  await reader.close();
+  return out;
+}
+
+describe('completing a killed recording', () => {
+  // Why this test matters: a tab killed while recording leaves no
+  // session.json and an empty action file. Completing it must rebuild the
+  // metadata and drop the empty file before the zip is built, so the zip
+  // reads in the Tour Viewer, and the proof of that write must still
+  // release the browser copy.
+  it('zips a rebuilt session.json and still releases', async () => {
+    const { scenario, deps } = await world();
+    const session = await dir(scenario, S1);
+    const actions = await dir(session, 'actions');
+    actions.setStoredContent(
+      '000001.json',
+      '{"type":"gpsData/recordGpsEvent","payload":{"latitude":1,"longitude":2,"timestamp":1767348000000}}'
+    );
+    actions.setStoredContent('000002.json', '');
+    const downloads = new MockOPFSDirectoryHandle('downloads');
+    const picked = new MockOPFSFileHandle(`${S1}.zip`, downloads, `${S1}.zip`);
+
+    const outcome = await completeZip('new-file', {
+      sessionHandle: session,
+      storedHandle: null,
+      suggestedName: `${S1}.zip`,
+      contributors: [],
+      prepare: () =>
+        repairSessionFolder(session, ref1, {
+          userAgent: 'test-agent',
+          pageUrl: 'https://example.test/recorder/',
+        }),
+      win: { showSaveFilePicker: () => Promise.resolve(picked) },
+    });
+
+    if (outcome.kind !== 'written') throw new Error(outcome.kind);
+    expect(outcome.verified).toBe(true);
+    const texts = await zipTexts(await picked.getFile());
+    const record = JSON.parse(texts.get('session.json') ?? 'null') as {
+      contextTag: string;
+      startedAt: string;
+    };
+    expect(record.contextTag).toBe('park');
+    expect(record.startedAt).toBe('2026-01-02T10:00:00.000Z');
+    expect(texts.has('actions/000002.json')).toBe(false);
+
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'verified-write',
+          bytes: outcome.bytes,
+          sizeReadBack: outcome.sizeReadBack,
+          filesInZip: outcome.filesInZip,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'released' });
   });
 });
