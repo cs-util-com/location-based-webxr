@@ -9,6 +9,7 @@ import type { CompleteOutcome } from './complete-zip';
 import {
   createUnfinishedSheetActions,
   LOAD_TIMEOUT_MS,
+  RECALL_TIMEOUT_MS,
   ZIP_UNCHANGED,
   type UnfinishedSheetDeps,
 } from './unfinished-sheet-actions';
@@ -208,9 +209,37 @@ describe('unfinished sheet actions', () => {
     await t.actions.refresh();
     t.actions.openGuide(keyA);
     expect(t.deps.recallHandle).toHaveBeenCalledWith(keyA);
+    await Promise.resolve();
     await t.actions.complete(keyA, 'same-file');
     expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: IndexedDB can stall. A completion, "Save as a
+  // new file" included, must go on without the kept handle after a short
+  // wait, and a read that never answered must not hold the next attempt.
+  it.each(['same-file', 'new-file'] as const)(
+    'goes on without a kept handle that does not come (%s)',
+    async (target) => {
+      vi.useFakeTimers();
+      try {
+        const t = setup({
+          recallHandle: vi.fn(() => new Promise<never>(() => {})),
+        });
+        await t.actions.refresh();
+        t.actions.openGuide(keyA);
+        const done = t.actions.complete(keyA, target);
+        await vi.advanceTimersByTimeAsync(RECALL_TIMEOUT_MS);
+        await done;
+        expect(t.deps.complete).toHaveBeenCalledWith(
+          target,
+          expect.objectContaining({ storedHandle: null })
+        );
+        expect(t.deps.recallHandle).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 
   // Why this test matters: "Complete all" is a queue of single picks,
   // smallest first, each one guided; leaving the guide stops it.

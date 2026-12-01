@@ -59,6 +59,15 @@ const log = createLogger('UnfinishedSheet');
  */
 export const LOAD_TIMEOUT_MS = 15_000;
 
+/**
+ * How long a completion waits for the kept file handle. It comes from
+ * IndexedDB, which can stall (a blocked upgrade, a busy disk); the handle
+ * only saves a pick and feeds the carry-over, so after this long the
+ * completion goes on without it. Short, because the save dialog must open
+ * while the tap still counts as a user action.
+ */
+export const RECALL_TIMEOUT_MS = 1_500;
+
 /** The sentence every cancel and failure ends with. */
 export const ZIP_UNCHANGED =
   'The zip on your phone is unchanged, no worse than before.';
@@ -233,14 +242,27 @@ export function createUnfinishedSheetActions(
   const cardOf = (key: string) => state().cards.find((c) => c.key === key);
   /** The kept file handles, recalled when the guide opens, so the click
    *  that follows reaches the picker without waiting on IndexedDB (the
-   *  browser's user activation for the picker is short). */
-  const recalled = new Map<string, Promise<WritableFileHandle | null>>();
-  const recallOf = (card: UnfinishedCard) => {
-    const known = recalled.get(card.key);
-    if (known !== undefined) return known;
-    const next = deps.recallHandle(card.key);
-    recalled.set(card.key, next);
-    return next;
+   *  browser's user activation for the picker is short). Only an answer is
+   *  kept: a read that never settles must not hold every later attempt. */
+  const recalled = new Map<string, WritableFileHandle | null>();
+  const recallOf = (
+    card: UnfinishedCard
+  ): Promise<WritableFileHandle | null> => {
+    if (recalled.has(card.key)) {
+      return Promise.resolve(recalled.get(card.key) ?? null);
+    }
+    const read = deps.recallHandle(card.key).then((handle) => {
+      recalled.set(card.key, handle);
+      return handle;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        log.warn(`The kept zip handle of ${card.key} did not come in time`);
+        resolve(null);
+      }, RECALL_TIMEOUT_MS);
+    });
+    return Promise.race([read, late]).finally(() => clearTimeout(timer));
   };
 
   async function countCards(): Promise<void> {

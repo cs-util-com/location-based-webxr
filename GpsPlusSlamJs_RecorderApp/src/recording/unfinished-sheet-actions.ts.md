@@ -27,6 +27,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
     - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
+    - the kept handle is waited for at most `RECALL_TIMEOUT_MS` (1.5 s; it comes from IndexedDB, which can stall, and the dialog must open while the tap still counts); after that the completion goes on without it, for "Save as a new file" too. Only a recall that answered is kept, so a read that never settles cannot hold a later attempt;
     - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files;
     - progress is throttled into `writeProgressed`.
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
