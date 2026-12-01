@@ -22,7 +22,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { findDuplicateProse, formatRuns, tokenizeMarkdown } from './duplicate-prose.js';
 import { matchLine } from './internal-references.js';
@@ -91,6 +91,25 @@ const PINNED_RULES = Object.freeze([
 
 /** @param {string} path */
 const read = (path) => readFileSync(resolve(repoRoot, path), 'utf8');
+
+/**
+ * Reads each existing rule file under `root` into a map from path to UTF-8
+ * text, skipping missing paths so a deleted file fails the presence check
+ * instead of throwing before any test runs.
+ *
+ * @param {readonly string[]} paths
+ * @param {string} [root]
+ * @returns {Map<string, string>}
+ */
+function readRuleFiles(paths, root = repoRoot) {
+  /** @type {Map<string, string>} */
+  const texts = new Map();
+  for (const p of paths) {
+    const full = resolve(root, p);
+    if (existsSync(full)) texts.set(p, readFileSync(full, 'utf8'));
+  }
+  return texts;
+}
 
 /** @param {string} text */
 const tokenLine = (text) => `\u0001${tokenizeMarkdown(text).tokens.map((tok) => tok.t).join('\u0001')}\u0001`;
@@ -197,10 +216,27 @@ describe('holds', () => {
   });
 });
 
+describe('readRuleFiles', () => {
+  it('skips a missing path without throwing so a missing rule file fails only the presence check', () => {
+    // Why: reading rule files without guarding missing paths throws while the
+    // suite is collected and hides every check in the block instead of failing
+    // the named presence test.
+    const texts = readRuleFiles(['AGENTS.md', 'nonexistent-rule-file.md']);
+    expect(texts.has('AGENTS.md')).toBe(true);
+    expect(texts.get('AGENTS.md')).toContain('# Rules for working in this repository');
+    expect(texts.has('nonexistent-rule-file.md')).toBe(false);
+  });
+});
+
 describe('the rule files', () => {
-  const files = ruleFiles();
-  const texts = new Map(files.map((p) => [p, read(p)]));
-  const agents = texts.get('AGENTS.md') ?? '';
+  /** @type {Map<string, string>} */
+  let texts = new Map();
+  let agents = '';
+
+  beforeAll(() => {
+    texts = readRuleFiles(ruleFiles());
+    agents = texts.get('AGENTS.md') ?? '';
+  });
 
   it('include every expected file', () => {
     // Why: a missing file would make every check below pass on nothing.
@@ -210,7 +246,7 @@ describe('the rule files', () => {
   it('state no rule twice', () => {
     // Why: two copies drift. Say it once in `AGENTS.md` (or one skill) and
     // point at it from everywhere else.
-    const { runs } = findDuplicateProse(files.map((path) => ({ path, text: texts.get(path) ?? '' })));
+    const { runs } = findDuplicateProse([...texts].map(([path, text]) => ({ path, text })));
     expect(runs, formatRuns(runs)).toEqual([]);
   });
 
@@ -238,7 +274,7 @@ describe('the rule files', () => {
     // green, a committed local table). The phrase pins the one home; any
     // other rule file that states it holds a second copy.
     expect(holds(agents, phrase)).toBe(true);
-    const elsewhere = files.filter((p) => p !== 'AGENTS.md' && holds(texts.get(p) ?? '', phrase));
+    const elsewhere = [...texts.keys()].filter((p) => p !== 'AGENTS.md' && holds(texts.get(p) ?? '', phrase));
     expect(elsewhere, `restated outside AGENTS.md: ${elsewhere.join(', ')}`).toEqual([]);
   });
 });
@@ -253,7 +289,11 @@ describe('CLAUDE.md', () => {
 });
 
 describe('AGENTS.md', () => {
-  const agents = existsSync(resolve(repoRoot, 'AGENTS.md')) ? read('AGENTS.md') : '';
+  let agents = '';
+
+  beforeAll(() => {
+    agents = readRuleFiles(['AGENTS.md']).get('AGENTS.md') ?? '';
+  });
 
   it('stays within its byte budget', () => {
     // Why: the file is loaded whole into every agent's context on every
@@ -261,7 +301,10 @@ describe('AGENTS.md', () => {
     // past 24,000 bytes. The budget is only lowered: a rule needed for one
     // activity only goes into an on-demand file.
     const bytes = Buffer.byteLength(agents, 'utf8');
-    expect(AGENTS_MD_MAX_BYTES).toBeLessThanOrEqual(HARD_CEILING_BYTES);
+    expect(
+      bytes,
+      `AGENTS.md is ${bytes} bytes, over the ${HARD_CEILING_BYTES}-byte tool truncation ceiling`,
+    ).toBeLessThanOrEqual(HARD_CEILING_BYTES);
     expect(
       bytes,
       `AGENTS.md is ${bytes} bytes, over its budget of ${AGENTS_MD_MAX_BYTES}: move detail to an on-demand file (a skill under .claude/skills/) instead of raising the budget`,
