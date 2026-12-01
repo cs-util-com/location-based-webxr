@@ -42,7 +42,8 @@ const { scenarioName, sessionName } = await createSession(
 // Write actions during recording
 await writeAction({ type: 'test/action', payload: {} }, 1);
 
-// Write frames during recording
+// Write frames during recording. A refused frame or action write rejects
+// with its original error and leaves no empty file behind.
 await writeFrame(imageBlob, 1);
 
 // Write metadata when session ends. A refused write rejects and leaves no

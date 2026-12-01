@@ -448,6 +448,48 @@ describe('opfs-storage', () => {
     });
   });
 
+  // Why this test matters: a frame or action write refused after its file
+  // was created (a full disk refuses the bytes, not the file) left a 0-byte
+  // file behind, which the zip then carried as an empty image or an action
+  // no loader can parse. The summary says such a write is missing, so the
+  // file must be gone, and the caller must still get the original error.
+  describe('a refused frame or action write', () => {
+    beforeEach(async () => {
+      await initOpfsStorage();
+      await createSession(new Date('2026-01-26T10:00:00Z'));
+    });
+
+    async function refuseWritesTo(dirName: string, fileName: string) {
+      const session = getSessionHandle() as unknown as MockOPFSDirectoryHandle;
+      const dir = (await session.getDirectoryHandle(
+        dirName
+      )) as unknown as MockOPFSDirectoryHandle;
+      const fileHandle = await dir.getFileHandle(fileName, { create: true });
+      vi.spyOn(fileHandle, 'createWritable').mockResolvedValue({
+        write: vi.fn().mockRejectedValue(new Error('QuotaExceededError')),
+        close: vi.fn().mockResolvedValue(undefined),
+        abort: vi.fn().mockResolvedValue(undefined),
+      } as unknown as FileSystemWritableFileStream);
+      return dir;
+    }
+
+    it('leaves no empty image behind and rethrows', async () => {
+      const dir = await refuseWritesTo('images', 'frame-000001.jpg');
+      await expect(writeFrame(new Blob(['x']), 1)).rejects.toThrow(
+        'QuotaExceededError'
+      );
+      await expect(dir.getFileHandle('frame-000001.jpg')).rejects.toThrow();
+    });
+
+    it('leaves no empty action behind and rethrows', async () => {
+      const dir = await refuseWritesTo('actions', '000001.json');
+      await expect(writeAction({ type: 'test/a' }, 1)).rejects.toThrow(
+        'QuotaExceededError'
+      );
+      await expect(dir.getFileHandle('000001.json')).rejects.toThrow();
+    });
+  });
+
   describe('writeSessionMetadata', () => {
     beforeEach(async () => {
       await initOpfsStorage();

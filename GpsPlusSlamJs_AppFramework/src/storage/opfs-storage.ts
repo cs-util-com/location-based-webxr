@@ -371,12 +371,15 @@ export async function writeAction(
   action: unknown,
   index: number
 ): Promise<void> {
-  if (!actionsHandle) {
+  // Held in a local: a session switched during the awaits must not get
+  // this session's cleanup.
+  const dir = actionsHandle;
+  if (!dir) {
     throw new Error('No active session. Call createSession first.');
   }
 
   const filename = formatActionFilename(index);
-  const fileHandle = await actionsHandle.getFileHandle(filename, {
+  const fileHandle = await dir.getFileHandle(filename, {
     create: true,
   });
 
@@ -384,7 +387,7 @@ export async function writeAction(
   // `depth-sample-codec.ts`): the shared parse unpacks it, so every reader
   // still sees the action as dispatched.
   const json = JSON.stringify(packDepthAction(action));
-  await writeFileOrAbort(fileHandle, json);
+  await writeOrDropEmpty(dir, fileHandle, json);
 }
 
 /**
@@ -395,16 +398,35 @@ export async function writeAction(
  * @throws Error if no active session
  */
 export async function writeFrame(blob: Blob, index: number): Promise<void> {
-  if (!framesHandle) {
+  const dir = framesHandle;
+  if (!dir) {
     throw new Error('No active session. Call createSession first.');
   }
 
   const filename = formatFrameFilename(index);
-  const fileHandle = await framesHandle.getFileHandle(filename, {
+  const fileHandle = await dir.getFileHandle(filename, {
     create: true,
   });
 
-  await writeFileOrAbort(fileHandle, blob);
+  await writeOrDropEmpty(dir, fileHandle, blob);
+}
+
+/**
+ * Write the file; when the write is refused, drop the empty file it leaves
+ * (a full disk refuses the bytes, not the create) and rethrow the original
+ * error, so the caller still counts the write as failed.
+ */
+async function writeOrDropEmpty(
+  dir: FileSystemDirectoryHandle,
+  fileHandle: FileSystemFileHandle,
+  data: string | Blob
+): Promise<void> {
+  try {
+    await writeFileOrAbort(fileHandle, data);
+  } catch (err) {
+    await dropEmptyFile(dir, fileHandle.name);
+    throw err;
+  }
 }
 
 /**
