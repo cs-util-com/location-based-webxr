@@ -6,7 +6,10 @@ import {
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { createPendingExportStore } from '../storage/pending-exports';
 import type { PickedZipHandles } from '../storage/picked-zip-handles';
-import { SESSION_LOCK_PREFIX } from '../storage/session-folders';
+import {
+  SESSION_LOCK_PREFIX,
+  sessionLockKey,
+} from '../storage/session-folders';
 import { completeZip } from './complete-zip';
 import { repairSessionFolder } from './repair-session-folder';
 import {
@@ -133,7 +136,7 @@ describe('loadUnfinished', () => {
 
     expect((await loadUnfinished(deps)).entries).toEqual([]);
     expect(await list.list()).toEqual([]);
-    expect(deps.handles.forget).toHaveBeenCalledWith(S1);
+    expect(deps.handles.forget).toHaveBeenCalledWith(sessionLockKey(ref1));
   });
 });
 
@@ -157,7 +160,7 @@ describe('releaseUnfinished', () => {
     expect(
       (await dir(appDir, 'tour-viewer')).getStoredContentAsString('t.json')
     ).toBe('{}');
-    expect(deps.handles.forget).toHaveBeenCalledWith(S1);
+    expect(deps.handles.forget).toHaveBeenCalledWith(sessionLockKey(ref1));
   });
 
   // Why this test matters: without a size that matches, or with files the

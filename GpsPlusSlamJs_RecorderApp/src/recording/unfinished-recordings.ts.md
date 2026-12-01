@@ -21,7 +21,7 @@ The recordings whose zip is not known to be complete, and the one way their brow
 2. Mark the entry of exactly this recording released (`markReleased`, adding one for a recording that had none). The entry is found by scenario and session name together: another scenario's session of the same name is never marked.
 3. Drop this page's storage handles when the folder is the current session.
 4. Delete exactly the session folder (`deleteSessionFolder`).
-5. Remove the entry; forget the kept file handle.
+5. Remove the entry; forget the kept file handle (by the `sessionLockKey`).
 
 Each step runs only after the one before it succeeded.
 

@@ -72,6 +72,7 @@ import {
   recordingDelivered,
 } from './pending-export-marks';
 import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { sessionLockKey } from '../storage/session-folders';
 import { requestPersistentStorage } from '../storage/storage-space';
 import {
   selectSessionExport,
@@ -390,7 +391,12 @@ export function createRecordingSessionHandlers(
     });
     // Not awaited: IndexedDB can stall, and the kept handle only saves a
     // later pick (`remember` never rejects).
-    if (picked) void pickedZipHandles.remember(sessionName, picked);
+    if (picked) {
+      void pickedZipHandles.remember(
+        sessionLockKey({ scenarioName, sessionName }),
+        picked
+      );
+    }
     return true;
   }
 

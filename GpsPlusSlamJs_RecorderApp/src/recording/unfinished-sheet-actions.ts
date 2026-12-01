@@ -105,10 +105,9 @@ export interface UnfinishedSheetDeps {
     opened: OpenedRecording,
     ref: SessionFolderRef
   ) => readonly ZipExportContributor[];
-  /** The file handle kept at Start, or null. Never rejects. */
-  readonly recallHandle: (
-    sessionName: string
-  ) => Promise<WritableFileHandle | null>;
+  /** The file handle kept at Start, by the card's `sessionLockKey`, or
+   *  null. Never rejects. */
+  readonly recallHandle: (key: string) => Promise<WritableFileHandle | null>;
   readonly estimate: () => Promise<StorageEstimate | undefined>;
   readonly win: PickerWindow & SavePickerWindow;
 }
@@ -239,7 +238,7 @@ export function createUnfinishedSheetActions(
   const recallOf = (card: UnfinishedCard) => {
     const known = recalled.get(card.key);
     if (known !== undefined) return known;
-    const next = deps.recallHandle(card.sessionName);
+    const next = deps.recallHandle(card.key);
     recalled.set(card.key, next);
     return next;
   };

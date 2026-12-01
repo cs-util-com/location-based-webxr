@@ -20,14 +20,15 @@ const log = createLogger('PickedZipHandles');
 const DB_NAME = 'gps-plus-slam-recorder-picked-zips';
 const STORE_NAME = 'handles';
 
-/** The kept handles, by session name. Never rejects: a store that fails
- *  only means the zip is picked again. */
+/** The kept handles, by the recording's `sessionLockKey` (its scenario and
+ *  session name: a session name alone may repeat across scenarios). Never
+ *  rejects: a store that fails only means the zip is picked again. */
 export interface PickedZipHandles {
-  remember(sessionName: string, handle: FileSystemFileHandle): Promise<void>;
+  remember(key: string, handle: FileSystemFileHandle): Promise<void>;
   /** The kept handle, or null (none, a failed store, or a stored value
    *  that is not a file handle). */
-  recall(sessionName: string): Promise<WritableFileHandle | null>;
-  forget(sessionName: string): Promise<void>;
+  recall(key: string): Promise<WritableFileHandle | null>;
+  forget(key: string): Promise<void>;
 }
 
 /** Whether a stored value is a file handle (structural: a stored handle
@@ -47,27 +48,27 @@ export function createPickedZipHandles(
   store: KeyValueStore | null
 ): PickedZipHandles {
   return {
-    remember: async (sessionName, handle) => {
+    remember: async (key, handle) => {
       try {
-        await store?.put(sessionName, handle);
+        await store?.put(key, handle);
       } catch (err) {
-        log.warn(`Could not keep the zip handle of ${sessionName}:`, err);
+        log.warn(`Could not keep the zip handle of ${key}:`, err);
       }
     },
-    recall: async (sessionName) => {
+    recall: async (key) => {
       try {
-        const value = await store?.get(sessionName);
+        const value = await store?.get(key);
         return isFileHandle(value) ? value : null;
       } catch (err) {
-        log.warn(`Could not read the zip handle of ${sessionName}:`, err);
+        log.warn(`Could not read the zip handle of ${key}:`, err);
         return null;
       }
     },
-    forget: async (sessionName) => {
+    forget: async (key) => {
       try {
-        await store?.delete(sessionName);
+        await store?.delete(key);
       } catch (err) {
-        log.warn(`Could not forget the zip handle of ${sessionName}:`, err);
+        log.warn(`Could not forget the zip handle of ${key}:`, err);
       }
     },
   };

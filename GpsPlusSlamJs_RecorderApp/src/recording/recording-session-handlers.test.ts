@@ -1341,9 +1341,13 @@ describe('handleStartRecording', () => {
       started = true;
     });
     await vi.waitFor(() => expect(started).toBe(true));
-    expect(stalled).toHaveBeenCalledWith(expect.any(String), {
-      name: 'picked.zip',
-    });
+    // Keyed like the recordings list (scenario and name), not by name.
+    expect(stalled).toHaveBeenCalledWith(
+      expect.stringMatching(/^scenarios\/TestScenario\/recording-/),
+      {
+        name: 'picked.zip',
+      }
+    );
     stalled.mockRestore();
     mockGetSaveFileHandle.mockReturnValue(null);
   });

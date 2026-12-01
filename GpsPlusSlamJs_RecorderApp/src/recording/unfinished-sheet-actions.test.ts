@@ -207,7 +207,7 @@ describe('unfinished sheet actions', () => {
     const t = setup();
     await t.actions.refresh();
     t.actions.openGuide(keyA);
-    expect(t.deps.recallHandle).toHaveBeenCalledWith(A.sessionName);
+    expect(t.deps.recallHandle).toHaveBeenCalledWith(keyA);
     await t.actions.complete(keyA, 'same-file');
     expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });

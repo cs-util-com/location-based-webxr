@@ -144,7 +144,7 @@ async function finishRelease(
   if (deps.isCurrentSession(ref)) deps.resetSessionHandles();
   await deleteSessionFolder(appDir, ref);
   await deps.list.remove(ref);
-  await deps.handles.forget(entry.sessionName);
+  await deps.handles.forget(sessionLockKey(refOf(entry)));
 }
 
 /**
@@ -166,7 +166,7 @@ async function keepsCard(
       log.info(`Finished the interrupted release of ${key}`);
     } else if (exists === false) {
       await deps.list.remove(refOf(entry));
-      await deps.handles.forget(entry.sessionName);
+      await deps.handles.forget(sessionLockKey(refOf(entry)));
       log.info(`Dropped the entry of ${key}: its folder is gone`);
     }
   } catch (err) {

@@ -991,7 +991,7 @@ function wireUnfinishedRecordingsSheet(): void {
     contributors: (opened, ref) => [
       createRefPointsZipContributor(opened.scenario, ref.sessionName),
     ],
-    recallHandle: (name) => pickedZipHandles.recall(name),
+    recallHandle: (key) => pickedZipHandles.recall(key),
     estimate: async () => navigator.storage?.estimate?.(),
     win: window,
   });

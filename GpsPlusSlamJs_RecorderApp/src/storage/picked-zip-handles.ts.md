@@ -6,7 +6,7 @@ Keeps the handle of the zip file the user picked for each recording, across relo
 
 ## Public API
 
-- `PickedZipHandles`: `remember(sessionName, handle)`, `recall(sessionName)` (the handle or null), `forget(sessionName)`.
+- `PickedZipHandles`: `remember(key, handle)`, `recall(key)` (the handle or null), `forget(key)`. The key is the recording's `sessionLockKey` (scenario and session name), the same key as the recordings list and the unfinished-zips cards: a session name alone may repeat across scenarios.
 - `createPickedZipHandles(store)`: over a framework `KeyValueStore` (`key-value-db.ts`), or null for none.
 - `pickedZipHandles`: the app's instance (opened on first use).
 

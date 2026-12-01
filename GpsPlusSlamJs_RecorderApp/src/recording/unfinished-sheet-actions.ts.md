@@ -53,7 +53,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
 - `contributors` (`createRefPointsZipContributor`);
-- `recallHandle` (`picked-zip-handles.ts`);
+- `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.
 
