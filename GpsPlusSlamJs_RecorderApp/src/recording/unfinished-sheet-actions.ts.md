@@ -75,4 +75,12 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Tests
 
-`unfinished-sheet-actions.test.ts`: covers load and count, failing closed, the release proof, each outcome that writes nothing, an unverified write, a refused release, a thrown error, a new file, the order and stop of "Complete all", and the loss confirm.
+`unfinished-sheet-actions.test.ts` covers:
+
+- load and count, and failing closed;
+- the space check over the undecided cards only;
+- the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
+- each outcome that writes nothing, an unverified write and a thrown error;
+- a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
+- the kept handle recalled when the guide opens and reused while still being read, and a completion that goes on without a handle that does not come;
+- the order and stop of "Complete all", and the loss confirm.
