@@ -8,7 +8,7 @@ Handles the dual-picker flow for external file storage (Issue 1a from 2026-01-27
 
 ### Feature Detection
 
-- `isExternalStorageSupported(): boolean` — Returns true if both `showDirectoryPicker` and `showSaveFilePicker` are available.
+- `isExternalStorageSupported(picker): boolean` — whether the one picker an action needs is available: `'folder'` checks `showDirectoryPicker`, `'save-file'` checks `showSaveFilePicker`. Choosing where to save needs no directory picker.
 
 ### Folder Selection (Read-Only)
 
@@ -57,7 +57,7 @@ type SaveFileResult =
 ## Invariants & Assumptions
 
 1. **On Android only the save file is written**:
-   - Chrome for Android has the File System Access API, with `showSaveFilePicker` and `showOpenFilePicker`, since version 132 (the Chrome 132 release notes bring the API to Android and WebView). A zip picked there was written through its handle on an Android phone in the field.
+   - Chrome for Android has the File System Access API, with `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`, since version 132 (the Chrome 132 release notes bring the API to Android and WebView). A zip picked there was written through its handle on an Android phone in the field.
    - A directory picked there is read-only: writes through its handle fail. This module only reads the folder.
    - Until the zip is complete, the recording is protected by OPFS (`opfs-storage.ts`).
    - The pickers are not called "reliable" there: that was never measured, and `tests/repo-config/retracted-behaviour-claims.test.js` keeps the word out.
@@ -76,7 +76,7 @@ import {
 } from './external-file-storage';
 
 // Check support
-if (!isExternalStorageSupported()) {
+if (!isExternalStorageSupported('save-file')) {
   console.log('Falling back to OPFS-only mode');
 }
 
