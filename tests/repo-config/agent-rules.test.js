@@ -301,16 +301,22 @@ describe('AGENTS.md', () => {
     agents = readRuleFiles(['AGENTS.md']).get('AGENTS.md') ?? '';
   });
 
-  it('stays within its byte budget', () => {
-    // Why: the file is loaded whole into every agent's context on every
-    // turn, so each byte has a cost, and one agent tool drops everything
-    // past 24,000 bytes. The budget is only lowered and may never pass that
-    // ceiling: a rule needed for one activity only goes into an on-demand file.
-    const bytes = Buffer.byteLength(agents, 'utf8');
+  it('keeps the byte budget under the truncation ceiling', () => {
+    // Why: a budget raised past the tool truncation ceiling would allow
+    // AGENTS.md to grow until the tool cuts it silently while the budget check
+    // still passes.
     expect(
       AGENTS_MD_MAX_BYTES,
       `AGENTS_MD_MAX_BYTES (${AGENTS_MD_MAX_BYTES}) exceeds the ${HARD_CEILING_BYTES}-byte tool truncation ceiling`,
     ).toBeLessThanOrEqual(HARD_CEILING_BYTES);
+  });
+
+  it('stays within its byte budget', () => {
+    // Why: the file is loaded whole into every agent's context on every
+    // turn, so each byte has a cost, and one agent tool drops everything
+    // past 24,000 bytes. The budget is only lowered: a rule needed for one
+    // activity only goes into an on-demand file.
+    const bytes = Buffer.byteLength(agents, 'utf8');
     expect(
       bytes,
       `AGENTS.md is ${bytes} bytes, over the ${HARD_CEILING_BYTES}-byte tool truncation ceiling`,
