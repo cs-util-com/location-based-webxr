@@ -43,6 +43,7 @@ import {
   sessionLockKey,
   type SessionFolderRef,
 } from '../storage/session-folders';
+import type { ZipIdentity } from './complete-zip';
 
 const log = createLogger('UnfinishedRecordings');
 
@@ -68,6 +69,14 @@ export type ReleaseProof =
       readonly sizeReadBack: number | null;
       /** The folder's file count when that zip was built. */
       readonly filesInZip: number;
+    }
+  /** A picked zip on the phone matched this recording and holds every file
+   *  of the browser copy with equal uncompressed size. */
+  | {
+      readonly kind: 'matched-zip';
+      readonly identity: ZipIdentity;
+      readonly filesChecked: number;
+      readonly filesFound: number;
     }
   /** The user confirmed that the recording is to be lost. */
   | { readonly kind: 'accepted-loss'; readonly confirmed: true };
@@ -207,6 +216,15 @@ export async function loadUnfinished(
 /** Whether the proof allows a delete, before the folder is looked at. */
 function proven(proof: ReleaseProof): boolean {
   if (proof.kind === 'accepted-loss') return proof.confirmed === true;
+  if (proof.kind === 'matched-zip') {
+    return (
+      proof.identity === 'same' &&
+      Number.isInteger(proof.filesChecked) &&
+      Number.isInteger(proof.filesFound) &&
+      proof.filesChecked > 0 &&
+      proof.filesFound === proof.filesChecked
+    );
+  }
   return (
     proof.bytes > 0 &&
     proof.sizeReadBack === proof.bytes &&
@@ -227,11 +245,13 @@ async function refusal(
     return 'recording';
   }
   if ((await lockedElsewhere(deps)).has(sessionLockKey(ref))) return 'locked';
-  if (proof.kind !== 'verified-write') return null;
+  if (proof.kind === 'accepted-loss') return null;
   const folder = await openSessionFolder(appDir, ref);
   if (folder === null) return null;
   if (!(await hasMetadata(folder))) return 'no-metadata';
-  return (await countFolderFiles(folder)) > proof.filesInZip ? 'grown' : null;
+  const expectedFiles =
+    proof.kind === 'verified-write' ? proof.filesInZip : proof.filesChecked;
+  return (await countFolderFiles(folder)) > expectedFiles ? 'grown' : null;
 }
 
 /** Whether `folder` holds a non-empty `session.json`. */

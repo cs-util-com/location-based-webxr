@@ -321,6 +321,75 @@ describe('releaseUnfinished', () => {
     ).toEqual({ kind: 'refused', reason: 'no-metadata' });
     await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
   });
+
+  // Why this test matters: matched-zip releases delete browser copies without
+  // rewriting a zip; proven() must accept only identity 'same' with equal,
+  // positive file counts, and all standard refusals (grown, no-metadata,
+  // locked, recording) must apply just as they do to a verified write.
+  it('enforces matched-zip proof and all refusals before deleting', async () => {
+    const { scenario, held, deps } = await world();
+    const session = await addSession(scenario, S1);
+    const good = {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 2,
+      filesFound: 2,
+    } as const;
+
+    expect(
+      await releaseUnfinished(ref1, { ...good, identity: 'other' }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(ref1, { ...good, identity: 'unknown' }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(ref1, { ...good, filesFound: 1 }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 0, filesFound: 0 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 1, filesFound: 1 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'grown' });
+
+    held.add(`scenarios/park/${S1}`);
+    expect(await releaseUnfinished(ref1, good, deps)).toEqual({
+      kind: 'refused',
+      reason: 'locked',
+    });
+    held.delete(`scenarios/park/${S1}`);
+
+    expect(
+      await releaseUnfinished(ref1, good, {
+        ...deps,
+        isCurrentSession: () => true,
+        isRecordingActive: () => true,
+      })
+    ).toEqual({ kind: 'refused', reason: 'recording' });
+
+    await session.removeEntry('session.json');
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 1, filesFound: 1 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'no-metadata' });
+
+    session.setStoredContent('session.json', '{"contextTag":"park"}');
+    expect(await releaseUnfinished(ref1, good, deps)).toEqual({
+      kind: 'released',
+    });
+    await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
+  });
 });
 
 /** The text of every file entry in a zip. */

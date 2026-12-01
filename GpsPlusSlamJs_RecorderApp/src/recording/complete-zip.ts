@@ -45,7 +45,10 @@ import {
   type ZipExportContributor,
   type ZipExportProgress,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
-import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import {
+  MAX_ACTION_FILE_SIZE,
+  withCappedZipEntries,
+} from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { countFolderFiles } from '../storage/session-folders';
 
@@ -61,7 +64,7 @@ const FIRST_ACTION_PATH = 'actions/000001.json';
  * caps still stop a file that is no recording from exhausting memory (a
  * directory entry is under 100 bytes, so 200 000 entries fit in 32 MiB).
  */
-const PICKED_ZIP_LIMITS = {
+export const PICKED_ZIP_LIMITS = {
   maxEntries: 200_000,
   maxDirectoryBytes: 32 * 1024 * 1024,
 } as const;
@@ -129,18 +132,18 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-function entryPath(entry: Entry): string {
+export function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
 }
 
-function isFileEntry(entry: Entry): entry is FileEntry {
+export function isFileEntry(entry: Entry): entry is FileEntry {
   return !entry.directory;
 }
 
 /** The session's own first action, or null when missing, empty or unreadable. */
-async function firstActionOf(
+export async function readSessionFirstAction(
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<Uint8Array | null> {
   try {
@@ -153,6 +156,23 @@ async function firstActionOf(
   }
 }
 
+/** Read `actions/000001.json` from a zip's file entries, or null when absent or empty. */
+export async function readZipFirstAction(
+  files: readonly FileEntry[],
+  budget: DecompressionBudget
+): Promise<Uint8Array | null> {
+  const first = files.find((entry) => entryPath(entry) === FIRST_ACTION_PATH);
+  if (first === undefined || first.uncompressedSize === 0) return null;
+  const blob = await readZipEntryBlob(
+    first,
+    budget,
+    'application/json',
+    MAX_ACTION_FILE_SIZE
+  );
+  if (blob.size === 0) return null;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength) return false;
   for (let i = 0; i < a.byteLength; i += 1) {
@@ -162,23 +182,16 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Whether the zip's entries belong to the session: its
- * `actions/000001.json` equals `own` byte for byte. A session without a
- * readable first action returns `'unknown'` so the caller does not claim
- * the picked zip belongs to another recording.
+ * Compare a zip's first action against a session's own first action:
+ * `'unknown'` when the session has none, `'same'` when byte-equal, else `'other'`.
  */
-async function entriesIdentity(
-  files: readonly FileEntry[],
-  own: Uint8Array | null,
-  budget: DecompressionBudget
-): Promise<'same' | 'other' | 'unknown'> {
-  if (own === null) return 'unknown';
-  const first = files.find((entry) => entryPath(entry) === FIRST_ACTION_PATH);
-  if (first === undefined) return 'other';
-  const blob = await readZipEntryBlob(first, budget, 'application/json');
-  return sameBytes(new Uint8Array(await blob.arrayBuffer()), own)
-    ? 'same'
-    : 'other';
+export function matchFirstAction(
+  zipFirst: Uint8Array | null,
+  sessionFirst: Uint8Array | null
+): 'same' | 'other' | 'unknown' {
+  if (sessionFirst === null) return 'unknown';
+  if (zipFirst === null) return 'other';
+  return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
 /**
@@ -194,12 +207,19 @@ export async function zipIdentity(
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<ZipIdentity> {
   if (picked.size === 0) return 'empty';
-  const own = await firstActionOf(sessionHandle);
+  const own = await readSessionFirstAction(sessionHandle);
   try {
     const budget = DecompressionBudget.forArchive(picked.size);
     return await withCappedZipEntries(
       picked,
-      (entries) => entriesIdentity(entries.filter(isFileEntry), own, budget),
+      async (entries) => {
+        if (own === null) return 'unknown';
+        const zipFirst = await readZipFirstAction(
+          entries.filter(isFileEntry),
+          budget
+        );
+        return matchFirstAction(zipFirst, own);
+      },
       PICKED_ZIP_LIMITS
     );
   } catch (err) {

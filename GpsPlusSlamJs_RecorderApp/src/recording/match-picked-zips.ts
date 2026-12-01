@@ -1,0 +1,388 @@
+/**
+ * Read-only matching of picked zips on the phone against the recording
+ * folders in browser storage (OPFS).
+ *
+ * - MATCH BY CONTENT, NOT BY NAME. Reuses `complete-zip.ts`'s first-action
+ *   rule (`actions/000001.json` byte-equal); a zip without that entry or a
+ *   session without a readable first action never matches.
+ * - COMPARE CENTRAL DIRECTORY ONLY. Opens each zip once under
+ *   `PICKED_ZIP_LIMITS`, inflates only `actions/000001.json`, and compares
+ *   every session file's path and byte size against the central directory's
+ *   `uncompressedSize` without inflating the images or loading whole zips.
+ * - READ-ONLY. Never modifies any zip or deletes any OPFS folder. Zips from
+ *   a picked directory never carry a writable handle; zips from a multi-file
+ *   pick keep their file handle so "Complete" can ask write permission on it.
+ *
+ * @see match-picked-zips.ts.md
+ */
+
+import type { FileEntry } from '@zip.js/zip.js';
+import { DecompressionBudget } from 'gps-plus-slam-app-framework/storage';
+import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
+import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import {
+  listSessionFiles,
+  type SessionFileEntry,
+} from '../storage/session-folders';
+import {
+  entryPath,
+  isFileEntry,
+  matchFirstAction,
+  PICKED_ZIP_LIMITS,
+  readSessionFirstAction,
+  readZipFirstAction,
+} from './complete-zip';
+
+const log = createLogger('MatchPickedZips');
+
+const ZIP_FILE = /\.zip$/i;
+/** Maximum directory nesting walked when collecting zips from a picked folder. */
+const MAX_DIR_DEPTH = 3;
+/** Yield periodically so Cancel clicks and scrolling stay responsive on large lists. */
+const YIELD_EVERY_ZIPS = 10;
+
+/** One picked zip source to inspect (read-only). */
+export interface PickedZipSource {
+  readonly name: string;
+  getFile(): Promise<File>;
+  /** Present only for handles from `showOpenFilePicker({ multiple: true })`;
+   *  null for files found inside a picked directory. */
+  readonly writableHandle: WritableFileHandle | null;
+}
+
+/** One open recording folder to match against picked zips. */
+export interface MatchCandidateSession {
+  readonly key: string;
+  readonly openSession: () => Promise<FileSystemDirectoryHandle | null>;
+}
+
+/** Result of matching a session folder against its best matching picked zip. */
+export type ZipMatchOutcome =
+  | {
+      readonly status: 'complete';
+      readonly fileName: string;
+      readonly zipBytes: number;
+      readonly filesChecked: number;
+      readonly filesFound: number;
+      readonly writableHandle: WritableFileHandle | null;
+    }
+  | {
+      readonly status: 'incomplete';
+      readonly fileName: string;
+      readonly zipBytes: number;
+      readonly filesChecked: number;
+      readonly filesFound: number;
+      readonly missingImages: number;
+      readonly missingOther: number;
+      readonly writableHandle: WritableFileHandle | null;
+    };
+
+export interface MatchProgressReport {
+  readonly checked: number;
+  readonly total: number;
+}
+
+export interface MatchPickedZipsOptions {
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: MatchProgressReport) => void;
+  readonly onMatch?: (key: string, match: ZipMatchOutcome) => void;
+}
+
+export interface MatchRunResult {
+  readonly matches: ReadonlyMap<string, ZipMatchOutcome>;
+  readonly checked: number;
+  readonly total: number;
+  readonly unreadable: number;
+  readonly cancelled: boolean;
+}
+
+async function walkDirectoryEntry(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  handle: FileSystemHandle,
+  signal: AbortSignal | undefined,
+  depth: number,
+  out: PickedZipSource[]
+): Promise<void> {
+  if (handle.kind === 'file') {
+    if (!ZIP_FILE.test(name)) return;
+    const fileHandle = handle as FileSystemFileHandle;
+    out.push({
+      name,
+      getFile: () => fileHandle.getFile(),
+      writableHandle: null,
+    });
+    return;
+  }
+  if (depth >= MAX_DIR_DEPTH) return;
+  try {
+    const sub = await dir.getDirectoryHandle(name);
+    await collectZipSourcesFromDirectory(sub, signal, depth + 1, out);
+  } catch (err) {
+    log.warn(`Skipping unreadable directory ${name}:`, err);
+  }
+}
+
+/** Collect `.zip` files from a picked directory (read-only: `writableHandle` is always null). */
+export async function collectZipSourcesFromDirectory(
+  dir: FileSystemDirectoryHandle,
+  signal?: AbortSignal,
+  depth = 0,
+  out: PickedZipSource[] = []
+): Promise<PickedZipSource[]> {
+  if (signal?.aborted || depth > MAX_DIR_DEPTH) return out;
+  for await (const [name, handle] of dir.entries()) {
+    if (signal?.aborted) break;
+    await walkDirectoryEntry(dir, name, handle, signal, depth, out);
+  }
+  return out;
+}
+
+/** Wrap handles returned by `showOpenFilePicker({ multiple: true })`. */
+export function zipSourcesFromPickedFiles(
+  handles: readonly WritableFileHandle[]
+): PickedZipSource[] {
+  return handles.map((handle) => ({
+    name: handle.name,
+    getFile: () => handle.getFile(),
+    writableHandle: handle,
+  }));
+}
+
+/** Fast lookup key for exact first-action bytes; matches are still verified byte-by-byte. */
+function bytesIndexKey(bytes: Uint8Array): string {
+  let key = `${bytes.byteLength}:`;
+  const limit = Math.min(bytes.byteLength, 256);
+  for (let i = 0; i < limit; i += 1) {
+    key += String.fromCharCode(bytes[i]!);
+  }
+  return key;
+}
+
+/** Build a map from normalized zip entry path to unique uncompressed size (null on size conflict). */
+function zipEntrySizes(
+  files: readonly FileEntry[]
+): Map<string, number | null> {
+  const sizes = new Map<string, number | null>();
+  for (const entry of files) {
+    const path = entryPath(entry);
+    const existing = sizes.get(path);
+    if (existing === undefined) {
+      sizes.set(path, entry.uncompressedSize);
+    } else if (existing !== entry.uncompressedSize) {
+      sizes.set(path, null);
+    }
+  }
+  return sizes;
+}
+
+/** Compare every session file against the zip central directory by path and uncompressed size. */
+function compareSessionToZipEntries(
+  sessionFiles: readonly SessionFileEntry[],
+  zipFiles: readonly FileEntry[]
+): {
+  filesChecked: number;
+  filesFound: number;
+  missingImages: number;
+  missingOther: number;
+} {
+  const sizes = zipEntrySizes(zipFiles);
+  let filesFound = 0;
+  let missingImages = 0;
+  let missingOther = 0;
+  for (const file of sessionFiles) {
+    const zipSize = sizes.get(file.relativePath);
+    if (zipSize === file.size) {
+      filesFound += 1;
+    } else if (file.isImage) {
+      missingImages += 1;
+    } else {
+      missingOther += 1;
+    }
+  }
+  return {
+    filesChecked: sessionFiles.length,
+    filesFound,
+    missingImages,
+    missingOther,
+  };
+}
+
+/** Whether `candidate` improves on `current` for the same recording. */
+function isBetterZipMatch(
+  candidate: ZipMatchOutcome,
+  current: ZipMatchOutcome | undefined
+): boolean {
+  if (current === undefined) return true;
+  if (candidate.status === 'complete' && current.status !== 'complete') {
+    return true;
+  }
+  if (current.status === 'complete' && candidate.status !== 'complete') {
+    return false;
+  }
+  if (candidate.filesFound !== current.filesFound) {
+    return candidate.filesFound > current.filesFound;
+  }
+  return candidate.writableHandle !== null && current.writableHandle === null;
+}
+
+interface IndexedSession {
+  readonly key: string;
+  readonly handle: FileSystemDirectoryHandle;
+  readonly firstAction: Uint8Array;
+  files: SessionFileEntry[] | null;
+}
+
+/** Index sessions by their first action (skipping sessions without a readable one). */
+async function indexSessions(
+  sessions: readonly MatchCandidateSession[],
+  signal?: AbortSignal
+): Promise<Map<string, IndexedSession[]>> {
+  const index = new Map<string, IndexedSession[]>();
+  for (const candidate of sessions) {
+    if (signal?.aborted) break;
+    let handle: FileSystemDirectoryHandle | null;
+    try {
+      handle = await candidate.openSession();
+    } catch (err) {
+      log.warn(`Could not open ${candidate.key} for matching:`, err);
+      continue;
+    }
+    if (handle === null) continue;
+    const firstAction = await readSessionFirstAction(handle);
+    if (firstAction === null) continue;
+    const bucketKey = bytesIndexKey(firstAction);
+    const bucket = index.get(bucketKey);
+    const entry: IndexedSession = {
+      key: candidate.key,
+      handle,
+      firstAction,
+      files: null,
+    };
+    if (bucket === undefined) index.set(bucketKey, [entry]);
+    else bucket.push(entry);
+  }
+  return index;
+}
+
+function buildOutcome(
+  zip: PickedZipSource,
+  zipBytes: number,
+  cmp: ReturnType<typeof compareSessionToZipEntries>
+): ZipMatchOutcome {
+  if (cmp.filesFound === cmp.filesChecked) {
+    return {
+      status: 'complete',
+      fileName: zip.name,
+      zipBytes,
+      filesChecked: cmp.filesChecked,
+      filesFound: cmp.filesFound,
+      writableHandle: zip.writableHandle,
+    };
+  }
+  return {
+    status: 'incomplete',
+    fileName: zip.name,
+    zipBytes,
+    filesChecked: cmp.filesChecked,
+    filesFound: cmp.filesFound,
+    missingImages: cmp.missingImages,
+    missingOther: cmp.missingOther,
+    writableHandle: zip.writableHandle,
+  };
+}
+
+/** Inspect one picked zip against the indexed sessions. Returns false when unreadable. */
+async function inspectOneZip(
+  zip: PickedZipSource,
+  index: ReadonlyMap<string, readonly IndexedSession[]>,
+  matches: Map<string, ZipMatchOutcome>,
+  onMatch?: (key: string, match: ZipMatchOutcome) => void
+): Promise<boolean> {
+  let file: File;
+  try {
+    file = await zip.getFile();
+  } catch (err) {
+    log.info(`Skipping unreadable zip ${zip.name}:`, err);
+    return false;
+  }
+  if (file.size === 0) return true;
+  try {
+    const budget = DecompressionBudget.forArchive(file.size);
+    await withCappedZipEntries(
+      file,
+      async (entries) => {
+        const files = entries.filter(isFileEntry);
+        const zipFirst = await readZipFirstAction(files, budget);
+        if (zipFirst === null) return;
+        const candidates = index.get(bytesIndexKey(zipFirst));
+        if (candidates === undefined) return;
+        for (const session of candidates) {
+          if (matchFirstAction(zipFirst, session.firstAction) !== 'same') {
+            continue;
+          }
+          const sessionFiles =
+            session.files ?? (await listSessionFiles(session.handle));
+          session.files = sessionFiles;
+          if (sessionFiles.length === 0) continue;
+          const cmp = compareSessionToZipEntries(sessionFiles, files);
+          const outcome = buildOutcome(zip, file.size, cmp);
+          if (isBetterZipMatch(outcome, matches.get(session.key))) {
+            matches.set(session.key, outcome);
+            onMatch?.(session.key, outcome);
+          }
+        }
+      },
+      PICKED_ZIP_LIMITS
+    );
+    return true;
+  } catch (err) {
+    log.info(`Skipping invalid zip ${zip.name}:`, err);
+    return false;
+  }
+}
+
+function maybeYield(checked: number, signal?: AbortSignal): Promise<void> {
+  if (checked % YIELD_EVERY_ZIPS !== 0 || signal?.aborted) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Match `sessions` against `zips` by `actions/000001.json` byte equality and
+ * compare every session file against the matched zip's central directory.
+ * Reads only the central directory and `actions/000001.json` per zip.
+ */
+export async function matchPickedZips(
+  sessions: readonly MatchCandidateSession[],
+  zips: readonly PickedZipSource[],
+  options: MatchPickedZipsOptions = {}
+): Promise<MatchRunResult> {
+  const { signal, onProgress, onMatch } = options;
+  const matches = new Map<string, ZipMatchOutcome>();
+  const index = await indexSessions(sessions, signal);
+  const total = zips.length;
+  let checked = 0;
+  let unreadable = 0;
+
+  for (const zip of zips) {
+    if (signal?.aborted) {
+      return { matches, checked, total, unreadable, cancelled: true };
+    }
+    const ok = await inspectOneZip(zip, index, matches, onMatch);
+    if (!ok) unreadable += 1;
+    checked += 1;
+    onProgress?.({ checked, total });
+    await maybeYield(checked, signal);
+  }
+
+  return {
+    matches,
+    checked,
+    total,
+    unreadable,
+    cancelled: Boolean(signal?.aborted),
+  };
+}

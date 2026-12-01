@@ -1,0 +1,365 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
+import {
+  MockOPFSDirectoryHandle,
+  MockOPFSFileHandle,
+} from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
+import {
+  collectZipSourcesFromDirectory,
+  matchPickedZips,
+  zipSourcesFromPickedFiles,
+  type MatchCandidateSession,
+  type PickedZipSource,
+} from './match-picked-zips';
+
+async function sub(
+  parent: MockOPFSDirectoryHandle,
+  name: string
+): Promise<MockOPFSDirectoryHandle> {
+  return (await parent.getDirectoryHandle(name, {
+    create: true,
+  })) as MockOPFSDirectoryHandle;
+}
+
+async function makeZip(
+  entries: Record<string, string | Uint8Array>
+): Promise<Uint8Array<ArrayBuffer>> {
+  const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+  for (const [path, data] of Object.entries(entries)) {
+    if (typeof data === 'string') {
+      await writer.add(path, new TextReader(data));
+    } else {
+      const bytes = new Uint8Array(data);
+      await writer.add(
+        path,
+        new Blob([bytes]).stream() as ReadableStream<Uint8Array>
+      );
+    }
+  }
+  const blob = await writer.close();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function makeSession(
+  name: string,
+  files: Record<string, string>
+): Promise<MockOPFSDirectoryHandle> {
+  const session = new MockOPFSDirectoryHandle(name);
+  for (const [relPath, text] of Object.entries(files)) {
+    const parts = relPath.split('/');
+    let dir = session;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      dir = await sub(dir, parts[i]!);
+    }
+    dir.setStoredContent(parts[parts.length - 1]!, text);
+  }
+  return session;
+}
+
+function zipSource(
+  name: string,
+  bytes: Uint8Array | string,
+  writableHandle: WritableFileHandle | null = null
+): PickedZipSource {
+  const payload =
+    typeof bytes === 'string'
+      ? new TextEncoder().encode(bytes)
+      : new Uint8Array(bytes);
+  return {
+    name,
+    getFile: () => Promise.resolve(new File([payload], name)),
+    writableHandle,
+  };
+}
+
+describe('matchPickedZips', () => {
+  // Why this test matters: the sheet places cards into three groups (zip
+  // complete, zip misses N images/files, no zip found) by content identity
+  // and exact uncompressed size per session file, regardless of zip filename.
+  it('classifies complete, missing-images, missing-files, and unmatched sessions', async () => {
+    const completeSession = await makeSession('recording-a', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"a"}',
+      'images/frame-000001.jpg': 'img-a-1',
+    });
+    const missImagesSession = await makeSession('recording-b', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"b"}',
+      'images/frame-000001.jpg': 'img-b-1',
+      'images/frame-000002.jpg': 'img-b-2',
+      'images/frame-000003.jpg': 'img-b-3',
+    });
+    const missOtherSession = await makeSession('recording-c', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"c"}',
+      'actions/000002.json': '{"id":"c2"}',
+      'images/frame-000001.jpg': 'img-c-1',
+    });
+    const unmatchedSession = await makeSession('recording-d', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"d"}',
+    });
+    const noFirstActionSession = await makeSession('recording-e', {
+      'session.json': '{"contextTag":"park"}',
+    });
+
+    const renamedComplete = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"a"}',
+      'images/frame-000001.jpg': 'img-a-1',
+      'refPoints/p1.json': '{"ref":1}',
+    });
+    const partialImages = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"b"}',
+      'images/frame-000001.jpg': 'img-b-1',
+    });
+    const wrongSizeAction = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"c"}',
+      // Same path, different uncompressed size: must count as missing!
+      'actions/000002.json': '{"id":"c2-truncated"}',
+      'images/frame-000001.jpg': 'img-c-1',
+    });
+    const foreignZip = await makeZip({
+      'actions/000001.json': '{"id":"someone-else"}',
+    });
+    const noActionZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+    });
+
+    const sessions: MatchCandidateSession[] = [
+      { key: 'a', openSession: () => Promise.resolve(completeSession) },
+      { key: 'b', openSession: () => Promise.resolve(missImagesSession) },
+      { key: 'c', openSession: () => Promise.resolve(missOtherSession) },
+      { key: 'd', openSession: () => Promise.resolve(unmatchedSession) },
+      { key: 'e', openSession: () => Promise.resolve(noFirstActionSession) },
+    ];
+    const pickedHandle = {
+      name: 'picked-b.zip',
+      requestPermission: vi.fn(),
+    } as unknown as WritableFileHandle;
+
+    const result = await matchPickedZips(sessions, [
+      zipSource('renamed-walk.zip', renamedComplete),
+      zipSource('picked-b.zip', partialImages, pickedHandle),
+      zipSource('c.zip', wrongSizeAction),
+      zipSource('foreign.zip', foreignZip),
+      zipSource('no-action.zip', noActionZip),
+      zipSource('damaged.zip', 'not a zip'),
+    ]);
+
+    expect(result.cancelled).toBe(false);
+    expect(result.checked).toBe(6);
+    expect(result.total).toBe(6);
+    expect(result.unreadable).toBe(1);
+    expect(result.matches.get('a')).toEqual({
+      status: 'complete',
+      fileName: 'renamed-walk.zip',
+      zipBytes: renamedComplete.byteLength,
+      filesChecked: 3,
+      filesFound: 3,
+      writableHandle: null,
+    });
+    expect(result.matches.get('b')).toEqual({
+      status: 'incomplete',
+      fileName: 'picked-b.zip',
+      zipBytes: partialImages.byteLength,
+      filesChecked: 5,
+      filesFound: 3,
+      missingImages: 2,
+      missingOther: 0,
+      writableHandle: pickedHandle,
+    });
+    expect(result.matches.get('c')).toEqual({
+      status: 'incomplete',
+      fileName: 'c.zip',
+      zipBytes: wrongSizeAction.byteLength,
+      filesChecked: 4,
+      filesFound: 3,
+      missingImages: 0,
+      missingOther: 1,
+      writableHandle: null,
+    });
+    expect(result.matches.has('d')).toBe(false);
+    expect(result.matches.has('e')).toBe(false);
+  });
+
+  // Why this test matters: older recorder zips used frames/ instead of
+  // images/, scenarioName instead of contextTag, or lacked session.json, and
+  // re-zipped archives may wrap everything in a folder. Matching must neither
+  // break nor produce a false complete match on older layouts.
+  it('handles older recorder zip layouts without breaking or false-matching', async () => {
+    const newSession = await makeSession('recording-new', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"old-vs-new"}',
+      'images/frame-000001.jpg': 'frame-bytes',
+    });
+    const oldOpfsSession = await makeSession('recording-old', {
+      'session.json': '{"scenarioName":"park"}',
+      'actions/000001.json': '{"type":"legacy-frames"}',
+      'frames/frame-000001.jpg': 'legacy-frame',
+    });
+
+    // Older writer wrote frames/ instead of images/ and scenarioName in session.json.
+    const oldFramesLayoutZip = await makeZip({
+      'session.json': '{"scenarioName":"park"}',
+      'actions/000001.json': '{"type":"old-vs-new"}',
+      'frames/frame-000001.jpg': 'frame-bytes',
+      'refPoints/p1.json': '{"id":"p1"}',
+    });
+    // Matching legacy OPFS folder whose zip also uses frames/.
+    const matchingOldFramesZip = await makeZip({
+      'session.json': '{"scenarioName":"park"}',
+      'actions/000001.json': '{"type":"legacy-frames"}',
+      'frames/frame-000001.jpg': 'legacy-frame',
+    });
+    // Wrapped older archive (no root actions/000001.json) and actions.jsonl archive.
+    const wrappedOldZip = await makeZip({
+      'recording-2026-01-02_10-00-00utc/actions/000001.json':
+        '{"type":"old-vs-new"}',
+      'recording-2026-01-02_10-00-00utc/frames/frame-000001.jpg': 'frame-bytes',
+    });
+    const legacyJsonlZip = await makeZip({
+      'actions.jsonl': '{"type":"old-vs-new"}\n',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'new', openSession: () => Promise.resolve(newSession) },
+        { key: 'old', openSession: () => Promise.resolve(oldOpfsSession) },
+      ],
+      [
+        zipSource(
+          'park-session-2026-02-06_03-52-13utc.zip',
+          oldFramesLayoutZip
+        ),
+        zipSource(
+          'park-recording-2026-01-27_14-30-11utc.zip',
+          matchingOldFramesZip
+        ),
+        zipSource('wrapped.zip', wrappedOldZip),
+        zipSource('very-old.zip', legacyJsonlZip),
+      ]
+    );
+
+    expect(result.unreadable).toBe(0);
+    // New images/ session matched against an older frames/ zip must NOT report
+    // complete: images/frame-000001.jpg and session.json differ/are missing.
+    expect(result.matches.get('new')).toMatchObject({
+      status: 'incomplete',
+      missingImages: 1,
+      missingOther: 1,
+    });
+    // Legacy frames/ OPFS folder matched against its frames/ zip is complete.
+    expect(result.matches.get('old')).toMatchObject({
+      status: 'complete',
+      filesChecked: 3,
+      filesFound: 3,
+    });
+  });
+
+  // Why this test matters: when both an incomplete copy and a complete copy of
+  // the same recording exist in the picked folder, matching must keep the
+  // complete one regardless of file order.
+  it('keeps the complete match when multiple zips share a session identity', async () => {
+    const session = await makeSession('recording-a', {
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"dup"}',
+      'images/frame-000001.jpg': 'pixels',
+    });
+    const partial = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"dup"}',
+    });
+    const full = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"dup"}',
+      'images/frame-000001.jpg': 'pixels',
+    });
+
+    const forward = await matchPickedZips(
+      [{ key: 'a', openSession: () => Promise.resolve(session) }],
+      [zipSource('partial.zip', partial), zipSource('full.zip', full)]
+    );
+    const reverse = await matchPickedZips(
+      [{ key: 'a', openSession: () => Promise.resolve(session) }],
+      [zipSource('full.zip', full), zipSource('partial.zip', partial)]
+    );
+
+    expect(forward.matches.get('a')).toMatchObject({
+      status: 'complete',
+      fileName: 'full.zip',
+    });
+    expect(reverse.matches.get('a')).toMatchObject({
+      status: 'complete',
+      fileName: 'full.zip',
+    });
+  });
+
+  // Why this test matters: with ~200 zips the user must see progress and be
+  // able to cancel mid-scan while keeping matches already found.
+  it('reports progress per zip and stops cleanly on cancel', async () => {
+    const s1 = await makeSession('r1', {
+      'session.json': '{}',
+      'actions/000001.json': '{"n":1}',
+    });
+    const z1 = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"n":1}',
+    });
+    const other = await makeZip({ 'actions/000001.json': '{"n":999}' });
+    const zips = [
+      zipSource('z1.zip', z1),
+      ...Array.from({ length: 19 }, (_, i) => zipSource(`o-${i}.zip`, other)),
+    ];
+    const controller = new AbortController();
+    const seen: Array<{ checked: number; total: number }> = [];
+
+    const result = await matchPickedZips(
+      [{ key: 'r1', openSession: () => Promise.resolve(s1) }],
+      zips,
+      {
+        signal: controller.signal,
+        onProgress: (p) => {
+          seen.push(p);
+          if (p.checked === 5) controller.abort();
+        },
+      }
+    );
+
+    expect(result.cancelled).toBe(true);
+    expect(result.checked).toBe(5);
+    expect(result.total).toBe(20);
+    expect(seen).toHaveLength(5);
+    expect(seen[0]).toEqual({ checked: 1, total: 20 });
+    expect(seen[4]).toEqual({ checked: 5, total: 20 });
+    expect(result.matches.get('r1')?.status).toBe('complete');
+  });
+
+  // Why this test matters: writes through a picked directory on Android are
+  // unreliable, so zips collected from showDirectoryPicker must never carry a
+  // writableHandle, whereas zips from showOpenFilePicker({ multiple: true })
+  // must preserve their file handles for the per-file Complete path.
+  it('keeps directory-picked zips read-only and preserves handles from multi-file picks', async () => {
+    const root = new MockOPFSDirectoryHandle('Download');
+    root.setStoredContent('a.zip', 'zip-a');
+    root.setStoredContent('notes.txt', 'ignore');
+    const scenario = await sub(root, 'park');
+    scenario.setStoredContent('b.ZIP', 'zip-b');
+
+    const fromDir = await collectZipSourcesFromDirectory(root);
+    expect(fromDir.map((z) => z.name).sort()).toEqual(['a.zip', 'b.ZIP']);
+    expect(fromDir.every((z) => z.writableHandle === null)).toBe(true);
+
+    const h1 = new MockOPFSFileHandle(
+      'a.zip',
+      root,
+      'a.zip'
+    ) as unknown as WritableFileHandle;
+    const fromFiles = zipSourcesFromPickedFiles([h1]);
+    expect(fromFiles).toHaveLength(1);
+    expect(fromFiles[0]?.writableHandle).toBe(h1);
+  });
+});

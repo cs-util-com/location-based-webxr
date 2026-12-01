@@ -6,6 +6,7 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 
 ## Public API
 
+- `PICKED_ZIP_LIMITS`, `entryPath`, `isFileEntry`, `readSessionFirstAction`, `readZipFirstAction`, `matchFirstAction`: the shared identity primitives that both `zipIdentity` and batch zip matching (`match-picked-zips.ts`) use so one rule decides zip ownership everywhere.
 - `zipIdentity(picked, sessionHandle)`: `'empty' | 'same' | 'other' | 'unknown' | 'unreadable'`.
   - `same`: the picked zip holds an `actions/000001.json` byte-equal to the session's own.
   - `other`: any other zip, including a zip without a first action.
