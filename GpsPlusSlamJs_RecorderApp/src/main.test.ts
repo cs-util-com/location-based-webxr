@@ -47,6 +47,7 @@ const {
     scenario?: {
       currentScenarioName?: string;
     };
+    routing?: { currentScreen: string };
     refPoints?: {
       entries: ReadonlyArray<{
         id: string;
@@ -67,6 +68,7 @@ const {
     scenario: {
       currentScenarioName: '',
     },
+    routing: { currentScreen: 'ar' },
     refPoints: { entries: [] },
   };
   const storeListeners: Array<() => void> = [];
