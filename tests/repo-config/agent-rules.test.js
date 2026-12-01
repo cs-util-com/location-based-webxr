@@ -20,8 +20,9 @@
 //  - the rule files carry no pointer a public reader cannot follow.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { findDuplicateProse, formatRuns, tokenizeMarkdown } from './duplicate-prose.js';
@@ -217,14 +218,19 @@ describe('holds', () => {
 });
 
 describe('readRuleFiles', () => {
-  it('skips a missing path without throwing so a missing rule file fails only the presence check', () => {
+  it('reads existing files under root and skips missing paths without throwing', () => {
     // Why: reading rule files without guarding missing paths throws while the
     // suite is collected and hides every check in the block instead of failing
-    // the named presence test.
-    const texts = readRuleFiles(['AGENTS.md', 'nonexistent-rule-file.md']);
-    expect(texts.has('AGENTS.md')).toBe(true);
-    expect(texts.get('AGENTS.md')).toContain('# Rules for working in this repository');
-    expect(texts.has('nonexistent-rule-file.md')).toBe(false);
+    // the named presence test; using a temp folder keeps the check independent
+    // of the real AGENTS.md and its title.
+    const dir = mkdtempSync(join(tmpdir(), 'agent-rules-'));
+    try {
+      writeFileSync(join(dir, 'a.md'), '# Rule\n', 'utf8');
+      const texts = readRuleFiles(['a.md', 'missing.md'], dir);
+      expect([...texts.entries()]).toEqual([['a.md', '# Rule\n']]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -298,9 +304,13 @@ describe('AGENTS.md', () => {
   it('stays within its byte budget', () => {
     // Why: the file is loaded whole into every agent's context on every
     // turn, so each byte has a cost, and one agent tool drops everything
-    // past 24,000 bytes. The budget is only lowered: a rule needed for one
-    // activity only goes into an on-demand file.
+    // past 24,000 bytes. The budget is only lowered and may never pass that
+    // ceiling: a rule needed for one activity only goes into an on-demand file.
     const bytes = Buffer.byteLength(agents, 'utf8');
+    expect(
+      AGENTS_MD_MAX_BYTES,
+      `AGENTS_MD_MAX_BYTES (${AGENTS_MD_MAX_BYTES}) exceeds the ${HARD_CEILING_BYTES}-byte tool truncation ceiling`,
+    ).toBeLessThanOrEqual(HARD_CEILING_BYTES);
     expect(
       bytes,
       `AGENTS.md is ${bytes} bytes, over the ${HARD_CEILING_BYTES}-byte tool truncation ceiling`,
