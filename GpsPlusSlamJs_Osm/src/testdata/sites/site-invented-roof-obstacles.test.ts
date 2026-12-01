@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { loadSite } from "../../test-utils/load-fixtures.js";
+import { uniqueObstacles } from "../../test-utils/obstacle-index.js";
 import { parseOverpassJson } from "../../model/overpass-parser.js";
 import { buildBuildings, type BuildingVolume } from "../../mesh/buildings.js";
 import { enuFrameAt } from "../../mesh/enu.js";
-import {
-  buildObstacleIndex,
-  type Obstacle,
-  type ObstacleIndex,
-} from "../../nav/obstacles.js";
+import { buildObstacleIndex, type ObstacleIndex } from "../../nav/obstacles.js";
 
 /**
  * The obstacle index takes the heights the screen draws.
@@ -43,17 +40,11 @@ const HEIGHT_TOLERANCE_M = 0.005;
 /** Every building obstacle's height, by feature key (the tallest piece). */
 function heightsOf(index: ObstacleIndex): Map<string, number> {
   const heights = new Map<string, number>();
-  const seen = new Set<Obstacle>();
-  for (const cell of index.cells) {
-    for (const obstacle of index.obstaclesIn(cell)) {
-      // One obstacle is filed under every cell it covers; inspect it once.
-      if (seen.has(obstacle)) continue;
-      seen.add(obstacle);
-      heights.set(
-        obstacle.feature,
-        Math.max(heights.get(obstacle.feature) ?? 0, obstacle.heightM),
-      );
-    }
+  for (const obstacle of uniqueObstacles(index).keys()) {
+    heights.set(
+      obstacle.feature,
+      Math.max(heights.get(obstacle.feature) ?? 0, obstacle.heightM),
+    );
   }
   return heights;
 }

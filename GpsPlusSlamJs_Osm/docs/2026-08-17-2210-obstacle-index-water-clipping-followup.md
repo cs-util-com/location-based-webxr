@@ -22,7 +22,11 @@ and `createObstacleIndexCache`'s `build` parameter is typed
 ([`obstacle-index-cache.ts:71-87`](../../GpsPlusSlamJs_OsmDemo/src/worker/obstacle-index-cache.ts)).
 So `resolution` and `options` both default and water is banded **unclipped**.
 
-`clipWaterTo` is passed only in tests, never in production.
+`clipWaterTo` is passed only in tests, never in production:
+`src/testdata/sites/site-water-index-cost.test.ts` measures the clipped cost,
+and `src/testdata/sites/site-invented-roof-obstacles.test.ts` passes
+`clipWaterTo: site.bbox` across the 12-site corpus for test runtime (leaving
+buildings untouched, pinned in `src/nav/obstacles.test.ts`).
 
 ## Why it matters
 
@@ -77,8 +81,10 @@ river, which is the defect `addWater` was added to prevent
 routable cell can ever sit within one agent step of the clip boundary. If it
 cannot, A is strictly better than B. If it can, C.
 
-**Do not "fix" this by deleting the `clipWaterTo` option** — that would remove
-the cheap half of the measurement that makes the gap visible.
+**Do not "fix" this by deleting the `clipWaterTo` option**: that would remove
+the cheap half of the measurement that makes the gap visible, and would also
+slow down the site corpus (`site-invented-roof-obstacles.test.ts` passes
+`clipWaterTo: site.bbox` for test runtime).
 
 ## Related
 
