@@ -6,6 +6,7 @@ import {
   lossStarted,
   queueStarted,
   queueStopped,
+  selectSpaceShortfall,
   selectStartBlock,
   selectStartBlocked,
   selectUnfinishedSheet,
@@ -223,13 +224,23 @@ describe('unfinished sheet slice', () => {
     expect(reduce(s, sheetClosed()).cards).toEqual([]);
   });
 
-  // Why this test matters: the space line shows only a real shortfall.
-  it('keeps a valid space shortfall and drops junk', () => {
-    const s = reduce(loaded(), spaceChecked({ freeBytes: 1, neededBytes: 2 }));
-    expect(s.space).toEqual({ freeBytes: 1, neededBytes: 2 });
-    expect(
-      reduce(s, spaceChecked({ freeBytes: -1, neededBytes: 2 })).space
-    ).toBeNull();
-    expect(reduce(s, spaceChecked(null)).space).toBeNull();
+  // Why this test matters: the space check stores the measured free bytes
+  // (dropping invalid values) and computes both the shortfall figure and
+  // whether a zip rewrite is included from the same state snapshot.
+  it('keeps valid free bytes, drops junk, and derives shortfall from current cards', () => {
+    const mb = 1024 * 1024;
+    let s = reduce(loaded(), spaceChecked(100 * mb));
+    expect(s.freeBytes).toBe(100 * mb);
+    expect(selectSpaceShortfall(s)).toEqual({
+      freeBytes: 100 * mb,
+      neededBytes: 600 * mb,
+      includesRewrite: false,
+    });
+    s = reduce(s, cardStatsFound({ key: keyA, images: 5, bytes: 200 * mb }));
+    expect(selectSpaceShortfall(s)?.includesRewrite).toBe(true);
+    expect(selectSpaceShortfall(s)?.neededBytes).toBeGreaterThan(600 * mb);
+    expect(reduce(s, spaceChecked(-1)).freeBytes).toBeNull();
+    expect(reduce(s, spaceChecked(null)).freeBytes).toBeNull();
+    expect(selectSpaceShortfall(reduce(s, spaceChecked(null)))).toBeNull();
   });
 });

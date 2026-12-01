@@ -16,6 +16,7 @@ import {
   sessionLockKey,
   type SessionFolderRef,
 } from '../storage/session-folders';
+import { spaceBeforeStart } from '../storage/storage-space';
 
 /** Where a card stands. `done` and `lost` are decisions: they no longer
  *  block, and stay on the sheet until it is closed. `writing` and
@@ -76,12 +77,8 @@ export interface UnfinishedSheetState {
    *  left; shown until the next action. */
   readonly queueStop: { readonly at: string | null } | null;
   readonly dialog: SheetDialog | null;
-  /** Free space when it is short of what comes next; null when there is
-   *  room or nothing is known. */
-  readonly space: {
-    readonly freeBytes: number;
-    readonly neededBytes: number;
-  } | null;
+  /** Free storage bytes from the last estimate, or null when nothing is known. */
+  readonly freeBytes: number | null;
 }
 
 const initialState: UnfinishedSheetState = {
@@ -93,7 +90,7 @@ const initialState: UnfinishedSheetState = {
   queue: null,
   queueStop: null,
   dialog: null,
-  space: null,
+  freeBytes: null,
 };
 
 /** A recording folder found without a list entry. */
@@ -342,16 +339,10 @@ const unfinishedSheetSlice = createSlice({
     dialogClosed(state) {
       state.dialog = null;
     },
-    /** The space check's result (null: room, or nothing known). */
-    spaceChecked(
-      state,
-      action: PayloadAction<{ freeBytes: number; neededBytes: number } | null>
-    ) {
-      const s = action.payload;
-      state.space =
-        s && isCount(s.freeBytes) && isCount(s.neededBytes)
-          ? { freeBytes: s.freeBytes, neededBytes: s.neededBytes }
-          : null;
+    /** Free storage bytes from the latest estimate (null when unavailable). */
+    spaceChecked(state, action: PayloadAction<number | null>) {
+      const free = action.payload;
+      state.freeBytes = isCount(free) ? free : null;
     },
     /** "Continue to setup": the decided cards leave the sheet. */
     sheetClosed(state) {
@@ -404,4 +395,25 @@ export type StartBlock = 'checking' | 'undecided' | null;
 export function selectStartBlock(state: UnfinishedSheetState): StartBlock {
   if (state.loadFailed || state.cards.some(isUndecided)) return 'undecided';
   return state.loaded ? null : 'checking';
+}
+
+/** Space shortfall computed from one state snapshot so the needed figure
+ *  and whether it includes a zip rewrite never come from different moments. */
+export interface SheetSpaceShortfall {
+  readonly freeBytes: number;
+  readonly neededBytes: number;
+  readonly includesRewrite: boolean;
+}
+
+export function selectSpaceShortfall(
+  state: UnfinishedSheetState
+): SheetSpaceShortfall | null {
+  if (state.freeBytes === null) return null;
+  const sizes = state.cards.filter(isUndecided).map((c) => c.stats?.bytes ?? 0);
+  const shortfall = spaceBeforeStart(
+    { quota: state.freeBytes, usage: 0 },
+    sizes
+  );
+  if (shortfall === null) return null;
+  return { ...shortfall, includesRewrite: sizes.some((s) => s > 0) };
 }

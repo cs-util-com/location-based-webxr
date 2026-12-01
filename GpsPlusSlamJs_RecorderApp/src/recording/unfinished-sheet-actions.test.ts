@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
 import {
   cardStatsFound,
+  selectSpaceShortfall,
   selectUnfinishedSheet,
   unfinishedSheetReducer,
 } from '../state/unfinished-sheet-slice';
@@ -84,7 +85,7 @@ describe('unfinished sheet actions', () => {
       [keyA, true, { images: 3, bytes: 50 }],
       [keyB, false, { images: 3, bytes: 50 }],
     ]);
-    expect(t.sheet().space).toBeNull();
+    expect(selectSpaceShortfall(t.sheet())).toBeNull();
     const failing = setup({
       load: vi.fn(() => Promise.reject(new Error('opfs'))),
     });
@@ -108,10 +109,10 @@ describe('unfinished sheet actions', () => {
       estimate: vi.fn(() => Promise.resolve({ quota: room, usage: 0 })),
     });
     await t.actions.refresh();
-    expect(t.sheet().space).not.toBeNull();
+    expect(selectSpaceShortfall(t.sheet())).not.toBeNull();
     await t.actions.complete(keyA, 'same-file');
     expect(t.card(keyA)?.phase).toBe('done');
-    expect(t.sheet().space).toBeNull();
+    expect(selectSpaceShortfall(t.sheet())).toBeNull();
   });
 
   // Why this test matters: a complete zip in the same file deletes the

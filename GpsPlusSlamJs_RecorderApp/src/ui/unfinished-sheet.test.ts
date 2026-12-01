@@ -481,15 +481,13 @@ describe('unfinished sheet view', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
-      spaceChecked({
-        freeBytes: 100 * 1024 * 1024,
-        neededBytes: 700 * 1024 * 1024,
-      })
+      cardStatsFound({ key: keyA, images: 4, bytes: 50 * 1024 * 1024 })
     );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
     expect(t.r.setupSpaceLine?.classList.contains('hidden')).toBe(false);
     expect(t.r.setupSpaceLine?.textContent).toContain('100 MB free');
     expect(t.r.sheet.querySelector('.space-line')?.textContent).toContain(
-      '700 MB needed'
+      'complete a zip and record 20 minutes'
     );
   });
 
@@ -507,14 +505,43 @@ describe('unfinished sheet view', () => {
         })
       );
     }
-    t.store.dispatch(
-      spaceChecked({
-        freeBytes: 100 * 1024 * 1024,
-        neededBytes: 300 * 1024 * 1024,
-      })
-    );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
     expect(t.r.setupSpaceLine?.textContent).toBe(
-      'Phone storage is low: 100 MB free, about 300 MB needed to record 20 minutes.'
+      'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
+    );
+  });
+
+  // Why this test matters: right after the last card is decided, before a
+  // new storage estimate returns, the space line must recompute both its
+  // number and its sentence from the same state so it never pairs "needed to
+  // record 20 minutes" with a figure that still includes the zip rewrite.
+  it('recomputes the space figure and sentence together when the last card settles', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardStatsFound({ key: keyA, images: 4, bytes: 300 * 1024 * 1024 })
+    );
+    t.store.dispatch(
+      cardStatsFound({ key: keyB, images: 2, bytes: 50 * 1024 * 1024 })
+    );
+    t.store.dispatch(spaceChecked(100 * 1024 * 1024));
+    const before = t.r.setupSpaceLine?.textContent ?? '';
+    expect(before).toContain('complete a zip and record 20 minutes');
+    expect(before).not.toContain('600 MB needed');
+
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({
+          key,
+          phase: 'lost',
+          notice: { kind: 'gone', text: 'gone' },
+        })
+      );
+    }
+    // No second spaceChecked yet: the single paint right after settling must
+    // already drop the zip rewrite from the figure as well as the sentence.
+    expect(t.r.setupSpaceLine?.textContent).toBe(
+      'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
     );
   });
 

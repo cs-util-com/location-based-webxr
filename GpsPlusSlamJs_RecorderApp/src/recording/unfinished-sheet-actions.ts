@@ -15,13 +15,13 @@ import type {
 } from 'gps-plus-slam-app-framework/storage/save-target';
 import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
+import { freeStorageBytes } from 'gps-plus-slam-app-framework/utils/free-storage';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   cardSettled,
   cardStatsFound,
   dialogClosed,
   dialogOpened,
-  isUndecided,
   lossStarted,
   queueStarted,
   queueStopped,
@@ -38,7 +38,6 @@ import {
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
 import type { SessionFolderRef } from '../storage/session-folders';
-import { spaceBeforeStart } from '../storage/storage-space';
 import type {
   CompleteOutcome,
   CompleteTarget,
@@ -332,13 +331,8 @@ export function createUnfinishedSheetActions(
 
   async function checkSpace(): Promise<void> {
     try {
-      // Only the zips still to be rewritten: a completed or lost card's
-      // size no longer needs room.
-      const sizes = state()
-        .cards.filter(isUndecided)
-        .map((c) => c.stats?.bytes ?? 0);
       const estimate = await deps.estimate();
-      deps.getStore().dispatch(spaceChecked(spaceBeforeStart(estimate, sizes)));
+      deps.getStore().dispatch(spaceChecked(freeStorageBytes(estimate)));
     } catch (err) {
       log.warn('Could not check the free space:', err);
     }

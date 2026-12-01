@@ -14,6 +14,7 @@ import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-ses
 import {
   isBusy,
   isUndecided,
+  selectSpaceShortfall,
   selectUnfinishedSheet,
   type StartBlock,
   type UnfinishedCard,
@@ -139,12 +140,12 @@ function countsText(card: UnfinishedCard): string {
 
 /** The space warning, one line; null when there is room or nothing known. */
 function spaceLine(state: UnfinishedSheetState): string | null {
-  if (state.space === null) return null;
-  // With every zip decided only the coming recording needs the room.
-  const what = state.cards.some(isUndecided)
+  const shortfall = selectSpaceShortfall(state);
+  if (shortfall === null) return null;
+  const what = shortfall.includesRewrite
     ? 'complete a zip and record 20 minutes'
     : 'record 20 minutes';
-  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to ${what}.`;
+  return `Phone storage is low: ${formatBytes(shortfall.freeBytes)} free, about ${formatBytes(shortfall.neededBytes)} needed to ${what}.`;
 }
 
 /** Whether the sheet shows: on the setup screen, while it has a card or

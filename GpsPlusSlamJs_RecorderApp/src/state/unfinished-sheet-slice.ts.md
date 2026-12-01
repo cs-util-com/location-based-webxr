@@ -20,7 +20,7 @@ again into each store.
   - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
   - `notice`: `{ kind: warn | err | ok | gone, text, noRetry? }` or null (`noRetry` hides the same-file retry when picking a zip again cannot succeed);
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
-- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, space }`.
+- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, freeBytes }`.
   - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
   - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
 - `SheetDialog`: one of these two:
@@ -46,10 +46,11 @@ again into each store.
   - `queueStopped()`.
   - `dialogOpened(dialog)`: for open cards only, and never over a running attempt.
   - `dialogClosed()`.
-  - `spaceChecked(shortfall | null)`.
+  - `spaceChecked(freeBytes | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
 - `selectUnfinishedSheet(state)`: the slice, or its initial state.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
+- `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
 
 ## Invariants and defensive measures
