@@ -322,6 +322,29 @@ describe('unfinished sheet actions', () => {
     expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });
 
+  // Why this test matters: openGuide starts pre-reading the kept handle
+  // without awaiting it; if recallHandle rejects, a missing .catch turns
+  // that into an unhandled promise rejection.
+  it('handles a rejecting recallHandle in openGuide without an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const t = setup({
+        recallHandle: vi.fn(() => Promise.reject(new Error('idb failed'))),
+      });
+      await t.actions.refresh();
+      t.actions.openGuide(keyA);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(t.sheet().dialog).toEqual({ kind: 'guide', key: keyA });
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   // Why this test matters: IndexedDB can stall. A completion, "Save as a
   // new file" included, must go on without the kept handle after a short
   // wait; each attempt waits its own short time on a read still running.

@@ -82,5 +82,5 @@ All IO is injected (`UnfinishedSheetDeps`):
 - the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
 - each outcome that writes nothing, an unverified write and a thrown error;
 - a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
-- the kept handle recalled when the guide opens and reused while still being read, and a completion that goes on without a handle that does not come;
+- the kept handle recalled when the guide opens and reused while still being read, a rejecting recall handled without an unhandled rejection, and a completion that goes on without a handle that does not come;
 - the order and stop of "Complete all", and the loss confirm.

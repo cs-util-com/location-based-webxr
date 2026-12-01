@@ -519,7 +519,11 @@ export function createUnfinishedSheetActions(
 
   function openGuide(key: string): void {
     const card = cardOf(key);
-    if (card !== undefined) void recallOf(card);
+    if (card !== undefined) {
+      void recallOf(card).catch((err) => {
+        log.warn(`Pre-reading the kept zip handle of ${card.key} failed:`, err);
+      });
+    }
     deps.getStore().dispatch(dialogOpened({ kind: 'guide', key }));
   }
 
