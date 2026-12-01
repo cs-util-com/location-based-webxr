@@ -21,6 +21,9 @@ recorder.
   flat `sessions/` layout. Throws if `initStorage()` was not called.
 - `getCurrentScenarioHandle(): FileSystemDirectoryHandle | null` — sync accessor
   for the cached current-scenario handle.
+- `getCurrentSessionRef(): { scenarioName, sessionName } | null`: the
+  session being recorded into, so a release of that folder drops this
+  page's handles first.
 - `setCurrentScenario(name): Promise<handle | null>` — select an existing
   scenario; `null` if absent.
 - `ensureScenarioDirectory(name): Promise<handle | null>` — create-on-demand,
@@ -51,6 +54,12 @@ recorder.
 
 ## Invariants & assumptions
 
+- **The session folder's Web Lock is taken before the folder exists**
+  (`holdSessionFolder`, `session-folders.ts`), so another tab never sees a
+  live folder unlocked and lists it as unfinished. A lock that cannot be
+  had is logged and the recording goes on. The flat `sessions/` layout
+  (never used by the recorder, which always names a scenario) takes no
+  lock: the framework names that folder only when it creates it.
 - **Scenario state is module-level, not per-backend-instance.** The recorder
   builds a fresh store + backend per recording, while the current scenario is
   selected on a _previous_ store during setup. Per-instance state would drop

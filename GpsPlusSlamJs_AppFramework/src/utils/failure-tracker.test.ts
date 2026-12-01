@@ -20,6 +20,30 @@ describe('failure-tracker (generic factory)', () => {
   });
 
   describe('createFailureTracker', () => {
+    // Why this test matters: the stop summary reports how many images were
+    // lost. A storage that fails now and then (one write fits, the next does
+    // not) resets the consecutive count on every success, so a summary that
+    // read it said "no errors" for a zip with holes in its images/.
+    it('counts every failure since reset in the total, through successes', () => {
+      const tracker = createFailureTracker({
+        label: 'Test',
+        warningMessage: 'threshold reached',
+        defaultThreshold: 3,
+        onWarning,
+      });
+
+      tracker.recordFailure();
+      tracker.recordFailure();
+      tracker.recordSuccess();
+      tracker.recordFailure();
+
+      expect(tracker.getFailureCount()).toBe(1);
+      expect(tracker.getTotalFailureCount()).toBe(3);
+
+      tracker.reset();
+      expect(tracker.getTotalFailureCount()).toBe(0);
+    });
+
     it('starts with zero failure count and hasWarned=false', () => {
       // Why this test matters: initial state must be clean
       const tracker = createFailureTracker({

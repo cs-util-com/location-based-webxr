@@ -1,0 +1,63 @@
+# `state/unfinished-sheet-slice.ts`
+
+## Purpose
+
+The state of the setup screen's sheet of recordings whose zip on the phone
+is not known to be complete. It holds one card per recording, what happened
+to each card in this page, the "Complete all" queue, the open dialog and the
+space warning. It is mounted as `unfinishedSheet` in the recorder store and
+never persisted: the list file and the OPFS folders are the source, loaded
+again into each store.
+
+## Public API
+
+- `UnfinishedCard`: a `SessionFolderRef` plus these fields:
+  - `key`: the `sessionLockKey`, unique across scenarios;
+  - `listed`: false for a folder without a list entry, shown as "Status unknown";
+  - `recordedAt`: the list entry's time, or the start the folder name carries, or null;
+  - `fileName`: the zip picked at Start, or null;
+  - `stats`: `{ images, bytes }` once counted, else null;
+  - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
+  - `notice`: `{ kind: warn | err | ok | gone, text }` or null;
+  - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
+- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, space }`.
+  - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
+  - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
+- `SheetDialog`: one of these two:
+  - `{ kind: 'guide', key }` names the file to pick;
+  - `{ kind: 'loss', keys }` confirms a loss.
+- Reducers:
+  - `unfinishedLoaded({ entries, unlisted })`:
+    - the found recordings become the cards, and released entries are dropped;
+    - a known card keeps its counts and notice;
+    - a writing or deleting card is kept as it is;
+    - a decided, writing or deleting card the load no longer finds stays; an open one goes;
+    - sets `loaded` and clears `loadFailed`, `checking` and `failedAgain`.
+  - `unfinishedLoadStarted()`: sets `checking`.
+  - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
+  - `cardStatsFound({ key, images, bytes })`.
+  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; this closes the dialog.
+  - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
+  - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
+  - `cardSettled({ key, phase, notice })`:
+    - `done` and `lost` decide the card, and the queue moves on;
+    - `open` keeps the card, and stops the queue at it (`queueStop`).
+  - `queueStarted(keys)`: takes the open ones, in the given order.
+  - `queueStopped()`.
+  - `dialogOpened(dialog)`: for open cards only, and never over a running attempt.
+  - `dialogClosed()`.
+  - `spaceChecked(shortfall | null)`.
+  - `sheetClosed()`: only once every card is decided; the cards then leave.
+- `selectUnfinishedSheet(state)`: the slice, or its initial state.
+- `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
+- `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
+
+## Invariants and defensive measures
+
+- Fails closed: not knowing blocks the next recording.
+- A decided card never returns to open; its notice stays until the sheet closes.
+- Every payload is validated (counts are non-negative integers, folder names pass `isFolderName`); junk changes nothing.
+
+## Tests
+
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.

@@ -25,18 +25,22 @@ Creates a new tracker instance.
 
 ### `FailureTracker` interface
 
-| Method                  | Returns | Description                                       |
-| ----------------------- | ------- | ------------------------------------------------- |
-| `recordSuccess()`       | void    | Reset consecutive failure counter                 |
-| `recordFailure(error?)` | void    | Increment counter, log, warn if threshold reached |
-| `getFailureCount()`     | number  | Current consecutive failure count                 |
-| `hasWarned()`           | boolean | Whether warning has been shown this session       |
-| `reset()`               | void    | Reset all state (counter + warned flag)           |
+| Method                   | Returns | Description                                       |
+| ------------------------ | ------- | ------------------------------------------------- |
+| `recordSuccess()`        | void    | Reset consecutive failure counter                 |
+| `recordFailure(error?)`  | void    | Increment counter, log, warn if threshold reached |
+| `getFailureCount()`      | number  | Current consecutive failure count                 |
+| `getTotalFailureCount()` | number  | Every failure since creation or `reset()`         |
+| `hasWarned()`            | boolean | Whether warning has been shown this session       |
+| `reset()`                | void    | Reset all state (counter + warned flag)           |
 
 ## Invariants & Assumptions
 
 - Warning fires **once** per session (until `reset()`).
 - `recordSuccess()` resets the counter but not the `hasWarned` flag.
+- `recordSuccess()` does NOT reset the total: a report of what failed
+  (the recorder's stop summary) must count intermittent failures too, which
+  the consecutive counter forgets at the next success.
 - `reset()` clears both counter and `hasWarned`, allowing re-warning.
 - `logLevel: 'error'` logs the error object; `'warn'` logs only the count.
 
@@ -62,7 +66,7 @@ tracker.reset(); // count=0, hasWarned=false
 
 ## Tests
 
-`failure-tracker.test.ts` — 12 tests covering:
+`failure-tracker.test.ts`: 13 tests covering:
 
 - Initial state
 - Failure counting and threshold triggering
@@ -70,3 +74,4 @@ tracker.reset(); // count=0, hasWarned=false
 - Success/reset behavior
 - Optional error argument
 - configurable logLevel
+- The total count surviving successes and clearing on `reset()`

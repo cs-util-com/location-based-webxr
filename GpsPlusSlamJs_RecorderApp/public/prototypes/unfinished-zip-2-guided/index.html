@@ -1,0 +1,2698 @@
+<!doctype html>
+<!--
+  Unfinished-zip guard, direction 2: GUIDED (a wizard, one recording at a time)
+
+  Throwaway UX prototype. Not wired into the recorder: every file picker,
+  permission prompt, write and deletion is simulated with fake data.
+
+  Direction and key choices
+  - The recorder opens on "Before you record" when unfinished zips exist. An
+    overview names what is waiting (incomplete zips, older recordings with an
+    unknown status, phone storage), then the wizard takes ONE recording per
+    step: what is missing (a two-bar comparison: zip on the phone vs. browser
+    storage), why it must be written now, then the actions.
+  - The actions are ranked by size: a big primary "Pick the zip to complete
+    it", with the explanation of why Android asks for the file again placed
+    directly above it; a secondary "Save a complete copy as a new file" (the
+    escape when picking the old file does not work); a tertiary text button
+    "I accept losing this data" that opens a sheet with a checkbox stating the
+    loss plus a hold-to-confirm button, so the loss is never one tap away.
+  - Every failure lands back on the same step with a plain notice of what
+    happened and that nothing changed (cancelled picker, wrong file, permission
+    refused, write error, stopped write). "Decide later" moves a recording to
+    the end of the queue; Start recording stays locked until each incomplete
+    zip is completed or its loss accepted.
+  - The older "status unknown" recordings get ONE calm step after the
+    incomplete ones (neutral colours, "probably complete", same copy or remove
+    choices, non-blocking). Low phone storage shows as a row on the overview,
+    a chip on each recording step, its own step before setup, and a banner on
+    the setup screen.
+  - Portrait: actions pinned at the bottom in thumb reach. Landscape: info left,
+    actions in a right column. Desktop: a centred card like the setup modal.
+
+  Prototype URL controls: ?state=<name>&rec=1..3&write=ok|fail&space=ok|low
+  &speed=real|fast|paused&pc=0 (pc=0 collapses the control strip).
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Unfinished zips - guided</title>
+    <style>
+      :root {
+        --bg: #000;
+        --panel: #111827;
+        --card: #1f2937;
+        --card-2: #273244;
+        --line: #4b5563;
+        --text: #f9fafb;
+        --muted: #e5e7eb;
+        --dim: #b6bdc8;
+        --blue: #2563eb;
+        --blue-hover: #1d4ed8;
+        --blue-ring: #93c5fd;
+        --amber: #fbbf24;
+        --amber-line: #f59e0b;
+        --amber-bg: rgb(245 158 11 / 16%);
+        --green: #4ade80;
+        --green-bg: rgb(34 197 94 / 15%);
+        --red: #fca5a5;
+        --red-strong: #dc2626;
+        --red-bg: rgb(220 38 38 / 16%);
+        --info: #bfdbfe;
+        --info-bg: rgb(59 130 246 / 16%);
+        --calm: #cbd5e1;
+        --calm-bg: rgb(148 163 184 / 13%);
+        --radius: 14px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans',
+          sans-serif;
+        font-size: 17px;
+        line-height: 1.45;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      b,
+      strong {
+        font-weight: 700;
+        color: #fff;
+      }
+      code,
+      .file {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.92em;
+        word-break: break-all;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      :focus-visible {
+        outline: 3px solid var(--blue-ring);
+        outline-offset: 2px;
+      }
+
+      /* ---- Wizard frame: header, scrolling main, pinned footer ---- */
+      #app {
+        position: relative;
+        height: 100%;
+      }
+      .wiz {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100dvh;
+        background: var(--panel);
+      }
+      #wiz-head {
+        padding: 12px 16px 10px;
+        border-bottom: 1px solid #263041;
+      }
+      #wiz-head:empty {
+        display: none;
+      }
+      #wiz-main {
+        overflow-y: auto;
+        padding: 18px 16px 20px;
+        outline: none;
+      }
+      #wiz-foot {
+        padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+        border-top: 1px solid #263041;
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wiz-foot:empty {
+        display: none;
+      }
+      .head-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 14px;
+        color: var(--dim);
+      }
+      .head-top b {
+        color: var(--text);
+        font-size: 15px;
+      }
+      .segs {
+        display: flex;
+        gap: 5px;
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      .segs li {
+        flex: 1;
+        height: 8px;
+        border-radius: 4px;
+        background: #374151;
+      }
+      .segs li.s-done {
+        background: var(--green);
+      }
+      .segs li.s-lost {
+        background: #6b7280;
+      }
+      .segs li.s-skipped {
+        background: transparent;
+        box-shadow: inset 0 0 0 2px var(--amber);
+      }
+      .segs li.s-current {
+        background: #fff;
+      }
+
+      @media (min-width: 700px) and (min-height: 600px) {
+        body {
+          background: #000 radial-gradient(ellipse at 50% 0%, #1e293b, #000 70%);
+        }
+        .wiz {
+          max-width: 32rem;
+          height: min(calc(100dvh - 48px), 860px);
+          margin: 24px auto;
+          border-radius: 16px;
+          overflow: hidden;
+          box-shadow: 0 20px 60px rgb(0 0 0 / 60%);
+          border: 1px solid #263041;
+        }
+      }
+      /* Phone in landscape: info left, actions in a right column. */
+      @media (orientation: landscape) and (max-height: 560px) {
+        .wiz {
+          grid-template-columns: 1fr minmax(260px, 40%);
+          grid-template-rows: auto 1fr;
+        }
+        #wiz-head {
+          grid-column: 1 / -1;
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+        #wiz-main {
+          grid-column: 1;
+          padding-top: 12px;
+        }
+        #wiz-foot {
+          grid-column: 2;
+          grid-row: 2;
+          border-top: 0;
+          border-left: 1px solid #263041;
+          overflow-y: auto;
+          justify-content: flex-start;
+        }
+        #wiz-foot > :first-child {
+          margin-top: auto;
+        }
+        #wiz-foot .btn-primary {
+          min-height: 56px;
+          font-size: 18px;
+        }
+        .wiz.no-foot #wiz-main {
+          grid-column: 1 / -1;
+        }
+        .wiz.no-foot #wiz-foot {
+          display: none;
+        }
+      }
+
+      /* ---- Typography and blocks ---- */
+      .eyebrow {
+        margin: 0 0 4px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+      .eyebrow.calm {
+        color: var(--calm);
+      }
+      .eyebrow.ok {
+        color: var(--green);
+      }
+      h1:focus,
+      h1:focus-visible {
+        outline: none;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+        line-height: 1.2;
+        outline: none;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 19px;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0 0 10px;
+      }
+      .meta {
+        color: var(--dim);
+        font-size: 15px;
+        margin-bottom: 14px;
+      }
+      .lead {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      .card {
+        background: var(--card);
+        border-radius: var(--radius);
+        padding: 14px;
+        margin: 0 0 12px;
+      }
+      .card.warn {
+        background: var(--amber-bg);
+        border: 2px solid var(--amber-line);
+      }
+      .card.calm {
+        background: var(--calm-bg);
+        border: 1px solid #475569;
+      }
+      .card.ok {
+        background: var(--green-bg);
+        border: 1px solid #16a34a;
+      }
+      .card.bad {
+        background: var(--red-bg);
+        border: 2px solid var(--red-strong);
+      }
+      .card.info {
+        background: var(--info-bg);
+        border: 2px solid #3b82f6;
+      }
+      .small {
+        font-size: 15px;
+        color: var(--dim);
+      }
+      .row-ic {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .row-ic svg {
+        flex: 0 0 auto;
+        width: 22px;
+        height: 22px;
+        margin-top: 2px;
+      }
+      .notice {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px 14px;
+        margin: 0 0 14px;
+        border-radius: var(--radius);
+        background: var(--info-bg);
+        border: 2px solid #3b82f6;
+        color: var(--info);
+      }
+      .notice b {
+        color: #fff;
+      }
+      .notice svg {
+        flex: 0 0 auto;
+        width: 22px;
+        height: 22px;
+        margin-top: 2px;
+      }
+
+      /* Comparison bars: zip on the phone vs. browser storage */
+      .cmp {
+        margin: 6px 0 10px;
+      }
+      .cmp-row + .cmp-row {
+        margin-top: 12px;
+      }
+      .cmp-label {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .cmp-label span:last-child {
+        font-weight: 400;
+        color: var(--dim);
+      }
+      .bar {
+        position: relative;
+        height: 14px;
+        border-radius: 7px;
+        background: #0b1220;
+        margin: 5px 0 4px;
+        overflow: hidden;
+      }
+      .bar i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 7px;
+        background: var(--green);
+      }
+      .bar.part i {
+        background: var(--amber);
+      }
+      .bar .gap {
+        position: absolute;
+        inset: 0 0 0 auto;
+        background: repeating-linear-gradient(
+          135deg,
+          rgb(248 113 113 / 85%) 0 4px,
+          transparent 4px 8px
+        );
+      }
+      .cmp-sub {
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .missing {
+        font-size: 18px;
+        font-weight: 700;
+        color: #fff;
+        margin: 10px 0 4px;
+      }
+      details.what {
+        margin: 0 0 12px;
+      }
+      details.what summary {
+        cursor: pointer;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        color: var(--info);
+        font-weight: 600;
+      }
+      details.what p {
+        color: var(--muted);
+        margin: 4px 0 0;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 14px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .chip.open {
+        background: var(--amber-bg);
+        color: var(--amber);
+        border: 1px solid var(--amber-line);
+      }
+      .chip.done {
+        background: var(--green-bg);
+        color: var(--green);
+      }
+      .chip.lost {
+        background: #374151;
+        color: #d1d5db;
+      }
+      .chip.skip {
+        color: var(--amber);
+        border: 1px dashed var(--amber);
+      }
+      .chip.calm {
+        background: var(--calm-bg);
+        color: var(--calm);
+      }
+      .space-chip {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        margin: 0 0 12px;
+        background: var(--amber-bg);
+        border: 1px dashed var(--amber-line);
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .space-chip svg {
+        width: 20px;
+        height: 20px;
+        flex: 0 0 auto;
+        color: var(--amber);
+        margin-top: 1px;
+      }
+
+      /* Overview list */
+      .ov-group {
+        margin: 0 0 14px;
+      }
+      .ov-group h2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ov-group h2 svg {
+        width: 22px;
+        height: 22px;
+      }
+      .ov-list {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      .ov-list li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 0;
+        border-top: 1px solid rgb(255 255 255 / 10%);
+      }
+      .ov-list li:first-child {
+        border-top: 0;
+      }
+      .ov-list .t {
+        font-weight: 700;
+      }
+      .ov-list .s {
+        font-size: 14px;
+        color: var(--dim);
+      }
+      .lock-line {
+        margin: 0;
+        font-size: 15px;
+        color: var(--dim);
+        text-align: center;
+      }
+      .lock-line svg {
+        width: 16px;
+        height: 16px;
+        vertical-align: -2px;
+        margin-right: 6px;
+      }
+
+      /* ---- Buttons ---- */
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 56px;
+        padding: 10px 16px;
+        border-radius: var(--radius);
+        border: 0;
+        font-size: 18px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+      }
+      .btn svg {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+      }
+      .btn-primary {
+        min-height: 66px;
+        font-size: 20px;
+        background: var(--blue);
+        color: #fff;
+        box-shadow: 0 4px 14px rgb(37 99 235 / 45%);
+      }
+      .btn-primary:hover {
+        background: var(--blue-hover);
+      }
+      .btn-primary.go {
+        background: #16a34a;
+        box-shadow: 0 4px 14px rgb(22 163 74 / 40%);
+      }
+      .btn-secondary {
+        background: transparent;
+        border: 2px solid #9ca3af;
+        color: #fff;
+      }
+      .btn-secondary:hover {
+        background: rgb(255 255 255 / 6%);
+      }
+      .btn-small {
+        min-height: 48px;
+        font-size: 16px;
+      }
+      .btn[disabled] {
+        opacity: 0.45;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+      .tert {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .btn-text {
+        min-height: 48px;
+        padding: 8px 6px;
+        border: 0;
+        background: none;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
+      .btn-text.loss {
+        color: var(--red);
+      }
+      .act-help {
+        margin: 0;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .act-help b {
+        color: #fff;
+      }
+
+      /* ---- Progress ---- */
+      .big-pct {
+        font-size: 64px;
+        font-weight: 800;
+        line-height: 1;
+        margin: 18px 0 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pbar {
+        height: 22px;
+        border-radius: 11px;
+        background: #0b1220;
+        overflow: hidden;
+        border: 1px solid #334155;
+      }
+      .pbar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: linear-gradient(90deg, #3b82f6, #60a5fa);
+        transition: width 0.1s linear;
+      }
+      .pnums {
+        margin: 8px 0 16px;
+        font-size: 17px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .phases {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 16px;
+      }
+      .phases li {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 6px 0;
+        color: var(--dim);
+      }
+      .phases li .dot {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid #4b5563;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+      }
+      .phases li.on {
+        color: #fff;
+        font-weight: 700;
+      }
+      .phases li.on .dot {
+        border-color: #60a5fa;
+        border-top-color: transparent;
+        animation: spin 0.9s linear infinite;
+      }
+      .phases li.ok {
+        color: var(--muted);
+      }
+      .phases li.ok .dot {
+        border-color: var(--green);
+        background: var(--green);
+      }
+      .phases li.ok .dot::after {
+        content: '';
+        width: 9px;
+        height: 5px;
+        border: solid #052e16;
+        border-width: 0 0 3px 3px;
+        transform: rotate(-45deg) translate(1px, -1px);
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* ---- Result screens ---- */
+      .big-ic {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        margin: 8px 0 14px;
+      }
+      .big-ic svg {
+        width: 40px;
+        height: 40px;
+      }
+      .big-ic.ok {
+        background: #16a34a;
+        color: #fff;
+      }
+      .big-ic.lost {
+        background: #374151;
+        color: #e5e7eb;
+      }
+      .big-ic.bad {
+        background: var(--red-strong);
+        color: #fff;
+      }
+      .checks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+      }
+      .checks li {
+        display: flex;
+        gap: 10px;
+        padding: 6px 0;
+        align-items: flex-start;
+      }
+      .checks svg {
+        width: 22px;
+        height: 22px;
+        flex: 0 0 auto;
+        margin-top: 2px;
+        color: var(--green);
+      }
+      .checks li.note svg {
+        color: var(--info);
+      }
+      .checks li.miss svg {
+        color: var(--red);
+      }
+
+      /* ---- Older recordings (status unknown) ---- */
+      .unk {
+        background: var(--calm-bg);
+        border: 1px solid #475569;
+        border-radius: var(--radius);
+        padding: 14px;
+        margin: 0 0 12px;
+      }
+      .unk-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .unk-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .unk-confirm {
+        margin-top: 10px;
+        padding: 12px;
+        border-radius: 10px;
+        background: #0b1220;
+        border: 1px solid #64748b;
+      }
+      .btn-remove {
+        background: #7f1d1d;
+        color: #fff;
+        border: 1px solid #ef4444;
+      }
+
+      /* ---- Space ---- */
+      .space-big {
+        font-size: 44px;
+        font-weight: 800;
+        line-height: 1.05;
+        margin: 10px 0 4px;
+        color: var(--amber);
+      }
+
+      /* ---- Setup mock (the normal screen after the wizard) ---- */
+      .setup-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .setup-title h1 {
+        font-size: 24px;
+      }
+      .perm-box {
+        background: rgb(55 65 81 / 50%);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin: 6px 0 12px;
+      }
+      .perm-box div {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+        font-size: 15px;
+      }
+      .perm-box .g {
+        color: var(--green);
+      }
+      .btn-blue-sm {
+        min-height: 48px;
+        font-size: 16px;
+        background: var(--blue);
+        color: #fff;
+        justify-content: flex-start;
+      }
+      .btn-enter {
+        min-height: 60px;
+        background: var(--red-strong);
+        color: #fff;
+        border-radius: 999px;
+      }
+      details.older summary {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        color: var(--calm);
+        font-weight: 600;
+      }
+
+      /* ---- Overlays: simulated Android picker, Chrome prompt, confirm sheet ---- */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        background: rgb(0 0 0 / 60%);
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      .sim-tag {
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2;
+        font:
+          700 11px/1 ui-monospace,
+          monospace;
+        letter-spacing: 0.06em;
+        background: #fde68a;
+        color: #3b2f00;
+        padding: 4px 8px;
+        border-radius: 4px;
+        border: 1px dashed #b45309;
+        white-space: nowrap;
+      }
+      .droid {
+        position: relative;
+        background: #fdfcff;
+        color: #1b1b1f;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        font-family: Roboto, system-ui, sans-serif;
+      }
+      @media (min-width: 700px) and (min-height: 600px) {
+        .droid {
+          height: min(760px, calc(100dvh - 48px));
+          width: 30rem;
+          margin: auto;
+          border-radius: 16px;
+          overflow: hidden;
+        }
+        #overlay {
+          justify-content: center;
+        }
+      }
+      .droid-bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 30px 12px 10px;
+        background: #f1f0f7;
+        font-size: 20px;
+      }
+      .droid-bar button {
+        width: 48px;
+        height: 48px;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: #1b1b1f;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+      .droid-bar svg {
+        width: 24px;
+        height: 24px;
+      }
+      .droid-crumb {
+        padding: 10px 18px;
+        font-size: 14px;
+        color: #44474f;
+        border-bottom: 1px solid #e3e2ec;
+      }
+      .droid-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        overflow-y: auto;
+        flex: 1;
+      }
+      .droid-list button {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        width: 100%;
+        min-height: 68px;
+        padding: 8px 18px;
+        border: 0;
+        background: none;
+        text-align: left;
+        color: #1b1b1f;
+        cursor: pointer;
+      }
+      .droid-list button:hover {
+        background: #ecebf4;
+      }
+      .droid-ic {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #dde3f9;
+        color: #3b4f8f;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+      }
+      .droid-ic svg {
+        width: 22px;
+        height: 22px;
+      }
+      .droid-name {
+        font-size: 16px;
+        word-break: break-all;
+      }
+      .droid-sub {
+        font-size: 13px;
+        color: #5d5f67;
+      }
+      .droid-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+        border-top: 1px solid #e3e2ec;
+      }
+      .droid-btn {
+        min-height: 48px;
+        padding: 0 20px;
+        border-radius: 24px;
+        border: 0;
+        font-weight: 600;
+        font-size: 15px;
+        cursor: pointer;
+        background: none;
+        color: #3b4f8f;
+      }
+      .droid-btn.fill {
+        background: #3b4f8f;
+        color: #fff;
+      }
+      .droid-field {
+        margin: 18px;
+        border: 2px solid #3b4f8f;
+        border-radius: 6px;
+        padding: 6px 12px 8px;
+      }
+      .droid-field label {
+        display: block;
+        font-size: 12px;
+        color: #3b4f8f;
+      }
+      .droid-field input {
+        width: 100%;
+        border: 0;
+        outline: none;
+        font-size: 17px;
+        color: #1b1b1f;
+        background: none;
+        padding: 4px 0;
+      }
+      .chrome-wrap {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        position: relative;
+      }
+      .chrome-dlg {
+        width: min(340px, 100%);
+        background: #fff;
+        color: #1f1f1f;
+        border-radius: 24px;
+        padding: 24px 22px 14px;
+        font-family: Roboto, system-ui, sans-serif;
+        box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+      }
+      .chrome-dlg h2 {
+        font-size: 20px;
+        font-weight: 500;
+        margin: 0 0 10px;
+      }
+      .chrome-dlg p {
+        color: #444;
+        font-size: 15px;
+      }
+      .chrome-dlg .droid-foot {
+        border: 0;
+        padding: 8px 0 0;
+      }
+      .sheet {
+        position: relative;
+        background: var(--card);
+        border-radius: 20px 20px 0 0;
+        padding: 20px 16px calc(18px + env(safe-area-inset-bottom));
+        max-height: 92dvh;
+        overflow-y: auto;
+        border-top: 3px solid var(--red-strong);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      @media (min-width: 700px) and (min-height: 600px) {
+        .sheet {
+          width: 30rem;
+          margin: auto;
+          border-radius: 20px;
+        }
+      }
+      .sheet h2 {
+        font-size: 22px;
+        margin: 0;
+      }
+      .sheet ul {
+        margin: 0;
+        padding-left: 20px;
+        color: var(--muted);
+      }
+      .cf-check {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px;
+        border-radius: 12px;
+        background: #0b1220;
+        border: 2px solid #64748b;
+        cursor: pointer;
+        font-size: 16px;
+      }
+      .cf-check:has(input:checked) {
+        border-color: var(--red);
+      }
+      .cf-check input {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 auto;
+        margin: 0;
+        accent-color: var(--red-strong);
+      }
+      .hold {
+        position: relative;
+        overflow: hidden;
+        min-height: 64px;
+        border-radius: var(--radius);
+        border: 2px solid var(--red-strong);
+        background: #450a0a;
+        color: #fff;
+        font-size: 18px;
+        font-weight: 700;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+      }
+      .hold[disabled] {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .hold-fill {
+        position: absolute;
+        inset: 0;
+        background: var(--red-strong);
+        transform-origin: left;
+        transform: scaleX(0);
+      }
+      .hold-label {
+        position: relative;
+      }
+      .hold-hint {
+        margin: -4px 0 0;
+        text-align: center;
+        font-size: 14px;
+        color: var(--dim);
+      }
+      .hold-hint.warn {
+        color: var(--amber);
+      }
+
+      /* ---- Prototype controls: deliberately NOT app-styled ---- */
+      #proto {
+        position: fixed;
+        z-index: 100;
+        top: 8px;
+        right: 8px;
+        width: min(290px, calc(100% - 16px));
+        max-height: calc(100% - 16px);
+        overflow-y: auto;
+        background: #fffbea;
+        color: #3b2f00;
+        border: 2px dashed #b45309;
+        border-radius: 8px;
+        font:
+          12px/1.35 ui-monospace,
+          Consolas,
+          monospace;
+        box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+      }
+      #proto.collapsed {
+        width: auto;
+        top: 42%;
+        right: 0;
+        border-right: 0;
+        border-radius: 8px 0 0 8px;
+      }
+      #proto.collapsed #proto-toggle {
+        min-height: 40px;
+        padding: 6px 8px;
+      }
+      #proto.collapsed .pc-long {
+        display: none;
+      }
+      #proto-toggle {
+        display: flex;
+        gap: 6px;
+        width: 100%;
+        min-height: 34px;
+        padding: 6px 10px;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: left;
+      }
+      #proto.collapsed #proto-body {
+        display: none;
+      }
+      #proto-body {
+        padding: 0 10px 10px;
+      }
+      .pc-group {
+        margin-top: 8px;
+      }
+      .pc-group > span {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 3px;
+      }
+      .pc-group select {
+        width: 100%;
+        min-height: 32px;
+        font: inherit;
+        color: #3b2f00;
+        background: #fff;
+        border: 1px solid #b45309;
+        border-radius: 5px;
+      }
+      .seg {
+        display: flex;
+        gap: 4px;
+      }
+      .seg button {
+        flex: 1;
+        min-height: 30px;
+        padding: 3px 5px;
+        border: 1px solid #b45309;
+        border-radius: 5px;
+        background: #fff;
+        color: #3b2f00;
+        font: inherit;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed='true'] {
+        background: #b45309;
+        color: #fff;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .phases li.on .dot {
+          animation: none;
+          border-top-color: #60a5fa;
+        }
+        .pbar i {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="wiz" id="wiz">
+        <header id="wiz-head"></header>
+        <main id="wiz-main" tabindex="-1"></main>
+        <footer id="wiz-foot"></footer>
+      </div>
+      <div id="overlay" hidden></div>
+      <div id="sr" class="sr-only" aria-live="polite"></div>
+
+      <aside id="proto" aria-label="Prototype controls">
+        <button id="proto-toggle" aria-expanded="true">
+          <span id="proto-caret">▾</span
+          ><span>PROTO<span class="pc-long">TYPE CONTROLS</span></span>
+        </button>
+        <div id="proto-body">
+          <div class="pc-group">
+            <span>Jump to state</span>
+            <select id="pc-state">
+              <option value="overview">overview (start)</option>
+              <option value="rec">recording step</option>
+              <option value="picker">Android file picker</option>
+              <option value="perm">Chrome write prompt</option>
+              <option value="wrongfile">picked a different zip</option>
+              <option value="cancelled">picker cancelled</option>
+              <option value="denied">write not allowed</option>
+              <option value="savepicker">save-as-new picker</option>
+              <option value="progress">writing (progress)</option>
+              <option value="stopped">writing stopped by user</option>
+              <option value="fail">write failed</option>
+              <option value="done">completed in place</option>
+              <option value="copied">saved as a new file</option>
+              <option value="confirm">accept-loss sheet</option>
+              <option value="lost">loss accepted</option>
+              <option value="locked">one decided later (locked)</option>
+              <option value="allcopy">all: folder picker</option>
+              <option value="batch">all: writing 3 copies</option>
+              <option value="allconfirm">all: accept-loss sheet</option>
+              <option value="unknown">older, status unknown</option>
+              <option value="space">low phone storage step</option>
+              <option value="setup">normal setup</option>
+            </select>
+          </div>
+          <div class="pc-group">
+            <span>Recording (for recording states)</span>
+            <div class="seg" data-key="rec">
+              <button data-v="1">1</button>
+              <button data-v="2">2</button>
+              <button data-v="3">3</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Write result</span>
+            <div class="seg" data-key="write">
+              <button data-v="ok">works</button>
+              <button data-v="fail">fails at 62 %</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Phone storage</span>
+            <div class="seg" data-key="space">
+              <button data-v="ok">18 GB free</button>
+              <button data-v="low">0.7 GB free</button>
+            </div>
+          </div>
+          <div class="pc-group">
+            <span>Write speed</span>
+            <div class="seg" data-key="speed">
+              <button data-v="real">real</button>
+              <button data-v="fast">fast</button>
+              <button data-v="paused">paused</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <script>
+      'use strict';
+
+      // ---------------------------------------------------------------
+      // Fake data. Sizes are the complete zip; "missingImages" is an
+      // estimate (the picked zip cannot be read back without permission).
+      // ---------------------------------------------------------------
+      const RECS = [
+        {
+          id: 'r1',
+          title: 'Courtyard loop',
+          file: 'rec-2026-11-29-1412.zip',
+          when: 'Sat 29 Nov, 14:12',
+          mins: 38,
+          sizeMB: 412,
+          images: 1812,
+          missingImages: 53,
+          lastSaved: 'Sat 29 Nov, 14:49',
+          cause:
+            'A background save was still running when you pressed Stop, so the last images and session.json never reached the zip. The recorder did not report it at the time.',
+        },
+        {
+          id: 'r2',
+          title: 'Park walk',
+          file: 'rec-2026-11-29-1608.zip',
+          when: 'Sat 29 Nov, 16:08',
+          mins: 21,
+          sizeMB: 236,
+          images: 1004,
+          missingImages: 210,
+          lastSaved: 'Sat 29 Nov, 16:25',
+          cause:
+            'The page was closed while the zip was being saved, so the save stopped before the last minutes.',
+        },
+        {
+          id: 'r3',
+          title: 'Parking deck, level 2',
+          file: 'rec-2026-11-30-0921.zip',
+          when: 'Sun 30 Nov, 09:21',
+          mins: 6,
+          sizeMB: 74,
+          images: 318,
+          missingImages: 41,
+          lastSaved: 'Sun 30 Nov, 09:26',
+          cause:
+            'The recording ended when Chrome was closed, before its final save could run.',
+        },
+      ];
+      const UNKNOWN = [
+        {
+          id: 'u1',
+          title: 'Bridge test',
+          file: 'rec-2026-11-21-1033.zip',
+          when: 'Fri 21 Nov, 10:33',
+          mins: 17,
+          sizeMB: 188,
+          images: 802,
+        },
+        {
+          id: 'u2',
+          title: 'Indoor stairs',
+          file: 'rec-2026-11-24-1650.zip',
+          when: 'Mon 24 Nov, 16:50',
+          mins: 9,
+          sizeMB: 97,
+          images: 405,
+        },
+      ];
+      const MB_PER_MIN = 11;
+      const FREE_MB = { ok: 18400, low: 700 };
+
+      // ---------------------------------------------------------------
+      // Icons
+      // ---------------------------------------------------------------
+      const svg = (p, extra = '') =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${p}</svg>`;
+      const IC = {
+        warn: svg(
+          '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
+        ),
+        check: svg('<path d="M20 6 9 17l-5-5"/>'),
+        info: svg(
+          '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'
+        ),
+        clock: svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+        file: svg(
+          '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'
+        ),
+        zip: svg(
+          '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M10 4h2M10 7h2M10 10h2M10 13h2v3h-2z"/>'
+        ),
+        folder: svg(
+          '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'
+        ),
+        plus: svg(
+          '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 11v6M9 14h6"/>'
+        ),
+        lock: svg(
+          '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+        ),
+        x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+        back: svg('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+        menu: svg('<path d="M3 6h18M3 12h18M3 18h18"/>'),
+        disk: svg(
+          '<path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zM6 16h.01M10 16h.01"/>'
+        ),
+        image: svg(
+          '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'
+        ),
+        trash: svg(
+          '<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/>'
+        ),
+      };
+
+      // ---------------------------------------------------------------
+      // Helpers
+      // ---------------------------------------------------------------
+      const $ = (id) => document.getElementById(id);
+      const n = (x) => Math.round(x).toLocaleString('en-US');
+      const mb = (x) =>
+        x >= 1000 ? (x / 1000).toFixed(1) + ' GB' : Math.round(x) + ' MB';
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              '&': '&amp;',
+              '<': '&lt;',
+              '>': '&gt;',
+              '"': '&quot;',
+              "'": '&#39;',
+            })[c]
+        );
+      const missingText = (r) =>
+        `about ${n(r.missingImages)} images and session.json`;
+      const copyName = (file) => file.replace(/\.zip$/, '-complete.zip');
+
+      // ---------------------------------------------------------------
+      // State
+      // ---------------------------------------------------------------
+      const params = new URLSearchParams(location.search);
+      const pick = (k, allowed, def) =>
+        allowed.includes(params.get(k)) ? params.get(k) : def;
+      const opts = {
+        rec: pick('rec', ['1', '2', '3'], '1'),
+        write: pick('write', ['ok', 'fail'], 'ok'),
+        space: pick('space', ['ok', 'low'], 'ok'),
+        speed: pick('speed', ['real', 'fast', 'paused'], 'real'),
+      };
+
+      function fresh() {
+        return {
+          step: 'overview', // overview | rec | batch | unknown | space | setup
+          cur: 0,
+          sub: 'main', // main | done | lost | fail
+          lastMode: null, // inplace | copy
+          lastFile: null,
+          failInfo: null,
+          notice: null,
+          overlay: null,
+          job: null,
+          recStatus: Object.fromEntries(RECS.map((r) => [r.id, 'open'])),
+          unkStatus: Object.fromEntries(UNKNOWN.map((u) => [u.id, 'open'])),
+          unkNotice: {},
+          unkConfirm: null,
+          batchResult: null,
+          freedMB: 0,
+          unknownSeen: false,
+          spaceSeen: false,
+          spaceChecked: false,
+        };
+      }
+      let st = fresh();
+
+      const isDecided = (s) =>
+        s === 'completed' || s === 'copied' || s === 'lost';
+      const pendingRecs = () =>
+        RECS.map((r, i) => i).filter(
+          (i) => !isDecided(st.recStatus[RECS[i].id])
+        );
+      const freeMB = () => FREE_MB[opts.space] + st.freedMB;
+      const spaceLow = () => opts.space === 'low';
+      const unknownOpen = () =>
+        UNKNOWN.filter((u) => st.unkStatus[u.id] === 'open');
+
+      // Where the wizard goes after a decision.
+      function nextTarget() {
+        const open = RECS.findIndex((r) => st.recStatus[r.id] === 'open');
+        if (open >= 0) return { step: 'rec', idx: open };
+        const skipped = RECS.findIndex((r) => st.recStatus[r.id] === 'skipped');
+        if (skipped >= 0) return { step: 'rec', idx: skipped };
+        if (unknownOpen().length && !st.unknownSeen) return { step: 'unknown' };
+        if (spaceLow() && !st.spaceSeen) return { step: 'space' };
+        return { step: 'setup' };
+      }
+      function nextLabel() {
+        const t = nextTarget();
+        if (t.step === 'rec') {
+          const r = RECS[t.idx];
+          const again =
+            st.recStatus[r.id] === 'skipped' ? ' (decided later)' : '';
+          return `Next: ${r.title}${again}`;
+        }
+        if (t.step === 'unknown') return 'Next: older recordings';
+        if (t.step === 'space') return 'Next: phone storage';
+        return 'Continue to setup';
+      }
+      function goNext() {
+        const t = nextTarget();
+        go(t.step, t.idx);
+      }
+      function go(step, idx) {
+        st.step = step;
+        if (idx !== undefined) st.cur = idx;
+        st.sub = 'main';
+        st.notice = null;
+        st.overlay = null;
+        st.unkConfirm = null;
+        if (step === 'space') st.spaceSeen = true;
+        if (step === 'unknown') st.unknownSeen = true;
+        render(true);
+      }
+
+      // ---------------------------------------------------------------
+      // Header: the wizard's step tracker
+      // ---------------------------------------------------------------
+      function renderHead() {
+        if (st.step === 'setup') return '';
+        const segs = [{ key: 'overview' }];
+        RECS.forEach((r, i) => segs.push({ key: 'rec', i, r }));
+        segs.push({ key: 'unknown' });
+        if (spaceLow()) segs.push({ key: 'space' });
+        const order = ['overview', 'rec', 'batch', 'unknown', 'space'];
+        const curRank = order.indexOf(st.step === 'batch' ? 'rec' : st.step);
+        const items = segs
+          .map((s) => {
+            let cls = '';
+            let label = '';
+            if (s.key === 'rec') {
+              const status = st.recStatus[s.r.id];
+              label = `${s.r.title}: ${status}`;
+              if (st.step === 'rec' && st.cur === s.i) cls = 's-current';
+              else if (status === 'completed' || status === 'copied')
+                cls = 's-done';
+              else if (status === 'lost') cls = 's-lost';
+              else if (status === 'skipped') cls = 's-skipped';
+            } else {
+              label = s.key;
+              const rank = order.indexOf(s.key);
+              if (st.step === s.key) cls = 's-current';
+              else if (rank < curRank && s.key !== 'unknown') cls = 's-done';
+              else if (s.key === 'unknown' && curRank > rank) cls = 's-done';
+            }
+            return `<li class="${cls}" title="${esc(label)}"><span class="sr-only">${esc(label)}</span></li>`;
+          })
+          .join('');
+        let where = 'Overview';
+        if (st.step === 'rec')
+          where = `Incomplete zip ${st.cur + 1} of ${RECS.length}`;
+        if (st.step === 'batch') where = 'All incomplete zips';
+        if (st.step === 'unknown') where = 'Older recordings';
+        if (st.step === 'space') where = 'Phone storage';
+        return `<div class="head-top"><b>Before you record</b><span>${where}</span></div><ol class="segs" aria-label="Progress">${items}</ol>`;
+      }
+
+      // ---------------------------------------------------------------
+      // Overview
+      // ---------------------------------------------------------------
+      function statusChip(s) {
+        return {
+          open: '<span class="chip open">Incomplete</span>',
+          skipped: '<span class="chip skip">Decide later</span>',
+          completed: '<span class="chip done">Completed</span>',
+          copied: '<span class="chip done">New copy saved</span>',
+          lost: '<span class="chip lost">Loss accepted</span>',
+        }[s];
+      }
+      function spaceRow() {
+        const f = freeMB();
+        if (!spaceLow())
+          return `<div class="card"><div class="row-ic" style="color:var(--dim)">${IC.disk}<div><b>Phone storage:</b> ${mb(f)} free. Enough for long recordings.</div></div></div>`;
+        return `<div class="card warn"><div class="row-ic"><span style="color:var(--amber)">${IC.disk}</span><div><b>Phone storage almost full: ${mb(f)} free</b><br/><span class="small" style="color:var(--muted)">About ${n(f / MB_PER_MIN)} minutes of recording. Completing the zips below needs room too, so do them first.</span></div></div></div>`;
+      }
+      function renderOverview() {
+        const pend = pendingRecs();
+        const skippedOnly =
+          pend.length &&
+          pend.every((i) => st.recStatus[RECS[i].id] === 'skipped');
+        const list = RECS.map(
+          (r) =>
+            `<li><div><div class="t">${esc(r.title)}</div><div class="s">${esc(r.when)} · ${r.mins} min · ${missingText(r)} missing</div></div>${statusChip(st.recStatus[r.id])}</li>`
+        ).join('');
+        const unk = UNKNOWN.map(
+          (u) =>
+            `<li><div><div class="t">${esc(u.title)}</div><div class="s">${esc(u.when)} · ${u.mins} min · ${mb(u.sizeMB)}</div></div><span class="chip calm">Status unknown</span></li>`
+        ).join('');
+        const lead = pend.length
+          ? `<p class="lead">${pend.length === 1 ? '1 zip' : pend.length + ' zips'} on your phone ${pend.length === 1 ? 'is' : 'are'} incomplete. <b>Nothing is lost yet:</b> the missing data is still in this browser and can be written into ${pend.length === 1 ? 'it' : 'them'} now.</p><p class="small">We go through them one at a time. Each takes about a minute.</p>`
+          : `<p class="lead">Every incomplete zip has a decision.</p>`;
+        const main = `
+          <p class="eyebrow">Before you record</p>
+          <h1 tabindex="-1">${skippedOnly ? 'One decision left' : 'Some recordings are not saved completely'}</h1>
+          ${lead}
+          <section class="card warn ov-group" aria-labelledby="ov-inc">
+            <h2 id="ov-inc"><span style="color:var(--amber);display:flex">${IC.warn}</span>Incomplete zips</h2>
+            <ul class="ov-list">${list}</ul>
+          </section>
+          <section class="card calm ov-group" aria-labelledby="ov-unk">
+            <h2 id="ov-unk" style="color:var(--calm)">Older recordings, status unknown</h2>
+            <p class="small" style="margin:0">Made before 29 Nov, when the recorder did not note whether a zip was finished. Probably complete; you can check them after the incomplete ones.</p>
+            <ul class="ov-list">${unk}</ul>
+          </section>
+          ${spaceRow()}
+          ${
+            pend.length > 1 && !skippedOnly
+              ? `<details class="what"><summary>Other options: all ${pend.length} at once</summary>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+                <button class="btn btn-secondary btn-small" data-act="all-copy">${IC.folder}Save complete copies of all ${pend.length} into a folder</button>
+                <p class="small" style="margin:0">One folder pick instead of one file pick each. The old incomplete zips stay as they are.</p>
+                <button class="btn-text loss" data-act="all-loss">I accept losing the missing data of all ${pend.length}</button>
+              </div></details>`
+              : ''
+          }`;
+        let foot;
+        if (pend.length) {
+          const t = nextTarget();
+          const r = RECS[t.idx];
+          foot = `
+            <button class="btn btn-primary" data-act="next">${skippedOnly ? 'Continue with' : 'Start with'} ${esc(r.title)}</button>
+            <p class="lock-line">${IC.lock}Start recording unlocks when each incomplete zip is completed or its loss is accepted.</p>`;
+        } else {
+          foot = `<button class="btn btn-primary" data-act="next">${nextLabel()}</button>`;
+        }
+        return { main, foot };
+      }
+
+      // ---------------------------------------------------------------
+      // One recording
+      // ---------------------------------------------------------------
+      function noticeHtml(r) {
+        const t = st.notice;
+        if (!t) return '';
+        const msgs = {
+          cancelled: `<b>No file was picked, so nothing changed.</b> ${esc(r.title)} is still listed. Pick the zip again, or save a complete copy as a new file.`,
+          wrongfile: `<b>That was <span class="file">${esc(t.file || '')}</span>, a different file.</b> Nothing was written. Pick <span class="file">${esc(r.file)}</span> in Download.`,
+          denied: `<b>Chrome was not allowed to save changes to the zip, so nothing changed.</b> Try again and choose Allow, or save a complete copy as a new file.`,
+          stopped: `<b>Writing was stopped at ${mb(t.atMB || 0)}.</b> The zip on your phone was not changed and nothing was deleted from this browser.`,
+          savecancelled: `<b>No new file was saved, so nothing changed.</b> ${esc(r.title)} is still listed.`,
+        };
+        return `<div class="notice" role="status">${IC.info}<div>${msgs[t.type] || ''}</div></div>`;
+      }
+      function spaceChip(r) {
+        if (!spaceLow()) return '';
+        return `<div class="space-chip">${IC.disk}<div>Phone storage: <b>${mb(freeMB())} free.</b> Writing this zip needs about ${mb(r.sizeMB)} while Android saves it. Completing it frees ${mb(r.sizeMB)} of browser storage afterwards.</div></div>`;
+      }
+      function renderRecMain(r) {
+        const haveImgs = r.images - r.missingImages;
+        const pct = (haveImgs / r.images) * 100;
+        const main = `
+          ${noticeHtml(r)}
+          <p class="eyebrow">Incomplete zip · ${st.cur + 1} of ${RECS.length}${st.recStatus[r.id] === 'skipped' ? ' · decided later' : ''}</p>
+          <h1 tabindex="-1">${esc(r.title)}</h1>
+          <p class="meta">${esc(r.when)} · ${r.mins} min · ${mb(r.sizeMB)} when complete</p>
+          <section class="card warn" aria-labelledby="miss-h">
+            <h2 id="miss-h">The zip on your phone is incomplete</h2>
+            <div class="cmp">
+              <div class="cmp-row">
+                <div class="cmp-label"><span>Zip on your phone</span><span>last saved ${esc(r.lastSaved.split(', ')[1])}</span></div>
+                <div class="bar part" role="img" aria-label="Zip on your phone holds about ${Math.round(pct)} percent"><i style="width:${pct}%"></i><span class="gap" style="width:${100 - pct}%"></span></div>
+                <div class="cmp-sub">about ${n(haveImgs)} of ${n(r.images)} images, <b>no session.json</b></div>
+                <div class="small"><span class="file">Download/${esc(r.file)}</span></div>
+              </div>
+              <div class="cmp-row">
+                <div class="cmp-label"><span>Still in this browser</span><span>temporary</span></div>
+                <div class="bar" role="img" aria-label="Browser storage holds everything"><i style="width:100%"></i></div>
+                <div class="cmp-sub">all ${n(r.images)} images and session.json</div>
+              </div>
+            </div>
+            <p class="missing">Missing from the zip: ${missingText(r)}.</p>
+            <p class="small" style="color:var(--muted);margin:0">Without session.json the zip cannot be replayed or processed.</p>
+          </section>
+          <div class="card">
+            <div class="row-ic"><span style="color:var(--amber)">${IC.clock}</span><div><b>Write it now, while the data is still here.</b> This browser's storage is only temporary: Chrome may clear it when the phone runs low on space, and clearing the site's data removes it.</div></div>
+          </div>
+          ${spaceChip(r)}
+          <details class="what"><summary>What happened?</summary><p>${esc(r.cause)}</p></details>`;
+        const foot = `
+          <p class="act-help">Android opens the file picker: pick <b class="file">${esc(r.file)}</b> in Download. It asks again because the permission to write it ended when the page reloaded.</p>
+          <button class="btn btn-primary" data-act="pick">${IC.zip}Pick the zip to complete it</button>
+          <button class="btn btn-secondary" data-act="save-new">${IC.plus}Save a complete copy as a new file</button>
+          <div class="tert">
+            <button class="btn-text" data-act="later">Decide later</button>
+            <button class="btn-text loss" data-act="loss">I accept losing this data</button>
+          </div>`;
+        return { main, foot };
+      }
+      function renderRecDone(r) {
+        const inplace = st.lastMode === 'inplace';
+        const main = `
+          <div class="big-ic ok">${IC.check}</div>
+          <p class="eyebrow ok">${inplace ? 'Zip completed' : 'Complete copy saved'}</p>
+          <h1 tabindex="-1">${esc(r.title)} is complete</h1>
+          <ul class="checks">
+            <li>${IC.check}<div>All ${n(r.images)} images and session.json are in the zip.</div></li>
+            ${
+              inplace
+                ? `<li>${IC.check}<div>Saved over <span class="file">Download/${esc(r.file)}</span> (${mb(r.sizeMB)}).</div></li>`
+                : `<li>${IC.check}<div>New file <span class="file">Download/${esc(st.lastFile)}</span> (${mb(r.sizeMB)}).</div></li>
+                   <li class="note">${IC.info}<div>The old incomplete <span class="file">${esc(r.file)}</span> is still in Download. Copy the new file off the phone, then delete the old one in Files.</div></li>`
+            }
+            <li>${IC.check}<div>The temporary copy in this browser was removed: ${mb(r.sizeMB)} freed.</div></li>
+          </ul>`;
+        const foot = `<button class="btn btn-primary go" data-act="next">${nextLabel()}</button>`;
+        return { main, foot };
+      }
+      function renderRecLost(r) {
+        const main = `
+          <div class="big-ic lost">${IC.trash}</div>
+          <p class="eyebrow calm">Loss accepted</p>
+          <h1 tabindex="-1">${esc(r.title)}</h1>
+          <ul class="checks">
+            <li class="miss">${IC.x}<div>Its data was deleted from this browser (${mb(r.sizeMB)} freed).</div></li>
+            <li class="note">${IC.info}<div><span class="file">Download/${esc(r.file)}</span> stays incomplete: ${missingText(r)} are missing.</div></li>
+          </ul>`;
+        const foot = `<button class="btn btn-primary" data-act="next">${nextLabel()}</button>`;
+        return { main, foot };
+      }
+      function renderRecFail(r) {
+        const f = st.failInfo || { atMB: r.sizeMB * 0.62, mode: 'inplace' };
+        const target = f.mode === 'inplace' ? r.file : copyName(r.file);
+        const main = `
+          <div class="big-ic bad">${IC.x}</div>
+          <p class="eyebrow">Not completed</p>
+          <h1 tabindex="-1">Writing stopped at ${mb(f.atMB)} of ${mb(r.sizeMB)}</h1>
+          <p class="lead">Android reported a write error while saving <span class="file">${esc(target)}</span>.</p>
+          <ul class="checks">
+            <li>${IC.check}<div>${f.mode === 'inplace' ? 'The zip on your phone was not changed: it is as incomplete as before, not worse.' : 'No new file was left behind.'}</div></li>
+            <li>${IC.check}<div>Nothing was deleted from this browser. ${esc(r.title)} is still listed.</div></li>
+          </ul>
+          <div class="card"><p style="margin:0" class="small">Common causes: the phone ran out of space, or the file was moved or renamed in Files while the recorder wrote it.</p></div>
+          ${spaceChip(r)}`;
+        const foot = `
+          <button class="btn btn-primary" data-act="${f.mode === 'inplace' ? 'pick' : 'save-new'}">Try again</button>
+          ${f.mode === 'inplace' ? `<button class="btn btn-secondary" data-act="save-new">${IC.plus}Save a complete copy as a new file</button>` : `<button class="btn btn-secondary" data-act="pick">${IC.zip}Pick the old zip instead</button>`}
+          <div class="tert"><button class="btn-text" data-act="later">Decide later</button><button class="btn-text loss" data-act="loss">I accept losing this data</button></div>`;
+        return { main, foot };
+      }
+
+      // ---------------------------------------------------------------
+      // All at once (result of the folder copy or of accepting all losses)
+      // ---------------------------------------------------------------
+      function renderBatch() {
+        const b = st.batchResult;
+        if (b.kind === 'lost') {
+          const main = `
+            <div class="big-ic lost">${IC.trash}</div>
+            <p class="eyebrow calm">Loss accepted</p>
+            <h1 tabindex="-1">${b.items.length} recordings</h1>
+            <ul class="checks">${b.items
+              .map(
+                (i) =>
+                  `<li class="miss">${IC.x}<div><b>${esc(RECS[i].title)}</b>: deleted from this browser. <span class="file">${esc(RECS[i].file)}</span> stays incomplete (${missingText(RECS[i])} missing).</div></li>`
+              )
+              .join('')}</ul>
+            <p class="small">${mb(b.items.reduce((s, i) => s + RECS[i].sizeMB, 0))} of browser storage freed.</p>`;
+          return {
+            main,
+            foot: `<button class="btn btn-primary" data-act="next">${nextLabel()}</button>`,
+          };
+        }
+        const rows = b.items
+          .map((i, k) => {
+            const r = RECS[i];
+            if (k < b.doneCount)
+              return `<li>${IC.check}<div><b>${esc(r.title)}</b>: complete copy saved as <span class="file">${esc(copyName(r.file))}</span>.</div></li>`;
+            if (k === b.doneCount && b.failed)
+              return `<li class="miss">${IC.x}<div><b>${esc(r.title)}</b>: writing stopped at ${mb(b.failAtMB)} of ${mb(r.sizeMB)}. Nothing was deleted; it is still listed.</div></li>`;
+            return `<li class="note">${IC.info}<div><b>${esc(r.title)}</b>: not started, still listed.</div></li>`;
+          })
+          .join('');
+        const ok = !b.failed;
+        const main = `
+          <div class="big-ic ${ok ? 'ok' : 'bad'}">${ok ? IC.check : IC.x}</div>
+          <p class="eyebrow ${ok ? 'ok' : ''}">${ok ? 'Complete copies saved' : 'Stopped partway'}</p>
+          <h1 tabindex="-1">${ok ? 'All ' + b.items.length + ' zips are complete' : b.doneCount + ' of ' + b.items.length + ' saved'}</h1>
+          <ul class="checks">${rows}</ul>
+          ${ok ? `<div class="card"><p class="small" style="margin:0">The new files are in <span class="file">Download</span>, next to the old incomplete zips. Copy the new ones off the phone, then delete the old ones in Files. The temporary copies in this browser were removed.</p></div>` : `<div class="card"><p class="small" style="margin:0">Android reported a write error. The rest can be done one at a time, with the same choices.</p></div>`}`;
+        return {
+          main,
+          foot: `<button class="btn btn-primary ${ok ? 'go' : ''}" data-act="next">${ok ? nextLabel() : 'Continue one at a time'}</button>`,
+        };
+      }
+
+      // ---------------------------------------------------------------
+      // Older recordings (status unknown): one calm step for the group
+      // ---------------------------------------------------------------
+      function renderUnknown() {
+        const total = UNKNOWN.reduce(
+          (s, u) => s + (st.unkStatus[u.id] === 'open' ? u.sizeMB : 0),
+          0
+        );
+        const cards = UNKNOWN.map((u) => {
+          const s = st.unkStatus[u.id];
+          const nt = st.unkNotice[u.id];
+          let body;
+          if (s === 'copied')
+            body = `<p style="margin:8px 0 0" class="row-ic"><span style="color:var(--green)">${IC.check}</span><span>Complete copy saved as <span class="file">${esc(copyName(u.file))}</span>. Browser copy removed (${mb(u.sizeMB)} freed).</span></p>`;
+          else if (s === 'removed')
+            body = `<p style="margin:8px 0 0" class="row-ic"><span style="color:var(--dim)">${IC.trash}</span><span>Removed from this browser (${mb(u.sizeMB)} freed). The zip on your phone was not touched.</span></p>`;
+          else if (st.unkConfirm === u.id)
+            body = `<div class="unk-confirm" role="group" aria-label="Confirm removal">
+                <p style="margin:0 0 10px"><b>Remove ${mb(u.sizeMB)} from this browser?</b> The zip on your phone is not touched. If that zip happens to be incomplete, the missing part is gone for good.</p>
+                <div class="unk-actions"><button class="btn btn-secondary btn-small" data-act="unk-keep" data-id="${u.id}">Keep it</button><button class="btn btn-small btn-remove" data-act="unk-remove-yes" data-id="${u.id}">Remove</button></div>
+              </div>`;
+          else
+            body = `${nt ? `<div class="notice" style="margin:10px 0 0">${IC.info}<div>${nt}</div></div>` : ''}<div class="unk-actions">
+                <button class="btn btn-secondary btn-small" data-act="unk-copy" data-id="${u.id}">Save a complete copy</button>
+                <button class="btn btn-secondary btn-small" data-act="unk-remove" data-id="${u.id}">Remove from browser</button>
+              </div>`;
+          const chip =
+            s === 'copied'
+              ? '<span class="chip done">Copy saved</span>'
+              : s === 'removed'
+                ? '<span class="chip lost">Removed</span>'
+                : '<span class="chip calm">Status unknown</span>';
+          return `<article class="unk"><div class="unk-top"><div><b>${esc(u.title)}</b><div class="small">${esc(u.when)} · ${u.mins} min · ${mb(u.sizeMB)} · <span class="file">${esc(u.file)}</span></div></div>${chip}</div>${body}</article>`;
+        }).join('');
+        const main = `
+          <p class="eyebrow calm">Older recordings</p>
+          <h1 tabindex="-1">${UNKNOWN.length} recordings, status unknown</h1>
+          <p class="lead">These were made before 29 Nov, when the recorder did not yet note whether a zip was finished. <b>Their zips are probably complete.</b></p>
+          <p class="small">Their data is also still in this browser${total ? `, taking ${mb(total)}` : ''}. If you are unsure about one, save a complete copy as a new file. If you know its zip is fine, remove it to free the space.</p>
+          ${cards}`;
+        const left = unknownOpen().length;
+        const foot = `
+          <button class="btn btn-primary ${left ? '' : 'go'}" data-act="next">${left ? 'Continue, keep the rest for now' : nextLabel()}</button>
+          ${left ? `<p class="lock-line">These do not block recording. Kept ones stay listed in the setup screen.</p>` : ''}`;
+        return { main, foot };
+      }
+
+      // ---------------------------------------------------------------
+      // Phone storage step (only when low)
+      // ---------------------------------------------------------------
+      function renderSpace() {
+        const f = freeMB();
+        const low = spaceLow();
+        const main = `
+          <p class="eyebrow">Phone storage</p>
+          <h1 tabindex="-1">${!low ? 'Enough space now' : f < 1000 ? 'Your phone is almost full' : 'Phone storage is still low'}</h1>
+          <p class="space-big">${mb(f)} free</p>
+          <p class="lead">About <b>${n(f / MB_PER_MIN)} minutes</b> of recording, at about ${MB_PER_MIN} MB per minute.</p>
+          ${st.freedMB ? `<div class="card ok"><div class="row-ic"><span style="color:var(--green)">${IC.check}</span><div>This check already freed ${mb(st.freedMB)} of browser storage.</div></div></div>` : ''}
+          <div class="card"><div class="row-ic"><span style="color:var(--amber)">${IC.clock}</span><div><b>Why it matters:</b> when space runs out mid-recording, the last part may not be saved, and Android may start clearing browser storage, which is where a recording waits until its zip is complete.</div></div></div>
+          <p class="small">To free space: Android Settings, Storage, or move finished zips off the phone by USB.</p>
+          ${st.spaceChecked ? `<p class="small" role="status">Checked again just now.</p>` : ''}`;
+        const foot = `
+          <button class="btn btn-primary" data-act="next">Continue to setup</button>
+          <button class="btn btn-secondary btn-small" data-act="space-check">Check again</button>`;
+        return { main, foot };
+      }
+
+      // ---------------------------------------------------------------
+      // The normal setup screen (simplified mock of the real one)
+      // ---------------------------------------------------------------
+      function renderSetup() {
+        const c = { completed: 0, copied: 0, lost: 0 };
+        RECS.forEach((r) => {
+          if (c[st.recStatus[r.id]] !== undefined) c[st.recStatus[r.id]]++;
+        });
+        const parts = [];
+        if (c.completed) parts.push(`${c.completed} completed`);
+        if (c.copied) parts.push(`${c.copied} saved as a new file`);
+        if (c.lost) parts.push(`${c.lost} loss accepted`);
+        const kept = unknownOpen();
+        const main = `
+          <div class="setup-title"><h1 tabindex="-1">GPS + SLAM Recorder</h1><span aria-hidden="true">⚙️</span></div>
+          <div class="card ok" style="margin-top:10px"><div class="row-ic"><span style="color:var(--green)">${IC.check}</span><div><b>Earlier recordings are decided.</b><br/><span class="small" style="color:var(--muted)">${parts.join(', ')}.</span></div></div></div>
+          ${spaceLow() ? `<div class="space-chip">${IC.disk}<div><b>Phone storage: ${mb(freeMB())} free</b>, about ${n(freeMB() / MB_PER_MIN)} min of recording. Keep this recording shorter or free space first.</div></div>` : ''}
+          ${
+            kept.length
+              ? `<details class="older card calm"><summary>Older recordings, status unknown (${kept.length})</summary>
+                <p class="small">${kept.map((u) => esc(u.title)).join(', ')}. Probably complete.</p>
+                <button class="btn btn-secondary btn-small" data-act="to-unknown">Review them</button></details>`
+              : ''
+          }
+          <p class="small" style="margin:14px 0 4px">Required Permissions</p>
+          <div class="perm-box">
+            <div><span>📁 File Storage</span><span class="g">✓ Granted</span></div>
+            <div><span>🥽 AR + Depth Sensing</span><span class="g">✓ Supported</span></div>
+            <div><span>📷 Camera</span><span class="g">✓ Granted</span></div>
+            <div><span>📍 Location (GPS)</span><span class="g">✓ Granted</span></div>
+          </div>
+          <button class="btn btn-blue-sm">💾 Choose Save Location...</button>
+          <p class="small" style="margin-top:14px">This is a simplified mock of the normal setup screen; the wizard hands over here.</p>
+          <button class="btn-text" data-act="restart">Restart the prototype</button>`;
+        const foot = `
+          <p class="small" style="text-align:center;margin:0;color:var(--amber)">Choose a save location for this recording</p>
+          <button class="btn btn-enter" disabled>Enter AR</button>`;
+        return { main, foot };
+      }
+
+      // ---------------------------------------------------------------
+      // Progress (any write job)
+      // ---------------------------------------------------------------
+      function renderProgress() {
+        const j = st.job;
+        const item = j.items[j.i];
+        const title =
+          j.kind === 'batch'
+            ? `Saving ${j.items.length} complete copies`
+            : j.mode === 'inplace'
+              ? 'Completing the zip'
+              : 'Saving a complete copy';
+        const main = `
+          <p class="eyebrow" style="color:var(--info)">${title}</p>
+          <h1 tabindex="-1">${esc(item.title)}</h1>
+          <p class="meta"><span class="file">Download/${esc(item.target)}</span>${j.items.length > 1 ? ` · copy ${j.i + 1} of ${j.items.length}` : ''}</p>
+          <div class="big-pct" id="p-pct">0 %</div>
+          <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="p-bar"><i id="p-fill"></i></div>
+          <div class="pnums" id="p-nums"></div>
+          <ol class="phases" id="p-phases"></ol>
+          <div class="card"><div class="row-ic"><span style="color:var(--info)">${IC.info}</span><div class="small" style="color:var(--muted)">Keep this screen open. The recorder keeps the screen awake while it writes. Android only replaces the file at the very end, so stopping now leaves the old zip as it was.</div></div></div>`;
+        const foot = `<button class="btn btn-secondary" data-act="stop">Stop writing</button>`;
+        return { main, foot };
+      }
+      function phaseOf(j) {
+        const item = j.items[j.i];
+        const p = j.mb / item.sizeMB;
+        if (j.finishing) return 3;
+        if (p < 0.04) return 0;
+        if (p < 0.97) return 1;
+        return 2;
+      }
+      function paintProgress() {
+        const j = st.job;
+        if (!j || !$('p-pct')) return;
+        const item = j.items[j.i];
+        const p = Math.min(1, j.mb / item.sizeMB);
+        const shown = j.finishing ? 0.99 : Math.min(0.98, p);
+        const pct = Math.floor(shown * 100);
+        $('p-pct').textContent = pct + ' %';
+        $('p-fill').style.width = shown * 100 + '%';
+        $('p-bar').setAttribute('aria-valuenow', String(pct));
+        const rate = opts.speed === 'fast' ? 140 : 32;
+        const left = Math.max(1, Math.ceil((item.sizeMB - j.mb) / rate) + 1);
+        $('p-nums').textContent =
+          opts.speed === 'paused'
+            ? `${n(j.mb)} of ${n(item.sizeMB)} MB · paused (prototype)`
+            : j.finishing
+              ? `${n(item.sizeMB)} of ${n(item.sizeMB)} MB · almost done`
+              : `${n(j.mb)} of ${n(item.sizeMB)} MB · about ${left} s left`;
+        const ph = phaseOf(j);
+        const labels = [
+          'Reading from browser storage',
+          `Writing ${n(item.images)} images`,
+          'Adding session.json',
+          'Android saves the file',
+        ];
+        $('p-phases').innerHTML = labels
+          .map(
+            (l, k) =>
+              `<li class="${k < ph ? 'ok' : k === ph ? 'on' : ''}"><span class="dot"></span>${l}</li>`
+          )
+          .join('');
+      }
+      function startJob(job) {
+        st.job = Object.assign(
+          { i: 0, mb: 0, finishing: false, finishT: 0 },
+          job
+        );
+        st.overlay = null;
+        st.notice = null;
+        render(true);
+        announce(`Writing ${job.items[0].title}`);
+      }
+      setInterval(() => {
+        const j = st.job;
+        if (!j || opts.speed === 'paused') return;
+        const item = j.items[j.i];
+        const dt = 0.1;
+        if (j.finishing) {
+          j.finishT += dt;
+          if (j.finishT >= (opts.speed === 'fast' ? 0.4 : 1.4)) {
+            j.i++;
+            if (j.i >= j.items.length) {
+              const done = j.onDone;
+              st.job = null;
+              done();
+              return;
+            }
+            j.mb = 0;
+            j.finishing = false;
+            j.finishT = 0;
+            render(true);
+            return;
+          }
+        } else {
+          j.mb += (opts.speed === 'fast' ? 140 : 32) * dt;
+          const failItem = j.items.length > 1 ? 1 : 0;
+          if (
+            opts.write === 'fail' &&
+            j.i === failItem &&
+            j.mb >= item.sizeMB * 0.62
+          ) {
+            const fail = j.onFail;
+            const at = j.mb;
+            const i = j.i;
+            st.job = null;
+            fail(at, i);
+            return;
+          }
+          if (j.mb >= item.sizeMB) {
+            j.mb = item.sizeMB;
+            j.finishing = true;
+          }
+        }
+        paintProgress();
+      }, 100);
+
+      // Job factories
+      function recJob(idx, mode, target) {
+        const r = RECS[idx];
+        return {
+          kind: 'rec',
+          mode,
+          items: [
+            { title: r.title, target, sizeMB: r.sizeMB, images: r.images },
+          ],
+          onDone() {
+            st.recStatus[r.id] = mode === 'inplace' ? 'completed' : 'copied';
+            st.freedMB += mode === 'inplace' ? r.sizeMB : 0;
+            st.lastMode = mode;
+            st.lastFile = target;
+            st.step = 'rec';
+            st.cur = idx;
+            st.sub = 'done';
+            render(true);
+            announce(`${r.title} is complete`);
+          },
+          onFail(at) {
+            st.step = 'rec';
+            st.cur = idx;
+            st.sub = 'fail';
+            st.failInfo = { atMB: at, mode };
+            render(true);
+            announce('Writing failed. Nothing was deleted.');
+          },
+          onStop(at) {
+            st.sub = 'main';
+            st.notice = { type: 'stopped', atMB: at };
+            render(true);
+          },
+        };
+      }
+      function batchJob(idxs) {
+        return {
+          kind: 'batch',
+          mode: 'copy',
+          items: idxs.map((i) => ({
+            title: RECS[i].title,
+            target: copyName(RECS[i].file),
+            sizeMB: RECS[i].sizeMB,
+            images: RECS[i].images,
+            idx: i,
+          })),
+          onDone() {
+            idxs.forEach((i) => (st.recStatus[RECS[i].id] = 'copied'));
+            st.batchResult = {
+              kind: 'copy',
+              items: idxs,
+              doneCount: idxs.length,
+            };
+            st.step = 'batch';
+            render(true);
+            announce('All complete copies saved');
+          },
+          onFail(at, i) {
+            idxs
+              .slice(0, i)
+              .forEach((k) => (st.recStatus[RECS[k].id] = 'copied'));
+            st.batchResult = {
+              kind: 'copy',
+              items: idxs,
+              doneCount: i,
+              failed: true,
+              failAtMB: at,
+            };
+            st.step = 'batch';
+            render(true);
+          },
+          onStop(at, i) {
+            idxs
+              .slice(0, i)
+              .forEach((k) => (st.recStatus[RECS[k].id] = 'copied'));
+            st.step = 'overview';
+            render(true);
+          },
+        };
+      }
+      function unkJob(u, target) {
+        return {
+          kind: 'unk',
+          mode: 'copy',
+          items: [
+            { title: u.title, target, sizeMB: u.sizeMB, images: u.images },
+          ],
+          onDone() {
+            st.unkStatus[u.id] = 'copied';
+            delete st.unkNotice[u.id];
+            st.step = 'unknown';
+            render(true);
+            announce(`Copy of ${u.title} saved`);
+          },
+          onFail(at) {
+            st.unkNotice[u.id] =
+              `<b>Writing stopped at ${mb(at)} of ${mb(u.sizeMB)}.</b> No file was left behind and nothing was deleted. Try again, or keep it for now.`;
+            st.step = 'unknown';
+            render(true);
+          },
+          onStop(at) {
+            st.unkNotice[u.id] =
+              `<b>Writing was stopped at ${mb(at)}.</b> Nothing was deleted.`;
+            st.step = 'unknown';
+            render(true);
+          },
+        };
+      }
+
+      // ---------------------------------------------------------------
+      // Overlays: simulated Android pickers, Chrome prompt, confirm sheets
+      // ---------------------------------------------------------------
+      function pickerFiles() {
+        const rows = [
+          ...RECS.map((r) => ({
+            name: r.file,
+            sub: `${mb(r.sizeMB * (1 - r.missingImages / r.images) * 0.97)} · ${r.lastSaved}`,
+          })),
+          ...UNKNOWN.map((u) => ({
+            name: u.file,
+            sub: `${mb(u.sizeMB)} · ${u.when}`,
+          })),
+          { name: 'IMG_20261129_141802.jpg', sub: '3.1 MB · Sat 29 Nov' },
+        ];
+        return rows.sort((a, b) => (a.name < b.name ? 1 : -1));
+      }
+      function renderOverlay() {
+        const o = st.overlay;
+        const ov = $('overlay');
+        if (!o) {
+          ov.hidden = true;
+          ov.innerHTML = '';
+          return;
+        }
+        ov.hidden = false;
+        let html = '';
+        if (o.type === 'open') {
+          html = `<div class="droid" role="dialog" aria-modal="true" aria-label="Android file picker (simulated)">
+            <span class="sim-tag">SIMULATED ANDROID FILE PICKER</span>
+            <div class="droid-bar"><button data-act="picker-cancel" aria-label="Cancel">${IC.back}</button><span>Download</span></div>
+            <div class="droid-crumb">Internal storage &gt; Download</div>
+            <ul class="droid-list">${pickerFiles()
+              .map(
+                (f) =>
+                  `<li><button data-act="picker-file" data-file="${esc(f.name)}"><span class="droid-ic">${f.name.endsWith('.zip') ? IC.zip : IC.image}</span><span><div class="droid-name">${esc(f.name)}</div><div class="droid-sub">${esc(f.sub)}</div></span></button></li>`
+              )
+              .join('')}</ul>
+            <div class="droid-foot"><button class="droid-btn" data-act="picker-cancel">Cancel</button></div>
+          </div>`;
+        } else if (o.type === 'save' || o.type === 'folder') {
+          const isFolder = o.type === 'folder';
+          const def = isFolder
+            ? ''
+            : copyName(
+                o.ctx.kind === 'unk'
+                  ? UNKNOWN[o.ctx.idx].file
+                  : RECS[o.ctx.idx].file
+              );
+          html = `<div class="droid" role="dialog" aria-modal="true" aria-label="Android ${isFolder ? 'folder' : 'save'} picker (simulated)">
+            <span class="sim-tag">SIMULATED ANDROID ${isFolder ? 'FOLDER' : 'SAVE'} PICKER</span>
+            <div class="droid-bar"><button data-act="save-cancel" aria-label="Cancel">${IC.back}</button><span>${isFolder ? 'Choose a folder' : 'Save to Download'}</span></div>
+            <div class="droid-crumb">Internal storage &gt; Download</div>
+            ${isFolder ? '' : `<div class="droid-field"><label for="save-name">File name</label><input id="save-name" value="${esc(def)}" /></div>`}
+            <ul class="droid-list">${pickerFiles()
+              .slice(0, 5)
+              .map(
+                (f) =>
+                  `<li><button tabindex="-1" style="opacity:.55;cursor:default"><span class="droid-ic">${IC.zip}</span><span><div class="droid-name">${esc(f.name)}</div><div class="droid-sub">${esc(f.sub)}</div></span></button></li>`
+              )
+              .join('')}</ul>
+            <div class="droid-foot"><button class="droid-btn" data-act="save-cancel">Cancel</button><button class="droid-btn fill" data-act="${isFolder ? 'folder-use' : 'save-ok'}">${isFolder ? 'Use this folder' : 'Save'}</button></div>
+          </div>`;
+        } else if (o.type === 'perm') {
+          const what =
+            o.ctx.kind === 'all'
+              ? 'save files in <b>Download</b>'
+              : `save changes to <b>${esc(o.file)}</b>`;
+          html = `<div class="chrome-wrap"><span class="sim-tag">SIMULATED CHROME PROMPT</span>
+            <div class="chrome-dlg" role="dialog" aria-modal="true" aria-labelledby="perm-h">
+              <h2 id="perm-h">Allow this site to ${what}?</h2>
+              <p>The GPS + SLAM Recorder will be able to edit ${o.ctx.kind === 'all' ? 'files in this folder' : 'this file'} until you close the tab.</p>
+              <div class="droid-foot"><button class="droid-btn" data-act="perm-deny">Don't allow</button><button class="droid-btn fill" data-act="perm-allow">Allow</button></div>
+            </div></div>`;
+        } else if (o.type === 'confirm') {
+          const all = o.ctx.kind === 'all';
+          const idxs = all ? pendingRecs() : [o.ctx.idx];
+          const statement = all
+            ? `I understand that the missing data of these ${idxs.length} recordings will be deleted from this browser, that their zips on my phone stay incomplete, and that this cannot be undone.`
+            : `I understand that ${missingText(RECS[o.ctx.idx])} of <b>${esc(RECS[o.ctx.idx].title)}</b> will be deleted from this browser, that <span class="file">${esc(RECS[o.ctx.idx].file)}</span> stays incomplete, and that this cannot be undone.`;
+          html = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cf-h">
+            <h2 id="cf-h">Accept losing this data?</h2>
+            <p style="margin:0;color:var(--muted)">This browser holds the only copy of the missing part. ${all ? '' : 'If picking the old zip does not work, saving a complete copy as a new file keeps everything.'}</p>
+            ${all ? `<ul>${idxs.map((i) => `<li><b>${esc(RECS[i].title)}</b>: ${missingText(RECS[i])}</li>`).join('')}</ul>` : ''}
+            <label class="cf-check"><input type="checkbox" id="cf-box" /><span>${statement}</span></label>
+            <button class="hold" id="hold" disabled><span class="hold-fill" id="hold-fill"></span><span class="hold-label">Hold to accept the loss</span></button>
+            <p class="hold-hint" id="hold-hint">Tick the box first.</p>
+            <button class="btn btn-secondary" data-act="confirm-cancel">Keep the data</button>
+          </div>`;
+        }
+        ov.innerHTML = html;
+        if (o.type === 'confirm') bindConfirm(o);
+        const first = ov.querySelector(
+          o.type === 'save'
+            ? '#save-name'
+            : 'button:not([tabindex="-1"]), input'
+        );
+        if (first) first.focus();
+      }
+
+      // Hold-to-confirm: press and hold for HOLD_MS (pointer, Space or Enter).
+      const HOLD_MS = 1800;
+      function bindConfirm(o) {
+        const box = $('cf-box');
+        const btn = $('hold');
+        const fill = $('hold-fill');
+        const hint = $('hold-hint');
+        let t0 = null;
+        let raf = 0;
+        let timer = 0;
+        box.addEventListener('change', () => {
+          btn.disabled = !box.checked;
+          hint.className = 'hold-hint';
+          hint.textContent = box.checked
+            ? 'Press and hold for 2 seconds.'
+            : 'Tick the box first.';
+        });
+        // The timer decides; the animation frame only paints the fill.
+        const loop = () => {
+          if (t0 === null) return;
+          const p = Math.min(1, (performance.now() - t0) / HOLD_MS);
+          fill.style.transform = `scaleX(${p})`;
+          if (p < 1) raf = requestAnimationFrame(loop);
+        };
+        const complete = () => {
+          if (t0 === null) return;
+          t0 = null;
+          cancelAnimationFrame(raf);
+          acceptLoss(o.ctx);
+        };
+        const start = (e) => {
+          if (btn.disabled || t0 !== null) return;
+          e.preventDefault();
+          t0 = performance.now();
+          hint.className = 'hold-hint';
+          hint.textContent = 'Keep holding...';
+          raf = requestAnimationFrame(loop);
+          timer = setTimeout(complete, HOLD_MS);
+        };
+        const end = () => {
+          if (t0 === null) return;
+          t0 = null;
+          clearTimeout(timer);
+          cancelAnimationFrame(raf);
+          fill.style.transform = 'scaleX(0)';
+          hint.className = 'hold-hint warn';
+          hint.textContent =
+            'Released too early: nothing was deleted. Hold until the bar is full.';
+        };
+        btn.addEventListener('pointerdown', start);
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) =>
+          btn.addEventListener(ev, end)
+        );
+        btn.addEventListener('keydown', (e) => {
+          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) start(e);
+          else if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
+        });
+        btn.addEventListener('keyup', (e) => {
+          if (e.key === ' ' || e.key === 'Enter') end();
+        });
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      }
+      function acceptLoss(ctx) {
+        if (ctx.kind === 'all') {
+          const idxs = pendingRecs();
+          idxs.forEach((i) => {
+            st.recStatus[RECS[i].id] = 'lost';
+            st.freedMB += RECS[i].sizeMB;
+          });
+          st.batchResult = { kind: 'lost', items: idxs };
+          st.overlay = null;
+          st.step = 'batch';
+          render(true);
+        } else {
+          const r = RECS[ctx.idx];
+          st.recStatus[r.id] = 'lost';
+          st.freedMB += r.sizeMB;
+          st.overlay = null;
+          st.step = 'rec';
+          st.cur = ctx.idx;
+          st.sub = 'lost';
+          render(true);
+        }
+        announce('Loss accepted');
+      }
+
+      // ---------------------------------------------------------------
+      // Actions
+      // ---------------------------------------------------------------
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act]');
+        if (!b || b.disabled) return;
+        const act = b.dataset.act;
+        const r = RECS[st.cur];
+        const o = st.overlay;
+        switch (act) {
+          case 'next':
+            if (st.step === 'overview' && pendingRecs().length) {
+              const t = nextTarget();
+              go('rec', t.idx);
+            } else goNext();
+            break;
+          case 'pick':
+            st.notice = null;
+            st.overlay = { type: 'open', ctx: { kind: 'rec', idx: st.cur } };
+            render();
+            break;
+          case 'picker-cancel':
+            st.overlay = null;
+            st.sub = 'main';
+            st.notice = { type: 'cancelled' };
+            render(true);
+            break;
+          case 'picker-file': {
+            const f = b.dataset.file;
+            if (f === r.file) {
+              st.overlay = { type: 'perm', ctx: o.ctx, file: f };
+              render();
+            } else {
+              st.overlay = null;
+              st.sub = 'main';
+              st.notice = { type: 'wrongfile', file: f };
+              render(true);
+            }
+            break;
+          }
+          case 'perm-allow':
+            if (o.ctx.kind === 'all') {
+              startJob(batchJob(o.ctx.idxs));
+            } else startJob(recJob(o.ctx.idx, 'inplace', o.file));
+            break;
+          case 'perm-deny':
+            st.overlay = null;
+            if (o.ctx.kind === 'all') {
+              st.step = 'overview';
+              render(true);
+            } else {
+              st.sub = 'main';
+              st.notice = { type: 'denied' };
+              render(true);
+            }
+            break;
+          case 'save-new':
+            st.notice = null;
+            st.overlay = { type: 'save', ctx: { kind: 'rec', idx: st.cur } };
+            render();
+            break;
+          case 'save-ok': {
+            let name = ($('save-name').value || '').trim();
+            if (!name)
+              name = copyName(
+                o.ctx.kind === 'unk'
+                  ? UNKNOWN[o.ctx.idx].file
+                  : RECS[o.ctx.idx].file
+              );
+            if (!/\.zip$/i.test(name)) name += '.zip';
+            if (o.ctx.kind === 'unk') {
+              startJob(unkJob(UNKNOWN[o.ctx.idx], name));
+            } else startJob(recJob(o.ctx.idx, 'copy', name));
+            break;
+          }
+          case 'save-cancel':
+            st.overlay = null;
+            if (o && o.ctx.kind === 'unk') {
+              st.unkNotice[UNKNOWN[o.ctx.idx].id] =
+                '<b>No new file was saved, so nothing changed.</b>';
+            } else if (o && o.ctx.kind === 'all') {
+              st.step = 'overview';
+            } else {
+              st.sub = 'main';
+              st.notice = { type: 'savecancelled' };
+            }
+            render(true);
+            break;
+          case 'later': {
+            st.recStatus[r.id] = 'skipped';
+            const open = RECS.findIndex((x) => st.recStatus[x.id] === 'open');
+            if (open >= 0) go('rec', open);
+            else go('overview');
+            break;
+          }
+          case 'loss':
+            st.overlay = { type: 'confirm', ctx: { kind: 'rec', idx: st.cur } };
+            render();
+            break;
+          case 'confirm-cancel':
+            st.overlay = null;
+            render();
+            break;
+          case 'stop': {
+            const j = st.job;
+            if (!j) break;
+            const at = j.mb;
+            st.job = null;
+            j.onStop(at, j.i);
+            break;
+          }
+          case 'all-copy':
+            st.overlay = {
+              type: 'folder',
+              ctx: { kind: 'all', idxs: pendingRecs() },
+            };
+            render();
+            break;
+          case 'folder-use':
+            st.overlay = { type: 'perm', ctx: o.ctx };
+            render();
+            break;
+          case 'all-loss':
+            st.overlay = { type: 'confirm', ctx: { kind: 'all' } };
+            render();
+            break;
+          case 'unk-copy': {
+            const idx = UNKNOWN.findIndex((u) => u.id === b.dataset.id);
+            delete st.unkNotice[b.dataset.id];
+            st.overlay = { type: 'save', ctx: { kind: 'unk', idx } };
+            render();
+            break;
+          }
+          case 'unk-remove':
+            delete st.unkNotice[b.dataset.id];
+            st.unkConfirm = b.dataset.id;
+            render();
+            break;
+          case 'unk-keep':
+            st.unkConfirm = null;
+            render();
+            break;
+          case 'unk-remove-yes': {
+            const u = UNKNOWN.find((x) => x.id === b.dataset.id);
+            st.unkStatus[u.id] = 'removed';
+            st.freedMB += u.sizeMB;
+            st.unkConfirm = null;
+            render();
+            announce(`${u.title} removed from browser storage`);
+            break;
+          }
+          case 'space-check':
+            st.spaceChecked = true;
+            render();
+            break;
+          case 'to-unknown':
+            go('unknown');
+            break;
+          case 'restart':
+            st = fresh();
+            render(true);
+            break;
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !st.overlay) return;
+        const t = st.overlay.type;
+        if (t === 'open')
+          document.querySelector('[data-act="picker-cancel"]').click();
+        else if (t === 'save' || t === 'folder')
+          document.querySelector('[data-act="save-cancel"]').click();
+        else if (t === 'perm')
+          document.querySelector('[data-act="perm-deny"]').click();
+        else if (t === 'confirm')
+          document.querySelector('[data-act="confirm-cancel"]').click();
+      });
+
+      // ---------------------------------------------------------------
+      // Render
+      // ---------------------------------------------------------------
+      function announce(msg) {
+        $('sr').textContent = '';
+        setTimeout(() => ($('sr').textContent = msg), 30);
+      }
+      function render(focusTop) {
+        let v;
+        if (st.job) v = renderProgress();
+        else if (st.step === 'overview') v = renderOverview();
+        else if (st.step === 'batch') v = renderBatch();
+        else if (st.step === 'unknown') v = renderUnknown();
+        else if (st.step === 'space') v = renderSpace();
+        else if (st.step === 'setup') v = renderSetup();
+        else {
+          const r = RECS[st.cur];
+          v =
+            st.sub === 'done'
+              ? renderRecDone(r)
+              : st.sub === 'lost'
+                ? renderRecLost(r)
+                : st.sub === 'fail'
+                  ? renderRecFail(r)
+                  : renderRecMain(r);
+        }
+        $('wiz-head').innerHTML = renderHead();
+        $('wiz-main').innerHTML = v.main;
+        $('wiz-foot').innerHTML = v.foot || '';
+        $('wiz').classList.toggle('no-foot', !v.foot);
+        if (st.job) paintProgress();
+        renderOverlay();
+        if (focusTop && !st.overlay) {
+          $('wiz-main').scrollTop = 0;
+          const h = $('wiz-main').querySelector('h1');
+          if (h) h.focus({ preventScroll: true });
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Prototype states (?state=...)
+      // ---------------------------------------------------------------
+      function applyState(name) {
+        st = fresh();
+        const i = Number(opts.rec) - 1;
+        const r = RECS[i];
+        const before = () => {
+          for (let k = 0; k < i; k++) {
+            st.recStatus[RECS[k].id] = 'completed';
+            st.freedMB += RECS[k].sizeMB;
+          }
+          st.step = 'rec';
+          st.cur = i;
+        };
+        const allDecided = () => {
+          st.recStatus = { r1: 'completed', r2: 'copied', r3: 'lost' };
+          st.freedMB = RECS[0].sizeMB + RECS[2].sizeMB;
+        };
+        switch (name) {
+          case 'rec':
+            before();
+            break;
+          case 'picker':
+            before();
+            st.overlay = { type: 'open', ctx: { kind: 'rec', idx: i } };
+            break;
+          case 'perm':
+            before();
+            st.overlay = {
+              type: 'perm',
+              ctx: { kind: 'rec', idx: i },
+              file: r.file,
+            };
+            break;
+          case 'wrongfile':
+            before();
+            st.notice = { type: 'wrongfile', file: RECS[(i + 1) % 3].file };
+            break;
+          case 'cancelled':
+          case 'denied':
+            before();
+            st.notice = { type: name };
+            break;
+          case 'stopped':
+            before();
+            st.notice = { type: 'stopped', atMB: r.sizeMB * 0.38 };
+            break;
+          case 'savepicker':
+            before();
+            st.overlay = { type: 'save', ctx: { kind: 'rec', idx: i } };
+            break;
+          case 'progress':
+            before();
+            st.job = Object.assign(
+              { i: 0, mb: r.sizeMB * 0.41, finishing: false, finishT: 0 },
+              recJob(i, 'inplace', r.file)
+            );
+            break;
+          case 'fail':
+            before();
+            st.sub = 'fail';
+            st.failInfo = { atMB: r.sizeMB * 0.62, mode: 'inplace' };
+            break;
+          case 'done':
+          case 'copied':
+            before();
+            st.sub = 'done';
+            st.lastMode = name === 'done' ? 'inplace' : 'copy';
+            st.lastFile = name === 'done' ? r.file : copyName(r.file);
+            st.recStatus[r.id] = name === 'done' ? 'completed' : 'copied';
+            st.freedMB += name === 'done' ? r.sizeMB : 0;
+            break;
+          case 'confirm':
+            before();
+            st.overlay = { type: 'confirm', ctx: { kind: 'rec', idx: i } };
+            break;
+          case 'lost':
+            before();
+            st.sub = 'lost';
+            st.recStatus[r.id] = 'lost';
+            st.freedMB += r.sizeMB;
+            break;
+          case 'locked':
+            st.recStatus = { r1: 'completed', r2: 'skipped', r3: 'lost' };
+            st.freedMB = RECS[0].sizeMB + RECS[2].sizeMB;
+            break;
+          case 'allcopy':
+            st.overlay = {
+              type: 'folder',
+              ctx: { kind: 'all', idxs: [0, 1, 2] },
+            };
+            break;
+          case 'batch':
+            st.job = Object.assign(
+              { i: 1, mb: RECS[1].sizeMB * 0.3, finishing: false, finishT: 0 },
+              batchJob([0, 1, 2])
+            );
+            break;
+          case 'allconfirm':
+            st.overlay = { type: 'confirm', ctx: { kind: 'all' } };
+            break;
+          case 'unknown':
+            allDecided();
+            st.step = 'unknown';
+            st.unknownSeen = true;
+            break;
+          case 'space':
+            allDecided();
+            st.unkStatus = { u1: 'removed', u2: 'open' };
+            st.freedMB += UNKNOWN[0].sizeMB;
+            opts.space = 'low';
+            st.unknownSeen = true;
+            st.step = 'space';
+            st.spaceSeen = true;
+            break;
+          case 'setup':
+            allDecided();
+            st.step = 'setup';
+            break;
+          default:
+            break;
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Prototype control strip
+      // ---------------------------------------------------------------
+      let protoState = pick(
+        'state',
+        Array.from($('pc-state').options).map((o) => o.value),
+        'overview'
+      );
+      function syncUrl() {
+        const q = new URLSearchParams({
+          state: protoState,
+          rec: opts.rec,
+          write: opts.write,
+          space: opts.space,
+          speed: opts.speed,
+        });
+        history.replaceState(null, '', '?' + q.toString());
+      }
+      function syncControls() {
+        $('pc-state').value = protoState;
+        document.querySelectorAll('#proto .seg').forEach((seg) => {
+          const key = seg.dataset.key;
+          seg
+            .querySelectorAll('button')
+            .forEach((bt) =>
+              bt.setAttribute(
+                'aria-pressed',
+                String(bt.dataset.v === opts[key])
+              )
+            );
+        });
+      }
+      $('pc-state').addEventListener('change', (e) => {
+        protoState = e.target.value;
+        applyState(protoState);
+        syncControls();
+        syncUrl();
+        render(true);
+      });
+      document.querySelectorAll('#proto .seg').forEach((seg) =>
+        seg.addEventListener('click', (e) => {
+          const bt = e.target.closest('button');
+          if (!bt) return;
+          const key = seg.dataset.key;
+          opts[key] = bt.dataset.v;
+          if (key === 'rec') applyState(protoState);
+          syncControls();
+          syncUrl();
+          render(key === 'rec');
+        })
+      );
+      const protoBox = $('proto');
+      function setProtoCollapsed(c) {
+        protoBox.classList.toggle('collapsed', c);
+        $('proto-toggle').setAttribute('aria-expanded', String(!c));
+        $('proto-caret').textContent = c ? '▸' : '▾';
+      }
+      $('proto-toggle').addEventListener('click', () =>
+        setProtoCollapsed(!protoBox.classList.contains('collapsed'))
+      );
+      setProtoCollapsed(params.get('pc') === '0' || window.innerWidth < 500);
+
+      applyState(protoState);
+      syncControls();
+      render(true);
+    </script>
+  </body>
+</html>

@@ -231,7 +231,8 @@ describe('extractActionTimestamp', () => {
 
   it('returns epoch ms from phaseMarkers/phaseMarked.payload.timestamp', () => {
     // Why: a phase marker's `timestamp` is epoch ms (`Date.now()` at the
-    // tap). Without this case each marker returned null and zeroed the
+    // tap). No app records markers any more, but older recordings hold
+    // them. Without this case each marker returned null and zeroed the
     // replay delay on BOTH sides of it, the same gap the diagnostics note
     // case closed, so a walk with markers replayed shorter than it was.
     const ts = 1708300008000;
@@ -245,7 +246,7 @@ describe('extractActionTimestamp', () => {
 
   it('returns null for a phase marker whose timestamp is not a positive finite epoch', () => {
     // Why: a malformed marker read from a zip must degrade to "no delay",
-    // never pace on NaN or a string. The phase markers slice accepts a
+    // never pace on NaN or a string. A recorded marker may carry a
     // timestamp of 0; pacing on 0 (or a negative value) would turn the
     // delay after the marker into the max clamp, as for a ref point.
     for (const timestamp of [0, -5, null, 'x', Number.NaN, Infinity]) {

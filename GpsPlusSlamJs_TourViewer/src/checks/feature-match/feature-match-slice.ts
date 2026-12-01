@@ -44,6 +44,7 @@ import {
   planPhotos,
   planReducer,
   planShots,
+  planUntouched,
   type PhotoMeta,
   type PlanAction,
   type RunPlan,
@@ -78,6 +79,8 @@ export interface BenchOptions {
     readonly xfeat: boolean;
     readonly aliked: boolean;
     readonly siftLightGlue: boolean;
+    /** The engine SIFT arms, on photo pairs only. */
+    readonly engineSift: boolean;
   };
   readonly backends: readonly string[];
   readonly models: readonly string[];
@@ -300,7 +303,13 @@ export interface FeatureMatchState {
 
 /** The options as the page's controls start. */
 const DEFAULT_OPTIONS: BenchOptions = {
-  methods: { sift: true, xfeat: true, aliked: true, siftLightGlue: false },
+  methods: {
+    sift: true,
+    xfeat: true,
+    aliked: true,
+    siftLightGlue: false,
+    engineSift: true,
+  },
   backends: ["webgpu", "wasm"],
   models: ["fp16", "fp32"],
   sizes: ["320", "480", "640"],
@@ -326,7 +335,7 @@ export interface InitialInput {
 
 /** A fresh run starts on the intro; a started one on the run or the end. */
 function startScreen(p: RunPlan): GuidedScreen {
-  if (Object.keys(p.shots).length === 0 && p.skipped.length === 0) {
+  if (planUntouched(p)) {
     return "intro";
   }
   return planNextOpen(p, -1) === null ? "end" : "run";
@@ -334,12 +343,13 @@ function startScreen(p: RunPlan): GuidedScreen {
 
 /** The first state. */
 export function initialFeatureMatchState(i: InitialInput): FeatureMatchState {
+  const plan = i.plan ?? EMPTY_PLAN;
   return {
     session: i.session,
-    plan: i.plan ?? EMPTY_PLAN,
+    plan,
     guided: {
       count: null,
-      screen: startScreen(i.plan ?? EMPTY_PLAN),
+      screen: startScreen(plan),
       retake: false,
       choice: "now",
     },
@@ -454,7 +464,10 @@ export const anyPairReady = (p: RunPlan): boolean =>
  * a module worker) and at least one size.
  */
 const queueHasWork = (o: BenchOptions): boolean =>
-  (o.methods.sift || o.methods.aliked || o.methods.siftLightGlue) &&
+  (o.methods.sift ||
+    o.methods.aliked ||
+    o.methods.siftLightGlue ||
+    o.methods.engineSift) &&
   o.sizes.some((v) => Number(v) > 0);
 
 /**
@@ -765,16 +778,29 @@ const slice = createSlice({
       ...p,
     })),
     planMoved: planCase((index: number) => ({ type: "move", index })),
-    planShotTaken: planCase((p: { shot: string; photo: PhotoMeta }) => ({
-      type: "photo",
-      ...p,
-    })),
+    /** A photo for a shot; the clock is read here (the first one starts the run), not in the reducer. */
+    planShotTaken: {
+      reducer: planCase(
+        (p: { shot: string; photo: PhotoMeta; at: number }) => ({
+          type: "photo",
+          ...p,
+        }),
+      ),
+      prepare: (p: { shot: string; photo: PhotoMeta }) => ({
+        payload: { ...p, at: Date.now() },
+      }),
+    },
     planShotLost: planCase((shot: string) => ({ type: "lost", shot })),
     /** "Skip photo" / "Skip scene": the open shots named are left for later. */
-    planSkipped: planCase((shots: readonly string[]) => ({
-      type: "skip",
-      shots,
-    })),
+    planSkipped: {
+      reducer: planCase((p: { shots: readonly string[]; at: number }) => ({
+        type: "skip",
+        ...p,
+      })),
+      prepare: (shots: readonly string[]) => ({
+        payload: { shots, at: Date.now() },
+      }),
+    },
     /** The guided view shows `screen`; refused for an unknown one. */
     guidedShown(s: Draft, a: PayloadAction<GuidedScreen>) {
       if (GUIDED_SCREENS.includes(a.payload) && s.guided.screen !== a.payload) {
@@ -823,7 +849,8 @@ const slice = createSlice({
         settings,
       }),
     ),
-    planReset: planCase((_: void) => ({ type: "reset" })),
+    /** Start over; the new run starts at its first shot or skip. */
+    planReset: planCase<void>(() => ({ type: "reset" })),
     /**
      * A countdown second, or null to end it (taken or cancelled). Refused
      * while busy, for a shot that is not the current one, and for a count

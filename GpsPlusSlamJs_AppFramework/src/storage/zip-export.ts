@@ -181,7 +181,8 @@ async function listDirectoryFiles(
  */
 async function streamDirectoryToZip(
   dirHandle: FileSystemDirectoryHandle,
-  zipWriter: ZipWriter<Blob>,
+  zipWriter: ZipWriter<unknown>,
+  written: Set<string>,
   onProgress?: (progress: ZipExportProgress) => void
 ): Promise<number> {
   const files = await listDirectoryFiles(dirHandle);
@@ -190,6 +191,7 @@ async function streamDirectoryToZip(
     const fileHandle = await entry.dirHandle.getFileHandle(entry.name);
     const file = await fileHandle.getFile();
     await zipWriter.add(entry.relativePath, new BlobReader(file));
+    written.add(entry.relativePath);
     bytesDone += file.size;
     if (onProgress) {
       try {
@@ -270,15 +272,41 @@ export async function exportSessionHandleAsZip(
   const blobWriter = new BlobWriter('application/zip');
   const zipWriter = new ZipWriter(blobWriter, { level: 0 });
 
+  const { fileCount } = await addSessionEntries(
+    zipWriter,
+    sessionHandle,
+    options
+  );
+
+  const blob = await zipWriter.close();
+  log.info(`ZIP created: ${blob.size} bytes, ${fileCount} files`);
+
+  return { blob, fileCount };
+}
+
+/**
+ * Write the session directory's files, then each contributor's, into
+ * `zipWriter`. Returns the file count and every path written, so a caller
+ * that carries entries over from an older archive skips the ones the
+ * rebuild produced.
+ */
+async function addSessionEntries(
+  zipWriter: ZipWriter<unknown>,
+  sessionHandle: FileSystemDirectoryHandle,
+  options?: ExportSessionAsZipOptions
+): Promise<{ fileCount: number; written: Set<string> }> {
+  const written = new Set<string>();
   let fileCount = await streamDirectoryToZip(
     sessionHandle,
     zipWriter,
+    written,
     options?.onProgress
   );
 
   // Caller-supplied extension contributors. Each owns a single top-level
-  // subdir; the framework prepends that subdir to every file path so the
-  // contributor cannot accidentally write outside its own namespace.
+  // subdir; the framework prepends that subdir to every file path, and the
+  // composed path is what gets validated, so a contributor cannot write
+  // outside its own namespace.
   const contributors = options?.contributors ?? [];
   const seenSubdirs = new Set<string>();
   for (const contributor of contributors) {
@@ -298,33 +326,110 @@ export async function exportSessionHandleAsZip(
     seenSubdirs.add(subdir);
 
     const addFile: ZipContributorAddFile = async (relativePath, blob) => {
-      // The shared rule set (zip-entry-path.ts): absolute paths, backslashes,
-      // '.'/'..' segments, empty segments and trailing slashes are all
-      // rejected. Without this, a contributor could escape its declared
-      // subdir (e.g. `../actions/000001.json`) and overwrite framework-owned
-      // files inside the ZIP. These used to be three inline checks that the
-      // validator absorbed from community PR #321 was LAXER than (its
-      // review, 2026-08-26); one module now serves every writer.
-      // The COMPOSED path is what reaches the archive, so that is what is
-      // validated (M1 review #4: validating the relative half alone let a
-      // drive-lettered or backslashed subdir through).
+      const path = `${subdir}/${relativePath}`;
+      // The shared rule set (zip-entry-path.ts): absolute paths,
+      // backslashes, '.'/'..' segments, empty segments and trailing slashes
+      // are all rejected. Without it, a contributor could escape its subdir
+      // (e.g. `../actions/000001.json`) and overwrite framework-owned files.
       try {
-        assertSafeZipEntryPaths([`${subdir}/${relativePath}`]);
+        assertSafeZipEntryPaths([path]);
       } catch (err) {
         throw new Error(
           `ZipExportContributor relative path is unsafe: ${err instanceof Error ? err.message : String(err)}`,
           { cause: err }
         );
       }
-      await zipWriter.add(`${subdir}/${relativePath}`, new BlobReader(blob));
+      await zipWriter.add(path, new BlobReader(blob));
+      written.add(path);
     };
     fileCount += await contributor.contribute(addFile);
   }
+  return { fileCount, written };
+}
 
-  const blob = await zipWriter.close();
-  log.info(`ZIP created: ${blob.size} bytes, ${fileCount} files`);
+/** One entry carried over from an older archive into a rebuilt one. Read
+ *  only when the rebuild did not write its path, so the older archive's
+ *  images (which the rebuild writes again) are never inflated. */
+export interface CarriedZipEntry {
+  readonly path: string;
+  read(): Promise<Blob>;
+}
 
-  return { blob, fileCount };
+/** Options for {@link streamSessionZipToFile}. */
+export interface StreamSessionZipOptions extends ExportSessionAsZipOptions {
+  /**
+   * Entries added after the session's and the contributors' files, each
+   * only when the rebuild did not write that path itself: what an older
+   * archive holds that the rebuild cannot produce again.
+   */
+  readonly carryOver?: readonly CarriedZipEntry[];
+}
+
+/** What {@link streamSessionZipToFile} wrote. */
+export interface StreamedZipResult {
+  /** Files in the archive, carried entries included. */
+  readonly fileCount: number;
+  /** Bytes handed to the file: the archive's size. */
+  readonly bytes: number;
+  /** Carried entries that were written (the others the rebuild produced). */
+  readonly carried: number;
+}
+
+/**
+ * Write a session's ZIP straight into `fileHandle`, streamed: zip.js hands
+ * each chunk to the file's writable as it is produced, so no whole-archive
+ * Blob is held (a rewrite of a recording of hundreds of MB, or a queue of
+ * them, keeps one file's chunk in memory).
+ *
+ * A failure at any point ABORTS the writable, so the browser discards the
+ * swap file and the file keeps its earlier content (the same rule as
+ * {@link writeFileOrAbort}); the error is rethrown. Only `close()` commits.
+ * The caller reads the file's size back against `bytes` before it treats
+ * the archive as written.
+ */
+export async function streamSessionZipToFile(
+  sessionHandle: FileSystemDirectoryHandle,
+  fileHandle: FileSystemFileHandle,
+  options?: StreamSessionZipOptions
+): Promise<StreamedZipResult> {
+  const writable = await fileHandle.createWritable();
+  let bytes = 0;
+  try {
+    // The file's writable is driven through this adapter, never handed to
+    // zip.js itself: zip.js would lock it, and a locked stream cannot be
+    // aborted.
+    const sink = new WritableStream<Uint8Array<ArrayBuffer>>({
+      write: async (chunk) => {
+        await writable.write(chunk);
+        bytes += chunk.byteLength;
+      },
+    });
+    const zipWriter = new ZipWriter(sink, { level: 0 });
+    const { fileCount, written } = await addSessionEntries(
+      zipWriter,
+      sessionHandle,
+      options
+    );
+    let carried = 0;
+    for (const entry of options?.carryOver ?? []) {
+      if (written.has(entry.path)) continue;
+      assertSafeZipEntryPaths([entry.path]);
+      await zipWriter.add(entry.path, new BlobReader(await entry.read()));
+      written.add(entry.path);
+      carried += 1;
+    }
+    await zipWriter.close();
+    await writable.close();
+    log.info(
+      `ZIP streamed to file: ${bytes} bytes, ${fileCount + carried} files (${carried} carried over)`
+    );
+    return { fileCount: fileCount + carried, bytes, carried };
+  } catch (error: unknown) {
+    // See writeFileOrAbort: abort discards the swap file and releases the
+    // handle; a failing abort must not mask the original error.
+    await writable.abort().catch(() => {});
+    throw error instanceof Error ? error : new Error(String(error));
+  }
 }
 
 /**

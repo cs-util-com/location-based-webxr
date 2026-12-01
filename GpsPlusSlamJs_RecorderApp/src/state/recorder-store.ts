@@ -48,24 +48,20 @@ import type { RecordingState } from 'gps-plus-slam-app-framework/state/recording
 import type { TrackingSliceState } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { TrackingQualitySliceState } from 'gps-plus-slam-app-framework';
 import type { ArSpaceCorrectionState } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
+import type { OdometryFrameState } from 'gps-plus-slam-app-framework/state/odometry-frame-slice';
 import type { StorageBackend } from 'gps-plus-slam-app-framework/storage/storage-backend';
 import { ScenarioWrappingStorageBackend } from '../storage/scenario-storage';
 import type { SessionMetadata as OpfsSessionMetadata } from 'gps-plus-slam-app-framework/storage/opfs-storage';
 import { routingReducer, type RoutingState } from './routing-slice';
-import {
-  phaseMarked,
-  phaseMarkersReducer,
-  type PhaseMarkersState,
-} from './phase-markers-slice';
 import { scenarioReducer, type ScenarioState } from './scenario-slice';
 import {
   sessionExportReducer,
   type SessionExportState,
 } from './session-export-slice';
 import {
-  pendingExportsReducer,
-  type PendingExportsState,
-} from './pending-exports-slice';
+  unfinishedSheetReducer,
+  type UnfinishedSheetState,
+} from './unfinished-sheet-slice';
 
 // --- Recorder-owned types ---
 
@@ -78,13 +74,13 @@ export interface CombinedRootState extends LibraryRootState {
   tracking: TrackingSliceState;
   trackingQuality: TrackingQualitySliceState;
   arSpaceCorrection: ArSpaceCorrectionState;
+  odometryFrame: OdometryFrameState;
   refPoints: RefPointsState;
-  phaseMarkers: PhaseMarkersState;
   routing: RoutingState;
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
-  pendingExports: PendingExportsState;
+  unfinishedSheet: UnfinishedSheetState;
 }
 
 /**
@@ -194,22 +190,18 @@ export function createRecorderStore(
     persistedExtraPrefixes: [
       slicePrefixOf(addRefPointEntry.type),
       slicePrefixOf(recordQrDetection.type),
-      // Phase markers are annotations only: persisted so the offline
-      // analysis can split a protocol walk, read by nothing in fusion.
-      slicePrefixOf(phaseMarked.type),
     ],
     extraReducers: {
       refPoints: refPointsReducer,
-      phaseMarkers: phaseMarkersReducer,
       routing: routingReducer,
       scenario: scenarioReducer,
       qrDetected: qrDetectedReducer,
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
-      // A mirror of the durable not-yet-packaged list (OPFS) for the setup
-      // screen; also not persisted into recordings.
-      pendingExports: pendingExportsReducer,
+      // The setup screen's sheet of recordings whose zip is incomplete,
+      // loaded from the list file and OPFS; not persisted into recordings.
+      unfinishedSheet: unfinishedSheetReducer,
     },
   });
 

@@ -635,16 +635,6 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
     enabledWhen: compassPriorConsumerOn,
   },
 
-  // Loop-closure capture (experimental, default OFF). Applied on the next
-  // session — the detector wiring is read once at Enter AR.
-  {
-    kind: 'checkbox',
-    id: 'loop-closure-detector',
-    get: (o) => o.loopClosureDebug.detectorEnabled,
-    set: (o, v) => {
-      o.loopClosureDebug.detectorEnabled = v;
-    },
-  },
   // AR content correction after a relocalization (default ON). Read once at
   // Enter AR; off stops only the scene correction, never the recording.
   {
@@ -653,6 +643,15 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
     get: (o) => o.arSpaceCorrection.applyEnabled,
     set: (o, v) => {
       o.arSpaceCorrection.applyEnabled = v;
+    },
+  },
+  // Revisit correction (experimental, default OFF). Read once at Enter AR.
+  {
+    kind: 'checkbox',
+    id: 'revisit-correction-enabled',
+    get: (o) => o.revisitCorrection.enabled,
+    set: (o, v) => {
+      o.revisitCorrection.enabled = v;
     },
   },
 

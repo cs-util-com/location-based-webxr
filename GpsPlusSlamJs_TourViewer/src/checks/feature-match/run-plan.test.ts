@@ -9,6 +9,7 @@ import {
   planReducer,
   planRetakes,
   planText,
+  runStartedAt,
   type PhotoMeta,
   type PlanAction,
   type RunPlan,
@@ -192,7 +193,8 @@ describe("the run plan by shots", () => {
     }
   });
 
-  // Why: a new run keeps how the tester likes to shoot.
+  // Why: a new run keeps how the tester likes to shoot, and has no start
+  // until its first shot: its zip is never named by the dropped run.
   it("resets to an empty run with the settings kept", () => {
     const p = run([
       { type: "settings", settings: { countdown: 0 } },
@@ -422,5 +424,75 @@ describe("the camera report of a photo", () => {
     expect(
       parsePlan(JSON.stringify(stored))?.shots["flat-s1/F1"]?.photo.camera,
     ).toEqual({ zoom: 1 });
+  });
+});
+
+// Why this test matters: the run zip's name starts with the local time the
+// run started, so runs saved into one folder are told apart and sort by
+// when they were taken. The start must outlive a reload (a resumed run
+// keeps its name), and a plan stored before the start was recorded must
+// still give a valid name.
+describe("the run's start time", () => {
+  const T0 = new Date(2026, 0, 2, 3, 4).getTime();
+  const T1 = new Date(2026, 5, 7, 8, 9).getTime();
+
+  const at = (a: PlanAction, t: number): PlanAction =>
+    ({ ...a, at: t }) as PlanAction;
+
+  it("is stored with the plan and read back; a bad value is dropped alone", () => {
+    const started = run([at(shoot("light-s1/L1", "p1"), T0)]);
+    expect(started.startedAt).toBe(T0);
+    expect(parsePlan(planText(started))).toEqual(started);
+    for (const bad of ["x", -1, 0, 1e300, null, true]) {
+      const raw = JSON.parse(planText(started)) as Record<string, unknown>;
+      raw.startedAt = bad;
+      const back = parsePlan(JSON.stringify(raw));
+      expect(back?.startedAt).toBeUndefined();
+      expect(Object.keys(back?.shots ?? {})).toEqual(["light-s1/L1"]);
+    }
+  });
+
+  // Why: a tab opened in the morning and shot in the evening must be named
+  // by the evening; the first accepted photo or skip starts the run, and
+  // nothing after it moves the start.
+  it("is stamped by the first accepted shot or skip, and kept after it", () => {
+    expect(run([shoot("light-s1/L1", "p1")]).startedAt).toBeUndefined();
+    const shot = run([
+      at(shoot("light-s1/L1", "p1"), T0),
+      at(shoot("light-s1/L2", "p2"), T1),
+    ]);
+    expect(shot.startedAt).toBe(T0);
+    const skipped = run([
+      at({ type: "skip", shots: ["light-s1/L1"] }, T0),
+      at(shoot("light-s1/L2", "p2"), T1),
+    ]);
+    expect(skipped.startedAt).toBe(T0);
+    // A refused action stamps nothing: the very same plan comes back.
+    expect(run([at(shoot("no-such-shot", "p1"), T0)])).toBe(EMPTY_PLAN);
+    // A non-time stamps nothing; the next shot with a time does not either,
+    // since the run has started by then.
+    const noTime = run([at(shoot("light-s1/L1", "p1"), Number.NaN)]);
+    expect(noTime.startedAt).toBeUndefined();
+  });
+
+  // Why: a stored plan with shots but no start was saved before the start
+  // was recorded; a later shot must not name it by today, so its zip keeps
+  // the save-time fallback.
+  it("names the stored start, else the save time for a plan stored before it", () => {
+    const resumed = run([at(shoot("light-s1/L1", "p1"), T0)]);
+    expect(runStartedAt(resumed, T1)).toBe(T0);
+    const older = run([shoot("light-s1/L1", "p1")]);
+    const later = run([at(shoot("light-s1/L2", "p2"), T1)], older);
+    expect(later.startedAt).toBeUndefined();
+    expect(runStartedAt(later, T1)).toBe(T1);
+  });
+
+  // Why: Start over begins a new run; its start is the next first shot,
+  // not the moment the button was pressed.
+  it("is cleared by a reset, so the next first shot stamps it", () => {
+    const p = run([at(shoot("light-s1/L1", "p1"), T0)]);
+    const reset = run([{ type: "reset" }], p);
+    expect(reset.startedAt).toBeUndefined();
+    expect(run([at(shoot("light-s1/L1", "p2"), T1)], reset).startedAt).toBe(T1);
   });
 });

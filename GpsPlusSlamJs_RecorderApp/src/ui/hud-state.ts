@@ -19,8 +19,6 @@ export interface UICallbacks {
   onStopRecording: () => void | Promise<void>;
   onMarkRefPoint: () => Promise<void>;
   onMarkNewRefPoint: () => Promise<void>;
-  /** Drop the next numbered phase marker (synchronous store work). */
-  onMarkPhase: () => void;
   onToggleMap: () => void;
   onMapZoomIn: () => void;
   onMapZoomOut: () => void;
@@ -36,7 +34,6 @@ export interface HudCachedElements {
   btnStop: HTMLElement;
   btnRefPoint: HTMLElement;
   btnNewRefPoint: HTMLElement;
-  btnPhaseMark: HTMLElement;
   recordingIndicator: HTMLElement;
 }
 
@@ -52,11 +49,16 @@ export const hudState: {
    * read it.)
    */
   saveLocationSelected: boolean;
+  /** Why Enter AR waits for the unfinished-zips sheet: `checking` until
+   *  its first load answers (so a page whose sheet never loads stays
+   *  closed), `undecided` while a zip needs a decision; null when clear. */
+  unfinishedBlock: 'checking' | 'undecided' | null;
   /** Cached references to required UI elements, set during `initUI()`. */
   cachedElements: HudCachedElements | null;
 } = {
   callbacks: null,
   permissionsReady: false,
   saveLocationSelected: false,
+  unfinishedBlock: 'checking',
   cachedElements: null,
 };

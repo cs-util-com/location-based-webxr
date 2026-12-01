@@ -58,8 +58,12 @@ const TOAST_CONTAINER_ID = 'toast-container';
  */
 const AR_OVERLAY_ROOT_ID = 'app';
 
-/** Layout classes, applied to every message regardless of severity. */
+/**
+ * Layout classes, applied to every message regardless of severity. The toast
+ * carries no action, so taps pass through it to the control underneath.
+ */
 const LAYOUT_CLASSES = [
+  'pointer-events-none',
   'fixed',
   'bottom-20',
   'left-1/2',
@@ -159,23 +163,6 @@ export function showToast(message: string, options: ToastOptions = {}): void {
     className: classNameFor(severity),
     lingerMs: duration,
   });
-}
-
-/**
- * True while a warning or error toast is on screen.
- *
- * For short info confirmations that must not replace an alert the user has
- * not read yet. Read from the DOM, because the element is attached on show
- * and removed when its linger ends, so presence plus severity class is the
- * truth about what the user sees.
- */
-export function isAlertToastShowing(): boolean {
-  const element = document.getElementById(TOAST_CONTAINER_ID);
-  if (!element) return false;
-  return (
-    element.classList.contains('toast-warning') ||
-    element.classList.contains('toast-error')
-  );
 }
 
 /**

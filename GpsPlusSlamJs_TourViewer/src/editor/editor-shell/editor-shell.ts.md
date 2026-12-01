@@ -100,7 +100,9 @@ a focused row, opened below it, the focus back to the row; a finger's
 long press stays the Select mode's); the target is selected first unless
 it is the selection or among the rows picked (Copy and Cut then act on
 the pick, Duplicate and Delete are off and say why, as in the Edit
-menu); a card's grip reorders the tour by drag
+menu); its commands act on the live selection, so a selection that changes
+while it shows (a paste landing selects its copy) closes it, and no Delete
+taken for one object can remove another; a card's grip reorders the tour by drag
 (`tree-drag.ts`), the inspector's Earlier and Later by the keyboard; the
 inspector's Delete and "Move to a new station"; the bottom bar's power
 actions (`bar-actions.ts`: Duplicate, Align to station, Copy position)
@@ -611,7 +613,8 @@ else shell.hide();
   contextmenu event on the menu's focused item kept from the browser's
   menu with the menu still open, Escape back to the row; a right click on
   another row straight after a key-open opening its menu; the 3D view's
-  object menu; Paste here into the pressed station, refused outside every
+  object menu; the object menu closed by a selection change while it
+  shows, its items then doing nothing; Paste here into the pressed station, refused outside every
   circle and while a paste runs, New station here without ground.
 - "the Edit menu's Copy, Paste, Duplicate and Delete" in
   `editor-shell.test.ts`: each item disabled with the refusal as its

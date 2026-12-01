@@ -38,6 +38,12 @@ const entryFiles = [
   'src/ar/ar-content-watcher.ts',
   'src/ar/relocalization-feed.ts',
   'src/ar/pose-committer.ts',
+  // Revisit correction: the feed that runs the correction worker for a
+  // session and the registry that re-places placed content - deep-imported
+  // by apps.
+  'src/ar/revisit-correction-feed.ts',
+  'src/ar/revisit-worker.ts',
+  'src/ar/revisit-correction-registry.ts',
   // Shared scene-graph builder for live AR and replay. Both `webxr-session.ts`
   // and `replay-scene.ts` (themselves dist entries) import it, and the `./ar/*`
   // exports wildcard advertises the subpath, so it must be built per-file.
@@ -213,6 +219,7 @@ const entryFiles = [
   'src/state/ar-space-world.ts',
   'src/state/combined-root-state.ts',
   'src/state/create-slam-app-store.ts',
+  'src/state/odometry-frame-slice.ts',
   'src/state/persistence-middleware.ts',
   'src/state/recording-slice.ts',
   'src/state/tracking-slice.ts',
@@ -295,6 +302,15 @@ const entryFiles = [
   'src/storage/picker-errors.ts',
   'src/storage/autosave.ts',
   'src/storage/save-slot-wait.ts',
+  // Shared by the Tour Viewer and the Recorder for their recording folders
+  // (the per-folder Web Lock, the rebuilt session.json of a killed
+  // recording and the repair of its folder, the IndexedDB store of
+  // picked-file handles): deep imports through the ./storage/* wildcard,
+  // so per-file entries.
+  'src/storage/folder-locks.ts',
+  'src/storage/orphan-session-metadata.ts',
+  'src/storage/repair-session-folder.ts',
+  'src/storage/key-value-db.ts',
   'src/storage/file-picker.ts',
 
   // test-utils/ (advertised in `exports`; consumed by RecorderApp tests)
@@ -343,6 +359,12 @@ const entryFiles = [
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer (QR near-frontal pose plan §67 #3).
   'src/utils/debug-flag.ts',
+  // Deep-imported by the Tour Viewer's recording folder; built per-file for
+  // the ./utils/* exports wildcard.
+  'src/utils/drop-empty-file.ts',
+  // The free storage of a quota estimate, for both apps' low-storage
+  // warnings; deep-imported through ./utils/*.
+  'src/utils/free-storage.ts',
   'src/utils/failure-tracker.ts',
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.
@@ -469,6 +491,11 @@ const entryFiles = [
   // The one copy-to-clipboard-with-feedback sequence (Tour Viewer
   // follow-up F7), deep-imported by the Tour Viewer.
   'src/utils/copy-with-feedback.ts',
+  // The device probe, deep-imported by OsmDemo's perf log and the
+  // Recorder's diagnostics notes.
+  'src/utils/perf-device.ts',
+  // Window frame statistics for the Recorder's perf samples.
+  'src/utils/frame-histogram.ts',
   // Its text encoding: the Tour Viewer previews the poster text as the PDF
   // prints it (M0c review).
   'src/utils/qr-payload/pdf-text.ts',

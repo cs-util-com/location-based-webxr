@@ -33,10 +33,19 @@ This module is the entry point that runs on page load. It also exports the follo
    `rebindTrackingStore` (store swap per recording) and main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
-   null).
-6. **Handle recording controls** - Start/stop recording, mark reference points, drop phase markers ([phase-marker-handler.ts](recording/phase-marker-handler.ts.md), wired to `onMarkPhase` with the same `getStore` / `isStopInProgress` as the reference-point handlers)
-7. **Handle stop recording** - Collects summary data and shows Session Summary panel; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a delivered or saved zip does. `leaveSummaryForTesting(via)` drives it in tests.
-8. **Offer recordings whose zip never left the device** - `createPendingExportRecovery` (exporting with `exportStoredRecordingAsZip`, so the zip carries the session's reference points) plus `initPendingExportsView` / `wirePendingExportsView` draw the setup screen's "Not shared yet" list (`#pending-exports`), reloaded into every fresh store; each row packages, then shares on a second tap, or is removed after a confirmation. Its errors are toasts, since the HUD status line sits under the setup screen.
+   null). The current recording's perf samples live in the
+   session handlers (`getPerfSampleWindow()`, null between recordings):
+   the `startPerfSamples` dep creates them, the
+   "Perf samples" block of the AR session scope feeds them every frame
+   (`wirePerfSampleFrames`, renderer read lazily through `getRenderer`), and
+   `wireArScene`'s `onQrCaptureTiming` adds each QR capture's blit, readback
+   and copy time. A finished window ignores late frames. `uaChPrefetch`
+   starts the UA-CH read at the top of `main()`; the `recordDeviceInfo`
+   dep writes the device-info note from it, `getRenderer()` and
+   `getBuildInfo()`.
+6. **Handle recording controls** - Start/stop recording, mark reference points
+7. **Handle stop recording** - Collects summary data and shows Session Summary panel; its Copy Log button and the HUD menu's Copy log copy the recording's session log bounded to 200000 characters (`getSessionLogText(SESSION_LOG_COPY_MAX_CHARS)` from the session handlers; the zip keeps the full log), or the logger's last 100 lines under the same bound (`loggerRingText(undefined, SESSION_LOG_COPY_MAX_CHARS)`, its marker naming no zip) when there is none; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a verified write to the picked file, or a confirmed loss, does. `leaveSummaryForTesting(via)` drives it in tests.
+8. **Block the next recording on an incomplete zip** - `wireUnfinishedRecordingsSheet` wires `createUnfinishedSheetActions` (loading through `loadUnfinishedRecordings`, which repairs the list and adds the recording folders without an entry; completing with `completeZip`, the scenario's refPoints contributor and `repairSessionFolder` as its `prepare` (the `session.json` of a recording killed before Stop); releasing with `releaseRecordingFolder`) to `wireUnfinishedSheet`, the blocking sheet over the setup screen, reloaded into every fresh store. `setUnfinishedBlock` (fed by `selectStartBlock`) keeps Enter AR disabled, with "Checking for incomplete zips…" until the first load answers, then until every card has a decision. `handleEnterAR` and the Start tap (`handleStartTap`) hold the same rule themselves (`refuseBlockedStart`), so the disabled button is not the only guard: while `selectStartBlocked` says the start waits, each logs and shows "Decide about the incomplete zips first". `handleEnterAR` then rejects, so the HUD keeps the setup screen and Start stays hidden; the Start tap starts nothing. The test hooks start a recording without this guard. The framework's `repairSessionFolder` (`storage/repair-session-folder`) is bound with this page's user agent, query-free url and build stamp, the tag rule "an earlier save's tag, else the scenario" (`earlierTagOr`), and `rebuild: 'when-missing'`, so a `session.json` that Stop wrote is kept. `requestPersistentStorage` asks to keep the storage; its answer is only logged. `bindRecordingActive` gives the release rule whether the current store is recording, so the folder being recorded into is never deleted.
 
 ## Invariants & Assumptions
 
@@ -54,29 +63,30 @@ This module is the entry point that runs on page load. It also exports the follo
   lifecycle-scope plan): every AR-session-scoped resource (visualizers,
   subscriptions, frame-loop handles, the lazily created map overlay) registers
   its teardown in the module-level `arSessionScope` at its creation site.
-  `handleEnterAR` starts with `arSessionScope.dispose()` (the re-enter guard:
+  `handleEnterAR` (after the start guard, its body `enterAr`) starts with `arSessionScope.dispose()` (the re-enter guard:
   `handleEnterAR` runs again on every "back to setup → Enter AR" cycle and
   `onBackToSetup` performs no teardown) and `resetMainState()` is
   `arSessionScope.dispose()` plus the app-lifetime resets. Disposal runs in
   reverse creation order — per block, subscriptions unwind before the
   visualizers they feed. Gated layers (stats overlay, compass cubes, frame
-  tiles, live occluder, loop-closure capture, relocalization feed, QR recording) go through
+  tiles, live occluder, QR recording) go through
   `arSessionScope.wire(name, enabled, factory)`, which also owns the
   best-effort try/catch: a wiring failure logs a warning and recording
   continues without that layer. The occupancy-grid block is wired with
   `enabled: true` (the grid always exists for COLMAP export; only the cube
-  mesh is gated). The cube visualizer is parented under `arWorldGroup` (NOT
+  mesh is gated), and so is the relocalization feed (the only producer of
+  the recording's relocalization actions, so no setting switches it off). The cube visualizer is parented under `arWorldGroup` (NOT
   the scene root): the grid's cells are raw-WebXR coordinates that must ride
   the alignment matrix like the camera (port plan Iter 7 reparenting fix).
   **Wiring-internal handles are closure-locals** (2026-07-18 simplify-loop
   Area 6): a resource read only inside its own wire factory + disposer
   (visualizer instances, unsubscribe functions, frame-loop unregisters) lives
-  as a `const` in that closure — never as a module-level `let` with a
+  as a `const` in that closure, never as a module-level `let` with a
   `x?.dispose(); x = null` teardown mirror. The handles genuinely read across
   functions live in ONE record,
-  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md) — `mapOverlay`,
-  `cameraFollower`, `alignmentLerper`, `statsOverlay`, `loopClosureHandler`,
-  `relocalizationFeed`, `qrProducer`, `refPointViews` — read at FIRE time through
+  [`ar/ar-session-resources.ts`](ar/ar-session-resources.ts.md): `mapOverlay`,
+  `cameraFollower`, `alignmentLerper`, `statsOverlay`, `relocalizationFeed`,
+  `qrProducer`, `qrSightingFeeder`, `refPointViews`, read at FIRE time through
   `arSessionResources.<slot>`. Holding them together is what lets the scene
   wiring live outside this file; the per-RECORDING
   `activeImageQualityAnalyzer` stays a module `let` here because it is
@@ -131,6 +141,8 @@ This module is the entry point that runs on page load. It also exports the follo
     `onGridSize` telemetry (one `[OccupancyGrid] <n> cells` log per ~30 s) so a
     log export correlates grid growth with the fps trend.
 
+- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR, `main.ts` keeps the session's `logText` in `revisitLog`, or null when the session runs without the correction (so the menu never offers an earlier session's log as this one's), for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)); `getRevisitLogForTesting()` reads it in tests. That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
+
 - **Map-centric recording browser (Step 4C) lives in
   [ui/map-browser-launcher.ts](ui/map-browser-launcher.ts.md)** (extracted from
   main.ts 2026-07-11): main.ts only wires `launchMapBrowser` into the
@@ -164,6 +176,8 @@ import './main';
   - Session summary data collection
   - Progress tracking (frame/action counters)
   - Reference point deduplication (imported + scenario)
+  - The revisit correction log: an Enter AR without the correction forgets the earlier session's log
+  - The start block: Enter AR rejects and the Start tap starts nothing while an incomplete zip waits for a decision, each with the shown reason (`Enter AR start block`); `ui/hud.test.ts` pins that a rejected Enter AR keeps the setup screen and Start hidden
   - **Soft reset** (Issue 4): tests for `resetForNewRecording()`:
     - Calls all cleanup functions (hideSessionSummary, resetForNewSession, etc.)
     - Creates a fresh store

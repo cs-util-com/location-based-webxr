@@ -18,7 +18,7 @@ import {
 } from "./feature-match-store";
 import { SURFACE_CLASSES } from "./flat-target";
 import { EMPTY_PLAN, planPhotoIds, planText, type PhotoMeta } from "./run-plan";
-import type { KeyValueStore } from "../../key-value-db";
+import type { KeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 
 const memory = (init: Record<string, string> = {}) => {
   const data = new Map(Object.entries(init));

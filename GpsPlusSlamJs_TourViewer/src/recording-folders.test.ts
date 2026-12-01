@@ -817,6 +817,41 @@ describe("saving an orphan - a folder whose page was killed", () => {
     expect(listed).toMatchObject({ actionFiles: 2, saved: true });
   });
 
+  it("drops an empty image file and rebuilds over an empty session.json, through the repair shared with the Recorder", async () => {
+    // Why: a killed tab can leave a frame and a session.json created but
+    // never written. Zipped as they are, the frame is a broken image and an
+    // empty session.json makes the zip unreadable; the shared repair drops
+    // both and counts only the frames with content.
+    const dir = await recordingsDir();
+    const orphan = await makeFolder(
+      "recording-2026-09-28_10-00-00utc",
+      [gpsAction(0, 47.5, 8.7)],
+      { "session.json": "" },
+    );
+    const images = (await orphan.getDirectoryHandle("images", {
+      create: true,
+    })) as unknown as MockOPFSDirectoryHandle;
+    images.setStoredContent("000001.jpg", "jpeg");
+    images.setStoredContent("000002.jpg", "");
+
+    const packed = await packOrphanRecording(
+      dir,
+      "recording-2026-09-28_10-00-00utc",
+      ENV,
+      AUTHORING_CONTEXT_TAG,
+    );
+    expect(packed.metadataError).toBeUndefined();
+    expect(await zipNames(packed.blob)).toEqual([
+      "actions/000001.json",
+      "images/000001.jpg",
+      "session.json",
+    ]);
+    const meta = JSON.parse(
+      orphan.getStoredContentAsString("session.json") ?? "null",
+    ) as { frameCount: number };
+    expect(meta.frameCount).toBe(1);
+  });
+
   it("refuses a name that is not a recording folder", async () => {
     const dir = await recordingsDir();
     await expect(

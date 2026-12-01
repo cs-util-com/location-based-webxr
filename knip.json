@@ -56,6 +56,7 @@
         "src/licensing/index.ts",
         "src/test-utils/**/*.ts",
         "src/state/replay-session.ts",
+        "src/storage/orphan-session-metadata.ts",
         "src/state/replay-occupancy-subscriber.ts",
         "src/state/position-precision.ts",
         "src/utils/escape-html.ts",

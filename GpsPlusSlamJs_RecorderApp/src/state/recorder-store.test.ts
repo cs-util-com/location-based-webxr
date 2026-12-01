@@ -1278,14 +1278,14 @@ describe('Stop-phase support', () => {
   });
 
   /**
-   * Why this test matters: the not-yet-packaged list is setup-screen state
+   * Why this test matters: the unfinished-zips sheet is setup-screen state
    * loaded from its own file; written into a recording it would leak other
    * sessions' names into it.
    */
-  it('never persists pendingExports actions, even while recording', async () => {
+  it('never persists unfinishedSheet actions, even while recording', async () => {
     const { writeAction } =
       await import('gps-plus-slam-app-framework/storage/opfs-storage');
-    const { pendingExportsLoaded } = await import('./pending-exports-slice');
+    const { unfinishedLoaded } = await import('./unfinished-sheet-slice');
     const s = createRecorderStore();
     s.dispatch(
       startSession({
@@ -1297,12 +1297,65 @@ describe('Stop-phase support', () => {
     vi.mocked(writeAction).mockClear();
 
     s.dispatch(
-      pendingExportsLoaded([
-        { sessionName: 'old', scenarioName: 'S', recordedAt: 1 },
-      ])
+      unfinishedLoaded({
+        entries: [{ sessionName: 'old', scenarioName: 'S', recordedAt: 1 }],
+        unlisted: [],
+      })
     );
 
-    expect(s.getState().pendingExports.entries).toHaveLength(1);
+    expect(s.getState().unfinishedSheet.cards).toHaveLength(1);
     expect(writeAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('Replaying recordings made with removed recorder features', () => {
+  /**
+   * Why this test matters: older recordings hold `phaseMarkers/phaseMarked`
+   * (from the removed phase button) and `gpsData/arLoopClosureDetected`
+   * (from the removed loop-closure switch). The recorder no longer produces
+   * either, but its replay must still run through such an action log: the
+   * unknown phase action is ignored by every reducer, and the loop closure
+   * still moves the QR slice to its next frame epoch.
+   */
+  it('replays an action log holding both legacy actions without throwing', () => {
+    const replayStore = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    const log: Array<{ type: string; payload?: unknown }> = [
+      startSession({
+        scenarioName: 'Replay',
+        sessionName: 'legacy-session',
+        startTime: 1_000_000,
+      }),
+      setZeroPos({ lat: 50.0, lon: 8.0 }),
+      {
+        type: 'phaseMarkers/phaseMarked',
+        payload: { number: 1, timestamp: 1_000_100 },
+      },
+      {
+        type: 'gpsData/arLoopClosureDetected',
+        payload: {
+          lastPos: [0, 0, 0],
+          newPos: [2, 0, 0],
+          lastRot: [0, 0, 0, 1],
+          newRot: [0, 0, 0, 1],
+        },
+      },
+      {
+        type: 'phaseMarkers/phaseMarked',
+        payload: { number: 2, timestamp: 1_000_900 },
+      },
+    ];
+
+    for (const action of log) {
+      expect(() =>
+        replayStore.dispatch(action as Parameters<RecorderStore['dispatch']>[0])
+      ).not.toThrow();
+    }
+
+    const state = replayStore.getState();
+    expect(state).not.toHaveProperty('phaseMarkers');
+    expect(state.gpsData).not.toBeNull();
+    expect(state.qrDetected.frameEpoch).toBe(1);
   });
 });

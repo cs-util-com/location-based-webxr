@@ -1,21 +1,20 @@
-import { readFile } from 'node:fs/promises';
-import { BlobReader, ZipReader } from '@zip.js/zip.js';
 import { test, expect } from './e2e-test.js';
 import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
 
 /**
- * Background packaging and the "Not shared yet" list.
+ * Background packaging, and the setup screen's sheet of incomplete zips.
  *
  * Why this test matters: Stop shows the summary at once and builds the zip
- * after it, and a recording whose zip never left the device is offered
- * again on the setup screen. Unit tests pin the slices, the job and the views one by
- * one; only a real page shows that the store reaches the summary's buttons,
- * that the durable list survives a reload, and that a failure on the setup
- * screen is actually seen (the HUD status line sits under it).
+ * after it, and a recording whose zip is not known to be complete blocks the
+ * next one until it is completed or its loss accepted. Unit tests pin the
+ * slices, the actions and the views one by one; only a real page shows that
+ * the store reaches the buttons, that the list survives a reload, and that
+ * Enter AR really waits.
  *
- * Only the list's error path is in the per-PR tier: it is the safety net
- * against a lost recording. The summary tests and the list's success path
- * run on the full set; unit tests cover the same states per module.
+ * Only the sheet's cancel and loss path is in the per-PR tier: it is the
+ * safety net against a lost recording. The summary tests, the sheet's
+ * success path, the chain from a failed final save to the blocked next
+ * start, and the sheet's phone layout run on the full set.
  */
 
 const PHONE = { width: 390, height: 844 };
@@ -65,152 +64,276 @@ test.describe('summary while the zip packages', () => {
   });
 });
 
-test.describe('setup screen: not packaged yet', () => {
+test.describe('setup screen: incomplete zips', () => {
   test.use({ viewport: PHONE });
 
   const ENTRY = {
     sessionName: 'recording-never-packaged',
     scenarioName: 'Default',
     recordedAt: Date.UTC(2026, 0, 2, 10, 0),
+    fileName: 'never-packaged.zip',
   };
+  // A recording folder without a list entry: status unknown.
+  const UNLISTED = 'recording-older';
+
+  const sheet = (page) => page.locator('#unfinished-sheet');
+  const dialog = (page) => page.locator('#unfinished-dialog');
+  const card = (page, name) =>
+    sheet(page).locator('article.card', { hasText: name });
 
   test.beforeEach(async ({ page }) => {
     await fakeWebXRSupport(page);
     await page.goto('/');
     await waitForTestHooks(page);
-    // The durable list, as a Stop that never reached a finished zip left it.
-    await page.evaluate(async (entry) => {
-      const root = await navigator.storage.getDirectory();
-      const dir = await root.getDirectoryHandle('gps-plus-slam', {
-        create: true,
-      });
-      const file = await dir.getFileHandle('pending-exports.json', {
-        create: true,
-      });
-      const w = await file.createWritable();
-      await w.write(JSON.stringify({ version: 1, entries: [entry] }));
-      await w.close();
-    }, ENTRY);
+    // The list and the recording folders, as a Stop that never reached a
+    // complete zip left them, plus a folder of an older version.
+    await page.evaluate(
+      async ({ entry, unlisted }) => {
+        const root = await navigator.storage.getDirectory();
+        const app = await root.getDirectoryHandle('gps-plus-slam', {
+          create: true,
+        });
+        const put = async (dir, name, data) => {
+          const w = await (
+            await dir.getFileHandle(name, { create: true })
+          ).createWritable();
+          await w.write(JSON.stringify(data));
+          await w.close();
+        };
+        await put(app, 'pending-exports.json', {
+          version: 1,
+          entries: [entry],
+        });
+        const scenario = await (
+          await app.getDirectoryHandle('scenarios', { create: true })
+        ).getDirectoryHandle(entry.scenarioName, { create: true });
+        for (const name of [entry.sessionName, unlisted]) {
+          const session = await scenario.getDirectoryHandle(name, {
+            create: true,
+          });
+          await put(session, 'session.json', { version: 1, contextTag: 'e2e' });
+        }
+        const refPoints = await scenario.getDirectoryHandle('refPoints', {
+          create: true,
+        });
+        await put(refPoints, 'rp-1.json', {
+          id: 'rp-1',
+          observations: [{ sessionId: entry.sessionName, t: 1 }],
+        });
+      },
+      { entry: ENTRY, unlisted: UNLISTED }
+    );
     await page.reload();
     await waitForTestHooks(page);
   });
 
-  test('lists the recording, shows a failed packaging, and removes it only after confirmation @pr', async ({
+  // Why this test matters: this is the safety net against a lost recording.
+  // The sheet must block Enter AR, a closed dialog must keep the card and
+  // say the zip is unchanged, and a loss must need the tick and survive a
+  // reload. A status-unknown folder is not counted as incomplete.
+  test('blocks Enter AR, keeps the card on a cancel, and accepts a loss only after the tick @pr', async ({
     page,
   }) => {
-    const section = page.locator('#pending-exports');
-    const row = section.locator('li', { hasText: ENTRY.sessionName });
-    await expect(section).toBeVisible();
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('Default');
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).locator('h1')).toHaveText(
+      '1 zip on your phone is incomplete'
+    );
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(card(page, UNLISTED)).toContainText('Status unknown');
+    await expect(sheet(page).locator('h2.group-title')).toHaveText([
+      /^Zip incomplete/,
+      /^Status unknown, maybe complete/,
+    ]);
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      'in the browser copy'
+    );
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
+    await expect(page.locator('#enter-ar-hint')).toHaveText(
+      'Decide about the incomplete zips first'
+    );
 
-    // The section fits a phone: no sideways scroll.
-    const overflow = await section.evaluate(
+    // The sheet fits a phone: no sideways scroll.
+    const overflow = await sheet(page).evaluate(
       (el) => el.scrollWidth - el.clientWidth
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // The recording's folder does not exist here, so packaging fails: the
-    // error must be seen over the setup screen, say the files are gone, and
-    // the row must stay so it can be removed.
-    await row.getByRole('button', { name: '📦 Package zip' }).click();
-    const toast = page.locator('#toast-container');
-    await expect(toast).toContainText('no longer on this device');
-    const onTop = await toast.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(
-        r.left + r.width / 2,
-        r.top + r.height / 2
-      );
-      return hit !== null && el.contains(hit);
+    // A save dialog closed without a file: nothing written, card stays.
+    await page.evaluate(() => {
+      window.showSaveFilePicker = () =>
+        Promise.reject(new DOMException('closed', 'AbortError'));
     });
-    expect(onTop).toBe(true);
+    await card(page, ENTRY.fileName)
+      .getByRole('button', { name: /Save a new complete file/ })
+      .click();
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      'The zip on your phone is unchanged, no worse than before.'
+    );
     await expect(
-      row.getByRole('button', { name: '📦 Package zip' })
+      card(page, ENTRY.fileName).getByRole('button', {
+        name: 'Try again: pick the zip',
+      })
     ).toBeEnabled();
 
-    // Keep: nothing changes.
-    await row.getByRole('button', { name: 'Remove from list' }).click();
-    await page.getByTestId('confirm-dialog-cancel').click();
-    await expect(row).toBeVisible();
+    // The loss needs the tick; Escape backs out and the sheet stays.
+    await card(page, UNLISTED)
+      .getByRole('button', { name: 'Accept loss' })
+      .click();
+    const confirm = dialog(page).getByRole('button', {
+      name: 'Delete and accept the loss',
+    });
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await expect(sheet(page)).toBeVisible();
+    await card(page, UNLISTED)
+      .getByRole('button', { name: 'Accept loss' })
+      .click();
+    await dialog(page).getByRole('checkbox').check();
+    await confirm.click();
+    await expect(card(page, UNLISTED)).toContainText('Loss accepted');
+    await expect(sheet(page).locator('h1')).toHaveText(
+      '1 zip on your phone is incomplete'
+    );
+    await expect(sheet(page)).toContainText('1 of 2 decided');
 
-    // Remove: gone, and still gone after a reload (the file was updated).
-    await row.getByRole('button', { name: 'Remove from list' }).click();
-    await page.getByTestId('confirm-dialog-confirm').click();
-    await expect(section).toBeHidden();
+    // After a reload only the undecided recording is left, still blocking.
     await page.reload();
     await waitForTestHooks(page);
-    await expect(page.locator('#setup-modal')).toBeVisible();
-    await expect(section).toBeHidden();
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(sheet(page).locator('article.card')).toHaveCount(1);
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
   });
 
-  // Why this test matters: the success path on a real page: the stored
-  // recording is packaged with its reference points, the row turns into
-  // Share for a fresh tap, the zip leaves the page, and only then is the
-  // row gone, also after a reload.
-  test('packages a stored recording, shares it on a second tap, then drops the row', async ({
+  // Why this test matters: the success path on a real page: the recording
+  // is written into a new file with its reference points, the size read
+  // back proves it, the browser copy is deleted, and once every card is
+  // decided the sheet lets the user on to setup.
+  test('saves a complete zip as a new file and unblocks once all are decided', async ({
     page,
   }) => {
-    // The download route (no save picker), so the zip arrives as a download.
+    // The new file's suggested name, beside the old zip's.
+    const newName = `out-${ENTRY.fileName.replace(/\.zip$/, '')}-complete.zip`;
     await page.evaluate(() => {
-      Object.defineProperty(window, 'showSaveFilePicker', {
-        value: undefined,
-        configurable: true,
-      });
-    });
-    await page.evaluate(async (entry) => {
-      const root = await navigator.storage.getDirectory();
-      const app = await root.getDirectoryHandle('gps-plus-slam', {
-        create: true,
-      });
-      const scenarios = await app.getDirectoryHandle('scenarios', {
-        create: true,
-      });
-      const scenario = await scenarios.getDirectoryHandle(entry.scenarioName, {
-        create: true,
-      });
-      const put = async (dir, name, data) => {
-        const w = await (
-          await dir.getFileHandle(name, { create: true })
-        ).createWritable();
-        await w.write(JSON.stringify(data));
-        await w.close();
+      window.showSaveFilePicker = async ({ suggestedName }) => {
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle(`out-${suggestedName}`, { create: true });
       };
-      const session = await scenario.getDirectoryHandle(entry.sessionName, {
-        create: true,
-      });
-      await put(session, 'session.json', { version: 1, contextTag: 'e2e' });
-      const refPoints = await scenario.getDirectoryHandle('refPoints', {
-        create: true,
-      });
-      await put(refPoints, 'rp-1.json', {
-        id: 'rp-1',
-        observations: [{ sessionId: entry.sessionName, t: 1 }],
-      });
-    }, ENTRY);
+    });
+    await card(page, ENTRY.fileName)
+      .getByRole('button', { name: /Save a new complete file/ })
+      .click();
+    await expect(card(page, ENTRY.fileName)).toContainText(
+      `Complete zip saved as ${newName}.`
+    );
+    const names = await page.evaluate(async (fileName) => {
+      const root = await navigator.storage.getDirectory();
+      const file = await (await root.getFileHandle(fileName)).getFile();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      // The central directory's file names, read without a zip library.
+      const text = new TextDecoder('latin1').decode(bytes);
+      return ['session.json', 'refPoints/rp-1.json'].filter((n) =>
+        text.includes(n)
+      );
+    }, newName);
+    expect(names).toEqual(['session.json', 'refPoints/rp-1.json']);
 
-    const section = page.locator('#pending-exports');
-    const row = section.locator('li', { hasText: ENTRY.sessionName });
-    await expect(row).toContainText('reference points');
-    await row.getByRole('button', { name: '📦 Package zip' }).click();
-    const shareZip = row.getByRole('button', { name: '📤 Share zip' });
-    await expect(shareZip).toBeEnabled();
+    // The one card left: its loss, from the foot.
+    await sheet(page)
+      .getByRole('button', { name: 'Accept loss…', exact: true })
+      .click();
+    await dialog(page).getByRole('checkbox').check();
+    await dialog(page)
+      .getByRole('button', { name: 'Delete and accept the loss' })
+      .click();
+    await expect(sheet(page).locator('h1')).toHaveText(
+      'No incomplete zips left'
+    );
+    await sheet(page)
+      .getByRole('button', { name: 'Continue to setup' })
+      .click();
+    await expect(sheet(page)).toBeHidden();
+    await expect(page.locator('#enter-ar-hint')).not.toHaveText(
+      'Decide about the incomplete zips first'
+    );
+  });
 
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      shareZip.click(),
-    ]);
-    expect(download.suggestedFilename()).toBe(`${ENTRY.sessionName}.zip`);
-    const bytes = await readFile(await download.path());
-    const reader = new ZipReader(new BlobReader(new Blob([bytes])));
-    const names = (await reader.getEntries()).map((e) => e.filename);
-    await reader.close();
-    expect(names).toContain('session.json');
-    expect(names).toContain('refPoints/rp-1.json');
+  // Why this test matters: leaving a summary swaps in a fresh store, which
+  // must load the list again (the seeded entry stands for the one a failed
+  // Stop leaves; the unit tests of the stop path prove it stays) and keep
+  // Enter AR closed until the sheet's cards are decided.
+  test('keeps Enter AR closed after a summary whose final save failed', async ({
+    page,
+  }) => {
+    await expect(sheet(page)).toBeVisible();
+    await page.evaluate(() => {
+      window.testHooks.startRecordingWithoutAr();
+      window.testHooks.stopRecordingWithoutAr([
+        'The last writes could not be finished, so the end of the recording may be missing from the zip',
+      ]);
+      window.testHooks.packageRecordingWithoutAr();
+      window.testHooks.finishPackagingWithoutAr(false);
+    });
+    await newRecording(page).click();
+    // A failed zip asks before leaving.
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
+    await expect(page.locator('#enter-ar-hint')).toHaveText(
+      'Decide about the incomplete zips first'
+    );
+  });
 
-    await expect(section).toBeHidden();
-    await page.reload();
-    await waitForTestHooks(page);
-    await expect(section).toBeHidden();
+  // Why this test matters: the sheet is the first thing a user sees after
+  // a lost save, on a phone. Its parts must stack without overlap, with
+  // the same gap between the cards, every button inside the screen's
+  // width, and the foot with "Complete all" in view without scrolling.
+  test('lays the sheet out on a phone without overlap', async ({ page }) => {
+    await expect(card(page, UNLISTED)).toBeVisible();
+    // The sheet rises in; boxes read mid-animation would not line up.
+    // Only the sheet's own, finite animations: the page and a busy card
+    // run endless ones (spinners) that never finish.
+    await sheet(page).evaluate((el) =>
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+          .map((a) => a.finished)
+      )
+    );
+    const box = async (locator) => {
+      const b = await locator.boundingBox();
+      if (b === null) throw new Error('not laid out');
+      return b;
+    };
+    const head = await box(sheet(page).locator('.head'));
+    const body = await box(sheet(page).locator('.body'));
+    const foot = await box(sheet(page).locator('.foot'));
+    expect(head.y + head.height).toBeLessThanOrEqual(body.y + 1);
+    expect(body.y + body.height).toBeLessThanOrEqual(foot.y + 1);
+    expect(foot.y + foot.height).toBeLessThanOrEqual(PHONE.height + 1);
+    await expect(
+      sheet(page).getByRole('button', { name: /Complete (all|the last)/ })
+    ).toBeInViewport();
+
+    const cards = sheet(page).locator('article.card');
+    const first = await box(cards.nth(0));
+    const second = await box(cards.nth(1));
+    const gap = second.y - (first.y + first.height);
+    // The second card sits under its own group title, so the gap holds it.
+    expect(gap).toBeGreaterThanOrEqual(8);
+    for (const b of [first, second]) {
+      expect(b.x).toBeGreaterThanOrEqual(8);
+      expect(b.x + b.width).toBeLessThanOrEqual(PHONE.width - 8);
+    }
+
+    // The two buttons of a card share a row and do not overlap.
+    const row = card(page, ENTRY.fileName).locator('.actions button');
+    const left = await box(row.nth(0));
+    const right = await box(row.nth(1));
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    expect(right.x + right.width).toBeLessThanOrEqual(PHONE.width - 8);
   });
 });

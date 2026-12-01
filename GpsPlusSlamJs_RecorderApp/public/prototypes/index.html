@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recorder prototypes</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 0 auto;
+        max-width: 42rem;
+        padding: 1rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin-top: 2rem;
+      }
+      li {
+        margin: 0.6rem 0;
+      }
+      a {
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Recorder design prototypes</h1>
+    <p>
+      Standalone drafts made to choose a direction. They are linked from nothing
+      in the app and not wired into its logic: every interaction is faked. Each
+      page has a collapsible prototype control strip to switch the HUD state,
+      debug mode and the clipboard result.
+    </p>
+    <h2 id="hud-overflow-menu">HUD overflow menu</h2>
+    <p>
+      A place for extra actions (Copy log, the alignment debug panel) that keeps
+      the recording HUD lean. The mock HUDs still show the Phase button, which
+      is being removed; ignore it.
+    </p>
+    <ul>
+      <li>
+        <a href="hud-overflow-menu-1-corner/index.html">1 - Corner</a>: a quiet
+        three-dot button in the top-right corner opening a compact dropdown
+        card.
+      </li>
+      <li>
+        <a href="hud-overflow-menu-2-sheet/index.html">2 - Thumb sheet</a>: a
+        round button near the bottom controls opening a short bottom sheet with
+        large rows; Stop stays visible and live.
+      </li>
+      <li>
+        <a href="hud-overflow-menu-3-pill/index.html">3 - Status pill</a>: no
+        new button; three dots at the end of the status pill unfold it into a
+        drawer.
+      </li>
+    </ul>
+    <h2 id="unfinished-zip">Incomplete zips before a new recording</h2>
+    <p>
+      When the zip on the phone of an earlier recording is missing data that
+      only the browser's temporary storage still holds, the recorder stops
+      before a new recording: complete the zip, save a complete copy, or accept
+      the loss on purpose. Older recordings without a marker are a calmer
+      "status unknown" group; a low free space warning sits beside them. Each
+      page has a <code>?state=</code> parameter and a prototype control strip.
+    </p>
+    <ul>
+      <li>
+        <a href="unfinished-zip-1-alert-sheet/index.html">1 - Alert sheet</a>: a
+        full-screen amber sheet over the setup screen, one card per recording,
+        "Complete all" as a queue, accepting a loss behind a confirm sheet with
+        a tick.
+      </li>
+      <li>
+        <a href="unfinished-zip-2-guided/index.html">2 - Guided</a>: a "Before
+        you record" walk through one recording at a time, with a progress bar of
+        steps; accepting a loss needs a tick and a hold.
+      </li>
+      <li>
+        <a href="unfinished-zip-3-locked-setup/index.html">3 - Locked setup</a>:
+        the setup screen stays visible but locked under an inbox of cards, each
+        with a bar of what is in the zip and what only the browser holds;
+        accepting a loss needs a slide.
+      </li>
+    </ul>
+  </body>
+</html>

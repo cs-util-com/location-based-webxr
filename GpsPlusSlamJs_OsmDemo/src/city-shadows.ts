@@ -11,6 +11,7 @@
  */
 
 import * as THREE from "three";
+import type { HeightfieldData } from "osm-h3";
 import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
 import type { CityBox } from "gps-plus-slam-app-framework/visualization/shadow-fit";
 import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
@@ -178,6 +179,8 @@ export interface CityShadows {
   setArCasting(on: boolean): void;
   /** The shadow check keeps the sun casting whatever the city tier. */
   setShadowCheck(on: boolean): void;
+  /** The ground took a new height field: its relief (`groundReliefOf`). */
+  groundChanged(relief: GroundRelief): void;
   suspend(): void;
   resume(): void;
   /** The casters were rebuilt or added (a build, props, beacons). */
@@ -207,6 +210,68 @@ const NO_PLAN: MapRenderPlan = Object.freeze({
 
 function finiteBox(box: THREE.Box3): boolean {
   return !box.isEmpty() && [box.min.y, box.max.y].every(Number.isFinite);
+}
+
+/** The ground's lowest and highest point, metres about its plane's y. */
+export interface GroundRelief {
+  readonly lowM: number;
+  readonly highM: number;
+}
+
+const FLAT: GroundRelief = Object.freeze({ lowM: 0, highM: 0 });
+
+/**
+ * The relief a height field gives the ground plane, in one scan of its
+ * posts: datum-relative, as the plane draws them (both paths, and the
+ * bilinear sampling never leaves the posts' range). A post that is not
+ * finite is drawn at the datum, so it counts as 0 m; no data is flat, and
+ * so is a datum that is not finite (the field crosses a worker boundary:
+ * subtracted from every post, it would make the relief infinite and the
+ * city box's fit throw).
+ */
+export function groundReliefOf(
+  field: HeightfieldData | undefined,
+): GroundRelief {
+  if (
+    field === undefined ||
+    !field.hasData ||
+    !Number.isFinite(field.datum) ||
+    field.heights.length === 0
+  ) {
+    return FLAT;
+  }
+  let lowM = Infinity;
+  let highM = -Infinity;
+  for (const height of field.heights) {
+    const h = Number.isFinite(height) ? height - field.datum : 0;
+    if (h < lowM) lowM = h;
+    if (h > highM) highM = h;
+  }
+  return { lowM, highM };
+}
+
+/**
+ * The box `shadow-fit.ts` takes: the ground's square, its floor at the
+ * lowest receiver ground anywhere in it (the casters' foot or the
+ * terrain's lowest valley) and its height up to the highest caster top
+ * (a building or a hill).
+ */
+export function cityBoxOf(
+  casters: THREE.Box3,
+  groundAt: { readonly x: number; readonly y: number; readonly z: number },
+  relief: GroundRelief,
+  halfExtentM: number,
+): CityBox {
+  const groundLow = groundAt.y + relief.lowM;
+  const groundHigh = groundAt.y + relief.highM;
+  const finite = finiteBox(casters);
+  const low = finite ? Math.min(casters.min.y, groundLow) : groundLow;
+  const high = finite ? Math.max(casters.max.y, groundHigh) : groundHigh;
+  return {
+    centre: [groundAt.x, low, groundAt.z],
+    halfExtentM,
+    maxHeightM: Math.max(0, high - low),
+  };
 }
 
 /**
@@ -242,6 +307,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   let casterCount = 0;
   let sunDir: Vec3 | undefined;
   let city: CityBox | undefined;
+  let relief: GroundRelief = FLAT;
   let disposed = false;
 
   const countCasters = (): number => {
@@ -252,7 +318,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     return n;
   };
 
-  /** The caster box: the ground's square, the casters' lowest and highest. */
+  /** The city box: the ground's square, the casters and the terrain. */
   const measureCity = (): CityBox => {
     const box = new THREE.Box3();
     content.updateMatrixWorld(true);
@@ -261,14 +327,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
         box.expandByObject(o);
       }
     });
-    const groundY = ground.position.y;
-    const low = finiteBox(box) ? Math.min(box.min.y, groundY) : groundY;
-    const high = finiteBox(box) ? box.max.y : groundY;
-    return {
-      centre: [ground.position.x, low, ground.position.z],
-      halfExtentM: config.groundHalfExtentM,
-      maxHeightM: Math.max(0, high - low),
-    };
+    return cityBoxOf(box, ground.position, relief, config.groundHalfExtentM);
   };
 
   const applyMode = (): void => {
@@ -328,7 +387,17 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     setShadowCheck(on) {
       if (!live()) return;
       shadowCheck = on;
-      applyTier();
+      // Only the sun's own flag: with a controller the tier owns the maps,
+      // and `applyTier` would rebuild both for a flag that changes nothing.
+      if (shadowCheck && controller === undefined) sun.castShadow = true;
+    },
+    groundChanged(next) {
+      if (!live()) return;
+      // The same field handed over again (a change of the displacement
+      // path): the box stands, so the city is not walked again.
+      if (next.lowM === relief.lowM && next.highM === relief.highM) return;
+      relief = next;
+      city = undefined;
     },
     suspend() {
       if (!live() || suspended) return;

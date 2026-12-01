@@ -183,14 +183,20 @@ export function sanitizedPageUrl(href: string | undefined): string | undefined {
  * returns the user to a usable screen. A recording whose metadata failed to
  * write is still a recording; a stop that threw here would leave the controls
  * on screen with the button stuck busy.
+ *
+ * Resolves `true` when the record was written and `false` when the write
+ * failed, so a caller can tell the user the recording has no session.json
+ * instead of the failure living only in the log.
  */
 export async function writeSessionMetadata(
   writer: (record: SessionMetadataRecord) => Promise<void>,
   input: SessionMetadataInput
-): Promise<void> {
+): Promise<boolean> {
   try {
     await writer(buildSessionMetadataRecord(input));
+    return true;
   } catch (err) {
     log.error('Failed to write session metadata:', err);
+    return false;
   }
 }

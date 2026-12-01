@@ -22,8 +22,7 @@ and `createObstacleIndexCache`'s `build` parameter is typed
 ([`obstacle-index-cache.ts:71-87`](../../GpsPlusSlamJs_OsmDemo/src/worker/obstacle-index-cache.ts)).
 So `resolution` and `options` both default and water is banded **unclipped**.
 
-The only place `clipWaterTo` is ever passed is
-[`site-water-index-cost.test.ts`](../src/testdata/sites/site-water-index-cost.test.ts).
+`clipWaterTo` is passed only in tests, never in production.
 
 ## Why it matters
 

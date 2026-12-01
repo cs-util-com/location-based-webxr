@@ -1,0 +1,30 @@
+# `storage/session-folders.ts`
+
+## Purpose
+
+The Recorder's recording folders in OPFS as one list across both layouts, `gps-plus-slam/scenarios/<scenario>/<session>/` and the legacy flat `gps-plus-slam/sessions/<session>/`: listing, opening, counting, the Web Lock of a folder, and the one delete this app does to a recording.
+
+## Public API
+
+- `APP_DIR`, `SESSION_LOCK_PREFIX` (`gps-plus-slam/`).
+- `SessionFolderRef`: `{ scenarioName, sessionName }`; `scenarioName` is `''` for the flat layout.
+- `isFolderName(value)`: a safe single path part (non-empty, at most 200 characters, no slash, not `.` or `..`).
+- `sessionLockKey(ref)`: `scenarios/<scenario>/<session>` or `sessions/<session>`.
+- `holdSessionFolder(locks, ref)`: hold the folder's lock for the page's life (`holdFolderLock`); remembers the key as this page's own. False when it could not be had.
+- `ownSessionLockKeys()`: the keys this page holds.
+- `listSessionFolders(appDir)`: every recording folder, scenarios first, then the flat layout. A folder counts as a recording when it holds `actions/` or `session.json`.
+- `openSessionFolder(appDir, ref)`, `openScenarioFolder(appDir, ref)`: the folder, or null when gone.
+- `countFolderFiles(folder)`: every file under it.
+- `measureFolder(folder)`: `{ images, bytes }` under it (images are `.jpg`, `.jpeg`, `.png`, `.webp`), for the unfinished-zips sheet's cards.
+- `deleteSessionFolder(appDir, ref)`: `'deleted'` or `'absent'`; removes `<session>` from its parent with `recursive: true`, and nothing else.
+
+## Invariants and defensive measures
+
+- The delete rejects a ref that is no session folder: a scenario's `refPoints/` (every session's reference points, read at each Start) or an unsafe name.
+- `refPoints/`, a stray folder without `actions/` or `session.json`, the Tour Viewer's `tour-viewer/` and the list files are never listed.
+- An unreadable folder is left out of the list: neither listed nor deleted, the safe direction.
+- The lock is taken BEFORE the folder is created (`scenario-storage.ts`), so another tab never sees a live folder unlocked.
+
+## Tests
+
+`session-folders.test.ts`: only recordings listed, both layouts; exactly one folder deleted, `refPoints/` and unsafe names refused, everything beside it kept; folders opened and counted, lock keys named.

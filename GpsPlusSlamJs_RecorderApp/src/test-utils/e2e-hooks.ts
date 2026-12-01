@@ -43,7 +43,7 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import { selectRefPointEntries } from '../state/ref-points-slice';
-import { selectPhaseMarkerCount } from '../state/phase-markers-slice';
+import { navigateTo } from '../state/routing-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
 import { runPackagingJob } from '../recording/packaging-job';
 
@@ -86,6 +86,8 @@ export interface E2eHookDeps {
   getStore: () => RecorderStore;
   /** Swap main.ts's store (and its `storeRef`), as a recording start does. */
   setStore: (store: RecorderStore) => void;
+  /** Stand in for an AR session's revisit correction log (null: none). */
+  setRevisitLog: (text: string | null) => void;
 }
 
 /**
@@ -98,12 +100,14 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
   let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
     populateScenarios,
-    // The in-recording settings wheel (2026-09-02): lets a spec read what the
-    // wheel holds after a tap, and prove the gear is absent without the flag
-    // (null) - dispatch itself is unit-tested, e2e proves gating + wiring.
+    // The revisit correction log copy entry (HUD menu entry): Playwright
+    // has no AR session to write a log, so a spec injects one.
+    setRevisitLog: deps.setRevisitLog,
+    // The in-recording settings wheel: lets a spec read what the wheel holds
+    // after a tap, and prove it is absent without the flag (null) - dispatch
+    // itself is unit-tested, e2e proves gating + wiring.
     // Hide the setup modal the way Enter AR does, so a spec can reach the HUD
-    // controls the modal covers (the debug wheel's gear) without a real AR
-    // session.
+    // controls the modal covers (the HUD menu) without a real AR session.
     hideSetupModal,
     getDebugWheelValues: () => {
       const wheel = getDebugWheel();
@@ -130,6 +134,9 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime: Date.now(),
         })
       );
+      // A real start lands on the recording screen; a store left on
+      // 'setup' would make the unfinished-zips sheet draw over the summary.
+      store.dispatch(navigateTo('recording'));
       setStore(store);
       hideSetupModal();
       showRecordingControls();
@@ -137,12 +144,14 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
     /**
      * End that recording and show the summary built by the real
      * `buildSessionSummary` from the store's slices. No AR means no GPS,
-     * odometry, images or zip, so those inputs are empty.
+     * odometry, images or zip, so those inputs are empty. `errors` are the
+     * stop-summary lines a real Stop would add (a failed final save).
      */
-    stopRecordingWithoutAr: () => {
+    stopRecordingWithoutAr: (errors: readonly string[] = []) => {
       const store = getStore();
       const state = store.getState();
       store.dispatch(endSession());
+      store.dispatch(navigateTo('summary'));
       hideRecordingControls();
       const startTime = state.recording.sessionMetadata?.startTime;
       // A wall clock stepped backwards must not give a negative duration.
@@ -153,7 +162,7 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime,
           imageCount: 0,
           depthSampleCount: 0,
-          errors: [],
+          errors: [...errors],
           qrAnchors: [],
           failedWriteCount: state.recording.failedWriteCount,
           gpsPositions: [],
@@ -161,7 +170,6 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           alignmentMatrix: null,
           alignmentSnapshotNuePositions: [],
           refPoints: selectRefPointEntries(state.refPoints),
-          phaseMarkerCount: selectPhaseMarkerCount(state),
         })
       );
     },

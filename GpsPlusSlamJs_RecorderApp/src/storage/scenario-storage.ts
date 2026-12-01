@@ -35,6 +35,7 @@
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { holdSessionFolder } from './session-folders';
 import { setFileSystemState } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import {
   initOpfsStorage,
@@ -183,6 +184,16 @@ async function createScenarioSession(
   currentScenarioHandle = scenarioHandle;
 
   const sessionName = `recording-${formatTimestamp(timestamp)}`;
+  // The lock comes before the folder: housekeeping in another tab must
+  // never see this folder unlocked while it is recorded into.
+  if (
+    !(await holdSessionFolder(globalThis.navigator?.locks, {
+      scenarioName,
+      sessionName,
+    }))
+  ) {
+    log.warn(`No Web Lock on ${scenarioName}/${sessionName}; recording anyway`);
+  }
   const sessionHandle = await scenarioHandle.getDirectoryHandle(sessionName, {
     create: true,
   });
@@ -266,6 +277,20 @@ async function listSessions(scenarioName?: string): Promise<string[]> {
 // ============================================================================
 // Scenario selection
 // ============================================================================
+
+/** The folder this storage records into now, or null before a Start. */
+export function getCurrentSessionRef(): {
+  readonly scenarioName: string;
+  readonly sessionName: string;
+} | null {
+  if (_currentScenarioName === null || _currentSessionName === null) {
+    return null;
+  }
+  return {
+    scenarioName: _currentScenarioName,
+    sessionName: _currentSessionName,
+  };
+}
 
 /**
  * Get the current scenario handle (for loading prior sessions). Sync accessor;

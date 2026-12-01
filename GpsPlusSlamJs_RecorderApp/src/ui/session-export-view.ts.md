@@ -11,9 +11,6 @@ and every store swap. The DOM writes themselves are in
 ## Public API
 
 - `SHARE_LABEL`, `RETRY_LABEL`: the zip button's two actionable labels.
-- `packagingProgressLabel(filesDone, filesTotal)`: the busy label of a zip
-  build ("Packaging N / M files…", "Finishing zip…", or "Packaging…" before
-  the first report); also used by the setup screen's recovery rows.
 - `describeSessionExport(state): SessionExportView`:
   - `share`: `{ hidden, disabled, busy, label }`. Hidden when idle; busy and
     disabled while packaging, labelled "Packaging N / M files…" (or
@@ -30,13 +27,14 @@ and every store swap. The DOM writes themselves are in
   failure or while a ready zip is not delivered, else `'allow'`. Used by
   `main.ts` before leaving the summary.
 - `summaryExitConfirmMessage(state)`: the question for `'confirm'`: the zip
-  could not be built, or it was not shared yet (the recording stays under
-  Not shared yet on the setup screen).
+  could not be built, or it was not shared yet (the recording stays stored,
+  and the setup screen's unfinished-zips sheet offers to complete its zip).
 - `wireSessionExportView(storeRef, { renderSummary, renderStopStep })`:
   follows the store (and swaps) and calls the renderers; returns a disposer.
 
 ## Invariants and defensive measures
 
+- The busy label of a zip build ("Packaging N / M files…", "Finishing zip…", or "Packaging…" before the first report) comes from the module-private `packagingProgressLabel`.
 - Share is actionable only when ready or failed; a busy button is always
   disabled; the user cannot leave the summary while the zip is being built
   (the data-loss guard), nor without a question while a built zip has not

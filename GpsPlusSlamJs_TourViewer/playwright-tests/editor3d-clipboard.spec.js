@@ -204,31 +204,39 @@ test("Ctrl+V stays the browser's in a field, with a menu open and in a dialog, a
   if (from === undefined || to === undefined || note === undefined) {
     throw new Error("the sample has no text note in its first station");
   }
+  const noteName = String(note.title ?? note.caption ?? "").trim();
+  if (noteName === "" || String(from.title ?? "").includes(noteName)) {
+    throw new Error(
+      "the sample's first note needs a title distinct from its station's",
+    );
+  }
+  const oneFrame = () =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(null))),
+    );
   await page.locator(`#tree-body [data-select="station:${from.id}"]`).click();
-  await page.locator(`#tree-body [data-select="${note.id}"]`).click();
 
-  // A held Ctrl+C repeats its key: it copies once, said by one toast, not
-  // a toast per repeat.
+  // Why this check matters: a held Ctrl+C repeats its key; it must copy
+  // once (one toast), not flood the page with a toast per repeat.
   await page.keyboard.down("Control");
   for (let i = 0; i < 4; i++) await page.keyboard.down("c");
   await page.keyboard.up("c");
   await page.keyboard.up("Control");
   await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(1);
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => done(null))),
-  );
+  await oneFrame();
   await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(1);
 
+  // Why this check matters: the Edit menu's Copy must copy the selected
+  // note and show its own toast; matching the note's toast keeps this
+  // check independent of whether the station's earlier toast has expired.
+  await page.locator(`#tree-body [data-select="${note.id}"]`).click();
   await page.locator("#edit-menu-btn").click();
   await page.locator("#edit-copy").click();
-  // The menu's Copy says so in a toast of its own, beside the key's.
-  await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(2);
+  await expect(
+    page.locator(".toast", { hasText: `Copied ${noteName}` }),
+  ).toHaveCount(1);
   await page.locator(`#tree-body [data-select="station:${to.id}"]`).click();
   const was = await childCount(page, to.id);
-  const oneFrame = () =>
-    page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => done(null))),
-    );
 
   // In the tree's search field.
   await page.locator("#tree-search").focus();

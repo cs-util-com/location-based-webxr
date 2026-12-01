@@ -24,6 +24,8 @@ session negotiation and the user-facing status/error paths.
   - `resources: ArSessionResources` — slots this function fills.
   - `storeRef: StoreRef<RecorderStore>` — follows per-recording store swaps.
   - `liveFrameBlobs: FrameBlobCache` — blob source for the live frame tiles.
+  - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
+    `wireQrRecording` as `onCaptureTiming`, for the perf samples.
 
 Error modes: gated blocks go through `scope.wire(name, enabled, factory)`,
 which swallows a factory throw as a warning — a failed block is skipped and
@@ -70,6 +72,7 @@ camera follower) construct directly and will propagate a throw to
   that way — a `showError` dep here would re-merge the two halves.
 
 - **AR-space content correction** (`wire-ar-space-correction.ts`) is wired before the GPS markers, from `arWorldGroup`, `storeRef` and `arSpaceCorrection.applyEnabled`, and registered on the session scope so it is disposed after everything wired later. When on, fused GPS markers go into its `arContent` group (the marker scene source is restored on teardown), and the frame tiles and the QR debug axis and cube report each raw pose write through its `onPlaced`. When off, nothing is passed on and the scene is exactly as before.
+- **Revisit correction** ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)) is wired right after it. It is gated on `revisitCorrection.enabled` (default off) through `scope.wire`, and lands in `resources.revisitCorrection` (nulled on teardown). The frame tiles get one `onPlaced` that reports each tile to both corrections, whichever are on. The QR debug objects and the GPS markers stay with the AR-space correction only.
 
 ## Examples
 

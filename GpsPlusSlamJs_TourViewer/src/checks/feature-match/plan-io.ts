@@ -31,7 +31,7 @@ import {
 import type { FeatureMatchStore } from "./feature-match-store";
 import { deviceSummary } from "./guided-model";
 import { OTHER_TAB_TEXT } from "./guided-texts";
-import { planPhotos, planRetakes } from "./run-plan";
+import { planPhotos, planRetakes, runStartedAt } from "./run-plan";
 import { runZipFiles } from "./run-zip";
 import {
   derivedPairs,
@@ -77,7 +77,8 @@ export interface PlanIo {
   shoot(): boolean;
   /** The phone moved: named in the photo's log line if a count runs. */
   moved(): void;
-  summaryOf(s: FeatureMatchState): string;
+  /** The summary; `savedAt` names a run stored without its start. */
+  summaryOf(s: FeatureMatchState, savedAt?: number): string;
   /** Download all: the run zip read from storage (`run-zip.ts`). */
   downloadAll(): Promise<void>;
   /** Copies `text`; `out` says "copying...", then "copied" or the refusal. */
@@ -301,9 +302,14 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
 
   // --- files ------------------------------------------------------------------
 
-  const summaryOf = (s: FeatureMatchState): string =>
+  /** The run zip's name: the run's start, else `savedAt` (`run-plan.ts`). */
+  const zipNameOf = (s: FeatureMatchState, savedAt: number): string =>
+    runZipName(s.session, runStartedAt(s.plan, savedAt));
+
+  const summaryOf = (s: FeatureMatchState, savedAt = Date.now()): string =>
     summaryText({
       session: s.session,
+      file: zipNameOf(s, savedAt),
       spots: s.plan.spots,
       extra: s.plan.extra,
       photos: planPhotos(s.plan),
@@ -314,12 +320,16 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
     });
 
   /** The run zip: the shots, the ready pairs' JSON, the summary and the log. */
-  const packRun = async (s: FeatureMatchState): Promise<Blob> => {
+  const packRun = async (
+    s: FeatureMatchState,
+    name: string,
+    savedAt: number,
+  ): Promise<Blob> => {
     const ready = readyPairs(
       derivedPairs(s.plan.spots, s.plan.extra),
       planPhotos(s.plan),
     );
-    log(`download: ${String(ready.length)} pairs as ${runZipName(s.session)}`);
+    log(`download: ${String(ready.length)} pairs as ${name}`);
     const now = state();
     const files = await runZipFiles({
       plan: s.plan,
@@ -327,7 +337,7 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
       results: s.results,
       device: await engine.deviceInfo(),
       captureMaxLongEdge: CAPTURE_MAX,
-      summary: summaryOf(now),
+      summary: summaryOf(now, savedAt),
       log: `${logText(now)}\n`,
       photo: fm.readPhoto,
       matches: fm.readMatches,
@@ -340,11 +350,14 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
     if (!accepted(A.runZipStarted())) {
       return;
     }
-    const name = runZipName(state().session);
     try {
+      // One time for the name and the summary inside, read once per save.
+      // Inside the try: a name that cannot be made ends the save as failed.
+      const savedAt = Date.now();
+      const name = zipNameOf(state(), savedAt);
       // Right after a load the stored log and results may not be back yet.
       await fm.restore();
-      const zip = await packRun(state());
+      const zip = await packRun(state(), name, savedAt);
       const saved = await downloadBlob(zip, name, ZIP_FILE_TYPE);
       if (saved) {
         store.dispatch(

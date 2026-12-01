@@ -7,23 +7,30 @@ flow that persists, packages and summarises what it produced.
 
 ## Public API
 
-- `performStop(runtime, deps): Promise<void>`: the ordered stop flow
-  (below). It ends with the summary on screen; it does NOT build the zip.
+- `performStop(runtime, deps): Promise<readonly string[]>`: the ordered
+  stop flow (below). It ends with the summary on screen and resolves to the
+  summary's errors; it does NOT build the zip.
 - `startPackaging(runtime, deps): Promise<boolean>`: the background zip
   build that follows (`packaging-job.ts`): to the chosen external file on
   desktop, else an OPFS export. Keeps the Blob with its session name in
-  `runtime.keptZip`, releases the recording (warning lifted, list entry
-  removed, `pending-export-marks.ts`) only when the zip went to the picked
-  save file, and shows a failure as an error toast. Never rejects. The factory calls it after `performStop` and
+  `runtime.keptZip`. When the zip went to the picked save file it counts
+  the folder's files first and reads the file's size back after, and hands
+  that proof to `recordingWrittenToFile` (`pending-export-marks.ts`), which
+  lifts the warning and releases the recording only when the size matches
+  and no file was added; a share leaves it listed. Shows a failure as an
+  error toast. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
-  feeds-a-recording cluster: captures, sensor watches, the off-thread quality
-  analyzer, and their HUD readouts. Every call is idempotent, so running it on
+  feeds-a-recording cluster: the perf samples (final note), captures, sensor
+  watches, the off-thread quality analyzer, and their HUD readouts. Every call is idempotent, so running it on
   an already-stopped session is a no-op. Imported back by the factory, which
   also calls it from `cleanupForNewRecording`.
 - `stopAbsCompassHudUpdates(runtime): void` — clears the live magnetic-heading
   poll. Also imported back, because `startAbsCompassHudUpdates` calls it first
   so re-arming can never leak the previous interval.
+- `imagesNotSaved(count)`, `imageCaptureFailures(count)`,
+  `SESSION_JSON_NOT_SAVED`: the summary error texts (singular and plural)
+  for frames and session metadata that never reached storage.
 - `StopRecordingDeps` — the narrow slice of `RecordingSessionDeps` this needs;
   extends `ZipContributorDeps` with `setImageQualityAnalyzer`, `getMapOverlay`,
   `collectTrackerErrors` and `endArSession`.
@@ -35,7 +42,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 
 1. `stopping`: read the frame and depth-sample counts **before** stopping
    anything, then `stopLiveFeeds`, so nothing new is produced while the rest
-   runs.
+   runs. Its first act writes the perf samples' final note, so the drain in
+   step 3 carries it into the zip.
 2. Take `endTime` **immediately**, before any async work: the metadata and the
    summary must report when recording stopped, not when the packaging
    finished.
@@ -48,24 +56,45 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    recording since 2026-09-28; this flow injects the build info and the
    query-free page url). Then note the recording on the durable
    not-yet-packaged list (`storage/pending-exports.ts`); a failed note is
-   shown but does not stop the flow.
+   shown but does not stop the flow. A failed metadata write does not stop
+   the flow either, but it becomes a summary error
+   (`SESSION_JSON_NOT_SAVED`), so the user knows the zip has none or an
+   empty one (the framework removes the empty file a refused write leaves,
+   best effort).
 5. Stop the periodic external sync AND wait for a sync already running
    (`stopAndSettle`): the final zip goes to the same file, and two writers on
    one file would race.
-6. Unsubscribe the store, collect tracker errors, hide the map overlay, and
+6. Unsubscribe the store, collect tracker errors (the TOTAL failure count,
+   worded by `imagesNotSaved` for frame writes: every failed write is an
+   image missing from the zip, even when later writes succeeded; the
+   framework drops the empty file a refused write leaves).
+   The trackers are only READ here and cleared after the summary is shown
+   (step 9): a Stop retried after the tail threw reads the same counts, and
+   a new Start replaces the trackers, so no count reaches the next
+   recording. Then hide the map overlay, and
    read the alignment snapshots the summary needs from the AR side.
 7. `closingAr`: end the WebXR session, so the camera and the render loop stop
-   competing with the zip build.
+   competing with the zip build. Then write the occluder's open mesh summary
+   (`flushOccluderMeshLogs`): the occluder lives until AR exit and meshes
+   only on XR frames, so no window opens after this, and the line is in the
+   session log before packaging reads it into `logs.txt`.
 8. Dispatch `endSession` and drain that write too, so the session's own end
-   is in the zip.
-9. Build the summary, hide the recording controls, show the summary screen,
-   `done`. The factory then starts `startPackaging` in the background; the
+   is in the zip. A drain that failed (any of the three) adds
+   `FINAL_SAVE_FAILED` to the summary errors. Then `recording.failedWriteCount`
+   is read FRESH (a drain can still fail writes, endSession's own among
+   them): above 0 it adds `actionsNotSaved(n)`, and that count is the
+   summary's `failedWriteCount`. So the system-end toast, which says "saved"
+   only when the errors are empty, never says it over lost actions.
+9. Build the summary and log it (the session log, `runtime.logCollector`,
+   stays open until the summary is left, so it holds a packaging failure
+   too), hide the recording controls, show the summary screen, clear and
+   drop the failure trackers, `done`. The factory then starts `startPackaging` in the background; the
    summary shows its progress and enables Share when it is ready.
 
 ## Invariants & assumptions
 
 - **`handleStopRecording` DELIBERATELY STAYED IN THE FACTORY.** It is the
-  re-entrancy guard, and `stopInProgress` must not travel — a guard that moved
+  re-entrancy guard, and `stopInFlight` must not travel: a guard that moved
   with the flow would be re-created per call and guard nothing. It is also what
   restores the Stop button on a throw: `performStop`'s tail (end-session
   dispatch, summary build and render) is unguarded and runs _before_
@@ -81,8 +110,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   metadata write, settling the sync and ending AR each catch and log, so one
   failing does not cost the user the others, or the summary.
 - **No recording is lost silently.** The leave-page warning stays on from
-  Start until the zip is safe: shared or downloaded, or written to the picked
-  save file (which also records `zipDelivered`). A failed packaging is shown
+  Start until the zip left the page: shared or downloaded, or written to
+  the picked save file (which also records `zipDelivered`). A failed packaging is shown
   (a toast, since the HUD status line sits under the summary) and offers a
   retry, and the summary cannot be left while the zip is being built, nor
   without a confirmation after a failure or with a zip never shared
@@ -91,9 +120,11 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 - **A page that dies before the zip is out loses nothing.** The recording
   goes on the recovery list when its folder is created (Start), again at
   Stop before the summary shows, and comes off it only when it is released
-  (see above); a zip that is merely ready lives only in the page. The setup screen offers every listed
-  recording (`recording/pending-export-recovery.ts`). A failed removal is
-  only logged: the row shows once more and can be removed there.
+  (`recording/unfinished-recordings.ts`: a verified write to the picked
+  file, or a confirmed loss); a zip that is merely ready, or shared, does
+  not release it. The setup screen's sheet shows every listed recording
+  (`recording/unfinished-sheet-actions.ts`). A refused release is only
+  logged: the card shows once more.
 - **`latestQrAnchorOutcomes` is taken (and cleared) when the zip is ready.**
   The zip build produces them; a session with QR off writes none, so a stale
   list would be shown as if it described the recording just finished.
@@ -110,19 +141,29 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 
 ```ts
 // In the factory — the guard stays here, the flow does not.
-async function handleStopRecording(): Promise<void> {
-  if (stopInProgress) return;
-  stopInProgress = true;
+function handleStopRecording(): Promise<readonly string[]> {
+  if (stopInFlight) return stopInFlight; // a second Stop joins the first
   setStopButtonBusy(true);
+  // runStop starts a microtask later, so the guard is set before its
+  // synchronous start dispatches (a listener re-entering Stop joins).
+  const p = Promise.resolve()
+    .then(runStop)
+    .finally(() => {
+      if (stopInFlight === p) stopInFlight = null; // only our own guard
+    });
+  stopInFlight = p;
+  return p;
+}
+
+async function runStop(): Promise<readonly string[]> {
   try {
-    await performStop(runtime, deps);
+    const errors = await performStop(runtime, deps);
     launchPackaging(); // the zip builds after the summary shows
+    return errors;
   } catch (err) {
     deps.getStore().dispatch(stopReset());
     setStopButtonBusy(false); // never leave the UI bricked
     throw err;
-  } finally {
-    stopInProgress = false;
   }
 }
 ```
@@ -131,8 +172,8 @@ async function handleStopRecording(): Promise<void> {
 
 `recording-session-handlers.test.ts`: the characterisation tests, which all
 drive this through `createRecordingSessionHandlers` (the stop-phase order,
-the leave-page warning and the list entry kept until the zip is shared or
-written to the save file, the failure toast, share, the session-mismatch
+the leave-page warning kept until the zip is shared or written to the save
+file, the release only after a verified write, the failure toast, share, the session-mismatch
 refusal and retry). **None of them was edited
 when this module was extracted**, which is what makes them evidence that the
 extraction preserved behaviour rather than a description of it.

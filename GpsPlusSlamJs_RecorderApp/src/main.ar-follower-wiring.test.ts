@@ -146,7 +146,10 @@ vi.mock('./storage/sync-manager', () => ({
 vi.mock('./state/recorder-store', () => ({
   createRecorderStore: vi.fn().mockReturnValue({
     dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
+    // Nothing incomplete: Enter AR is not blocked.
+    getState: vi.fn().mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    }),
     subscribe: vi.fn().mockReturnValue(() => {}),
   }),
   startSession: vi.fn(),
@@ -177,8 +180,8 @@ vi.mock('./state/recording-options', () => ({
       gpsAlignmentMarkers: true,
       compassCubes: true,
     },
-    loopClosureDebug: { detectorEnabled: false },
     arSpaceCorrection: { applyEnabled: false },
+    revisitCorrection: { enabled: false },
   }),
 }));
 vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({

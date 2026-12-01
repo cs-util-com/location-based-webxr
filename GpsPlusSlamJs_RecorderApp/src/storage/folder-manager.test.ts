@@ -290,6 +290,7 @@ describe('createFolderManager', () => {
         'External file access is not supported in this browser.'
       );
       expect(selectReadFolder).not.toHaveBeenCalled();
+      expect(isExternalStorageSupported).toHaveBeenCalledWith('folder');
     });
 
     it('should not launch the map browser in recording mode', async () => {
@@ -581,6 +582,8 @@ describe('createFolderManager', () => {
         'External file access is not supported in this browser.'
       );
       expect(selectSaveFile).not.toHaveBeenCalled();
+      // Only the save picker: choosing where to save needs no folder.
+      expect(isExternalStorageSupported).toHaveBeenCalledWith('save-file');
     });
 
     it('should return early when user cancels', async () => {

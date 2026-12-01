@@ -8,17 +8,24 @@ External stylesheet extracted from the inline `<style>` block in `index.html` (P
 
 ### Behavioral contracts (JS depends on these)
 
-| Selector                              | Purpose                                                      | JS module                |
-| ------------------------------------- | ------------------------------------------------------------ | ------------------------ |
-| `html, body`                          | Full-screen canvas sizing, no scroll                         | —                        |
-| `#app`                                | Relative positioning root, `overflow: hidden`                | —                        |
-| `#app > canvas`                       | Abs-positioned canvas (Three.js), out of doc flow            | `webxr-session.ts`       |
-| `#hud`                                | Absolute overlay, `pointer-events: none`, z-index 10         | `hud.ts`                 |
-| `#hud > *`                            | Re-enables `pointer-events: auto` for interactive children   | `hud.ts`                 |
-| `#log-panel`                          | Absolute overlay, z-index 60, flex column                    | `log-panel.ts`           |
-| `#log-panel.hidden`                   | Overrides flex display to `display: none`                    | `log-panel.ts`           |
-| `#controls, #replay-controls`         | Bottom-anchored overlays, `pointer-events: none`, z-index 10 | `hud.ts`, `replay-ui.ts` |
-| `#controls > *, #replay-controls > *` | Re-enables `pointer-events: auto`                            | —                        |
+| Selector                                                 | Purpose                                                                                                                                          | JS module                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| `html, body`                                             | Full-screen canvas sizing, no scroll                                                                                                             | -                        |
+| `#app`                                                   | Relative positioning root, `overflow: hidden`                                                                                                    | -                        |
+| `#app > canvas`                                          | Abs-positioned canvas (Three.js), out of doc flow                                                                                                | `webxr-session.ts`       |
+| `#hud`                                                   | Absolute overlay, `pointer-events: none`, z-index 10                                                                                             | `hud.ts`                 |
+| `#hud > *`                                               | Re-enables `pointer-events: auto` for interactive children                                                                                       | `hud.ts`                 |
+| `#log-panel`                                             | Absolute overlay, z-index 60, flex column                                                                                                        | `log-panel.ts`           |
+| `#log-panel.hidden`                                      | Overrides flex display to `display: none`                                                                                                        | `log-panel.ts`           |
+| `#controls, #replay-controls`                            | Bottom-anchored overlays, `pointer-events: none`, z-index 10                                                                                     | `hud.ts`, `replay-ui.ts` |
+| `#controls button, #replay-controls button`              | Re-enables `pointer-events: auto` on the buttons only, so the empty middle of a full-width row never takes a tap meant for the HUD pill above it | `hud-overflow-menu.ts`   |
+| `.hud-pill`, `.hud-pill.has-more`                        | The status pill: one column, clipped, rounded; `.has-more` (set by the menu) gives it a minimum width so the dots have room                      | `hud-overflow-menu.ts`   |
+| `.hud-pill.is-open`, `.is-menu`, `.is-sheet`             | The open pill (darker, shadow); `.is-menu` unfolds the drawer, `.is-sheet` shows the manual-copy sheet and hides the info rows                   | `hud-overflow-menu.ts`   |
+| `.hud-pill.compact .hud-info`                            | Folds the info rows away while the open drawer would not fit above the bottom controls                                                           | `hud-overflow-menu.ts`   |
+| `.hud-drawer`                                            | The menu drawer: unfolds by `grid-template-rows` 0fr to 1fr over 220 ms; `contain: inline-size` so it never widens the pill                      | `hud-overflow-menu.ts`   |
+| `.hud-sheet`                                             | The manual-copy sheet; `contain: inline-size`, so it takes the pill's width (the JS pins the open pill to its folded width)                      | `hud-overflow-menu.ts`   |
+| `#app:has(> #session-summary-panel:not(.hidden)) > #hud` | Lifts the HUD to z-index 55 over the summary (50), so the pill and its menu stay usable there                                                    | `session-summary.ts`     |
+| `#session-summary-panel` (`padding-top`)                 | Starts the summary card under the folded pill: `var(--hud-pill-bottom)` (set on `<html>` by the menu) plus 12 px                                 | `hud-overflow-menu.ts`   |
 
 ### Visual rules (class names are JS contracts, colors are safe to restyle)
 
@@ -34,8 +41,9 @@ External stylesheet extracted from the inline `<style>` block in `index.html` (P
 - `#app` has `overflow: hidden` to prevent internal scroll offset that causes pointer-event/hitbox mismatch in WebXR DOM overlay mode.
 - `#app > canvas` targets the Three.js-created `<canvas>` and makes it absolutely positioned (out of document flow). Without this, the canvas in the normal flow can cause scroll-offset-based hitbox misalignment.
 - Safe-area inset support (`env(safe-area-inset-top)`, `viewport-fit=cover`) was **removed** to fix hitbox offset issues in WebXR DOM overlay. See follow-up task to reimplement properly.
-- z-index stacking: log-panel (60) > session-summary-panel (z-50 via Tailwind) > HUD/controls (10).
-- `pointer-events: none` on `#hud`, `#controls`, `#replay-controls` lets touch/click pass through to the AR canvas; children opt back in with `pointer-events: auto`.
+- z-index stacking: toast (100, takes no taps) > debug panel (65) > log-panel (60) > HUD over the summary (55) > session-summary-panel (z-50 via Tailwind) > HUD/controls (10).
+- `pointer-events: none` on `#hud`, `#controls`, `#replay-controls` lets touch/click pass through to the AR canvas; the HUD's children opt back in with `pointer-events: auto`, and in the two bottom rows only the buttons do.
+- `--hud-pill-bottom` is measured by `hud-overflow-menu.ts` from the folded pill's info rows (not from the pill while its drawer animates), so the summary card never moves when the menu closes.
 - `env(safe-area-inset-top)` was removed from `#hud` and `#log-panel-header` to fix hitbox offset. Content may overlap system status bar on notched devices until safe-area support is properly reimplemented.
 - `#log-panel.hidden { display: none }` is required because the default display is `flex` — Tailwind's `.hidden` utility alone would not override it.
 

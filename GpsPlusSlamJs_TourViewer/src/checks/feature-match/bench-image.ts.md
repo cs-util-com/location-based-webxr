@@ -13,6 +13,7 @@ The benchmark's image type and the resizing helpers every method shares.
 - `PREVIEW_EDGE` (320) and `previewFrame(frame)`: the small copy of a photo the views draw, at most `PREVIEW_EDGE` on its long side, never enlarged, at least 1 x 1.
 - `resizeFrame(frame, w, h)`: halving (rounded down) while the target is under half the size, each output pixel the average of the source area it covers, then bilinear. On an even side a halving is exactly the 2 x 2 block average, rounded half up, as before; on an odd side the footprint is a little over 2 pixels, so the last column or row is spread over the others instead of dropped. Every step keeps the frame's edges in place, so `toFramePoint` maps a point between the sizes exactly, odd sizes included.
 - `toGray(frame)`: Rec. 601 luma as Float32 in 0..1.
+- `toGrayBytes(frame)`: the same luma rounded to whole levels as a `Uint8Array`, the 8-bit grey CLAHE (`clahe.ts`) works on.
 - `greyStats(frame)`: `{ mean, sd }` of the grey values in 0..255 (population standard deviation).
 - `describeGrey(stats)`: `grey mean 107.3 sd 46.0 (0-255)`.
 - `turnQuarter(frame)`: the frame turned a quarter turn clockwise (width and height swap): turned pixel `(xr, yr)` is source pixel `(yr, H - 1 - xr)`.

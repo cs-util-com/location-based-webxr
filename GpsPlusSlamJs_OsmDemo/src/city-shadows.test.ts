@@ -10,7 +10,7 @@
  * late AR dispose that wipes the city's casters).
  */
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
 import {
@@ -24,10 +24,14 @@ import {
   createShadowPole,
   markArShadowCaster,
 } from "./ar-sun-shadow.js";
+import type { HeightfieldData } from "osm-h3";
+
 import {
   CITY_LAYER_KEY,
   CITY_SHADOW_LAYERS,
+  cityBoxOf,
   createCityShadows,
+  groundReliefOf,
   followCityShadows,
   parseCityShadows,
 } from "./city-shadows.js";
@@ -307,7 +311,129 @@ describe("createCityShadows: events", () => {
   });
 });
 
+/** A height field of these absolute posts (2 x 2) around datum 50 m. */
+function field(heights: number[], hasData = true): HeightfieldData {
+  return {
+    heights: Float32Array.from(heights),
+    side: 2,
+    extentM: 2400,
+    centreEnu: { x: 0, y: 0 },
+    datum: 50,
+    hasData,
+    missing: 0,
+    total: heights.length,
+    reliefM: 0,
+    nearReliefM: 0,
+  };
+}
+
+describe("the city box and the terrain's relief", () => {
+  // Why: the fit's contract puts the box's floor at the LOWEST receiver
+  // ground anywhere in the square and its top at the HIGHEST caster top,
+  // terrain included. The ground plane sits at y 0 but its relief lives in
+  // the height field (both signs about the datum): a valley below the
+  // floor fell past the far map's far plane, a hill above the tallest
+  // building in front of its near plane.
+  it("reads the field's lowest and highest ground, datum-relative", () => {
+    expect(groundReliefOf(field([38, 50, 90, 61]))).toEqual({
+      lowM: -12,
+      highM: 40,
+    });
+  });
+
+  // Why: a post the DEM had no answer for is drawn at the datum (the
+  // texture's rule), so it counts as 0 m, never as NaN; no data is flat.
+  it("counts a missing post at the datum, and no data as flat", () => {
+    expect(groundReliefOf(field([53, Number.NaN, 58, 60]))).toEqual({
+      lowM: 0,
+      highM: 10,
+    });
+    expect(groundReliefOf(field([], false))).toEqual({ lowM: 0, highM: 0 });
+    expect(groundReliefOf(undefined)).toEqual({ lowM: 0, highM: 0 });
+  });
+
+  // Why: the field crosses a worker boundary, so its datum is external
+  // data too. A datum that is not finite turned every post into NaN, the
+  // relief into an infinite one, and the city box's fit threw inside the
+  // render loop; it reads as flat instead.
+  it("reads a field whose datum is not finite as flat", () => {
+    for (const datum of [Number.NaN, Infinity, -Infinity]) {
+      expect(
+        groundReliefOf({ ...field([38, 50, 90, 61]), datum }),
+        `datum ${datum}`,
+      ).toEqual({ lowM: 0, highM: 0 });
+    }
+  });
+
+  it("holds the lowest ground and the highest top, buildings or hills", () => {
+    const casters = new THREE.Box3(
+      new THREE.Vector3(-5, 0, -5),
+      new THREE.Vector3(5, 30, 5),
+    );
+    const at = new THREE.Vector3(600, 0, -100);
+    expect(cityBoxOf(casters, at, { lowM: -12, highM: 40 }, 2400)).toEqual({
+      centre: [600, -12, -100],
+      halfExtentM: 2400,
+      maxHeightM: 52,
+    });
+    expect(cityBoxOf(casters, at, { lowM: -12, highM: 10 }, 2400)).toEqual({
+      centre: [600, -12, -100],
+      halfExtentM: 2400,
+      maxHeightM: 42,
+    });
+    // No casters yet: the terrain alone.
+    expect(
+      cityBoxOf(new THREE.Box3(), at, { lowM: -3, highM: 7 }, 2400),
+    ).toEqual({ centre: [600, -3, -100], halfExtentM: 2400, maxHeightM: 10 });
+  });
+
+  // Why: a new field changes the box, so the far map must fit and render
+  // again; the city box is otherwise cached until the casters change.
+  it("renders the far map again for a new terrain", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.frame(c.view);
+    expect(consume(c)[1]).toBe(true);
+  });
+
+  // Why: switching the ground's displacement path hands the same field
+  // over again; the same relief must neither measure the city again (a
+  // walk of every mesh) nor render a map.
+  it("measures and renders nothing for the same relief handed over again", () => {
+    const c = city();
+    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    const walks = vi.spyOn(c.content, "traverse");
+    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.frame(c.view);
+    expect(walks).not.toHaveBeenCalled();
+    expect(consume(c)).toEqual([false, false]);
+  });
+});
+
 describe("createCityShadows: the sun and the shadow check", () => {
+  // Why: the check's flag is the sun's business only while the city has
+  // no controller; toggled with a tier on it must rebuild neither map
+  // (a rebuild drops both and renders them again), whatever the order the
+  // page calls it in.
+  it("rebuilds nothing when the shadow check toggles with a tier on", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    consume(c);
+    const map = c.sun.shadow.map;
+    c.shadows.setShadowCheck(true);
+    c.shadows.setShadowCheck(false);
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+    expect(c.sun.shadow.map).toBe(map);
+  });
+
   it("leaves the sun as it was with the tier off", () => {
     const c = city();
     c.shadows.frame(c.view);

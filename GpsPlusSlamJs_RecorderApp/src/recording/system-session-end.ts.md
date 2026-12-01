@@ -21,6 +21,8 @@ recording still running, stale history) into a clean, explained exit.
   - `replaceScreen` → `replaceScreenState`
   - `showSetupUi` → `showSetupModal`
   - `showToast` / `showError` → the existing toast/error channels
+- `SYSTEM_END_STOPPED_WITH_GAPS_TOAST`: the neutral toast after an auto-stop
+  whose summary lists missing images or a missing session.json.
 - `SYSTEM_END_SAVED_TOAST` / `SYSTEM_END_INFO_TOAST` — the exact user-facing
   strings (exported so tests and future UI reviews reference one source).
 
@@ -32,7 +34,11 @@ recording still running, stale history) into a clean, explained exit.
   persists the data, **replaces the stale `recording` history entry with
   `summary`** and shows the summary — this handler must NOT navigate or touch
   history again on the success path (double navigation would corrupt the
-  stack). Then the "recording saved" toast.
+  stack). Then the "recording saved" toast, but only when the errors
+  `stopRecording` resolves to are empty; otherwise the neutral
+  `SYSTEM_END_STOPPED_WITH_GAPS_TOAST`. A user Stop already running is
+  joined (`handleStopRecording` hands back its promise), so the toast
+  waits for that Stop's outcome instead of claiming "saved" at once.
 - Stop/save failure → error surfaces via `showError` (never a "saved" toast —
   the final state must reflect the durable end state), and the handler itself
   repairs history (`replaceScreen('setup')`) + shows the setup UI so the user

@@ -1,7 +1,7 @@
 /**
- * The in-recording settings wheel - a gear in the AR HUD, visible only with
- * `?debug=1`, that switches alignment presets and compass options DURING a
- * running recording (2026-09-02, rotation-first search plan D8 / M3).
+ * The in-recording settings wheel - a panel opened from the HUD menu, there
+ * only with `?debug=1`, that switches alignment presets and compass options
+ * DURING a running recording.
  *
  * WHY IT EXISTS. The settings modal is reachable only before Enter AR and its
  * values apply on the next session, so a tester comparing candidate configs
@@ -351,8 +351,6 @@ function observeYawChurn(
 
 export interface DebugWheelDeps {
   readonly storeRef: StoreRef<RecorderStore>;
-  /** Where the gear button goes (the `#controls` overlay). */
-  readonly controlsRoot: HTMLElement;
   /** Where the panel goes (the `#app` DOM-overlay root, so it composites in AR). */
   readonly overlayRoot: HTMLElement;
   /**
@@ -367,6 +365,11 @@ export interface DebugWheelDeps {
 export interface DebugWheel {
   attach(): void;
   dispose(): void;
+  /** Whether the panel shows. */
+  isOpen(): boolean;
+  /** Shows or hides the panel (the HUD menu's entry, and its Done). */
+  setOpen(open: boolean): void;
+  toggle(): void;
   /** Current wheel values (not necessarily dispatched - see `touched`). */
   values(): WheelSettings;
   /** Whether the tester changed anything, i.e. whether the wheel dispatches at all. */
@@ -397,21 +400,23 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
   let churn: YawChurnTracker | null = null;
 
   // --- DOM -----------------------------------------------------------------
-  const gear = document.createElement('button');
-  gear.type = 'button';
-  gear.id = 'btn-debug-wheel';
-  gear.className =
-    'bg-gray-700/80 hover:bg-gray-600 text-white font-bold py-2 px-3 rounded-full shadow-lg';
-  gear.setAttribute('aria-label', 'Debug settings');
-  gear.setAttribute('aria-expanded', 'false');
-  gear.textContent = '⚙';
-
+  // Above the bottom controls and left of the map pill (about 3.5 rem wide),
+  // so the map stays in reach while the panel is open; it scrolls when the
+  // viewport is short (a phone held sideways).
   const panel = document.createElement('div');
   panel.id = 'debug-wheel-panel';
   panel.className =
-    'fixed left-2 right-2 bottom-24 z-[65] rounded-xl bg-black/85 text-white text-sm p-3 shadow-lg space-y-2';
+    'fixed left-2 right-[4.5rem] bottom-24 z-[65] max-h-[calc(100dvh-10.5rem)] overflow-y-auto rounded-xl bg-black/85 text-white text-sm p-3 shadow-lg space-y-2';
   panel.hidden = true;
-  gear.setAttribute('aria-controls', panel.id);
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Alignment debug panel');
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.id = 'debug-wheel-close';
+  closeButton.className =
+    'w-full min-h-11 rounded-lg bg-blue-600 hover:bg-blue-500 font-semibold';
+  closeButton.textContent = 'Done';
 
   const readout = document.createElement('div');
   readout.id = 'debug-wheel-readout';
@@ -540,6 +545,7 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     row('heading penalty', penalty)
   );
   if (sunCheck) panel.append(row('sun check (AR)', sunCheck));
+  panel.append(closeButton);
   penalty.parentElement?.append(penaltyHint);
   pairSelect.parentElement?.append(pairHint);
 
@@ -628,14 +634,13 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
   const setOpen = (next: boolean): void => {
     open = next;
     panel.hidden = !next;
-    gear.setAttribute('aria-expanded', String(next));
     if (next)
       readout.textContent = formatWheelReadout(
         deps.storeRef.get().getState(),
         churn?.summary() ?? null
       );
   };
-  gear.addEventListener('click', () => setOpen(!open));
+  closeButton.addEventListener('click', () => setOpen(false));
 
   /**
    * Per store: feed the churn tracker on every change (it samples once per
@@ -691,7 +696,6 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     },
     attach() {
       if (attached) return;
-      deps.controlsRoot.append(gear);
       deps.overlayRoot.append(panel);
       render();
       unfollow = followStore(deps.storeRef, attachStore);
@@ -701,10 +705,13 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
       if (!attached) return;
       unfollow?.();
       unfollow = null;
-      gear.remove();
+      setOpen(false);
       panel.remove();
       attached = false;
     },
+    isOpen: () => open,
+    setOpen,
+    toggle: () => setOpen(!open),
     values: () => current,
     touched: () => touched.size > 0,
     set: (patch) => change(patch),

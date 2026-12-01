@@ -141,7 +141,7 @@ describe('stopStepLabel and summaryExitDecision', () => {
     );
     expect(failed).toContain('could not be built');
     expect(unshared).toContain('not been shared');
-    expect(unshared).toContain('Not shared yet');
+    expect(unshared).toContain('offers to complete its zip');
   });
 });
 
