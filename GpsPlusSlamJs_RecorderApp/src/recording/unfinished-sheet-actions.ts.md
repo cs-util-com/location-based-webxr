@@ -30,7 +30,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - the kept handle is waited for at most `RECALL_TIMEOUT_MS` (1.5 s; it comes from IndexedDB, which can stall, and the dialog must open while the tap still counts); after that the completion goes on without it, for "Save as a new file" too. Only a recall that answered is kept, so a read that never settles cannot hold a later attempt;
     - a release refused for a missing `session.json` on a folder whose name holds no start time (so the repair can never rebuild it) points to Accept loss instead of "Try again";
     - the save dialog for a new file suggests `<old name>-complete.zip`, never the old zip's own name: a dialog that allows overwriting would truncate the old zip before the carry-over reads it;
-    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files;
+    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files; for a recording without a known zip name it says to keep the old zip too, if there still is one;
     - progress is throttled into `writeProgressed`.
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;

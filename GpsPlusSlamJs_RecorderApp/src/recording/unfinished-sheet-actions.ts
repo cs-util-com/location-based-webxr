@@ -235,8 +235,11 @@ function completedText(
   if (!outcome.carriedOver) {
     // Written from the browser copy alone: the QR images, the point
     // export and the session log are only in the old zip.
-    const old = card.fileName === null ? 'old zip' : `old ${card.fileName}`;
-    return `Complete zip saved as ${fileName}. Keep both: the ${old} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
+    // Without a known name there may be no old zip at all (a status-unknown
+    // recording), so the advice is conditional.
+    return card.fileName === null
+      ? `Complete zip saved as ${fileName}. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks. Browser copy deleted.`
+      : `Complete zip saved as ${fileName}. Keep both: the old ${card.fileName} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
   }
   const beside =
     card.fileName !== null && card.fileName !== fileName

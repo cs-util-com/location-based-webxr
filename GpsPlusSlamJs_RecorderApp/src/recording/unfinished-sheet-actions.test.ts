@@ -201,6 +201,12 @@ describe('unfinished sheet actions', () => {
     expect(alone.card(keyA)?.notice?.text).toBe(
       'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks. Browser copy deleted.'
     );
+
+    // A status-unknown recording has no known zip, maybe none at all.
+    await alone.actions.complete(keyB, 'new-file');
+    expect(alone.card(keyB)?.notice?.text).toBe(
+      'Complete zip saved as a (1).zip. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks. Browser copy deleted.'
+    );
   });
 
   // Why this test matters: a release refused for a missing session.json
