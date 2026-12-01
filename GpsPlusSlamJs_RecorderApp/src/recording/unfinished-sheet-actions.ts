@@ -150,6 +150,15 @@ function zipNameOf(card: UnfinishedCard): string {
   return card.fileName ?? `${card.sessionName}.zip`;
 }
 
+/**
+ * The name the save dialog suggests for a new file: never the old zip's own
+ * name, because a dialog that lets the user overwrite it truncates the old
+ * zip before the carry-over reads it.
+ */
+function newFileNameOf(card: UnfinishedCard): string {
+  return `${zipNameOf(card).replace(/\.zip$/i, '')}-complete.zip`;
+}
+
 const REFUSAL_TEXT: Record<string, string> = {
   unproven: 'the write could not be confirmed',
   grown: 'the recording gained files after the zip was built',
@@ -415,7 +424,8 @@ export function createUnfinishedSheetActions(
         sessionHandle: opened.session,
         // A new file still reads the kept zip, for its carry-over.
         storedHandle,
-        suggestedName: zipNameOf(card),
+        suggestedName:
+          target === 'new-file' ? newFileNameOf(card) : zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
         prepare: () => deps.prepare(opened.session, refOf(card)),
         onProgress: report,

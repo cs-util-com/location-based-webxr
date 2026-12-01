@@ -181,9 +181,11 @@ describe('unfinished sheet actions', () => {
     });
     await t.actions.refresh();
     await t.actions.complete(keyA, 'new-file');
+    // Never the old name: overwriting it would truncate the old zip
+    // before the carry-over reads it.
     expect(t.deps.complete).toHaveBeenCalledWith(
       'new-file',
-      expect.objectContaining({ storedHandle })
+      expect.objectContaining({ storedHandle, suggestedName: 'a-complete.zip' })
     );
     expect(t.card(keyA)?.notice?.text).toBe(
       'Complete zip saved as a (1).zip. The incomplete a.zip is still next to it: copy the new one off the phone. Browser copy deleted.'
