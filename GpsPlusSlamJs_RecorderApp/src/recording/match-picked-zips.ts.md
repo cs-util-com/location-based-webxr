@@ -13,10 +13,10 @@ Matches recording folders in browser storage (OPFS) against zip files picked fro
 ## Invariants and defensive measures
 
 - Content identity only: filenames are never used for matching. A zip without `actions/000001.json` or a session whose own `actions/000001.json` is missing, empty, or unreadable never matches.
-- Exact size comparison: a zip entry with the right relative path (`zip-export.ts` mapping) counts as found only when its central-directory `uncompressedSize` equals the OPFS file's `size`, and duplicate paths with conflicting sizes never match.
+- Exact size comparison: a zip entry with the right relative path (`zip-export.ts` mapping) counts as found only when its central-directory `uncompressedSize` equals the OPFS file's `size`, and duplicate paths with conflicting sizes never match. Completeness is a central-directory metadata check (end-of-archive record, entry path, and uncompressed size), not a payload CRC or content read.
 - Read-only: matching never writes to any picked file or deletes any OPFS folder. Zips from a picked directory never carry a `writableHandle`.
 - Best match wins: if multiple picked zips belong to one session, a complete match always beats an incomplete one, and more matched files beat fewer.
-- Bounded reads: each zip is opened under `PICKED_ZIP_LIMITS` and `DecompressionBudget.forArchive(file.size)`; invalid or unreadable zips are counted in `unreadable` and skipped.
+- Bounded reads: each zip is opened under `PICKED_ZIP_LIMITS` and `DecompressionBudget.forArchive(file.size)`; invalid or unreadable zips are counted in `unreadable` and skipped, whereas an OPFS read failure in `listSessionFiles` is logged and isolated to that session without marking the zip unreadable.
 
 ## Tests
 
@@ -26,6 +26,7 @@ Matches recording folders in browser storage (OPFS) against zip files picked fro
   - keeps the complete match regardless of zip order when multiple zips share a session identity;
   - reports per-zip progress and stops cleanly on cancel while keeping earlier matches;
   - keeps directory-picked zips read-only (`writableHandle: null`) and preserves handles from multi-file picks;
-  - verifies via a `File.slice` spy that matching a multi-megabyte zip reads only central directory and `actions/000001.json` slices (< 128 KiB, never touching the image payload).
+  - verifies via a `File.slice` spy that matching a multi-megabyte zip reads only central directory and `actions/000001.json` slices (< 128 KiB, never touching the image payload);
+  - isolates `listSessionFiles` OPFS failures to the failing session without marking the zip unreadable or skipping sibling sessions.
 - `match-picked-zips.property.test.ts`:
   - fast-check property test over random sets of fake OPFS sessions and fake picked zips (complete, missing image, missing action, wrong size, other session, older layout, unreadable, without `actions/000001.json`, confirmed vs unconfirmed) asserting that a folder is deleted only when its matched zip holds every file with equal size, metadata exists, and the user confirmed.

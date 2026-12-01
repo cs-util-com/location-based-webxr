@@ -409,4 +409,46 @@ describe('matchPickedZips', () => {
     // payload must never be sliced or read.
     expect(bytesSliced).toBeLessThan(128 * 1024);
   });
+
+  // Why this test matters: an OPFS folder read failure in listSessionFiles is
+  // a problem with that browser copy (e.g. deleted by another tab mid-scan),
+  // not a corrupt zip; it must neither inflate unreadable nor drop the zip for
+  // other candidate sessions sharing the same first-action bucket.
+  it('isolates listSessionFiles OPFS failures without counting the zip unreadable', async () => {
+    const firstAction = '{"id":"shared-bucket"}';
+    const goodSession = await makeSession('recording-good', {
+      'session.json': '{}',
+      'actions/000001.json': firstAction,
+    });
+    const brokenSession = await makeSession('recording-broken', {
+      'session.json': '{}',
+      'actions/000001.json': firstAction,
+    });
+    // Simulate OPFS failing when walking the folder after first-action indexing.
+    vi.spyOn(brokenSession, 'values').mockImplementation(async function* () {
+      await Promise.resolve();
+      throw new DOMException('gone', 'NotFoundError');
+      yield* [];
+    });
+
+    const zipBytes = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': firstAction,
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'broken', openSession: () => Promise.resolve(brokenSession) },
+        { key: 'good', openSession: () => Promise.resolve(goodSession) },
+      ],
+      [zipSource('valid.zip', zipBytes)]
+    );
+
+    expect(result.unreadable).toBe(0);
+    expect(result.matches.has('broken')).toBe(false);
+    expect(result.matches.get('good')).toMatchObject({
+      status: 'complete',
+      fileName: 'valid.zip',
+    });
+  });
 });

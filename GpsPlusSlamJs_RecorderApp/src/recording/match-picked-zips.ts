@@ -322,9 +322,19 @@ async function inspectOneZip(
           if (matchFirstAction(zipFirst, session.firstAction) !== 'same') {
             continue;
           }
-          const sessionFiles =
-            session.files ?? (await listSessionFiles(session.handle));
-          session.files = sessionFiles;
+          let sessionFiles = session.files;
+          if (sessionFiles === null) {
+            try {
+              sessionFiles = await listSessionFiles(session.handle);
+              session.files = sessionFiles;
+            } catch (err) {
+              log.warn(
+                `Could not read files of ${session.key} for matching:`,
+                err
+              );
+              continue;
+            }
+          }
           if (sessionFiles.length === 0) continue;
           const cmp = compareSessionToZipEntries(sessionFiles, files);
           const outcome = buildOutcome(zip, file.size, cmp);
