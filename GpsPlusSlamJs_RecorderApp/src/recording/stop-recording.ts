@@ -74,15 +74,31 @@ const log = createLogger('StopRecording');
 
 /**
  * Summary line for frame writes that failed. A frame that never reached
- * storage is not in the zip (or is there empty, when the write was refused
- * after its file was created), and the summary is the user's one place to
- * learn that before sharing it.
+ * storage is not in the zip (a refused write drops the empty file it
+ * created), and the summary is the user's one place to learn that.
  */
 export function imagesNotSaved(count: number): string {
   return count === 1
-    ? '1 image could not be saved and is missing or empty in the zip'
-    : `${count} images could not be saved and are missing or empty in the zip`;
+    ? '1 image could not be saved and is missing from the zip'
+    : `${count} images could not be saved and are missing from the zip`;
 }
+
+/**
+ * Summary line for action writes that failed (`recording.failedWriteCount`,
+ * read after the final drain). Each is a gap in the recorded actions.
+ */
+export function actionsNotSaved(count: number): string {
+  return count === 1
+    ? '1 recorded action could not be saved and is missing from the zip'
+    : `${count} recorded actions could not be saved and are missing from the zip`;
+}
+
+/**
+ * Summary line for a drain of the pending frame or action writes that
+ * failed at Stop: the end of the recording may not have reached storage.
+ */
+export const FINAL_SAVE_FAILED =
+  'The last writes could not be finished, so the end of the recording may be missing from the zip';
 
 /** Summary line for frames the camera could not capture. */
 export function imageCaptureFailures(count: number): string {
@@ -178,12 +194,20 @@ export function stopLiveFeeds(
   hideQrStatus();
 }
 
-/** Await one drain step; a failure is logged and the stop carries on. */
-async function drain(label: string, run: () => Promise<void>): Promise<void> {
+/**
+ * Await one drain step; a failure is logged and the stop carries on.
+ * Resolves to whether it succeeded, for the summary's errors.
+ */
+async function drain(
+  label: string,
+  run: () => Promise<void>
+): Promise<boolean> {
   try {
     await run();
+    return true;
   } catch (err) {
     log.error(`Failed to flush pending ${label}:`, err);
+    return false;
   }
 }
 
@@ -232,12 +256,16 @@ export async function performStop(
   store.dispatch(stopStepReached('saving'));
   // Frame writes are fire-and-forget at their call site; one still in
   // flight would be missing from the zip's images/.
-  await drain('frame writes', () => store.flushPendingFrameWrites());
+  let drained = await drain('frame writes', () =>
+    store.flushPendingFrameWrites()
+  );
   // Drain the persistence middleware's async WriteQueue BEFORE anything
   // reads this session's `actions/` - an action dispatched moments before
   // Stop could otherwise land after the export listed the directory and
   // silently miss the zip.
-  await drain('action writes', () => store.flushPendingActionWrites());
+  drained =
+    (await drain('action writes', () => store.flushPendingActionWrites())) &&
+    drained;
 
   const state = store.getState();
   const sessionMetadata = state.recording.sessionMetadata;
@@ -346,7 +374,14 @@ export async function performStop(
   // End the session BEFORE packaging, so its own endSession action is in
   // the zip, and drain that write.
   store.dispatch(endSession());
-  await drain('action writes', () => store.flushPendingActionWrites());
+  drained =
+    (await drain('action writes', () => store.flushPendingActionWrites())) &&
+    drained;
+  if (!drained) errors.push(FINAL_SAVE_FAILED);
+  // Read fresh: the drains above can still fail writes, endSession's own
+  // among them.
+  const failedWriteCount = store.getState().recording.failedWriteCount;
+  if (failedWriteCount > 0) errors.push(actionsNotSaved(failedWriteCount));
 
   // Build summary data (pure derivation: see build-session-summary.ts).
   // The QR verdicts come from the zip build; the summary shows them once
@@ -358,7 +393,7 @@ export async function performStop(
     depthSampleCount,
     errors: [...errors],
     qrAnchors: [],
-    failedWriteCount: state.recording.failedWriteCount,
+    failedWriteCount,
     gpsPositions,
     odometryPositions: gpsEvents?.odometryPositions ?? [],
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,

@@ -66,7 +66,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    one file would race.
 6. Unsubscribe the store, collect tracker errors (the TOTAL failure count,
    worded by `imagesNotSaved` for frame writes: every failed write is an
-   image missing or empty in the zip, even when later writes succeeded).
+   image missing from the zip, even when later writes succeeded; the
+   framework drops the empty file a refused write leaves).
    The trackers are only READ here and cleared after the summary is shown
    (step 9): a Stop retried after the tail threw reads the same counts, and
    a new Start replaces the trackers, so no count reaches the next
@@ -78,7 +79,12 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    only on XR frames, so no window opens after this, and the line is in the
    session log before packaging reads it into `logs.txt`.
 8. Dispatch `endSession` and drain that write too, so the session's own end
-   is in the zip.
+   is in the zip. A drain that failed (any of the three) adds
+   `FINAL_SAVE_FAILED` to the summary errors. Then `recording.failedWriteCount`
+   is read FRESH (a drain can still fail writes, endSession's own among
+   them): above 0 it adds `actionsNotSaved(n)`, and that count is the
+   summary's `failedWriteCount`. So the system-end toast, which says "saved"
+   only when the errors are empty, never says it over lost actions.
 9. Build the summary and log it (the session log, `runtime.logCollector`,
    stays open until the summary is left, so it holds a packaging failure
    too), hide the recording controls, show the summary screen, clear and
@@ -137,15 +143,19 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 // In the factory — the guard stays here, the flow does not.
 function handleStopRecording(): Promise<readonly string[]> {
   if (stopInFlight) return stopInFlight; // a second Stop joins the first
-  const p = runStop().finally(() => {
-    if (stopInFlight === p) stopInFlight = null; // only our own guard
-  });
+  setStopButtonBusy(true);
+  // runStop starts a microtask later, so the guard is set before its
+  // synchronous start dispatches (a listener re-entering Stop joins).
+  const p = Promise.resolve()
+    .then(runStop)
+    .finally(() => {
+      if (stopInFlight === p) stopInFlight = null; // only our own guard
+    });
   stopInFlight = p;
   return p;
 }
 
 async function runStop(): Promise<readonly string[]> {
-  setStopButtonBusy(true);
   try {
     const errors = await performStop(runtime, deps);
     launchPackaging(); // the zip builds after the summary shows

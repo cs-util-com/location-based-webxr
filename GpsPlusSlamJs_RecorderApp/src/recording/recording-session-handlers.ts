@@ -709,17 +709,21 @@ export function createRecordingSessionHandlers(
       log.info('Stop recording already in progress, joining it');
       return stopInFlight;
     }
-    // Clear only our own guard: reset() may have dropped it and a newer
-    // Stop installed its own before this one settled.
-    const p: Promise<readonly string[]> = runStop().finally(() => {
-      if (stopInFlight === p) stopInFlight = null;
-    });
+    setStopButtonBusy(true);
+    // The guard is in place before any of runStop runs: its synchronous
+    // start dispatches, and a listener re-entering Stop from there must
+    // join this one. Clear only our own guard: reset() may have dropped it
+    // and a newer Stop installed its own before this one settled.
+    const p: Promise<readonly string[]> = Promise.resolve()
+      .then(runStop)
+      .finally(() => {
+        if (stopInFlight === p) stopInFlight = null;
+      });
     stopInFlight = p;
     return p;
   }
 
   async function runStop(): Promise<readonly string[]> {
-    setStopButtonBusy(true);
     try {
       const errors = await performStop(runtime, deps);
       // The summary is on screen; the zip packs in the background and

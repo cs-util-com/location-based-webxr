@@ -69,7 +69,7 @@ describe('createSystemSessionEndHandler', () => {
       stopRecording: vi
         .fn()
         .mockResolvedValue([
-          '1 image could not be saved and is missing or empty in the zip',
+          '1 image could not be saved and is missing from the zip',
         ]),
     });
     const handler = createSystemSessionEndHandler(deps);
