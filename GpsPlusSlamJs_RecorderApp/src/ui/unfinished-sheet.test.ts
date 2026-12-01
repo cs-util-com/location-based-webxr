@@ -289,7 +289,13 @@ describe('unfinished sheet view', () => {
       t.r.sheet.querySelector<HTMLButtonElement>('button[data-act="loss-all"]');
     expect(link()?.textContent).toBe('Accept loss for all 2…');
     t.store.dispatch(lossStarted([keyB]));
-    t.store.dispatch(cardSettled({ key: keyB, phase: 'lost', notice: null }));
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'lost',
+        notice: { kind: 'gone', text: 'gone' },
+      })
+    );
     expect(link()?.textContent).toBe('Accept loss…');
     t.store.dispatch(lossStarted([keyA]));
     expect(link()).toBeNull();
