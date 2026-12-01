@@ -203,6 +203,38 @@ describe('unfinished sheet actions', () => {
     );
   });
 
+  // Why this test matters: a release refused for a missing session.json
+  // is final when the folder name holds no start time to rebuild it from;
+  // "Try again" would send the user round in circles.
+  it('points to Accept loss when session.json can never be rebuilt', async () => {
+    const refused = vi.fn((): Promise<ReleaseOutcome> =>
+      Promise.resolve({ kind: 'refused', reason: 'no-metadata' })
+    );
+    const t = setup({ release: refused });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.notice?.text).toContain('use Accept loss');
+    expect(t.card(keyA)?.notice?.text).not.toContain('Try again');
+
+    const named = {
+      scenarioName: 'park',
+      sessionName: 'recording-2026-01-02_10-00-00utc',
+    };
+    const r = setup({
+      release: refused,
+      load: vi.fn(() =>
+        Promise.resolve({
+          entries: [{ ...named, recordedAt: 1, fileName: 'n.zip' }],
+          unlisted: [],
+        })
+      ),
+    });
+    await r.actions.refresh();
+    const key = `scenarios/park/${named.sessionName}`;
+    await r.actions.complete(key, 'same-file');
+    expect(r.card(key)?.notice?.text).toContain('Try again');
+  });
+
   // Why this test matters: the picker needs the click's user activation,
   // which a slow IndexedDB read can outlast; the kept handle is recalled
   // when the guide opens and reused by the click.

@@ -14,6 +14,7 @@ import type {
   WritableFileHandle,
 } from 'gps-plus-slam-app-framework/storage/save-target';
 import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
+import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   cardSettled,
@@ -167,6 +168,20 @@ const REFUSAL_TEXT: Record<string, string> = {
   recording: 'this page is recording into it',
   'storage-failed': 'the browser storage refused',
 };
+
+/** The notice of a written zip whose browser copy the release kept. */
+function keptText(
+  card: UnfinishedCard,
+  fileName: string,
+  reason: string
+): string {
+  if (reason === 'no-metadata' && recordingStartOf(card.sessionName) === null) {
+    // The repair rebuilds session.json from the folder name's start time;
+    // without one no attempt can ever succeed.
+    return `The zip is written to ${fileName}, but without a session.json: the folder name holds no start time to rebuild one from, so trying again cannot help. Keep the zip, and use Accept loss to delete the browser copy.`;
+  }
+  return `The zip is complete in ${fileName}, but the browser copy was kept: ${REFUSAL_TEXT[reason] ?? reason}. Try again.`;
+}
 
 /** The card's notice for an attempt that wrote nothing. */
 function nothingWritten(
@@ -364,7 +379,7 @@ export function createUnfinishedSheetActions(
           phase: 'open',
           notice: {
             kind: 'warn',
-            text: `The zip is complete in ${outcome.fileName}, but the browser copy was kept: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Try again.`,
+            text: keptText(card, outcome.fileName, released.reason),
           },
         })
       );
