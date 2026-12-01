@@ -17,7 +17,7 @@ import {
 import { odometryFrameReducer } from '../state/odometry-frame-slice';
 import { originReset } from '../state/tracking-slice';
 import { clearXrFrameUpdates, runXrFrameUpdates } from './xr-frame-loop';
-import { correctionOf } from './revisit-correction-registry.test-helpers';
+import { correctionOf } from '../test-utils/revisit-correction-fixtures';
 import { selectRevisitCorrection } from './revisit-correction-registry';
 
 /** A worker stand-in: keeps what is posted, plays back what the worker would send. */
@@ -615,5 +615,74 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     feed.dispose();
     tick(10.1, 0);
     expect(worker.terminated).toBe(true);
+  });
+
+  /** One XR frame whose viewer pose comes from `read`. */
+  const frameWith = (read: () => unknown) =>
+    runXrFrameUpdates({
+      frame: { getViewerPose: read } as unknown as XRFrame,
+      referenceSpace: {} as XRReferenceSpace,
+      session: {} as XRSession,
+      dt: 0.033,
+      elapsed: 1,
+    });
+  const POSE = {
+    views: [
+      {
+        transform: {
+          position: { x: 0, y: 1.5, z: 0 },
+          orientation: { x: 0, y: 0, z: 0, w: 1 },
+        },
+        projectionMatrix: new Float32Array(PROJECTION),
+      },
+    ],
+  };
+
+  // Why: once the client stopped (a license refusal), every frame's pose
+  // would be read only to be thrown away, 60 times a second for the rest
+  // of the session.
+  it('reads no viewer pose once the feed stopped', () => {
+    const worker = fakeWorker();
+    const feed = startRevisitCorrectionFeed({
+      createWorker: () => worker,
+      licenseKey: 'k',
+      now: () => 0,
+    });
+    let reads = 0;
+    const read = () => {
+      reads++;
+      return POSE;
+    };
+    frameWith(read);
+    expect(reads).toBe(1);
+    worker.emit({ type: 'init-failed', message: 'license expired' });
+    frameWith(read);
+    frameWith(read);
+    expect(reads).toBe(1);
+    feed.dispose();
+  });
+
+  // Why: an unreadable pose usually lasts many frames; one line per frame
+  // would push every useful line out of the bounded log.
+  it('logs one line per run of unreadable frames', () => {
+    const feed = startRevisitCorrectionFeed({
+      createWorker: () => fakeWorker(),
+      licenseKey: 'k',
+      now: () => 0,
+    });
+    const broken = () => {
+      throw new Error('InvalidStateError');
+    };
+    frameWith(broken);
+    frameWith(broken);
+    frameWith(broken);
+    const unreadable = () =>
+      eventLines(feed.logText()).filter((l) => l.includes('unreadable'));
+    expect(unreadable()).toHaveLength(1);
+    expect(unreadable()[0]).toMatch(/InvalidStateError/);
+    frameWith(() => POSE);
+    frameWith(broken);
+    expect(unreadable()).toHaveLength(2);
+    feed.dispose();
   });
 });

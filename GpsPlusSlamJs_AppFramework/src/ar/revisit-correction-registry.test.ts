@@ -25,7 +25,7 @@ import {
   rawProbes,
   replacementError,
   sceneWithContainer,
-} from './revisit-correction-registry.test-helpers';
+} from '../test-utils/revisit-correction-fixtures';
 
 function storeWithZero() {
   const store = configureStore({

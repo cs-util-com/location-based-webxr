@@ -1532,8 +1532,10 @@ async function handleEnterAR(): Promise<void> {
             ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
       const revisit = arSessionResources.revisitCorrection;
-      // The log function only, so the session's scene is not kept alive.
-      if (revisit) revisitLog = revisit.logText;
+      // The log function only, so the session's scene is not kept alive. A
+      // session without the correction has no log: the menu must not offer
+      // an earlier session's as this one's.
+      revisitLog = revisit ? revisit.logText : null;
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(

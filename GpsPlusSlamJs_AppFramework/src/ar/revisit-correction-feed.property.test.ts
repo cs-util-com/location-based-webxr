@@ -19,7 +19,7 @@ import {
 import { createRevisitCorrectionFeed } from './revisit-correction-feed';
 import { odometryFrameReducer } from '../state/odometry-frame-slice';
 import { originReset } from '../state/tracking-slice';
-import { correctionOf } from './revisit-correction-registry.test-helpers';
+import { correctionOf } from '../test-utils/revisit-correction-fixtures';
 import { selectRevisitCorrection } from './revisit-correction-registry';
 
 type Step =
