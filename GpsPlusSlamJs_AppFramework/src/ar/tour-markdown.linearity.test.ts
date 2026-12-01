@@ -118,14 +118,36 @@ describe('tour markdown parse work', () => {
 
   // Why: over every mark, only about 2 chunks in 1000 reached the
   // quadratic emphasis walk this parser once had, so 50 runs would miss a
-  // defect that rare. Over the inline marks alone about 5 in 1000 do
-  // (29 of 5 000 sampled chunks, with `(` and `)` included so links close),
-  // and the 16x slope already clears MAX_SLOPE_RATIO from 512 to 8 192
-  // characters on every one of those chunks (minimum ratio 2.73; the same
-  // 29 of 5 000 fail at 2 k to 32 k). Powers of two align chunk boundaries
-  // across both sizes so linear chunks stay flat (max ratio 1.07 over
-  // 20 000 sampled chunks), while keeping 700 runs fast enough to find a
-  // 4-6 in 1000 defect with about 95-98 % odds (every seed of 1 to 20 did).
+  // defect that rare. Over the inline marks alone (`(` and `)` included so
+  // links close), 5.7 in 1000 do (285 of 50 000 sampled chunks, seed 7;
+  // 700 runs find a 5.7 in 1000 defect with 98.2 % odds, and every seed of
+  // 1 to 20 catches it). Measuring at 512 against 8 192 keeps 700 runs
+  // fast and catches the same removed-bottom chunks as 2 k against 32 k
+  // (129 of 20 000 sampled chunks, seed 7; minimum ratio 2.40 against 5.31).
+  //
+  // Chunk-boundary alignment: 8 192 - 512 = 7 680 is divisible by lengths
+  // 1, 2, 3, 4, 5, 6, 8, 10 and 12 (max linear ratio 1.0123 over 100 000
+  // sampled chunks, seed 7), but not by 7, 9 or 11 (same as 2 k against
+  // 32 k). Over those 100 000 sampled chunks the maximum ratio is 1.3176
+  // (`__a! [*aa`, length 9; none reach 1.40). Even crafted length-9 chunks
+  // where a trailing delimiter closes across the whole body only at 8 192
+  // (`__a[)[a[a`, 1.4863) stay below MAX_SLOPE_RATIO (1.5): each inline
+  // sibling already costs at least 2 steps (parse plus convert), and one
+  // end-of-body wrap adds at most 1 step per sibling (< 3/2 with fixed
+  // overhead at 512).
+  //
+  // Sensitivity trade-off: for work c*n + q*n^2 at a 16x size ratio,
+  // 512 against 8 192 needs a 3.9x (2 000 / 512) larger q/c to clear 1.5
+  // than 2 k against 32 k, so a mild delayed-onset quadratic slowdown can
+  // slip past it. Measured on `*a b_ ` (length 6, 2.33 linear steps/char,
+  // 1 opener and 1 closer per chunk) with a full-stack rescan on every
+  // k-th closer: 512/8 192 fails for every k <= 80 (k = 50: 1.89,
+  // k = 75: 1.56) and passes for every k >= 98 (k = 100: 1.46,
+  // k = 200: 1.21), whereas 2 k/32 k fails for every k <= 313
+  // (k = 100: 2.58, k = 300: 1.51; passes for every k >= 381,
+  // k = 400: 1.48). The named patterns and full-alphabet property above
+  // still run at 8 k against 128 k, where that rescan fails for every
+  // k <= 1 254 (k = 1 000: 1.68).
   it('stays linear on random chunks of the inline marks', () => {
     fc.assert(
       fc.property(chunkOf(INLINE_ALPHABET), (chunk) => {
