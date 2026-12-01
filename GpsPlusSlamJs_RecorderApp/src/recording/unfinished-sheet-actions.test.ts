@@ -5,6 +5,11 @@ import {
   selectUnfinishedSheet,
   unfinishedSheetReducer,
 } from '../state/unfinished-sheet-slice';
+import {
+  bytesToRewrite,
+  PLANNED_RECORDING_MINUTES,
+  RECORDING_BYTES_PER_MINUTE,
+} from '../storage/storage-space';
 import type { CompleteOutcome } from './complete-zip';
 import {
   createUnfinishedSheetActions,
@@ -85,6 +90,28 @@ describe('unfinished sheet actions', () => {
     });
     await failing.actions.refresh();
     expect(failing.sheet().loadFailed).toBe(true);
+  });
+
+  // Why this test matters: the free-space warning asks for room to rewrite
+  // the largest zip still to come. Once that card is completed, its size
+  // must no longer count, or the warning demands room nothing will use.
+  it('drops a completed card from the space check', async () => {
+    const room =
+      RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES +
+      bytesToRewrite(50) +
+      1000;
+    const t = setup({
+      countFolder: vi
+        .fn()
+        .mockResolvedValueOnce({ images: 3, bytes: 1e9 })
+        .mockResolvedValueOnce({ images: 3, bytes: 50 }),
+      estimate: vi.fn(() => Promise.resolve({ quota: room, usage: 0 })),
+    });
+    await t.actions.refresh();
+    expect(t.sheet().space).not.toBeNull();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.sheet().space).toBeNull();
   });
 
   // Why this test matters: a complete zip in the same file deletes the

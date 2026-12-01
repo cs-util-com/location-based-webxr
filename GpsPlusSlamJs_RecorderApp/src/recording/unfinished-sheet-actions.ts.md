@@ -22,7 +22,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `refresh()`:
     - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
     - then counts each card's browser copy, names first and sizes later;
-    - then checks the space with `spaceBeforeStart`;
+    - then checks the space with `spaceBeforeStart`, over the undecided cards only (a completed or lost card's zip needs no room); a completion and an accepted loss check it again;
     - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;

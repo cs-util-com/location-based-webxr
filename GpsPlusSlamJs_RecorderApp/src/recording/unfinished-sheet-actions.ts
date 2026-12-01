@@ -21,6 +21,7 @@ import {
   cardStatsFound,
   dialogClosed,
   dialogOpened,
+  isUndecided,
   lossStarted,
   queueStarted,
   queueStopped,
@@ -308,7 +309,11 @@ export function createUnfinishedSheetActions(
 
   async function checkSpace(): Promise<void> {
     try {
-      const sizes = state().cards.map((c) => c.stats?.bytes ?? 0);
+      // Only the zips still to be rewritten: a completed or lost card's
+      // size no longer needs room.
+      const sizes = state()
+        .cards.filter(isUndecided)
+        .map((c) => c.stats?.bytes ?? 0);
       const estimate = await deps.estimate();
       deps.getStore().dispatch(spaceChecked(spaceBeforeStart(estimate, sizes)));
     } catch (err) {
@@ -399,6 +404,8 @@ export function createUnfinishedSheetActions(
       })
     );
     continueQueue();
+    // Its zip no longer needs room: the warning before Start may lift.
+    await checkSpace();
   }
 
   async function complete(key: string, target: CompleteTarget): Promise<void> {
