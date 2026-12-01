@@ -384,6 +384,33 @@ describe('unfinished sheet view', () => {
     ).toEqual(['Try again: pick the zip', 'Save as a new file', 'Accept loss']);
   });
 
+  // Why this test matters: when the recorder cannot tell whether a zip is
+  // the recording's own, picking the zip again cannot succeed; the card must
+  // offer only Save as a new file and Accept loss.
+  it('offers only Save as a new file and Accept loss when retry cannot help', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: {
+          kind: 'warn',
+          text: 'Cannot tell whether a.zip is this recording.',
+          noRetry: true,
+        },
+      })
+    );
+    const card = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(card)).toContain('Cannot tell whether a.zip');
+    expect(
+      [...card.querySelectorAll('button')].map((b) => b.textContent)
+    ).toEqual(['Save as a new file', 'Accept loss']);
+  });
+
   // Why this test matters: the guide names the file to pick and its main
   // button starts the write in the same click (the picker needs it).
   it('guides one pick and closes on Escape', () => {

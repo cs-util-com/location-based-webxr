@@ -37,7 +37,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
       - when released, the card is `done`;
       - when refused, the card stays open with the reason.
     - A recording that can no longer be opened (most often released by Stop a moment ago) is reported, and the list is loaded again, which drops its card.
-    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. A write that did not read back says that the recording is still in browser storage.
+    - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. `unknown-identity` sets `noRetry: true` so the card points to saving a new file or accepting the loss. A write that did not read back says that the recording is still in browser storage.
     - It is called inside the click, so the picker keeps its user gesture.
   - `completeAll()`: queues the open cards, smallest browser copy first, and opens the guide of the first. After each `done` the next guide opens; a card that stays open stops the queue with a note.
   - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".

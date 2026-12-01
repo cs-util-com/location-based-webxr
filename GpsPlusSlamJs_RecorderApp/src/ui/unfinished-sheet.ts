@@ -324,6 +324,20 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
       ),
     ];
   }
+  if (card.notice.noRetry) {
+    const row = el('div', 'actions');
+    row.append(
+      button(
+        'btn btn-outline',
+        'new-file',
+        'Save as a new file',
+        card.key,
+        busy
+      ),
+      button('btn btn-loss', 'loss', 'Accept loss', card.key, busy)
+    );
+    return [row];
+  }
   const row = el('div', 'actions three');
   row.append(
     button(

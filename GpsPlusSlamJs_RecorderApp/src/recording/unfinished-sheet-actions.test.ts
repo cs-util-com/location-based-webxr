@@ -165,6 +165,30 @@ describe('unfinished sheet actions', () => {
     expect(t.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
   });
 
+  // Why this test matters: when the session's first action cannot be read,
+  // the recorder cannot verify any existing zip; the card must say so and
+  // point to saving a new file or accepting the loss instead of offering a
+  // retry that will fail the same way.
+  it('explains unknown-identity and disables same-file retry', async () => {
+    const t = setup({
+      complete: vi.fn(() =>
+        Promise.resolve({
+          kind: 'unknown-identity' as const,
+          fileName: 'a.zip',
+        })
+      ),
+    });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain(
+      'cannot tell whether a.zip is this recording'
+    );
+    expect(t.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
+    expect(t.card(keyA)?.notice?.noRetry).toBe(true);
+  });
+
   // Why this test matters: a write that did not read back, a refused
   // release and a thrown error must all keep the browser copy and the card.
   it('keeps the card when the proof or the release fails', async () => {

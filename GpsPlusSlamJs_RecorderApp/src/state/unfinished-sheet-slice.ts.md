@@ -18,7 +18,7 @@ again into each store.
   - `fileName`: the zip picked at Start, or null;
   - `stats`: `{ images, bytes }` once counted, else null;
   - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
-  - `notice`: `{ kind: warn | err | ok | gone, text }` or null;
+  - `notice`: `{ kind: warn | err | ok | gone, text, noRetry? }` or null (`noRetry` hides the same-file retry when picking a zip again cannot succeed);
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
 - `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, space }`.
   - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.

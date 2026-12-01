@@ -44,7 +44,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 - Every button is disabled while a zip is written or an accepted loss is deleted; a deleting card says "Deleting the browser copy…".
 - The retry after a failed load reads "Checking…" while the load runs, and a second failure says "Checking failed again".
 - A stopped "Complete all" names its card by the card's title.
-- A failure notice comes from the actions and keeps the card's three ways out.
+- A failure notice comes from the actions and keeps the card's three ways out, except when `notice.noRetry` is true (cannot verify any zip against the browser copy), where the card offers only "Save as a new file" and "Accept loss".
 - Focus moves to the sheet title when the sheet first shows, and to the dialog title when a dialog opens.
 
 ## Tests

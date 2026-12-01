@@ -209,6 +209,12 @@ function nothingWritten(
         kind: 'warn',
         text: `${outcome.fileName} holds another recording's zip, so nothing was written. ${ZIP_UNCHANGED} Pick ${zipNameOf(card)}.`,
       };
+    case 'unknown-identity':
+      return {
+        kind: 'warn',
+        text: `The recorder cannot tell whether ${outcome.fileName} is this recording's own zip, so nothing was written. ${ZIP_UNCHANGED} Save as a new file, or accept the loss.`,
+        noRetry: true,
+      };
     case 'unreadable-file':
       return {
         kind: 'warn',

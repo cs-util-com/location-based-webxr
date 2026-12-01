@@ -28,6 +28,9 @@ type NoticeKind = 'warn' | 'err' | 'ok' | 'gone';
 export interface CardNotice {
   readonly kind: NoticeKind;
   readonly text: string;
+  /** When true, picking the same zip again cannot succeed, so the card
+   *  offers only saving a new file and accepting the loss. */
+  readonly noRetry?: boolean;
 }
 
 export interface UnfinishedCard extends SessionFolderRef {
