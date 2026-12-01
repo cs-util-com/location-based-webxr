@@ -227,11 +227,11 @@ describe('indexedDbKeyValueStore', () => {
     }
   );
 
-  // Why this test matters: a browser can deliver the close event of an older
-  // connection after a newer connection is already cached (for example after
-  // versionchange closed the first connection and a later call opened a
-  // replacement). Clearing the cache without checking connection identity
-  // would drop the live replacement and force an extra open.
+  // Why this test matters: a browser can deliver a queued abnormal-close
+  // event for an older connection after `versionchange` has already dropped
+  // it and a later call cached a replacement. Clearing the cache without
+  // checking connection identity would drop the live replacement and force
+  // an extra open.
   it('keeps a newer cached connection when a stale connection fires close', async () => {
     const { factory, log, fireClose, fireVersionChange } = fakeIdb();
     const store = indexedDbKeyValueStore(factory, 'photos-db', 'photos');
