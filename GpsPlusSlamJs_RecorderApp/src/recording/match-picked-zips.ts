@@ -78,18 +78,18 @@ export type ZipMatchOutcome =
       readonly writableHandle: WritableFileHandle | null;
     };
 
-export interface MatchProgressReport {
+interface MatchProgressReport {
   readonly checked: number;
   readonly total: number;
 }
 
-export interface MatchPickedZipsOptions {
+interface MatchPickedZipsOptions {
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: MatchProgressReport) => void;
   readonly onMatch?: (key: string, match: ZipMatchOutcome) => void;
 }
 
-export interface MatchRunResult {
+interface MatchRunResult {
   readonly matches: ReadonlyMap<string, ZipMatchOutcome>;
   readonly checked: number;
   readonly total: number;

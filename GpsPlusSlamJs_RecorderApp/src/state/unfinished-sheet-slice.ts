@@ -55,7 +55,7 @@ export type CardZipMatch =
   | { readonly status: 'none' };
 
 /** Progress and outcome of the sheet's read-only zip matching scan. */
-export interface MatchScanState {
+interface MatchScanState {
   readonly running: boolean;
   readonly checked: number;
   readonly total: number;
