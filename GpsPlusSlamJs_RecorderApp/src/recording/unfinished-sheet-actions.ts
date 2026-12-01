@@ -361,6 +361,7 @@ export function createUnfinishedSheetActions(
    *  picked directory). Used first when completing a matched incomplete card. */
   const matchedHandles = new Map<string, WritableFileHandle>();
   let activeMatchAbort: AbortController | null = null;
+  let matchRunId = 0;
 
   function toCardMatch(outcome: ZipMatchOutcome): CardZipMatch {
     if (outcome.status === 'complete') {
@@ -381,6 +382,37 @@ export function createUnfinishedSheetActions(
       missingImages: outcome.missingImages,
       missingOther: outcome.missingOther,
     };
+  }
+
+  function isStrictlyBetterMatch(
+    outcome: ZipMatchOutcome,
+    prev: CardZipMatch | null
+  ): boolean {
+    if (prev === null || prev.status === 'none') return true;
+    if (outcome.status === 'complete') return prev.status !== 'complete';
+    if (prev.status === 'complete') return false;
+    return outcome.filesFound > prev.filesFound;
+  }
+
+  function recordCardMatch(key: string, outcome: ZipMatchOutcome): void {
+    const prev = cardOf(key)?.zipMatch ?? null;
+    if (
+      outcome.writableHandle === null &&
+      matchedHandles.has(key) &&
+      !isStrictlyBetterMatch(outcome, prev)
+    ) {
+      return;
+    }
+    deps
+      .getStore()
+      .dispatch(cardZipMatched({ key, match: toCardMatch(outcome) }));
+    if ((cardOf(key)?.zipMatch ?? null) !== prev) {
+      if (outcome.writableHandle !== null) {
+        matchedHandles.set(key, outcome.writableHandle);
+      } else {
+        matchedHandles.delete(key);
+      }
+    }
   }
 
   function cancelMatch(): void {
@@ -405,7 +437,9 @@ export function createUnfinishedSheetActions(
     const incompleteCount = cards.filter(
       (c) => c.zipMatch?.status === 'incomplete'
     ).length;
-    const noneCount = cards.filter((c) => c.zipMatch?.status === 'none').length;
+    const noneCount = cards.filter(
+      (c) => c.zipMatch === null || c.zipMatch.status === 'none'
+    ).length;
     const skipped =
       unreadable > 0
         ? ` (${unreadable} unreadable file${unreadable === 1 ? '' : 's'} skipped)`
@@ -415,7 +449,8 @@ export function createUnfinishedSheetActions(
 
   async function runMatch(
     sources: readonly PickedZipSource[],
-    controller: AbortController
+    controller: AbortController,
+    runId: number
   ): Promise<void> {
     const store = deps.getStore();
     store.dispatch(matchScanStarted(sources.length));
@@ -427,6 +462,7 @@ export function createUnfinishedSheetActions(
           (await deps.openRecording(refOf(card)))?.session ?? null,
       }));
     const reportProgress = throttleProgress((p) => {
+      if (runId !== matchRunId) return;
       store.dispatch(
         matchScanProgressed({ checked: p.filesDone, total: p.filesTotal })
       );
@@ -441,13 +477,12 @@ export function createUnfinishedSheetActions(
             bytesDone: 0,
           }),
         onMatch: (key, outcome) => {
-          if (outcome.writableHandle !== null) {
-            matchedHandles.set(key, outcome.writableHandle);
-          }
-          store.dispatch(cardZipMatched({ key, match: toCardMatch(outcome) }));
+          if (runId !== matchRunId) return;
+          recordCardMatch(key, outcome);
         },
       });
       if (activeMatchAbort === controller) activeMatchAbort = null;
+      if (runId !== matchRunId) return;
       store.dispatch(
         matchScanFinished({
           checked: result.checked,
@@ -466,6 +501,7 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       log.warn('Matching picked zips failed:', err);
       if (activeMatchAbort === controller) activeMatchAbort = null;
+      if (runId !== matchRunId) return;
       store.dispatch(
         matchScanFinished({
           checked: 0,
@@ -514,13 +550,30 @@ export function createUnfinishedSheetActions(
     }
     cancelMatch();
     const controller = new AbortController();
+    const runId = ++matchRunId;
     activeMatchAbort = controller;
     store.dispatch(matchScanStarted(0));
-    const sources = await collectZipSourcesFromDirectory(
-      dir,
-      controller.signal
-    );
-    await runMatch(sources, controller);
+    let sources: PickedZipSource[];
+    try {
+      sources = await collectZipSourcesFromDirectory(dir, controller.signal);
+    } catch (err) {
+      log.warn('Reading picked zip folder failed:', err);
+      if (activeMatchAbort === controller) activeMatchAbort = null;
+      if (runId !== matchRunId) return;
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 0,
+          unreadable: 0,
+          cancelled: false,
+          notice:
+            'Could not read that folder. Try a subfolder or use "Pick zip files".',
+        })
+      );
+      return;
+    }
+    if (runId !== matchRunId) return;
+    await runMatch(sources, controller, runId);
   }
 
   async function matchFiles(): Promise<void> {
@@ -566,8 +619,9 @@ export function createUnfinishedSheetActions(
     if (handles.length === 0) return;
     cancelMatch();
     const controller = new AbortController();
+    const runId = ++matchRunId;
     activeMatchAbort = controller;
-    await runMatch(zipSourcesFromPickedFiles(handles), controller);
+    await runMatch(zipSourcesFromPickedFiles(handles), controller, runId);
   }
 
   function askFreeComplete(): void {
@@ -911,6 +965,9 @@ export function createUnfinishedSheetActions(
     askFreeComplete,
     confirmFreeComplete,
     closeDialog: () => deps.getStore().dispatch(dialogClosed()),
-    close: () => deps.getStore().dispatch(sheetClosed()),
+    close: () => {
+      matchedHandles.clear();
+      deps.getStore().dispatch(sheetClosed());
+    },
   };
 }

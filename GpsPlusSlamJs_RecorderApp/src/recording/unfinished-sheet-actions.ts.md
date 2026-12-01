@@ -88,4 +88,5 @@ All IO is injected (`UnfinishedSheetDeps`):
 - each outcome that writes nothing, an unverified write and a thrown error;
 - a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
 - the kept handle recalled when the guide opens and reused while still being read, a rejecting recall handled without an unhandled rejection, and a completion that goes on without a handle that does not come;
-- the order and stop of "Complete all", and the loss confirm.
+- the order and stop of "Complete all", and the loss confirm;
+- read-only folder and multi-file matching, summary not-found counts on the first scan, handle synchronization across repeated scans, folder enumeration failures, superseded scans, and confirmed `matched-zip` release.

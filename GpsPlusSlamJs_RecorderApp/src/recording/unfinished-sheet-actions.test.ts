@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
+import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
 import {
   cardStatsFound,
   selectSpaceShortfall,
@@ -670,5 +671,229 @@ describe('unfinished sheet actions', () => {
     await t.actions.confirmFreeComplete();
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.notice?.text).toContain('gained files');
+  });
+
+  // Why this test matters: the summary notice is shown immediately after the
+  // first scan finishes, before any second scan; counting only zipMatch.status
+  // === 'none' before matchScanFinished flips null to 'none' reported 0 not
+  // found when unmatched cards existed.
+  it('reports accurate not-found count in the summary notice on the first scan', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+    await w.add('session.json', new TextReader('{}'));
+    await w.add('actions/000001.json', new TextReader('{"id":"only-A"}'));
+    const zipA = new Uint8Array(await (await w.close()).arrayBuffer());
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"only-A"}');
+
+    const sessionB = new MockOPFSDirectoryHandle('recording-2000');
+    sessionB.setStoredContent('session.json', '{}');
+    (
+      (await sessionB.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"unmatched-B"}');
+
+    const folder = new MockOPFSDirectoryHandle('Zips');
+    folder.setStoredContent('a.zip', zipA.slice().buffer);
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve({
+          session: ref.sessionName === A.sessionName ? sessionA : sessionB,
+          scenario: null,
+        })
+      ),
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folder)) },
+    });
+
+    await t.actions.refresh();
+    await t.actions.matchFolder();
+
+    expect(t.sheet().matchScan?.notice).toBe(
+      'Checked 1 zip: 1 complete, 0 missing files, 1 not found.'
+    );
+  });
+
+  // Why this test matters: across repeated folder and multi-file scans, the
+  // in-memory handle passed to Complete must stay aligned with the card's
+  // winning zipMatch so Complete never writes into an older or worse file.
+  it('keeps matched writable handles aligned with the winning match across scans', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const makeZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, txt] of Object.entries(entries)) {
+        await w.add(p, new TextReader(txt));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+    const imgsA = (await sessionA.getDirectoryHandle('images', {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    imgsA.setStoredContent('frame-000001.jpg', 'img1');
+    imgsA.setStoredContent('frame-000002.jpg', 'img2');
+
+    const worseZip = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"A"}',
+    });
+    const betterZip = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"A"}',
+      'images/frame-000001.jpg': 'img1',
+    });
+
+    const pickedDir = new MockOPFSDirectoryHandle('Picked');
+    pickedDir.setStoredContent('worse.zip', worseZip.slice().buffer);
+    const worseHandle = Object.assign(
+      new MockOPFSFileHandle('worse.zip', pickedDir, 'worse.zip'),
+      { requestPermission: vi.fn(() => Promise.resolve('granted' as const)) }
+    );
+
+    const readFolder = new MockOPFSDirectoryHandle('ReadFolder');
+    readFolder.setStoredContent('better.zip', betterZip.slice().buffer);
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      recallHandle: vi.fn(() => Promise.resolve(null)),
+      win: {
+        showOpenFilePicker: vi.fn(() => Promise.resolve([worseHandle])),
+        showDirectoryPicker: vi.fn(() => Promise.resolve(readFolder)),
+      },
+    });
+
+    await t.actions.refresh();
+    // 1. Multi-file scan matches worse.zip (2 files) and stores worseHandle.
+    await t.actions.matchFiles();
+    expect(t.card(keyA)?.zipMatch?.status).toBe('incomplete');
+    // 2. Folder scan finds better.zip (3 files, read-only): must drop worseHandle.
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      fileName: 'better.zip',
+      filesFound: 3,
+    });
+    // 3. Another multi-file scan sees worse.zip again: must NOT overwrite handle
+    //    because better.zip remains the winning match.
+    await t.actions.matchFiles();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      fileName: 'better.zip',
+    });
+
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'same-file',
+      expect.objectContaining({
+        storedHandle: null,
+        suggestedName: 'better.zip',
+      })
+    );
+  });
+
+  // Why this test matters: matchFolder is invoked from a click handler that
+  // assumes actions never reject; a folder whose entries() throws must settle
+  // cleanly with running=false instead of rejecting or leaving the progress
+  // bar stuck.
+  it('settles cleanly when enumerating a picked folder throws', async () => {
+    const brokenDir = {
+      entries: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () =>
+            Promise.reject(new DOMException('denied', 'NotAllowedError')),
+        }),
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+
+    const t = setup({
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(brokenDir)) },
+    });
+    await t.actions.refresh();
+    await expect(t.actions.matchFolder()).resolves.toBeUndefined();
+    expect(t.sheet().matchScan?.running).toBe(false);
+    expect(t.sheet().matchScan?.notice).toContain('Could not read');
+  });
+
+  // Why this test matters: starting a second scan while the first is in flight
+  // aborts the first; when the first scan unwinds it must not dispatch
+  // matchScanFinished and clobber the second scan's active running state.
+  it('does not let a superseded scan overwrite a newer scan when exiting', async () => {
+    let releaseFirstZip!: () => void;
+    const firstZipWait = new Promise<void>((r) => {
+      releaseFirstZip = r;
+    });
+    let releaseSecondZip!: () => void;
+    const secondZipWait = new Promise<void>((r) => {
+      releaseSecondZip = r;
+    });
+
+    const slowHandle1 = {
+      name: 'slow1.zip',
+      getFile: async () => {
+        await firstZipWait;
+        return new File(['not a zip'], 'slow1.zip');
+      },
+    } as unknown as WritableFileHandle;
+    const slowHandle2 = {
+      name: 'slow2.zip',
+      getFile: async () => {
+        await secondZipWait;
+        return new File(['not a zip'], 'slow2.zip');
+      },
+    } as unknown as WritableFileHandle;
+
+    let pickCount = 0;
+    const t = setup({
+      openRecording: vi.fn(() => Promise.resolve(null)),
+      win: {
+        showOpenFilePicker: vi.fn(() => {
+          pickCount += 1;
+          return Promise.resolve([pickCount === 1 ? slowHandle1 : slowHandle2]);
+        }),
+      },
+    });
+    await t.actions.refresh();
+
+    const scan1 = t.actions.matchFiles();
+    await Promise.resolve();
+    const scan2 = t.actions.matchFiles();
+    await Promise.resolve();
+
+    // Unblock scan 1 so it unwinds while scan 2 is still running.
+    releaseFirstZip();
+    await scan1;
+    expect(t.sheet().matchScan?.running).toBe(true);
+
+    releaseSecondZip();
+    await scan2;
+    expect(t.sheet().matchScan?.running).toBe(false);
   });
 });
