@@ -63,7 +63,7 @@ This module is the entry point that runs on page load. It also exports the follo
   lifecycle-scope plan): every AR-session-scoped resource (visualizers,
   subscriptions, frame-loop handles, the lazily created map overlay) registers
   its teardown in the module-level `arSessionScope` at its creation site.
-  `handleEnterAR` starts with `arSessionScope.dispose()` (the re-enter guard:
+  `handleEnterAR` (after the start guard, its body `enterAr`) starts with `arSessionScope.dispose()` (the re-enter guard:
   `handleEnterAR` runs again on every "back to setup → Enter AR" cycle and
   `onBackToSetup` performs no teardown) and `resetMainState()` is
   `arSessionScope.dispose()` plus the app-lifetime resets. Disposal runs in

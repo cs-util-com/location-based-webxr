@@ -1331,6 +1331,10 @@ async function handleEnterAR(): Promise<void> {
     log.warn('Enter AR refused: an incomplete zip needs a decision first');
     return;
   }
+  await enterAr();
+}
+
+async function enterAr(): Promise<void> {
   try {
     updateStatus('Starting AR session...');
 

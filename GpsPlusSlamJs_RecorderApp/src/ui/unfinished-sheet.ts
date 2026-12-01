@@ -676,6 +676,31 @@ function dialogCards(state: UnfinishedSheetState): UnfinishedCard[] {
     .filter((c) => c !== undefined);
 }
 
+/** The open dialog's identity over the cards it still has; '' for none
+ *  (no dialog, or no card left to talk about: the wiring closes it). */
+function dialogKeyOf(
+  state: UnfinishedSheetState,
+  cards: readonly UnfinishedCard[]
+): string {
+  const d = state.dialog;
+  if (d === null || cards.length === 0) return '';
+  return d.kind === 'guide'
+    ? `guide:${d.key}:${state.queue?.length ?? ''}`
+    : `loss:${cards.map((c) => c.key).join(',')}`;
+}
+
+/** Close a shown dialog whose cards a load dropped. True when it did. */
+function closeOrphanDialog(
+  shown: boolean,
+  s: UnfinishedSheetState,
+  actions: UnfinishedSheetActions
+): boolean {
+  if (!shown || s.dialog === null || dialogCards(s).length > 0) return false;
+  if (s.dialog.kind === 'guide') actions.closeGuide();
+  else actions.closeDialog();
+  return true;
+}
+
 function renderDialog(
   root: HTMLElement,
   scrim: HTMLElement,
@@ -684,17 +709,11 @@ function renderDialog(
 ): string {
   const d = state.dialog;
   const cards = dialogCards(state);
-  // No card left to talk about: nothing to draw (the wiring closes it).
-  const key =
-    d === null || cards.length === 0
-      ? ''
-      : d.kind === 'guide'
-        ? `guide:${d.key}:${state.queue?.length ?? ''}`
-        : `loss:${cards.map((c) => c.key).join(',')}`;
+  const key = dialogKeyOf(state, cards);
   scrim.classList.toggle('hidden', key === '');
   if (key === shownKey) return key;
   root.replaceChildren();
-  if (d === null || cards.length === 0) return key;
+  if (d === null || key === '') return key;
   if (d.kind === 'guide') {
     root.append(guideDialog(state, cards[0] as UnfinishedCard));
   } else {
@@ -767,6 +786,18 @@ function drawSpaceLine(
   line.classList.toggle('hidden', text === null);
 }
 
+/** Show or hide the sheet and its backdrop; a hidden sheet is emptied. */
+function drawSheet(
+  roots: UnfinishedSheetRoots,
+  s: UnfinishedSheetState,
+  shown: boolean
+): void {
+  roots.sheet.classList.toggle('hidden', !shown);
+  roots.backdrop.classList.toggle('hidden', !shown);
+  if (shown) renderSheet(roots.sheet, s);
+  else roots.sheet.replaceChildren();
+}
+
 interface SheetStore {
   getState(): unknown;
   subscribe(listener: () => void): () => void;
@@ -813,10 +844,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
       onBlocking(blockOf(s));
       drawSpaceLine(roots.setupSpaceLine, s);
       const shown = sheetShown(s, screen);
-      roots.sheet.classList.toggle('hidden', !shown);
-      roots.backdrop.classList.toggle('hidden', !shown);
-      if (shown) renderSheet(roots.sheet, s);
-      else roots.sheet.replaceChildren();
+      drawSheet(roots, s, shown);
       const visible = shown ? s : { ...s, dialog: null };
       dialogKey = renderDialog(roots.dialog, roots.scrim, visible, dialogKey);
       // Focus the title when the sheet first shows (a dialog takes it).
@@ -824,11 +852,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
       wasShown = shown;
       // A dialog whose cards a load dropped is closed; the close draws
       // again inside this call, so nothing of this draw may run after it.
-      if (shown && s.dialog !== null && dialogCards(s).length === 0) {
-        if (s.dialog.kind === 'guide') actions.closeGuide();
-        else actions.closeDialog();
-        return;
-      }
+      if (closeOrphanDialog(shown, s, actions)) return;
       // Last: the load dispatches at once, which draws again inside this
       // call, so nothing of this draw may run after it.
       if (screen === 'setup' && !loadAsked) {
