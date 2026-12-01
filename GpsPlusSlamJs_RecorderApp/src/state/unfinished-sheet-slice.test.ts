@@ -357,4 +357,41 @@ describe('unfinished sheet slice', () => {
     expect(s.dialog).toBeNull();
     expect(s.cards[0]?.phase).toBe('deleting');
   });
+
+  // Why this test matters: when an incomplete matched card has a known old zip
+  // size while its browser copy stats are still null, oldZipBytes contributes
+  // to neededBytes; includesRewrite must be true so the space line never says
+  // "needed to record 20 minutes" over a figure that includes the zip rewrite.
+  it('sets includesRewrite true whenever oldZipBytes raises neededBytes above the walk budget', () => {
+    const mb = 1024 * 1024;
+    let s = reduce(
+      undefined,
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 1000, fileName: 'a.zip' }],
+        unlisted: [],
+      })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a.zip',
+          zipBytes: 80 * mb,
+          filesChecked: 4,
+          filesFound: 2,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    // stats is still null, so browserBytes is 0 while oldZipBytes is 80 MB.
+    s = reduce(s, spaceChecked(100 * mb));
+    expect(selectSpaceShortfall(s)).toEqual({
+      freeBytes: 100 * mb,
+      neededBytes: 600 * mb + 80 * mb,
+      includesRewrite: true,
+    });
+  });
 });

@@ -1,9 +1,10 @@
 /**
  * The setup screen's sheet of recordings whose zip on the phone is not
- * known to be complete: one card per recording, what happened to it in
- * this page, the "Complete all" queue, the open dialog and the space
- * warning. Not persisted: the list file and the OPFS folders are the
- * source, loaded into each store. See unfinished-sheet-slice.ts.md.
+ * known to be complete: one card per recording (with its read-only zip match
+ * outcome), what happened to it in this page, the active or last zip matching
+ * scan (`matchScan`), the "Complete all" queue, the open dialog and the
+ * free-space reading. Not persisted: the list file and the OPFS folders are
+ * the source, loaded into each store. See unfinished-sheet-slice.ts.md.
  */
 
 import { createSlice, type Draft, type PayloadAction } from '@reduxjs/toolkit';
@@ -16,7 +17,11 @@ import {
   sessionLockKey,
   type SessionFolderRef,
 } from '../storage/session-folders';
-import { spaceBeforeStart } from '../storage/storage-space';
+import {
+  PLANNED_RECORDING_MINUTES,
+  RECORDING_BYTES_PER_MINUTE,
+  spaceBeforeStart,
+} from '../storage/storage-space';
 
 /** Where a card stands. `done` and `lost` are decisions: they no longer
  *  block, and stay on the sheet until it is closed. `writing` and
@@ -590,8 +595,8 @@ export function selectSpaceShortfall(
     rewrites
   );
   if (shortfall === null) return null;
-  const includesRewrite = rewrites.some((r) =>
-    typeof r === 'number' ? r > 0 : r.browserBytes > 0
-  );
+  const includesRewrite =
+    shortfall.neededBytes >
+    RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES;
   return { ...shortfall, includesRewrite };
 }
