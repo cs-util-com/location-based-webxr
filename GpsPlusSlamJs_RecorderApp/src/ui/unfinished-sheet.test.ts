@@ -279,6 +279,27 @@ describe('unfinished sheet view', () => {
     expect(text(t.r.sheet)).toContain('Deleting…');
   });
 
+  // Why this test matters: a load can drop the cards an open dialog is
+  // about (it was opened, the sheet hidden, and the recordings went). The
+  // sheet must not break drawing it, and the dialog must close.
+  it('closes a dialog whose cards a load dropped', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(dialogOpened({ kind: 'loss', keys: [keyB] }));
+    expect(text(t.r.dialog)).toContain('Delete the browser copy');
+    expect(() =>
+      t.store.dispatch(
+        unfinishedLoaded({
+          entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+          unlisted: [],
+        })
+      )
+    ).not.toThrow();
+    expect(t.r.dialog.childElementCount).toBe(0);
+    expect(t.r.scrim.classList.contains('hidden')).toBe(true);
+    expect(t.actions.closeDialog).toHaveBeenCalled();
+  });
+
   // Why this test matters: the foot's loss link must name what it acts on:
   // all of several, the one left, and nothing at all once every open card
   // is deleting (never "Accept loss for all 0").

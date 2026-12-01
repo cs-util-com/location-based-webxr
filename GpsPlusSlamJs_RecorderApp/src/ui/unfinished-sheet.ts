@@ -665,6 +665,17 @@ function lossDialog(cards: readonly UnfinishedCard[]): HTMLElement {
 
 /** Draw the open dialog; returns its identity, so a redraw that would not
  *  change it keeps the tick and the focus. */
+/** The cards the open dialog is about that the list still holds. A load
+ *  can drop them while the dialog is open (the sheet hidden meanwhile). */
+function dialogCards(state: UnfinishedSheetState): UnfinishedCard[] {
+  const d = state.dialog;
+  if (d === null) return [];
+  const keys = d.kind === 'guide' ? [d.key] : d.keys;
+  return keys
+    .map((k) => state.cards.find((c) => c.key === k))
+    .filter((c) => c !== undefined);
+}
+
 function renderDialog(
   root: HTMLElement,
   scrim: HTMLElement,
@@ -672,22 +683,22 @@ function renderDialog(
   shownKey: string
 ): string {
   const d = state.dialog;
+  const cards = dialogCards(state);
+  // No card left to talk about: nothing to draw (the wiring closes it).
   const key =
-    d === null
+    d === null || cards.length === 0
       ? ''
       : d.kind === 'guide'
         ? `guide:${d.key}:${state.queue?.length ?? ''}`
-        : `loss:${d.keys.join(',')}`;
-  scrim.classList.toggle('hidden', d === null);
+        : `loss:${cards.map((c) => c.key).join(',')}`;
+  scrim.classList.toggle('hidden', key === '');
   if (key === shownKey) return key;
   root.replaceChildren();
-  if (d === null) return key;
-  const byKey = (k: string) => state.cards.find((c) => c.key === k);
+  if (d === null || cards.length === 0) return key;
   if (d.kind === 'guide') {
-    const card = byKey(d.key);
-    if (card) root.append(guideDialog(state, card));
+    root.append(guideDialog(state, cards[0] as UnfinishedCard));
   } else {
-    root.append(lossDialog(d.keys.map(byKey).filter((c) => c !== undefined)));
+    root.append(lossDialog(cards));
   }
   root
     .querySelector<HTMLElement>('#uz-dialog-title')
@@ -811,6 +822,13 @@ export function wireUnfinishedSheet<T extends SheetStore>(
       // Focus the title when the sheet first shows (a dialog takes it).
       if (shown && !wasShown && s.dialog === null) focusTitle(roots.sheet);
       wasShown = shown;
+      // A dialog whose cards a load dropped is closed; the close draws
+      // again inside this call, so nothing of this draw may run after it.
+      if (shown && s.dialog !== null && dialogCards(s).length === 0) {
+        if (s.dialog.kind === 'guide') actions.closeGuide();
+        else actions.closeDialog();
+        return;
+      }
       // Last: the load dispatches at once, which draws again inside this
       // call, so nothing of this draw may run after it.
       if (screen === 'setup' && !loadAsked) {

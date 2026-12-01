@@ -26,7 +26,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 
 ## Internals
 
-- `renderSheet` draws the sheet and keeps the body's scroll position; `renderDialog` draws the open dialog and returns its identity, so a redraw with the same identity keeps the tick and the focus.
+- `renderSheet` draws the sheet and keeps the body's scroll position; `renderDialog` draws the open dialog and returns its identity, so a redraw with the same identity keeps the tick and the focus. The dialog is drawn only over the cards the list still holds: a dialog whose cards a load dropped draws nothing and is closed by the wiring.
 - `handleSheetClick` is the delegated click.
 - `spaceLine` is the one-line space warning, shown on the sheet and in `#setup-space-line`.
 - The title counts only the recordings the list knows to be incomplete; with only status-unknown ones it says "N recordings need a decision". The intro fits each case: incomplete only, a mix, or status unknown only (without the "Why can this happen?" note).
