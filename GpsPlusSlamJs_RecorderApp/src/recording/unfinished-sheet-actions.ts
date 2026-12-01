@@ -1,5 +1,7 @@
 /**
- * What the unfinished-zips sheet's buttons do: load the cards, complete a
+ * What the unfinished-zips sheet's buttons do: load the cards, match picked
+ * zips read-only against browser copies (folder or multi-file pick), free
+ * confirmed complete browser copies via `matched-zip` proof, complete a
  * recording's zip into the file on the phone (or a new file), "Complete
  * all" as a queue of single picks, and accept a loss. Every attempt ends
  * in the store as a decided card or an open card with one sentence of

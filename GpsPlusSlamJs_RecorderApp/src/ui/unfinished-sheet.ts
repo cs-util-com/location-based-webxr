@@ -1,11 +1,12 @@
 /**
  * The setup screen's blocking sheet of recordings whose zip on the phone is
- * incomplete: a card per recording with "Complete zip", "Save as a new
- * file" and "Accept loss", a foot with "Complete all" and "Accept loss for
- * all", and two dialogs (the guide that names the file to pick, and the
- * loss confirm). Drawn from the store's `unfinishedSheet` slice with
- * `textContent` only; every button carries `data-act` and `data-key`, and
- * one delegated click calls the actions.
+ * incomplete or unknown: read-only zip matching controls ("Pick zips folder",
+ * "Pick zip files") with progress and Cancel, cards grouped by match status
+ * (or by listed vs status-unknown before matching), a foot with "Complete all"
+ * and "Accept loss for all", and three dialogs (the guide that names the file
+ * to pick, the free-complete confirm, and the loss confirm). Drawn from the
+ * store's `unfinishedSheet` slice with `textContent` only; every button
+ * carries `data-act` and `data-key`, and one delegated click calls the actions.
  *
  * @see unfinished-sheet.ts.md
  */
@@ -542,17 +543,7 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   }
   const off = busy || open === 0;
   const row = el('div', 'foot-row');
-  if (openToComplete === 0 && openComplete > 0) {
-    row.append(
-      button(
-        'btn btn-primary btn-big',
-        'free-complete',
-        freeCompleteLabel(openComplete),
-        undefined,
-        busy
-      )
-    );
-  } else {
+  if (busy || openToComplete > 0) {
     row.append(
       button(
         'btn btn-primary btn-big',
@@ -662,7 +653,12 @@ function matchedCardGroups(
     (c) => c.zipMatch?.status === 'incomplete'
   );
   const none = state.cards.filter(
-    (c) => c.zipMatch === null || c.zipMatch.status === 'none'
+    (c) =>
+      isUndecided(c) && (c.zipMatch === null || c.zipMatch.status === 'none')
+  );
+  const decided = state.cards.filter(
+    (c) =>
+      !isUndecided(c) && (c.zipMatch === null || c.zipMatch.status === 'none')
   );
   if (complete.length > 0) {
     parts.push(groupTitle('Zip complete', complete.length, 'ok'));
@@ -690,6 +686,12 @@ function matchedCardGroups(
     parts.push(
       groupTitle('No zip found', none.length, 'calm'),
       ...none.map((c) => cardElement(c, busy))
+    );
+  }
+  if (decided.length > 0) {
+    parts.push(
+      groupTitle('Decided', decided.length, 'ok'),
+      ...decided.map((c) => cardElement(c, busy))
     );
   }
   return parts;

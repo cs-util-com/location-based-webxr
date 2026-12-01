@@ -719,8 +719,9 @@ describe('unfinished sheet view', () => {
 
   // Why this test matters: when non-image files are missing from a matched
   // zip, the card must say "misses N files" (not images); and when only
-  // complete cards remain open, the foot must offer freeing them directly.
-  it('words non-image missing counts as files and offers free-complete in the foot', () => {
+  // complete cards remain open, there must be a single free-complete button
+  // (no duplicate in the foot) and no disabled "Complete all 0".
+  it('words non-image missing counts as files and shows one free-complete button without a duplicate in the foot', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
@@ -758,11 +759,56 @@ describe('unfinished sheet view', () => {
         notice: { kind: 'ok', text: 'done' },
       })
     );
-    const footBtn = t.r.sheet.querySelector<HTMLButtonElement>(
-      '.foot button[data-act="free-complete"]'
+    const freeButtons = t.r.sheet.querySelectorAll<HTMLButtonElement>(
+      'button[data-act="free-complete"]'
     );
-    expect(footBtn?.textContent).toBe(
+    expect(freeButtons).toHaveLength(1);
+    expect(freeButtons[0]?.textContent).toBe(
       'Free 1 browser copy whose zip is complete'
     );
+    expect(
+      t.r.sheet.querySelector('.foot button[data-act="complete-all"]')
+    ).toBeNull();
+  });
+
+  // Why this test matters: a card already decided before zip matching keeps
+  // zipMatch === null; matched grouping must never file a completed or lost
+  // recording under "No zip found".
+  it('keeps cards decided before matching out of the No zip found group', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'Zip complete: a.zip.' },
+      })
+    );
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'complete',
+          fileName: 'b.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        notice: 'Checked 1 zip: 1 complete, 0 missing files, 0 not found.',
+      })
+    );
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).not.toContain('No zip found');
+    expect(groups).toEqual(['Zip complete', 'Decided']);
   });
 });
