@@ -8,7 +8,7 @@ Handles the dual-picker flow for external file storage (Issue 1a from 2026-01-27
 
 ### Feature Detection
 
-- `isExternalStorageSupported(picker): boolean` — whether the one picker an action needs is available: `'folder'` checks `showDirectoryPicker`, `'save-file'` checks `showSaveFilePicker`. Choosing where to save needs no directory picker.
+- `isExternalStorageSupported(picker): boolean`: whether the one picker an action needs is available: `'folder'` checks `showDirectoryPicker`, `'save-file'` checks `showSaveFilePicker`. Choosing where to save needs no directory picker.
 
 ### Folder Selection (Read-Only)
 
