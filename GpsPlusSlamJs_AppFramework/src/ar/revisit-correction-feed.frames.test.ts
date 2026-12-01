@@ -1,5 +1,6 @@
 import '../test-setup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as Lib from 'gps-plus-slam-js';
 import type { RevisitWorkerLike } from 'gps-plus-slam-js';
 import { startRevisitCorrectionFeed } from './revisit-correction-feed';
 import { clearXrFrameUpdates, runXrFrameUpdates } from './xr-frame-loop';
@@ -8,7 +9,7 @@ import { clearXrFrameUpdates, runXrFrameUpdates } from './xr-frame-loop';
 const statsCalls = vi.hoisted(() => ({ n: 0 }));
 
 vi.mock('gps-plus-slam-js', async (importOriginal) => {
-  const lib = await importOriginal<typeof import('gps-plus-slam-js')>();
+  const lib = await importOriginal<typeof Lib>();
   return {
     ...lib,
     createRevisitCorrectionClient: (
