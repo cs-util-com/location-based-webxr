@@ -57,10 +57,10 @@ type SaveFileResult =
 ## Invariants & Assumptions
 
 1. **On Android only the save file is written**:
-   - Chrome for Android has `showSaveFilePicker` and `showOpenFilePicker` since version 132. A zip picked there was written through its handle on an Android phone in the field.
+   - Chrome for Android has the File System Access API, with `showSaveFilePicker` and `showOpenFilePicker`, since version 132 (the Chrome 132 release notes bring the API to Android and WebView). A zip picked there was written through its handle on an Android phone in the field.
    - A directory picked there is read-only: writes through its handle fail. This module only reads the folder.
    - Until the zip is complete, the recording is protected by OPFS (`opfs-storage.ts`).
-   - An earlier version of this note said Chrome for Android has neither picker; that was wrong. The older claim that the pickers are "reliable" there is still held out by `tests/repo-config/retracted-behaviour-claims.test.js`, because it was never measured.
+   - The pickers are not called "reliable" there: that was never measured, and `tests/repo-config/retracted-behaviour-claims.test.js` keeps the word out.
 2. **Handles are stored, not returned directly**: The module stores handles internally to prevent stale reference issues.
 3. **Cancellation is not an error**: User cancelling a picker returns `{ success: false, reason: 'cancelled' }` without an error message. Cancelling is read by the framework's `classifyPickerRejection` (`storage/picker-errors`): an error named `AbortError`, the one rule every save dialog in the workspace shares.
 4. **Timestamp-only filenames**: Filenames use UTC timestamp format `YYYY-MM-DD_HH-MM-SSutc.zip` with no scenario prefix. The user can rename in the save picker if desired.

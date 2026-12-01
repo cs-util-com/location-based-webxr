@@ -8,17 +8,13 @@
  * This replaces the broken "Select folder..." button after the OPFS migration
  * (Issue 1a from 2026-01-27 user feedback).
  *
- * ON ANDROID: Chrome for Android has `showSaveFilePicker` and
- * `showOpenFilePicker` since version 132, and a zip picked there is written
- * through its handle (seen on an Android phone in the field). A directory
- * picked there is READ-ONLY: writes through its handle fail. So only the
- * save file is ever written; the folder is only read. The recording itself
- * is protected by OPFS (`opfs-storage.ts`) until its zip is complete.
- *
- * Earlier versions of this comment said first that both pickers were
- * reliable on Android, then that Chrome for Android has neither. Both were
- * unmeasured; `retracted-behaviour-claims.test.js` still holds out the
- * first.
+ * ON ANDROID: Chrome for Android has the File System Access API, with
+ * `showSaveFilePicker` and `showOpenFilePicker`, since version 132 (Chrome
+ * 132 release notes), and a zip picked there is written through its handle
+ * (seen on an Android phone in the field). A directory picked there is
+ * READ-ONLY: writes through its handle fail. So only the save file is ever
+ * written; the folder is only read. The recording itself is protected by
+ * OPFS (`opfs-storage.ts`) until its zip is complete.
  *
  * This module does NOT perform actual syncing - that's handled by sync-manager.ts
  * and zip-export.ts using the file handle obtained here.
