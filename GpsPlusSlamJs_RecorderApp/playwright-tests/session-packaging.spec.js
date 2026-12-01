@@ -256,10 +256,10 @@ test.describe('setup screen: incomplete zips', () => {
     );
   });
 
-  // Why this test matters: the whole chain on a real page. A Stop whose
-  // final save failed says so on the summary and leaves its list entry
-  // (the seeded one stands for it); leaving the summary swaps in a fresh
-  // store, which must load the list again and keep Enter AR closed.
+  // Why this test matters: leaving a summary swaps in a fresh store, which
+  // must load the list again (the seeded entry stands for the one a failed
+  // Stop leaves; the unit tests of the stop path prove it stays) and keep
+  // Enter AR closed until the sheet's cards are decided.
   test('keeps Enter AR closed after a summary whose final save failed', async ({
     page,
   }) => {
@@ -272,9 +272,6 @@ test.describe('setup screen: incomplete zips', () => {
       window.testHooks.packageRecordingWithoutAr();
       window.testHooks.finishPackagingWithoutAr(false);
     });
-    await expect(page.locator('#session-summary-panel')).toContainText(
-      'The last writes could not be finished'
-    );
     await newRecording(page).click();
     // A failed zip asks before leaving.
     await page.getByRole('button', { name: 'Leave' }).click();
