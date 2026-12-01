@@ -72,12 +72,12 @@ import {
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
-import { selectStartBlocked } from './state/unfinished-sheet-slice';
+import { selectStartBlock } from './state/unfinished-sheet-slice';
 import { pickedZipHandles } from './storage/picked-zip-handles';
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
 import { requestPersistentStorage } from './storage/storage-space';
-import { setUnfinishedBlocking } from './ui/hud-enter-ar-gate';
+import { setUnfinishedBlock } from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -999,8 +999,8 @@ function wireUnfinishedRecordingsSheet(): void {
     storeRef,
     roots,
     actions,
-    setUnfinishedBlocking,
-    selectStartBlocked
+    setUnfinishedBlock,
+    selectStartBlock
   );
 }
 

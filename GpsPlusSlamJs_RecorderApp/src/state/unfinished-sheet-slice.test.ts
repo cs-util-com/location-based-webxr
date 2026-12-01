@@ -3,14 +3,17 @@ import {
   cardSettled,
   cardStatsFound,
   dialogOpened,
+  lossStarted,
   queueStarted,
   queueStopped,
+  selectStartBlock,
   selectStartBlocked,
   selectUnfinishedSheet,
   sheetClosed,
   spaceChecked,
   unfinishedLoaded,
   unfinishedLoadFailed,
+  unfinishedLoadStarted,
   unfinishedSheetReducer as reduce,
   writeProgressed,
   writeStarted,
@@ -54,6 +57,53 @@ describe('unfinished sheet slice', () => {
     );
     expect(selectStartBlocked(loaded())).toBe(true);
     expect(selectUnfinishedSheet({})).toEqual(initial);
+    // The hint tells "still checking" from "a decision is needed".
+    expect(selectStartBlock(initial)).toBe('checking');
+    expect(selectStartBlock(empty)).toBeNull();
+    expect(selectStartBlock(loaded())).toBe('undecided');
+    expect(selectStartBlock(reduce(initial, unfinishedLoadFailed()))).toBe(
+      'undecided'
+    );
+  });
+
+  // Why this test matters: the retry must show that it runs, and a retry
+  // that fails as well must say so, or a tap on "Try again" looks dead.
+  it('tracks a running load and a load that failed again', () => {
+    let s = reduce(undefined, unfinishedLoadStarted());
+    expect(s.checking).toBe(true);
+    s = reduce(s, unfinishedLoadFailed());
+    expect(s).toMatchObject({ checking: false, failedAgain: false });
+    s = reduce(reduce(s, unfinishedLoadStarted()), unfinishedLoadFailed());
+    expect(s).toMatchObject({ loadFailed: true, failedAgain: true });
+    s = reduce(s, unfinishedLoaded({ entries: [], unlisted: [] }));
+    expect(s).toMatchObject({
+      loadFailed: false,
+      failedAgain: false,
+      checking: false,
+    });
+  });
+
+  // Why this test matters: an accepted loss deletes in the background; its
+  // cards must show that and stay undecided, and nothing else may start
+  // (no second confirm, no write) until each one settles.
+  it('marks a confirmed loss as deleting until it settles', () => {
+    let s = reduce(loaded(), dialogOpened({ kind: 'loss', keys: [keyA] }));
+    s = reduce(s, lossStarted([keyA, keyB]));
+    expect(s.dialog).toBeNull();
+    expect(s.cards.map((c) => c.phase)).toEqual([
+      'deleting',
+      'deleting',
+      'open',
+    ]);
+    expect(selectStartBlocked(s)).toBe(true);
+    expect(reduce(s, writeStarted(keyC))).toBe(s);
+    expect(reduce(s, lossStarted([keyC]))).toBe(s);
+    expect(reduce(s, dialogOpened({ kind: 'guide', key: keyC })).dialog).toBe(
+      null
+    );
+    s = reduce(s, cardSettled({ key: keyA, phase: 'lost', notice: ok }));
+    s = reduce(s, cardSettled({ key: keyB, phase: 'open', notice: ok }));
+    expect(s.cards.map((c) => c.phase)).toEqual(['lost', 'open', 'open']);
   });
 
   // Why this test matters: one card per recording folder, the same session
@@ -131,13 +181,9 @@ describe('unfinished sheet slice', () => {
     s = reduce(s, writeStarted(keyA));
     s = reduce(s, cardSettled({ key: keyA, phase: 'open', notice: ok }));
     expect(s.queue).toBeNull();
-    expect(s.queueNote).toBe(
-      '"Complete all" stopped at recording-1000. 2 still need a decision.'
-    );
+    expect(s.queueStop).toEqual({ at: keyA });
     s = reduce(reduce(s, queueStarted([keyA])), queueStopped());
-    expect(s.queueNote).toBe(
-      '"Complete all" stopped. 2 still need a decision.'
-    );
+    expect(s.queueStop).toEqual({ at: null });
   });
 
   // Why this test matters: a dialog may only be about open cards, and none

@@ -12,8 +12,9 @@ import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
  * Enter AR really waits.
  *
  * Only the sheet's cancel and loss path is in the per-PR tier: it is the
- * safety net against a lost recording. The summary tests and the sheet's
- * success path run on the full set.
+ * safety net against a lost recording. The summary tests, the sheet's
+ * success path, the chain from a failed final save to the blocked next
+ * start, and the sheet's phone layout run on the full set.
  */
 
 const PHONE = { width: 390, height: 844 };
@@ -127,18 +128,22 @@ test.describe('setup screen: incomplete zips', () => {
   });
 
   // Why this test matters: this is the safety net against a lost recording.
-  // The sheet must block Enter AR, a closed dialog must leave the zip as it
-  // was and keep the card, and a loss must need the tick and survive a
-  // reload.
-  test('blocks Enter AR, keeps the zip unchanged on a cancel, and accepts a loss only after the tick @pr', async ({
+  // The sheet must block Enter AR, a closed dialog must keep the card and
+  // say the zip is unchanged, and a loss must need the tick and survive a
+  // reload. A status-unknown folder is not counted as incomplete.
+  test('blocks Enter AR, keeps the card on a cancel, and accepts a loss only after the tick @pr', async ({
     page,
   }) => {
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page).locator('h1')).toHaveText(
-      '2 zips on your phone are incomplete'
+      '1 zip on your phone is incomplete'
     );
     await expect(card(page, ENTRY.fileName)).toBeVisible();
     await expect(card(page, UNLISTED)).toContainText('Status unknown');
+    await expect(sheet(page).locator('h2.group-title')).toHaveText([
+      /^Zip incomplete/,
+      /^Status unknown, maybe complete/,
+    ]);
     await expect(card(page, ENTRY.fileName)).toContainText(
       'in the browser copy'
     );
@@ -190,6 +195,7 @@ test.describe('setup screen: incomplete zips', () => {
     await expect(sheet(page).locator('h1')).toHaveText(
       '1 zip on your phone is incomplete'
     );
+    await expect(sheet(page)).toContainText('1 of 2 decided');
 
     // After a reload only the undecided recording is left, still blocking.
     await page.reload();
@@ -248,5 +254,80 @@ test.describe('setup screen: incomplete zips', () => {
     await expect(page.locator('#enter-ar-hint')).not.toHaveText(
       'Decide about the incomplete zips first'
     );
+  });
+
+  // Why this test matters: the whole chain on a real page. A Stop whose
+  // final save failed says so on the summary and leaves its list entry
+  // (the seeded one stands for it); leaving the summary swaps in a fresh
+  // store, which must load the list again and keep Enter AR closed.
+  test('keeps Enter AR closed after a summary whose final save failed', async ({
+    page,
+  }) => {
+    await expect(sheet(page)).toBeVisible();
+    await page.evaluate(() => {
+      window.testHooks.startRecordingWithoutAr();
+      window.testHooks.stopRecordingWithoutAr([
+        'The last writes could not be finished, so the end of the recording may be missing from the zip',
+      ]);
+      window.testHooks.packageRecordingWithoutAr();
+      window.testHooks.finishPackagingWithoutAr(false);
+    });
+    await expect(page.locator('#session-summary-panel')).toContainText(
+      'The last writes could not be finished'
+    );
+    await newRecording(page).click();
+    // A failed zip asks before leaving.
+    await page.getByRole('button', { name: 'Leave' }).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(card(page, ENTRY.fileName)).toBeVisible();
+    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
+    await expect(page.locator('#enter-ar-hint')).toHaveText(
+      'Decide about the incomplete zips first'
+    );
+  });
+
+  // Why this test matters: the sheet is the first thing a user sees after
+  // a lost save, on a phone. Its parts must stack without overlap, with
+  // the same gap between the cards, every button inside the screen's
+  // width, and the foot with "Complete all" in view without scrolling.
+  test('lays the sheet out on a phone without overlap', async ({ page }) => {
+    await expect(card(page, UNLISTED)).toBeVisible();
+    // The sheet rises in; boxes read mid-animation would not line up.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((a) => a.playState === 'finished')
+    );
+    const box = async (locator) => {
+      const b = await locator.boundingBox();
+      if (b === null) throw new Error('not laid out');
+      return b;
+    };
+    const head = await box(sheet(page).locator('.head'));
+    const body = await box(sheet(page).locator('.body'));
+    const foot = await box(sheet(page).locator('.foot'));
+    expect(head.y + head.height).toBeLessThanOrEqual(body.y + 1);
+    expect(body.y + body.height).toBeLessThanOrEqual(foot.y + 1);
+    expect(foot.y + foot.height).toBeLessThanOrEqual(PHONE.height + 1);
+    await expect(
+      sheet(page).getByRole('button', { name: /Complete (all|the last)/ })
+    ).toBeInViewport();
+
+    const cards = sheet(page).locator('article.card');
+    const first = await box(cards.nth(0));
+    const second = await box(cards.nth(1));
+    const gap = second.y - (first.y + first.height);
+    // The second card sits under its own group title, so the gap holds it.
+    expect(gap).toBeGreaterThanOrEqual(8);
+    for (const b of [first, second]) {
+      expect(b.x).toBeGreaterThanOrEqual(8);
+      expect(b.x + b.width).toBeLessThanOrEqual(PHONE.width - 8);
+    }
+
+    // The two buttons of a card share a row and do not overlap.
+    const row = card(page, ENTRY.fileName).locator('.actions button');
+    const left = await box(row.nth(0));
+    const right = await box(row.nth(1));
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    expect(right.x + right.width).toBeLessThanOrEqual(PHONE.width - 8);
   });
 });

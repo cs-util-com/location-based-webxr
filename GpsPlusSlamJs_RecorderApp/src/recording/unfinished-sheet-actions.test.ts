@@ -8,6 +8,7 @@ import {
 import type { CompleteOutcome } from './complete-zip';
 import {
   createUnfinishedSheetActions,
+  LOAD_TIMEOUT_MS,
   ZIP_UNCHANGED,
   type UnfinishedSheetDeps,
 } from './unfinished-sheet-actions';
@@ -224,9 +225,57 @@ describe('unfinished sheet actions', () => {
     t.actions.closeGuide();
     expect(t.sheet().dialog).toBeNull();
     expect(t.sheet().queue).toBeNull();
-    expect(t.sheet().queueNote).toBe(
-      '"Complete all" stopped. 1 still needs a decision.'
-    );
+    expect(t.sheet().queueStop).toEqual({ at: null });
+  });
+
+  // Why this test matters: while the releases of a confirmed loss run,
+  // each card shows it is deleting and a second confirm does nothing.
+  it('marks the cards deleting and ignores a second confirm', async () => {
+    let answer: (o: ReleaseOutcome) => void = () => undefined;
+    const t = setup({
+      release: vi.fn(
+        () => new Promise<ReleaseOutcome>((resolve) => (answer = resolve))
+      ),
+    });
+    await t.actions.refresh();
+    t.actions.askLoss([keyA]);
+    const first = t.actions.confirmLoss();
+    expect(t.card(keyA)?.phase).toBe('deleting');
+    await t.actions.confirmLoss();
+    t.actions.askLoss([keyB]);
+    expect(t.sheet().dialog).toBeNull();
+    answer({ kind: 'released' });
+    await first;
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)?.phase).toBe('lost');
+  });
+
+  // Why this test matters: a load that never answers must not leave Enter
+  // AR waiting forever; after the limit the sheet offers its retry.
+  it('fails a load that does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ load: vi.fn(() => new Promise<never>(() => {})) });
+      const done = t.actions.refresh();
+      expect(t.sheet().checking).toBe(true);
+      await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+      await done;
+      expect(t.sheet()).toMatchObject({ loadFailed: true, checking: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why this test matters: a card whose folder is already gone (Stop's own
+  // release, a moment before) must not stay as a dead card; a fresh load
+  // drops it.
+  it('reloads when a recording can no longer be opened', async () => {
+    const t = setup({ openRecording: vi.fn(() => Promise.resolve(null)) });
+    await t.actions.refresh();
+    vi.mocked(t.deps.load).mockResolvedValue({ entries: [], unlisted: [] });
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.load).toHaveBeenCalledTimes(2);
+    expect(t.card(keyA)).toBeUndefined();
   });
 
   // Why this test matters: a loss is only taken after the confirm, with

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The look of the unfinished-zips sheet (`src/ui/unfinished-sheet.ts`), ported from the chosen prototype `public/prototypes/unfinished-zip-1-alert-sheet/`. It is linked from `index.html` after `app.css`.
+The look of the unfinished-zips sheet (`src/ui/unfinished-sheet.ts`), ported from `public/prototypes/unfinished-zip-1-alert-sheet/`. It is linked from `index.html` after `app.css`.
 
 ## Scope
 

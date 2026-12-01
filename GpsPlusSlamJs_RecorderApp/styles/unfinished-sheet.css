@@ -1,5 +1,5 @@
-/* The unfinished-zips sheet (ui/unfinished-sheet.ts). Ported from the
-   chosen prototype; every rule is scoped to .uz or the sheet's own ids,
+/* The unfinished-zips sheet (ui/unfinished-sheet.ts). Ported from
+   public/prototypes/unfinished-zip-1-alert-sheet/; every rule is scoped to .uz or the sheet's own ids,
    so nothing here reaches the rest of the app. */
 .uz {
   --bg: #030712;

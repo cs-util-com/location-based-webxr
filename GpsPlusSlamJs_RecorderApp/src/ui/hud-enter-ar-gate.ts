@@ -15,12 +15,18 @@ import { hudState } from './hud-state';
 /** The hint while a recording's zip still needs a decision. */
 export const UNFINISHED_HINT = 'Decide about the incomplete zips first';
 
+/** The hint until the check for incomplete zips has answered. */
+export const UNFINISHED_CHECKING_HINT = 'Checking for incomplete zips…';
+
 /**
- * Set whether an incomplete zip blocks the next recording, and re-validate
- * the Enter AR button when the setup screen is drawn.
+ * Set why the unfinished-zips sheet holds the next recording (null: it
+ * does not), and re-validate the Enter AR button when the setup screen is
+ * drawn.
  */
-export function setUnfinishedBlocking(blocked: boolean): void {
-  hudState.unfinishedBlocking = blocked;
+export function setUnfinishedBlock(
+  block: (typeof hudState)['unfinishedBlock']
+): void {
+  hudState.unfinishedBlock = block;
   if (hudState.cachedElements) validateEnterButton();
 }
 
@@ -57,7 +63,9 @@ export function validateEnterButton(): void {
   // decision D5), so only the save location, permissions, and a scenario gate.
   // An incomplete zip on the phone comes first: a new recording waits until
   // each one has a decision (the unfinished-zips sheet).
-  if (hudState.unfinishedBlocking) {
+  if (hudState.unfinishedBlock === 'checking') {
+    hintText = UNFINISHED_CHECKING_HINT;
+  } else if (hudState.unfinishedBlock === 'undecided') {
     hintText = UNFINISHED_HINT;
   } else if (!hudState.saveLocationSelected) {
     hintText = 'Choose a save location for this recording';

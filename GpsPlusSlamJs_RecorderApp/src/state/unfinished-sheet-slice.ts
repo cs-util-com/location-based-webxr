@@ -18,8 +18,9 @@ import {
 } from '../storage/session-folders';
 
 /** Where a card stands. `done` and `lost` are decisions: they no longer
- *  block, and stay on the sheet until it is closed. */
-type CardPhase = 'open' | 'writing' | 'done' | 'lost';
+ *  block, and stay on the sheet until it is closed. `writing` and
+ *  `deleting` are an attempt in progress (its zip, or its accepted loss). */
+type CardPhase = 'open' | 'writing' | 'deleting' | 'done' | 'lost';
 
 type NoticeKind = 'warn' | 'err' | 'ok' | 'gone';
 
@@ -61,11 +62,16 @@ export interface UnfinishedSheetState {
   readonly loaded: boolean;
   /** The last load failed: nothing is known, which is not "nothing". */
   readonly loadFailed: boolean;
+  /** A load is running (the retry shows it). */
+  readonly checking: boolean;
+  /** The last load failed after one that had failed already. */
+  readonly failedAgain: boolean;
   readonly cards: readonly UnfinishedCard[];
   /** "Complete all": the cards still to do, in order; null when idle. */
   readonly queue: readonly string[] | null;
-  /** Why "Complete all" stopped, until the next action. */
-  readonly queueNote: string | null;
+  /** "Complete all" stopped, at this card or (null) when its guide was
+   *  left; shown until the next action. */
+  readonly queueStop: { readonly at: string | null } | null;
   readonly dialog: SheetDialog | null;
   /** Free space when it is short of what comes next; null when there is
    *  room or nothing is known. */
@@ -78,9 +84,11 @@ export interface UnfinishedSheetState {
 const initialState: UnfinishedSheetState = {
   loaded: false,
   loadFailed: false,
+  checking: false,
+  failedAgain: false,
   cards: [],
   queue: null,
-  queueNote: null,
+  queueStop: null,
   dialog: null,
   space: null,
 };
@@ -126,7 +134,12 @@ function card(
 
 /** Whether a card still needs a decision. */
 export function isUndecided(c: UnfinishedCard): boolean {
-  return c.phase === 'open' || c.phase === 'writing';
+  return c.phase === 'open' || c.phase === 'writing' || c.phase === 'deleting';
+}
+
+/** Whether an attempt runs on a card (one at a time on the sheet). */
+export function isBusy(c: UnfinishedCard): boolean {
+  return c.phase === 'writing' || c.phase === 'deleting';
 }
 
 function find(
@@ -137,12 +150,6 @@ function find(
 }
 
 const SETTLED: ReadonlySet<unknown> = new Set(['open', 'done', 'lost']);
-
-/** "N still need(s) a decision." */
-function stillNeeded(cards: readonly UnfinishedCard[]): string {
-  const left = cards.filter(isUndecided).length;
-  return `${left} still need${left === 1 ? 's' : ''} a decision.`;
-}
 
 /** The cards a load found, invalid and released ones dropped. */
 function foundCards(
@@ -176,7 +183,7 @@ function mergedCards(
     const known = old.get(c.key);
     old.delete(c.key);
     if (known === undefined) next.push(c);
-    else if (known.phase === 'writing') next.push(known);
+    else if (isBusy(known)) next.push(known);
     else next.push({ ...c, stats: known.stats, notice: known.notice });
   }
   for (const c of old.values()) if (c.phase !== 'open') next.push(c);
@@ -206,14 +213,23 @@ const unfinishedSheetSlice = createSlice({
       state.cards = next;
       state.loaded = true;
       state.loadFailed = false;
+      state.checking = false;
+      state.failedAgain = false;
       const queue = state.queue?.filter((k) =>
         next.some((n) => n.key === k && isUndecided(n))
       );
       state.queue = queue && queue.length > 0 ? queue : null;
     },
-    /** The load failed; the cards on screen stay, but may not be all. */
+    /** A load started. */
+    unfinishedLoadStarted(state) {
+      state.checking = true;
+    },
+    /** The load failed (or did not answer in time); the cards on screen
+     *  stay, but may not be all. */
     unfinishedLoadFailed(state) {
+      state.failedAgain = state.loadFailed;
       state.loadFailed = true;
+      state.checking = false;
     },
     /** A card's browser copy was counted. */
     cardStatsFound(
@@ -229,12 +245,25 @@ const unfinishedSheetSlice = createSlice({
     writeStarted(state, action: PayloadAction<string>) {
       const c = find(state, action.payload);
       if (!c || c.phase !== 'open') return;
-      if (state.cards.some((x) => x.phase === 'writing')) return;
+      if (state.cards.some(isBusy)) return;
       c.phase = 'writing';
       c.notice = null;
       c.progress = null;
       state.dialog = null;
-      state.queueNote = null;
+      state.queueStop = null;
+    },
+    /** The confirmed loss of these open cards started: each shows that
+     *  its browser copy is being deleted, and nothing else can start. */
+    lossStarted(state, action: PayloadAction<readonly string[]>) {
+      if (state.cards.some(isBusy)) return;
+      for (const key of action.payload ?? []) {
+        const c = find(state, key);
+        if (!c || c.phase !== 'open') continue;
+        c.phase = 'deleting';
+        c.notice = null;
+      }
+      state.dialog = null;
+      state.queueStop = null;
     },
     /** The write moved on: the writing card only, never backwards. */
     writeProgressed(
@@ -274,9 +303,7 @@ const unfinishedSheetSlice = createSlice({
       c.progress = null;
       if (state.queue === null) return;
       const rest = state.queue.filter((k) => k !== key);
-      if (phase === 'open') {
-        state.queueNote = `"Complete all" stopped at ${c.sessionName}. ${stillNeeded(state.cards)}`;
-      }
+      if (phase === 'open') state.queueStop = { at: c.key };
       state.queue = phase === 'open' || rest.length === 0 ? null : rest;
     },
     /** "Complete all": the open cards, in the given order. */
@@ -286,18 +313,18 @@ const unfinishedSheetSlice = createSlice({
         return c !== undefined && c.phase === 'open';
       });
       state.queue = keys.length > 0 ? [...new Set(keys)] : null;
-      state.queueNote = null;
+      state.queueStop = null;
     },
     /** The queue was left before its next pick. */
     queueStopped(state) {
       if (state.queue === null) return;
-      state.queueNote = `"Complete all" stopped. ${stillNeeded(state.cards)}`;
+      state.queueStop = { at: null };
       state.queue = null;
     },
-    /** Open a dialog for open cards only; none while a write runs. */
+    /** Open a dialog for open cards only; none while an attempt runs. */
     dialogOpened(state, action: PayloadAction<SheetDialog>) {
       const d = action.payload;
-      if (state.cards.some((c) => c.phase === 'writing')) return;
+      if (state.cards.some(isBusy)) return;
       const open = (k: string) => find(state, k)?.phase === 'open';
       if (d?.kind === 'guide' && open(d.key)) {
         state.dialog = { kind: 'guide', key: d.key };
@@ -327,16 +354,18 @@ const unfinishedSheetSlice = createSlice({
     sheetClosed(state) {
       if (state.cards.some(isUndecided)) return;
       state.cards = [];
-      state.queueNote = null;
+      state.queueStop = null;
     },
   },
 });
 
 export const {
   unfinishedLoaded,
+  unfinishedLoadStarted,
   unfinishedLoadFailed,
   cardStatsFound,
   writeStarted,
+  lossStarted,
   writeProgressed,
   cardSettled,
   queueStarted,
@@ -361,5 +390,15 @@ export function selectUnfinishedSheet(state: {
  * closed: not knowing blocks.
  */
 export function selectStartBlocked(state: UnfinishedSheetState): boolean {
-  return !state.loaded || state.loadFailed || state.cards.some(isUndecided);
+  return selectStartBlock(state) !== null;
+}
+
+/** Why the next recording waits: `checking` until the first load answers,
+ *  `undecided` while a card needs a decision or the load failed; null
+ *  when it may start. */
+export type StartBlock = 'checking' | 'undecided' | null;
+
+export function selectStartBlock(state: UnfinishedSheetState): StartBlock {
+  if (state.loadFailed || state.cards.some(isUndecided)) return 'undecided';
+  return state.loaded ? null : 'checking';
 }

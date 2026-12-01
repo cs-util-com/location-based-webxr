@@ -23,7 +23,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
     - then counts each card's browser copy, names first and sizes later;
     - then checks the space with `spaceBeforeStart`;
-    - a failed load sets `loadFailed`. Never rejects.
+    - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
     - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
@@ -32,12 +32,13 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;
       - when refused, the card stays open with the reason.
+    - A recording that can no longer be opened (most often released by Stop a moment ago) is reported, and the list is loaded again, which drops its card.
     - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. A write that did not read back says that the recording is still in browser storage.
     - It is called inside the click, so the picker keeps its user gesture.
   - `completeAll()`: queues the open cards, smallest browser copy first, and opens the guide of the first. After each `done` the next guide opens; a card that stays open stops the queue with a note.
   - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".
   - `askLoss(keys)`: opens the loss confirm; with an empty list it covers every open card.
-  - `confirmLoss()`: releases each card with `accepted-loss`. A refused card stays open with the reason.
+  - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.

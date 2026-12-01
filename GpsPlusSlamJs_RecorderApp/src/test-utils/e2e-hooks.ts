@@ -43,6 +43,7 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import { selectRefPointEntries } from '../state/ref-points-slice';
+import { navigateTo } from '../state/routing-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
 import { runPackagingJob } from '../recording/packaging-job';
 
@@ -133,6 +134,9 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime: Date.now(),
         })
       );
+      // A real start lands on the recording screen; a store left on
+      // 'setup' would make the unfinished-zips sheet draw over the summary.
+      store.dispatch(navigateTo('recording'));
       setStore(store);
       hideSetupModal();
       showRecordingControls();
@@ -140,12 +144,14 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
     /**
      * End that recording and show the summary built by the real
      * `buildSessionSummary` from the store's slices. No AR means no GPS,
-     * odometry, images or zip, so those inputs are empty.
+     * odometry, images or zip, so those inputs are empty. `errors` are the
+     * stop-summary lines a real Stop would add (a failed final save).
      */
-    stopRecordingWithoutAr: () => {
+    stopRecordingWithoutAr: (errors: readonly string[] = []) => {
       const store = getStore();
       const state = store.getState();
       store.dispatch(endSession());
+      store.dispatch(navigateTo('summary'));
       hideRecordingControls();
       const startTime = state.recording.sessionMetadata?.startTime;
       // A wall clock stepped backwards must not give a negative duration.
@@ -156,7 +162,7 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime,
           imageCount: 0,
           depthSampleCount: 0,
-          errors: [],
+          errors: [...errors],
           qrAnchors: [],
           failedWriteCount: state.recording.failedWriteCount,
           gpsPositions: [],

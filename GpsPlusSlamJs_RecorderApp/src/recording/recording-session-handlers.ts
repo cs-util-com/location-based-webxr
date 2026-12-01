@@ -19,6 +19,7 @@ import {
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { recordDiagnostic } from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
+import { navigateTo } from '../state/routing-slice';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
@@ -475,6 +476,13 @@ export function createRecordingSessionHandlers(
 
     // Create new store for this session
     const store = deps.createNewStore();
+    // The screen does not change with the store: a fresh store starts on
+    // 'setup', and every view that follows the store would take it for the
+    // setup screen (the unfinished-zips sheet would count every recording
+    // folder) until the recording screen is pushed.
+    store.dispatch(
+      navigateTo(deps.getStore().getState().routing.currentScreen)
+    );
     deps.setStore(store);
     // Finding #1 (2026-05-23 user feedback): the WebXR session captured a
     // reference to the PREVIOUS store at app boot. If we do not re-point it

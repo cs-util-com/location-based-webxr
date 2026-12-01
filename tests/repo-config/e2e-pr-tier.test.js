@@ -210,7 +210,7 @@ const EXPECTED = {
     'playwright-tests/map-browser.spec.js: the map is there first, tours and tiles stream in, and the progress pill counts up and hides',
     'playwright-tests/map-browser.spec.js: the CTA embeds on click, confirms and hides; a denied write leaves a retry label',
     'playwright-tests/replay-mode.spec.js: without WebXR the page boots to the replay setup, on a clean console',
-    'playwright-tests/session-packaging.spec.js: blocks Enter AR, keeps the zip unchanged on a cancel, and accepts a loss only after the tick',
+    'playwright-tests/session-packaging.spec.js: blocks Enter AR, keeps the card on a cancel, and accepts a loss only after the tick',
     'playwright-tests/setup-modal.spec.js: the first open: the modal on top, the sections in order and collapsed, then expanded',
     'playwright-tests/setup-modal.spec.js: the storage steps: the blocker said once, the folder step optional, its progress bar, and a click that cannot crash',
     'playwright-tests/setup-modal.spec.js: Enter AR and its hint stay in the pinned footer, in the viewport on a short screen',

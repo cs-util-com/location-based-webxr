@@ -2,8 +2,9 @@
 
 ## Purpose
 
-The setup screen's blocking sheet of recordings whose zip on the phone is incomplete. It is a port of the chosen prototype (`public/prototypes/unfinished-zip-1-alert-sheet/`), with its styles in `styles/unfinished-sheet.css` under `.uz`. The sheet has these parts:
+The setup screen's blocking sheet of recordings whose zip on the phone is incomplete, or whose status is unknown. It is ported from `public/prototypes/unfinished-zip-1-alert-sheet/`, with its styles in `styles/unfinished-sheet.css` under `.uz`. The sheet has these parts:
 
+- two groups of cards: "Zip incomplete" (recordings the list knows) and the calmer "Status unknown, maybe complete" (folders without a list entry, whose zip may well be complete);
 - a card per recording, each with "Complete zip", "Save as a new file" and "Accept loss";
 - a foot with "Complete all" and "Accept loss for all";
 - two dialogs: the guide, which names the file to pick, and the loss confirm, which needs a tick.
@@ -12,20 +13,23 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 
 ## Public API
 
-- `wireUnfinishedSheet(storeRef, roots, actions, onBlocking, blockedOf)`:
+- `wireUnfinishedSheet(storeRef, roots, actions, onBlocking, blockOf)`:
   - draws from the current store and follows every store swap;
-  - each attach calls `actions.refresh()`, because a new store knows nothing yet;
+  - each store calls `actions.refresh()` once, when it first shows the setup screen: a new store knows nothing yet, and a store that starts recording at once does not pay for counting every folder;
   - one delegated click maps `data-act` and `data-key` to the actions;
   - Escape leaves a dialog, never the sheet;
-  - `onBlocking(blockedOf(state))` runs on each change, and `main.ts` passes it to `setUnfinishedBlocking`;
+  - `onBlocking(blockOf(state))` runs on each change, and `main.ts` passes `selectStartBlock` to `setUnfinishedBlock`;
   - it returns a disposer that also removes the listeners.
-- `renderSheet(sheet, state)`: draws the sheet and keeps the body's scroll position.
-- `renderDialog(root, scrim, state, shownKey)`: draws the open dialog and returns its identity; a redraw with the same identity keeps the tick and the focus.
-- `handleSheetClick(target, actions)`: the delegated click.
 - `sheetShown(state, screen)`: true on the setup screen while there is a card or the load failed.
-- `spaceLine(state)`: the one-line space warning, or null. It is shown on the sheet and in `#setup-space-line`.
 - `cardHeading(card)`: the title (start date, else list time, else the folder name) and the duration, when both ends are known.
 - `formatBytes(bytes)`.
+
+## Internals
+
+- `renderSheet` draws the sheet and keeps the body's scroll position; `renderDialog` draws the open dialog and returns its identity, so a redraw with the same identity keeps the tick and the focus.
+- `handleSheetClick` is the delegated click.
+- `spaceLine` is the one-line space warning, shown on the sheet and in `#setup-space-line`.
+- The title counts only the recordings the list knows to be incomplete; with only status-unknown ones it says "N recordings need a decision". The intro fits each case: incomplete only, a mix, or status unknown only (without the "Why can this happen?" note).
 
 ## Roots (`index.html`)
 
@@ -37,7 +41,9 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 
 ## Invariants
 
-- Every button is disabled while a zip is written.
+- Every button is disabled while a zip is written or an accepted loss is deleted; a deleting card says "Deleting the browser copy…".
+- The retry after a failed load reads "Checking…" while the load runs, and a second failure says "Checking failed again".
+- A stopped "Complete all" names its card by the card's title.
 - A failure notice comes from the actions and keeps the card's three ways out.
 - Focus moves to the sheet title when the sheet first shows, and to the dialog title when a dialog opens.
 
@@ -45,13 +51,15 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 
 - `unfinished-sheet.test.ts` (jsdom) covers:
   - when the sheet shows;
-  - the load on attach and on swap;
+  - the load on attach and on swap, and only once the store shows the setup screen;
   - cards (names first, "Status unknown") and click mapping;
+  - the wording of status-unknown recordings, mixed and alone;
+  - the deleting cards and the "Complete all" stop note;
   - progress and the disabled buttons;
   - the actions after a failure;
   - the guide and Escape;
   - the loss tick;
   - unblocking;
   - the space line;
-  - the retry.
+  - the retry, "Checking…" and "Checking failed again".
 - `playwright-tests/session-packaging.spec.js` covers it in the browser.

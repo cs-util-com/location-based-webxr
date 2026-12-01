@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
+import { navigateTo } from '../state/routing-slice';
 import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
@@ -490,6 +491,7 @@ function createMockStore(): RecorderStore {
       currentScenarioName: 'TestScenario',
     },
     refPoints: { entries: [] },
+    routing: { currentScreen: 'ar' },
   };
   return {
     getState: vi.fn(() => ({ ...base, sessionExport })),
@@ -680,6 +682,25 @@ describe('handleStartRecording', () => {
     // Why: main.ts module-level store must be replaced
     await handlers.handleStartRecording();
     expect(deps.setStore).toHaveBeenCalled();
+  });
+
+  it('hands over a new store on the screen the old one shows', async () => {
+    // Why: a fresh store starts on 'setup'. Handed over like that, the
+    // unfinished-zips sheet takes the swap for the setup screen and counts
+    // every recording folder while the recording starts.
+    const newStore = createMockStore();
+    const localDeps = createMockDeps({
+      createNewStore: vi.fn().mockReturnValue(newStore),
+    });
+    let screenAtSwap: unknown = null;
+    vi.mocked(localDeps.setStore).mockImplementation(() => {
+      screenAtSwap = vi
+        .mocked(newStore.dispatch)
+        .mock.calls.find(([a]) => a.type === navigateTo.type)?.[0];
+    });
+    await createRecordingSessionHandlers(localDeps).handleStartRecording();
+    expect(localDeps.setStore).toHaveBeenCalledWith(newStore);
+    expect(screenAtSwap).toEqual(navigateTo('ar'));
   });
 
   it('should re-point the AR session at the new store via rebindTrackingStore', async () => {

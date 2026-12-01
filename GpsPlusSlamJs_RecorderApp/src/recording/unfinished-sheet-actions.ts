@@ -20,6 +20,7 @@ import {
   cardStatsFound,
   dialogClosed,
   dialogOpened,
+  lossStarted,
   queueStarted,
   queueStopped,
   selectUnfinishedSheet,
@@ -27,6 +28,7 @@ import {
   spaceChecked,
   unfinishedLoaded,
   unfinishedLoadFailed,
+  unfinishedLoadStarted,
   writeProgressed,
   writeStarted,
   type CardNotice,
@@ -48,6 +50,14 @@ import type {
 } from './unfinished-recordings';
 
 const log = createLogger('UnfinishedSheet');
+
+/**
+ * How long a load may run before the sheet shows its retry. The load lists
+ * the recording folders and reads one small list file, so a load this slow
+ * hangs; without the limit a storage call that never answers would leave
+ * Enter AR on "Checking for incomplete zips..." with no way on.
+ */
+export const LOAD_TIMEOUT_MS = 15_000;
 
 /** The sentence every cancel and failure ends with. */
 export const ZIP_UNCHANGED =
@@ -260,8 +270,20 @@ export function createUnfinishedSheetActions(
 
   async function refresh(): Promise<void> {
     const store = deps.getStore();
+    store.dispatch(unfinishedLoadStarted());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), LOAD_TIMEOUT_MS);
+    });
     try {
-      const found = await deps.load();
+      const found = await Promise.race([deps.load(), timeout]);
+      if (found === 'timeout') {
+        log.warn(
+          `Loading the unfinished recordings took over ${LOAD_TIMEOUT_MS} ms`
+        );
+        store.dispatch(unfinishedLoadFailed());
+        return;
+      }
       store.dispatch(unfinishedLoaded(found));
       if (found.unlisted.length > 0) {
         log.info(
@@ -272,6 +294,8 @@ export function createUnfinishedSheetActions(
       log.warn('Could not load the unfinished recordings:', err);
       store.dispatch(unfinishedLoadFailed());
       return;
+    } finally {
+      clearTimeout(timer);
     }
     await countCards();
     await checkSpace();
@@ -352,6 +376,9 @@ export function createUnfinishedSheetActions(
             },
           })
         );
+        // Most often the folder is gone (released by Stop a moment ago):
+        // a fresh load drops a card it no longer finds.
+        await refresh();
         return;
       }
       const report = throttleProgress((p) =>
@@ -436,11 +463,13 @@ export function createUnfinishedSheetActions(
     const dialog = state().dialog;
     if (dialog?.kind !== 'loss') return;
     const store = deps.getStore();
-    store.dispatch(dialogClosed());
+    // Every card shows "Deleting..." until its release answers, and the
+    // dialog is gone, so a second tap cannot confirm twice.
+    store.dispatch(lossStarted(dialog.keys));
     store.dispatch(queueStopped());
     for (const key of dialog.keys) {
       const card = cardOf(key);
-      if (card === undefined || card.phase !== 'open') continue;
+      if (card === undefined || card.phase !== 'deleting') continue;
       const released = await deps.release(refOf(card), {
         kind: 'accepted-loss',
         confirmed: true,

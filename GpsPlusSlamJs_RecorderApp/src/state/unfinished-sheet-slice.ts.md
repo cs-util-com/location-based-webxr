@@ -17,10 +17,12 @@ again into each store.
   - `recordedAt`: the list entry's time, or the start the folder name carries, or null;
   - `fileName`: the zip picked at Start, or null;
   - `stats`: `{ images, bytes }` once counted, else null;
-  - `phase`: one of `open`, `writing`, `done` or `lost`;
+  - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
   - `notice`: `{ kind: warn | err | ok | gone, text }` or null;
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
-- `UnfinishedSheetState`: `{ loaded, loadFailed, cards, queue, queueNote, dialog, space }`.
+- `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, space }`.
+  - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
+  - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
 - `SheetDialog`: one of these two:
   - `{ kind: 'guide', key }` names the file to pick;
   - `{ kind: 'loss', keys }` confirms a loss.
@@ -28,25 +30,27 @@ again into each store.
   - `unfinishedLoaded({ entries, unlisted })`:
     - the found recordings become the cards, and released entries are dropped;
     - a known card keeps its counts and notice;
-    - a writing card is kept as it is;
-    - a decided or writing card the load no longer finds stays;
-    - sets `loaded` and clears `loadFailed`.
-  - `unfinishedLoadFailed()`: sets `loadFailed`.
+    - a writing or deleting card is kept as it is;
+    - a decided, writing or deleting card the load no longer finds stays; an open one goes;
+    - sets `loaded` and clears `loadFailed`, `checking` and `failedAgain`.
+  - `unfinishedLoadStarted()`: sets `checking`.
+  - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
   - `cardStatsFound({ key, images, bytes })`.
-  - `writeStarted(key)`: an open card becomes `writing`, one at a time; this closes the dialog.
+  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; this closes the dialog.
+  - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
-    - `open` keeps the card, and stops the queue with a note.
+    - `open` keeps the card, and stops the queue at it (`queueStop`).
   - `queueStarted(keys)`: takes the open ones, in the given order.
   - `queueStopped()`.
-  - `dialogOpened(dialog)`: for open cards only, and never over a write.
+  - `dialogOpened(dialog)`: for open cards only, and never over a running attempt.
   - `dialogClosed()`.
   - `spaceChecked(shortfall | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
 - `selectUnfinishedSheet(state)`: the slice, or its initial state.
-- `selectStartBlocked(sheet)`: true while no load has finished, while the last one failed, or while a card is undecided.
-- `isUndecided(card)`: whether the card is `open` or `writing`.
+- `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
+- `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
 
 ## Invariants and defensive measures
 
@@ -56,4 +60,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one write at a time, the queue stop note, dialog guards, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.

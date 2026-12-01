@@ -8,11 +8,14 @@ import {
   cardSettled,
   cardStatsFound,
   dialogOpened,
+  lossStarted,
   queueStarted,
-  selectStartBlocked,
+  queueStopped,
+  selectStartBlock,
   spaceChecked,
   unfinishedLoaded,
   unfinishedLoadFailed,
+  unfinishedLoadStarted,
   unfinishedSheetReducer,
   writeProgressed,
   writeStarted,
@@ -84,7 +87,7 @@ function setup() {
   const r = roots();
   const actions = fakeActions();
   const blocking = vi.fn();
-  wireUnfinishedSheet(ref, r, actions, blocking, selectStartBlocked);
+  wireUnfinishedSheet(ref, r, actions, blocking, selectStartBlock);
   const load = () =>
     store.dispatch(
       unfinishedLoaded({
@@ -134,18 +137,36 @@ describe('unfinished sheet view', () => {
   });
 
   // Why this test matters: the page loads the list on each store attach and
-  // blocks Enter AR until the load is known and every card is decided.
+  // blocks Enter AR until the load is known and every card is decided;
+  // until then the hint says it is still checking, not that a decision
+  // is needed.
   it('loads on attach and reports blocking', () => {
     const t = setup();
     expect(t.actions.refresh).toHaveBeenCalledTimes(1);
-    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    expect(t.blocking).toHaveBeenLastCalledWith('checking');
     t.load();
     expect(t.r.sheet.classList.contains('hidden')).toBe(false);
     expect(t.r.backdrop.classList.contains('hidden')).toBe(false);
-    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    expect(t.blocking).toHaveBeenLastCalledWith('undecided');
     t.ref.set(makeStore());
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);
     expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+  });
+
+  // Why this test matters: a load counts every recording folder in the
+  // browser storage; a store that goes to recording at once (Start) must
+  // not pay for it, and loads once it shows the setup screen.
+  it('loads only once the store shows the setup screen', () => {
+    const t = setup();
+    const recording = makeStore();
+    recording.dispatch({ type: 'screen', payload: 'ar' });
+    t.ref.set(recording);
+    expect(t.actions.refresh).toHaveBeenCalledTimes(1);
+    recording.dispatch({ type: 'screen', payload: 'setup' });
+    expect(t.actions.refresh).toHaveBeenCalledTimes(2);
+    recording.dispatch({ type: 'screen', payload: 'ar' });
+    recording.dispatch({ type: 'screen', payload: 'setup' });
+    expect(t.actions.refresh).toHaveBeenCalledTimes(2);
   });
 
   // Why this test matters: each card names the zip first, fills its counts
@@ -157,7 +178,7 @@ describe('unfinished sheet view', () => {
     const cards = t.r.sheet.querySelectorAll('article.card');
     expect(cards).toHaveLength(2);
     expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
-      '2 zips on your phone are incomplete'
+      '1 zip on your phone is incomplete'
     );
     expect(text(cards[0] as Element)).toContain('a.zip');
     expect(text(cards[0] as Element)).toContain('Counting the browser copy');
@@ -177,6 +198,45 @@ describe('unfinished sheet view', () => {
     expect(t.actions.completeAll).toHaveBeenCalled();
     t.click('loss-all');
     expect(t.actions.askLoss).toHaveBeenLastCalledWith([]);
+  });
+
+  // Why this test matters: a folder without a list entry may well hold a
+  // complete zip; the sheet must not count or word it as incomplete. It
+  // sits under its own calmer group, and the title and intro stay true
+  // for a mix and for unknown ones alone.
+  it('words status-unknown recordings apart from incomplete ones', () => {
+    const t = setup();
+    t.load();
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual([
+      'Zip incomplete',
+      'Status unknown, maybe complete',
+    ]);
+    const intro = text(t.r.sheet.querySelector('#uz-intro') as Element);
+    expect(intro).toContain('Part of each recording under "Zip incomplete"');
+    expect(intro).toContain('their zip may be complete');
+
+    const unknownOnly = setup();
+    unknownOnly.store.dispatch(
+      unfinishedLoaded({
+        entries: [],
+        unlisted: [
+          { ...A, recordedAt: null },
+          { ...B, recordedAt: null },
+        ],
+      })
+    );
+    const sheet = unknownOnly.r.sheet;
+    expect(text(sheet.querySelector('h1') as Element)).toBe(
+      '2 recordings need a decision'
+    );
+    expect(text(sheet.querySelector('#uz-intro') as Element)).toContain(
+      'their zips may be complete or not'
+    );
+    expect(text(sheet)).not.toContain('incomplete');
+    expect(sheet.querySelector('details.why')).toBeNull();
   });
 
   // Why this test matters: while a zip is written the user sees progress
@@ -199,6 +259,52 @@ describe('unfinished sheet view', () => {
       (b) => !b.disabled
     );
     expect(enabled).toEqual([]);
+  });
+
+  // Why this test matters: an accepted loss deletes in the background; its
+  // card must say so and no button may start anything until it settles.
+  it('shows the deleting cards and disables every action', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(lossStarted([keyB]));
+    const card = t.r.sheet.querySelector(
+      `article[data-key="${keyB}"]`
+    ) as Element;
+    expect(text(card)).toContain('Deleting the browser copy');
+    expect(card.querySelector('[role="status"]')).not.toBeNull();
+    const enabled = [...t.r.sheet.querySelectorAll('button')].filter(
+      (b) => !b.disabled
+    );
+    expect(enabled).toEqual([]);
+    expect(text(t.r.sheet)).toContain('Deleting…');
+  });
+
+  // Why this test matters: the note of a stopped "Complete all" names the
+  // card the way the card itself is titled, not by its folder name.
+  it('names the card "Complete all" stopped at by its title', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(queueStarted([keyA, keyB]));
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'x' },
+      })
+    );
+    const title = new Date(5000).toLocaleString(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    expect(text(t.r.sheet.querySelector('.foot-note') as Element)).toBe(
+      `"Complete all" stopped at ${title}. 2 still need a decision.`
+    );
+    t.store.dispatch(queueStarted([keyB]));
+    t.store.dispatch(queueStopped());
+    expect(text(t.r.sheet)).toContain(
+      '"Complete all" stopped. 2 still need a decision.'
+    );
   });
 
   // Why this test matters: after a failure the card says the zip on the
@@ -279,7 +385,7 @@ describe('unfinished sheet view', () => {
         })
       );
     }
-    expect(t.blocking).toHaveBeenLastCalledWith(false);
+    expect(t.blocking).toHaveBeenLastCalledWith(null);
     expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
       'No incomplete zips left'
     );
@@ -306,12 +412,21 @@ describe('unfinished sheet view', () => {
   });
 
   // Why this test matters: a failed load shows a retry, never an empty
-  // screen, and keeps blocking.
+  // screen, and keeps blocking; the retry shows that it runs, and a retry
+  // that fails as well says so, or a tap on it looks dead.
   it('offers a retry after a failed load', () => {
     const t = setup();
     t.store.dispatch(unfinishedLoadFailed());
-    expect(t.blocking).toHaveBeenLastCalledWith(true);
+    expect(t.blocking).toHaveBeenLastCalledWith('undecided');
     t.click('retry');
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);
+    t.store.dispatch(unfinishedLoadStarted());
+    const retry = t.r.sheet.querySelector(
+      'button[data-act="retry"]'
+    ) as HTMLButtonElement;
+    expect(retry.textContent).toBe('Checking…');
+    expect(retry.disabled).toBe(true);
+    t.store.dispatch(unfinishedLoadFailed());
+    expect(text(t.r.sheet)).toContain('Checking failed again');
   });
 });
