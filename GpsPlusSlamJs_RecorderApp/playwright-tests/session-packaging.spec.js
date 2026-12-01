@@ -212,6 +212,8 @@ test.describe('setup screen: incomplete zips', () => {
   test('saves a complete zip as a new file and unblocks once all are decided', async ({
     page,
   }) => {
+    // The new file's suggested name, beside the old zip's.
+    const newName = `out-${ENTRY.fileName.replace(/\.zip$/, '')}-complete.zip`;
     await page.evaluate(() => {
       window.showSaveFilePicker = async ({ suggestedName }) => {
         const root = await navigator.storage.getDirectory();
@@ -222,7 +224,7 @@ test.describe('setup screen: incomplete zips', () => {
       .getByRole('button', { name: /Save a new complete file/ })
       .click();
     await expect(card(page, ENTRY.fileName)).toContainText(
-      `Complete zip saved as out-${ENTRY.fileName}.`
+      `Complete zip saved as ${newName}.`
     );
     const names = await page.evaluate(async (fileName) => {
       const root = await navigator.storage.getDirectory();
@@ -233,7 +235,7 @@ test.describe('setup screen: incomplete zips', () => {
       return ['session.json', 'refPoints/rp-1.json'].filter((n) =>
         text.includes(n)
       );
-    }, `out-${ENTRY.fileName}`);
+    }, newName);
     expect(names).toEqual(['session.json', 'refPoints/rp-1.json']);
 
     // The one card left: its loss, from the foot.
