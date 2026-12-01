@@ -691,13 +691,15 @@ function dialogKeyOf(
     : `loss:${cards.map((c) => c.key).join(',')}`;
 }
 
-/** Close a shown dialog whose cards a load dropped. True when it did. */
+/** On the setup screen, close a dialog whose cards a load dropped, shown
+ *  or not (a load that drops every card hides the sheet too). True when it
+ *  did. */
 function closeOrphanDialog(
-  shown: boolean,
+  onSetup: boolean,
   s: UnfinishedSheetState,
   actions: UnfinishedSheetActions
 ): boolean {
-  if (!shown || s.dialog === null || dialogCards(s).length > 0) return false;
+  if (!onSetup || s.dialog === null || dialogCards(s).length > 0) return false;
   if (s.dialog.kind === 'guide') actions.closeGuide();
   else actions.closeDialog();
   return true;
@@ -856,7 +858,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
       wasShown = shown;
       // A dialog whose cards a load dropped is closed; the close draws
       // again inside this call, so nothing of this draw may run after it.
-      if (closeOrphanDialog(shown, s, actions)) return;
+      if (closeOrphanDialog(screen === 'setup', s, actions)) return;
       // Last: the load dispatches at once, which draws again inside this
       // call, so nothing of this draw may run after it.
       if (screen === 'setup' && !loadAsked) {

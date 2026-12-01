@@ -300,6 +300,18 @@ describe('unfinished sheet view', () => {
     expect(t.actions.closeDialog).toHaveBeenCalled();
   });
 
+  // Why this test matters: a load that drops every card hides the sheet
+  // too. The dialog must still close then, or it stays open in the store
+  // and comes back over nothing when a later card shows the sheet again.
+  it('closes a dialog whose cards all went, though the sheet hides', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(dialogOpened({ kind: 'guide', key: keyA }));
+    t.store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+    expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+    expect(t.actions.closeGuide).toHaveBeenCalled();
+  });
+
   // Why this test matters: the foot's loss link must name what it acts on:
   // all of several, the one left, and nothing at all once every open card
   // is deleting (never "Accept loss for all 0").
