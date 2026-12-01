@@ -58,7 +58,7 @@ type SaveFileResult =
 
 1. **On Android only the save file is written**:
    - Chrome for Android has the File System Access API, with `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`, since version 132 (the Chrome 132 release notes bring the API to Android and WebView). A zip picked there was written through its handle on an Android phone in the field.
-   - A directory picked there is read-only: writes through its handle fail. This module only reads the folder.
+   - Writes through a picked directory there were unreliable and failed in testing. This module only reads the folder.
    - Until the zip is complete, the recording is protected by OPFS (`opfs-storage.ts`).
    - The pickers are not called "reliable" there: that was never measured, and `tests/repo-config/retracted-behaviour-claims.test.js` keeps the word out.
 2. **Handles are stored, not returned directly**: The module stores handles internally to prevent stale reference issues.
