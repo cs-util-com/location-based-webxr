@@ -41,7 +41,7 @@ The coding standards (test-first development, sidecar docs, the Redux store for 
 
 1. **Fork** the repository and create a feature branch from `main`.
 2. **Follow [`AGENTS.md`](AGENTS.md)**: tests first, sidecar docs updated.
-3. **Run the tests** at the root before pushing: see [the commit gate](AGENTS.md#the-commit-gate) for the per-change command, or run `pnpm test` for everything.
+3. **Run the tests** before pushing: see [Running Tests](#running-tests).
 4. **Open a PR** into `main` with a clear description of what and why.
 5. **CI runs automatically** and must pass: the root test cascade, with a subset of the browser tests on every PR; adding the `full-ci` label runs all of them.
 6. **Address review feedback**: maintainers may request changes.
