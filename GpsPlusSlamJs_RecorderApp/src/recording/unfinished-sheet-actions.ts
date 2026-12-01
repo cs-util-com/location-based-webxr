@@ -8,21 +8,30 @@
  * @see unfinished-sheet-actions.ts.md
  */
 
+import { classifyPickerRejection } from 'gps-plus-slam-app-framework/storage/picker-errors';
 import type {
   PickerWindow,
   SavePickerWindow,
   WritableFileHandle,
 } from 'gps-plus-slam-app-framework/storage/save-target';
-import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
+import {
+  ZIP_FILE_TYPE,
+  type ZipExportContributor,
+} from 'gps-plus-slam-app-framework/storage/zip-export';
 import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
 import { freeStorageBytes } from 'gps-plus-slam-app-framework/utils/free-storage';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   cardSettled,
   cardStatsFound,
+  cardZipMatched,
   dialogClosed,
   dialogOpened,
+  freeCompleteStarted,
   lossStarted,
+  matchScanFinished,
+  matchScanProgressed,
+  matchScanStarted,
   queueStarted,
   queueStopped,
   selectUnfinishedSheet,
@@ -34,6 +43,7 @@ import {
   writeProgressed,
   writeStarted,
   type CardNotice,
+  type CardZipMatch,
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
@@ -43,6 +53,13 @@ import type {
   CompleteTarget,
   CompleteZipRequest,
 } from './complete-zip';
+import {
+  collectZipSourcesFromDirectory,
+  matchPickedZips,
+  zipSourcesFromPickedFiles,
+  type PickedZipSource,
+  type ZipMatchOutcome,
+} from './match-picked-zips';
 import { throttleProgress } from './progress-throttle';
 import type {
   ReleaseOutcome,
@@ -85,6 +102,18 @@ interface OpenedRecording {
   readonly scenario: FileSystemDirectoryHandle | null;
 }
 
+/** Window picker surface needed by the sheet: single/multi file open,
+ *  read-only directory pick, and save dialog. */
+interface SheetPickerWindow extends SavePickerWindow {
+  showDirectoryPicker?: (options?: {
+    mode?: 'read' | 'readwrite';
+  }) => Promise<FileSystemDirectoryHandle>;
+  showOpenFilePicker?: (options: {
+    types: { description: string; accept: Record<string, string[]> }[];
+    multiple: boolean;
+  }) => Promise<WritableFileHandle[]>;
+}
+
 export interface UnfinishedSheetDeps {
   readonly getStore: () => SheetStore;
   readonly load: () => Promise<UnfinishedRecordings>;
@@ -119,7 +148,7 @@ export interface UnfinishedSheetDeps {
    *  null. Never rejects. */
   readonly recallHandle: (key: string) => Promise<WritableFileHandle | null>;
   readonly estimate: () => Promise<StorageEstimate | undefined>;
-  readonly win: PickerWindow & SavePickerWindow;
+  readonly win: PickerWindow & SavePickerWindow & SheetPickerWindow;
 }
 
 export interface UnfinishedSheetActions {
@@ -137,6 +166,16 @@ export interface UnfinishedSheetActions {
   askLoss(keys: readonly string[]): void;
   /** The confirmed loss: delete the browser copies. Never rejects. */
   confirmLoss(): Promise<void>;
+  /** Pick a folder (read-only) and match its zips against open cards. */
+  matchFolder(): Promise<void>;
+  /** Pick multiple zip files (read-only) and match them against open cards. */
+  matchFiles(): Promise<void>;
+  /** Stop an active zip matching scan. */
+  cancelMatch(): void;
+  /** Open the single confirm dialog for freeing all complete matched cards. */
+  askFreeComplete(): void;
+  /** Release all confirmed complete matched cards via `matched-zip` proof. */
+  confirmFreeComplete(): Promise<void>;
   closeDialog(): void;
   /** "Continue to setup", once every card is decided. */
   close(): void;
@@ -148,6 +187,9 @@ function refOf(card: UnfinishedCard): SessionFolderRef {
 }
 
 function zipNameOf(card: UnfinishedCard): string {
+  if (card.zipMatch && card.zipMatch.status !== 'none') {
+    return card.zipMatch.fileName;
+  }
   return card.fileName ?? `${card.sessionName}.zip`;
 }
 
@@ -315,6 +357,275 @@ export function createUnfinishedSheetActions(
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   };
 
+  /** Imperative file handles from multi-file zip matching (never from a
+   *  picked directory). Used first when completing a matched incomplete card. */
+  const matchedHandles = new Map<string, WritableFileHandle>();
+  let activeMatchAbort: AbortController | null = null;
+
+  function toCardMatch(outcome: ZipMatchOutcome): CardZipMatch {
+    if (outcome.status === 'complete') {
+      return {
+        status: 'complete',
+        fileName: outcome.fileName,
+        zipBytes: outcome.zipBytes,
+        filesChecked: outcome.filesChecked,
+        filesFound: outcome.filesFound,
+      };
+    }
+    return {
+      status: 'incomplete',
+      fileName: outcome.fileName,
+      zipBytes: outcome.zipBytes,
+      filesChecked: outcome.filesChecked,
+      filesFound: outcome.filesFound,
+      missingImages: outcome.missingImages,
+      missingOther: outcome.missingOther,
+    };
+  }
+
+  function cancelMatch(): void {
+    activeMatchAbort?.abort();
+    activeMatchAbort = null;
+  }
+
+  function matchSummaryNotice(
+    checked: number,
+    total: number,
+    unreadable: number,
+    cancelled: boolean
+  ): string {
+    if (cancelled) {
+      return `Stopped after checking ${checked} of ${total} zip${total === 1 ? '' : 's'}.`;
+    }
+    if (total === 0) return 'No .zip files were found there.';
+    const cards = state().cards.filter((c) => c.phase === 'open');
+    const completeCount = cards.filter(
+      (c) => c.zipMatch?.status === 'complete'
+    ).length;
+    const incompleteCount = cards.filter(
+      (c) => c.zipMatch?.status === 'incomplete'
+    ).length;
+    const noneCount = cards.filter((c) => c.zipMatch?.status === 'none').length;
+    const skipped =
+      unreadable > 0
+        ? ` (${unreadable} unreadable file${unreadable === 1 ? '' : 's'} skipped)`
+        : '';
+    return `Checked ${checked} zip${checked === 1 ? '' : 's'}: ${completeCount} complete, ${incompleteCount} missing files, ${noneCount} not found${skipped}.`;
+  }
+
+  async function runMatch(
+    sources: readonly PickedZipSource[],
+    controller: AbortController
+  ): Promise<void> {
+    const store = deps.getStore();
+    store.dispatch(matchScanStarted(sources.length));
+    const candidates = state()
+      .cards.filter((c) => c.phase === 'open')
+      .map((card) => ({
+        key: card.key,
+        openSession: async () =>
+          (await deps.openRecording(refOf(card)))?.session ?? null,
+      }));
+    const reportProgress = throttleProgress((p) => {
+      store.dispatch(
+        matchScanProgressed({ checked: p.filesDone, total: p.filesTotal })
+      );
+    });
+    try {
+      const result = await matchPickedZips(candidates, sources, {
+        signal: controller.signal,
+        onProgress: (p) =>
+          reportProgress({
+            filesDone: p.checked,
+            filesTotal: p.total,
+            bytesDone: 0,
+          }),
+        onMatch: (key, outcome) => {
+          if (outcome.writableHandle !== null) {
+            matchedHandles.set(key, outcome.writableHandle);
+          }
+          store.dispatch(cardZipMatched({ key, match: toCardMatch(outcome) }));
+        },
+      });
+      if (activeMatchAbort === controller) activeMatchAbort = null;
+      store.dispatch(
+        matchScanFinished({
+          checked: result.checked,
+          total: result.total,
+          unreadable: result.unreadable,
+          cancelled: result.cancelled,
+          notice: matchSummaryNotice(
+            result.checked,
+            result.total,
+            result.unreadable,
+            result.cancelled
+          ),
+        })
+      );
+      await checkSpace();
+    } catch (err) {
+      log.warn('Matching picked zips failed:', err);
+      if (activeMatchAbort === controller) activeMatchAbort = null;
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: sources.length,
+          unreadable: 0,
+          cancelled: true,
+          notice: 'Matching zips failed. No files were changed.',
+        })
+      );
+    }
+  }
+
+  async function matchFolder(): Promise<void> {
+    const picker = deps.win.showDirectoryPicker;
+    const store = deps.getStore();
+    if (typeof picker !== 'function') {
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 0,
+          unreadable: 0,
+          cancelled: false,
+          notice:
+            'This browser cannot pick a folder. Try "Pick zip files" instead.',
+        })
+      );
+      return;
+    }
+    let dir: FileSystemDirectoryHandle;
+    try {
+      dir = await picker.call(deps.win, { mode: 'read' });
+    } catch (err) {
+      if (classifyPickerRejection(err) === 'cancelled') return;
+      log.warn('Picking a zip folder failed:', err);
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 0,
+          unreadable: 0,
+          cancelled: false,
+          notice:
+            'Could not open that folder. Try a subfolder or use "Pick zip files".',
+        })
+      );
+      return;
+    }
+    cancelMatch();
+    const controller = new AbortController();
+    activeMatchAbort = controller;
+    store.dispatch(matchScanStarted(0));
+    const sources = await collectZipSourcesFromDirectory(
+      dir,
+      controller.signal
+    );
+    await runMatch(sources, controller);
+  }
+
+  async function matchFiles(): Promise<void> {
+    const picker = deps.win.showOpenFilePicker;
+    const store = deps.getStore();
+    if (typeof picker !== 'function') {
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 0,
+          unreadable: 0,
+          cancelled: false,
+          notice: 'This browser cannot open a multi-file picker.',
+        })
+      );
+      return;
+    }
+    let handles: WritableFileHandle[];
+    try {
+      handles = await picker.call(deps.win, {
+        multiple: true,
+        types: [
+          {
+            description: ZIP_FILE_TYPE.description,
+            accept: { [ZIP_FILE_TYPE.mimeType]: [ZIP_FILE_TYPE.extension] },
+          },
+        ],
+      });
+    } catch (err) {
+      if (classifyPickerRejection(err) === 'cancelled') return;
+      log.warn('Picking zip files failed:', err);
+      store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 0,
+          unreadable: 0,
+          cancelled: false,
+          notice: 'Could not open those zip files.',
+        })
+      );
+      return;
+    }
+    if (handles.length === 0) return;
+    cancelMatch();
+    const controller = new AbortController();
+    activeMatchAbort = controller;
+    await runMatch(zipSourcesFromPickedFiles(handles), controller);
+  }
+
+  function askFreeComplete(): void {
+    const keys = state()
+      .cards.filter(
+        (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
+      )
+      .map((c) => c.key);
+    if (keys.length === 0) return;
+    deps.getStore().dispatch(dialogOpened({ kind: 'free-complete', keys }));
+  }
+
+  async function confirmFreeComplete(): Promise<void> {
+    const dialog = state().dialog;
+    if (dialog?.kind !== 'free-complete') return;
+    cancelMatch();
+    const store = deps.getStore();
+    store.dispatch(freeCompleteStarted(dialog.keys));
+    store.dispatch(queueStopped());
+    for (const key of dialog.keys) {
+      const card = cardOf(key);
+      if (
+        card === undefined ||
+        card.phase !== 'deleting' ||
+        card.zipMatch?.status !== 'complete'
+      ) {
+        continue;
+      }
+      const match = card.zipMatch;
+      const released = await deps.release(refOf(card), {
+        kind: 'matched-zip',
+        identity: 'same',
+        filesChecked: match.filesChecked,
+        filesFound: match.filesFound,
+      });
+      store.dispatch(
+        released.kind === 'released'
+          ? cardSettled({
+              key,
+              phase: 'done',
+              notice: {
+                kind: 'ok',
+                text: `Browser copy freed: every file is in ${match.fileName}.`,
+              },
+            })
+          : cardSettled({
+              key,
+              phase: 'open',
+              notice: {
+                kind: 'warn',
+                text: keptText(card, match.fileName, released.reason),
+              },
+            })
+      );
+    }
+    await checkSpace();
+  }
+
   async function countCards(): Promise<void> {
     for (const card of state().cards) {
       if (card.stats !== null) continue;
@@ -425,9 +736,17 @@ export function createUnfinishedSheetActions(
     await checkSpace();
   }
 
+  function handleForComplete(
+    card: UnfinishedCard
+  ): Promise<WritableFileHandle | null> {
+    const matched = matchedHandles.get(card.key);
+    return matched !== undefined ? Promise.resolve(matched) : recallOf(card);
+  }
+
   async function complete(key: string, target: CompleteTarget): Promise<void> {
     const card = cardOf(key);
     if (card === undefined || card.phase !== 'open') return;
+    cancelMatch();
     const store = deps.getStore();
     store.dispatch(writeStarted(key));
     if (cardOf(key)?.phase !== 'writing') return;
@@ -435,7 +754,7 @@ export function createUnfinishedSheetActions(
       // Both at once: the picker must open while the click still counts.
       const [opened, storedHandle] = await Promise.all([
         deps.openRecording(refOf(card)),
-        recallOf(card),
+        handleForComplete(card),
       ]);
       if (opened === null) {
         store.dispatch(
@@ -501,9 +820,12 @@ export function createUnfinishedSheetActions(
 
   function completeAll(): void {
     // Smallest first: each finished zip frees its browser copy, which makes
-    // room for the next, larger one on a nearly full phone.
+    // room for the next, larger one on a nearly full phone. Skip cards whose
+    // zip is already matched complete.
     const open = state()
-      .cards.filter((c) => c.phase === 'open')
+      .cards.filter(
+        (c) => c.phase === 'open' && c.zipMatch?.status !== 'complete'
+      )
       .sort(
         (a, b) => (a.stats?.bytes ?? Infinity) - (b.stats?.bytes ?? Infinity)
       );
@@ -539,6 +861,7 @@ export function createUnfinishedSheetActions(
   async function confirmLoss(): Promise<void> {
     const dialog = state().dialog;
     if (dialog?.kind !== 'loss') return;
+    cancelMatch();
     const store = deps.getStore();
     // Every card shows "Deleting..." until its release answers, and the
     // dialog is gone, so a second tap cannot confirm twice.
@@ -582,6 +905,11 @@ export function createUnfinishedSheetActions(
     closeGuide,
     askLoss,
     confirmLoss,
+    matchFolder,
+    matchFiles,
+    cancelMatch,
+    askFreeComplete,
+    confirmFreeComplete,
     closeDialog: () => deps.getStore().dispatch(dialogClosed()),
     close: () => deps.getStore().dispatch(sheetClosed()),
   };

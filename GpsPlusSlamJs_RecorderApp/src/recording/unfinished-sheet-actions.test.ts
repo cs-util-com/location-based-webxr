@@ -462,4 +462,213 @@ describe('unfinished sheet actions', () => {
     await t.actions.confirmLoss();
     expect(t.deps.release).toHaveBeenCalledTimes(2);
   });
+
+  // Why this test matters: matching must be read-only (never releasing before
+  // confirmation), must keep multi-file handles for Complete's permission
+  // request, must never keep a directory-picked handle as writable, and must
+  // release complete cards only after confirmFreeComplete using the
+  // matched-zip proof.
+  it('matches zips read-only, frees complete copies only on confirm, and reuses multi-file handles', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const makeZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, txt] of Object.entries(entries)) {
+        await w.add(p, new TextReader(txt));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{"contextTag":"park"}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+
+    const sessionB = new MockOPFSDirectoryHandle('recording-2000');
+    sessionB.setStoredContent('session.json', '{"contextTag":"park"}');
+    (
+      (await sessionB.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"B"}');
+    (
+      (await sessionB.getDirectoryHandle('images', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('frame-000001.jpg', 'img');
+
+    const zipA = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"A"}',
+    });
+    const zipBPartial = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"B"}',
+    });
+
+    const downloads = new MockOPFSDirectoryHandle('Download');
+    downloads.setStoredContent('found-a.zip', zipA.slice().buffer);
+    downloads.setStoredContent('found-b.zip', zipBPartial.slice().buffer);
+    const handleA = Object.assign(
+      new MockOPFSFileHandle('found-a.zip', downloads, 'found-a.zip'),
+      { requestPermission: vi.fn(() => Promise.resolve('granted' as const)) }
+    );
+    const handleB = Object.assign(
+      new MockOPFSFileHandle('found-b.zip', downloads, 'found-b.zip'),
+      { requestPermission: vi.fn(() => Promise.resolve('granted' as const)) }
+    );
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve({
+          session: ref.sessionName === A.sessionName ? sessionA : sessionB,
+          scenario: null,
+        })
+      ),
+      recallHandle: vi.fn(() => Promise.resolve(null)),
+      win: {
+        showOpenFilePicker: vi.fn(() => Promise.resolve([handleA, handleB])),
+      },
+    });
+    await t.actions.refresh();
+    await t.actions.matchFiles();
+
+    // Matching is read-only: nothing released before confirm.
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'complete',
+      fileName: 'found-a.zip',
+      filesChecked: 2,
+      filesFound: 2,
+    });
+    expect(t.card(keyB)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      fileName: 'found-b.zip',
+      missingImages: 1,
+      missingOther: 0,
+    });
+
+    // Complete on the multi-file matched card passes handleB as storedHandle
+    // and suggests its real matched filename.
+    await t.actions.complete(keyB, 'same-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'same-file',
+      expect.objectContaining({
+        storedHandle: handleB,
+        suggestedName: 'found-b.zip',
+      })
+    );
+
+    // Free complete requires confirm dialog and releases with matched-zip proof.
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
+    expect(t.deps.release).toHaveBeenCalledTimes(1); // only keyB from complete
+    await t.actions.confirmFreeComplete();
+    expect(t.deps.release).toHaveBeenLastCalledWith(A, {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 2,
+      filesFound: 2,
+    });
+    expect(t.card(keyA)?.phase).toBe('done');
+  });
+
+  // Why this test matters: Android writes through a picked directory are
+  // unreliable; matchFolder must open with mode: 'read', never pass a
+  // directory-picked handle as storedHandle, and a refused matched-zip
+  // release must leave the card open with its refusal notice.
+  it('opens folders read-only without storing directory handles and keeps refused releases open', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const makeZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, txt] of Object.entries(entries)) {
+        await w.add(p, new TextReader(txt));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{"contextTag":"park"}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"dir-A"}');
+
+    const sessionB = new MockOPFSDirectoryHandle('recording-2000');
+    sessionB.setStoredContent('session.json', '{"contextTag":"park"}');
+    (
+      (await sessionB.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"dir-B"}');
+    (
+      (await sessionB.getDirectoryHandle('images', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('frame-000001.jpg', 'img');
+
+    const folder = new MockOPFSDirectoryHandle('Zips');
+    folder.setStoredContent(
+      'dir-a.zip',
+      (
+        await makeZip({
+          'session.json': '{"contextTag":"park"}',
+          'actions/000001.json': '{"id":"dir-A"}',
+        })
+      ).slice().buffer
+    );
+    folder.setStoredContent(
+      'dir-b.zip',
+      (
+        await makeZip({
+          'session.json': '{"contextTag":"park"}',
+          'actions/000001.json': '{"id":"dir-B"}',
+        })
+      ).slice().buffer
+    );
+
+    const showDirectoryPicker = vi.fn(() => Promise.resolve(folder));
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve({
+          session: ref.sessionName === A.sessionName ? sessionA : sessionB,
+          scenario: null,
+        })
+      ),
+      recallHandle: vi.fn(() => Promise.resolve(null)),
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'refused', reason: 'grown' })
+      ),
+      win: { showDirectoryPicker },
+    });
+
+    await t.actions.refresh();
+    await t.actions.matchFolder();
+
+    expect(showDirectoryPicker).toHaveBeenCalledWith({ mode: 'read' });
+    await t.actions.complete(keyB, 'same-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'same-file',
+      expect.objectContaining({
+        storedHandle: null,
+        suggestedName: 'dir-b.zip',
+      })
+    );
+
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain('gained files');
+  });
 });

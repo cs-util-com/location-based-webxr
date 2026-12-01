@@ -16,6 +16,7 @@ import {
   isUndecided,
   selectSpaceShortfall,
   selectUnfinishedSheet,
+  type CardZipMatch,
   type StartBlock,
   type UnfinishedCard,
   type UnfinishedSheetState,
@@ -358,13 +359,39 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
   return [row];
 }
 
+function matchedFileName(card: UnfinishedCard): string | null {
+  if (card.zipMatch && card.zipMatch.status !== 'none') {
+    return card.zipMatch.fileName;
+  }
+  return card.fileName;
+}
+
+function missingMatchText(
+  match: Extract<CardZipMatch, { status: 'incomplete' }>
+): string {
+  if (match.missingOther === 0) {
+    return `Zip misses ${match.missingImages} image${match.missingImages === 1 ? '' : 's'}`;
+  }
+  const total = match.missingImages + match.missingOther;
+  const imgPart =
+    match.missingImages > 0
+      ? ` (${match.missingImages} image${match.missingImages === 1 ? '' : 's'})`
+      : '';
+  return `Zip misses ${total} file${total === 1 ? '' : 's'}${imgPart}`;
+}
+
+function freeCompleteLabel(count: number): string {
+  return `Free ${count} browser ${count === 1 ? 'copy' : 'copies'} whose zip is complete`;
+}
+
 function cardFileBox(card: UnfinishedCard): HTMLElement {
   const file = el('div', 'file');
   const names = el('div');
+  const knownName = matchedFileName(card);
   const hint =
-    card.fileName === null ? zipNameHintForSession(card.sessionName) : null;
+    knownName === null ? zipNameHintForSession(card.sessionName) : null;
   names.append(
-    el('span', 'fname mono', card.fileName ?? hint ?? 'Zip name not known'),
+    el('span', 'fname mono', knownName ?? hint ?? 'Zip name not known'),
     el('span', 'fsub', countsText(card))
   );
   if (hint !== null) {
@@ -374,11 +401,48 @@ function cardFileBox(card: UnfinishedCard): HTMLElement {
   return file;
 }
 
+function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
+  if (card.zipMatch?.status === 'complete') {
+    return el(
+      'div',
+      'meta',
+      `All ${card.zipMatch.filesFound} files matched in this zip.`
+    );
+  }
+  if (card.zipMatch?.status === 'incomplete') {
+    const line = el('div', 'missing');
+    line.append(icon('warn'), el('span', '', missingMatchText(card.zipMatch)));
+    return line;
+  }
+  return null;
+}
+
+function showCardActions(card: UnfinishedCard): boolean {
+  if (card.phase !== 'open') return false;
+  if (card.zipMatch?.status === 'complete' && card.notice === null) {
+    return false;
+  }
+  return true;
+}
+
+function cardClassName(card: UnfinishedCard): string {
+  const tone =
+    card.zipMatch?.status === 'complete'
+      ? ' matched-ok'
+      : card.listed
+        ? ''
+        : ' calm';
+  return `card st-${card.phase}${tone}`;
+}
+
+function cardPhaseSection(card: UnfinishedCard, busy: boolean): HTMLElement[] {
+  if (card.phase === 'writing') return [progress(card)];
+  if (card.phase === 'deleting') return [deleting()];
+  return showCardActions(card) ? cardActions(card, busy) : [];
+}
+
 function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
-  const box = el(
-    'article',
-    `card st-${card.phase}${card.listed ? '' : ' calm'}`
-  );
+  const box = el('article', cardClassName(card));
   box.dataset.key = card.key;
   const { title, duration } = cardHeading(card);
   const top = el('div', 'card-top');
@@ -387,7 +451,7 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
     top,
     el('div', 'meta', `Scenario: ${card.scenarioName || 'none (older layout)'}`)
   );
-  if (!card.listed) {
+  if (!card.listed && card.zipMatch === null) {
     box.append(
       el(
         'div',
@@ -397,10 +461,10 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
     );
   }
   if (isUndecided(card)) box.append(cardFileBox(card));
+  const matchLine = cardMatchLine(card);
+  if (matchLine !== null) box.append(matchLine);
   if (card.notice) box.append(notice(card.notice.kind, card.notice.text));
-  if (card.phase === 'writing') box.append(progress(card));
-  if (card.phase === 'deleting') box.append(deleting());
-  if (card.phase === 'open') box.append(...cardActions(card, busy));
+  box.append(...cardPhaseSection(card, busy));
   return box;
 }
 
@@ -461,6 +525,10 @@ function queueStopText(state: UnfinishedSheetState): string | null {
 function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   const total = state.cards.length;
   const open = state.cards.filter((c) => c.phase === 'open').length;
+  const openComplete = state.cards.filter(
+    (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
+  ).length;
+  const openToComplete = open - openComplete;
   const busy = state.cards.some(isBusy);
   const decided = state.cards.filter((c) => !isUndecided(c)).length;
   const meta = el('div', 'foot-meta');
@@ -474,15 +542,27 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   }
   const off = busy || open === 0;
   const row = el('div', 'foot-row');
-  row.append(
-    button(
-      'btn btn-primary btn-big',
-      'complete-all',
-      completeAllLabel(state, open, busy),
-      undefined,
-      off
-    )
-  );
+  if (openToComplete === 0 && openComplete > 0) {
+    row.append(
+      button(
+        'btn btn-primary btn-big',
+        'free-complete',
+        freeCompleteLabel(openComplete),
+        undefined,
+        busy
+      )
+    );
+  } else {
+    row.append(
+      button(
+        'btn btn-primary btn-big',
+        'complete-all',
+        completeAllLabel(state, openToComplete, busy),
+        undefined,
+        off || openToComplete === 0
+      )
+    );
+  }
   // With no open card left (the last ones deleting) there is nothing to
   // accept a loss for, so the link goes rather than offer "all 0".
   if (open > 0) {
@@ -526,12 +606,123 @@ function groupTitle(label: string, count: number, tone = ''): HTMLElement {
   return group;
 }
 
+function matchSection(
+  state: UnfinishedSheetState,
+  busy: boolean
+): HTMLElement[] {
+  const hasOpen = state.cards.some((c) => c.phase === 'open');
+  if (!hasOpen && state.matchScan === null) return [];
+  const parts: HTMLElement[] = [];
+  if (hasOpen) {
+    const row = el('div', 'actions match-actions');
+    row.append(
+      button(
+        'btn btn-outline',
+        'match-folder',
+        'Pick zips folder',
+        undefined,
+        busy
+      ),
+      button(
+        'btn btn-outline',
+        'match-files',
+        'Pick zip files',
+        undefined,
+        busy
+      )
+    );
+    parts.push(row);
+  }
+  const scan = state.matchScan;
+  if (scan?.running) {
+    const bar = el('div', 'notice n-info match-progress');
+    bar.setAttribute('role', 'status');
+    const label =
+      scan.total > 0
+        ? `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}`
+        : 'Reading zips…';
+    bar.append(
+      el('p', '', label),
+      button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
+    );
+    parts.push(bar);
+  } else if (scan?.notice) {
+    parts.push(notice('info', scan.notice));
+  }
+  return parts;
+}
+
+function matchedCardGroups(
+  state: UnfinishedSheetState,
+  busy: boolean
+): HTMLElement[] {
+  const parts: HTMLElement[] = [];
+  const complete = state.cards.filter((c) => c.zipMatch?.status === 'complete');
+  const incomplete = state.cards.filter(
+    (c) => c.zipMatch?.status === 'incomplete'
+  );
+  const none = state.cards.filter(
+    (c) => c.zipMatch === null || c.zipMatch.status === 'none'
+  );
+  if (complete.length > 0) {
+    parts.push(groupTitle('Zip complete', complete.length, 'ok'));
+    const openComplete = complete.filter((c) => c.phase === 'open').length;
+    if (openComplete > 0) {
+      parts.push(
+        button(
+          'btn btn-primary btn-big',
+          'free-complete',
+          freeCompleteLabel(openComplete),
+          undefined,
+          busy
+        )
+      );
+    }
+    parts.push(...complete.map((c) => cardElement(c, busy)));
+  }
+  if (incomplete.length > 0) {
+    parts.push(
+      groupTitle('Zip misses files', incomplete.length),
+      ...incomplete.map((c) => cardElement(c, busy))
+    );
+  }
+  if (none.length > 0) {
+    parts.push(
+      groupTitle('No zip found', none.length, 'calm'),
+      ...none.map((c) => cardElement(c, busy))
+    );
+  }
+  return parts;
+}
+
+function cardGroups(state: UnfinishedSheetState, busy: boolean): HTMLElement[] {
+  if (state.cards.some((c) => c.zipMatch !== null)) {
+    return matchedCardGroups(state, busy);
+  }
+  const parts: HTMLElement[] = [];
+  const listed = state.cards.filter((c) => c.listed);
+  const unknown = state.cards.filter((c) => !c.listed);
+  if (listed.length > 0) {
+    parts.push(
+      groupTitle('Zip incomplete', listed.length),
+      ...listed.map((c) => cardElement(c, busy))
+    );
+  }
+  if (unknown.length > 0) {
+    parts.push(
+      groupTitle('Status unknown, maybe complete', unknown.length, 'calm'),
+      ...unknown.map((c) => cardElement(c, busy))
+    );
+  }
+  return parts;
+}
+
 /** Draw the sheet itself (not its dialog). */
 function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
   const scrollTop = sheet.querySelector('.body')?.scrollTop ?? 0;
   const busy = state.cards.some(isBusy);
   const inner = el('div', 'body-inner');
-  inner.append(...intro(state));
+  inner.append(...intro(state), ...matchSection(state, busy));
   if (state.loadFailed) {
     inner.append(
       notice(
@@ -542,20 +733,7 @@ function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
       )
     );
   }
-  const listed = state.cards.filter((c) => c.listed);
-  const unknown = state.cards.filter((c) => !c.listed);
-  if (listed.length > 0) {
-    inner.append(
-      groupTitle('Zip incomplete', listed.length),
-      ...listed.map((c) => cardElement(c, busy))
-    );
-  }
-  if (unknown.length > 0) {
-    inner.append(
-      groupTitle('Status unknown, maybe complete', unknown.length, 'calm'),
-      ...unknown.map((c) => cardElement(c, busy))
-    );
-  }
+  inner.append(...cardGroups(state, busy));
   const space = spaceLine(state);
   if (space !== null) {
     const line = el('div', 'notice n-warn space-line');
@@ -582,7 +760,7 @@ function guideDialog(
   title.tabIndex = -1;
   const big = el('div', 'bigfile');
   const guideName =
-    card.fileName ??
+    matchedFileName(card) ??
     zipNameHintForSession(card.sessionName) ??
     "This recording's zip";
   big.append(
@@ -697,6 +875,54 @@ function lossDialog(cards: readonly UnfinishedCard[]): HTMLElement {
   return box;
 }
 
+function freeCompleteDialog(cards: readonly UnfinishedCard[]): HTMLElement {
+  const count = cards.length;
+  const noun = count === 1 ? 'copy' : 'copies';
+  const box = el('section', 'sheet2');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', 'uz-dialog-title');
+  const inner = el('div', 'sheet2-inner');
+  const title = el('h2', '', `Free ${count} browser ${noun}?`);
+  title.id = 'uz-dialog-title';
+  title.tabIndex = -1;
+  const totalBytes = cards.reduce((sum, c) => sum + (c.stats?.bytes ?? 0), 0);
+  const sizeNote = totalBytes > 0 ? ` (${formatBytes(totalBytes)})` : '';
+  const lead = el(
+    'p',
+    '',
+    `Every file of ${count === 1 ? 'this recording' : `these ${count} recordings`}${sizeNote} was found with the same size in its matched zip on your phone. Only the browser ${noun} will be deleted; the zips stay as they are.`
+  );
+  const list = el('ul', 'freelist');
+  const shown = cards.slice(0, 8);
+  for (const c of shown) {
+    const name = matchedFileName(c) ?? cardHeading(c).title;
+    list.append(el('li', 'mono', name));
+  }
+  if (cards.length > shown.length) {
+    list.append(el('li', '', `and ${cards.length - shown.length} more`));
+  }
+  const col = el('div', 'btn-col');
+  col.append(
+    button(
+      'btn btn-primary btn-big',
+      'free-complete-confirm',
+      `Free ${count} browser ${noun}`
+    ),
+    button('btn btn-outline btn-big', 'dialog-back', 'Cancel')
+  );
+  inner.append(
+    el('div', 'grab'),
+    el('div', 'kicker', 'Zip complete'),
+    title,
+    lead,
+    list,
+    col
+  );
+  box.append(inner);
+  return box;
+}
+
 /** The cards the open dialog is about that the list still holds. A load
  *  can drop them while the dialog is open (the sheet hidden meanwhile). */
 function dialogCards(state: UnfinishedSheetState): UnfinishedCard[] {
@@ -716,9 +942,10 @@ function dialogKeyOf(
 ): string {
   const d = state.dialog;
   if (d === null || cards.length === 0) return '';
-  return d.kind === 'guide'
-    ? `guide:${d.key}:${state.queue?.length ?? ''}`
-    : `loss:${cards.map((c) => c.key).join(',')}`;
+  if (d.kind === 'guide') {
+    return `guide:${d.key}:${state.queue?.length ?? ''}`;
+  }
+  return `${d.kind}:${cards.map((c) => c.key).join(',')}`;
 }
 
 /** On the setup screen, close a dialog whose cards a load dropped, shown
@@ -752,6 +979,8 @@ function renderDialog(
   if (d === null || key === '') return key;
   if (d.kind === 'guide') {
     root.append(guideDialog(state, cards[0] as UnfinishedCard));
+  } else if (d.kind === 'free-complete') {
+    root.append(freeCompleteDialog(cards));
   } else {
     root.append(lossDialog(cards));
   }
@@ -773,6 +1002,11 @@ const CLICK_ACTS: Record<
   loss: (a, key) => a.askLoss([key]),
   'loss-all': (a) => a.askLoss([]),
   'loss-confirm': (a) => a.confirmLoss(),
+  'match-folder': (a) => a.matchFolder(),
+  'match-files': (a) => a.matchFiles(),
+  'match-cancel': (a) => a.cancelMatch(),
+  'free-complete': (a) => a.askFreeComplete(),
+  'free-complete-confirm': (a) => a.confirmFreeComplete(),
   'dialog-back': (a) => a.closeDialog(),
   'complete-all': (a) => a.completeAll(),
   retry: (a) => a.refresh(),
@@ -861,7 +1095,9 @@ export function wireUnfinishedSheet<T extends SheetStore>(
     ).dialog;
     // Escape leaves a dialog; the blocking sheet itself stays.
     if (d?.kind === 'guide') actions.closeGuide();
-    else if (d?.kind === 'loss') actions.closeDialog();
+    else if (d?.kind === 'loss' || d?.kind === 'free-complete') {
+      actions.closeDialog();
+    }
   };
   roots.sheet.addEventListener('click', onClick);
   roots.dialog.addEventListener('click', onClick);

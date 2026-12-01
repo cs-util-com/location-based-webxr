@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   cardSettled,
   cardStatsFound,
+  cardZipMatched,
   dialogOpened,
+  freeCompleteStarted,
   lossStarted,
+  matchScanFinished,
+  matchScanProgressed,
+  matchScanStarted,
   queueStarted,
   queueStopped,
   selectSpaceShortfall,
@@ -242,5 +247,114 @@ describe('unfinished sheet slice', () => {
     expect(reduce(s, spaceChecked(-1)).freeBytes).toBeNull();
     expect(reduce(s, spaceChecked(null)).freeBytes).toBeNull();
     expect(selectSpaceShortfall(reduce(s, spaceChecked(null)))).toBeNull();
+  });
+
+  // Why this test matters: zip matching tracks progress, upgrades card match
+  // state without ever downgrading a complete match, marks unmatched open
+  // cards as none only when a scan finishes uncancelled, gates the
+  // free-complete dialog to complete open cards, and feeds matched sizes into
+  // the space shortfall.
+  it('tracks zip matching, upgrades matches, gates free-complete, and refines space', () => {
+    const mb = 1024 * 1024;
+    let s = reduce(loaded(), matchScanStarted(10));
+    expect(s.matchScan).toMatchObject({ running: true, checked: 0, total: 10 });
+    s = reduce(s, matchScanProgressed({ checked: 4, total: 10 }));
+    expect(s.matchScan?.checked).toBe(4);
+
+    // Incomplete match then upgraded to complete; downgrade ignored.
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a.zip',
+          zipBytes: 100 * mb,
+          filesChecked: 5,
+          filesFound: 3,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          fileName: 'a-full.zip',
+          zipBytes: 200 * mb,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          fileName: 'a-partial.zip',
+          zipBytes: 50 * mb,
+          filesChecked: 5,
+          filesFound: 1,
+          missingImages: 4,
+          missingOther: 0,
+        },
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toMatchObject({
+      status: 'complete',
+      fileName: 'a-full.zip',
+    });
+
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyB,
+        match: {
+          status: 'incomplete',
+          fileName: 'b.zip',
+          zipBytes: 80 * mb,
+          filesChecked: 4,
+          filesFound: 2,
+          missingImages: 2,
+          missingOther: 0,
+        },
+      })
+    );
+    s = reduce(
+      s,
+      matchScanFinished({
+        checked: 10,
+        total: 10,
+        unreadable: 1,
+        cancelled: false,
+        notice: 'Checked 10 zips.',
+      })
+    );
+    expect(s.cards[2]?.zipMatch).toEqual({ status: 'none' });
+
+    // Space uses matched oldZipBytes for incomplete card B and skips complete card A.
+    s = reduce(s, cardStatsFound({ key: keyA, images: 10, bytes: 500 * mb }));
+    s = reduce(s, cardStatsFound({ key: keyB, images: 2, bytes: 100 * mb }));
+    s = reduce(s, spaceChecked(100 * mb));
+    expect(selectSpaceShortfall(s)).toEqual({
+      freeBytes: 100 * mb,
+      neededBytes: 600 * mb + (100 * mb * 2 + 80 * mb),
+      includesRewrite: true,
+    });
+
+    // free-complete dialog rejects non-complete keys and accepts complete ones.
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyB] })).dialog
+    ).toBeNull();
+    s = reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] }));
+    expect(s.dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
+    s = reduce(s, freeCompleteStarted([keyA]));
+    expect(s.dialog).toBeNull();
+    expect(s.cards[0]?.phase).toBe('deleting');
   });
 });

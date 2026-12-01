@@ -4,10 +4,11 @@
 
 The setup screen's blocking sheet of recordings whose zip on the phone is incomplete, or whose status is unknown. It is ported from `public/prototypes/unfinished-zip-1-alert-sheet/`, with its styles in `styles/unfinished-sheet.css` under `.uz`. The sheet has these parts:
 
-- two groups of cards: "Zip incomplete" (recordings the list knows) and the calmer "Status unknown, maybe complete" (folders without a list entry, whose zip may well be complete);
-- a card per recording, each with "Complete zip", "Save as a new file" and "Accept loss";
-- a foot with "Complete all" and "Accept loss for all" ("Accept loss…" for the one open card left, and no link while no card is open);
-- two dialogs: the guide, which names the file to pick, and the loss confirm, which needs a tick.
+- two read-only matching controls ("Pick zips folder" and "Pick zip files"), live progress ("Checked M of N zips") with Cancel that leaves the sheet usable while matching runs, and three groups once matching runs: "Zip complete" (with one sheet-wide "Free N browser copies whose zip is complete" action behind a single confirm and no per-card tap), "Zip misses files" (showing the matched filename and missing image/file count), and "No zip found";
+- before matching runs, two groups of cards: "Zip incomplete" (recordings the list knows) and the calmer "Status unknown, maybe complete" (folders without a list entry, whose zip may well be complete);
+- a card per recording, each with "Complete zip", "Save as a new file" and "Accept loss" (except matched complete cards without a refusal notice);
+- a foot with "Complete all" (or "Free N browser copies whose zip is complete" when only complete cards remain open) and "Accept loss for all" ("Accept loss…" for the one open card left, and no link while no card is open);
+- three dialogs: the guide, which names the file to pick, the free-complete confirm, and the loss confirm, which needs a tick.
 
 The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` only. Recording data never reaches `innerHTML`; the icons are SVG built from constant paths.
 
