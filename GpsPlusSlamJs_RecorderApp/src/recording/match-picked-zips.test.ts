@@ -381,20 +381,13 @@ describe('matchPickedZips', () => {
     imagesDir.setStoredContent('frame-000001.jpg', bigImage.slice().buffer);
 
     const backing = new File([zipBytes], 'big.zip');
+    const origSlice = backing.slice.bind(backing);
     let bytesSliced = 0;
-    const trackedFile = new Proxy(backing, {
-      get(target, prop, receiver) {
-        if (prop === 'slice') {
-          return (start?: number, end?: number, contentType?: string) => {
-            const s = start ?? 0;
-            const e = end ?? target.size;
-            bytesSliced += Math.max(0, e - s);
-            return target.slice(start, end, contentType);
-          };
-        }
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
+    vi.spyOn(backing, 'slice').mockImplementation((start, end, contentType) => {
+      const s = start ?? 0;
+      const e = end ?? backing.size;
+      bytesSliced += Math.max(0, e - s);
+      return origSlice(start, end, contentType);
     });
 
     const result = await matchPickedZips(
@@ -402,7 +395,7 @@ describe('matchPickedZips', () => {
       [
         {
           name: 'big.zip',
-          getFile: () => Promise.resolve(trackedFile),
+          getFile: () => Promise.resolve(backing),
           writableHandle: null,
         },
       ]
