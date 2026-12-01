@@ -236,6 +236,23 @@ describe('unfinished sheet actions', () => {
     );
   });
 
+  // Why this test matters: the save dialog lets the user pick the old zip
+  // itself. The write truncates it first, so nothing is carried over and
+  // the old zip is gone: "Keep both" would point at a file that no longer
+  // holds the QR, point and log files.
+  it('says the old zip was replaced when the new file overwrote it', async () => {
+    const t = setup({
+      complete: vi.fn(() =>
+        Promise.resolve(written({ fileName: 'a.zip', carriedOver: false }))
+      ),
+    });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'new-file');
+    expect(t.card(keyA)?.notice?.text).toBe(
+      'Complete zip saved as a.zip, over the old a.zip: its QR, point and log files are gone. Browser copy deleted.'
+    );
+  });
+
   // Why this test matters: a release refused for a missing session.json
   // is final when the folder name holds no start time to rebuild it from;
   // "Try again" would send the user round in circles.

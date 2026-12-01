@@ -31,6 +31,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - a release refused for a missing `session.json` on a folder whose name holds no start time (so the repair can never rebuild it) points to Accept loss instead of "Try again";
     - the save dialog for a new file suggests `<old name>-complete.zip`, never the old zip's own name: a dialog that allows overwriting would truncate the old zip before the carry-over reads it;
     - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files; for a recording without a known zip name it says to keep the old zip too, if there still is one;
+    - a new file the user saved over the old zip itself (same name, nothing carried over: the write truncated the old zip first) says the old zip was replaced and its QR, point and log files are gone, with no "Keep both";
     - progress is throttled into `writeProgressed`.
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;

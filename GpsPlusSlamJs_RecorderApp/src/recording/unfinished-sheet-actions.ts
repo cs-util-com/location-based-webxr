@@ -233,6 +233,11 @@ function completedText(
     const images = card.stats ? `, with all ${card.stats.images} images` : '';
     return `Zip complete: ${fileName}${images}. Browser copy deleted.`;
   }
+  if (!outcome.carriedOver && fileName === card.fileName) {
+    // The new file was saved over the old zip: the write truncated it
+    // before anything could be carried, so there is nothing to keep.
+    return `Complete zip saved as ${fileName}, over the old ${fileName}: its QR, point and log files are gone. Browser copy deleted.`;
+  }
   if (!outcome.carriedOver) {
     // Written from the browser copy alone: the QR images, the point
     // export and the session log are only in the old zip.
