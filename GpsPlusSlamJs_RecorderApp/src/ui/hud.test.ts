@@ -2268,6 +2268,8 @@ describe('Enter AR error handling', () => {
 
     const btn = document.getElementById('btn-enter-ar') as HTMLButtonElement;
     btn.disabled = false; // simulate validated state
+    // The setup screen: Start is hidden until an AR session is ready.
+    document.getElementById('btn-start')!.classList.add('hidden');
     btn.click();
 
     await vi.waitFor(() => {
@@ -2279,6 +2281,10 @@ describe('Enter AR error handling', () => {
 
     const modal = document.getElementById('setup-modal')!;
     expect(modal.classList.contains('hidden')).toBe(false);
+    // No AR session: Start must not show (a refused start rejects too).
+    expect(
+      document.getElementById('btn-start')!.classList.contains('hidden')
+    ).toBe(true);
   });
 
   // Why: When AR succeeds, the modal should be hidden and AR controls shown.

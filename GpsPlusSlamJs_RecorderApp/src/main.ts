@@ -1102,7 +1102,7 @@ async function main(): Promise<void> {
     onOpenFolder: () => folderManager.handleOpenFolder(),
     onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
     onEnterAR: handleEnterAR,
-    onStartRecording: () => recordingSessionHandlers.handleStartRecording(),
+    onStartRecording: handleStartTap,
     // The summary shows the errors; the HUD only needs the Stop to settle.
     onStopRecording: async () => {
       await recordingSessionHandlers.handleStopRecording();
@@ -1323,15 +1323,33 @@ async function handleRequestPermissions(): Promise<void> {
   }
 }
 
-async function handleEnterAR(): Promise<void> {
-  // The start block's own guard: the disabled button and the sheet's
-  // backdrop are the UI, this is the rule. A recording may not start while
-  // an incomplete zip waits for a decision or the list is not known yet.
-  if (selectStartBlocked(selectUnfinishedSheet(storeRef.get().getState()))) {
-    log.warn('Enter AR refused: an incomplete zip needs a decision first');
-    return;
+const START_BLOCKED_TEXT = 'Decide about the incomplete zips first';
+
+/**
+ * The start block's own guard: the disabled button and the sheet's backdrop
+ * are the UI, this is the rule. A recording may not start while an
+ * incomplete zip waits for a decision or the list is not known yet. True,
+ * logged and shown, when `what` is refused.
+ */
+function refuseBlockedStart(what: string): boolean {
+  if (!selectStartBlocked(selectUnfinishedSheet(storeRef.get().getState()))) {
+    return false;
   }
+  log.warn(`${what} refused: an incomplete zip needs a decision first`);
+  showError(START_BLOCKED_TEXT);
+  return true;
+}
+
+/** Enter AR; rejects when refused, so the HUD keeps the setup screen. */
+async function handleEnterAR(): Promise<void> {
+  if (refuseBlockedStart('Enter AR')) throw new Error(START_BLOCKED_TEXT);
   await enterAr();
+}
+
+/** The Start tap: refused like Enter AR while the start is blocked. */
+async function handleStartTap(): Promise<void> {
+  if (refuseBlockedStart('Start')) return;
+  await recordingSessionHandlers.handleStartRecording();
 }
 
 async function enterAr(): Promise<void> {
@@ -1793,6 +1811,13 @@ export function handleScenarioChangeForTesting(
   scenarioName: string
 ): Promise<void> {
   return folderManager.handleScenarioChange(scenarioName);
+}
+
+/**
+ * Exported for testing purposes: the Start tap, with its start block.
+ */
+export function handleStartTapForTesting(): Promise<void> {
+  return handleStartTap();
 }
 
 /**
