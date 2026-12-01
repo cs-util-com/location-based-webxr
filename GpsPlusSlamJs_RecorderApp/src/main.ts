@@ -71,7 +71,11 @@ import {
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
-import { selectStartBlock } from './state/unfinished-sheet-slice';
+import {
+  selectStartBlock,
+  selectStartBlocked,
+  selectUnfinishedSheet,
+} from './state/unfinished-sheet-slice';
 import { pickedZipHandles } from './storage/picked-zip-handles';
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
@@ -1320,6 +1324,13 @@ async function handleRequestPermissions(): Promise<void> {
 }
 
 async function handleEnterAR(): Promise<void> {
+  // The start block's own guard: the disabled button and the sheet's
+  // backdrop are the UI, this is the rule. A recording may not start while
+  // an incomplete zip waits for a decision or the list is not known yet.
+  if (selectStartBlocked(selectUnfinishedSheet(storeRef.get().getState()))) {
+    log.warn('Enter AR refused: an incomplete zip needs a decision first');
+    return;
+  }
   try {
     updateStatus('Starting AR session...');
 

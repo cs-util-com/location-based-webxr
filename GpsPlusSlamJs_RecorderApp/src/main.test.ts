@@ -48,6 +48,7 @@ const {
       currentScenarioName?: string;
     };
     routing?: { currentScreen: string };
+    unfinishedSheet?: Record<string, unknown>;
     refPoints?: {
       entries: ReadonlyArray<{
         id: string;
@@ -69,6 +70,18 @@ const {
       currentScenarioName: '',
     },
     routing: { currentScreen: 'ar' },
+    // Loaded with nothing incomplete: Enter AR is not blocked.
+    unfinishedSheet: {
+      loaded: true,
+      loadFailed: false,
+      checking: false,
+      failedAgain: false,
+      cards: [],
+      queue: null,
+      queueStop: null,
+      dialog: null,
+      space: null,
+    },
     refPoints: { entries: [] },
   };
   const storeListeners: Array<() => void> = [];
@@ -3272,5 +3285,38 @@ describe('Revisit correction log', () => {
     withRevisit(false);
     await handleEnterARForTesting();
     expect(getRevisitLogForTesting()).toBeNull();
+  });
+});
+
+describe('Enter AR start block', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(() => {
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the block before a new recording rested only on
+   * a disabled button and the sheet's backdrop. Any other way to call Enter
+   * AR (a stale handler, a test hook) must still be refused while the list
+   * of incomplete zips is not known or not decided.
+   */
+  it('refuses to enter AR while the start is blocked', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { handleEnterARForTesting } = await import('./main');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    await handleEnterARForTesting();
+    expect(initAR).not.toHaveBeenCalled();
+
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    await handleEnterARForTesting();
+    expect(initAR).toHaveBeenCalledTimes(1);
   });
 });
