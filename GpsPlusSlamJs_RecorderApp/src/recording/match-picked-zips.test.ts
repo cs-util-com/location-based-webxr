@@ -362,4 +362,58 @@ describe('matchPickedZips', () => {
     expect(fromFiles).toHaveLength(1);
     expect(fromFiles[0]?.writableHandle).toBe(h1);
   });
+
+  // Why this test matters: real phone zips are 10 to 100 MB; matching must
+  // read only the central directory and actions/000001.json via ranged slices
+  // without loading or inflating the image payloads into memory.
+  it('reads only central directory and first action slices from a multi-megabyte zip', async () => {
+    const bigImage = new Uint8Array(4 * 1024 * 1024);
+    const zipBytes = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"big"}',
+      'images/frame-000001.jpg': bigImage,
+    });
+    const session = await makeSession('recording-big', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"id":"big"}',
+    });
+    const imagesDir = await sub(session, 'images');
+    imagesDir.setStoredContent('frame-000001.jpg', bigImage.slice().buffer);
+
+    const backing = new File([zipBytes], 'big.zip');
+    let bytesSliced = 0;
+    const trackedFile = new Proxy(backing, {
+      get(target, prop, receiver) {
+        if (prop === 'slice') {
+          return (start?: number, end?: number, contentType?: string) => {
+            const s = start ?? 0;
+            const e = end ?? target.size;
+            bytesSliced += Math.max(0, e - s);
+            return target.slice(start, end, contentType);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'big', openSession: () => Promise.resolve(session) }],
+      [
+        {
+          name: 'big.zip',
+          getFile: () => Promise.resolve(trackedFile),
+          writableHandle: null,
+        },
+      ]
+    );
+
+    expect(result.matches.get('big')?.status).toBe('complete');
+    expect(zipBytes.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+    expect(bytesSliced).toBeGreaterThan(0);
+    // zip.js probes up to ~64 KiB at the archive tail for EOCD + central
+    // directory, plus the small actions/000001.json entry; the 4 MiB image
+    // payload must never be sliced or read.
+    expect(bytesSliced).toBeLessThan(128 * 1024);
+  });
 });
