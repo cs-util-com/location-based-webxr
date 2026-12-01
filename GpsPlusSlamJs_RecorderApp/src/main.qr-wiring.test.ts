@@ -151,7 +151,10 @@ vi.mock('./storage/sync-manager', () => ({ createSyncManager: vi.fn() }));
 vi.mock('./state/recorder-store', () => ({
   createRecorderStore: vi.fn().mockReturnValue({
     dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
+    // Nothing incomplete: Enter AR is not blocked.
+    getState: vi.fn().mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    }),
     subscribe: vi.fn().mockReturnValue(() => {}),
     writeFrame: vi.fn().mockResolvedValue(undefined),
   }),

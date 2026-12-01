@@ -212,6 +212,8 @@ test.describe('setup screen: incomplete zips', () => {
   test('saves a complete zip as a new file and unblocks once all are decided', async ({
     page,
   }) => {
+    // The new file's suggested name, beside the old zip's.
+    const newName = `out-${ENTRY.fileName.replace(/\.zip$/, '')}-complete.zip`;
     await page.evaluate(() => {
       window.showSaveFilePicker = async ({ suggestedName }) => {
         const root = await navigator.storage.getDirectory();
@@ -222,7 +224,7 @@ test.describe('setup screen: incomplete zips', () => {
       .getByRole('button', { name: /Save a new complete file/ })
       .click();
     await expect(card(page, ENTRY.fileName)).toContainText(
-      `Complete zip saved as out-${ENTRY.fileName}.`
+      `Complete zip saved as ${newName}.`
     );
     const names = await page.evaluate(async (fileName) => {
       const root = await navigator.storage.getDirectory();
@@ -233,12 +235,12 @@ test.describe('setup screen: incomplete zips', () => {
       return ['session.json', 'refPoints/rp-1.json'].filter((n) =>
         text.includes(n)
       );
-    }, `out-${ENTRY.fileName}`);
+    }, newName);
     expect(names).toEqual(['session.json', 'refPoints/rp-1.json']);
 
     // The one card left: its loss, from the foot.
     await sheet(page)
-      .getByRole('button', { name: 'Accept loss for it…' })
+      .getByRole('button', { name: 'Accept loss…', exact: true })
       .click();
     await dialog(page).getByRole('checkbox').check();
     await dialog(page)
@@ -256,10 +258,10 @@ test.describe('setup screen: incomplete zips', () => {
     );
   });
 
-  // Why this test matters: the whole chain on a real page. A Stop whose
-  // final save failed says so on the summary and leaves its list entry
-  // (the seeded one stands for it); leaving the summary swaps in a fresh
-  // store, which must load the list again and keep Enter AR closed.
+  // Why this test matters: leaving a summary swaps in a fresh store, which
+  // must load the list again (the seeded entry stands for the one a failed
+  // Stop leaves; the unit tests of the stop path prove it stays) and keep
+  // Enter AR closed until the sheet's cards are decided.
   test('keeps Enter AR closed after a summary whose final save failed', async ({
     page,
   }) => {
@@ -272,9 +274,6 @@ test.describe('setup screen: incomplete zips', () => {
       window.testHooks.packageRecordingWithoutAr();
       window.testHooks.finishPackagingWithoutAr(false);
     });
-    await expect(page.locator('#session-summary-panel')).toContainText(
-      'The last writes could not be finished'
-    );
     await newRecording(page).click();
     // A failed zip asks before leaving.
     await page.getByRole('button', { name: 'Leave' }).click();
@@ -293,8 +292,15 @@ test.describe('setup screen: incomplete zips', () => {
   test('lays the sheet out on a phone without overlap', async ({ page }) => {
     await expect(card(page, UNLISTED)).toBeVisible();
     // The sheet rises in; boxes read mid-animation would not line up.
-    await page.waitForFunction(() =>
-      document.getAnimations().every((a) => a.playState === 'finished')
+    // Only the sheet's own, finite animations: the page and a busy card
+    // run endless ones (spinners) that never finish.
+    await sheet(page).evaluate((el) =>
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+          .map((a) => a.finished)
+      )
     );
     const box = async (locator) => {
       const b = await locator.boundingBox();

@@ -279,6 +279,61 @@ describe('unfinished sheet view', () => {
     expect(text(t.r.sheet)).toContain('Deleting…');
   });
 
+  // Why this test matters: a load can drop the cards an open dialog is
+  // about (it was opened, the sheet hidden, and the recordings went). The
+  // sheet must not break drawing it, and the dialog must close.
+  it('closes a dialog whose cards a load dropped', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(dialogOpened({ kind: 'loss', keys: [keyB] }));
+    expect(text(t.r.dialog)).toContain('Delete the browser copy');
+    expect(() =>
+      t.store.dispatch(
+        unfinishedLoaded({
+          entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+          unlisted: [],
+        })
+      )
+    ).not.toThrow();
+    expect(t.r.dialog.childElementCount).toBe(0);
+    expect(t.r.scrim.classList.contains('hidden')).toBe(true);
+    expect(t.actions.closeDialog).toHaveBeenCalled();
+  });
+
+  // Why this test matters: a load that drops every card hides the sheet
+  // too. The dialog must still close then, or it stays open in the store
+  // and comes back over nothing when a later card shows the sheet again.
+  it('closes a dialog whose cards all went, though the sheet hides', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(dialogOpened({ kind: 'guide', key: keyA }));
+    t.store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+    expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+    expect(t.actions.closeGuide).toHaveBeenCalled();
+  });
+
+  // Why this test matters: the foot's loss link must name what it acts on:
+  // all of several, the one left, and nothing at all once every open card
+  // is deleting (never "Accept loss for all 0").
+  it('labels the foot loss link by the open cards left', () => {
+    const t = setup();
+    t.load();
+    const link = () =>
+      t.r.sheet.querySelector<HTMLButtonElement>('button[data-act="loss-all"]');
+    expect(link()?.textContent).toBe('Accept loss for all 2…');
+    t.store.dispatch(lossStarted([keyB]));
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'lost',
+        notice: { kind: 'gone', text: 'gone' },
+      })
+    );
+    expect(link()?.textContent).toBe('Accept loss…');
+    t.store.dispatch(lossStarted([keyA]));
+    expect(link()).toBeNull();
+  });
+
   // Why this test matters: the note of a stopped "Complete all" names the
   // card the way the card itself is titled, not by its folder name.
   it('names the card "Complete all" stopped at by its title', () => {
@@ -408,6 +463,31 @@ describe('unfinished sheet view', () => {
     expect(t.r.setupSpaceLine?.textContent).toContain('100 MB free');
     expect(t.r.sheet.querySelector('.space-line')?.textContent).toContain(
       '700 MB needed'
+    );
+  });
+
+  // Why this test matters: once every zip is decided no zip is left to
+  // complete; the line must name only what still needs the room.
+  it('names only the recording in the space line when no zip is left', () => {
+    const t = setup();
+    t.load();
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({
+          key,
+          phase: 'lost',
+          notice: { kind: 'gone', text: 'gone' },
+        })
+      );
+    }
+    t.store.dispatch(
+      spaceChecked({
+        freeBytes: 100 * 1024 * 1024,
+        neededBytes: 300 * 1024 * 1024,
+      })
+    );
+    expect(t.r.setupSpaceLine?.textContent).toBe(
+      'Phone storage is low: 100 MB free, about 300 MB needed to record 20 minutes.'
     );
   });
 

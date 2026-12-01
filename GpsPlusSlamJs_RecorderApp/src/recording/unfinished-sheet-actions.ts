@@ -14,12 +14,14 @@ import type {
   WritableFileHandle,
 } from 'gps-plus-slam-app-framework/storage/save-target';
 import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
+import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   cardSettled,
   cardStatsFound,
   dialogClosed,
   dialogOpened,
+  isUndecided,
   lossStarted,
   queueStarted,
   queueStopped,
@@ -58,6 +60,15 @@ const log = createLogger('UnfinishedSheet');
  * Enter AR on "Checking for incomplete zips..." with no way on.
  */
 export const LOAD_TIMEOUT_MS = 15_000;
+
+/**
+ * How long a completion waits for the kept file handle. It comes from
+ * IndexedDB, which can stall (a blocked upgrade, a busy disk); the handle
+ * only saves a pick and feeds the carry-over, so after this long the
+ * completion goes on without it. Short, because the save dialog must open
+ * while the tap still counts as a user action.
+ */
+export const RECALL_TIMEOUT_MS = 1_500;
 
 /** The sentence every cancel and failure ends with. */
 export const ZIP_UNCHANGED =
@@ -141,6 +152,15 @@ function zipNameOf(card: UnfinishedCard): string {
   return card.fileName ?? `${card.sessionName}.zip`;
 }
 
+/**
+ * The name the save dialog suggests for a new file: never the old zip's own
+ * name, because a dialog that lets the user overwrite it truncates the old
+ * zip before the carry-over reads it.
+ */
+function newFileNameOf(card: UnfinishedCard): string {
+  return `${zipNameOf(card).replace(/\.zip$/i, '')}-complete.zip`;
+}
+
 const REFUSAL_TEXT: Record<string, string> = {
   unproven: 'the write could not be confirmed',
   grown: 'the recording gained files after the zip was built',
@@ -149,6 +169,20 @@ const REFUSAL_TEXT: Record<string, string> = {
   recording: 'this page is recording into it',
   'storage-failed': 'the browser storage refused',
 };
+
+/** The notice of a written zip whose browser copy the release kept. */
+function keptText(
+  card: UnfinishedCard,
+  fileName: string,
+  reason: string
+): string {
+  if (reason === 'no-metadata' && recordingStartOf(card.sessionName) === null) {
+    // The repair rebuilds session.json from the folder name's start time;
+    // without one no attempt can ever succeed.
+    return `The zip is written to ${fileName}, but without a session.json: the folder name holds no start time to rebuild one from, so trying again cannot help. Keep the zip, and use Accept loss to delete the browser copy.`;
+  }
+  return `The zip is complete in ${fileName}, but the browser copy was kept: ${REFUSAL_TEXT[reason] ?? reason}. Try again.`;
+}
 
 /** The card's notice for an attempt that wrote nothing. */
 function nothingWritten(
@@ -199,11 +233,19 @@ function completedText(
     const images = card.stats ? `, with all ${card.stats.images} images` : '';
     return `Zip complete: ${fileName}${images}. Browser copy deleted.`;
   }
+  if (!outcome.carriedOver && fileName === card.fileName) {
+    // The new file was saved over the old zip: the write truncated it
+    // before anything could be carried, so there is nothing to keep.
+    return `Complete zip saved as ${fileName}, over the old ${fileName}: its QR, point and log files are gone. Browser copy deleted.`;
+  }
   if (!outcome.carriedOver) {
     // Written from the browser copy alone: the QR images, the point
     // export and the session log are only in the old zip.
-    const old = card.fileName === null ? 'old zip' : `old ${card.fileName}`;
-    return `Complete zip saved as ${fileName}. Keep both: the ${old} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
+    // Without a known name there may be no old zip at all (a status-unknown
+    // recording), so the advice is conditional.
+    return card.fileName === null
+      ? `Complete zip saved as ${fileName}. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks. Browser copy deleted.`
+      : `Complete zip saved as ${fileName}. Keep both: the old ${card.fileName} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
   }
   const beside =
     card.fileName !== null && card.fileName !== fileName
@@ -233,14 +275,39 @@ export function createUnfinishedSheetActions(
   const cardOf = (key: string) => state().cards.find((c) => c.key === key);
   /** The kept file handles, recalled when the guide opens, so the click
    *  that follows reaches the picker without waiting on IndexedDB (the
-   *  browser's user activation for the picker is short). */
-  const recalled = new Map<string, Promise<WritableFileHandle | null>>();
-  const recallOf = (card: UnfinishedCard) => {
-    const known = recalled.get(card.key);
-    if (known !== undefined) return known;
-    const next = deps.recallHandle(card.key);
-    recalled.set(card.key, next);
-    return next;
+   *  browser's user activation for the picker is short). A read still
+   *  running is reused; each use waits on it at most its own
+   *  `RECALL_TIMEOUT_MS`, so a read that never settles holds no attempt. */
+  const recalled = new Map<string, WritableFileHandle | null>();
+  const reading = new Map<string, Promise<WritableFileHandle | null>>();
+  const readOf = (key: string): Promise<WritableFileHandle | null> => {
+    const running = reading.get(key);
+    if (running !== undefined) return running;
+    const read = deps
+      .recallHandle(key)
+      .then((handle) => {
+        recalled.set(key, handle);
+        return handle;
+      })
+      .finally(() => reading.delete(key));
+    reading.set(key, read);
+    return read;
+  };
+  const recallOf = (
+    card: UnfinishedCard
+  ): Promise<WritableFileHandle | null> => {
+    if (recalled.has(card.key)) {
+      return Promise.resolve(recalled.get(card.key) ?? null);
+    }
+    const read = readOf(card.key);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        log.warn(`The kept zip handle of ${card.key} did not come in time`);
+        resolve(null);
+      }, RECALL_TIMEOUT_MS);
+    });
+    return Promise.race([read, late]).finally(() => clearTimeout(timer));
   };
 
   async function countCards(): Promise<void> {
@@ -259,7 +326,11 @@ export function createUnfinishedSheetActions(
 
   async function checkSpace(): Promise<void> {
     try {
-      const sizes = state().cards.map((c) => c.stats?.bytes ?? 0);
+      // Only the zips still to be rewritten: a completed or lost card's
+      // size no longer needs room.
+      const sizes = state()
+        .cards.filter(isUndecided)
+        .map((c) => c.stats?.bytes ?? 0);
       const estimate = await deps.estimate();
       deps.getStore().dispatch(spaceChecked(spaceBeforeStart(estimate, sizes)));
     } catch (err) {
@@ -333,7 +404,7 @@ export function createUnfinishedSheetActions(
           phase: 'open',
           notice: {
             kind: 'warn',
-            text: `The zip is complete in ${outcome.fileName}, but the browser copy was kept: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Try again.`,
+            text: keptText(card, outcome.fileName, released.reason),
           },
         })
       );
@@ -350,6 +421,8 @@ export function createUnfinishedSheetActions(
       })
     );
     continueQueue();
+    // Its zip no longer needs room: the warning before Start may lift.
+    await checkSpace();
   }
 
   async function complete(key: string, target: CompleteTarget): Promise<void> {
@@ -393,7 +466,8 @@ export function createUnfinishedSheetActions(
         sessionHandle: opened.session,
         // A new file still reads the kept zip, for its carry-over.
         storedHandle,
-        suggestedName: zipNameOf(card),
+        suggestedName:
+          target === 'new-file' ? newFileNameOf(card) : zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
         prepare: () => deps.prepare(opened.session, refOf(card)),
         onProgress: report,

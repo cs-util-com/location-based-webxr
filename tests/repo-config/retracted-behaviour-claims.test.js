@@ -83,7 +83,7 @@ const REMOVED_BEHAVIOURS = [
     context:
       /(?:\b(?:showDirectoryPicker|showSaveFilePicker|File System Access)\b|mode:\s*'read')/i,
     label:
-      'the File System Access pickers described as reliable on Android Chrome (retracted 2026-09-10: unmeasured; the save and open pickers exist there since Chrome 132, a picked directory is read-only; see external-file-storage.ts.md)',
+      'the File System Access pickers described as reliable on Android Chrome (retracted 2026-09-10: unmeasured; the save-file, open-file and directory pickers exist there since Chrome 132, a picked directory is read-only; see external-file-storage.ts.md)',
     witnesses: [
       'The File System Access API works reliably on Android Chrome when:',
       "Uses `showDirectoryPicker({ mode: 'read' })` and `showSaveFilePicker()` which are reliable on Android Chrome, unlike `createWritable()` on directory handles.",

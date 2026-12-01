@@ -4,6 +4,10 @@ import {
   MockOPFSDirectoryHandle,
   MockOPFSFileHandle,
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import {
+  earlierTagOr,
+  repairSessionFolder,
+} from 'gps-plus-slam-app-framework/storage/repair-session-folder';
 import { createPendingExportStore } from '../storage/pending-exports';
 import type { PickedZipHandles } from '../storage/picked-zip-handles';
 import {
@@ -11,7 +15,6 @@ import {
   sessionLockKey,
 } from '../storage/session-folders';
 import { completeZip } from './complete-zip';
-import { repairSessionFolder } from './repair-session-folder';
 import {
   loadUnfinished,
   releaseUnfinished,
@@ -357,9 +360,14 @@ describe('completing a killed recording', () => {
       suggestedName: `${S1}.zip`,
       contributors: [],
       prepare: () =>
-        repairSessionFolder(session, ref1, {
-          userAgent: 'test-agent',
-          pageUrl: 'https://example.test/recorder/',
+        repairSessionFolder(session, {
+          sessionName: ref1.sessionName,
+          environment: {
+            userAgent: 'test-agent',
+            pageUrl: 'https://example.test/recorder/',
+          },
+          chooseTag: earlierTagOr(ref1.scenarioName),
+          rebuild: 'when-missing',
         }),
       win: { showSaveFilePicker: () => Promise.resolve(picked) },
     });

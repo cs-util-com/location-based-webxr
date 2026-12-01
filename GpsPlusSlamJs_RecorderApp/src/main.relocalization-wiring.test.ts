@@ -40,7 +40,11 @@ const { mockRecordingOptions } = vi.hoisted(() => ({
 const { mockStore } = vi.hoisted(() => ({
   mockStore: {
     dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
+    // Nothing incomplete: Enter AR is not blocked.
+    // A plain function: the suite resets its mocks between tests.
+    getState: () => ({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    }),
     subscribe: vi.fn().mockReturnValue(() => {}),
   },
 }));
@@ -346,7 +350,11 @@ describe('relocalization feed wiring', () => {
     // Why this test matters: each recording has its own store; a feed bound
     // to the store of Enter AR would record the jumps into a dead store.
     await handleEnterARForTesting();
-    const recordingStore = { dispatch: vi.fn() };
+    // It stays the page's store for the later tests, so it reads like one.
+    const recordingStore = {
+      dispatch: vi.fn(),
+      getState: mockStore.getState,
+    };
     recordingDeps.setStore(recordingStore);
     expect(optionsOf().getStore()).toBe(recordingStore);
     expect(mockStartRelocalizationFeed).toHaveBeenCalledTimes(1);

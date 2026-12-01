@@ -28,19 +28,15 @@ import {
   createDraftFileStore,
   exportSessionHandleAsZip,
   formatTimestamp,
-  writeFileOrAbort,
 } from "gps-plus-slam-app-framework/storage";
 import {
-  buildOrphanSessionMetadata,
   recordingStartOf,
   SESSION_METADATA_FILE,
   type RecordingEnvironment,
   type RecordingTagEvidence,
 } from "gps-plus-slam-app-framework/storage/orphan-session-metadata";
-import {
-  dropEmptyFile,
-  dropEmptyFiles,
-} from "gps-plus-slam-app-framework/utils/drop-empty-file";
+import { dropEmptyFile } from "gps-plus-slam-app-framework/utils/drop-empty-file";
+import { repairSessionFolder } from "gps-plus-slam-app-framework/storage/repair-session-folder";
 import {
   heldFolderLocks,
   holdFolderLock,
@@ -515,24 +511,18 @@ export async function packOrphanRecording(
     throw new Error(`${name} is not a recording folder`);
   }
   const folder = await dir.getDirectoryHandle(name);
-  // A killed tab's unclosed writes: empty, and nothing will fill them. Left
-  // in place, the page-open listing (which counts names) would find more
-  // files than the marker (which counts content) and offer the saved
-  // orphan on every open.
-  const { actions } = await actionFileNames(folder);
-  if (actions !== null) {
-    await dropEmptyFiles(actions, (file) => file.endsWith(".json"));
-  }
-  return packRecordingFolder(folder, new Date(startedAtMs), async () => {
-    const record = await buildOrphanSessionMetadata(
-      folder,
-      startedAtMs,
+  // The Recorder's repair, shared: it drops a killed tab's unclosed writes
+  // (empty, and nothing will fill them; left in place, the page-open
+  // listing, which counts names, would find more files than the marker,
+  // which counts content, and offer the saved orphan on every open), then
+  // rebuilds session.json. Always rebuilt: an orphan's session.json is from
+  // an earlier save, and the recording went on after it.
+  return packRecordingFolder(folder, new Date(startedAtMs), () =>
+    repairSessionFolder(folder, {
+      sessionName: name,
       environment,
-      (evidence) => orphanContextTag(evidence, fallbackTag),
-    );
-    const handle = await folder.getFileHandle(SESSION_METADATA_FILE, {
-      create: true,
-    });
-    await writeFileOrAbort(handle, JSON.stringify(record, null, 2));
-  });
+      chooseTag: (evidence) => orphanContextTag(evidence, fallbackTag),
+      rebuild: "always",
+    }),
+  );
 }

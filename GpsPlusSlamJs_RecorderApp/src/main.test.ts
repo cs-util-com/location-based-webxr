@@ -48,6 +48,7 @@ const {
       currentScenarioName?: string;
     };
     routing?: { currentScreen: string };
+    unfinishedSheet?: Record<string, unknown>;
     refPoints?: {
       entries: ReadonlyArray<{
         id: string;
@@ -69,6 +70,18 @@ const {
       currentScenarioName: '',
     },
     routing: { currentScreen: 'ar' },
+    // Loaded with nothing incomplete: Enter AR is not blocked.
+    unfinishedSheet: {
+      loaded: true,
+      loadFailed: false,
+      checking: false,
+      failedAgain: false,
+      cards: [],
+      queue: null,
+      queueStop: null,
+      dialog: null,
+      space: null,
+    },
     refPoints: { entries: [] },
   };
   const storeListeners: Array<() => void> = [];
@@ -485,6 +498,10 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   getImageCaptureFrameCount: vi.fn().mockReturnValue(0),
   getDepthSampleCount: vi.fn().mockReturnValue(0),
 }));
+
+// The scene wiring is replaced so a test can say which AR-session
+// resources it leaves (the default mocks give no scene, so it never runs).
+vi.mock('./ar/wire-ar-scene', () => ({ wireArScene: vi.fn() }));
 
 /**
  * Extract the `callbacks` struct handed to the mocked initAR (4th argument).
@@ -3222,5 +3239,114 @@ describe('handleRefPointIndexingSettled', () => {
 
     expect(setFolderImportProgress).toHaveBeenCalledWith(null);
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Revisit correction log', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    vi.mocked(getScene).mockReturnValue(null);
+    vi.mocked(getArWorldGroup).mockReturnValue(null);
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the copy button outlives the session, so the
+   * log is kept after AR ends. An Enter AR with the setting off has no log
+   * of its own, and the menu must not hand out the earlier session's as
+   * this one's.
+   */
+  it('forgets the earlier log when the next AR session runs without it', async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { wireArScene } = await import('./ar/wire-ar-scene');
+    const { handleEnterARForTesting, getRevisitLogForTesting } =
+      await import('./main');
+    vi.mocked(getScene).mockReturnValue({} as never);
+    vi.mocked(getArWorldGroup).mockReturnValue({} as never);
+    const withRevisit = (on: boolean) =>
+      vi.mocked(wireArScene).mockImplementationOnce(({ resources }) => {
+        resources.revisitCorrection = on
+          ? ({ logText: () => 'first session log' } as never)
+          : null;
+      });
+
+    withRevisit(true);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBe('first session log');
+
+    withRevisit(false);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBeNull();
+  });
+});
+
+describe('Enter AR start block', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(() => {
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the block before a new recording rested only on
+   * a disabled button and the sheet's backdrop. Any other way to call Enter
+   * AR (a stale handler, a test hook) must still be refused while the list
+   * of incomplete zips is not known or not decided.
+   */
+  it('refuses to enter AR while the start is blocked', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { showError } = await import('./ui/hud');
+    const { handleEnterARForTesting } = await import('./main');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    // It rejects, so the HUD keeps the setup screen and hides Start (the
+    // HUD's own test pins that), and says why.
+    await expect(handleEnterARForTesting()).rejects.toThrow(
+      'Decide about the incomplete zips first'
+    );
+    expect(initAR).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      'Decide about the incomplete zips first'
+    );
+
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    await handleEnterARForTesting();
+    expect(initAR).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Why this test matters: Start is a tap of its own. A Start button left
+   * on screen (a stale AR screen, a store swap) must not begin a recording
+   * while an incomplete zip waits for a decision.
+   */
+  it('refuses the Start tap while the start is blocked', async () => {
+    const { showRecordingControls, showError } = await import('./ui/hud');
+    const { handleStartTapForTesting } = await import('./main');
+    setCurrentScenarioName('TestScenario');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    await handleStartTapForTesting();
+    expect(showRecordingControls).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      'Decide about the incomplete zips first'
+    );
+
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    await handleStartTapForTesting();
+    expect(showRecordingControls).toHaveBeenCalled();
   });
 });

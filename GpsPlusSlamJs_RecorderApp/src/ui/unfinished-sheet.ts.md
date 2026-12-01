@@ -6,7 +6,7 @@ The setup screen's blocking sheet of recordings whose zip on the phone is incomp
 
 - two groups of cards: "Zip incomplete" (recordings the list knows) and the calmer "Status unknown, maybe complete" (folders without a list entry, whose zip may well be complete);
 - a card per recording, each with "Complete zip", "Save as a new file" and "Accept loss";
-- a foot with "Complete all" and "Accept loss for all";
+- a foot with "Complete all" and "Accept loss for all" ("Accept loss…" for the one open card left, and no link while no card is open);
 - two dialogs: the guide, which names the file to pick, and the loss confirm, which needs a tick.
 
 The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` only. Recording data never reaches `innerHTML`; the icons are SVG built from constant paths.
@@ -26,9 +26,9 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 
 ## Internals
 
-- `renderSheet` draws the sheet and keeps the body's scroll position; `renderDialog` draws the open dialog and returns its identity, so a redraw with the same identity keeps the tick and the focus.
+- `renderSheet` draws the sheet and keeps the body's scroll position; `renderDialog` draws the open dialog and returns its identity, so a redraw with the same identity keeps the tick and the focus. The dialog is drawn only over the cards the list still holds: a dialog whose cards a load dropped draws nothing and is closed by the wiring while the screen is setup, also when that load hid the sheet by dropping every card.
 - `handleSheetClick` is the delegated click.
-- `spaceLine` is the one-line space warning, shown on the sheet and in `#setup-space-line`.
+- `spaceLine` is the one-line space warning, shown on the sheet and in `#setup-space-line`. It names completing a zip only while a zip is still undecided; otherwise only the coming recording.
 - The title counts only the recordings the list knows to be incomplete; with only status-unknown ones it says "N recordings need a decision". The intro fits each case: incomplete only, a mix, or status unknown only (without the "Why can this happen?" note).
 
 ## Roots (`index.html`)
@@ -58,8 +58,10 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
   - progress and the disabled buttons;
   - the actions after a failure;
   - the guide and Escape;
+  - a dialog whose cards a load dropped, closed also when the sheet hides;
+  - the foot loss link's label by the open cards left;
   - the loss tick;
   - unblocking;
-  - the space line;
+  - the space line, and its wording once no zip is left to complete;
   - the retry, "Checking…" and "Checking failed again".
 - `playwright-tests/session-packaging.spec.js` covers it in the browser.

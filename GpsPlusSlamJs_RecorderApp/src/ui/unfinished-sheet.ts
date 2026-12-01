@@ -140,7 +140,11 @@ function countsText(card: UnfinishedCard): string {
 /** The space warning, one line; null when there is room or nothing known. */
 function spaceLine(state: UnfinishedSheetState): string | null {
   if (state.space === null) return null;
-  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to complete a zip and record 20 minutes.`;
+  // With every zip decided only the coming recording needs the room.
+  const what = state.cards.some(isUndecided)
+    ? 'complete a zip and record 20 minutes'
+    : 'record 20 minutes';
+  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to ${what}.`;
 }
 
 /** Whether the sheet shows: on the setup screen, while it has a card or
@@ -451,15 +455,21 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
       completeAllLabel(state, open, busy),
       undefined,
       off
-    ),
-    button(
-      'link-btn danger-link',
-      'loss-all',
-      open === 1 ? 'Accept loss for it…' : `Accept loss for all ${open}…`,
-      undefined,
-      off
     )
   );
+  // With no open card left (the last ones deleting) there is nothing to
+  // accept a loss for, so the link goes rather than offer "all 0".
+  if (open > 0) {
+    row.append(
+      button(
+        'link-btn danger-link',
+        'loss-all',
+        open === 1 ? 'Accept loss…' : `Accept loss for all ${open}…`,
+        undefined,
+        off
+      )
+    );
+  }
   const lock = el('p', 'foot-lock');
   lock.append(
     icon('lock'),
@@ -657,6 +667,44 @@ function lossDialog(cards: readonly UnfinishedCard[]): HTMLElement {
   return box;
 }
 
+/** The cards the open dialog is about that the list still holds. A load
+ *  can drop them while the dialog is open (the sheet hidden meanwhile). */
+function dialogCards(state: UnfinishedSheetState): UnfinishedCard[] {
+  const d = state.dialog;
+  if (d === null) return [];
+  const keys = d.kind === 'guide' ? [d.key] : d.keys;
+  return keys
+    .map((k) => state.cards.find((c) => c.key === k))
+    .filter((c) => c !== undefined);
+}
+
+/** The open dialog's identity over the cards it still has; '' for none
+ *  (no dialog, or no card left to talk about: the wiring closes it). */
+function dialogKeyOf(
+  state: UnfinishedSheetState,
+  cards: readonly UnfinishedCard[]
+): string {
+  const d = state.dialog;
+  if (d === null || cards.length === 0) return '';
+  return d.kind === 'guide'
+    ? `guide:${d.key}:${state.queue?.length ?? ''}`
+    : `loss:${cards.map((c) => c.key).join(',')}`;
+}
+
+/** On the setup screen, close a dialog whose cards a load dropped, shown
+ *  or not (a load that drops every card hides the sheet too). True when it
+ *  did. */
+function closeOrphanDialog(
+  onSetup: boolean,
+  s: UnfinishedSheetState,
+  actions: UnfinishedSheetActions
+): boolean {
+  if (!onSetup || s.dialog === null || dialogCards(s).length > 0) return false;
+  if (s.dialog.kind === 'guide') actions.closeGuide();
+  else actions.closeDialog();
+  return true;
+}
+
 /** Draw the open dialog; returns its identity, so a redraw that would not
  *  change it keeps the tick and the focus. */
 function renderDialog(
@@ -666,22 +714,16 @@ function renderDialog(
   shownKey: string
 ): string {
   const d = state.dialog;
-  const key =
-    d === null
-      ? ''
-      : d.kind === 'guide'
-        ? `guide:${d.key}:${state.queue?.length ?? ''}`
-        : `loss:${d.keys.join(',')}`;
-  scrim.classList.toggle('hidden', d === null);
+  const cards = dialogCards(state);
+  const key = dialogKeyOf(state, cards);
+  scrim.classList.toggle('hidden', key === '');
   if (key === shownKey) return key;
   root.replaceChildren();
-  if (d === null) return key;
-  const byKey = (k: string) => state.cards.find((c) => c.key === k);
+  if (d === null || key === '') return key;
   if (d.kind === 'guide') {
-    const card = byKey(d.key);
-    if (card) root.append(guideDialog(state, card));
+    root.append(guideDialog(state, cards[0] as UnfinishedCard));
   } else {
-    root.append(lossDialog(d.keys.map(byKey).filter((c) => c !== undefined)));
+    root.append(lossDialog(cards));
   }
   root
     .querySelector<HTMLElement>('#uz-dialog-title')
@@ -750,6 +792,18 @@ function drawSpaceLine(
   line.classList.toggle('hidden', text === null);
 }
 
+/** Show or hide the sheet and its backdrop; a hidden sheet is emptied. */
+function drawSheet(
+  roots: UnfinishedSheetRoots,
+  s: UnfinishedSheetState,
+  shown: boolean
+): void {
+  roots.sheet.classList.toggle('hidden', !shown);
+  roots.backdrop.classList.toggle('hidden', !shown);
+  if (shown) renderSheet(roots.sheet, s);
+  else roots.sheet.replaceChildren();
+}
+
 interface SheetStore {
   getState(): unknown;
   subscribe(listener: () => void): () => void;
@@ -796,15 +850,15 @@ export function wireUnfinishedSheet<T extends SheetStore>(
       onBlocking(blockOf(s));
       drawSpaceLine(roots.setupSpaceLine, s);
       const shown = sheetShown(s, screen);
-      roots.sheet.classList.toggle('hidden', !shown);
-      roots.backdrop.classList.toggle('hidden', !shown);
-      if (shown) renderSheet(roots.sheet, s);
-      else roots.sheet.replaceChildren();
+      drawSheet(roots, s, shown);
       const visible = shown ? s : { ...s, dialog: null };
       dialogKey = renderDialog(roots.dialog, roots.scrim, visible, dialogKey);
       // Focus the title when the sheet first shows (a dialog takes it).
       if (shown && !wasShown && s.dialog === null) focusTitle(roots.sheet);
       wasShown = shown;
+      // A dialog whose cards a load dropped is closed; the close draws
+      // again inside this call, so nothing of this draw may run after it.
+      if (closeOrphanDialog(screen === 'setup', s, actions)) return;
       // Last: the load dispatches at once, which draws again inside this
       // call, so nothing of this draw may run after it.
       if (screen === 'setup' && !loadAsked) {

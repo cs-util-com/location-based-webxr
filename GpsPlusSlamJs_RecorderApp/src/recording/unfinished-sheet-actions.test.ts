@@ -5,10 +5,16 @@ import {
   selectUnfinishedSheet,
   unfinishedSheetReducer,
 } from '../state/unfinished-sheet-slice';
+import {
+  bytesToRewrite,
+  PLANNED_RECORDING_MINUTES,
+  RECORDING_BYTES_PER_MINUTE,
+} from '../storage/storage-space';
 import type { CompleteOutcome } from './complete-zip';
 import {
   createUnfinishedSheetActions,
   LOAD_TIMEOUT_MS,
+  RECALL_TIMEOUT_MS,
   ZIP_UNCHANGED,
   type UnfinishedSheetDeps,
 } from './unfinished-sheet-actions';
@@ -84,6 +90,28 @@ describe('unfinished sheet actions', () => {
     });
     await failing.actions.refresh();
     expect(failing.sheet().loadFailed).toBe(true);
+  });
+
+  // Why this test matters: the free-space warning asks for room to rewrite
+  // the largest zip still to come. Once that card is completed, its size
+  // must no longer count, or the warning demands room nothing will use.
+  it('drops a completed card from the space check', async () => {
+    const room =
+      RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES +
+      bytesToRewrite(50) +
+      1000;
+    const t = setup({
+      countFolder: vi
+        .fn()
+        .mockResolvedValueOnce({ images: 3, bytes: 1e9 })
+        .mockResolvedValueOnce({ images: 3, bytes: 50 }),
+      estimate: vi.fn(() => Promise.resolve({ quota: room, usage: 0 })),
+    });
+    await t.actions.refresh();
+    expect(t.sheet().space).not.toBeNull();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.sheet().space).toBeNull();
   });
 
   // Why this test matters: a complete zip in the same file deletes the
@@ -180,9 +208,11 @@ describe('unfinished sheet actions', () => {
     });
     await t.actions.refresh();
     await t.actions.complete(keyA, 'new-file');
+    // Never the old name: overwriting it would truncate the old zip
+    // before the carry-over reads it.
     expect(t.deps.complete).toHaveBeenCalledWith(
       'new-file',
-      expect.objectContaining({ storedHandle })
+      expect.objectContaining({ storedHandle, suggestedName: 'a-complete.zip' })
     );
     expect(t.card(keyA)?.notice?.text).toBe(
       'Complete zip saved as a (1).zip. The incomplete a.zip is still next to it: copy the new one off the phone. Browser copy deleted.'
@@ -198,11 +228,67 @@ describe('unfinished sheet actions', () => {
     expect(alone.card(keyA)?.notice?.text).toBe(
       'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks. Browser copy deleted.'
     );
+
+    // A status-unknown recording has no known zip, maybe none at all.
+    await alone.actions.complete(keyB, 'new-file');
+    expect(alone.card(keyB)?.notice?.text).toBe(
+      'Complete zip saved as a (1).zip. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks. Browser copy deleted.'
+    );
+  });
+
+  // Why this test matters: the save dialog lets the user pick the old zip
+  // itself. The write truncates it first, so nothing is carried over and
+  // the old zip is gone: "Keep both" would point at a file that no longer
+  // holds the QR, point and log files.
+  it('says the old zip was replaced when the new file overwrote it', async () => {
+    const t = setup({
+      complete: vi.fn(() =>
+        Promise.resolve(written({ fileName: 'a.zip', carriedOver: false }))
+      ),
+    });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'new-file');
+    expect(t.card(keyA)?.notice?.text).toBe(
+      'Complete zip saved as a.zip, over the old a.zip: its QR, point and log files are gone. Browser copy deleted.'
+    );
+  });
+
+  // Why this test matters: a release refused for a missing session.json
+  // is final when the folder name holds no start time to rebuild it from;
+  // "Try again" would send the user round in circles.
+  it('points to Accept loss when session.json can never be rebuilt', async () => {
+    const refused = vi.fn((): Promise<ReleaseOutcome> =>
+      Promise.resolve({ kind: 'refused', reason: 'no-metadata' })
+    );
+    const t = setup({ release: refused });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.notice?.text).toContain('use Accept loss');
+    expect(t.card(keyA)?.notice?.text).not.toContain('Try again');
+
+    const named = {
+      scenarioName: 'park',
+      sessionName: 'recording-2026-01-02_10-00-00utc',
+    };
+    const r = setup({
+      release: refused,
+      load: vi.fn(() =>
+        Promise.resolve({
+          entries: [{ ...named, recordedAt: 1, fileName: 'n.zip' }],
+          unlisted: [],
+        })
+      ),
+    });
+    await r.actions.refresh();
+    const key = `scenarios/park/${named.sessionName}`;
+    await r.actions.complete(key, 'same-file');
+    expect(r.card(key)?.notice?.text).toContain('Try again');
   });
 
   // Why this test matters: the picker needs the click's user activation,
   // which a slow IndexedDB read can outlast; the kept handle is recalled
-  // when the guide opens and reused by the click.
+  // when the guide opens and reused by the click, even while it is still
+  // being read.
   it('recalls the kept handle when the guide opens', async () => {
     const t = setup();
     await t.actions.refresh();
@@ -211,6 +297,32 @@ describe('unfinished sheet actions', () => {
     await t.actions.complete(keyA, 'same-file');
     expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: IndexedDB can stall. A completion, "Save as a
+  // new file" included, must go on without the kept handle after a short
+  // wait; each attempt waits its own short time on a read still running.
+  it.each(['same-file', 'new-file'] as const)(
+    'goes on without a kept handle that does not come (%s)',
+    async (target) => {
+      vi.useFakeTimers();
+      try {
+        const t = setup({
+          recallHandle: vi.fn(() => new Promise<never>(() => {})),
+        });
+        await t.actions.refresh();
+        t.actions.openGuide(keyA);
+        const done = t.actions.complete(keyA, target);
+        await vi.advanceTimersByTimeAsync(RECALL_TIMEOUT_MS);
+        await done;
+        expect(t.deps.complete).toHaveBeenCalledWith(
+          target,
+          expect.objectContaining({ storedHandle: null })
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 
   // Why this test matters: "Complete all" is a queue of single picks,
   // smallest first, each one guided; leaving the guide stops it.

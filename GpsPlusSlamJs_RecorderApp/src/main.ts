@@ -64,7 +64,6 @@ import { selectSessionExport } from './state/session-export-slice';
 import { wireUnfinishedSheet } from './ui/unfinished-sheet';
 import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
 import { completeZip } from './recording/complete-zip';
-import { repairSessionFolder } from './recording/repair-session-folder';
 import {
   bindRecordingActive,
   loadUnfinishedRecordings,
@@ -72,7 +71,11 @@ import {
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
-import { selectStartBlock } from './state/unfinished-sheet-slice';
+import {
+  selectStartBlock,
+  selectStartBlocked,
+  selectUnfinishedSheet,
+} from './state/unfinished-sheet-slice';
 import { pickedZipHandles } from './storage/picked-zip-handles';
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
@@ -110,6 +113,10 @@ import {
 } from './recording/device-info-note';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { sanitizedPageUrl } from 'gps-plus-slam-app-framework/storage/session-metadata-record';
+import {
+  earlierTagOr,
+  repairSessionFolder,
+} from 'gps-plus-slam-app-framework/storage/repair-session-folder';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -980,10 +987,16 @@ function wireUnfinishedRecordingsSheet(): void {
     // A recording killed before Stop has no session.json; the zip gets
     // one rebuilt from the folder, written by this page's build.
     prepare: (session, ref) =>
-      repairSessionFolder(session, ref, {
-        userAgent: navigator.userAgent,
-        pageUrl: sanitizedPageUrl(location.href),
-        getBuildInfo,
+      repairSessionFolder(session, {
+        sessionName: ref.sessionName,
+        environment: {
+          userAgent: navigator.userAgent,
+          pageUrl: sanitizedPageUrl(location.href),
+          getBuildInfo,
+        },
+        chooseTag: earlierTagOr(ref.scenarioName),
+        // Stop's session.json knows more than a rebuild; keep it.
+        rebuild: 'when-missing',
       }),
     countFolder: measureFolder,
     // The scenario's refPoints of this session; qr/, sparse/ and the
@@ -1089,7 +1102,7 @@ async function main(): Promise<void> {
     onOpenFolder: () => folderManager.handleOpenFolder(),
     onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
     onEnterAR: handleEnterAR,
-    onStartRecording: () => recordingSessionHandlers.handleStartRecording(),
+    onStartRecording: handleStartTap,
     // The summary shows the errors; the HUD only needs the Stop to settle.
     onStopRecording: async () => {
       await recordingSessionHandlers.handleStopRecording();
@@ -1310,7 +1323,36 @@ async function handleRequestPermissions(): Promise<void> {
   }
 }
 
+const START_BLOCKED_TEXT = 'Decide about the incomplete zips first';
+
+/**
+ * The start block's own guard: the disabled button and the sheet's backdrop
+ * are the UI, this is the rule. A recording may not start while an
+ * incomplete zip waits for a decision or the list is not known yet. True,
+ * logged and shown, when `what` is refused.
+ */
+function refuseBlockedStart(what: string): boolean {
+  if (!selectStartBlocked(selectUnfinishedSheet(storeRef.get().getState()))) {
+    return false;
+  }
+  log.warn(`${what} refused: an incomplete zip needs a decision first`);
+  showError(START_BLOCKED_TEXT);
+  return true;
+}
+
+/** Enter AR; rejects when refused, so the HUD keeps the setup screen. */
 async function handleEnterAR(): Promise<void> {
+  if (refuseBlockedStart('Enter AR')) throw new Error(START_BLOCKED_TEXT);
+  await enterAr();
+}
+
+/** The Start tap: refused like Enter AR while the start is blocked. */
+async function handleStartTap(): Promise<void> {
+  if (refuseBlockedStart('Start')) return;
+  await recordingSessionHandlers.handleStartRecording();
+}
+
+async function enterAr(): Promise<void> {
   try {
     updateStatus('Starting AR session...');
 
@@ -1772,6 +1814,13 @@ export function handleScenarioChangeForTesting(
 }
 
 /**
+ * Exported for testing purposes: the Start tap, with its start block.
+ */
+export function handleStartTapForTesting(): Promise<void> {
+  return handleStartTap();
+}
+
+/**
  * Exported for testing purposes.
  * Wraps handleStartRecording to allow testing without full UI wiring.
  */
@@ -1798,6 +1847,14 @@ export function currentLogTextForTesting(): string {
  */
 export function handleEnterARForTesting(): Promise<void> {
   return handleEnterAR();
+}
+
+/**
+ * Exported for testing purposes.
+ * What the HUD menu's Copy revisit correction log entry would copy.
+ */
+export function getRevisitLogForTesting(): string | null {
+  return revisitLog?.() ?? null;
 }
 
 /**

@@ -304,10 +304,12 @@ const entryFiles = [
   'src/storage/save-slot-wait.ts',
   // Shared by the Tour Viewer and the Recorder for their recording folders
   // (the per-folder Web Lock, the rebuilt session.json of a killed
-  // recording, the IndexedDB store of picked-file handles): deep imports
-  // through the ./storage/* wildcard, so per-file entries.
+  // recording and the repair of its folder, the IndexedDB store of
+  // picked-file handles): deep imports through the ./storage/* wildcard,
+  // so per-file entries.
   'src/storage/folder-locks.ts',
   'src/storage/orphan-session-metadata.ts',
+  'src/storage/repair-session-folder.ts',
   'src/storage/key-value-db.ts',
   'src/storage/file-picker.ts',
 

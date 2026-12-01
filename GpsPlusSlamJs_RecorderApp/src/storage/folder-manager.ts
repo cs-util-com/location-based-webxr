@@ -192,7 +192,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
   // --- Public API ---
 
   async function handleOpenFolder(): Promise<void> {
-    if (!isExternalStorageSupported()) {
+    if (!isExternalStorageSupported('folder')) {
       deps.showError('External file access is not supported in this browser.');
       return;
     }
@@ -463,7 +463,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
   }
 
   async function handleChooseSaveLocation(): Promise<void> {
-    if (!isExternalStorageSupported()) {
+    if (!isExternalStorageSupported('save-file')) {
       deps.showError('External file access is not supported in this browser.');
       return;
     }

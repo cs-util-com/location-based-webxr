@@ -2008,6 +2008,40 @@ describe('handleStopRecording', () => {
     expect(errors).toEqual([FINAL_SAVE_FAILED]);
   });
 
+  // Why: a Stop whose final save failed and whose zip then failed has
+  // nothing safe outside the browser. Its list entry, written at Stop with
+  // its end time, is what makes the setup screen offer it again; nothing in
+  // the stop or packaging path may take it off or release its folder.
+  it('keeps a recording listed whose final save and zip both failed', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
+    vi.mocked(mockStore.flushPendingActionWrites).mockRejectedValueOnce(
+      new Error('QuotaExceededError')
+    );
+    mockExportSessionAsZip.mockRejectedValueOnce(new Error('quota exceeded'));
+
+    const errors = await handlers.handleStopRecording();
+    const name = handlers.getCurrentSessionName();
+
+    expect(errors).toEqual([FINAL_SAVE_FAILED]);
+    await vi.waitFor(() =>
+      expect(selectSessionExport(mockStore.getState()).packaging).toBe('failed')
+    );
+    expect(mockPendingExportStore.add).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionName: name,
+        recordedAt: expect.any(Number),
+      })
+    );
+    // A released entry is on its way out of the list: the last note must
+    // not carry the mark.
+    expect(mockPendingExportStore.add.mock.lastCall?.[0]).not.toHaveProperty(
+      'released',
+      true
+    );
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
+  });
+
   // Why: the trackers are read and cleared before the stop flow's unguarded
   // tail. When that tail throws and the user presses Stop again, the second
   // summary said "No errors" for a recording that had lost images.

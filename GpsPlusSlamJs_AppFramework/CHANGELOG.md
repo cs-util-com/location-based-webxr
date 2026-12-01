@@ -20,6 +20,11 @@
   - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
     `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
     frame (relocalization, origin reset, tracking restart).
+- **`storage/repair-session-folder`**: `repairSessionFolder`,
+  `earlierTagOr`, `type SessionRepair`. Makes a killed recording's folder
+  whole before its zip: drops the empty action, image and `session.json`
+  files, then rebuilds `session.json` (when missing, or always). Shared by
+  the Recorder's unfinished-zip completion and the Tour Viewer's orphan save.
 - **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
   app's `extraReducers.odometryFrame` now throws, as for the other built-in
   slices.

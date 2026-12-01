@@ -32,6 +32,10 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 - The old zip is read while the new one is written: the browser writes into a swap file and replaces the file only at close.
 - The picked zip's directory is read under `PICKED_ZIP_LIMITS` (200 000 entries, 32 MiB of directory): a recording's own zip holds one entry per image and per action, above the framework's default for downloaded tours, while a file that is no recording still cannot exhaust memory.
 
+## Known limits
+
+- An empty first action file (a killed tab's unfinished first write) leaves the browser copy without a readable first action, so it has no identity: every picked zip is then `other`, and only "Save as a new file" or Accept loss remain for it. (The repair then drops that empty file.)
+
 ## Tests
 
 - `complete-zip.test.ts`:

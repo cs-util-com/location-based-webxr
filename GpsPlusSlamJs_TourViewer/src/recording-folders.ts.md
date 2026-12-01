@@ -48,9 +48,13 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   `PackedRecording { blob, filename, actionCount, metadataError?, markSaved(atMs) }`.
   `zip` defaults to the framework's `exportSessionHandleAsZip`; the tests wrap
   it to write while the zip is built.
-- `packOrphanRecording(dir, name, environment, fallbackTag)` - drop the
-  folder's empty action files (the framework's `dropEmptyFiles`), rebuild its `session.json` from its own files,
-  write it, pack.
+- `packOrphanRecording(dir, name, environment, fallbackTag)` - run the
+  framework's `repairSessionFolder` (shared with the Recorder) with
+  `rebuild: 'always'`, then pack. The repair drops the folder's empty action
+  files, its empty image files and an empty `session.json`, then rebuilds
+  `session.json` from its own files (the frame count is the image files
+  left). Dropping empty images and an empty `session.json` is new with the
+  shared repair; before it, only empty action files were dropped.
 - `recordedFixes(action)`, `type RecordingEnvironment` - re-exported from
   the framework's `storage/orphan-session-metadata`: a recorded GPS action's fixes, in order: one for a
   `recordGpsEvent`, every event of a `recordGpsEventBatch` (core 1.26; the
@@ -90,7 +94,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   reads), the marker counts CONTENT: a name count can only be higher, which
   is the unsaved direction. So that a saved orphan is not offered forever,
   the orphan save first removes the empty action files a killed tab left
-  (its unclosed writes, which nothing will fill).
+  (its unclosed writes, which nothing will fill), and with them its empty
+  image files and an empty `session.json`.
 - **Nothing unsaved that holds actions is ever deleted here.** Only the
   offer's "Delete it" removes one. A folder with no action file at all has
   nothing to save, saved or not (M1b review #9), and is deleted by the cleanup
@@ -294,7 +299,8 @@ if (dir !== null) {
   absence; the refused `session.json`; the orphan's rebuilt `session.json`
   (era 5, start, end from the files, coverage, tag from the log actions, an
   earlier save's tag, the fallback, a truncated last action, the empty file a
-  killed write left dropped so the saved orphan is not offered again).
+  killed write left dropped so the saved orphan is not offered again, an
+  empty image file dropped from the zip).
 - `recording-folders.property.test.ts`: for any folders, bounds and clock,
   the cleanup never deletes an unsaved folder with actions, deletes an empty
   folder exactly when it is past its minimum age, keeps no saved copy past

@@ -22,12 +22,16 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `refresh()`:
     - loads the list (repaired by `loadUnfinished`) and logs how many recordings have status unknown;
     - then counts each card's browser copy, names first and sizes later;
-    - then checks the space with `spaceBeforeStart`;
+    - then checks the space with `spaceBeforeStart`, over the undecided cards only (a completed or lost card's zip needs no room); a completion and an accepted loss check it again;
     - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
     - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
-    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files;
+    - the kept handle is waited for at most `RECALL_TIMEOUT_MS` (1.5 s; it comes from IndexedDB, which can stall, and the dialog must open while the tap still counts); after that the completion goes on without it, for "Save as a new file" too. Only a recall that answered is kept; a read still running is reused, and each attempt waits on it at most its own `RECALL_TIMEOUT_MS`, so a read that never settles cannot hold a later attempt;
+    - a release refused for a missing `session.json` on a folder whose name holds no start time (so the repair can never rebuild it) points to Accept loss instead of "Try again";
+    - the save dialog for a new file suggests `<old name>-complete.zip`, never the old zip's own name: a dialog that allows overwriting would truncate the old zip before the carry-over reads it;
+    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files; for a recording without a known zip name it says to keep the old zip too, if there still is one;
+    - a new file the user saved over the old zip itself (same name, nothing carried over: the write truncated the old zip first) says the old zip was replaced and its QR, point and log files are gone, with no "Keep both";
     - progress is throttled into `writeProgressed`.
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;
@@ -71,4 +75,12 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Tests
 
-`unfinished-sheet-actions.test.ts`: covers load and count, failing closed, the release proof, each outcome that writes nothing, an unverified write, a refused release, a thrown error, a new file, the order and stop of "Complete all", and the loss confirm.
+`unfinished-sheet-actions.test.ts` covers:
+
+- load and count, and failing closed;
+- the space check over the undecided cards only;
+- the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
+- each outcome that writes nothing, an unverified write and a thrown error;
+- a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
+- the kept handle recalled when the guide opens and reused while still being read, and a completion that goes on without a handle that does not come;
+- the order and stop of "Complete all", and the loss confirm.
