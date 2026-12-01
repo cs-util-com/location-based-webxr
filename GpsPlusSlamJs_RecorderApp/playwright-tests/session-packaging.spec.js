@@ -292,8 +292,15 @@ test.describe('setup screen: incomplete zips', () => {
   test('lays the sheet out on a phone without overlap', async ({ page }) => {
     await expect(card(page, UNLISTED)).toBeVisible();
     // The sheet rises in; boxes read mid-animation would not line up.
-    await page.waitForFunction(() =>
-      document.getAnimations().every((a) => a.playState === 'finished')
+    // Only the sheet's own, finite animations: the page and a busy card
+    // run endless ones (spinners) that never finish.
+    await sheet(page).evaluate((el) =>
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+          .map((a) => a.finished)
+      )
     );
     const box = async (locator) => {
       const b = await locator.boundingBox();
