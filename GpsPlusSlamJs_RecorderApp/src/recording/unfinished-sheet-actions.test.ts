@@ -29,6 +29,7 @@ function written(over: Partial<CompleteOutcome> = {}): CompleteOutcome {
     sizeReadBack: 100,
     filesInZip: 7,
     verified: true,
+    carriedOver: true,
     ...over,
   } as CompleteOutcome;
 }
@@ -167,9 +168,10 @@ describe('unfinished sheet actions', () => {
     expect(thrown.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
   });
 
-  // Why this test matters: a new file must not recall the old handle, and
-  // its notice must say the incomplete zip is still next to it.
-  it('saves a new file without the stored handle', async () => {
+  // Why this test matters: a new file reads the kept zip for its
+  // carry-over; when nothing was carried, the old zip still holds the QR,
+  // point and log files, so the notice must say to keep both.
+  it('saves a new file and says when to keep the old zip', async () => {
     const t = setup({
       complete: vi.fn(() =>
         Promise.resolve(written({ fileName: 'a (1).zip' }))
@@ -177,10 +179,36 @@ describe('unfinished sheet actions', () => {
     });
     await t.actions.refresh();
     await t.actions.complete(keyA, 'new-file');
-    expect(t.deps.recallHandle).not.toHaveBeenCalled();
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'new-file',
+      expect.objectContaining({ storedHandle })
+    );
     expect(t.card(keyA)?.notice?.text).toBe(
       'Complete zip saved as a (1).zip. The incomplete a.zip is still next to it: copy the new one off the phone. Browser copy deleted.'
     );
+
+    const alone = setup({
+      complete: vi.fn(() =>
+        Promise.resolve(written({ fileName: 'a (1).zip', carriedOver: false }))
+      ),
+    });
+    await alone.actions.refresh();
+    await alone.actions.complete(keyA, 'new-file');
+    expect(alone.card(keyA)?.notice?.text).toBe(
+      'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks. Browser copy deleted.'
+    );
+  });
+
+  // Why this test matters: the picker needs the click's user activation,
+  // which a slow IndexedDB read can outlast; the kept handle is recalled
+  // when the guide opens and reused by the click.
+  it('recalls the kept handle when the guide opens', async () => {
+    const t = setup();
+    await t.actions.refresh();
+    t.actions.openGuide(keyA);
+    expect(t.deps.recallHandle).toHaveBeenCalledWith(A.sessionName);
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.recallHandle).toHaveBeenCalledTimes(1);
   });
 
   // Why this test matters: "Complete all" is a queue of single picks,

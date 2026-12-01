@@ -25,7 +25,9 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - then checks the space with `spaceBeforeStart`;
     - a failed load sets `loadFailed`. Never rejects.
   - `complete(key, target)`:
-    - calls `completeZip` with the recording's folder, the handle kept at Start (`same-file` only), the zip's name and the refPoints contributor;
+    - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
+    - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
+    - a new file written without a carry-over says to keep both zips: the old one also holds the QR, point and log files;
     - progress is throttled into `writeProgressed`.
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;
@@ -64,7 +66,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Known limits
 
-- A new file holds no carry-over from the picked zip (`qr/`, `sparse/`, the diagnostics log): the new-file target writes into an empty file.
+- A new file gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); otherwise its notice says to keep both zips.
 
 ## Tests
 

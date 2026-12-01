@@ -182,12 +182,19 @@ function nothingWritten(
 /** The card's notice once its zip is complete and its browser copy gone. */
 function completedText(
   card: UnfinishedCard,
-  fileName: string,
+  outcome: Extract<CompleteOutcome, { kind: 'written' }>,
   target: CompleteTarget
 ): string {
+  const { fileName } = outcome;
   if (target === 'same-file' && fileName === card.fileName) {
     const images = card.stats ? `, with all ${card.stats.images} images` : '';
     return `Zip complete: ${fileName}${images}. Browser copy deleted.`;
+  }
+  if (!outcome.carriedOver) {
+    // Written from the browser copy alone: the QR images, the point
+    // export and the session log are only in the old zip.
+    const old = card.fileName === null ? 'old zip' : `old ${card.fileName}`;
+    return `Complete zip saved as ${fileName}. Keep both: the ${old} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
   }
   const beside =
     card.fileName !== null && card.fileName !== fileName
@@ -215,6 +222,17 @@ export function createUnfinishedSheetActions(
       deps.getStore().getState() as Parameters<typeof selectUnfinishedSheet>[0]
     );
   const cardOf = (key: string) => state().cards.find((c) => c.key === key);
+  /** The kept file handles, recalled when the guide opens, so the click
+   *  that follows reaches the picker without waiting on IndexedDB (the
+   *  browser's user activation for the picker is short). */
+  const recalled = new Map<string, Promise<WritableFileHandle | null>>();
+  const recallOf = (card: UnfinishedCard) => {
+    const known = recalled.get(card.key);
+    if (known !== undefined) return known;
+    const next = deps.recallHandle(card.sessionName);
+    recalled.set(card.key, next);
+    return next;
+  };
 
   async function countCards(): Promise<void> {
     for (const card of state().cards) {
@@ -262,8 +280,7 @@ export function createUnfinishedSheetActions(
   /** The next card of "Complete all", whose guide opens. */
   function continueQueue(): void {
     const next = state().queue?.[0];
-    if (next !== undefined)
-      deps.getStore().dispatch(dialogOpened({ kind: 'guide', key: next }));
+    if (next !== undefined) openGuide(next);
   }
 
   async function settleWritten(
@@ -305,7 +322,7 @@ export function createUnfinishedSheetActions(
         phase: 'done',
         notice: {
           kind: 'ok',
-          text: completedText(card, outcome.fileName, target),
+          text: completedText(card, outcome, target),
         },
       })
     );
@@ -319,7 +336,11 @@ export function createUnfinishedSheetActions(
     store.dispatch(writeStarted(key));
     if (cardOf(key)?.phase !== 'writing') return;
     try {
-      const opened = await deps.openRecording(refOf(card));
+      // Both at once: the picker must open while the click still counts.
+      const [opened, storedHandle] = await Promise.all([
+        deps.openRecording(refOf(card)),
+        recallOf(card),
+      ]);
       if (opened === null) {
         store.dispatch(
           cardSettled({
@@ -344,10 +365,8 @@ export function createUnfinishedSheetActions(
       );
       const outcome = await deps.complete(target, {
         sessionHandle: opened.session,
-        storedHandle:
-          target === 'same-file'
-            ? await deps.recallHandle(card.sessionName)
-            : null,
+        // A new file still reads the kept zip, for its carry-over.
+        storedHandle,
         suggestedName: zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
         prepare: () => deps.prepare(opened.session, refOf(card)),
@@ -393,6 +412,8 @@ export function createUnfinishedSheetActions(
   }
 
   function openGuide(key: string): void {
+    const card = cardOf(key);
+    if (card !== undefined) void recallOf(card);
     deps.getStore().dispatch(dialogOpened({ kind: 'guide', key }));
   }
 

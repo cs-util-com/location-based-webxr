@@ -214,6 +214,74 @@ describe('completeZip', () => {
     expect(showSaveFilePicker).toHaveBeenCalledTimes(1);
   });
 
+  // Why this test matters: "Save as a new file" must not make the
+  // recording poorer than its old zip: when the kept zip can be read, its
+  // qr/, sparse/ and diagnostics/ go into the new file too; when it
+  // cannot, the outcome says nothing was carried, so the old zip is kept.
+  it('carries the kept zip into a new file when it can be read', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/code-1.png': 'qr',
+      'diagnostics/session-log.txt': 'log',
+    });
+    const kept = pickedFile(old);
+    const fresh = pickedFile(null);
+    const showSaveFilePicker = vi.fn(() => Promise.resolve(fresh.handle));
+
+    const outcome = await completeZip(
+      'new-file',
+      request(session, {
+        storedHandle: kept.handle,
+        win: { showSaveFilePicker },
+      })
+    );
+
+    if (outcome.kind !== 'written') throw new Error(outcome.kind);
+    expect(outcome.carriedOver).toBe(true);
+    const entries = await entriesOf(
+      fresh.parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0)
+    );
+    expect(entries.get('qr/code-1.png')).toBe('qr');
+    expect(entries.get('diagnostics/session-log.txt')).toBe('log');
+
+    const unreadable = pickedFile(old);
+    vi.spyOn(unreadable.handle, 'getFile').mockRejectedValue(
+      new DOMException('no permission', 'NotAllowedError')
+    );
+    const alone = await completeZip(
+      'new-file',
+      request(session, {
+        storedHandle: unreadable.handle,
+        win: {
+          showSaveFilePicker: () => Promise.resolve(pickedFile(null).handle),
+        },
+      })
+    );
+    expect(alone).toMatchObject({ kind: 'written', carriedOver: false });
+  });
+
+  // Why this test matters: a zip copied off the phone and deleted leaves a
+  // kept handle that fails with NotFoundError on every try; the user must
+  // reach the picker instead of a failure that repeats forever.
+  it('opens the picker when the kept file is gone', async () => {
+    const session = await sessionFolder();
+    const gone = pickedFile(null).handle;
+    vi.spyOn(gone, 'getFile').mockRejectedValue(
+      new DOMException('gone', 'NotFoundError')
+    );
+    const viaOpen = pickedFile(null);
+    const showOpenFilePicker = vi.fn(() => Promise.resolve([viaOpen.handle]));
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: gone, win: { showOpenFilePicker } })
+    );
+
+    expect(outcome.kind).toBe('written');
+    expect(showOpenFilePicker).toHaveBeenCalledTimes(1);
+  });
+
   // Why this test matters: a dismissed dialog writes nothing and must not
   // read as a failure the caller would surface as an error.
   it('reports a dismissed dialog as cancelled', async () => {
@@ -327,7 +395,9 @@ describe('completeZip', () => {
     let calls = 0;
     vi.spyOn(handle, 'getFile').mockImplementation(async () => {
       calls += 1;
-      return calls === 1 ? realGetFile() : new File(['short'], 'rec.zip');
+      // The existence check and the identity read see the real file;
+      // the read-back after the write sees a short one.
+      return calls <= 2 ? realGetFile() : new File(['short'], 'rec.zip');
     });
 
     const outcome = await completeZip(
