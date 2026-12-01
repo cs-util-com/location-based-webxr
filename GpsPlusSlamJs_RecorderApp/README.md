@@ -223,7 +223,18 @@ When recording stops, display a summary overlay with:
 
 4. **Actions:**
    - "View Full Logs" - Expands to scrollable detailed log view
-   - "New Recording" - Reloads the page to start fresh
+   - "New Recording" - Returns to a fresh setup screen without a reload (the folder permission is kept)
+
+### Incomplete Zips (SETUP State)
+
+A recording is written to the browser's own storage (OPFS) while it runs and into the zip file picked at Start. The recorder lists each recording until a read-back of the picked zip proves it complete; Stop takes it off the list only then. Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision (the hint says "Checking for incomplete zips…" until the list has been read):
+
+- **Zip incomplete:** recordings the list knows. "Complete zip" writes the browser copy into the same picked file (the browser asks for write access again); "Save as a new file" writes a complete zip elsewhere and carries the old zip's QR, point and log files over when the old file can still be read, or says to keep both.
+- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete; the same two actions apply.
+- **"Accept loss"** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog; the card shows "Deleting…" until it is done.
+- "Complete all" walks the cards one by one and stops at the first that is cancelled or fails, naming it.
+
+The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
 
 ### Permission Flow
 
@@ -772,12 +783,13 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
   3. Open `http://localhost:5173` in Chrome on the phone.
   4. In Settings:
      - keep "Capture images during recording" on;
+     - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the frame tiles are what the correction re-places, so with them off nothing visibly moves;
      - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
      - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
      - tick "Correct drift on revisits" and save.
   5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
   6. Walk a loop that comes back to its start. Watch the frame tiles placed on the first lap: when you come back, they move back onto their place. The ref-point spheres and the fused GPS markers do not move in this version, so they disagree with the tiles by the correction.
-  7. After the session, and before the next Enter AR with the setting on (which starts a new log), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
+  7. After the session, and before the next Enter AR (which starts a new log, or none with the setting off), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
 
 ### Tech Stack
 
