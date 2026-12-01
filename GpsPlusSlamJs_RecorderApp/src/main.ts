@@ -64,7 +64,6 @@ import { selectSessionExport } from './state/session-export-slice';
 import { wireUnfinishedSheet } from './ui/unfinished-sheet';
 import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
 import { completeZip } from './recording/complete-zip';
-import { repairSessionFolder } from './recording/repair-session-folder';
 import {
   bindRecordingActive,
   loadUnfinishedRecordings,
@@ -110,6 +109,10 @@ import {
 } from './recording/device-info-note';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { sanitizedPageUrl } from 'gps-plus-slam-app-framework/storage/session-metadata-record';
+import {
+  earlierTagOr,
+  repairSessionFolder,
+} from 'gps-plus-slam-app-framework/storage/repair-session-folder';
 import { registerSessionDisposer } from 'gps-plus-slam-app-framework/ar/session-disposers';
 import {
   attachSunCheckToSession,
@@ -980,10 +983,16 @@ function wireUnfinishedRecordingsSheet(): void {
     // A recording killed before Stop has no session.json; the zip gets
     // one rebuilt from the folder, written by this page's build.
     prepare: (session, ref) =>
-      repairSessionFolder(session, ref, {
-        userAgent: navigator.userAgent,
-        pageUrl: sanitizedPageUrl(location.href),
-        getBuildInfo,
+      repairSessionFolder(session, {
+        sessionName: ref.sessionName,
+        environment: {
+          userAgent: navigator.userAgent,
+          pageUrl: sanitizedPageUrl(location.href),
+          getBuildInfo,
+        },
+        chooseTag: earlierTagOr(ref.scenarioName),
+        // Stop's session.json knows more than a rebuild; keep it.
+        rebuild: 'when-missing',
       }),
     countFolder: measureFolder,
     // The scenario's refPoints of this session; qr/, sparse/ and the
