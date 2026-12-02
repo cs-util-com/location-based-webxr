@@ -25,6 +25,22 @@ Iter 3.
   - Returns a contributor with `subdir: 'sparse'` that writes
     `0/cameras.txt`, `0/images.txt`, `0/points3D.txt` (file count 3), or **0
     files** when intrinsics are unavailable.
+- `createColmapZipContributorFromSessionFolder(sessionHandle, getFallbackMinConfidence?): ZipExportContributor`
+  - Replays persisted `actions/*.json` from an OPFS session folder into an
+    in-memory store (`NullStorageBackend`) and an `OccupancyGrid` built with the
+    recording's own `recordingOptions.occupancy.cellSizeM` and
+    `recordingOptions.occupancy.minConfidence` (as `carveConfidenceThreshold`),
+    each clamped (and the confidence rounded) by `validateOccupancyOptions`,
+    then delegates to `createColmapZipContributor`. Used by unfinished-sheet
+    writes when the target zip holds no `sparse/` yet, so saving a new zip file
+    still includes `sparse/0/`. Prefers the session's recorded
+    `occupancy.minConfidence` over `getFallbackMinConfidence`. Returns 0 files
+    when `actions/` is missing or lacks intrinsics.
+  - Replays once per contributor: the first `contribute` keeps the derived
+    files and later calls hand out the same blobs, so "Complete zip" sizing
+    the append and then falling back to a rebuild replays the log once. Any
+    error during derivation is caught and logged, contributing 0 files so a
+    best-effort `sparse/` failure never fails the zip completion.
 
 ## Behavior & invariants
 

@@ -62,7 +62,7 @@ import {
   type PickedZipSource,
   type ZipMatchOutcome,
 } from './match-picked-zips';
-import { throttleProgress } from './progress-throttle';
+import { PROGRESS_INTERVAL_MS, throttleProgress } from './progress-throttle';
 import type {
   ReleaseOutcome,
   ReleaseProof,
@@ -189,7 +189,11 @@ function refOf(card: UnfinishedCard): SessionFolderRef {
 }
 
 function zipNameOf(card: UnfinishedCard): string {
-  if (card.zipMatch && card.zipMatch.status !== 'none') {
+  if (
+    card.zipMatch &&
+    (card.zipMatch.status === 'complete' ||
+      card.zipMatch.status === 'incomplete')
+  ) {
     return card.zipMatch.fileName;
   }
   return card.fileName ?? `${card.sessionName}.zip`;
@@ -303,6 +307,14 @@ function completedText(
   return `Complete zip saved as ${fileName}.${beside} Browser copy deleted.`;
 }
 
+function freedMatchNotice(
+  match: Extract<CardZipMatch, { status: 'complete' }>
+): string {
+  return match.endMarkerOnly
+    ? `Browser copy freed: ${match.fileName} holds the recording (only the end marker was missing).`
+    : `Browser copy freed: every file is in ${match.fileName}.`;
+}
+
 function proofOf(
   outcome: Extract<CompleteOutcome, { kind: 'written' }>
 ): ReleaseProof {
@@ -369,20 +381,24 @@ export function createUnfinishedSheetActions(
     if (outcome.status === 'complete') {
       return {
         status: 'complete',
+        identity: outcome.identity,
         fileName: outcome.fileName,
         zipBytes: outcome.zipBytes,
         filesChecked: outcome.filesChecked,
         filesFound: outcome.filesFound,
+        ...(outcome.endMarkerOnly ? { endMarkerOnly: true } : {}),
       };
     }
     return {
       status: 'incomplete',
+      identity: outcome.identity,
       fileName: outcome.fileName,
       zipBytes: outcome.zipBytes,
       filesChecked: outcome.filesChecked,
       filesFound: outcome.filesFound,
       missingImages: outcome.missingImages,
       missingOther: outcome.missingOther,
+      allExistingSizesMatch: outcome.allExistingSizesMatch,
     };
   }
 
@@ -390,8 +406,19 @@ export function createUnfinishedSheetActions(
     outcome: ZipMatchOutcome,
     prev: CardZipMatch | null
   ): boolean {
-    if (prev === null || prev.status === 'none') return true;
-    if (outcome.status === 'complete') return prev.status !== 'complete';
+    if (
+      prev === null ||
+      prev.status === 'none' ||
+      prev.status === 'uncomparable'
+    ) {
+      return true;
+    }
+    if (outcome.status === 'complete') {
+      return (
+        prev.status !== 'complete' ||
+        (prev.endMarkerOnly === true && outcome.endMarkerOnly !== true)
+      );
+    }
     if (prev.status === 'complete') return false;
     return outcome.filesFound > prev.filesFound;
   }
@@ -426,27 +453,44 @@ export function createUnfinishedSheetActions(
     checked: number,
     total: number,
     unreadable: number,
-    cancelled: boolean
+    cancelled: boolean,
+    comparedKeys: ReadonlySet<string>,
+    uncomparable: ReadonlyMap<string, unknown>
   ): string {
     if (cancelled) {
       return `Stopped after checking ${checked} of ${total} zip${total === 1 ? '' : 's'}.`;
     }
     if (total === 0) return 'No .zip files were found there.';
     const cards = state().cards.filter((c) => c.phase === 'open');
+    const isAmbiguous = (key: string) => uncomparable.get(key) === 'ambiguous';
     const completeCount = cards.filter(
-      (c) => c.zipMatch?.status === 'complete'
+      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'complete'
     ).length;
     const incompleteCount = cards.filter(
-      (c) => c.zipMatch?.status === 'incomplete'
+      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'incomplete'
     ).length;
     const noneCount = cards.filter(
-      (c) => c.zipMatch === null || c.zipMatch.status === 'none'
+      (c) =>
+        comparedKeys.has(c.key) &&
+        c.zipMatch?.status !== 'complete' &&
+        c.zipMatch?.status !== 'incomplete'
     ).length;
+    const uncomparableCount = cards.filter(
+      (c) =>
+        uncomparable.has(c.key) &&
+        (isAmbiguous(c.key) ||
+          (c.zipMatch?.status !== 'complete' &&
+            c.zipMatch?.status !== 'incomplete'))
+    ).length;
+    const uncomparablePart =
+      uncomparableCount > 0
+        ? `, ${uncomparableCount} could not be compared`
+        : '';
     const skipped =
       unreadable > 0
         ? ` (${unreadable} unreadable file${unreadable === 1 ? '' : 's'} skipped)`
         : '';
-    return `Checked ${checked} zip${checked === 1 ? '' : 's'}: ${completeCount} complete, ${incompleteCount} missing files, ${noneCount} not found${skipped}.`;
+    return `Checked ${checked} zip${checked === 1 ? '' : 's'}: ${completeCount} complete, ${incompleteCount} missing files, ${noneCount} not found${uncomparablePart}${skipped}.`;
   }
 
   async function runMatch(
@@ -463,23 +507,36 @@ export function createUnfinishedSheetActions(
         openSession: async () =>
           (await deps.openRecording(refOf(card)))?.session ?? null,
       }));
-    const reportProgress = throttleProgress((p) => {
-      if (runId !== matchRunId) return;
-      store.dispatch(
-        matchScanProgressed({ checked: p.filesDone, total: p.filesTotal })
-      );
-    });
+    let lastProgressAt = -Infinity;
+    let lastPhase: 'indexing' | 'zips' | null = null;
     try {
       const result = await matchPickedZips(candidates, sources, {
         signal: controller.signal,
-        onProgress: (p) =>
-          reportProgress({
-            filesDone: p.checked,
-            filesTotal: p.total,
-            bytesDone: 0,
-          }),
+        onProgress: (p) => {
+          if (runId !== matchRunId || controller.signal.aborted) return;
+          const now = Date.now();
+          const phaseChanged = p.phase !== lastPhase;
+          const done = p.checked >= p.total;
+          if (
+            !phaseChanged &&
+            !done &&
+            now - lastProgressAt < PROGRESS_INTERVAL_MS
+          ) {
+            return;
+          }
+          lastProgressAt = now;
+          lastPhase = p.phase;
+          store.dispatch(
+            matchScanProgressed({
+              phase: p.phase,
+              checked: p.checked,
+              total: p.total,
+              sessionFilesRead: p.sessionFilesRead,
+            })
+          );
+        },
         onMatch: (key, outcome) => {
-          if (runId !== matchRunId) return;
+          if (runId !== matchRunId || controller.signal.aborted) return;
           recordCardMatch(key, outcome);
         },
       });
@@ -491,11 +548,15 @@ export function createUnfinishedSheetActions(
           total: result.total,
           unreadable: result.unreadable,
           cancelled: result.cancelled,
+          comparedKeys: [...result.comparedKeys],
+          uncomparable: Object.fromEntries(result.uncomparable),
           notice: matchSummaryNotice(
             result.checked,
             result.total,
             result.unreadable,
-            result.cancelled
+            result.cancelled,
+            result.comparedKeys,
+            result.uncomparable
           ),
         })
       );
@@ -655,9 +716,10 @@ export function createUnfinishedSheetActions(
       const match = card.zipMatch;
       const released = await deps.release(refOf(card), {
         kind: 'matched-zip',
-        identity: 'same',
+        identity: match.identity,
         filesChecked: match.filesChecked,
         filesFound: match.filesFound,
+        ...(match.endMarkerOnly ? { endMarkerOnly: true } : {}),
       });
       store.dispatch(
         released.kind === 'released'
@@ -666,7 +728,7 @@ export function createUnfinishedSheetActions(
               phase: 'done',
               notice: {
                 kind: 'ok',
-                text: `Browser copy freed: every file is in ${match.fileName}.`,
+                text: freedMatchNotice(match),
               },
             })
           : cardSettled({

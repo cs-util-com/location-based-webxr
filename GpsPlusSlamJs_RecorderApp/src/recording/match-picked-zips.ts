@@ -17,6 +17,7 @@
  */
 
 import type { FileEntry } from '@zip.js/zip.js';
+import { endSession } from 'gps-plus-slam-app-framework/state';
 import { DecompressionBudget } from 'gps-plus-slam-app-framework/storage';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
 import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
@@ -32,6 +33,7 @@ import {
   PICKED_ZIP_LIMITS,
   readSessionFirstAction,
   readZipFirstAction,
+  type ZipIdentity,
 } from './complete-zip';
 
 const log = createLogger('MatchPickedZips');
@@ -41,6 +43,8 @@ const ZIP_FILE = /\.zip$/i;
 const MAX_DIR_DEPTH = 3;
 /** Yield periodically so Cancel clicks and scrolling stay responsive on large lists. */
 const YIELD_EVERY_ZIPS = 10;
+/** Emit progress every N OPFS files read while walking a matched session folder. */
+const SESSION_FILE_PROGRESS_STEP = 25;
 
 /** One picked zip source to inspect (read-only). */
 export interface PickedZipSource {
@@ -61,26 +65,35 @@ export interface MatchCandidateSession {
 export type ZipMatchOutcome =
   | {
       readonly status: 'complete';
+      readonly identity: ZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
+      /** True when the zip holds every file except the bare final endSession marker. */
+      readonly endMarkerOnly?: boolean;
       readonly writableHandle: WritableFileHandle | null;
     }
   | {
       readonly status: 'incomplete';
+      readonly identity: ZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
       readonly missingImages: number;
       readonly missingOther: number;
+      /** True when every session file already in the zip has the same byte size
+       *  as the browser copy, so in-place append can add only the missing files. */
+      readonly allExistingSizesMatch: boolean;
       readonly writableHandle: WritableFileHandle | null;
     };
 
 interface MatchProgressReport {
+  readonly phase: 'indexing' | 'zips';
   readonly checked: number;
   readonly total: number;
+  readonly sessionFilesRead: number;
 }
 
 interface MatchPickedZipsOptions {
@@ -89,8 +102,15 @@ interface MatchPickedZipsOptions {
   readonly onMatch?: (key: string, match: ZipMatchOutcome) => void;
 }
 
+/** Why a recording could not be compared against picked zips. */
+type UncomparableReason = 'folder-unreadable' | 'no-first-action' | 'ambiguous';
+
 interface MatchRunResult {
   readonly matches: ReadonlyMap<string, ZipMatchOutcome>;
+  /** Keys of sessions whose first action was read and compared against zips. */
+  readonly comparedKeys: ReadonlySet<string>;
+  /** Sessions skipped from comparison, with the reason each could not be compared. */
+  readonly uncomparable: ReadonlyMap<string, UncomparableReason>;
   readonly checked: number;
   readonly total: number;
   readonly unreadable: number;
@@ -177,6 +197,117 @@ function zipEntrySizes(
   return sizes;
 }
 
+const ACTION_REL_PATH = /^actions\/(\d{6,})\.json$/;
+const ACTION_FILE_NAME = /^(\d{6,})\.json$/;
+/** Upper bound on a bare `{"type":"recording/endSession"}` JSON file. */
+const MAX_END_MARKER_BYTES = 256;
+
+/**
+ * Whether `text` parses as a plain JSON object equal to `{ type: endSession.type }`
+ * with no other keys.
+ */
+function isBareEndSessionMarker(text: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return false;
+    }
+    const keys = Object.keys(parsed);
+    return (
+      keys.length === 1 &&
+      keys[0] === 'type' &&
+      (parsed as { readonly type?: unknown }).type === endSession.type
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `actionsDir/<name>` is a bare `{ type: endSession.type }` marker. */
+async function isBareEndMarkerActionFile(
+  actionsDir: FileSystemDirectoryHandle,
+  fileName: string
+): Promise<boolean> {
+  const file = await (await actionsDir.getFileHandle(fileName)).getFile();
+  if (file.size === 0 || file.size > MAX_END_MARKER_BYTES) return false;
+  return isBareEndSessionMarker(await file.text());
+}
+
+/**
+ * Whether `sessionHandle`'s highest-numbered `actions/NNNNNN.json` file is a
+ * bare `{ type: endSession.type }` marker with no extra keys.
+ */
+export async function hasBareEndMarkerLastAction(
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<boolean> {
+  try {
+    const actionsDir = await sessionHandle.getDirectoryHandle('actions');
+    let bestNum = -1;
+    let bestName: string | null = null;
+    for await (const [name, handle] of actionsDir.entries()) {
+      if (handle.kind !== 'file') continue;
+      const m = ACTION_FILE_NAME.exec(name);
+      if (m === null) continue;
+      const num = Number(m[1]);
+      if (num > bestNum) {
+        bestNum = num;
+        bestName = name;
+      }
+    }
+    if (bestName === null) return false;
+    return await isBareEndMarkerActionFile(actionsDir, bestName);
+  } catch {
+    return false;
+  }
+}
+
+/** Highest-numbered `actions/NNNNNN.json` relative path in `sessionFiles`, or null. */
+function highestActionRelPath(
+  sessionFiles: readonly SessionFileEntry[]
+): string | null {
+  let bestNum = -1;
+  let bestPath: string | null = null;
+  for (const file of sessionFiles) {
+    const m = ACTION_REL_PATH.exec(file.relativePath);
+    if (m === null) continue;
+    const num = Number(m[1]);
+    if (num > bestNum) {
+      bestNum = num;
+      bestPath = file.relativePath;
+    }
+  }
+  return bestPath;
+}
+
+/**
+ * True when the single missing path is the session's highest-numbered
+ * `actions/NNNNNN.json`, the zip has no entry under that path (a size
+ * mismatch is not a missing file), and the missing path itself holds a bare
+ * `{ type: endSession.type }` marker with no extra keys.
+ */
+async function isMissingOnlyEndMarker(
+  sessionHandle: FileSystemDirectoryHandle,
+  sessionFiles: readonly SessionFileEntry[],
+  missingPaths: readonly string[],
+  absentPaths: ReadonlySet<string>
+): Promise<boolean> {
+  if (missingPaths.length !== 1) return false;
+  const missing = missingPaths[0]!;
+  if (!absentPaths.has(missing)) return false;
+  if (missing !== highestActionRelPath(sessionFiles)) return false;
+  const fileName = missing.slice('actions/'.length);
+  try {
+    const actionsDir = await sessionHandle.getDirectoryHandle('actions');
+    return await isBareEndMarkerActionFile(actionsDir, fileName);
+  } catch {
+    return false;
+  }
+}
+
 /** Compare every session file against the zip central directory by path and uncompressed size. */
 function compareSessionToZipEntries(
   sessionFiles: readonly SessionFileEntry[],
@@ -186,19 +317,28 @@ function compareSessionToZipEntries(
   filesFound: number;
   missingImages: number;
   missingOther: number;
+  missingPaths: string[];
+  /** Missing paths the zip has no entry for at all. */
+  absentPaths: Set<string>;
 } {
   const sizes = zipEntrySizes(zipFiles);
   let filesFound = 0;
   let missingImages = 0;
   let missingOther = 0;
+  const missingPaths: string[] = [];
+  const absentPaths = new Set<string>();
   for (const file of sessionFiles) {
     const zipSize = sizes.get(file.relativePath);
     if (zipSize === file.size) {
       filesFound += 1;
-    } else if (file.isImage) {
-      missingImages += 1;
     } else {
-      missingOther += 1;
+      missingPaths.push(file.relativePath);
+      if (zipSize === undefined) absentPaths.add(file.relativePath);
+      if (file.isImage) {
+        missingImages += 1;
+      } else {
+        missingOther += 1;
+      }
     }
   }
   return {
@@ -206,6 +346,8 @@ function compareSessionToZipEntries(
     filesFound,
     missingImages,
     missingOther,
+    missingPaths,
+    absentPaths,
   };
 }
 
@@ -234,46 +376,127 @@ interface IndexedSession {
   files: SessionFileEntry[] | null;
 }
 
-/** Index sessions by their first action (skipping sessions without a readable one). */
+interface IndexedSessionsResult {
+  readonly index: Map<string, IndexedSession[]>;
+  readonly comparedKeys: Set<string>;
+  readonly uncomparable: Map<string, UncomparableReason>;
+}
+
+type IndexOutcome =
+  | { readonly kind: 'indexed'; readonly entry: IndexedSession }
+  | { readonly kind: 'skipped'; readonly reason: UncomparableReason };
+
+/** Open one recording and read its first action, or say why it cannot be compared. */
+async function indexOne(
+  candidate: MatchCandidateSession
+): Promise<IndexOutcome> {
+  let handle: FileSystemDirectoryHandle | null;
+  try {
+    handle = await candidate.openSession();
+  } catch (err) {
+    log.warn(`Could not open ${candidate.key} for matching:`, err);
+    return { kind: 'skipped', reason: 'folder-unreadable' };
+  }
+  if (handle === null) return { kind: 'skipped', reason: 'folder-unreadable' };
+  const firstAction = await readSessionFirstAction(handle);
+  if (firstAction === null) {
+    return { kind: 'skipped', reason: 'no-first-action' };
+  }
+  return {
+    kind: 'indexed',
+    entry: { key: candidate.key, handle, firstAction, files: null },
+  };
+}
+
+/** Index sessions by their first action, recording why any skipped session could not be compared. */
 async function indexSessions(
   sessions: readonly MatchCandidateSession[],
-  signal?: AbortSignal
-): Promise<Map<string, IndexedSession[]>> {
+  signal?: AbortSignal,
+  onProgress?: (progress: MatchProgressReport) => void
+): Promise<IndexedSessionsResult> {
   const index = new Map<string, IndexedSession[]>();
+  const comparedKeys = new Set<string>();
+  const uncomparable = new Map<string, UncomparableReason>();
+  let indexedCount = 0;
   for (const candidate of sessions) {
     if (signal?.aborted) break;
-    let handle: FileSystemDirectoryHandle | null;
-    try {
-      handle = await candidate.openSession();
-    } catch (err) {
-      log.warn(`Could not open ${candidate.key} for matching:`, err);
-      continue;
+    const outcome = await indexOne(candidate);
+    if (outcome.kind === 'skipped') {
+      uncomparable.set(candidate.key, outcome.reason);
+    } else {
+      comparedKeys.add(candidate.key);
+      const bucketKey = bytesIndexKey(outcome.entry.firstAction);
+      const bucket = index.get(bucketKey);
+      if (bucket === undefined) index.set(bucketKey, [outcome.entry]);
+      else bucket.push(outcome.entry);
     }
-    if (handle === null) continue;
-    const firstAction = await readSessionFirstAction(handle);
-    if (firstAction === null) continue;
-    const bucketKey = bytesIndexKey(firstAction);
-    const bucket = index.get(bucketKey);
-    const entry: IndexedSession = {
-      key: candidate.key,
-      handle,
-      firstAction,
-      files: null,
-    };
-    if (bucket === undefined) index.set(bucketKey, [entry]);
-    else bucket.push(entry);
+    indexedCount += 1;
+    onProgress?.({
+      phase: 'indexing',
+      checked: indexedCount,
+      total: sessions.length,
+      sessionFilesRead: 0,
+    });
+    await maybeYield(indexedCount, signal);
   }
-  return index;
+  dropAmbiguousSessions(index, comparedKeys, uncomparable);
+  return { index, comparedKeys, uncomparable };
+}
+
+/**
+ * Remove any set of two or more sessions with byte-equal first actions from
+ * comparison and mark each `'ambiguous'`, so a zip can never match or free
+ * the wrong copy.
+ */
+function dropAmbiguousSessions(
+  index: Map<string, IndexedSession[]>,
+  comparedKeys: Set<string>,
+  uncomparable: Map<string, UncomparableReason>
+): void {
+  for (const [bucketKey, bucket] of index.entries()) {
+    if (bucket.length < 2) continue;
+    const unique: IndexedSession[] = [];
+    for (let i = 0; i < bucket.length; i += 1) {
+      const a = bucket[i]!;
+      const duplicate = bucket.some(
+        (b, j) =>
+          i !== j && matchFirstAction(a.firstAction, b.firstAction) === 'same'
+      );
+      if (duplicate) {
+        comparedKeys.delete(a.key);
+        uncomparable.set(a.key, 'ambiguous');
+      } else {
+        unique.push(a);
+      }
+    }
+    if (unique.length === 0) index.delete(bucketKey);
+    else index.set(bucketKey, unique);
+  }
 }
 
 function buildOutcome(
   zip: PickedZipSource,
   zipBytes: number,
-  cmp: ReturnType<typeof compareSessionToZipEntries>
+  identity: ZipIdentity,
+  cmp: ReturnType<typeof compareSessionToZipEntries>,
+  endMarkerOnly: boolean
 ): ZipMatchOutcome {
   if (cmp.filesFound === cmp.filesChecked) {
     return {
       status: 'complete',
+      identity,
+      fileName: zip.name,
+      zipBytes,
+      filesChecked: cmp.filesChecked,
+      filesFound: cmp.filesFound,
+      writableHandle: zip.writableHandle,
+    };
+  }
+  if (endMarkerOnly) {
+    return {
+      status: 'complete',
+      identity,
+      endMarkerOnly: true,
       fileName: zip.name,
       zipBytes,
       filesChecked: cmp.filesChecked,
@@ -283,22 +506,61 @@ function buildOutcome(
   }
   return {
     status: 'incomplete',
+    identity,
     fileName: zip.name,
     zipBytes,
     filesChecked: cmp.filesChecked,
     filesFound: cmp.filesFound,
     missingImages: cmp.missingImages,
     missingOther: cmp.missingOther,
+    allExistingSizesMatch: cmp.absentPaths.size === cmp.missingPaths.length,
     writableHandle: zip.writableHandle,
   };
+}
+
+/** The session's files, read once and cached; null (and the session marked
+ *  `folder-unreadable`) when its folder cannot be read. */
+async function sessionFilesOf(
+  session: IndexedSession,
+  indexed: IndexedSessionsResult,
+  onSessionFileRead?: () => void
+): Promise<SessionFileEntry[] | null> {
+  if (session.files !== null) return session.files;
+  try {
+    session.files = await listSessionFiles(session.handle, () =>
+      onSessionFileRead?.()
+    );
+    return session.files;
+  } catch (err) {
+    log.warn(`Could not read files of ${session.key} for matching:`, err);
+    indexed.comparedKeys.delete(session.key);
+    indexed.uncomparable.set(session.key, 'folder-unreadable');
+    return null;
+  }
+}
+
+/** Whether the zip misses exactly one file and that file is the bare end marker. */
+function missesOnlyEndMarker(
+  sessionHandle: FileSystemDirectoryHandle,
+  sessionFiles: readonly SessionFileEntry[],
+  cmp: ReturnType<typeof compareSessionToZipEntries>
+): Promise<boolean> {
+  if (cmp.filesFound !== cmp.filesChecked - 1) return Promise.resolve(false);
+  return isMissingOnlyEndMarker(
+    sessionHandle,
+    sessionFiles,
+    cmp.missingPaths,
+    cmp.absentPaths
+  );
 }
 
 /** Inspect one picked zip against the indexed sessions. Returns false when unreadable. */
 async function inspectOneZip(
   zip: PickedZipSource,
-  index: ReadonlyMap<string, readonly IndexedSession[]>,
+  indexed: IndexedSessionsResult,
   matches: Map<string, ZipMatchOutcome>,
-  onMatch?: (key: string, match: ZipMatchOutcome) => void
+  onMatch?: (key: string, match: ZipMatchOutcome) => void,
+  onSessionFileRead?: () => void
 ): Promise<boolean> {
   let file: File;
   try {
@@ -316,28 +578,30 @@ async function inspectOneZip(
         const files = entries.filter(isFileEntry);
         const zipFirst = await readZipFirstAction(files, budget);
         if (zipFirst === null) return;
-        const candidates = index.get(bytesIndexKey(zipFirst));
+        const candidates = indexed.index.get(bytesIndexKey(zipFirst));
         if (candidates === undefined) return;
         for (const session of candidates) {
-          if (matchFirstAction(zipFirst, session.firstAction) !== 'same') {
-            continue;
-          }
-          let sessionFiles = session.files;
-          if (sessionFiles === null) {
-            try {
-              sessionFiles = await listSessionFiles(session.handle);
-              session.files = sessionFiles;
-            } catch (err) {
-              log.warn(
-                `Could not read files of ${session.key} for matching:`,
-                err
-              );
-              continue;
-            }
-          }
-          if (sessionFiles.length === 0) continue;
+          const identity = matchFirstAction(zipFirst, session.firstAction);
+          if (identity !== 'same') continue;
+          const sessionFiles = await sessionFilesOf(
+            session,
+            indexed,
+            onSessionFileRead
+          );
+          if (sessionFiles === null || sessionFiles.length === 0) continue;
           const cmp = compareSessionToZipEntries(sessionFiles, files);
-          const outcome = buildOutcome(zip, file.size, cmp);
+          const endMarkerOnly = await missesOnlyEndMarker(
+            session.handle,
+            sessionFiles,
+            cmp
+          );
+          const outcome = buildOutcome(
+            zip,
+            file.size,
+            identity,
+            cmp,
+            endMarkerOnly
+          );
           if (isBetterZipMatch(outcome, matches.get(session.key))) {
             matches.set(session.key, outcome);
             onMatch?.(session.key, outcome);
@@ -372,24 +636,40 @@ export async function matchPickedZips(
 ): Promise<MatchRunResult> {
   const { signal, onProgress, onMatch } = options;
   const matches = new Map<string, ZipMatchOutcome>();
-  const index = await indexSessions(sessions, signal);
+  const indexed = await indexSessions(sessions, signal, onProgress);
   const total = zips.length;
   let checked = 0;
   let unreadable = 0;
+  let sessionFilesRead = 0;
 
   for (const zip of zips) {
     if (signal?.aborted) {
-      return { matches, checked, total, unreadable, cancelled: true };
+      return {
+        matches,
+        comparedKeys: indexed.comparedKeys,
+        uncomparable: indexed.uncomparable,
+        checked,
+        total,
+        unreadable,
+        cancelled: true,
+      };
     }
-    const ok = await inspectOneZip(zip, index, matches, onMatch);
+    const ok = await inspectOneZip(zip, indexed, matches, onMatch, () => {
+      sessionFilesRead += 1;
+      if (sessionFilesRead % SESSION_FILE_PROGRESS_STEP === 0) {
+        onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });
+      }
+    });
     if (!ok) unreadable += 1;
     checked += 1;
-    onProgress?.({ checked, total });
+    onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });
     await maybeYield(checked, signal);
   }
 
   return {
     matches,
+    comparedKeys: indexed.comparedKeys,
+    uncomparable: indexed.uncomparable,
     checked,
     total,
     unreadable,

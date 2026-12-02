@@ -16,6 +16,7 @@ import {
   holdFolderLock,
   type FolderLocks,
 } from 'gps-plus-slam-app-framework/storage/folder-locks';
+import { listDirectoryFiles } from 'gps-plus-slam-app-framework/storage/zip-export';
 
 /** The app's folder under the OPFS root. */
 export const APP_DIR = 'gps-plus-slam';
@@ -239,31 +240,28 @@ export interface SessionFileEntry {
 }
 
 /**
- * Every file under `folder`, using the exact relative path mapping that
- * `zip-export.ts` writes into a session zip (`basePath/name`, no leading `/`),
- * with each file's byte size and whether it is an image.
+ * Every file under `folder`, using the framework zip writer's
+ * {@link listDirectoryFiles} walk so relative paths stay identical to what
+ * `zip-export.ts` writes into a session zip, with each file's byte size and
+ * whether it is an image. When `onFile` is given, it is called after each
+ * file's metadata is read.
  */
 export async function listSessionFiles(
   folder: FileSystemDirectoryHandle,
-  basePath = '',
-  out: SessionFileEntry[] = []
+  onFile?: (filesRead: number) => void
 ): Promise<SessionFileEntry[]> {
-  for await (const handle of folder.values()) {
-    const relativePath = basePath ? `${basePath}/${handle.name}` : handle.name;
-    if (handle.kind === 'file') {
-      const file = await (await folder.getFileHandle(handle.name)).getFile();
-      out.push({
-        relativePath,
-        size: file.size,
-        isImage: IMAGE_FILE.test(handle.name),
-      });
-    } else {
-      await listSessionFiles(
-        await folder.getDirectoryHandle(handle.name),
-        relativePath,
-        out
-      );
-    }
+  const files = await listDirectoryFiles(folder);
+  const out: SessionFileEntry[] = [];
+  for (const entry of files) {
+    const file = await (
+      await entry.dirHandle.getFileHandle(entry.name)
+    ).getFile();
+    out.push({
+      relativePath: entry.relativePath,
+      size: file.size,
+      isImage: IMAGE_FILE.test(entry.name),
+    });
+    onFile?.(out.length);
   }
   return out;
 }

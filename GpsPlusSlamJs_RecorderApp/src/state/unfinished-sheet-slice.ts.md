@@ -17,14 +17,14 @@ again into each store.
   - `recordedAt`: the list entry's time, or the start the folder name carries, or null;
   - `fileName`: the zip picked at Start, or null;
   - `stats`: `{ images, bytes }` once counted, else null;
-  - `zipMatch`: `CardZipMatch | null` (`complete`, `incomplete` with `missingImages`/`missingOther`/`zipBytes`, or `none`); preserved across reloads;
+  - `zipMatch`: `CardZipMatch | null` (`complete` with optional `endMarkerOnly`, `incomplete` with `missingImages`/`missingOther`/`zipBytes`/`allExistingSizesMatch`, `none`, or `uncomparable` with `reason`); preserved across reloads;
   - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
   - `notice`: `{ kind: warn | err | ok | gone, text, noRetry? }` or null (`noRetry` hides the same-file retry when picking a zip again cannot succeed);
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
 - `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, freeBytes, matchScan }`.
   - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
   - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
-  - `matchScan`: `{ running, checked, total, unreadable, cancelled, notice } | null`.
+  - `matchScan`: `{ running, phase, checked, total, sessionFilesRead, unreadable, cancelled, notice } | null`.
 - `SheetDialog`: one of these three:
   - `{ kind: 'guide', key }` names the file to pick;
   - `{ kind: 'loss', keys }` confirms a loss;
@@ -39,10 +39,10 @@ again into each store.
   - `unfinishedLoadStarted()`: sets `checking`.
   - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
   - `cardStatsFound({ key, images, bytes })`.
-  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; this closes the dialog.
+  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
   - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
-  - `matchScanStarted(total)`, `matchScanProgressed({ checked, total })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice })` (marks remaining unmatched open cards `none` when finished uncancelled).
+  - `matchScanStarted(total)`, `matchScanProgressed({ phase?, checked, total, sessionFilesRead? })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable? })` (when finished uncancelled, clears any earlier match on cards found `'ambiguous'`, marks compared unmatched open cards `none`, and marks skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
@@ -66,4 +66,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.

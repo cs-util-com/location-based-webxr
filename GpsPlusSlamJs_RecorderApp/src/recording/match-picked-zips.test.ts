@@ -5,6 +5,7 @@ import {
   MockOPFSFileHandle,
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
+import { exportSessionHandleAsZip } from 'gps-plus-slam-app-framework/storage/zip-export';
 import {
   collectZipSourcesFromDirectory,
   matchPickedZips,
@@ -156,6 +157,7 @@ describe('matchPickedZips', () => {
     expect(result.unreadable).toBe(1);
     expect(result.matches.get('a')).toEqual({
       status: 'complete',
+      identity: 'same',
       fileName: 'renamed-walk.zip',
       zipBytes: renamedComplete.byteLength,
       filesChecked: 3,
@@ -164,26 +166,32 @@ describe('matchPickedZips', () => {
     });
     expect(result.matches.get('b')).toEqual({
       status: 'incomplete',
+      identity: 'same',
       fileName: 'picked-b.zip',
       zipBytes: partialImages.byteLength,
       filesChecked: 5,
       filesFound: 3,
       missingImages: 2,
       missingOther: 0,
+      allExistingSizesMatch: true,
       writableHandle: pickedHandle,
     });
     expect(result.matches.get('c')).toEqual({
       status: 'incomplete',
+      identity: 'same',
       fileName: 'c.zip',
       zipBytes: wrongSizeAction.byteLength,
       filesChecked: 4,
       filesFound: 3,
       missingImages: 0,
       missingOther: 1,
+      allExistingSizesMatch: false,
       writableHandle: null,
     });
     expect(result.matches.has('d')).toBe(false);
     expect(result.matches.has('e')).toBe(false);
+    expect([...result.comparedKeys].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(result.uncomparable.get('e')).toBe('no-first-action');
   });
 
   // Why this test matters: older recorder zips used frames/ instead of
@@ -315,7 +323,7 @@ describe('matchPickedZips', () => {
       ...Array.from({ length: 19 }, (_, i) => zipSource(`o-${i}.zip`, other)),
     ];
     const controller = new AbortController();
-    const seen: Array<{ checked: number; total: number }> = [];
+    const seen: Array<{ phase: string; checked: number; total: number }> = [];
 
     const result = await matchPickedZips(
       [{ key: 'r1', openSession: () => Promise.resolve(s1) }],
@@ -324,17 +332,18 @@ describe('matchPickedZips', () => {
         signal: controller.signal,
         onProgress: (p) => {
           seen.push(p);
-          if (p.checked === 5) controller.abort();
+          if (p.phase === 'zips' && p.checked === 5) controller.abort();
         },
       }
     );
 
+    const zipSeen = seen.filter((p) => p.phase === 'zips');
     expect(result.cancelled).toBe(true);
     expect(result.checked).toBe(5);
     expect(result.total).toBe(20);
-    expect(seen).toHaveLength(5);
-    expect(seen[0]).toEqual({ checked: 1, total: 20 });
-    expect(seen[4]).toEqual({ checked: 5, total: 20 });
+    expect(zipSeen).toHaveLength(5);
+    expect(zipSeen[0]).toMatchObject({ checked: 1, total: 20 });
+    expect(zipSeen[4]).toMatchObject({ checked: 5, total: 20 });
     expect(result.matches.get('r1')?.status).toBe('complete');
   });
 
@@ -413,16 +422,18 @@ describe('matchPickedZips', () => {
   // Why this test matters: an OPFS folder read failure in listSessionFiles is
   // a problem with that browser copy (e.g. deleted by another tab mid-scan),
   // not a corrupt zip; it must neither inflate unreadable nor drop the zip for
-  // other candidate sessions sharing the same first-action bucket.
+  // other candidate sessions sharing the same index bucket prefix.
   it('isolates listSessionFiles OPFS failures without counting the zip unreadable', async () => {
-    const firstAction = '{"id":"shared-bucket"}';
+    const sharedPrefix = `{"pad":"${'x'.repeat(260)}","id":`;
+    const brokenFirst = `${sharedPrefix}"broken"}`;
+    const goodFirst = `${sharedPrefix}"good__"}`;
     const goodSession = await makeSession('recording-good', {
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': goodFirst,
     });
     const brokenSession = await makeSession('recording-broken', {
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': brokenFirst,
     });
     // Simulate OPFS failing when walking the folder after first-action indexing.
     vi.spyOn(brokenSession, 'values').mockImplementation(async function* () {
@@ -431,9 +442,13 @@ describe('matchPickedZips', () => {
       yield* [];
     });
 
-    const zipBytes = await makeZip({
+    const brokenZipBytes = await makeZip({
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': brokenFirst,
+    });
+    const goodZipBytes = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': goodFirst,
     });
 
     const result = await matchPickedZips(
@@ -441,14 +456,360 @@ describe('matchPickedZips', () => {
         { key: 'broken', openSession: () => Promise.resolve(brokenSession) },
         { key: 'good', openSession: () => Promise.resolve(goodSession) },
       ],
-      [zipSource('valid.zip', zipBytes)]
+      [
+        zipSource('broken.zip', brokenZipBytes),
+        zipSource('valid.zip', goodZipBytes),
+      ]
     );
 
     expect(result.unreadable).toBe(0);
     expect(result.matches.has('broken')).toBe(false);
+    expect(result.uncomparable.get('broken')).toBe('folder-unreadable');
     expect(result.matches.get('good')).toMatchObject({
       status: 'complete',
       fileName: 'valid.zip',
     });
+  });
+
+  // Why this test matters: if the matcher's path walk ever drifted from the
+  // real zip writer's path layout, every real phone zip would report missing
+  // files; round-tripping through exportSessionHandleAsZip pins agreement.
+  it('reports complete for a zip written by the real exportSessionHandleAsZip writer', async () => {
+    const session = await makeSession('recording-real-writer', {
+      'session.json': '{"contextTag":"park","version":1}',
+      'actions/000001.json': '{"type":"recording/startSession"}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent"}',
+      'images/frame-000001.jpg': 'jpeg-bytes-1',
+      'images/frame-000002.jpg': 'jpeg-bytes-2',
+    });
+
+    const exported = await exportSessionHandleAsZip(session, {
+      contributors: [
+        {
+          subdir: 'refPoints',
+          async contribute(addFile) {
+            await addFile('point-a.json', new Blob(['{"id":"a"}']));
+            return 1;
+          },
+        },
+      ],
+    });
+    const zipBytes = new Uint8Array(await exported.blob.arrayBuffer());
+
+    const result = await matchPickedZips(
+      [{ key: 'real', openSession: () => Promise.resolve(session) }],
+      [zipSource('real-export.zip', zipBytes)]
+    );
+
+    expect(result.unreadable).toBe(0);
+    expect(result.matches.get('real')).toEqual({
+      status: 'complete',
+      identity: 'same',
+      fileName: 'real-export.zip',
+      zipBytes: zipBytes.byteLength,
+      filesChecked: 5,
+      filesFound: 5,
+      writableHandle: null,
+    });
+  });
+
+  // Why this test matters: if two browser copies share byte-equal first
+  // actions, a picked zip cannot be tied unambiguously to one of them; both
+  // must be marked uncomparable ('ambiguous') and never matched or freed.
+  it('treats sessions with byte-equal first actions as ambiguous and uncomparable', async () => {
+    const sharedFirst = '{"type":"recording/startSession","same":true}';
+    const s1 = await makeSession('recording-dup-1', {
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const s2 = await makeSession('recording-dup-2', {
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const zipBytes = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'dup-1', openSession: () => Promise.resolve(s1) },
+        { key: 'dup-2', openSession: () => Promise.resolve(s2) },
+      ],
+      [zipSource('dup.zip', zipBytes)]
+    );
+
+    expect(result.matches.size).toBe(0);
+    expect(result.comparedKeys.size).toBe(0);
+    expect(result.uncomparable.get('dup-1')).toBe('ambiguous');
+    expect(result.uncomparable.get('dup-2')).toBe('ambiguous');
+  });
+
+  // Why this test matters: reading ~200 OPFS sessions of hundreds of files
+  // each can take tens of seconds on a phone; progress must advance during
+  // session indexing and while reading session files so the sheet never looks
+  // stalled.
+  it('reports progress while indexing sessions and while reading session files', async () => {
+    const files: Record<string, string> = {
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"many-files"}',
+    };
+    for (let i = 1; i <= 30; i += 1) {
+      files[`images/frame-${String(i).padStart(6, '0')}.jpg`] = `img-${i}`;
+    }
+    const s1 = await makeSession('recording-many', files);
+    const s2 = await makeSession('recording-other', {
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"other"}',
+    });
+    const z1 = await makeZip(files);
+
+    const events: Array<{
+      phase?: string;
+      checked: number;
+      total: number;
+      sessionFilesRead?: number;
+    }> = [];
+    await matchPickedZips(
+      [
+        { key: 'many', openSession: () => Promise.resolve(s1) },
+        { key: 'other', openSession: () => Promise.resolve(s2) },
+      ],
+      [zipSource('z1.zip', z1)],
+      { onProgress: (p) => events.push(p) }
+    );
+
+    const indexing = events.filter((e) => e.phase === 'indexing');
+    expect(indexing.map((e) => [e.checked, e.total])).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+    const zipEvents = events.filter((e) => e.phase === 'zips');
+    expect(zipEvents.length).toBeGreaterThanOrEqual(2);
+    expect(
+      zipEvents.some((e) => (e.sessionFilesRead ?? 0) >= 25 && e.checked === 0)
+    ).toBe(true);
+    expect(zipEvents.at(-1)).toMatchObject({
+      phase: 'zips',
+      checked: 1,
+      total: 1,
+      sessionFilesRead: 32,
+    });
+  });
+
+  // Why this test matters: the periodic zip sync often runs just before Stop
+  // writes the bare recording/endSession marker, leaving a zip that holds the
+  // entire recording minus that one dataless final action; only that exact
+  // case may count as complete, never an extra key, non-final marker, or
+  // second missing file.
+  it('treats a zip missing only the bare highest-numbered endSession marker as complete, and rejects all near-misses', async () => {
+    const okSession = await makeSession('recording-end-ok', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":1}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const okZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":1}',
+      'images/frame-000001.jpg': 'img-1',
+    });
+
+    const extraKeySession = await makeSession('recording-end-extra', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":2}',
+      'actions/000002.json': '{"type":"recording/endSession","extra":true}',
+    });
+    const extraKeyZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":2}',
+    });
+
+    const nonFinalSession = await makeSession('recording-end-nonfinal', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":3}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'actions/000003.json': '{"type":"gps/recordGpsEvent"}',
+    });
+    const nonFinalZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":3}',
+      'actions/000003.json': '{"type":"gps/recordGpsEvent"}',
+    });
+
+    const twoMissingSession = await makeSession('recording-end-two', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":4}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'images/frame-000001.jpg': 'img-4',
+    });
+    const twoMissingZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":4}',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'ok', openSession: () => Promise.resolve(okSession) },
+        { key: 'extra', openSession: () => Promise.resolve(extraKeySession) },
+        {
+          key: 'nonfinal',
+          openSession: () => Promise.resolve(nonFinalSession),
+        },
+        { key: 'two', openSession: () => Promise.resolve(twoMissingSession) },
+      ],
+      [
+        zipSource('ok.zip', okZip),
+        zipSource('extra.zip', extraKeyZip),
+        zipSource('nonfinal.zip', nonFinalZip),
+        zipSource('two.zip', twoMissingZip),
+      ]
+    );
+
+    expect(result.matches.get('ok')).toEqual({
+      status: 'complete',
+      identity: 'same',
+      endMarkerOnly: true,
+      fileName: 'ok.zip',
+      zipBytes: okZip.byteLength,
+      filesChecked: 4,
+      filesFound: 3,
+      writableHandle: null,
+    });
+    expect(result.matches.get('extra')?.status).toBe('incomplete');
+    expect(result.matches.get('nonfinal')?.status).toBe('incomplete');
+    expect(result.matches.get('two')?.status).toBe('incomplete');
+  });
+  // Why this test matters: "misses only the end marker" must mean the zip
+  // lacks that entry. A zip holding the last action with other bytes is not
+  // that zip, and counting it complete would free the browser copy while the
+  // zip keeps a different last action.
+  it('does not count a zip complete when it holds the last action with different bytes', async () => {
+    const session = await makeSession('recording-end-differs', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":5}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":5}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'differs', openSession: () => Promise.resolve(session) }],
+      [zipSource('differs.zip', zip)]
+    );
+
+    expect(result.matches.get('differs')?.status).toBe('incomplete');
+  });
+
+  // Why this test matters: the end-marker exception applies only when the
+  // missing path itself is the highest-numbered action. If an earlier action
+  // (000002) is missing while the highest action (000003) is a bare end marker
+  // already present in the zip, the zip misses real recorded data and must
+  // stay incomplete.
+  it('does not count a zip complete when an earlier action is missing while the highest action is a bare end marker', async () => {
+    const session = await makeSession('recording-missing-earlier', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":6}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+      'actions/000003.json': '{"type":"recording/endSession"}',
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":6}',
+      'actions/000003.json': '{"type":"recording/endSession"}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'earlier', openSession: () => Promise.resolve(session) }],
+      [zipSource('earlier.zip', zip)]
+    );
+
+    expect(result.matches.get('earlier')?.status).toBe('incomplete');
+  });
+
+  // Why this test matters: the space estimator chooses between the ~2x append
+  // figure and the ~3x rebuild figure based on whether every existing entry in
+  // the matched zip kept its size.
+  it('sets allExistingSizesMatch true when only entries are missing and false on a size mismatch', async () => {
+    const missingSession = await makeSession('recording-space-append', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":7}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+    const missingZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":7}',
+    });
+
+    const mismatchSession = await makeSession('recording-space-rebuild', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":8}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+    const mismatchZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":8}',
+      'actions/000002.json': 'shorter',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'append', openSession: () => Promise.resolve(missingSession) },
+        { key: 'rebuild', openSession: () => Promise.resolve(mismatchSession) },
+      ],
+      [
+        zipSource('append.zip', missingZip),
+        zipSource('rebuild.zip', mismatchZip),
+      ]
+    );
+
+    expect(result.matches.get('append')).toMatchObject({
+      status: 'incomplete',
+      allExistingSizesMatch: true,
+    });
+    expect(result.matches.get('rebuild')).toMatchObject({
+      status: 'incomplete',
+      allExistingSizesMatch: false,
+    });
+  });
+
+  // Why this test matters: when two action filenames share the same numeric
+  // value (e.g. 000002.json and 0000002.json), scanning actions/ in directory
+  // order can inspect a different file than the missing path itself; the
+  // end-marker check must read the exact missing path's content.
+  it('checks the content of the missing path itself when two action names share the highest number', async () => {
+    const session = await makeSession('recording-same-num', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":9}',
+      'actions/0000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const actionsDir = await session.getDirectoryHandle('actions');
+    const origEntries = actionsDir.entries.bind(actionsDir);
+    vi.spyOn(actionsDir, 'entries').mockImplementation(async function* () {
+      const all: [string, FileSystemHandle][] = [];
+      for await (const pair of origEntries()) all.push(pair);
+      // Real filesystems do not guarantee identical iteration order across calls.
+      all.reverse();
+      for (const pair of all) yield pair;
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":9}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'same-num', openSession: () => Promise.resolve(session) }],
+      [zipSource('same-num.zip', zip)]
+    );
+
+    expect(result.matches.get('same-num')?.status).toBe('incomplete');
   });
 });

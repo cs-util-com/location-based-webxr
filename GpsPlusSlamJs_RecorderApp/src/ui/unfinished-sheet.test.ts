@@ -624,8 +624,21 @@ describe('unfinished sheet view', () => {
 
     // Progress while matching keeps card buttons enabled and offers Cancel.
     t.store.dispatch(matchScanStarted(189));
-    t.store.dispatch(matchScanProgressed({ checked: 40, total: 189 }));
-    expect(text(t.r.sheet)).toContain('Checked 40 of 189 zips');
+    t.store.dispatch(
+      matchScanProgressed({ phase: 'indexing', checked: 12, total: 50 })
+    );
+    expect(text(t.r.sheet)).toContain('Reading recording 12 of 50');
+    t.store.dispatch(
+      matchScanProgressed({
+        phase: 'zips',
+        checked: 40,
+        total: 189,
+        sessionFilesRead: 120,
+      })
+    );
+    expect(text(t.r.sheet)).toContain(
+      'Checked 40 of 189 zips (120 files read)'
+    );
     const completeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
       `button[data-act="guide"][data-key="${keyA}"]`
     );
@@ -639,6 +652,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'real-a.zip',
           zipBytes: 1024,
           filesChecked: 5,
@@ -651,6 +665,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'real-b.zip',
           zipBytes: 512,
           filesChecked: 6,
@@ -666,6 +681,7 @@ describe('unfinished sheet view', () => {
         total: 189,
         unreadable: 0,
         cancelled: false,
+        comparedKeys: [keyA, keyB, keyC],
         notice: 'Checked 189 zips.',
       })
     );
@@ -729,6 +745,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 256,
           filesChecked: 5,
@@ -743,6 +760,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -789,6 +807,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -823,6 +842,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 512,
           filesChecked: 5,
@@ -837,6 +857,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -879,6 +900,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -901,5 +923,71 @@ describe('unfinished sheet view', () => {
     );
     expect(groups).not.toContain('No zip found');
     expect(groups).toEqual(['Zip complete', 'Not checked yet']);
+  });
+
+  // Why this test matters: recordings that were skipped from comparison must
+  // sit under "Could not compare" with a clear reason, never under "No zip
+  // found" which invites accepting loss.
+  it('groups uncomparable cards under Could not compare with the reason', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 2,
+        total: 2,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [],
+        uncomparable: {
+          [keyA]: 'no-first-action',
+          [keyB]: 'folder-unreadable',
+        },
+        notice:
+          'Checked 2 zips: 0 complete, 0 missing files, 0 not found, 2 could not be compared.',
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual(['Could not compare']);
+    expect(groups).not.toContain('No zip found');
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    const cardB = t.r.sheet.querySelector(
+      `article[data-key="${keyB}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('first action cannot be read');
+    expect(text(cardB)).toContain('folder could not be opened');
+  });
+
+  // Why this test matters: a zip missing only the recording/endSession marker
+  // belongs in "Zip complete" with its single confirm, and its card line must
+  // tell the user that only the end marker is missing.
+  it('shows endMarkerOnly complete cards in Zip complete with the end-marker wording', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          endMarkerOnly: true,
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 4,
+          filesFound: 3,
+        },
+      })
+    );
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('Complete, only the end marker is missing.');
+    expect(
+      t.r.sheet.querySelector('button[data-act="free-complete"]')?.textContent
+    ).toBe('Free 1 browser copy whose zip is complete');
   });
 });

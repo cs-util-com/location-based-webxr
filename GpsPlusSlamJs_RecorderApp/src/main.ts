@@ -77,6 +77,7 @@ import {
   selectUnfinishedSheet,
 } from './state/unfinished-sheet-slice';
 import { pickedZipHandles } from './storage/picked-zip-handles';
+import { createColmapZipContributorFromSessionFolder } from './colmap/colmap-zip-contributor';
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
 import { requestPersistentStorage } from './storage/storage-space';
@@ -999,10 +1000,15 @@ function wireUnfinishedRecordingsSheet(): void {
         rebuild: 'when-missing',
       }),
     countFolder: measureFolder,
-    // The scenario's refPoints of this session; qr/, sparse/ and the
-    // session log come from the picked zip's carry-over.
+    // The scenario's refPoints and COLMAP sparse/ model derived from the
+    // session's actions; qr/ and the in-memory session log come from the
+    // picked zip's carry-over when available.
     contributors: (opened, ref) => [
       createRefPointsZipContributor(opened.scenario, ref.sessionName),
+      createColmapZipContributorFromSessionFolder(
+        opened.session,
+        () => recordingOptions.occupancy.minConfidence
+      ),
     ],
     recallHandle: (key) => pickedZipHandles.recall(key),
     estimate: async () => navigator.storage?.estimate?.(),

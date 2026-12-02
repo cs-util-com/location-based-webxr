@@ -249,6 +249,27 @@ describe('unfinished sheet slice', () => {
     expect(selectSpaceShortfall(reduce(s, spaceChecked(null)))).toBeNull();
   });
 
+  // Why this test matters: a rescan of the same zip after a sync wrote to it
+  // finds the same files with a new size; the card must show that later
+  // reading, since the space estimate is computed from it.
+  it('lets an equal match replace the earlier one, so a rescan refreshes the size', () => {
+    const complete = (zipBytes: number) =>
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      });
+    let s = reduce(loaded(), complete(100));
+    s = reduce(s, complete(120));
+    expect(s.cards[0]?.zipMatch).toMatchObject({ zipBytes: 120 });
+  });
+
   // Why this test matters: zip matching tracks progress, upgrades card match
   // state without ever downgrading a complete match, marks unmatched open
   // cards as none only when a scan finishes uncancelled, gates the
@@ -268,6 +289,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 100 * mb,
           filesChecked: 5,
@@ -283,6 +305,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'a-full.zip',
           zipBytes: 200 * mb,
           filesChecked: 5,
@@ -296,6 +319,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a-partial.zip',
           zipBytes: 50 * mb,
           filesChecked: 5,
@@ -316,12 +340,14 @@ describe('unfinished sheet slice', () => {
         key: keyB,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 80 * mb,
           filesChecked: 4,
           filesFound: 2,
           missingImages: 2,
           missingOther: 0,
+          allExistingSizesMatch: true,
         },
       })
     );
@@ -332,18 +358,19 @@ describe('unfinished sheet slice', () => {
         total: 10,
         unreadable: 1,
         cancelled: false,
+        comparedKeys: [keyA, keyB, keyC],
         notice: 'Checked 10 zips.',
       })
     );
     expect(s.cards[2]?.zipMatch).toEqual({ status: 'none' });
 
-    // Space uses matched oldZipBytes for incomplete card B and skips complete card A.
+    // Space uses append (~2x oldZipBytes + missing tail) for matched incomplete card B and skips complete card A.
     s = reduce(s, cardStatsFound({ key: keyA, images: 10, bytes: 500 * mb }));
     s = reduce(s, cardStatsFound({ key: keyB, images: 2, bytes: 100 * mb }));
     s = reduce(s, spaceChecked(100 * mb));
     expect(selectSpaceShortfall(s)).toEqual({
       freeBytes: 100 * mb,
-      neededBytes: 600 * mb + (100 * mb * 2 + 80 * mb),
+      neededBytes: 600 * mb + (80 * mb * 2 + 20 * mb),
       includesRewrite: true,
     });
 
@@ -377,21 +404,223 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 80 * mb,
           filesChecked: 4,
           filesFound: 2,
           missingImages: 2,
           missingOther: 0,
+          allExistingSizesMatch: true,
         },
       })
     );
-    // stats is still null, so browserBytes is 0 while oldZipBytes is 80 MB.
+    // stats is still null, so browserBytes is 0 while oldZipBytes is 80 MB (2x for append).
     s = reduce(s, spaceChecked(100 * mb));
     expect(selectSpaceShortfall(s)).toEqual({
       freeBytes: 100 * mb,
-      neededBytes: 600 * mb + 80 * mb,
+      neededBytes: 600 * mb + 80 * mb * 2,
       includesRewrite: true,
     });
+  });
+
+  // Why this test matters: a write attempt runs prepare() which can drop empty
+  // files and add session.json without changing the folder's file count; if
+  // the write then fails, a pre-write "complete" match would pass the file
+  // count check and delete the browser copy while the zip still lacks
+  // session.json. Clearing zipMatch on writeStarted forces a fresh match.
+  it('clears zipMatch when a write starts so a failed write cannot be freed by a stale match', () => {
+    let s = reduce(
+      undefined,
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 1000, fileName: 'a.zip' }],
+        unlisted: [],
+      })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    expect(s.cards[0]?.zipMatch?.status).toBe('complete');
+
+    s = reduce(s, writeStarted(keyA));
+    expect(s.cards[0]?.phase).toBe('writing');
+    expect(s.cards[0]?.zipMatch).toBeNull();
+
+    s = reduce(
+      s,
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'err', text: 'Writing failed.' },
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toBeNull();
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
+    ).toBeNull();
+    expect(reduce(s, freeCompleteStarted([keyA])).cards[0]?.phase).toBe('open');
+  });
+
+  // Why this test matters: sessions whose folder could not be opened or whose
+  // first action could not be read were never compared against any zip; they
+  // must get status 'uncomparable' with the reason, never 'none', and cards
+  // omitted from both lists stay unchecked (null).
+  it('stamps none only on comparedKeys and marks uncomparable sessions with their reason', () => {
+    let s = loaded();
+    s = reduce(
+      s,
+      matchScanFinished({
+        checked: 3,
+        total: 3,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [keyA],
+        uncomparable: { [keyB]: 'no-first-action' },
+        notice: 'Checked 3 zips.',
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+    expect(s.cards[1]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'no-first-action',
+    });
+    expect(s.cards[2]?.zipMatch).toBeNull();
+  });
+  // Why this test matters: a card stamped "No zip found" by one scan must move
+  // to "Could not compare" when a later scan could not compare it; otherwise
+  // the sheet keeps claiming no zip exists for a recording it did not check.
+  it('lets a later scan move a none card to uncomparable', () => {
+    const finished = (
+      comparedKeys: string[],
+      uncomparable: Record<string, 'folder-unreadable'>
+    ) =>
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys,
+        uncomparable,
+        notice: 'Checked 1 zip.',
+      });
+    let s = reduce(loaded(), finished([keyA], {}));
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+
+    s = reduce(s, matchScanStarted(1));
+    s = reduce(s, finished([], { [keyA]: 'folder-unreadable' }));
+    expect(s.cards[0]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'folder-unreadable',
+    });
+  });
+
+  // Why this test matters: an incomplete zip whose existing entries all keep
+  // their sizes uses the ~2x in-place append path, while one with a size
+  // mismatch falls back to the ~3x full rebuild; selectSpaceShortfall must
+  // cost each path accurately.
+  it('uses the 2x append estimate when existing sizes match and 3x rebuild otherwise', () => {
+    const MB = 1024 * 1024;
+    const browserBytes = 100 * MB;
+    const zipBytes = 80 * MB;
+    const base = reduce(
+      reduce(
+        loaded(),
+        cardStatsFound({ key: keyA, images: 10, bytes: browserBytes })
+      ),
+      spaceChecked(10 * MB)
+    );
+
+    const appendState = reduce(
+      base,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 10,
+          filesFound: 8,
+          missingImages: 2,
+          missingOther: 0,
+          allExistingSizesMatch: true,
+        },
+      })
+    );
+    const rebuildState = reduce(
+      base,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 10,
+          filesFound: 8,
+          missingImages: 2,
+          missingOther: 0,
+          allExistingSizesMatch: false,
+        },
+      })
+    );
+
+    const appendNeed = selectSpaceShortfall(appendState)!.neededBytes;
+    const rebuildNeed = selectSpaceShortfall(rebuildState)!.neededBytes;
+    // Append needs ~2x zip (180 MB) + recording budget; rebuild needs 2*browser + oldZip (280 MB) + budget.
+    expect(rebuildNeed - appendNeed).toBe(100 * MB);
+  });
+
+  // Why this test matters: if a later scan discovers another session with a
+  // byte-equal first action, the earlier "complete" match can no longer prove
+  // which browser copy the zip belongs to; stamping "ambiguous" must clear it.
+  it('clears a stale complete match when a later scan finds the session ambiguous', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    expect(s.cards[0]?.zipMatch?.status).toBe('complete');
+
+    s = reduce(
+      s,
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [],
+        uncomparable: { [keyA]: 'ambiguous' },
+        notice: 'Checked 1 zip.',
+      })
+    );
+
+    expect(s.cards[0]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'ambiguous',
+    });
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
+    ).toBeNull();
   });
 });

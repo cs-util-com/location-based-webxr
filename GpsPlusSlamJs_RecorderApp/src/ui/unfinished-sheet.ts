@@ -361,7 +361,11 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
 }
 
 function matchedFileName(card: UnfinishedCard): string | null {
-  if (card.zipMatch && card.zipMatch.status !== 'none') {
+  if (
+    card.zipMatch &&
+    (card.zipMatch.status === 'complete' ||
+      card.zipMatch.status === 'incomplete')
+  ) {
     return card.zipMatch.fileName;
   }
   return card.fileName;
@@ -402,18 +406,33 @@ function cardFileBox(card: UnfinishedCard): HTMLElement {
   return file;
 }
 
+function uncomparableText(
+  match: Extract<CardZipMatch, { status: 'uncomparable' }>
+): string {
+  switch (match.reason) {
+    case 'folder-unreadable':
+      return "Could not compare: this recording's folder could not be opened.";
+    case 'no-first-action':
+      return "Could not compare: this recording's first action cannot be read.";
+    case 'ambiguous':
+      return 'Could not compare: more than one recording has the same first action.';
+  }
+}
+
 function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
   if (card.zipMatch?.status === 'complete') {
-    return el(
-      'div',
-      'meta',
-      `All ${card.zipMatch.filesFound} files matched in this zip.`
-    );
+    const label = card.zipMatch.endMarkerOnly
+      ? 'Complete, only the end marker is missing.'
+      : `All ${card.zipMatch.filesFound} files matched in this zip.`;
+    return el('div', 'meta', label);
   }
   if (card.zipMatch?.status === 'incomplete') {
     const line = el('div', 'missing');
     line.append(icon('warn'), el('span', '', missingMatchText(card.zipMatch)));
     return line;
+  }
+  if (card.zipMatch?.status === 'uncomparable') {
+    return el('div', 'meta', uncomparableText(card.zipMatch));
   }
   return null;
 }
@@ -599,6 +618,22 @@ function groupTitle(label: string, count: number, tone = ''): HTMLElement {
   return group;
 }
 
+function matchProgressLabel(
+  scan: NonNullable<UnfinishedSheetState['matchScan']>
+): string {
+  if (scan.phase === 'indexing' && scan.total > 0) {
+    return `Reading recording ${scan.checked} of ${scan.total}…`;
+  }
+  if (scan.phase === 'zips' && scan.total > 0) {
+    const filesPart =
+      scan.sessionFilesRead > 0
+        ? ` (${scan.sessionFilesRead} file${scan.sessionFilesRead === 1 ? '' : 's'} read)`
+        : '';
+    return `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}${filesPart}`;
+  }
+  return 'Reading zips…';
+}
+
 function matchSection(
   state: UnfinishedSheetState,
   busy: boolean
@@ -630,12 +665,8 @@ function matchSection(
   if (scan?.running) {
     const bar = el('div', 'notice n-info match-progress');
     bar.setAttribute('role', 'status');
-    const label =
-      scan.total > 0
-        ? `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}`
-        : 'Reading zips…';
     bar.append(
-      el('p', '', label),
+      el('p', '', matchProgressLabel(scan)),
       button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
     );
     parts.push(bar);
@@ -673,6 +704,9 @@ function matchedCardGroups(
   const none = state.cards.filter(
     (c) => isUndecided(c) && c.zipMatch?.status === 'none'
   );
+  const uncomparable = state.cards.filter(
+    (c) => isUndecided(c) && c.zipMatch?.status === 'uncomparable'
+  );
   const unchecked = state.cards.filter(
     (c) => isUndecided(c) && c.zipMatch === null
   );
@@ -695,6 +729,7 @@ function matchedCardGroups(
   }
   appendCardGroup(parts, 'Zip misses files', incomplete, busy);
   appendCardGroup(parts, 'No zip found', none, busy, 'calm');
+  appendCardGroup(parts, 'Could not compare', uncomparable, busy, 'calm');
   appendCardGroup(parts, 'Not checked yet', unchecked, busy, 'calm');
   appendCardGroup(parts, 'Decided', decided, busy, 'ok');
   return parts;

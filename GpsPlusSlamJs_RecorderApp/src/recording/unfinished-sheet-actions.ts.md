@@ -45,9 +45,9 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
   - `matchFolder()`: opens `showDirectoryPicker({ mode: 'read' })`, collects read-only zip sources (`writableHandle: null`), and runs `matchPickedZips` with progress and cancel support. Never writes through a picked directory.
   - `matchFiles()`: opens `showOpenFilePicker({ multiple: true })`, wraps the handles (preserving them in an in-memory map for "Complete" so `completeZip` asks `requestPermission({ mode: 'readwrite' })` on the matched file first), and runs the same matching.
-  - `cancelMatch()`: aborts an active zip matching scan; matches already found stay.
+  - `cancelMatch()`: aborts an active zip matching scan; matches already found stay, and any late `onMatch`/`onProgress` callbacks from the aborted scan are ignored.
   - `askFreeComplete()`: opens the single confirm dialog for all open cards matched as `complete`.
-  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: 'same', filesChecked, filesFound }`. Refused cards stay open with their refusal notice.
+  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: match.identity, filesChecked, filesFound, endMarkerOnly? }`. Refused cards stay open with their refusal notice; freed end-marker-only cards state that only the end marker was missing.
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
@@ -61,7 +61,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
-- `contributors` (`createRefPointsZipContributor`);
+- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/` and `sparse/`);
 - `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.
@@ -76,7 +76,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Known limits
 
-- A new file gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); otherwise its notice says to keep both zips.
+- A new file gets `refPoints/` and `sparse/` from the browser copy, and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
 
 ## Tests
 
