@@ -55,6 +55,86 @@ async function entriesOf(bytes: ArrayBuffer): Promise<Map<string, string>> {
   return out;
 }
 
+/** File names (folders excluded) as zip.js lists them, duplicates kept. */
+async function namesOf(bytes: ArrayBuffer): Promise<string[]> {
+  const reader = new ZipReader(new BlobReader(new Blob([bytes])));
+  const names = (await reader.getEntries())
+    .filter((entry) => !entry.directory)
+    .map((entry) => entry.filename);
+  await reader.close();
+  return names;
+}
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k += 1) {
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * A stored zip in which an entry may carry a raw name that zip.js replaces
+ * with `path` through an Info-ZIP Unicode Path extra field (0x7075), or the
+ * DOS directory attribute on a file record.
+ */
+async function zipWithRawNames(
+  entries: readonly {
+    readonly path: string;
+    readonly text: string;
+    readonly raw?: string;
+    readonly dosDirectory?: boolean;
+    readonly rename?: string;
+  }[]
+): Promise<Uint8Array<ArrayBuffer>> {
+  const encoder = new TextEncoder();
+  const writer = new ZipWriter(new BlobWriter('application/zip'), {
+    level: 0,
+  });
+  for (const entry of entries) {
+    if (entry.raw === undefined) {
+      await writer.add(entry.path, new TextReader(entry.text));
+      continue;
+    }
+    const rawName = encoder.encode(entry.raw);
+    const unicodeName = encoder.encode(entry.path);
+    const field = new Uint8Array(5 + unicodeName.byteLength);
+    field[0] = 1;
+    new DataView(field.buffer).setUint32(1, crc32(rawName), true);
+    field.set(unicodeName, 5);
+    await writer.add(entry.raw, new TextReader(entry.text), {
+      useUnicodeFileNames: false,
+      extraField: new Map([[0x7075, field]]),
+    });
+  }
+  const bytes = new Uint8Array(await (await writer.close()).arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const central: number[] = [];
+  for (let i = 0; i + 46 <= bytes.byteLength; i += 1) {
+    if (view.getUint32(i, true) === 0x02014b50) central.push(i);
+  }
+  entries.forEach((entry, index) => {
+    const at = central[index]!;
+    if (entry.dosDirectory === true) {
+      // zip.js reads the DOS attributes only from a record made by MS-DOS.
+      view.setUint16(at + 4, 20, true);
+      view.setUint32(at + 38, 0x10, true);
+    }
+    if (entry.rename === undefined) return;
+    // The writer refuses a name twice, so a duplicate is written under a
+    // name of the same length and renamed in both headers afterwards.
+    const from = encoder.encode(entry.path);
+    const to = encoder.encode(entry.rename);
+    for (let i = 0; i + from.byteLength <= bytes.byteLength; i += 1) {
+      if (from.every((b, k) => bytes[i + k] === b)) bytes.set(to, i);
+    }
+  });
+  return bytes;
+}
+
 /** A picked file holding `content`, its write permission granted. */
 function pickedFile(content: Uint8Array | string | null) {
   const parent = new MockOPFSDirectoryHandle('downloads');
@@ -629,6 +709,112 @@ describe('completeZip', () => {
     expect(entries.get('actions/000001.json')).toBe(OWN_FIRST);
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/code-1.png')).toBe('qr-bytes');
+  });
+
+  // Why this test matters: zip.js names an entry from a valid Info-ZIP
+  // Unicode Path extra field, while the in-place append indexes the raw name.
+  // A recording's `actions/000002.json` stored under another raw name would
+  // look missing to the append, which would then write a second record with
+  // the same name; the two parsers must agree on every name before appending.
+  it('falls back to rebuild when a Unicode Path field renames an existing entry', async () => {
+    const session = await sessionFolder();
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST },
+      { path: 'actions/000002.json', text: '{"type":"b"}', raw: 'a/tmp' },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+    const names = await namesOf(await (await handle.getFile()).arrayBuffer());
+    expect(names.sort()).toEqual([
+      'actions/000001.json',
+      'actions/000002.json',
+    ]);
+  });
+
+  // Why this test matters: the same rename on the first action leaves the
+  // append parser without `actions/000001.json`, the entry the identity check
+  // read through zip.js; appending would add a second first action.
+  it('falls back to rebuild when a Unicode Path field renames the first action', async () => {
+    const session = await sessionFolder();
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST, raw: 'a/first' },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+    const names = await namesOf(await (await handle.getFile()).arrayBuffer());
+    expect(names.sort()).toEqual([
+      'actions/000001.json',
+      'actions/000002.json',
+    ]);
+  });
+
+  // Why this test matters: zip.js counts a record with the DOS directory
+  // attribute as a folder, the append parser only a name ending in `/`. With
+  // a second record of the same name both see the same names but count them
+  // differently; an append would write a file count the read-back does not
+  // confirm, so the write is reported unverified and the browser copy kept.
+  it('falls back to rebuild when the parsers count a different number of files', async () => {
+    const session = await sessionFolder();
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST },
+      { path: 'qr/level.json', text: '{"qr":true}' },
+      {
+        path: 'qr/level.jsoX',
+        text: '{"qr":true}',
+        rename: 'qr/level.json',
+        dosDirectory: true,
+      },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+  });
+
+  // Why this test matters: when zip.js reads `actions/000002.json` under a
+  // Unicode Path name that duplicates another entry, both parsers count the
+  // same records but the append parser alone sees `actions/000002.json`. The
+  // append would skip it as present, the read-back count would match, and
+  // the browser copy would be freed although zip.js finds no such file.
+  it('falls back to rebuild when the parsers list different names for the same count', async () => {
+    const session = await sessionFolder();
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST },
+      {
+        path: 'qr/level.json',
+        text: '{"type":"b"}',
+        raw: 'actions/000002.json',
+      },
+      { path: 'qr/level.json', text: '{"qr":true}' },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    const names = await namesOf(await (await handle.getFile()).arrayBuffer());
+    expect({ outcome, names }).toMatchObject({
+      outcome: { kind: 'written', verified: true },
+      names: expect.arrayContaining(['actions/000002.json']) as unknown,
+    });
   });
 
   // Why this test matters: the matcher and the in-place append read the same

@@ -51,6 +51,7 @@ import {
   appendEntriesToZipFile,
   inspectZipDirectory,
   ZIP_APPEND_DIRECTORY_LIMITS,
+  type ParsedZipDirectory,
   type ZipAppendEntry,
 } from 'gps-plus-slam-app-framework/storage/zip-append';
 import { assertSafeZipEntryPaths } from 'gps-plus-slam-app-framework/storage/zip-entry-path';
@@ -206,9 +207,9 @@ async function inspectZipIdentity(
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<{
   readonly identity: ZipIdentity;
-  readonly fileCount: number | null;
+  readonly filePaths: readonly string[] | null;
 }> {
-  if (picked.size === 0) return { identity: 'empty', fileCount: 0 };
+  if (picked.size === 0) return { identity: 'empty', filePaths: [] };
   const own = await readSessionFirstAction(sessionHandle);
   try {
     const budget = DecompressionBudget.forArchive(picked.size);
@@ -217,19 +218,19 @@ async function inspectZipIdentity(
       async (entries) => {
         const files = entries.filter(isFileEntry);
         if (own === null) {
-          return { identity: 'unknown', fileCount: files.length };
+          return { identity: 'unknown', filePaths: files.map(entryPath) };
         }
         const zipFirst = await readZipFirstAction(files, budget);
         return {
           identity: matchFirstAction(zipFirst, own),
-          fileCount: files.length,
+          filePaths: files.map(entryPath),
         };
       },
       PICKED_ZIP_LIMITS
     );
   } catch (err) {
     log.info('The picked file does not read as a zip:', messageOf(err));
-    return { identity: 'unreadable', fileCount: null };
+    return { identity: 'unreadable', filePaths: null };
   }
 }
 
@@ -419,6 +420,29 @@ function filterContributorsForExistingZip(
 }
 
 /**
+ * Whether the append parser's directory lists the same file names, as many
+ * times, as zip.js listed for the identity check. The two read names and
+ * folders differently (zip.js honours a Unicode Path extra field and the DOS
+ * directory attribute), and the identity proof holds only for the entries
+ * zip.js read. Equal names include `actions/000001.json`, which a `same`
+ * identity already found.
+ */
+function parsersAgree(
+  dir: ParsedZipDirectory,
+  zipJsPaths: readonly string[] | null
+): boolean {
+  if (zipJsPaths === null || zipJsPaths.length !== dir.fileEntryCount) {
+    return false;
+  }
+  const distinct = new Set(zipJsPaths);
+  if (distinct.size !== dir.entries.size) return false;
+  for (const path of distinct) {
+    if (!dir.entries.has(path)) return false;
+  }
+  return true;
+}
+
+/**
  * Try to append only missing entries to an existing picked zip. Returns the
  * written byte and entry counts on append, or null to fall back to a full
  * rebuild (logging the reason).
@@ -426,7 +450,7 @@ function filterContributorsForExistingZip(
 async function tryAppendZip(
   handle: FileSystemFileHandle,
   picked: Blob,
-  expectedFileCount: number | null,
+  zipJsPaths: readonly string[] | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number } | null> {
   const dir = await inspectZipDirectory(picked);
@@ -436,12 +460,9 @@ async function tryAppendZip(
     );
     return null;
   }
-  if (
-    !dir.entries.has(FIRST_ACTION_PATH) ||
-    (expectedFileCount !== null && dir.fileEntryCount !== expectedFileCount)
-  ) {
+  if (!parsersAgree(dir, zipJsPaths)) {
     log.info(
-      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js=${String(expectedFileCount)}, append=${dir.fileEntryCount}, hasFirstAction=${String(dir.entries.has(FIRST_ACTION_PATH))})`
+      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js lists ${String(zipJsPaths?.length)} files, the append parser ${dir.fileEntryCount})`
     );
     return null;
   }
@@ -569,7 +590,7 @@ function identityRefusal(
 async function appendOrRebuild(
   handle: FileSystemFileHandle,
   picked: Blob,
-  expectedFileCount: number | null,
+  zipJsPaths: readonly string[] | null,
   old: Blob | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number }> {
@@ -578,7 +599,7 @@ async function appendOrRebuild(
     return writeZip(handle, old, request);
   }
   return (
-    (await tryAppendZip(handle, picked, expectedFileCount, request)) ??
+    (await tryAppendZip(handle, picked, zipJsPaths, request)) ??
     (await writeZip(handle, old, request))
   );
 }
@@ -609,7 +630,7 @@ export async function completeZip(
     const { bytes, fileCount } = await appendOrRebuild(
       handle,
       picked,
-      inspected.fileCount,
+      inspected.filePaths,
       old,
       request
     );
