@@ -30,6 +30,7 @@ Iter 3.
     in-memory store (`NullStorageBackend`) and an `OccupancyGrid` built with the
     recording's own `recordingOptions.occupancy.cellSizeM` and
     `recordingOptions.occupancy.minConfidence` (as `carveConfidenceThreshold`),
+    each clamped to the recorder's range by `validateOccupancyOptions`,
     then delegates to `createColmapZipContributor`. Used by unfinished-sheet
     writes when the target zip holds no `sparse/` yet, so saving a new zip file
     still includes `sparse/0/`. Prefers the session's recorded

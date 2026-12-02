@@ -42,6 +42,7 @@ import type {
 } from 'gps-plus-slam-app-framework/storage/zip-export';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types';
 import { pinholeFromProjection } from 'gps-plus-slam-app-framework/utils/pinhole-from-projection';
+import { validateOccupancyOptions } from '../state/recording-options';
 import {
   webxrToColmapPose,
   webxrToColmapWorldPoint,
@@ -227,8 +228,21 @@ function recordedOccupancyOptions(
 ): { cellSizeM?: number; minConfidence?: number } {
   const occupancy = recordingOptions?.occupancy;
   if (!isRecord(occupancy)) return {};
-  const cellSizeM = positiveFinite(occupancy.cellSizeM);
-  const minConfidence = positiveSafeInt(occupancy.minConfidence);
+  // The recorded values come from files on disk; clamp them to the range the
+  // live recorder accepts, so a tiny cell size cannot make every depth ray
+  // walk millions of cells.
+  const clamped = validateOccupancyOptions({
+    cellSizeM: occupancy.cellSizeM as number,
+    minConfidence: occupancy.minConfidence as number,
+  });
+  const cellSizeM =
+    positiveFinite(occupancy.cellSizeM) === undefined
+      ? undefined
+      : clamped.cellSizeM;
+  const minConfidence =
+    positiveSafeInt(occupancy.minConfidence) === undefined
+      ? undefined
+      : clamped.minConfidence;
   return {
     ...(cellSizeM !== undefined ? { cellSizeM } : {}),
     ...(minConfidence !== undefined ? { minConfidence } : {}),
