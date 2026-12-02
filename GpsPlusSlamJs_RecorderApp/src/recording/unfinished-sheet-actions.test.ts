@@ -1115,4 +1115,34 @@ describe('unfinished sheet actions', () => {
     expect(t.sheet().matchScan?.running).toBe(false);
     expect(t.sheet().matchScan?.cancelled).toBe(true);
   });
+
+  // Why this test matters: when a matched zip lacked only the bare end marker,
+  // claiming "every file is in <zip>" after freeing would overstate what the
+  // zip holds; the notice must say honestly that only the end marker was missing.
+  it('words the freed notice honestly when only the end marker was missing', async () => {
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    const t = setup();
+    await t.actions.refresh();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          endMarkerOnly: true,
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 4,
+          filesFound: 3,
+        },
+      })
+    );
+
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.card(keyA)?.notice?.text).toContain('end marker');
+    expect(t.card(keyA)?.notice?.text).not.toContain('every file is in');
+  });
 });

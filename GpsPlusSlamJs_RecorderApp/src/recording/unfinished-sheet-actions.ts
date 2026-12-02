@@ -715,7 +715,9 @@ export function createUnfinishedSheetActions(
               phase: 'done',
               notice: {
                 kind: 'ok',
-                text: `Browser copy freed: every file is in ${match.fileName}.`,
+                text: match.endMarkerOnly
+                  ? `Browser copy freed: ${match.fileName} holds the recording (only the end marker was missing).`
+                  : `Browser copy freed: every file is in ${match.fileName}.`,
               },
             })
           : cardSettled({
