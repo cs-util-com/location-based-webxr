@@ -61,7 +61,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
-- `contributors` (`createRefPointsZipContributor`);
+- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/` and `sparse/`);
 - `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.
@@ -76,7 +76,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Known limits
 
-- A new file gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); otherwise its notice says to keep both zips.
+- A new file gets `refPoints/` and `sparse/` from the browser copy, and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
 
 ## Tests
 

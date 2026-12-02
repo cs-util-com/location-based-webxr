@@ -27,12 +27,20 @@
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
+import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
+import { selectFrameTilesInWebXR } from 'gps-plus-slam-app-framework/state';
+import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import {
+  DEPTH_SAMPLE_ACTION_TYPE,
+  unpackDepthAction,
+} from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
 import type {
   ZipExportContributor,
   ZipContributorAddFile,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
-import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
-import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
+import type { DepthSample } from 'gps-plus-slam-app-framework/types';
 import { pinholeFromProjection } from 'gps-plus-slam-app-framework/utils/pinhole-from-projection';
 import {
   webxrToColmapPose,
@@ -196,4 +204,91 @@ function textBlob(text: string): Blob {
 
 function isPositive(v: number | undefined): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
+const ACTION_JSON = /\.json$/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function recordedMinConfidence(
+  recordingOptions: Record<string, unknown> | undefined
+): number | undefined {
+  const occupancy = recordingOptions?.occupancy;
+  if (!isRecord(occupancy)) return undefined;
+  const minConfidence = occupancy.minConfidence;
+  return typeof minConfidence === 'number' &&
+    Number.isFinite(minConfidence) &&
+    minConfidence >= 1
+    ? minConfidence
+    : undefined;
+}
+
+/**
+ * Build a COLMAP `sparse/` contributor by replaying persisted `actions/*.json`
+ * from an OPFS session folder into an in-memory store and occupancy grid.
+ * Used by unfinished-sheet writes where no live recording store exists.
+ */
+export function createColmapZipContributorFromSessionFolder(
+  sessionHandle: FileSystemDirectoryHandle,
+  getFallbackMinConfidence?: () => number
+): ZipExportContributor {
+  return {
+    subdir: 'sparse',
+    async contribute(addFile: ZipContributorAddFile): Promise<number> {
+      let actionsDir: FileSystemDirectoryHandle;
+      try {
+        actionsDir = await sessionHandle.getDirectoryHandle('actions');
+      } catch {
+        return 0;
+      }
+      const names: string[] = [];
+      for await (const [name, handle] of actionsDir.entries()) {
+        if (handle.kind === 'file' && ACTION_JSON.test(name)) {
+          names.push(name);
+        }
+      }
+      if (names.length === 0) return 0;
+      names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+      const store = createSlamAppStore({
+        storageBackend: new NullStorageBackend(),
+      });
+      const grid = new OccupancyGrid();
+      for (const name of names) {
+        try {
+          const file = await (await actionsDir.getFileHandle(name)).getFile();
+          if (file.size === 0) continue;
+          const raw: unknown = JSON.parse(await file.text());
+          const unpacked = unpackDepthAction(raw);
+          const action = unpacked.ok ? unpacked.action : raw;
+          if (!isRecord(action) || typeof action.type !== 'string') continue;
+          store.dispatch(action as { type: string });
+          if (
+            action.type === DEPTH_SAMPLE_ACTION_TYPE &&
+            isRecord(action.payload)
+          ) {
+            grid.addSample(action.payload as unknown as DepthSample);
+          }
+        } catch (err) {
+          log.warn(`Skipping unreadable action ${name} for COLMAP export:`, err);
+        }
+      }
+
+      const state = store.getState();
+      const recordedFloor = recordedMinConfidence(
+        state.recording.sessionMetadata?.recordingOptions
+      );
+      const inner = createColmapZipContributor({
+        getFrames: () => selectFrameTilesInWebXR(state),
+        getProjectionMatrix: () =>
+          state.recording.latestDepthSample?.projectionMatrix,
+        getOccupancyGrid: () => grid,
+        getMinConfidence: () =>
+          recordedFloor ?? getFallbackMinConfidence?.() ?? 1,
+      });
+      return inner.contribute(addFile);
+    },
+  };
 }

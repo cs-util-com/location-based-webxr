@@ -16,7 +16,19 @@
 import { describe, it, expect } from 'vitest';
 import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
-import { createColmapZipContributor } from './colmap-zip-contributor';
+import {
+  add2dImage,
+  recordDepthSample,
+  setZeroPos,
+  startSession,
+} from 'gps-plus-slam-app-framework/state';
+import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import {
+  createColmapZipContributor,
+  createColmapZipContributorFromSessionFolder,
+} from './colmap-zip-contributor';
 import { webxrToColmapWorldPoint } from './colmap-conversions';
 
 // A symmetric perspective matrix (column-major): fx=0.5·W·m00, etc.
@@ -276,5 +288,67 @@ describe('createColmapZipContributor', () => {
       .split('\n')
       .find((l) => /^\d+ /.test(l))!;
     expect(pointLine).toMatch(/ 128 128 128 /); // fallback gray
+  });
+
+  // Why this test matters: "Save as a new file" on the unfinished sheet writes
+  // without a live recording store; deriving sparse/0/{cameras,images,points3D}.txt
+  // directly from the session folder's persisted actions ensures the new file
+  // carries the COLMAP model instead of losing it.
+  it('derives sparse/0/ from an OPFS session folder actions directory', async () => {
+    createSlamAppStore({ storageBackend: new NullStorageBackend() });
+    const session = new MockOPFSDirectoryHandle('recording-2026-01-02_10-00-00utc');
+    const actions = (await session.getDirectoryHandle('actions', {
+      create: true,
+    })) as MockOPFSDirectoryHandle;
+    actions.setStoredContent(
+      '000001.json',
+      JSON.stringify(
+        startSession({
+          contextTag: 'park',
+          sessionName: 'recording-2026-01-02_10-00-00utc',
+          startTime: 1000,
+        })
+      )
+    );
+    actions.setStoredContent(
+      '000002.json',
+      JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+    );
+    actions.setStoredContent(
+      '000003.json',
+      JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+    );
+    actions.setStoredContent(
+      '000004.json',
+      JSON.stringify(
+        recordDepthSample({
+          timestamp: 1500,
+          cameraPos: [0, 0, 0],
+          cameraRot: [0, 0, 0, 1],
+          projectionMatrix: PROJECTION,
+          points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+        })
+      )
+    );
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    const count = await contributor.contribute(async (relativePath, blob) => {
+      files.set(`${contributor.subdir}/${relativePath}`, await blob.text());
+    });
+
+    expect(count).toBe(3);
+    expect([...files.keys()].sort()).toEqual([
+      'sparse/0/cameras.txt',
+      'sparse/0/images.txt',
+      'sparse/0/points3D.txt',
+    ]);
+    expect(files.get('sparse/0/images.txt')).toContain('frame-000001.jpg');
+    expect(
+      files
+        .get('sparse/0/points3D.txt')!
+        .split('\n')
+        .filter((l) => l && !l.startsWith('#'))
+    ).toHaveLength(1);
   });
 });

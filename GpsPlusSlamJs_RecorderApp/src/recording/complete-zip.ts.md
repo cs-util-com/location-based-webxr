@@ -18,7 +18,7 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
   - `request`: `sessionHandle`, `storedHandle`, `suggestedName`, `contributors` (the same sections the 60 s sync writes, `zip-contributors.ts`), `prepare` (run before the build: the orphan `session.json` rebuild, empty-file drops), `onProgress`, `win`.
 - `CompleteOutcome`:
   - `written`: `{ handle, fileName, bytes, sizeReadBack, filesInZip, verified, carriedOver }`.
-    - `carriedOver`: an old zip's entries went into the file. False when it was written from the browser copy alone, so the old zip still holds the QR images, the point export and the session log; the caller then tells the user to keep both.
+    - `carriedOver`: an old zip's entries went into the file. False when it was written from the browser copy alone: the new file still holds `refPoints/` and derived `sparse/` from the sheet's contributors, but can still lack `qr/` and the in-memory session log (`diagnostics/`) that only the old zip holds, so the caller tells the user to keep both.
     - `filesInZip`: the session folder's file count, taken after `prepare` and before the zip is built. It is the release proof's `filesInZip`; a count taken by the caller before the call would miss the `session.json` that `prepare` writes, and the release would be refused as `grown`.
     - `verified`: `bytes > 0`, the size read back equals `bytes`, and the file, opened again, lists as many file entries as the build wrote. The size alone proves little (the bytes are counted at the sink, so they equal the size by construction); the entry count also proves the end-of-archive record is there.
   - `wrong-file`: the picked file holds another recording's zip; nothing was written.
