@@ -28,9 +28,3 @@ Two improvements found while hardening the in-place append of a picked zip. Neit
   - write a changed `refPoints/` entry as a new entry and leave the old one, if readers take the last entry of a name (they do not today);
   - keep the recorded `refPoints/` like `sparse/` and lose the late observations (not wanted while the browser copy is the newer one);
   - measure first how often a killed recording has refPoints changes after its last sync.
-
-## A test for the kept handle after a scan that found no zips
-
-- A finished scan that found no zips settles the compared cards to `none` in the slice (tested in `unfinished-sheet-slice.test.ts`), and `runMatch` drops their kept writable handles in the same step.
-- The handle half has no test: "keeps matched writable handles aligned with the latest scan match across scans" in `unfinished-sheet-actions.test.ts` only scans folders that hold zips.
-- Proposal: add a last step to that test that scans an empty folder and expects the card to show `none` and the next `complete(key, 'same-file')` to carry no `storedHandle`.

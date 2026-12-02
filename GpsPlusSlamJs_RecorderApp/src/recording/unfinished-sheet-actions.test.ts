@@ -1172,6 +1172,154 @@ describe('unfinished sheet actions', () => {
     expect(t.sheet().matchScan?.cancelled).toBe(true);
   });
 
+  // Why this test matters: a card found complete keeps "complete" while a
+  // rescan runs, because a running scan never downgrades. If the zip was
+  // replaced by an older copy that lacks files, a "Free" tapped before the
+  // rescan ends would cancel it (which settles nothing) and delete the
+  // browser copy on the first scan's evidence, losing the missing files.
+  it('does not free on an earlier complete match while a rescan runs', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    const makeZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, txt] of Object.entries(entries)) {
+        await w.add(p, new TextReader(txt));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+    const imgsA = (await sessionA.getDirectoryHandle('images', {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    imgsA.setStoredContent('frame-000001.jpg', 'img1');
+    imgsA.setStoredContent('frame-000002.jpg', 'img2');
+    const olderZip = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"A"}',
+      'images/frame-000001.jpg': 'img1',
+    });
+    const folderOfZips = new MockOPFSDirectoryHandle('Folder');
+    folderOfZips.setStoredContent('a.zip', olderZip.slice().buffer);
+
+    let hold: Promise<void> | null = null;
+    let letScanOn = (): void => undefined;
+    const t = setup({
+      openRecording: vi.fn(async (ref: { sessionName: string }) => {
+        if (hold !== null) await hold;
+        return ref.sessionName === A.sessionName
+          ? { session: sessionA, scenario: null }
+          : null;
+      }),
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folderOfZips)) },
+    });
+    await t.actions.refresh();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 2048,
+          filesChecked: 4,
+          filesFound: 4,
+        },
+      })
+    );
+
+    hold = new Promise((resolve) => {
+      letScanOn = resolve;
+    });
+    const scan = t.actions.matchFolder();
+    await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(true));
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toBeNull();
+    await t.actions.confirmFreeComplete();
+    expect(t.deps.release).not.toHaveBeenCalled();
+
+    hold = null;
+    letScanOn();
+    await scan;
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      fileName: 'a.zip',
+    });
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toBeNull();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.deps.release).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: Complete writes into the kept writable handle of
+  // a card's match. A finished scan that found no zips at all settles the
+  // card to "none"; a handle kept from an earlier pick would then send the
+  // write into a file the card no longer names, so the handle goes with it.
+  it('drops the kept writable handle when a finished scan found no zips', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+    await w.add('session.json', new TextReader('{}'));
+    await w.add('actions/000001.json', new TextReader('{"id":"A"}'));
+    const zip = new Uint8Array(await (await w.close()).arrayBuffer());
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+    const pickedDir = new MockOPFSDirectoryHandle('Picked');
+    pickedDir.setStoredContent('a.zip', zip.slice().buffer);
+    const writable = Object.assign(
+      new MockOPFSFileHandle('a.zip', pickedDir, 'a.zip'),
+      { requestPermission: vi.fn(() => Promise.resolve('granted' as const)) }
+    );
+    const emptyFolder = new MockOPFSDirectoryHandle('Empty');
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      recallHandle: vi.fn(() => Promise.resolve(null)),
+      win: {
+        showOpenFilePicker: vi.fn(() => Promise.resolve([writable])),
+        showDirectoryPicker: vi.fn(() => Promise.resolve(emptyFolder)),
+      },
+    });
+    await t.actions.refresh();
+    await t.actions.matchFiles();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'complete',
+      fileName: 'a.zip',
+    });
+
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch).toEqual({ status: 'none' });
+
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.deps.complete).toHaveBeenCalledWith(
+      'same-file',
+      expect.objectContaining({ storedHandle: null })
+    );
+  });
+
   // Why this test matters: when a matched zip lacked only the bare end marker,
   // claiming "every file is in <zip>" after freeing would overstate what the
   // zip holds; the notice must say honestly that only the end marker was missing.

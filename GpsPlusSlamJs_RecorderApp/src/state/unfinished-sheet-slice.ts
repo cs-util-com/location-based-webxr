@@ -403,12 +403,22 @@ function startDeleting(
   state.queueStop = null;
 }
 
+/**
+ * Whether a zip scan runs. Its cards' matches are only ever upgraded until
+ * it finishes, so a "complete" may rest on a zip replaced by an older copy
+ * since: nothing is freed on them meanwhile.
+ */
+export function isMatchScanRunning(state: UnfinishedSheetState): boolean {
+  return state.matchScan?.running === true;
+}
+
 function validatedMultiDialog(
   state: Draft<UnfinishedSheetState>,
   kind: 'loss' | 'free-complete',
   keys: readonly string[]
 ): Draft<SheetDialog> | null {
   if (keys.length === 0) return null;
+  if (kind === 'free-complete' && isMatchScanRunning(state)) return null;
   const ok = (k: string) => {
     const c = find(state, k);
     if (!c || c.phase !== 'open') return false;
@@ -502,17 +512,21 @@ const unfinishedSheetSlice = createSlice({
     lossStarted(state, action: PayloadAction<readonly string[]>) {
       startDeleting(state, action.payload ?? [], () => true);
     },
-    /** Confirmed freeing of browser copies whose matched zips are complete. */
+    /** Confirmed freeing of browser copies whose matched zips are complete;
+     *  refused while a zip scan runs (`isMatchScanRunning`). */
     freeCompleteStarted(state, action: PayloadAction<readonly string[]>) {
+      if (isMatchScanRunning(state)) return;
       startDeleting(
         state,
         action.payload ?? [],
         (c) => c.zipMatch?.status === 'complete'
       );
     },
-    /** Read-only matching of picked zips started. */
+    /** Read-only matching of picked zips started. A free-complete confirm
+     *  still open closes: it rests on matches this scan may overturn. */
     matchScanStarted(state, action: PayloadAction<number>) {
       const total = isCount(action.payload) ? action.payload : 0;
+      if (state.dialog?.kind === 'free-complete') state.dialog = null;
       state.matchScan = {
         running: true,
         phase: total > 0 ? 'indexing' : 'reading',

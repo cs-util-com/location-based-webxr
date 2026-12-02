@@ -733,6 +733,59 @@ describe('unfinished sheet view', () => {
     expect(t.actions.closeDialog).toHaveBeenCalled();
   });
 
+  // Why this test matters: while a zip scan runs, a card's "complete" may
+  // rest on a zip that has since been replaced by an older copy, and the
+  // slice refuses to free on it. The button must say so and be disabled
+  // rather than offer a tap that does nothing, and it must come back once
+  // the scan has finished or was cancelled.
+  it('disables Free with a reason while a zip scan runs', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'real-a.zip',
+          zipBytes: 1024,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    const freeBtn = () =>
+      t.r.sheet.querySelector<HTMLButtonElement>(
+        'button[data-act="free-complete"]'
+      );
+    const label = 'Free 1 browser copy whose zip is complete';
+    const finish = (cancelled: boolean) =>
+      t.store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 1,
+          unreadable: 0,
+          cancelled,
+          notice: null,
+        })
+      );
+    expect(freeBtn()?.disabled).toBe(false);
+
+    t.store.dispatch(matchScanStarted(1));
+    expect(freeBtn()?.disabled).toBe(true);
+    expect(freeBtn()?.textContent).toBe('Checking zips…');
+
+    finish(true);
+    expect(freeBtn()?.disabled).toBe(false);
+    expect(freeBtn()?.textContent).toBe(label);
+
+    t.store.dispatch(matchScanStarted(1));
+    expect(freeBtn()?.disabled).toBe(true);
+    finish(false);
+    expect(freeBtn()?.disabled).toBe(false);
+    expect(freeBtn()?.textContent).toBe(label);
+  });
+
   // Why this test matters: when non-image files are missing from a matched
   // zip, the card must say "misses N files" (not images); and when only
   // complete cards remain open, there must be a single free-complete button

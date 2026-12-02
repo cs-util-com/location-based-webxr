@@ -41,15 +41,15 @@ again into each store.
   - `cardStatsFound({ key, images, bytes })`.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
-  - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
-  - `matchScanStarted(total)`, `matchScanProgressed({ phase?, checked, total, sessionFilesRead? })`, `cardZipMatched({ key, match })` (shown while a scan runs; upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable?, matches? })` (when finished uncancelled, also a scan that found no zips at all, clears any earlier match on cards found `'ambiguous'`; with `matches`, the scan's best match per recording, every compared open card takes that match or `none`, also when an earlier scan found a better one, since the zip it found may have been deleted or replaced by an older copy and a kept `complete` would let "Free" act on stale evidence (a scan of the folder the zips were deleted from finds no zips, and settles the cards to `none` all the same); without `matches` it marks compared unmatched open cards `none`; and marks skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
+  - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`; does nothing while a zip scan runs.
+  - `matchScanStarted(total)` (also closes an open free-complete dialog: it rests on matches this scan may overturn), `matchScanProgressed({ phase?, checked, total, sessionFilesRead? })`, `cardZipMatched({ key, match })` (shown while a scan runs; upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable?, matches? })` (when finished uncancelled, also a scan that found no zips at all, clears any earlier match on cards found `'ambiguous'`; with `matches`, the scan's best match per recording, every compared open card takes that match or `none`, also when an earlier scan found a better one, since the zip it found may have been deleted or replaced by an older copy and a kept `complete` would let "Free" act on stale evidence (a scan of the folder the zips were deleted from finds no zips, and settles the cards to `none` all the same); without `matches` it marks compared unmatched open cards `none`; and marks skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
     - `open` keeps the card, and stops the queue at it (`queueStop`).
   - `queueStarted(keys)`: takes the open ones, in the given order.
   - `queueStopped()`.
-  - `dialogOpened(dialog)`: for open cards only, and never over a running attempt.
+  - `dialogOpened(dialog)`: for open cards only, and never over a running attempt; a free-complete dialog never while a zip scan runs (`isMatchScanRunning`), since a running scan only upgrades matches and a card's `complete` may rest on a zip replaced by an older copy since.
   - `dialogClosed()`.
   - `spaceChecked(freeBytes | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
@@ -57,6 +57,7 @@ again into each store.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
+- `isMatchScanRunning(sheet)`: whether a zip scan runs; nothing is freed on matches meanwhile, and the view disables "Free" with it.
 
 ## Invariants and defensive measures
 
@@ -66,4 +67,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, a finished rescan replacing an earlier match with a worse one or `none` (and a cancelled one keeping it), the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, a finished rescan replacing an earlier match with a worse one or `none` (and a cancelled one keeping it), the running and failed-again load, the deleting phase, the queue stop, dialog guards (no free-complete while a zip scan runs, again after it finished or was cancelled), closing, and the space shortfall.

@@ -678,6 +678,60 @@ describe('unfinished sheet slice', () => {
     expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
   });
 
+  // Why this test matters: a running scan only ever upgrades a card's match,
+  // so a card stays "complete" from an earlier scan even when its zip was
+  // replaced by an older copy since. Freeing then would delete the browser
+  // copy on evidence the running scan may overturn, so the slice refuses
+  // the free-complete confirm (and its start) until the scan has settled,
+  // closes one still open when a scan starts, and lets it through again
+  // once the scan finished or was cancelled.
+  it('refuses freeing complete copies while a zip scan runs', () => {
+    const complete: CardZipMatch = {
+      status: 'complete',
+      identity: 'same',
+      fileName: 'a.zip',
+      zipBytes: 1024,
+      filesChecked: 3,
+      filesFound: 3,
+    };
+    const matched = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: complete })
+    );
+    const ask = dialogOpened({ kind: 'free-complete', keys: [keyA] });
+    const done = (cancelled: boolean) =>
+      matchScanFinished({
+        checked: 0,
+        total: 1,
+        unreadable: 0,
+        cancelled,
+        notice: null,
+      });
+
+    const scanning = reduce(matched, matchScanStarted(1));
+    expect(reduce(scanning, ask).dialog).toBeNull();
+    expect(reduce(scanning, freeCompleteStarted([keyA])).cards[0]?.phase).toBe(
+      'open'
+    );
+    // A loss needs no zip evidence, so its confirm stays open to a scan.
+    expect(
+      reduce(scanning, dialogOpened({ kind: 'loss', keys: [keyA] })).dialog
+    ).toEqual({ kind: 'loss', keys: [keyA] });
+
+    const asked = reduce(matched, ask);
+    expect(asked.dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
+    expect(reduce(asked, matchScanStarted(1)).dialog).toBeNull();
+
+    expect(reduce(reduce(scanning, done(true)), ask).dialog).toEqual({
+      kind: 'free-complete',
+      keys: [keyA],
+    });
+    expect(reduce(reduce(scanning, done(false)), ask).dialog).toEqual({
+      kind: 'free-complete',
+      keys: [keyA],
+    });
+  });
+
   // Why this test matters: if a later scan discovers another session with a
   // byte-equal first action, the earlier "complete" match can no longer prove
   // which browser copy the zip belongs to; stamping "ambiguous" must clear it.

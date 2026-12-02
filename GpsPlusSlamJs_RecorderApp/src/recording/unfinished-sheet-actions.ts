@@ -727,8 +727,9 @@ export function createUnfinishedSheetActions(
 
   async function confirmFreeComplete(): Promise<void> {
     const dialog = state().dialog;
+    // No scan runs here: the slice opens this dialog only between scans
+    // and closes it when one starts.
     if (dialog?.kind !== 'free-complete') return;
-    cancelMatch();
     const store = deps.getStore();
     store.dispatch(freeCompleteStarted(dialog.keys));
     store.dispatch(queueStopped());
