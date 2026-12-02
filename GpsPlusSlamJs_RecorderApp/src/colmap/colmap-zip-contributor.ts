@@ -213,12 +213,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function positiveSafeInt(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1
-    ? v
-    : undefined;
-}
-
 function positiveFinite(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 }
@@ -230,7 +224,7 @@ function recordedOccupancyOptions(
   if (!isRecord(occupancy)) return {};
   // The recorded values come from files on disk; clamp them to the range the
   // live recorder accepts, so a tiny cell size cannot make every depth ray
-  // walk millions of cells.
+  // walk millions of cells. A fractional confidence rounds as it does there.
   const clamped = validateOccupancyOptions({
     cellSizeM: occupancy.cellSizeM as number,
     minConfidence: occupancy.minConfidence as number,
@@ -240,7 +234,7 @@ function recordedOccupancyOptions(
       ? undefined
       : clamped.cellSizeM;
   const minConfidence =
-    positiveSafeInt(occupancy.minConfidence) === undefined
+    positiveFinite(occupancy.minConfidence) === undefined
       ? undefined
       : clamped.minConfidence;
   return {

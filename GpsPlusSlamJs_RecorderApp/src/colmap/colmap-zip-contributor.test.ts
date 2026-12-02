@@ -453,8 +453,24 @@ describe('createColmapZipContributor', () => {
         { cellSizeM: 0.2, minConfidence: 10 },
         Array<number>(12).fill(2.0)
       ),
+      // Nine hits on one cell: dropped at 10, kept at 1. A fractional value
+      // rounds like the live recorder's, so 9.6 acts as 10.
+      fractional: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 9.6 },
+        Array<number>(9).fill(2.0)
+      ),
+      nineAtTen: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 10 },
+        Array<number>(9).fill(2.0)
+      ),
+      nineAtOne: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 1 },
+        Array<number>(9).fill(2.0)
+      ),
     };
 
+    expect(results.nineAtTen).not.toBe(results.nineAtOne);
+    expect(results.fractional).toBe(results.nineAtTen);
     expect(results.max).not.toBe('');
     expect(results.above).toBe(results.max);
     expect(results.below).toBe(results.min);
