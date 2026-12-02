@@ -7,16 +7,15 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { configureStore } from '@reduxjs/toolkit';
 import fc from 'fast-check';
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
 import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import { unfinishedSheetReducer } from '../state/unfinished-sheet-slice';
 import { createPendingExportStore } from '../storage/pending-exports';
+import { createUnfinishedSheetActions } from './unfinished-sheet-actions';
 import {
-  matchPickedZips,
-  type MatchCandidateSession,
-  type PickedZipSource,
-} from './match-picked-zips';
-import {
+  loadUnfinished,
   releaseUnfinished,
   type UnfinishedDeps,
 } from './unfinished-recordings';
@@ -36,7 +35,6 @@ interface SessionSpec {
   readonly hasMetadata: boolean;
   readonly extraImages: number;
   readonly zipVariants: readonly ZipVariant[];
-  readonly userConfirmed: boolean;
 }
 
 const variantArb: fc.Arbitrary<ZipVariant> = fc.constantFrom(
@@ -55,7 +53,6 @@ const sessionSpecArb: fc.Arbitrary<SessionSpec> = fc.record({
   hasMetadata: fc.boolean(),
   extraImages: fc.integer({ min: 1, max: 3 }),
   zipVariants: fc.array(variantArb, { minLength: 0, maxLength: 3 }),
-  userConfirmed: fc.boolean(),
 });
 
 async function sub(
@@ -161,48 +158,10 @@ async function seedSession(
   return { session, sessionName, files };
 }
 
-async function verifyReleases(
-  scenario: MockOPFSDirectoryHandle,
-  deps: UnfinishedDeps,
-  refs: ReadonlyMap<
-    string,
-    { scenarioName: string; sessionName: string; confirmed: boolean }
-  >,
-  matched: Awaited<ReturnType<typeof matchPickedZips>>,
-  expectedComplete: ReadonlySet<string>,
-  expectedReleasable: ReadonlySet<string>
+async function checkScenario(
+  specs: readonly SessionSpec[],
+  userConfirmed: boolean
 ): Promise<void> {
-  for (const [key, ref] of refs.entries()) {
-    const match = matched.matches.get(key);
-    const isComplete = match?.status === 'complete';
-    expect(isComplete).toBe(expectedComplete.has(key));
-    if (!isComplete || !ref.confirmed) continue;
-    const outcome = await releaseUnfinished(
-      { scenarioName: ref.scenarioName, sessionName: ref.sessionName },
-      {
-        kind: 'matched-zip',
-        identity: match.identity,
-        filesChecked: match.filesChecked,
-        filesFound: match.filesFound,
-      },
-      deps
-    );
-    expect(outcome).toEqual(
-      expectedReleasable.has(key)
-        ? { kind: 'released' }
-        : { kind: 'refused', reason: 'no-metadata' }
-    );
-  }
-  for (const [key, ref] of refs.entries()) {
-    const exists = await scenario.getDirectoryHandle(ref.sessionName).then(
-      () => true,
-      () => false
-    );
-    expect(exists).toBe(!expectedReleasable.has(key));
-  }
-}
-
-async function checkScenario(specs: readonly SessionSpec[]): Promise<void> {
   const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
   const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
   const list = createPendingExportStore(() => Promise.resolve(appDir));
@@ -224,14 +183,10 @@ async function checkScenario(specs: readonly SessionSpec[]): Promise<void> {
     isRecordingActive: () => false,
   };
 
-  const candidates: MatchCandidateSession[] = [];
-  const zips: PickedZipSource[] = [];
+  const pickedFolder = new MockOPFSDirectoryHandle('PickedZips');
+  const sessionHandles = new Map<string, MockOPFSDirectoryHandle>();
   const expectedComplete = new Set<string>();
   const expectedReleasable = new Set<string>();
-  const refs = new Map<
-    string,
-    { scenarioName: string; sessionName: string; confirmed: boolean }
-  >();
 
   for (let i = 0; i < specs.length; i += 1) {
     const spec = specs[i]!;
@@ -241,60 +196,100 @@ async function checkScenario(specs: readonly SessionSpec[]): Promise<void> {
       i
     );
     const key = `scenarios/park/${sessionName}`;
-    refs.set(key, {
-      scenarioName: 'park',
-      sessionName,
-      confirmed: spec.userConfirmed,
-    });
-    candidates.push({ key, openSession: () => Promise.resolve(session) });
+    sessionHandles.set(key, session);
 
     for (let z = 0; z < spec.zipVariants.length; z += 1) {
       const variant = spec.zipVariants[z]!;
       const bytes = await buildZipForVariant(variant, files, `${i}-${z}`);
-      zips.push({
-        name: `zip-${i}-${z}-${variant}.zip`,
-        getFile: () =>
-          Promise.resolve(new File([bytes], `zip-${i}-${z}-${variant}.zip`)),
-        writableHandle: null,
-      });
+      pickedFolder.setStoredContent(
+        `zip-${i}-${z}-${variant}.zip`,
+        bytes.slice().buffer
+      );
     }
 
     if (spec.hasFirstAction && spec.zipVariants.includes('complete')) {
       expectedComplete.add(key);
-      if (spec.hasMetadata && spec.userConfirmed) expectedReleasable.add(key);
+      if (spec.hasMetadata && userConfirmed) expectedReleasable.add(key);
     }
   }
 
+  const store = configureStore({
+    reducer: { unfinishedSheet: unfinishedSheetReducer },
+  });
+  const actions = createUnfinishedSheetActions({
+    getStore: () => store,
+    load: () => loadUnfinished(deps),
+    release: (ref, proof) => releaseUnfinished(ref, proof, deps),
+    complete: vi.fn(() => Promise.resolve({ kind: 'cancelled' as const })),
+    openRecording: (ref) => {
+      const session = sessionHandles.get(
+        `scenarios/${ref.scenarioName}/${ref.sessionName}`
+      );
+      return Promise.resolve(session ? { session, scenario } : null);
+    },
+    prepare: () => Promise.resolve(),
+    countFolder: () => Promise.resolve({ images: 1, bytes: 100 }),
+    contributors: () => [],
+    recallHandle: () => Promise.resolve(null),
+    estimate: () => Promise.resolve(undefined),
+    win: {
+      showDirectoryPicker: () => Promise.resolve(pickedFolder),
+    },
+  });
+
+  await actions.refresh();
+  await actions.matchFolder();
+
   // Matching itself must be read-only: every folder still exists after it.
-  const matched = await matchPickedZips(candidates, zips);
-  for (const { sessionName } of refs.values()) {
+  for (const key of sessionHandles.keys()) {
+    const sessionName = key.split('/').at(-1)!;
     await expect(
       scenario.getDirectoryHandle(sessionName)
     ).resolves.toBeDefined();
+    const card = store
+      .getState()
+      .unfinishedSheet.cards.find((c) => c.key === key);
+    expect(card?.zipMatch?.status === 'complete').toBe(
+      expectedComplete.has(key)
+    );
   }
 
-  await verifyReleases(
-    scenario,
-    deps,
-    refs,
-    matched,
-    expectedComplete,
-    expectedReleasable
-  );
+  // Drive the confirm gate through createUnfinishedSheetActions:
+  // without askFreeComplete + confirmFreeComplete, nothing is released.
+  if (userConfirmed) {
+    actions.askFreeComplete();
+    await actions.confirmFreeComplete();
+  } else {
+    // Calling confirmFreeComplete without opening the dialog must be a no-op,
+    // and opening the dialog without confirming must also delete nothing.
+    await actions.confirmFreeComplete();
+    actions.askFreeComplete();
+  }
+
+  for (const key of sessionHandles.keys()) {
+    const sessionName = key.split('/').at(-1)!;
+    const exists = await scenario.getDirectoryHandle(sessionName).then(
+      () => true,
+      () => false
+    );
+    expect(exists).toBe(!expectedReleasable.has(key));
+  }
 }
 
 describe('matched-zip release property over fake OPFS and fake zips', () => {
   // Why this test matters: deleting a browser copy based on a picked zip is
-  // irreversible; this verifies across random combinations of sessions and
-  // zips (including wrong-size entries, missing files, older layouts,
-  // unreadable files and unconfirmed matches) that a folder is deleted only
-  // when its matched zip holds every file with equal size and the user
-  // confirmed.
+  // irreversible; this drives the full matchFolder -> askFreeComplete ->
+  // confirmFreeComplete path across random combinations of sessions and zips
+  // (wrong-size entries, missing files, older layouts, unreadable files, and
+  // confirmed vs unconfirmed) so a folder is deleted only when its matched zip
+  // holds every file with equal size, session.json exists, and the user
+  // confirmed through the sheet's dialog.
   it('releases a browser copy only for a confirmed exact-size complete match', async () => {
     await expect(
       fc.assert(
         fc.asyncProperty(
           fc.array(sessionSpecArb, { minLength: 1, maxLength: 5 }),
+          fc.boolean(),
           checkScenario
         ),
         {
@@ -308,9 +303,9 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasMetadata: true,
                   extraImages: 1,
                   zipVariants: ['wrong-size'],
-                  userConfirmed: true,
                 },
               ],
+              true,
             ],
             [
               [
@@ -319,9 +314,9 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasMetadata: true,
                   extraImages: 1,
                   zipVariants: ['complete'],
-                  userConfirmed: false,
                 },
               ],
+              false,
             ],
             [
               [
@@ -330,9 +325,9 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasMetadata: true,
                   extraImages: 1,
                   zipVariants: ['older-layout'],
-                  userConfirmed: true,
                 },
               ],
+              true,
             ],
           ],
         }
