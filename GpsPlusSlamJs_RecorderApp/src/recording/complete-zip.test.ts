@@ -13,6 +13,7 @@ import {
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import {
   completeZip,
+  PICKED_ZIP_LIMITS,
   zipIdentity,
   type CompleteZipRequest,
 } from './complete-zip';
@@ -540,5 +541,14 @@ describe('completeZip', () => {
     );
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/level.json')).toBe('{"qr":true}');
+  });
+  // Why this test matters: the matcher and the in-place append read the same
+  // picked file under directory caps; the recorder's caps must come from the
+  // framework's, so raising one cannot make the append fall back on a zip the
+  // recorder accepted.
+  it('uses the framework append caps as the picked-zip limits', async () => {
+    const { ZIP_APPEND_DIRECTORY_LIMITS } =
+      await import('gps-plus-slam-app-framework/storage/zip-append');
+    expect(PICKED_ZIP_LIMITS).toBe(ZIP_APPEND_DIRECTORY_LIMITS);
   });
 });

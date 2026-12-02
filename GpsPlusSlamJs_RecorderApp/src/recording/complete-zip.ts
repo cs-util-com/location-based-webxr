@@ -50,6 +50,7 @@ import {
 import {
   appendEntriesToZipFile,
   inspectZipDirectory,
+  ZIP_APPEND_DIRECTORY_LIMITS,
   type ZipAppendEntry,
 } from 'gps-plus-slam-app-framework/storage/zip-append';
 import { assertSafeZipEntryPaths } from 'gps-plus-slam-app-framework/storage/zip-entry-path';
@@ -68,14 +69,12 @@ const FIRST_ACTION_PATH = 'actions/000001.json';
 /**
  * How large a picked zip's directory may be. A recording's own zip holds
  * one entry per image and per action, so an hour-long recording passes the
- * framework's default of 20 000 entries meant for downloaded tours; these
- * caps still stop a file that is no recording from exhausting memory (a
- * directory entry is under 100 bytes, so 200 000 entries fit in 32 MiB).
+ * framework's default of 20 000 entries meant for downloaded tours. These
+ * are the in-place append's own caps, so the matcher and the append accept
+ * the same files; they still stop a file that is no recording from
+ * exhausting memory.
  */
-export const PICKED_ZIP_LIMITS = {
-  maxEntries: 200_000,
-  maxDirectoryBytes: 32 * 1024 * 1024,
-} as const;
+export const PICKED_ZIP_LIMITS = ZIP_APPEND_DIRECTORY_LIMITS;
 
 /** Where the complete zip goes. */
 export type CompleteTarget = 'same-file' | 'new-file';
