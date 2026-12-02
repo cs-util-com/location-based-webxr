@@ -595,6 +595,42 @@ describe('completeZip', () => {
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
   });
 
+  // Why this test matters: a zip whose archive comment embeds a fake empty
+  // EOCD record could trick an append into overwriting from offset 0 and
+  // dropping existing entries; completeZip must fall back to a full rebuild
+  // and preserve every entry.
+  it('falls back to rebuild when the picked zip comment contains a fake EOCD record', async () => {
+    const session = await sessionFolder();
+    const fakeEocd = new Uint8Array(22);
+    new DataView(fakeEocd.buffer).setUint32(0, 0x06054b50, true);
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add('actions/000001.json', new TextReader(OWN_FIRST));
+    await writer.add('qr/code-1.png', new TextReader('qr-bytes'));
+    const old = new Uint8Array(
+      await (await writer.close(fakeEocd)).arrayBuffer()
+    );
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    expect(entries.get('actions/000001.json')).toBe(OWN_FIRST);
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('qr/code-1.png')).toBe('qr-bytes');
+  });
+
   // Why this test matters: the matcher and the in-place append read the same
   // picked file under directory caps; the recorder's caps must come from the
   // framework's, so raising one cannot make the append fall back on a zip the

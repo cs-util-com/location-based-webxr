@@ -394,4 +394,26 @@ describe('zip-append', () => {
     const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
     expect(after).toEqual(replacementSameSize);
   });
+
+  // Why this test matters: an archive comment can embed a fake EOCD record
+  // whose comment length reaches EOF (for example, an empty directory at
+  // offset 0). Accepting the last matching signature would overwrite the zip
+  // from offset 0; inspectZipDirectory must fall back when more than one
+  // EOCD candidate closes the file.
+  it('falls back when an archive comment contains a second EOCD candidate reaching EOF', async () => {
+    const fakeEocd = new Uint8Array(22);
+    new DataView(fakeEocd.buffer).setUint32(0, 0x06054b50, true);
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add('a.txt', new TextReader('hello'));
+    const bytes = new Uint8Array(
+      await (await writer.close(fakeEocd)).arrayBuffer()
+    );
+
+    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+  });
 });

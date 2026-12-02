@@ -11,7 +11,7 @@ In-place ZIP appender built directly on the ZIP binary format (PKWARE APPNOTE, i
   - Reads the tail EOCD record (and Zip64 locator + Zip64 EOCD when present) and parses the central directory without inflating any entry.
   - Returns `{ kind: 'ok', fileSize, cdOffset, cdSize, cdBytes, entryCount, fileEntryCount, entries, isZip64 }`. `entryCount` counts every central directory record, directory records such as `actions/` included; `fileEntryCount` counts file records only. `entries` maps each normalized file path (no leading `./`) to its unique `uncompressedSize` (`null` on duplicate path with conflicting sizes).
   - Returns `{ kind: 'fallback', reason, message }` for:
-    - `'unreadable-directory'` (missing EOCD, truncated/invalid CDFH, trailing bytes, an entry whose local header and data do not end before the central directory, or exceeds the directory caps);
+    - `'unreadable-directory'` (missing or ambiguous EOCD, truncated/invalid CDFH, trailing bytes, an entry whose local header and data do not end before the central directory, or exceeds the directory caps);
     - `'encrypted'` (general purpose bit 0 or 6 set, or WinZip AES method 99);
     - `'split-archive'` (multi-disk archive);
     - `'zip64-mismatch'` (Zip64 sentinels without locator, invalid/truncated Zip64 EOCD or extra field, or disagreement between Zip64 EOCD and standard EOCD).

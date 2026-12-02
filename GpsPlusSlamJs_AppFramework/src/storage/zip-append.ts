@@ -185,7 +185,7 @@ interface EocdInfo {
   readonly cdOffset: number;
 }
 
-async function readTailEocd(file: Blob): Promise<EocdInfo | null> {
+async function readTailEocd(file: Blob): Promise<EocdInfo | 'ambiguous' | null> {
   if (file.size < EOCD_MIN_LEN) return null;
   const tailLen = Math.min(file.size, EOCD_MIN_LEN + MAX_COMMENT_LEN);
   const tailStart = file.size - tailLen;
@@ -197,11 +197,13 @@ async function readTailEocd(file: Blob): Promise<EocdInfo | null> {
     tailBytes.byteOffset,
     tailBytes.byteLength
   );
+  let found: EocdInfo | null = null;
   for (let i = tailBytes.byteLength - EOCD_MIN_LEN; i >= 0; i -= 1) {
     if (view.getUint32(i, true) !== EOCD_SIG) continue;
     const commentLen = view.getUint16(i + 20, true);
     if (i + EOCD_MIN_LEN + commentLen !== tailBytes.byteLength) continue;
-    return {
+    if (found !== null) return 'ambiguous';
+    found = {
       eocdFileOffset: tailStart + i,
       diskNumber: view.getUint16(i + 4, true),
       cdStartDisk: view.getUint16(i + 6, true),
@@ -211,7 +213,7 @@ async function readTailEocd(file: Blob): Promise<EocdInfo | null> {
       cdOffset: view.getUint32(i + 16, true),
     };
   }
-  return null;
+  return found;
 }
 
 interface ResolvedBounds {
@@ -631,10 +633,12 @@ export async function inspectZipDirectory(
   file: Blob
 ): Promise<InspectZipDirectoryResult> {
   const eocd = await readTailEocd(file);
-  if (eocd === null) {
+  if (eocd === null || eocd === 'ambiguous') {
     return fallback(
       'unreadable-directory',
-      'End-of-central-directory record not found'
+      eocd === 'ambiguous'
+        ? 'Ambiguous end-of-central-directory records in archive tail'
+        : 'End-of-central-directory record not found'
     );
   }
   const bounds = await resolveDirectoryBounds(file, eocd);

@@ -201,6 +201,35 @@ export function matchFirstAction(
   return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
+async function inspectZipIdentity(
+  picked: Blob,
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<{ readonly identity: ZipIdentity; readonly fileCount: number | null }> {
+  if (picked.size === 0) return { identity: 'empty', fileCount: 0 };
+  const own = await readSessionFirstAction(sessionHandle);
+  try {
+    const budget = DecompressionBudget.forArchive(picked.size);
+    return await withCappedZipEntries(
+      picked,
+      async (entries) => {
+        const files = entries.filter(isFileEntry);
+        if (own === null) {
+          return { identity: 'unknown', fileCount: files.length };
+        }
+        const zipFirst = await readZipFirstAction(files, budget);
+        return {
+          identity: matchFirstAction(zipFirst, own),
+          fileCount: files.length,
+        };
+      },
+      PICKED_ZIP_LIMITS
+    );
+  } catch (err) {
+    log.info('The picked file does not read as a zip:', messageOf(err));
+    return { identity: 'unreadable', fileCount: null };
+  }
+}
+
 /**
  * Whether `picked` may be overwritten with the session's zip: `empty`, the
  * session's own zip (`same`), another zip (`other`), a readable zip whose
@@ -213,26 +242,7 @@ export async function zipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<ZipIdentity> {
-  if (picked.size === 0) return 'empty';
-  const own = await readSessionFirstAction(sessionHandle);
-  try {
-    const budget = DecompressionBudget.forArchive(picked.size);
-    return await withCappedZipEntries(
-      picked,
-      async (entries) => {
-        if (own === null) return 'unknown';
-        const zipFirst = await readZipFirstAction(
-          entries.filter(isFileEntry),
-          budget
-        );
-        return matchFirstAction(zipFirst, own);
-      },
-      PICKED_ZIP_LIMITS
-    );
-  } catch (err) {
-    log.info('The picked file does not read as a zip:', messageOf(err));
-    return 'unreadable';
-  }
+  return (await inspectZipIdentity(picked, sessionHandle)).identity;
 }
 
 type Resolved =
@@ -413,12 +423,22 @@ function filterContributorsForExistingZip(
 async function tryAppendZip(
   handle: FileSystemFileHandle,
   picked: Blob,
+  expectedFileCount: number | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number } | null> {
   const dir = await inspectZipDirectory(picked);
   if (dir.kind === 'fallback') {
     log.info(
       `Completing ${handle.name} via full rebuild (${dir.reason}: ${dir.message})`
+    );
+    return null;
+  }
+  if (
+    !dir.entries.has(FIRST_ACTION_PATH) ||
+    (expectedFileCount !== null && dir.fileEntryCount !== expectedFileCount)
+  ) {
+    log.info(
+      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js=${String(expectedFileCount)}, append=${dir.fileEntryCount}, hasFirstAction=${String(dir.entries.has(FIRST_ACTION_PATH))})`
     );
     return null;
   }
@@ -546,6 +566,7 @@ function identityRefusal(
 async function appendOrRebuild(
   handle: FileSystemFileHandle,
   picked: Blob,
+  expectedFileCount: number | null,
   old: Blob | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number }> {
@@ -554,7 +575,7 @@ async function appendOrRebuild(
     return writeZip(handle, old, request);
   }
   return (
-    (await tryAppendZip(handle, picked, request)) ??
+    (await tryAppendZip(handle, picked, expectedFileCount, request)) ??
     (await writeZip(handle, old, request))
   );
 }
@@ -572,10 +593,8 @@ export async function completeZip(
   const { handle } = resolved;
   try {
     const picked = await handle.getFile();
-    const refused = identityRefusal(
-      await zipIdentity(picked, request.sessionHandle),
-      handle.name
-    );
+    const inspected = await inspectZipIdentity(picked, request.sessionHandle);
+    const refused = identityRefusal(inspected.identity, handle.name);
     if (refused !== null) return refused;
     await request.prepare?.();
     // Counted after prepare (which may add session.json) and before the
@@ -587,6 +606,7 @@ export async function completeZip(
     const { bytes, fileCount } = await appendOrRebuild(
       handle,
       picked,
+      inspected.fileCount,
       old,
       request
     );
