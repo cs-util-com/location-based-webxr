@@ -147,6 +147,7 @@ import {
 import {
   setImportedRefPointEntries,
   selectImportedKnownAnchors,
+  selectImportedRefPointEntries,
   type RefPointEntry,
 } from './state/ref-points-slice';
 
@@ -779,6 +780,13 @@ export async function resetForNewRecording(): Promise<void> {
   // Reset recording-level counters
   gpsEventVisualizer.clearAll();
 
+  // The fresh store starts with no ref points: keep the imported ones to
+  // carry over while the read folder stays granted. The finished session's
+  // own marks stay behind with it.
+  const importedEntries = selectImportedRefPointEntries(
+    store.getState().refPoints
+  );
+
   // Fresh store for next session. The debug wheel follows storeRef; a wheel
   // suspended by a replay swap must be resumed onto the new live store or it
   // would silently hold every change (PR #409 review) - same order as the
@@ -801,8 +809,10 @@ export async function resetForNewRecording(): Promise<void> {
   // Issue 7 Phase 2: Reset navigation state to setup screen
   replaceScreenState('setup');
 
-  // If folder permission is still valid, update folder status display
+  // If folder permission is still valid, carry the imported ref points into
+  // the new store and show their count
   if (folderStillGranted) {
+    store.dispatch(setImportedRefPointEntries([...importedEntries]));
     // Defensive: getReadFolderHandle() should be non-null when folderStillGranted
     // is true, but we guard to satisfy TypeScript and tolerate future refactors.
     const folderHandle = getReadFolderHandle();

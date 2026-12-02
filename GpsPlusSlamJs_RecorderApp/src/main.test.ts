@@ -184,9 +184,11 @@ vi.mock('./state/recorder-store', async () => {
   );
   return {
     ...actual,
-    // A new store starts with a fresh packaging slice, like the real one.
+    // A new store starts with a fresh packaging slice and no ref points,
+    // like the real one, so a test sees what a store swap drops.
     createRecorderStore: () => {
       delete (mockState as Record<string, unknown>).sessionExport;
+      mockState.refPoints = { entries: [] };
       return mockStore;
     },
   };
@@ -2097,6 +2099,49 @@ describe('resetForNewRecording (soft reset)', () => {
     });
     // Imported ref points should be preserved
     expect(getImportedRefPoints()).toHaveLength(1);
+  });
+
+  // Why this test matters: the soft reset swaps in a fresh store, which starts
+  // with no ref points. The folder status must show the imported points the
+  // user still has, and the store the app uses afterwards must still hold
+  // them (the proximity check and the picker read it), while the finished
+  // session's own marks stay behind with that session.
+  it('keeps the imported ref points and shows their count after the store swap', async () => {
+    vi.mocked(hasReadFolderPermission).mockResolvedValue(true);
+    vi.mocked(getReadFolderHandle).mockReturnValue({
+      name: 'TestFolder',
+    } as unknown as FileSystemDirectoryHandle);
+    vi.mocked(updateFolderStatus).mockClear();
+
+    setImportedRefPointsForTesting([
+      { id: 'bench', name: 'bench', lat: 50, lon: 8 },
+      { id: 'tree', name: 'tree', lat: 50.1, lon: 8.1 },
+    ]);
+    // A mark of the finished session (timestamp > 0) is not an import.
+    mockState.refPoints = {
+      entries: [
+        ...(mockState.refPoints?.entries ?? []),
+        {
+          id: 'gate',
+          timestamp: 1234,
+          rawGpsPoint: { id: 'g', latitude: 50.2, longitude: 8.2 },
+        },
+      ],
+    };
+
+    await resetForNewRecording();
+
+    expect(vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0]).toBe(
+      '✅ TestFolder (2 ref pts)'
+    );
+    expect(getImportedRefPoints().map((p) => p.h3Index)).toEqual([
+      'bench',
+      'tree',
+    ]);
+    expect(mockState.refPoints?.entries.map((e) => e.id)).toEqual([
+      'bench',
+      'tree',
+    ]);
   });
 
   // Why this test matters: When the read folder permission has been revoked

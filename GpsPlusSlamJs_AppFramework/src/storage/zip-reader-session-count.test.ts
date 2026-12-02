@@ -48,6 +48,10 @@ vi.mock('@zip.js/zip.js', async (importOriginal) => {
         },
       ]);
     }
+    // The capped listing (`listZipEntriesCapped`) walks the generator.
+    async *getEntriesGenerator(): AsyncGenerator<unknown> {
+      yield* await this.getEntries();
+    }
     close(): Promise<void> {
       return Promise.resolve();
     }

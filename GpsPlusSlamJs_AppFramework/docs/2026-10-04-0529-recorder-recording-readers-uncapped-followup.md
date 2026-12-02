@@ -1,6 +1,6 @@
 # The Recorder's recording readers inflate without the K0 caps - followup
 
-Status: open. Filed 2026-10-04 from the K0 milestone review of the tour kit
+Status: done (2026-12-02, see "What changed" at the end). Filed 2026-10-04 from the K0 milestone review of the tour kit
 (finding R10; plan `GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`
 in the primary repo, §10). The review's verdict was "fix what the Tour
 Viewer reaches, file the rest"; this is the rest.
@@ -59,6 +59,58 @@ DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes)` for a Blob).
   in the console rather than silent.
 - Tests in the shape of `capped-zip-entries.test.ts`: a deflated bomb and a
   crafted end record per reader.
+
+## What changed
+
+Every read of a user-picked zip listed above, and three Recorder readers
+found with them, now goes through the caps. `withCappedZipEntries`
+(`zip-reader.ts`) is the one capped open: it now takes a `Blob` or any
+`ZipSource` (bytes or a zip.js `Reader`), so no second implementation was
+needed. Each over-cap test was written first and seen failing.
+
+- `readZipEntries`, and so `loadActionsFromZip` and `loadEntriesFromSubdir`:
+  list through `withCappedZipEntries`; a directory past the caps rejects
+  with `ArchiveLimitError`.
+- `loadEntriesFromSubdir(...).getText()`: inflates through
+  `readZipEntryText` with `maxTextEntryBytes` under one budget per archive.
+- Both session metadata loaders: one private helper over the capped
+  listing; the declared-size refusal and the inflated-byte count are kept.
+- `loadGpsPathFromBlob`: capped listing, each action through
+  `readZipEntryText` with `maxFileSize` under `forArchive(blob.size)`; a
+  refusal keeps the contract (`[]`) and logs a warning.
+- `embedCoverageInSessionJson`: capped listing and `session.json` read with
+  the text cap; a refusal keeps the contract (the input zip returned
+  untouched, with the existing warning).
+- Recorder `ref-point-zip-helpers.ts`: capped listing (a refusal rejects the
+  call, as a non-zip did) and each definition with the text cap (a refusal
+  is one entry error).
+- Recorder `zip-frame-blob-source.ts`: capped listing and each frame through
+  `readZipEntryBlob` under the archive's budget.
+- Recorder `qr/qr-level-source.ts`: the remote level archive read through a
+  `ByteSourceReader` with the directory cap, `listZipEntriesCapped` and the
+  text cap; a directory refusal reads as `failed`, an over-cap level entry
+  as `absent` (the shared `parseQrLevelEntries` rule).
+
+Cap values, each checked over a range rather than at one value:
+
+- `maxTextEntryBytes` 16 MiB for JSON read whole: the largest measured
+  session or level JSON is about 210 KB (80x headroom); 1 MiB would still
+  hold it (about 5x).
+- The archive total (ratio 20, floor 64 MiB) for GPS actions and frames:
+  stored recordings inflate about 1.0x, re-deflated JSON about 10.4x; a
+  ratio of 10 would refuse the latter.
+- `MAX_ACTION_FILE_SIZE` (1 MB per action) is unchanged.
+- The directory caps of a recording's zip: `RECORDING_DIRECTORY_LIMITS`
+  (`zip-reader.ts`), the in-place append's 200 000 entries and 32 MiB
+  directory, not the downloaded-tour default of 20 000 and 16 MiB. A
+  recording holds one entry per action and per image: about 20 000 an hour
+  at the shipped defaults, about 50 000 at the fastest settings and about
+  1 100 at the slowest, so the default would refuse an hour-long recording
+  the append still extends. Every reader of a recording passes it.
+
+Not covered here: `zip-append.ts`, on an open change of its own, parses the
+directory itself; its caps are the ones the recording readers now share,
+and the constant could move into `archive-limits.ts` once that change lands.
 
 ## Related
 

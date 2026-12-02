@@ -16,6 +16,10 @@ This module is the entry point that runs on page load. It also exports the follo
 | `setCurrentScenarioName(name)`           | `(string) => void`       | Sets current scenario name (test-only).                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `handleRefPointIndexingSettled(outcome)` | `(outcome) => void`      | Terminal-outcome handler of the eager folder-import ref-point indexing pass (D2/D3, 2026-07-05): success → durable bar end state via `setFolderImportProgress` + "Recovered N reference points from M recordings" info toast when N > 0 (visible inside AR; quiet when N = 0); error → bar reset + error toast; aborted → silent bar reset. Wired as the folder-manager's `onIndexingSettled` dep; exported for testing.                                                                           |
 
+- **The soft reset and the imported ref points:** `resetForNewRecording()` reads the imported entries (`selectImportedRefPointEntries`, the `timestamp === 0` sidecar marker) from the old store before the swap, because the fresh store starts with none.
+  - Read folder permission still granted: it sets them on the new store and the folder status shows their count. The finished session's own marks are not carried.
+  - Permission lost: the new store keeps no imported ref points.
+
 ## Internal Flow
 
 1. **Check WebXR support** - Exits early with error if unsupported
@@ -182,6 +186,7 @@ import './main';
     - Calls all cleanup functions (hideSessionSummary, resetForNewSession, etc.)
     - Creates a fresh store
     - Keeps folder when read permission still granted
+    - Carries the imported ref points into the new store, without the finished session's marks, and shows their count in the folder status
     - Clears folder + imported ref points when permission lost
     - Graceful handling of permission check returning false
     - Ends the WebXR session exactly once (so the next Enter AR passes the

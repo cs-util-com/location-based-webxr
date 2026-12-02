@@ -8,6 +8,9 @@
  *     the first non-null `name` per cell (matches today's behaviour
  *     pinned by `aachen-recording-audit`), and surfaces `lat`/`lon`
  *     from a representative entry.
+ *   - `selectImportedRefPointEntries` keeps the imported (timestamp 0)
+ *     entries whole and in order.
+ *   - `selectImportedKnownAnchors` maps those entries to anchors.
  *   - `countEntriesByCellInSession` returns a Map<id, count> filtered
  *     by inclusive [start, end] timestamp range.
  *
@@ -21,6 +24,7 @@ import {
   countEntriesByCellInSession,
   refPointsReducer,
   selectImportedKnownAnchors,
+  selectImportedRefPointEntries,
   selectKnownAnchorsByCell,
   selectRefPointEntries,
   setImportedRefPointEntries,
@@ -181,6 +185,33 @@ describe('selectImportedKnownAnchors', () => {
     const b = selectImportedKnownAnchors(withEntries([]));
     expect(a).toEqual([]);
     expect(a).toBe(b);
+  });
+});
+
+describe('selectImportedRefPointEntries', () => {
+  // Why this test matters: the soft reset carries the imported entries
+  // into a fresh store, and the imported-anchor selector projects the same
+  // set. Both read this one selector, so the `timestamp === 0` import marker
+  // has a single home and the two cannot disagree about what an import is.
+  it('returns the imported (timestamp 0) entries whole, in order, without live observations', () => {
+    const a0 = { ...importedA, timestamp: 0 };
+    const b0 = { ...importedB, timestamp: 0 };
+    const state = withEntries([a0, observationA, b0]);
+    expect(selectImportedRefPointEntries(state)).toEqual([a0, b0]);
+  });
+
+  it('memoises on the entries reference', () => {
+    const state = withEntries([{ ...importedA, timestamp: 0 }]);
+    expect(selectImportedRefPointEntries(state)).toBe(
+      selectImportedRefPointEntries(state)
+    );
+  });
+
+  it('returns a stable empty sentinel when no imports exist', () => {
+    const empty1 = selectImportedRefPointEntries(withEntries([observationA]));
+    const empty2 = selectImportedRefPointEntries(withEntries([]));
+    expect(empty1).toEqual([]);
+    expect(empty1).toBe(empty2);
   });
 });
 

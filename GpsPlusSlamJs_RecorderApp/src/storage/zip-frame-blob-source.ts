@@ -12,12 +12,12 @@
  * can skip the frame without throwing.
  */
 
+import { type Entry } from '@zip.js/zip.js';
 import {
-  BlobWriter,
-  type Entry,
-  Uint8ArrayReader,
-  ZipReader,
-} from '@zip.js/zip.js';
+  DecompressionBudget,
+  readZipEntryBlob,
+} from 'gps-plus-slam-app-framework/storage';
+import { readZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import {
   SESSION_IMAGES_DIR,
   LEGACY_SESSION_IMAGES_DIR,
@@ -48,12 +48,19 @@ function swapImagesDirPrefix(path: string): string | null {
  * Reads the zip's central directory once; the returned lookup
  * function holds a reference to the entry index for the lifetime of
  * the replay session.
+ *
+ * Replay accepts any zip the user picks, so it is read under the archive
+ * caps: the directory through `readZipEntries` (rejects with
+ * `ArchiveLimitError` past `maxDirectoryBytes` or `maxEntries`), and each
+ * frame under one `DecompressionBudget` for the archive (a lookup rejects
+ * with `ArchiveLimitError` once a frame passes `maxEntryBytes` or the
+ * archive's total; re-reading a frame costs nothing more).
  */
 export async function createZipFrameBlobSource(
   zipData: Uint8Array
 ): Promise<FrameBlobSource> {
-  const reader = new ZipReader(new Uint8ArrayReader(zipData));
-  const entries = await reader.getEntries();
+  const entries = await readZipEntries(zipData);
+  const budget = DecompressionBudget.forArchive(zipData.length);
   const byPath = new Map<string, Entry>();
   for (const entry of entries) {
     if (entry.directory) continue;
@@ -68,6 +75,6 @@ export async function createZipFrameBlobSource(
       if (swapped) entry = byPath.get(swapped);
     }
     if (!entry || entry.directory) return null;
-    return entry.getData(new BlobWriter('image/jpeg'));
+    return readZipEntryBlob(entry, budget, 'image/jpeg');
   };
 }
