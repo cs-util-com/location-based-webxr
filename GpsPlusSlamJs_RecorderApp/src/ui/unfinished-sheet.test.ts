@@ -666,6 +666,7 @@ describe('unfinished sheet view', () => {
         total: 189,
         unreadable: 0,
         cancelled: false,
+        comparedKeys: [keyA, keyB, keyC],
         notice: 'Checked 189 zips.',
       })
     );
@@ -901,5 +902,42 @@ describe('unfinished sheet view', () => {
     );
     expect(groups).not.toContain('No zip found');
     expect(groups).toEqual(['Zip complete', 'Not checked yet']);
+  });
+
+  // Why this test matters: recordings that were skipped from comparison must
+  // sit under "Could not compare" with a clear reason, never under "No zip
+  // found" which invites accepting loss.
+  it('groups uncomparable cards under Could not compare with the reason', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 2,
+        total: 2,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [],
+        uncomparable: {
+          [keyA]: 'no-first-action',
+          [keyB]: 'folder-unreadable',
+        },
+        notice:
+          'Checked 2 zips: 0 complete, 0 missing files, 0 not found, 2 could not be compared.',
+      })
+    );
+
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).toEqual(['Could not compare']);
+    expect(groups).not.toContain('No zip found');
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    const cardB = t.r.sheet.querySelector(
+      `article[data-key="${keyB}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('first action cannot be read');
+    expect(text(cardB)).toContain('folder could not be opened');
   });
 });

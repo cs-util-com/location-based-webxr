@@ -185,6 +185,8 @@ describe('matchPickedZips', () => {
     });
     expect(result.matches.has('d')).toBe(false);
     expect(result.matches.has('e')).toBe(false);
+    expect([...result.comparedKeys].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(result.uncomparable.get('e')).toBe('no-first-action');
   });
 
   // Why this test matters: older recorder zips used frames/ instead of

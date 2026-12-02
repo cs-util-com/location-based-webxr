@@ -8,7 +8,7 @@ Matches recording folders in browser storage (OPFS) against zip files picked fro
 
 - `collectZipSourcesFromDirectory(dir, signal?)`: walks `.zip` files in `dir` and nested folders (up to depth 3), returning read-only `PickedZipSource` items with `writableHandle: null`.
 - `zipSourcesFromPickedFiles(handles)`: wraps handles returned by `showOpenFilePicker({ multiple: true })` with `writableHandle` preserved so "Complete" can ask write permission on the matched file first.
-- `matchPickedZips(sessions, zips, options?)`: indexes sessions by `actions/000001.json` (`readSessionFirstAction` from `complete-zip.ts`), opens each zip once under `PICKED_ZIP_LIMITS`, inflates only `actions/000001.json` (`readZipFirstAction`), verifies byte equality (`matchFirstAction`), and compares every file of a matched session folder (`listSessionFiles`) against the central directory's `uncompressedSize`. Reports progress per zip via `onProgress`, emits upgrades via `onMatch`, and stops cleanly when `signal` aborts.
+- `matchPickedZips(sessions, zips, options?)`: indexes sessions by `actions/000001.json` (`readSessionFirstAction` from `complete-zip.ts`), opens each zip once under `PICKED_ZIP_LIMITS`, inflates only `actions/000001.json` (`readZipFirstAction`), verifies byte equality (`matchFirstAction`), and compares every file of a matched session folder (`listSessionFiles`) against the central directory's `uncompressedSize`. Reports progress per zip via `onProgress`, emits upgrades via `onMatch`, stops cleanly when `signal` aborts, and returns `comparedKeys` (sessions actually compared) plus `uncomparable` (sessions skipped with reason `'folder-unreadable'` or `'no-first-action'`).
 
 ## Invariants and defensive measures
 

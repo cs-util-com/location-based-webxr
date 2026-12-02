@@ -361,7 +361,11 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
 }
 
 function matchedFileName(card: UnfinishedCard): string | null {
-  if (card.zipMatch && card.zipMatch.status !== 'none') {
+  if (
+    card.zipMatch &&
+    (card.zipMatch.status === 'complete' ||
+      card.zipMatch.status === 'incomplete')
+  ) {
     return card.zipMatch.fileName;
   }
   return card.fileName;
@@ -402,6 +406,17 @@ function cardFileBox(card: UnfinishedCard): HTMLElement {
   return file;
 }
 
+function uncomparableText(
+  match: Extract<CardZipMatch, { status: 'uncomparable' }>
+): string {
+  switch (match.reason) {
+    case 'folder-unreadable':
+      return "Could not compare: this recording's folder could not be opened.";
+    case 'no-first-action':
+      return "Could not compare: this recording's first action cannot be read.";
+  }
+}
+
 function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
   if (card.zipMatch?.status === 'complete') {
     return el(
@@ -414,6 +429,9 @@ function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
     const line = el('div', 'missing');
     line.append(icon('warn'), el('span', '', missingMatchText(card.zipMatch)));
     return line;
+  }
+  if (card.zipMatch?.status === 'uncomparable') {
+    return el('div', 'meta', uncomparableText(card.zipMatch));
   }
   return null;
 }
@@ -673,6 +691,9 @@ function matchedCardGroups(
   const none = state.cards.filter(
     (c) => isUndecided(c) && c.zipMatch?.status === 'none'
   );
+  const uncomparable = state.cards.filter(
+    (c) => isUndecided(c) && c.zipMatch?.status === 'uncomparable'
+  );
   const unchecked = state.cards.filter(
     (c) => isUndecided(c) && c.zipMatch === null
   );
@@ -695,6 +716,7 @@ function matchedCardGroups(
   }
   appendCardGroup(parts, 'Zip misses files', incomplete, busy);
   appendCardGroup(parts, 'No zip found', none, busy, 'calm');
+  appendCardGroup(parts, 'Could not compare', uncomparable, busy, 'calm');
   appendCardGroup(parts, 'Not checked yet', unchecked, busy, 'calm');
   appendCardGroup(parts, 'Decided', decided, busy, 'ok');
   return parts;

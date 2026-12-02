@@ -189,7 +189,11 @@ function refOf(card: UnfinishedCard): SessionFolderRef {
 }
 
 function zipNameOf(card: UnfinishedCard): string {
-  if (card.zipMatch && card.zipMatch.status !== 'none') {
+  if (
+    card.zipMatch &&
+    (card.zipMatch.status === 'complete' ||
+      card.zipMatch.status === 'incomplete')
+  ) {
     return card.zipMatch.fileName;
   }
   return card.fileName ?? `${card.sessionName}.zip`;
@@ -390,7 +394,13 @@ export function createUnfinishedSheetActions(
     outcome: ZipMatchOutcome,
     prev: CardZipMatch | null
   ): boolean {
-    if (prev === null || prev.status === 'none') return true;
+    if (
+      prev === null ||
+      prev.status === 'none' ||
+      prev.status === 'uncomparable'
+    ) {
+      return true;
+    }
     if (outcome.status === 'complete') return prev.status !== 'complete';
     if (prev.status === 'complete') return false;
     return outcome.filesFound > prev.filesFound;
@@ -426,7 +436,9 @@ export function createUnfinishedSheetActions(
     checked: number,
     total: number,
     unreadable: number,
-    cancelled: boolean
+    cancelled: boolean,
+    comparedKeys: ReadonlySet<string>,
+    uncomparable: ReadonlyMap<string, unknown>
   ): string {
     if (cancelled) {
       return `Stopped after checking ${checked} of ${total} zip${total === 1 ? '' : 's'}.`;
@@ -440,13 +452,26 @@ export function createUnfinishedSheetActions(
       (c) => c.zipMatch?.status === 'incomplete'
     ).length;
     const noneCount = cards.filter(
-      (c) => c.zipMatch === null || c.zipMatch.status === 'none'
+      (c) =>
+        comparedKeys.has(c.key) &&
+        c.zipMatch?.status !== 'complete' &&
+        c.zipMatch?.status !== 'incomplete'
     ).length;
+    const uncomparableCount = cards.filter(
+      (c) =>
+        uncomparable.has(c.key) &&
+        c.zipMatch?.status !== 'complete' &&
+        c.zipMatch?.status !== 'incomplete'
+    ).length;
+    const uncomparablePart =
+      uncomparableCount > 0
+        ? `, ${uncomparableCount} could not be compared`
+        : '';
     const skipped =
       unreadable > 0
         ? ` (${unreadable} unreadable file${unreadable === 1 ? '' : 's'} skipped)`
         : '';
-    return `Checked ${checked} zip${checked === 1 ? '' : 's'}: ${completeCount} complete, ${incompleteCount} missing files, ${noneCount} not found${skipped}.`;
+    return `Checked ${checked} zip${checked === 1 ? '' : 's'}: ${completeCount} complete, ${incompleteCount} missing files, ${noneCount} not found${uncomparablePart}${skipped}.`;
   }
 
   async function runMatch(
@@ -491,11 +516,15 @@ export function createUnfinishedSheetActions(
           total: result.total,
           unreadable: result.unreadable,
           cancelled: result.cancelled,
+          comparedKeys: [...result.comparedKeys],
+          uncomparable: Object.fromEntries(result.uncomparable),
           notice: matchSummaryNotice(
             result.checked,
             result.total,
             result.unreadable,
-            result.cancelled
+            result.cancelled,
+            result.comparedKeys,
+            result.uncomparable
           ),
         })
       );

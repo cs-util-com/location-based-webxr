@@ -332,6 +332,7 @@ describe('unfinished sheet slice', () => {
         total: 10,
         unreadable: 1,
         cancelled: false,
+        comparedKeys: [keyA, keyB, keyC],
         notice: 'Checked 10 zips.',
       })
     );
@@ -440,5 +441,31 @@ describe('unfinished sheet slice', () => {
       reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
     ).toBeNull();
     expect(reduce(s, freeCompleteStarted([keyA])).cards[0]?.phase).toBe('open');
+  });
+
+  // Why this test matters: sessions whose folder could not be opened or whose
+  // first action could not be read were never compared against any zip; they
+  // must get status 'uncomparable' with the reason, never 'none', and cards
+  // omitted from both lists stay unchecked (null).
+  it('stamps none only on comparedKeys and marks uncomparable sessions with their reason', () => {
+    let s = loaded();
+    s = reduce(
+      s,
+      matchScanFinished({
+        checked: 3,
+        total: 3,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [keyA],
+        uncomparable: { [keyB]: 'no-first-action' },
+        notice: 'Checked 3 zips.',
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+    expect(s.cards[1]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'no-first-action',
+    });
+    expect(s.cards[2]?.zipMatch).toBeNull();
   });
 });

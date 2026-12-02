@@ -39,6 +39,14 @@ export interface CardNotice {
   readonly noRetry?: boolean;
 }
 
+/** Why a card's recording could not be compared against picked zips. */
+export type ZipUncomparableReason = 'folder-unreadable' | 'no-first-action';
+
+const UNCOMPARABLE_REASONS: ReadonlySet<unknown> = new Set([
+  'folder-unreadable',
+  'no-first-action',
+]);
+
 /** Result of matching a card's browser copy against picked zips on the phone. */
 export type CardZipMatch =
   | {
@@ -57,7 +65,8 @@ export type CardZipMatch =
       readonly missingImages: number;
       readonly missingOther: number;
     }
-  | { readonly status: 'none' };
+  | { readonly status: 'none' }
+  | { readonly status: 'uncomparable'; readonly reason: ZipUncomparableReason };
 
 /** Progress and outcome of the sheet's read-only zip matching scan. */
 interface MatchScanState {
@@ -244,8 +253,14 @@ function isBetterCardMatch(
   next: CardZipMatch,
   current: CardZipMatch | null
 ): boolean {
-  if (current === null || current.status === 'none') return true;
-  if (next.status === 'none') return false;
+  if (
+    current === null ||
+    current.status === 'none' ||
+    current.status === 'uncomparable'
+  ) {
+    return next.status !== 'none' && next.status !== 'uncomparable';
+  }
+  if (next.status === 'none' || next.status === 'uncomparable') return false;
   if (next.status === 'complete') return true;
   if (current.status === 'complete') return false;
   return next.filesFound >= current.filesFound;
@@ -417,6 +432,8 @@ const unfinishedSheetSlice = createSlice({
         unreadable: number;
         cancelled: boolean;
         notice: string | null;
+        comparedKeys?: readonly string[];
+        uncomparable?: Readonly<Record<string, ZipUncomparableReason>>;
       }>
     ) {
       const p = action.payload;
@@ -437,8 +454,25 @@ const unfinishedSheetSlice = createSlice({
         notice: p.notice,
       };
       if (!p.cancelled && p.checked > 0) {
+        const compared = new Set(p.comparedKeys ?? []);
+        const uncomparable = p.uncomparable ?? {};
         for (const c of state.cards) {
-          if (c.phase === 'open' && c.zipMatch === null) {
+          if (c.phase !== 'open') continue;
+          if (c.zipMatch !== null && c.zipMatch.status !== 'uncomparable') {
+            continue;
+          }
+          const reason = Object.prototype.hasOwnProperty.call(
+            uncomparable,
+            c.key
+          )
+            ? uncomparable[c.key]
+            : undefined;
+          if (UNCOMPARABLE_REASONS.has(reason)) {
+            c.zipMatch = {
+              status: 'uncomparable',
+              reason: reason as ZipUncomparableReason,
+            };
+          } else if (compared.has(c.key)) {
             c.zipMatch = { status: 'none' };
           }
         }
