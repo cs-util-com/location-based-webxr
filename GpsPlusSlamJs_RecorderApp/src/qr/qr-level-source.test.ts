@@ -439,14 +439,38 @@ describe('createQrLevelSource — reading a real archive', () => {
     await writer.add(`qr/${id}.json`, new TextReader(level));
     const bytes = new Uint8Array(await (await writer.close()).arrayBuffer());
 
+    // Where this code's entry starts, so the spec pins the mechanism, not
+    // only the outcome: a change that read the entry and then dropped it
+    // would still give `absent`. Opening an entry starts with a read at its
+    // local header; an earlier entry's chunk may run past it, so only a
+    // read STARTING inside this entry counts.
+    const { Uint8ArrayReader, ZipReader } = await import('@zip.js/zip.js');
+    const listing = new ZipReader(new Uint8ArrayReader(bytes));
+    const ours = (await listing.getEntries()).find(
+      (e) => e.filename === `qr/${id}.json`
+    )!;
+    await listing.close();
+    const oursStart = ours.offset;
+    const oursEnd =
+      ours.offset + 30 + ours.filename.length + ours.compressedSize;
+    const reads: Array<[number, number]> = [];
+    const counted = bytesSource(bytes);
+    const read = counted.read;
+    counted.read = (offset, length) => {
+      reads.push([offset, length]);
+      return read(offset, length);
+    };
+
     const source = createQrLevelSource({
       allowedHosts: HOSTS,
       assetPrefix: 'https://assets.test/',
-      openArchive: () =>
-        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+      openArchive: () => Promise.resolve({ source: counted, dispose: vi.fn() }),
     });
     await source.fetchLevel(OURS);
     expect(source.stateFor(OURS)?.kind).toBe('absent');
+    expect(
+      reads.filter(([offset]) => offset >= oursStart && offset < oursEnd)
+    ).toEqual([]);
   });
 
   it('refuses an archive whose end record declares a directory past the cap', async () => {
