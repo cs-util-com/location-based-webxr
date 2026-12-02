@@ -117,7 +117,9 @@ Decision record:
   rejects, which `fetchLevel` reports as `failed` like any transport error.
   An entry past the text cap reads as `absent`: the framework's
   `parseQrLevelEntries` (shared with the Tour Viewer) treats a failed entry
-  read as a missing level, and that rule is kept.
+  read as a missing level, and that rule is kept. After a refusal at the
+  archive's total no further level is read (each is refused without an
+  inflate), so a crafted archive cannot start one inflate per entry.
 
 ## Tests
 
@@ -127,7 +129,8 @@ payload; a placeholder rather than a rejection when the archive cannot open;
 one open for many concurrent frames; a transport failure retried only after
 its backoff; an absent level never re-asked; nothing opened after dispose;
 and against a real archive, a level entry inflating past the text cap read
-as `absent` and an end record declaring a directory past the cap as `failed`.
+as `absent`, no level read after the archive total is spent, and an end
+record declaring a directory past the cap as `failed`.
 
 - **The LOSER of the deadline race is disposed too** (PR #383 review). Only
   the winner reaches the `finally` that disposes the archive, so an open

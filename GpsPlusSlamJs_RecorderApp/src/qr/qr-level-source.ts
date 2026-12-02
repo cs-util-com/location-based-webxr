@@ -28,6 +28,7 @@ import { openRemoteArchive } from 'gps-plus-slam-app-framework/storage';
 // address nothing fetches.
 import { normalizeShareUrl } from 'gps-plus-slam-app-framework/storage/share-link';
 import {
+  ArchiveLimitError,
   ByteSourceReader,
   DEFAULT_ARCHIVE_LIMITS,
   DecompressionBudget,
@@ -444,8 +445,11 @@ function launchPayloadOf(text: string): string | null {
 /** Read every level out of an opened archive. The archive comes from a link
  *  on a printed sticker, so it is read under the archive caps: the
  *  directory under `maxDirectoryBytes` and `maxEntries`, each level under
- *  `maxTextEntryBytes` and the archive's `DecompressionBudget`. A refusal
- *  (`ArchiveLimitError`) rejects, like any other failed read. */
+ *  `maxTextEntryBytes` and the archive's `DecompressionBudget`. A directory
+ *  refusal (`ArchiveLimitError`) rejects, like any other failed read; a
+ *  level refused at a cap is no level (`parseQrLevelEntries` skips a failed
+ *  entry read), and after a refusal at the archive's total no further level
+ *  is read. */
 async function readLevels(
   archive: OpenedArchiveLike
 ): Promise<ReadonlyMap<string, QrLevel>> {
@@ -460,14 +464,26 @@ async function readLevels(
     const byName = new Map(
       entries.flatMap((e) => (e.directory ? [] : [[e.filename, e] as const]))
     );
-    return await parseQrLevelEntries([...byName.keys()], (name) => {
+    // The first refusal at the archive's total ends the reads: only an entry
+    // under the unspent remainder (less than one chunk) could still read, so
+    // every later level is refused without starting an inflate.
+    let spent: ArchiveLimitError | null = null;
+    return await parseQrLevelEntries([...byName.keys()], async (name) => {
+      if (spent !== null) throw spent;
       const entry = byName.get(name);
       if (entry === undefined) throw new Error(`missing entry: ${name}`);
-      return readZipEntryText(
-        entry,
-        budget,
-        DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
-      );
+      try {
+        return await readZipEntryText(
+          entry,
+          budget,
+          DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
+        );
+      } catch (err) {
+        if (err instanceof ArchiveLimitError && err.kind === 'total-bytes') {
+          spent = err;
+        }
+        throw err;
+      }
     });
   } finally {
     await reader.close();

@@ -411,6 +411,44 @@ describe('createQrLevelSource — reading a real archive', () => {
     expect(source.stateFor(OURS)?.kind).toBe('absent');
   });
 
+  it('inflates no level after the archive total is spent', async () => {
+    // Why: once one level is refused at the archive's total, every later
+    // level entry would still start an inflate and be refused in turn, up to
+    // the entry cap, on an archive a sticker points at. The reads stop
+    // there: this code's small level, listed after five definitions that
+    // pass the 64 MiB floor, is not read, so the code reads as absent.
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { qrCodeId } =
+      await import('gps-plus-slam-app-framework/utils/qr-payload/qr-code-id');
+    const id = await qrCodeId(OURS);
+    const level = JSON.stringify({
+      version: 1,
+      qr: {
+        physicalSizeM: 0.16,
+        geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 90 },
+      },
+    });
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 9,
+    });
+    const big = level + ' '.repeat(15 * 1024 * 1024);
+    for (let i = 1; i <= 5; i += 1) {
+      await writer.add(`qr/00000000000${i}.json`, new TextReader(big));
+    }
+    await writer.add(`qr/${id}.json`, new TextReader(level));
+    const bytes = new Uint8Array(await (await writer.close()).arrayBuffer());
+
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () =>
+        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    expect(source.stateFor(OURS)?.kind).toBe('absent');
+  });
+
   it('refuses an archive whose end record declares a directory past the cap', async () => {
     // Why: zip.js reads the directory an end record declares in ONE read
     // before a single entry is counted, so only the reader's single-read
