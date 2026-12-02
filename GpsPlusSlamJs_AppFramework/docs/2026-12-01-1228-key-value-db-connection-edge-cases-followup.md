@@ -38,8 +38,9 @@ path:
 
 Both items extend the adapter's open and transaction contracts beyond
 dropping dead connections on `close` and `versionchange`, and `onblocked`
-handling already behaved this way. Existing callers handle a single rejected
-call safely, and the database version is fixed at 1 so `onblocked` is rare.
+handling already behaved this way. A single rejected call is logged and not
+retried; in the feature match check that loses one photo. The database version
+is fixed at 1, so `onblocked` is rare.
 
 ## Related
 
