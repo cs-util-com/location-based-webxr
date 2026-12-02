@@ -8,6 +8,9 @@
  *     the first non-null `name` per cell (matches today's behaviour
  *     pinned by `aachen-recording-audit`), and surfaces `lat`/`lon`
  *     from a representative entry.
+ *   - `selectImportedRefPointEntries` keeps the imported (timestamp 0)
+ *     entries whole and in order.
+ *   - `selectImportedKnownAnchors` maps those entries to anchors.
  *   - `countEntriesByCellInSession` returns a Map<id, count> filtered
  *     by inclusive [start, end] timestamp range.
  *
@@ -197,11 +200,14 @@ describe('selectImportedRefPointEntries', () => {
     expect(selectImportedRefPointEntries(state)).toEqual([a0, b0]);
   });
 
-  it('memoises on the entries reference and returns a stable empty sentinel', () => {
+  it('memoises on the entries reference', () => {
     const state = withEntries([{ ...importedA, timestamp: 0 }]);
     expect(selectImportedRefPointEntries(state)).toBe(
       selectImportedRefPointEntries(state)
     );
+  });
+
+  it('returns a stable empty sentinel when no imports exist', () => {
     const empty1 = selectImportedRefPointEntries(withEntries([observationA]));
     const empty2 = selectImportedRefPointEntries(withEntries([]));
     expect(empty1).toEqual([]);

@@ -811,9 +811,9 @@ export async function resetForNewRecording(): Promise<void> {
   // If folder permission is still valid, carry the imported ref points into
   // the new store and show their count
   if (folderStillGranted) {
+    store.dispatch(setImportedRefPointEntries([...importedEntries]));
     // Defensive: getReadFolderHandle() should be non-null when folderStillGranted
     // is true, but we guard to satisfy TypeScript and tolerate future refactors.
-    store.dispatch(setImportedRefPointEntries([...importedEntries]));
     const folderHandle = getReadFolderHandle();
     if (folderHandle) {
       const refPointCount = selectImportedKnownAnchors(
