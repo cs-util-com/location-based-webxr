@@ -342,13 +342,13 @@ describe('unfinished sheet slice', () => {
     );
     expect(s.cards[2]?.zipMatch).toEqual({ status: 'none' });
 
-    // Space uses matched oldZipBytes for incomplete card B and skips complete card A.
+    // Space uses append (~2x oldZipBytes + missing tail) for matched incomplete card B and skips complete card A.
     s = reduce(s, cardStatsFound({ key: keyA, images: 10, bytes: 500 * mb }));
     s = reduce(s, cardStatsFound({ key: keyB, images: 2, bytes: 100 * mb }));
     s = reduce(s, spaceChecked(100 * mb));
     expect(selectSpaceShortfall(s)).toEqual({
       freeBytes: 100 * mb,
-      neededBytes: 600 * mb + (100 * mb * 2 + 80 * mb),
+      neededBytes: 600 * mb + (80 * mb * 2 + 20 * mb),
       includesRewrite: true,
     });
 
@@ -392,11 +392,11 @@ describe('unfinished sheet slice', () => {
         },
       })
     );
-    // stats is still null, so browserBytes is 0 while oldZipBytes is 80 MB.
+    // stats is still null, so browserBytes is 0 while oldZipBytes is 80 MB (2x for append).
     s = reduce(s, spaceChecked(100 * mb));
     expect(selectSpaceShortfall(s)).toEqual({
       freeBytes: 100 * mb,
-      neededBytes: 600 * mb + 80 * mb,
+      neededBytes: 600 * mb + 80 * mb * 2,
       includesRewrite: true,
     });
   });

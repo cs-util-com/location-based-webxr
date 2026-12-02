@@ -1,0 +1,253 @@
+/**
+ * Unit tests for in-place ZIP appending (`zip-append.ts`).
+ *
+ * Covers every fallback reason (unreadable directory, encrypted entry, split
+ * archive, Zip64/EOCD mismatch, unsupported keepExistingData/seek) and an
+ * abort mid-write leaving the original file byte-identical.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BlobReader,
+  BlobWriter,
+  TextReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from '@zip.js/zip.js';
+import {
+  MockOPFSDirectoryHandle,
+  MockOPFSFileHandle,
+} from '../test-utils/browser-mocks';
+import {
+  appendEntriesToZipFile,
+  inspectZipDirectory,
+  type ZipAppendEntry,
+} from './zip-append';
+
+async function makeZip(
+  entries: Record<string, string | Uint8Array>,
+  options: { level?: number; zip64?: boolean } = {}
+): Promise<Uint8Array<ArrayBuffer>> {
+  const writer = new ZipWriter(new BlobWriter('application/zip'), {
+    level: options.level ?? 0,
+    zip64: options.zip64 ?? false,
+  });
+  for (const [path, data] of Object.entries(entries)) {
+    if (typeof data === 'string') {
+      await writer.add(path, new TextReader(data), {
+        zip64: options.zip64 ?? false,
+      });
+    } else {
+      await writer.add(path, new Blob([new Uint8Array(data)]).stream(), {
+        zip64: options.zip64 ?? false,
+      });
+    }
+  }
+  const blob = await writer.close();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function readAllEntries(
+  blob: Blob
+): Promise<Map<string, Uint8Array>> {
+  const reader = new ZipReader(new BlobReader(blob));
+  const out = new Map<string, Uint8Array>();
+  for (const entry of await reader.getEntries()) {
+    if (!entry.directory) {
+      out.set(entry.filename, await entry.getData(new Uint8ArrayWriter()));
+    }
+  }
+  await reader.close();
+  return out;
+}
+
+function appendEntry(path: string, content: string): ZipAppendEntry {
+  const bytes = new TextEncoder().encode(content);
+  return {
+    path,
+    size: bytes.byteLength,
+    read: () => Promise.resolve(new Blob([bytes])),
+  };
+}
+
+describe('zip-append', () => {
+  // Why this test matters: appending missing entries must preserve old local
+  // headers and compressed bytes byte-for-byte while making every old and new
+  // entry readable by zip.js.
+  it('appends new entries in place while keeping old bytes before the central directory identical', async () => {
+    const oldBytes = await makeZip(
+      {
+        'session.json': '{"v":1}',
+        'actions/000001.json': '{"type":"start"}',
+        'images/frame-000001.jpg': 'compressed-or-stored-image-1',
+      },
+      { level: 6 }
+    );
+    const dir = await inspectZipDirectory(new Blob([oldBytes]));
+    expect(dir.kind).toBe('ok');
+    if (dir.kind !== 'ok') return;
+
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+
+    const result = await appendEntriesToZipFile(handle, dir, [
+      appendEntry('actions/000002.json', '{"type":"end"}'),
+      appendEntry('images/frame-000002.jpg', 'image-2-bytes'),
+    ]);
+
+    expect(result.kind).toBe('appended');
+    if (result.kind !== 'appended') return;
+    expect(result.appended).toBe(2);
+    expect(result.fileCount).toBe(5);
+
+    const updatedFile = await handle.getFile();
+    expect(updatedFile.size).toBe(result.bytes);
+    const updatedBytes = new Uint8Array(await updatedFile.arrayBuffer());
+    // Every byte before the old central directory (all old local headers + data)
+    // must be byte-identical.
+    expect(updatedBytes.slice(0, dir.cdOffset)).toEqual(
+      oldBytes.slice(0, dir.cdOffset)
+    );
+
+    const entries = await readAllEntries(updatedFile);
+    expect([...entries.keys()].sort()).toEqual([
+      'actions/000001.json',
+      'actions/000002.json',
+      'images/frame-000001.jpg',
+      'images/frame-000002.jpg',
+      'session.json',
+    ]);
+    expect(new TextDecoder().decode(entries.get('actions/000002.json'))).toBe(
+      '{"type":"end"}'
+    );
+    expect(
+      new TextDecoder().decode(entries.get('images/frame-000001.jpg'))
+    ).toBe('compressed-or-stored-image-1');
+  });
+
+  // Why this test matters: each unusual or damaged directory format must
+  // trigger a clean fallback reason instead of writing a corrupt archive.
+  it('falls back on unreadable, encrypted, split, and Zip64-mismatched directories', async () => {
+    // 1. Unreadable (not a zip)
+    const unreadable = await inspectZipDirectory(new Blob(['not a zip file']));
+    expect(unreadable).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+
+    // 2. Encrypted entry (general purpose bit 0 set in CDFH)
+    const encBytes = (await makeZip({ 'a.txt': 'hello' })).slice();
+    const cdStart = encBytes.findIndex(
+      (_, i) =>
+        encBytes[i] === 0x50 &&
+        encBytes[i + 1] === 0x4b &&
+        encBytes[i + 2] === 0x01 &&
+        encBytes[i + 3] === 0x02
+    );
+    expect(cdStart).toBeGreaterThan(0);
+    encBytes[cdStart + 8] = (encBytes[cdStart + 8] ?? 0) | 0x01;
+    expect(await inspectZipDirectory(new Blob([encBytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'encrypted',
+    });
+
+    // 3. Split archive (non-zero disk number in EOCD)
+    const splitBytes = (await makeZip({ 'a.txt': 'hello' })).slice();
+    const eocdStart = splitBytes.length - 22;
+    splitBytes[eocdStart + 4] = 1;
+    expect(await inspectZipDirectory(new Blob([splitBytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'split-archive',
+    });
+
+    // 4. Zip64 mismatch (EOCD sentinel 0xffffffff without a Zip64 locator)
+    const z64Mismatch = (await makeZip({ 'a.txt': 'hello' })).slice();
+    const view = new DataView(z64Mismatch.buffer);
+    view.setUint32(z64Mismatch.length - 22 + 12, 0xffffffff, true);
+    expect(await inspectZipDirectory(new Blob([z64Mismatch]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'zip64-mismatch',
+    });
+  });
+
+  // Why this test matters: Chrome for Android may refuse keepExistingData or
+  // seek on a picked file; the helper must fall back cleanly without throwing
+  // or touching the file.
+  it('falls back when createWritable({ keepExistingData: true }) or seek is unsupported or refused', async () => {
+    const oldBytes = await makeZip({ 'a.txt': 'hello' });
+    const dir = await inspectZipDirectory(new Blob([oldBytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const refusedCreate = {
+      name: 'rec.zip',
+      createWritable: vi.fn(() =>
+        Promise.reject(new DOMException('not supported', 'NotSupportedError'))
+      ),
+    } as unknown as FileSystemFileHandle;
+    expect(
+      await appendEntriesToZipFile(refusedCreate, dir, [
+        appendEntry('b.txt', 'world'),
+      ])
+    ).toMatchObject({ kind: 'fallback', reason: 'unsupported-writable' });
+
+    const abort = vi.fn(() => Promise.resolve());
+    const refusedSeek = {
+      name: 'rec.zip',
+      createWritable: vi.fn(() =>
+        Promise.resolve({
+          seek: vi.fn(() => Promise.reject(new Error('seek refused'))),
+          write: vi.fn(),
+          close: vi.fn(),
+          abort,
+        })
+      ),
+    } as unknown as FileSystemFileHandle;
+    expect(
+      await appendEntriesToZipFile(refusedSeek, dir, [
+        appendEntry('b.txt', 'world'),
+      ])
+    ).toMatchObject({ kind: 'fallback', reason: 'unsupported-writable' });
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: a write failure mid-append (e.g. disk full) must
+  // abort the writable so the browser discards its swap copy and leaves the
+  // original zip unchanged.
+  it('aborts the writable and leaves the original file unchanged when a write fails mid-append', async () => {
+    const oldBytes = await makeZip({ 'a.txt': 'original' });
+    const dir = await inspectZipDirectory(new Blob([oldBytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const origCreate = handle.createWritable.bind(handle);
+    let aborted = false;
+    vi.spyOn(handle, 'createWritable').mockImplementation(async (opts) => {
+      const w = await origCreate(opts);
+      let writes = 0;
+      const origWrite = w.write;
+      w.write = vi.fn(async (data) => {
+        writes += 1;
+        if (writes === 2) throw new Error('No space left on device');
+        return origWrite(data);
+      });
+      const origAbort = w.abort;
+      w.abort = vi.fn(async () => {
+        aborted = true;
+        return origAbort();
+      });
+      return w;
+    });
+
+    await expect(
+      appendEntriesToZipFile(handle, dir, [appendEntry('b.txt', 'new-data')])
+    ).rejects.toThrow('No space left on device');
+    expect(aborted).toBe(true);
+
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(oldBytes);
+  });
+});

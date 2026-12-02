@@ -30,8 +30,8 @@ Completes an unfinished recording's zip: writes the whole recording from its bro
 ## Invariants and defensive measures
 
 - Never another recording's zip: the identity check runs on the picked file before anything is written; `other` writes nothing.
-- Never poorer than before: every entry of the old zip that the rebuild does not write (`sparse/`, `qr/`, `diagnostics/`, anything else) is carried over, read lazily from the old zip only when its path was not written.
-- The zip is streamed into the file's writable (`streamSessionZipToFile`), which aborts on any failure, so the browser discards its swap file and the old zip stays as it was.
+- Never poorer than before: when the picked file already holds this recording's zip, its central directory parses cleanly (`inspectZipDirectory` in `zip-append.ts`), and every entry the rebuild would write that is already present has the same uncompressed size, `completeZip` appends only the missing entries in place (`appendEntriesToZipFile` with `createWritable({ keepExistingData: true })` and `seek()`), preserving all old local headers, compressed bytes, and extra sections untouched. In every other case (size mismatch, encrypted/split/unreadable/Zip64-mismatched directory, or `keepExistingData`/`seek` unsupported or refused) it logs the reason and falls back to `streamSessionZipToFile` with carry-over.
+- Both paths abort their writable on any failure, so the browser discards its swap file and the old zip stays as it was, and both verify via `readBack(handle)` (size read back and entry count).
 - The old zip is read while the new one is written: the browser writes into a swap file and replaces the file only at close.
 - The picked zip's directory is read under `PICKED_ZIP_LIMITS` (200 000 entries, 32 MiB of directory): a recording's own zip holds one entry per image and per action, above the framework's default for downloaded tours, while a file that is no recording still cannot exhaust memory.
 

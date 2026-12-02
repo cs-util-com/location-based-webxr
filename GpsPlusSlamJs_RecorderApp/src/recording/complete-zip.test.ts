@@ -439,4 +439,102 @@ describe('completeZip', () => {
       verified: false,
     });
   });
+
+  // Why this test matters: when the picked zip already holds matching entries
+  // with identical sizes, completeZip must append only the missing entries in
+  // place so old local headers and compressed bytes stay byte-identical and
+  // the write stays fast and verified.
+  it('appends only missing entries in place when existing entries match in size', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/level.json': '{"qr":true}',
+    });
+    const { inspectZipDirectory } =
+      await import('gps-plus-slam-app-framework/storage/zip-append');
+    const oldDir = await inspectZipDirectory(new Blob([old]));
+    if (oldDir.kind !== 'ok') throw new Error('expected ok');
+
+    const { handle } = pickedFile(old);
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const afterBytes = new Uint8Array(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    expect(afterBytes.slice(0, oldDir.cdOffset)).toEqual(
+      old.slice(0, oldDir.cdOffset)
+    );
+    const entries = await entriesOf(afterBytes.slice().buffer);
+    expect(entries.get('qr/level.json')).toBe('{"qr":true}');
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+  });
+
+  // Why this test matters: if an entry already present in the old zip has a
+  // different uncompressed size than the browser copy, in-place append cannot
+  // replace it and must fall back to a full rebuild with carry-over.
+  it('falls back to full rebuild when an existing entry differs in size', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'actions/000002.json': 'short',
+      'qr/level.json': '{"qr":true}',
+    });
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const entries = await entriesOf(await (await handle.getFile()).arrayBuffer());
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('qr/level.json')).toBe('{"qr":true}');
+  });
+
+  // Why this test matters: Chrome for Android may refuse keepExistingData on a
+  // picked zip; completeZip must fall back to the full rebuild harmlessly.
+  it('falls back to full rebuild when keepExistingData is refused by the browser', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/level.json': '{"qr":true}',
+    });
+    const { handle } = pickedFile(old);
+    const origCreate = handle.createWritable.bind(handle);
+    vi.spyOn(handle, 'createWritable').mockImplementation((opts) => {
+      if (opts?.keepExistingData) {
+        return Promise.reject(
+          new DOMException('keepExistingData unsupported', 'NotSupportedError')
+        );
+      }
+      return origCreate(opts);
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const entries = await entriesOf(await (await handle.getFile()).arrayBuffer());
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('qr/level.json')).toBe('{"qr":true}');
+  });
 });

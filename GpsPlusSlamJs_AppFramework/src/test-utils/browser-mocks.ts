@@ -895,59 +895,92 @@ export class MockOPFSFileHandle implements FileSystemFileHandle {
     return Promise.resolve(file);
   }
 
-  createWritable(): Promise<FileSystemWritableFileStream> {
-    const chunks: ArrayBuffer[] = [];
+  createWritable(
+    options?: FileSystemCreateWritableOptions
+  ): Promise<FileSystemWritableFileStream> {
     const parentDir = this.parentDir;
     const storageKey = this.storageKey;
+    const existing = options?.keepExistingData
+      ? parentDir.getStoredContent(storageKey)
+      : undefined;
+    let buf: Uint8Array<ArrayBuffer> = existing
+      ? new Uint8Array(existing.slice(0))
+      : new Uint8Array(0);
+    let cursor = 0;
+    let aborted = false;
+
+    const ensureCapacity = (end: number): void => {
+      if (end <= buf.byteLength) return;
+      const grown = new Uint8Array(end);
+      grown.set(buf, 0);
+      buf = grown;
+    };
+
+    const toBytes = async (
+      data: BufferSource | Blob | string
+    ): Promise<Uint8Array> => {
+      if (typeof data === 'string') {
+        return new TextEncoder().encode(data);
+      }
+      if (data instanceof Blob) {
+        if (typeof data.arrayBuffer === 'function') {
+          return new Uint8Array(await data.arrayBuffer());
+        }
+        const text = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsText(data);
+        });
+        return new TextEncoder().encode(text);
+      }
+      if (data instanceof ArrayBuffer) {
+        return new Uint8Array(data);
+      }
+      if (ArrayBuffer.isView(data)) {
+        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      }
+      return new Uint8Array(0);
+    };
 
     const writable = {
       write: vi.fn(async (data: BufferSource | Blob | string) => {
-        if (typeof data === 'string') {
-          chunks.push(new TextEncoder().encode(data).buffer);
-        } else if (data instanceof Blob) {
-          // Handle Blob - use arrayBuffer() if available, else use FileReader
-          if (typeof data.arrayBuffer === 'function') {
-            const buffer = await data.arrayBuffer();
-            chunks.push(buffer);
-          } else {
-            // Fallback for jsdom Blob which may not have arrayBuffer()
-            const text = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result as string);
-              reader.onerror = reject;
-              reader.readAsText(data);
-            });
-            chunks.push(new TextEncoder().encode(text).buffer);
-          }
-        } else if (data instanceof ArrayBuffer) {
-          chunks.push(data);
-        } else if (ArrayBuffer.isView(data)) {
-          chunks.push(
-            data.buffer.slice(
-              data.byteOffset,
-              data.byteOffset + data.byteLength
-            )
-          );
-        }
+        if (aborted) throw new Error('Writable stream was aborted');
+        const bytes = await toBytes(data);
+        ensureCapacity(cursor + bytes.byteLength);
+        buf.set(bytes, cursor);
+        cursor += bytes.byteLength;
       }),
       close: vi.fn(() => {
-        // Combine all chunks into final content
-        const totalLength = chunks.reduce(
-          (sum, chunk) => sum + chunk.byteLength,
-          0
-        );
-        const combined = new Uint8Array(totalLength);
-        let offset = 0;
-        for (const chunk of chunks) {
-          combined.set(new Uint8Array(chunk), offset);
-          offset += chunk.byteLength;
-        }
-        parentDir.setStoredContent(storageKey, combined.buffer);
+        if (aborted) return Promise.resolve();
+        parentDir.setStoredContent(storageKey, buf.slice().buffer);
         return Promise.resolve();
       }),
-      seek: vi.fn(),
-      truncate: vi.fn(),
-      abort: vi.fn(() => Promise.resolve()),
+      seek: vi.fn((position: number) => {
+        if (aborted) return Promise.reject(new Error('Writable stream was aborted'));
+        if (!Number.isInteger(position) || position < 0) {
+          return Promise.reject(new RangeError(`Invalid seek position: ${position}`));
+        }
+        cursor = position;
+        return Promise.resolve();
+      }),
+      truncate: vi.fn((size: number) => {
+        if (aborted) return Promise.reject(new Error('Writable stream was aborted'));
+        if (!Number.isInteger(size) || size < 0) {
+          return Promise.reject(new RangeError(`Invalid truncate size: ${size}`));
+        }
+        if (size < buf.byteLength) {
+          buf = buf.slice(0, size);
+        } else if (size > buf.byteLength) {
+          ensureCapacity(size);
+        }
+        if (cursor > size) cursor = size;
+        return Promise.resolve();
+      }),
+      abort: vi.fn(() => {
+        aborted = true;
+        return Promise.resolve();
+      }),
       locked: false,
       getWriter: vi.fn(),
     } as unknown as FileSystemWritableFileStream;

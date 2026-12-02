@@ -39,12 +39,20 @@ import {
   type WritableFileHandle,
 } from 'gps-plus-slam-app-framework/storage/save-target';
 import {
+  listDirectoryFiles,
   streamSessionZipToFile,
   ZIP_FILE_TYPE,
   type CarriedZipEntry,
+  type ZipContributorAddFile,
   type ZipExportContributor,
   type ZipExportProgress,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
+import {
+  appendEntriesToZipFile,
+  inspectZipDirectory,
+  type ZipAppendEntry,
+} from 'gps-plus-slam-app-framework/storage/zip-append';
+import { assertSafeZipEntryPaths } from 'gps-plus-slam-app-framework/storage/zip-entry-path';
 import {
   MAX_ACTION_FILE_SIZE,
   withCappedZipEntries,
@@ -335,6 +343,102 @@ function carriedEntries(
   }));
 }
 
+/** Collect every entry a rebuild would write, without loading session file contents into memory. */
+async function collectRebuildEntries(
+  sessionHandle: FileSystemDirectoryHandle,
+  contributors: readonly ZipExportContributor[]
+): Promise<ZipAppendEntry[]> {
+  const out: ZipAppendEntry[] = [];
+  const seenPaths = new Set<string>();
+  const dirFiles = await listDirectoryFiles(sessionHandle);
+  for (const entry of dirFiles) {
+    const fileHandle = await entry.dirHandle.getFileHandle(entry.name);
+    const file = await fileHandle.getFile();
+    seenPaths.add(entry.relativePath);
+    out.push({
+      path: entry.relativePath,
+      size: file.size,
+      read: async () => (await entry.dirHandle.getFileHandle(entry.name)).getFile(),
+    });
+  }
+  const seenSubdirs = new Set<string>();
+  for (const contributor of contributors) {
+    const subdir = contributor.subdir;
+    if (!subdir || subdir.includes('/') || subdir.startsWith('.')) {
+      throw new Error(
+        `ZipExportContributor.subdir must be a non-empty single path segment, got: ${JSON.stringify(
+          subdir
+        )}`
+      );
+    }
+    if (seenSubdirs.has(subdir)) {
+      throw new Error(
+        `Duplicate ZipExportContributor.subdir registered: ${subdir}`
+      );
+    }
+    seenSubdirs.add(subdir);
+    const addFile: ZipContributorAddFile = (relativePath, blob) => {
+      const path = `${subdir}/${relativePath}`;
+      assertSafeZipEntryPaths([path]);
+      if (!seenPaths.has(path)) {
+        seenPaths.add(path);
+        out.push({ path, size: blob.size, read: () => Promise.resolve(blob) });
+      }
+      return Promise.resolve();
+    };
+    await contributor.contribute(addFile);
+  }
+  return out;
+}
+
+/**
+ * Try to append only missing entries to an existing picked zip. Returns the
+ * written byte and entry counts on append, or null to fall back to a full
+ * rebuild (logging the reason).
+ */
+async function tryAppendZip(
+  handle: FileSystemFileHandle,
+  picked: Blob,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number } | null> {
+  const dir = await inspectZipDirectory(picked);
+  if (dir.kind === 'fallback') {
+    log.info(
+      `Completing ${handle.name} via full rebuild (${dir.reason}: ${dir.message})`
+    );
+    return null;
+  }
+  const rebuildEntries = await collectRebuildEntries(
+    request.sessionHandle,
+    request.contributors
+  );
+  const missing: ZipAppendEntry[] = [];
+  for (const entry of rebuildEntries) {
+    const existingSize = dir.entries.get(entry.path);
+    if (existingSize === undefined) {
+      missing.push(entry);
+    } else if (existingSize !== entry.size) {
+      log.info(
+        `Completing ${handle.name} via full rebuild (size-mismatch on ${entry.path}: zip=${String(existingSize)}, copy=${entry.size})`
+      );
+      return null;
+    }
+  }
+  const result = await appendEntriesToZipFile(handle, dir, missing, {
+    ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+  });
+  if (result.kind === 'fallback') {
+    log.info(
+      `Completing ${handle.name} via full rebuild (${result.reason}: ${result.message})`
+    );
+    return null;
+  }
+  log.info(
+    `Completed ${handle.name} via in-place append (${result.appended} missing entries, ${result.bytes} bytes, ${result.fileCount} total entries)`
+  );
+  return { bytes: result.bytes, fileCount: result.fileCount };
+}
+
 /** Stream the zip into `handle`, carrying over `old`'s entries. */
 async function writeZip(
   handle: FileSystemFileHandle,
@@ -424,7 +528,13 @@ export async function completeZip(
     // An empty target (a new file) still gets the old zip's sections when
     // the kept zip can be read.
     const old = picked.size > 0 ? picked : await keptOldZip(request);
-    const { bytes, fileCount } = await writeZip(handle, old, request);
+    const appended =
+      picked.size > 0 ? await tryAppendZip(handle, picked, request) : null;
+    if (picked.size === 0) {
+      log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
+    }
+    const { bytes, fileCount } =
+      appended ?? (await writeZip(handle, old, request));
     const back = await readBack(handle);
     return {
       kind: 'written',

@@ -669,7 +669,11 @@ export function selectSpaceShortfall(
     .map((c) => {
       const browserBytes = c.stats?.bytes ?? 0;
       return c.zipMatch?.status === 'incomplete'
-        ? { browserBytes, oldZipBytes: c.zipMatch.zipBytes }
+        ? {
+            browserBytes,
+            oldZipBytes: c.zipMatch.zipBytes,
+            mode: 'append' as const,
+          }
         : browserBytes;
     });
   const shortfall = spaceBeforeStart(

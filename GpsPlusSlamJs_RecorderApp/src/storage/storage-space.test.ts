@@ -3,6 +3,7 @@ import {
   PLANNED_RECORDING_MINUTES,
   RECORDING_BYTES_PER_MINUTE,
   ZIP_REWRITE_FACTOR,
+  bytesToAppend,
   bytesToRewrite,
   requestPersistentStorage,
   spaceBeforeStart,
@@ -106,6 +107,23 @@ describe('spaceBeforeStart', () => {
     ).toEqual({
       freeBytes: knownNeed - 1,
       neededBytes: knownNeed,
+    });
+
+    // In-place append uses ~2x the old zip size plus the missing tail.
+    const appendNeed = walk + bytesToAppend(300 * MB, 250 * MB);
+    expect(bytesToAppend(300 * MB, 250 * MB)).toBe(250 * MB * 2 + 50 * MB);
+    expect(
+      spaceBeforeStart(free(appendNeed), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB, mode: 'append' },
+      ])
+    ).toBeNull();
+    expect(
+      spaceBeforeStart(free(appendNeed - 1), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB, mode: 'append' },
+      ])
+    ).toEqual({
+      freeBytes: appendNeed - 1,
+      neededBytes: appendNeed,
     });
   });
 
