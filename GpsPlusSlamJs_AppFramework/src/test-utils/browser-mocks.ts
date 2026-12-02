@@ -957,17 +957,23 @@ export class MockOPFSFileHandle implements FileSystemFileHandle {
         return Promise.resolve();
       }),
       seek: vi.fn((position: number) => {
-        if (aborted) return Promise.reject(new Error('Writable stream was aborted'));
+        if (aborted)
+          return Promise.reject(new Error('Writable stream was aborted'));
         if (!Number.isInteger(position) || position < 0) {
-          return Promise.reject(new RangeError(`Invalid seek position: ${position}`));
+          return Promise.reject(
+            new RangeError(`Invalid seek position: ${position}`)
+          );
         }
         cursor = position;
         return Promise.resolve();
       }),
       truncate: vi.fn((size: number) => {
-        if (aborted) return Promise.reject(new Error('Writable stream was aborted'));
+        if (aborted)
+          return Promise.reject(new Error('Writable stream was aborted'));
         if (!Number.isInteger(size) || size < 0) {
-          return Promise.reject(new RangeError(`Invalid truncate size: ${size}`));
+          return Promise.reject(
+            new RangeError(`Invalid truncate size: ${size}`)
+          );
         }
         if (size < buf.byteLength) {
           buf = buf.slice(0, size);

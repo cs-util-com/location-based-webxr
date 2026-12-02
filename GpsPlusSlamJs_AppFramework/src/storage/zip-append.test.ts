@@ -48,9 +48,7 @@ async function makeZip(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-async function readAllEntries(
-  blob: Blob
-): Promise<Map<string, Uint8Array>> {
+async function readAllEntries(blob: Blob): Promise<Map<string, Uint8Array>> {
   const reader = new ZipReader(new BlobReader(blob));
   const out = new Map<string, Uint8Array>();
   for (const entry of await reader.getEntries()) {
@@ -229,7 +227,7 @@ describe('zip-append', () => {
       const w = await origCreate(opts);
       let writes = 0;
       const origWrite = w.write;
-      w.write = vi.fn(async (data) => {
+      w.write = vi.fn(async (data: FileSystemWriteChunkType) => {
         writes += 1;
         if (writes === 2) throw new Error('No space left on device');
         return origWrite(data);
