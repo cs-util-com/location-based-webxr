@@ -8,6 +8,7 @@
 
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
 import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
+import { directoryOnlyZip } from 'gps-plus-slam-app-framework/test-utils/zip-central-directory';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -82,5 +83,26 @@ describe('extractRefPointEntriesFromZip past the archive total', () => {
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^x\.zip\/refPoints\/big5\.json: /);
+  });
+});
+
+describe('extractRefPointEntriesFromZip on a long recording', () => {
+  it('lists past the downloaded-tour entry cap, under the recording caps', async () => {
+    // An hour of recording at the shipped defaults writes about 20 000
+    // entries, so the recordings folder's zips are listed under the
+    // recording directory caps, not the downloaded-tour default.
+    const names = Array.from(
+      { length: DEFAULT_ARCHIVE_LIMITS.maxEntries + 1 },
+      (_, i) => `actions/${String(i + 1).padStart(6, '0')}.json`
+    );
+    const zip = new Blob([directoryOnlyZip(names)]);
+    const { items, errors } = await extractRefPointEntriesFromZip(
+      zip,
+      'x.zip',
+      isRefPointDefinitionShape,
+      (def) => def.id
+    );
+    expect(items).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });

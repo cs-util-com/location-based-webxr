@@ -28,10 +28,12 @@ callers, `ref-point-recovery.ts` and `ref-point-loader.ts`. (A third,
 - The ZIP reader is closed even when the loop throws (`withCappedZipEntries`
   owns it).
 - **Read under the archive caps.** The recordings folder may hold any zip,
-  so the listing goes through the framework's `withCappedZipEntries` and
+  so the listing goes through the framework's `withCappedZipEntries`, at
+  its `RECORDING_DIRECTORY_LIMITS` (200 000 entries, a 32 MiB directory,
+  as a recording holds an entry per action and per image), and
   each definition through `readZipEntryText` with `maxTextEntryBytes`
   (16 MiB) under one `DecompressionBudget` for the archive. A directory past
-  `maxDirectoryBytes` or `maxEntries` rejects the whole call with
+  those caps rejects the whole call with
   `ArchiveLimitError`, as a non-zip already did; an entry past the text cap
   or the archive's total is one more entry error in `errors`; a
   `total-bytes` refusal is the last one: only an entry smaller than the
@@ -54,7 +56,9 @@ const { items, errors } = await extractRefPointEntriesFromZip(
 
 - `ref-point-zip-helpers.test.ts`: a well-formed definition read, one
   padded past the text cap refused as one entry error, and a refusal at the
-  archive total stopping the walk (one error, not one per remaining entry).
+  archive total stopping the walk (one error, not one per remaining entry),
+  and a recording of 20 001 entries, one past the default entry cap, read
+  with no error.
 - `ref-point-recovery.test.ts`,
   `ref-point-recovery.property.test.ts` and `ref-point-loader.test.ts`
   exercise it through its callers (round-trip ZIP → parse → validate →

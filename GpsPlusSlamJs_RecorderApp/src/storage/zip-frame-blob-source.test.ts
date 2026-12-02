@@ -10,6 +10,9 @@ import {
   ZipWriter,
 } from '@zip.js/zip.js';
 
+import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
+import { directoryOnlyZip } from 'gps-plus-slam-app-framework/test-utils/zip-central-directory';
+
 import { createZipFrameBlobSource } from './zip-frame-blob-source';
 
 async function buildZip(
@@ -133,5 +136,17 @@ describe('createZipFrameBlobSource under the archive caps', () => {
     expect((err as InstanceType<typeof ArchiveLimitError>).kind).toBe(
       'total-bytes'
     );
+  });
+});
+
+describe('createZipFrameBlobSource on a long recording', () => {
+  it('lists past the downloaded-tour entry cap, under the recording caps', async () => {
+    // About 20 000 entries is an hour of recording at the shipped defaults.
+    const names = Array.from(
+      { length: DEFAULT_ARCHIVE_LIMITS.maxEntries + 1 },
+      (_, i) => `images/frame-${String(i + 1).padStart(6, '0')}.jpg`
+    );
+    const lookup = await createZipFrameBlobSource(directoryOnlyZip(names));
+    expect(await lookup('images/none.jpg')).toBeNull();
   });
 });

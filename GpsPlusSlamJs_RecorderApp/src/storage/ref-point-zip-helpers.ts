@@ -17,7 +17,10 @@ import {
   DecompressionBudget,
   readZipEntryText,
 } from 'gps-plus-slam-app-framework/storage';
-import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import {
+  RECORDING_DIRECTORY_LIMITS,
+  withCappedZipEntries,
+} from 'gps-plus-slam-app-framework/storage/zip-reader';
 import type { RefPointDefinition } from './ref-point-loader';
 
 /** Case-insensitive `.zip` file-name check. */
@@ -74,7 +77,8 @@ export function isRefPointDefinitionShape(
  *
  * The zip may be any file in the user's folder, so it is read under the
  * archive caps (`withCappedZipEntries`, which closes its reader on every
- * path): a directory past them rejects the whole call with
+ * path; the directory under `RECORDING_DIRECTORY_LIMITS`, as a recording's
+ * zip holds an entry per action and per image): a directory past them rejects the whole call with
  * `ArchiveLimitError`; an entry inflating past `maxTextEntryBytes` is one
  * more entry error, and one passing the archive's `DecompressionBudget` is
  * the last: the loop stops there.
@@ -88,57 +92,61 @@ export async function extractRefPointEntriesFromZip<T>(
   const items: T[] = [];
   const errors: string[] = [];
 
-  await withCappedZipEntries(zipBlob, async (entries) => {
-    const budget = DecompressionBudget.forArchive(zipBlob.size);
-    for (const entry of entries) {
-      if (entry.directory) continue;
-      if (!isRefPointEntry(entry.filename)) continue;
+  await withCappedZipEntries(
+    zipBlob,
+    async (entries) => {
+      const budget = DecompressionBudget.forArchive(zipBlob.size);
+      for (const entry of entries) {
+        if (entry.directory) continue;
+        if (!isRefPointEntry(entry.filename)) continue;
 
-      try {
-        const jsonText = await readZipEntryText(
-          entry,
-          budget,
-          DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
-        );
-
-        let parsed: unknown;
         try {
-          parsed = JSON.parse(jsonText);
-        } catch (parseErr) {
-          errors.push(
-            `${zipFileName}/${entry.filename}: Invalid JSON - ${(parseErr as Error).message}`
+          const jsonText = await readZipEntryText(
+            entry,
+            budget,
+            DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
           );
-          continue;
-        }
 
-        if (!validate(parsed)) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(jsonText);
+          } catch (parseErr) {
+            errors.push(
+              `${zipFileName}/${entry.filename}: Invalid JSON - ${(parseErr as Error).message}`
+            );
+            continue;
+          }
+
+          if (!validate(parsed)) {
+            errors.push(
+              `${zipFileName}/${entry.filename}: Invalid ref point schema`
+            );
+            continue;
+          }
+
+          const mapped = toItem(parsed);
+          if (mapped !== null) {
+            items.push(mapped);
+          }
+        } catch (entryErr) {
           errors.push(
-            `${zipFileName}/${entry.filename}: Invalid ref point schema`
+            `${zipFileName}/${entry.filename}: ${(entryErr as Error).message}`
           );
-          continue;
-        }
-
-        const mapped = toItem(parsed);
-        if (mapped !== null) {
-          items.push(mapped);
-        }
-      } catch (entryErr) {
-        errors.push(
-          `${zipFileName}/${entry.filename}: ${(entryErr as Error).message}`
-        );
-        // Past the archive's total: only an entry smaller than the unspent
-        // remainder (under one chunk) could still read, so stop rather than
-        // let a crafted zip drive one more inflate and one more error per
-        // remaining entry.
-        if (
-          entryErr instanceof ArchiveLimitError &&
-          entryErr.kind === 'total-bytes'
-        ) {
-          break;
+          // Past the archive's total: only an entry smaller than the unspent
+          // remainder (under one chunk) could still read, so stop rather than
+          // let a crafted zip drive one more inflate and one more error per
+          // remaining entry.
+          if (
+            entryErr instanceof ArchiveLimitError &&
+            entryErr.kind === 'total-bytes'
+          ) {
+            break;
+          }
         }
       }
-    }
-  });
+    },
+    RECORDING_DIRECTORY_LIMITS
+  );
 
   return { items, errors };
 }
