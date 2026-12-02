@@ -707,6 +707,51 @@ describe('completeZip', () => {
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
   });
 
+  // Why this test matters: when the append falls back to the rebuild (here
+  // an action whose size differs from the browser copy), the rebuild must
+  // still carry the zip's recorded sparse/ over unchanged and never derive
+  // a replayed one in its place; the zip's model came from the live grid.
+  it('keeps an existing zip sparse/ byte-identical when the append falls back to the rebuild', async () => {
+    const session = await sessionFolder();
+    const recordedPoints = '# recorded sparse points\n1 0 0 0 1 2 3 1\n';
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'actions/000002.json': 'short',
+      'sparse/0/points3D.txt': recordedPoints,
+    });
+    const contribute = vi.fn(
+      async (addFile: (path: string, blob: Blob) => Promise<void>) => {
+        await addFile(
+          '0/points3D.txt',
+          new Blob(['# different derived points with another size'])
+        );
+        return 1;
+      }
+    );
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, {
+        storedHandle: handle,
+        contributors: [{ subdir: 'sparse', contribute }],
+      })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    // The rebuilt action proves the rebuild ran, not the append.
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('sparse/0/points3D.txt')).toBe(recordedPoints);
+    expect(contribute).not.toHaveBeenCalled();
+  });
+
   // Why this test matters: a zip whose archive comment embeds a fake empty
   // EOCD record could trick an append into overwriting from offset 0 and
   // dropping existing entries; completeZip must fall back to a full rebuild
