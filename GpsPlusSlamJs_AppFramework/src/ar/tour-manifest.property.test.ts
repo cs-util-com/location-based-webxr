@@ -50,19 +50,19 @@ const tourDescriptionArbitrary = fc.option(
 );
 
 /**
- * Per-station children caps for generated manifests (keeping the file well
- * under the 10 s unit-test budget while exercising multi-story serialization):
+ * Per-station children caps for generated manifests (measured 1.3-1.4 s for
+ * the file, 2.2-2.3 s with Vitest startup across three runs, while exercising
+ * multi-story serialization):
  * - `maxStories: 2` keeps 0, 1 and 2 stories per station so stations with two
  *   stories reach `serializeTourManifest`, while giving up 3+ stories per
  *   station.
  * - `maxFreeBlocks: 3` keeps 0 to 3 free blocks interleaved with stories and
- *   draws enough free blocks across 150 manifests to hit every world view,
- *   while giving up 4+ free blocks per station.
+ *   draws enough free blocks across `MANIFEST_RUNS` manifests to hit every
+ *   world view, while giving up 4+ free blocks per station.
  * - `maxStoryChildren: 2` keeps empty stories, single-child stories and
  *   two-child stories mixing blocks, choices and quizzes, while giving up
  *   longer stories of 3+ children (`tour-story.property.test.ts` covers longer
- *   stories and larger stations on the parse side, up to 12 children and 8
- *   stories).
+ *   stories and larger stations on the parse side via its `CHILDREN_SIZES`).
  * - `maxFolders` stays at its default 0 (nested plain folders are covered by
  *   `tour-folders.property.test.ts`).
  */
@@ -71,6 +71,8 @@ const MANIFEST_CHILDREN_SIZE = {
   maxFreeBlocks: 3,
   maxStoryChildren: 2,
 } as const;
+
+const MANIFEST_RUNS = 150;
 
 /** A generated tour with the tour's own fields and each station's
  *  description and card image. */
@@ -126,9 +128,13 @@ describe('tour manifest (properties)', () => {
   // story child kind, free blocks, stations with two stories and every world
   // view (were it to miss one, every claim above would silently skip it).
   // Unseeded, so every run draws new manifests: with `MANIFEST_CHILDREN_SIZE`,
-  // the coverage claims held in 19 of 20 repeated runs at 75 manifests (one
-  // run missed a video world view) and in 10 of 10 at 150 manifests. Each
-  // claim carries its own failure message.
+  // the estimated chance that one run of `MANIFEST_RUNS` manifests misses at
+  // least one world view is ~0.03% (~1 in 3,600), by a union bound over the
+  // 29 distinct world views assuming uniform draws of 1-4 stations, 0-3 free
+  // blocks per station, 7 kinds and each kind's world views (rarest are the
+  // 6 picture-only views at 1/56 per free block). Re-measure this when a
+  // block kind gains a world view. Each claim carries its own failure
+  // message.
   it('every manifest the writer accepts: identity, idempotent parse, a byte fixed point, stations and card images kept; the generator reaches every kind and world view', () => {
     // The generator's free views must be exactly the format's (a long
     // text's lectern and reading sign once went untested because the
@@ -225,7 +231,7 @@ describe('tour manifest (properties)', () => {
             .map((s) => s.id)
         );
       }),
-      { numRuns: 150 }
+      { numRuns: MANIFEST_RUNS }
     );
     expect([...kinds].sort(), 'every block kind').toEqual(
       [
