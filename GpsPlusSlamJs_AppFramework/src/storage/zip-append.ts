@@ -433,6 +433,7 @@ function parseZip64ExtraFields(
   | {
       ok: true;
       uncompressedSize: number | undefined;
+      compressedSize: number | undefined;
       localHeaderOffset: number | undefined;
       diskStart: number | undefined;
     }
@@ -454,6 +455,7 @@ function parseZip64ExtraFields(
   return {
     ok: true,
     uncompressedSize: u.val,
+    compressedSize: c.val,
     localHeaderOffset: o.val,
     diskStart,
   };
@@ -462,6 +464,7 @@ function parseZip64ExtraFields(
 /** What one central directory record says about its entry's size and place. */
 interface EntryPlacement {
   readonly uncompressedSize: number;
+  readonly compressedSize: number;
   readonly localHeaderOffset: number;
   readonly diskStart: number;
 }
@@ -473,18 +476,20 @@ function resolveEntrySizes(
   nameLen: number,
   extraLen: number
 ): EntryPlacement | FallbackResult {
+  const comp32 = view.getUint32(pos + 20, true);
   const uncomp32 = view.getUint32(pos + 24, true);
   const disk16 = view.getUint16(pos + 34, true);
   const offset32 = view.getUint32(pos + 42, true);
   const needs: Zip64ExtraNeeds = {
     uncomp: uncomp32 === U32_MAX,
-    comp: view.getUint32(pos + 20, true) === U32_MAX,
+    comp: comp32 === U32_MAX,
     off: offset32 === U32_MAX,
     disk: disk16 === U16_MAX,
   };
   if (!needs.uncomp && !needs.comp && !needs.off && !needs.disk) {
     return {
       uncompressedSize: uncomp32,
+      compressedSize: comp32,
       localHeaderOffset: offset32,
       diskStart: disk16,
     };
@@ -502,19 +507,22 @@ function resolveEntrySizes(
   }
   return {
     uncompressedSize: parsed.uncompressedSize ?? uncomp32,
+    compressedSize: parsed.compressedSize ?? comp32,
     localHeaderOffset: parsed.localHeaderOffset ?? offset32,
     diskStart: parsed.diskStart ?? disk16,
   };
 }
 
 /**
- * Refuse an entry that lies on another disk, or whose local header does not
- * end before the central directory: the append overwrites everything from
- * the directory on, so such an entry's data would be lost while its record
- * is copied unchanged.
+ * Refuse an entry that lies on another disk, or whose local header and data
+ * do not end before the central directory: the append overwrites everything
+ * from the directory on, so such an entry's data would be lost while its
+ * record is copied unchanged. The local extra field is not counted; it only
+ * moves the true end later, so a well-formed zip always passes.
  */
 function placementFallback(
   placement: EntryPlacement,
+  nameLen: number,
   cdOffset: number
 ): FallbackResult | null {
   if (placement.diskStart !== 0) {
@@ -523,10 +531,15 @@ function placementFallback(
       'Central directory entry spans another disk'
     );
   }
-  if (placement.localHeaderOffset + LFH_FIXED_LEN > cdOffset) {
+  const dataEnd =
+    placement.localHeaderOffset +
+    LFH_FIXED_LEN +
+    nameLen +
+    placement.compressedSize;
+  if (dataEnd > cdOffset) {
     return fallback(
       'unreadable-directory',
-      'Local header offset reaches the central directory'
+      'Entry header or data reaches the central directory'
     );
   }
   return null;
@@ -585,7 +598,7 @@ function parseCentralDirectoryEntry(
   }
   const sizes = resolveEntrySizes(cdBytes, view, pos, nameLen, extraLen);
   if ('kind' in sizes) return sizes;
-  const refused = placementFallback(sizes, cdOffset);
+  const refused = placementFallback(sizes, nameLen, cdOffset);
   if (refused !== null) return refused;
   const path = normalizePath(
     utf8Decoder.decode(
@@ -950,7 +963,8 @@ async function writeUpdatedDirectoryAndClose(
  * records.
  *
  * Returns `{ kind: 'fallback', reason: 'unsupported-writable', message }` if
- * the browser refuses `createWritable({ keepExistingData: true })` or `seek()`.
+ * the browser refuses `createWritable({ keepExistingData: true })` or
+ * `seek()`, or the writable has no `truncate()`.
  * Any later write error aborts the writable and rethrows so the caller knows
  * the write failed and the original file is unchanged.
  */

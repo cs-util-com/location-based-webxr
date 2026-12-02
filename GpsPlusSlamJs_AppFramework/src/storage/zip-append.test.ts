@@ -339,4 +339,29 @@ describe('zip-append', () => {
       reason: 'unreadable-directory',
     });
   });
+
+  // Why this test matters: an entry whose local header starts before the
+  // central directory can still have data that runs past it; the append
+  // would overwrite that data while copying the entry's record unchanged.
+  it('falls back when entry data reaches the central directory', async () => {
+    const bytes = (
+      await makeZip({ 'a.txt': 'hello', 'b.txt': 'world' })
+    ).slice();
+    const dir = await inspectZipDirectory(new Blob([bytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+    const view = new DataView(bytes.buffer);
+    const secondRecord =
+      dir.cdOffset +
+      46 +
+      view.getUint16(dir.cdOffset + 28, true) +
+      view.getUint16(dir.cdOffset + 30, true) +
+      view.getUint16(dir.cdOffset + 32, true);
+    expect(view.getUint32(secondRecord, true)).toBe(0x02014b50);
+    view.setUint32(secondRecord + 20, 1000, true);
+
+    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+  });
 });
