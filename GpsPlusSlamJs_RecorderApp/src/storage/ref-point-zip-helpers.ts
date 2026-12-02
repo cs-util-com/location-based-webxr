@@ -126,8 +126,10 @@ export async function extractRefPointEntriesFromZip<T>(
         errors.push(
           `${zipFileName}/${entry.filename}: ${(entryErr as Error).message}`
         );
-        // The archive's total is spent for good: every later entry would
-        // inflate one more chunk and be refused the same way.
+        // Past the archive's total: only an entry smaller than the unspent
+        // remainder (under one chunk) could still read, so stop rather than
+        // let a crafted zip drive one more inflate and one more error per
+        // remaining entry.
         if (
           entryErr instanceof ArchiveLimitError &&
           entryErr.kind === 'total-bytes'

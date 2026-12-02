@@ -34,8 +34,10 @@ callers, `ref-point-recovery.ts` and `ref-point-loader.ts`. (A third,
   `maxDirectoryBytes` or `maxEntries` rejects the whole call with
   `ArchiveLimitError`, as a non-zip already did; an entry past the text cap
   or the archive's total is one more entry error in `errors`; a
-  `total-bytes` refusal is the last one, since the allowance is never given
-  back and every later entry would be refused the same way.
+  `total-bytes` refusal is the last one: only an entry smaller than the
+  unspent remainder (under one chunk) could still read, so the walk stops
+  rather than let a crafted zip drive one more inflate and one more error
+  per remaining entry.
 
 ## Examples
 
