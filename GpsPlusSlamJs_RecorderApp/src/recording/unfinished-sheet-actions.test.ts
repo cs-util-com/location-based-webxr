@@ -1590,8 +1590,10 @@ describe('Free reads the matched zip again', () => {
 
   // Why this test matters: a read that never answers (a stalled file) must
   // not keep the card `deleting` for good, which disables every button on
-  // the blocking sheet; it frees nothing and the card opens again.
-  it('opens the card again when reading it again never answers', async () => {
+  // the blocking sheet; it frees nothing and the card opens again. A
+  // stalled folder stalls every zip of it, so the deadline holds for the
+  // whole run: two cards wait once, not twice.
+  it('opens the cards again within one deadline when reading them again never answers', async () => {
     const t = await freeFixture();
     vi.mocked(t.deps.openRecording).mockImplementation(
       () => new Promise(() => {})
@@ -1601,7 +1603,7 @@ describe('Free reads the matched zip again', () => {
       t.actions.askFreeComplete();
       const freeing = t.actions.confirmFreeComplete();
       await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
-      await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
+      expect(t.card(keyB)?.phase).toBe('open');
       await freeing;
     } finally {
       vi.useRealTimers();

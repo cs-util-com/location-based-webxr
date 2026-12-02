@@ -107,10 +107,12 @@ export const LOAD_TIMEOUT_MS = 15_000;
 export const RECALL_TIMEOUT_MS = 1_500;
 
 /**
- * How long Free waits for a matched zip to be read again. The read is one
- * zip directory and the browser copy's file list, so this long means a
- * stalled file (a cloud copy, a removed card): the card then frees nothing
- * and opens again, instead of staying `deleting` with every button off.
+ * How long one Free waits for its matched zips to be read again, all cards
+ * together. Each read is one zip directory and the browser copy's file
+ * list, so this long means a stalled file (a cloud copy, a removed card),
+ * which hits every zip of a picked folder at once: the cards not read by
+ * then free nothing and open again, instead of staying `deleting` with
+ * every button off.
  */
 export const RECHECK_TIMEOUT_MS = 20_000;
 
@@ -498,18 +500,19 @@ export function createUnfinishedSheetActions(
    * matcher's own rules (the end-marker-only rule included): one zip
    * directory read under the matcher's caps. Anything but a complete
    * match, also a zip that cannot be read or a card without a kept zip,
-   * comes back as the match its card shows instead. A read that has not
-   * answered after `RECHECK_TIMEOUT_MS` is aborted and counts as unread.
+   * comes back as the match its card shows instead. A read still running
+   * when `deadline` aborts is dropped and counts as unread.
    */
-  async function recheckMatch(card: UnfinishedCard): Promise<Recheck> {
+  async function recheckMatch(
+    card: UnfinishedCard,
+    deadline: AbortSignal
+  ): Promise<Recheck> {
     const zip = matchedZips.get(card.key);
     if (zip === undefined)
       return { kind: 'changed', match: { status: 'none' } };
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
     try {
       const result = await matchPickedZips([candidateOf(card)], [zip], {
-        signal: deadline.signal,
+        signal: deadline,
       });
       if (result.cancelled) {
         log.warn(`Reading the zip of ${card.key} again timed out`);
@@ -531,8 +534,6 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       log.warn(`Reading the zip of ${card.key} again failed:`, err);
       return { kind: 'changed', match: { status: 'none' }, unread: true };
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -544,8 +545,7 @@ export function createUnfinishedSheetActions(
     recheck: Extract<Recheck, { kind: 'changed' }>
   ): string {
     const before = card.zipMatch;
-    const name =
-      before?.status === 'complete' ? before.fileName : zipNameOf(card);
+    const name = zipNameOf(card);
     if (recheck.unread === true) {
       return `${name} could not be read, so nothing was freed. Pick the zip again to check it.`;
     }
@@ -850,7 +850,23 @@ export function createUnfinishedSheetActions(
     const store = deps.getStore();
     store.dispatch(freeCompleteStarted(dialog.keys));
     store.dispatch(queueStopped());
-    for (const key of dialog.keys) {
+    // One deadline for the whole run: a stalled folder stalls every zip
+    // of it, and N cards must not wait N times.
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
+    try {
+      await freeEach(dialog.keys, deadline.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+    await checkSpace();
+  }
+
+  async function freeEach(
+    keys: readonly string[],
+    deadline: AbortSignal
+  ): Promise<void> {
+    for (const key of keys) {
       const card = cardOf(key);
       if (
         card === undefined ||
@@ -861,11 +877,10 @@ export function createUnfinishedSheetActions(
       }
       // The zip may have been replaced or deleted since it was matched:
       // only a match read again just now frees the browser copy.
-      const recheck = await recheckMatch(card);
+      const recheck = await recheckMatch(card, deadline);
       if (recheck.kind === 'changed') keepChanged(card, recheck);
       else await freeMatched(card, recheck.outcome);
     }
-    await checkSpace();
   }
 
   /** Releases a card whose zip, read again just now, still holds every
