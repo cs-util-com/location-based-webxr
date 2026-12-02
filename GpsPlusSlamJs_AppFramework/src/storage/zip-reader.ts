@@ -260,23 +260,18 @@ function extractActionIndex(filename: string): number {
 
 /**
  * The caller's decompression budget, or one for the whole archive read
- * through `data`.
- * Called after the entries were listed, so a lazy Reader knows its size;
- * one that still reports none gets the absolute ceiling rather than the
- * small-archive floor, which would refuse a real long recording.
+ * through `data`. Called after the entries were listed, and
+ * `byteSourceOf` refuses a Reader with no usable size before that, so
+ * `size` here is a safe integer.
  */
 function budgetFor(
   data: ZipSource,
   given: DecompressionBudget | undefined
 ): DecompressionBudget {
   if (given !== undefined) return given;
-  const size = data instanceof Uint8Array ? data.length : data.size;
-  return Number.isSafeInteger(size) && size > 0
-    ? DecompressionBudget.forArchive(size)
-    : new DecompressionBudget({
-        maxEntryBytes: DEFAULT_ARCHIVE_LIMITS.maxEntryBytes,
-        maxTotalBytes: DEFAULT_ARCHIVE_LIMITS.maxTotalBytes,
-      });
+  return DecompressionBudget.forArchive(
+    data instanceof Uint8Array ? data.length : data.size
+  );
 }
 
 /**

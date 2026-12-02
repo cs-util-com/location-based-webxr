@@ -22,6 +22,7 @@ import {
   ZipWriter,
 } from '@zip.js/zip.js';
 import { produceTestZip } from '../test-utils/zip-round-trip-helpers';
+import { DEFAULT_ARCHIVE_LIMITS } from './archive-limits';
 import { loadSessionMetadataFromBlob } from './zip-reader';
 import { embedCoverageInSessionJson } from './zip-coverage-embed';
 
@@ -220,4 +221,28 @@ describe('embedCoverageInSessionJson under the archive caps', () => {
     const out = await embedCoverageInSessionJson(input, CELLS, 11);
     expect(out).toBe(input);
   });
+});
+
+describe('embedCoverageInSessionJson on a long recording', () => {
+  it('embeds into a recording past the downloaded-tour entry cap', async () => {
+    // A recording writes one entry per action and per image, about 20 000
+    // an hour at the shipped defaults, so both the read and the re-emit
+    // list under the recording directory caps: one past the default entry
+    // cap must still be embedded, not returned untouched.
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add(
+      'session.json',
+      new TextReader(JSON.stringify({ name: 'long' }))
+    );
+    for (let i = 0; i < DEFAULT_ARCHIVE_LIMITS.maxEntries; i += 1) {
+      await writer.add(`images/${i}.jpg`, undefined);
+    }
+    const input = await writer.close();
+    const out = await embedCoverageInSessionJson(input, CELLS, 11);
+    expect(out).not.toBe(input);
+    const session = await loadSessionMetadataFromBlob(out);
+    expect(session?.h3Cells).toEqual(CELLS);
+  }, 60_000);
 });

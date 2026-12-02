@@ -125,9 +125,13 @@ export async function embedCoverageInSessionJson(
 
   const merged = { ...session, h3Cells, h3Resolution };
   try {
-    return await rebuildZipWithEntries(zip, [
-      { path: sessionName, data: JSON.stringify(merged) },
-    ]);
+    // Re-emitted under the same directory caps it was read under, so a
+    // long recording is not read and then refused on the way out.
+    return await rebuildZipWithEntries(
+      zip,
+      [{ path: sessionName, data: JSON.stringify(merged) }],
+      RECORDING_DIRECTORY_LIMITS
+    );
   } catch (err) {
     // Never leave a partial: the rebuild abandoned its output, keep the original.
     log.warn('Failed to re-emit zip; leaving original untouched', err);
