@@ -33,6 +33,7 @@ import {
   PICKED_ZIP_LIMITS,
   readSessionFirstAction,
   readZipFirstAction,
+  zipEntrySizes,
   type ZipIdentity,
 } from './complete-zip';
 
@@ -178,23 +179,6 @@ function bytesIndexKey(bytes: Uint8Array): string {
     key += String.fromCharCode(bytes[i]!);
   }
   return key;
-}
-
-/** Build a map from normalized zip entry path to unique uncompressed size (null on size conflict). */
-function zipEntrySizes(
-  files: readonly FileEntry[]
-): Map<string, number | null> {
-  const sizes = new Map<string, number | null>();
-  for (const entry of files) {
-    const path = entryPath(entry);
-    const existing = sizes.get(path);
-    if (existing === undefined) {
-      sizes.set(path, entry.uncompressedSize);
-    } else if (existing !== entry.uncompressedSize) {
-      sizes.set(path, null);
-    }
-  }
-  return sizes;
 }
 
 const ACTION_REL_PATH = /^actions\/(\d{6,})\.json$/;

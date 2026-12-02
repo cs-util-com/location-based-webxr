@@ -932,6 +932,38 @@ describe('completeZip', () => {
     });
   });
 
+  // Why this test matters: two Unicode Path fields that swap two names keep
+  // the name sets and counts of both parsers equal, but each name has
+  // another size in each parser. The append compares sizes through its own
+  // parser, would find both images present, and the browser copy would be
+  // freed while zip.js reads each name with the other image's bytes.
+  it('falls back to rebuild when the parsers give a name different sizes', async () => {
+    const session = await sessionFolder();
+    const images = (await session.getDirectoryHandle('images', {
+      create: true,
+    })) as MockOPFSDirectoryHandle;
+    images.setStoredContent('a.jpg', 'aaaaaaaa');
+    images.setStoredContent('b.jpg', 'bbbb');
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST },
+      { path: 'images/a.jpg', text: 'AAAA', raw: 'images/b.jpg' },
+      { path: 'images/b.jpg', text: 'BBBBBBBB', raw: 'images/a.jpg' },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    expect(entries.get('images/a.jpg')).toBe('aaaaaaaa');
+    expect(entries.get('images/b.jpg')).toBe('bbbb');
+  });
+
   // Why this test matters: the matcher and the in-place append read the same
   // picked file under directory caps; the recorder's caps must come from the
   // framework's, so raising one cannot make the append fall back on a zip the
