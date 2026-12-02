@@ -159,6 +159,20 @@ export const selectKnownAnchorsByCell = createSelector(
 const EMPTY_ANCHORS: readonly KnownGeoAnchor[] = Object.freeze([]);
 
 /**
+ * Returns the *imported* entries, in order: those whose `timestamp === 0`,
+ * the sidecar marker written by `loadAndDisplayRefPoints` via
+ * `setImportedRefPointEntries`. The one home of that marker. A stable
+ * empty sentinel when there are none.
+ */
+export const selectImportedRefPointEntries = createSelector(
+  (state: RefPointsState) => state.entries,
+  (entries): readonly RefPointEntry[] => {
+    const imported = entries.filter((e) => e.timestamp === 0);
+    return imported.length === 0 ? EMPTY_ENTRIES : imported;
+  }
+);
+
+/**
  * Returns one `KnownGeoAnchor` per *imported* entry (those whose
  * `timestamp === 0` — the sidecar marker written by
  * `loadAndDisplayRefPoints` via `setImportedRefPointEntries`). Mirrors
@@ -173,11 +187,10 @@ const EMPTY_ANCHORS: readonly KnownGeoAnchor[] = Object.freeze([]);
  * unaffected.
  */
 export const selectImportedKnownAnchors = createSelector(
-  (state: RefPointsState) => state.entries,
+  selectImportedRefPointEntries,
   (entries): readonly KnownGeoAnchor[] => {
     const out: KnownGeoAnchor[] = [];
     for (const e of entries) {
-      if (e.timestamp !== 0) continue;
       out.push({
         h3Index: e.id,
         displayName: e.name || e.id,
