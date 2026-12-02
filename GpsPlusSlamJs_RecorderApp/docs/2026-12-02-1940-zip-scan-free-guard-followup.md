@@ -1,6 +1,6 @@
 # Zip scan and Free: follow-up
 
-Gaps left by the rule that no free of complete browser copies starts while a zip scan runs. Neither is new with that rule; both are worth a decision.
+Gaps left by the rule that no free of complete browser copies starts while a zip scan runs. The first two are older than that rule; the third came with it, since a pick refused during a scan used to settle the scan and show its notice as a live region. All three are worth a decision.
 
 ## Cancel does not end a scan that waits on a session open
 
@@ -26,4 +26,4 @@ Gaps left by the rule that no free of complete browser copies starts while a zip
 - `renderSheet` in `src/ui/unfinished-sheet.ts` ends in `sheet.replaceChildren(...)`, so every `role="status"` node in the sheet is a new node on every render, up to five times a second while a scan reports progress.
 - To keep a screen reader from repeating it on every step, the notice of a pick refused during a scan is rendered without the role. It is visible but never announced, and the scan's summary replaces it when the scan ends.
 - The fix at the source: keep one live-region node across redraws and change only its text, so a notice keeps its role and is announced once. That touches how the whole sheet renders, not only this notice.
-- Smaller cleanups on the way: a `live` parameter on `notice()` instead of building the role and removing it; scope the view test's single-live-region assertion to this notice instead of the whole sheet.
+- Smaller cleanups, which need not wait for that fix: a `live` parameter on `notice()` instead of building the role and removing it; scope the view test's single-live-region assertion to this notice instead of the whole sheet.
