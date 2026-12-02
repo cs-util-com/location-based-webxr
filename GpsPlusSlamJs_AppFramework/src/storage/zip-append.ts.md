@@ -16,7 +16,7 @@ In-place ZIP appender built directly on the ZIP binary format (PKWARE APPNOTE, i
     - `'split-archive'` (multi-disk archive);
     - `'zip64-mismatch'` (Zip64 sentinels without locator, invalid/truncated Zip64 EOCD or extra field, or disagreement between Zip64 EOCD and standard EOCD).
 - `appendEntriesToZipFile(fileHandle, dir, newEntries, options?): Promise<AppendEntriesResult>`:
-  - Opens `fileHandle.createWritable({ keepExistingData: true })` and `seek(dir.cdOffset)`.
+  - Opens `fileHandle.createWritable({ keepExistingData: true })`, re-reads `fileHandle.getFile()` and requires the same `size` and `lastModified` as the inspected snapshot (aborting and returning `{ kind: 'fallback', reason: 'stale-file', message }` otherwise), then calls `seek(dir.cdOffset)`.
   - If `createWritable({ keepExistingData: true })`, `seek()` or `truncate()` is unavailable, or the browser rejects one of the first two, aborts and returns `{ kind: 'fallback', reason: 'unsupported-writable', message }`.
   - Otherwise writes each new entry's store-mode local file header + bytes (with IEEE 802.3 CRC-32 and UTF-8 flag), copies `dir.cdBytes` byte for byte, appends the new central directory headers, writes updated end records (Zip64 when the original used Zip64 or counts/offsets require it), truncates if shorter than the old file (e.g. a long old archive comment), and closes. `truncate` is required up front because without it the old end record would stay in the tail and a reader would find the old directory.
   - The result's `fileCount` counts file entries only (old file records plus the appended ones), which is what a read-back that skips directories counts.

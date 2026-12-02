@@ -697,6 +697,7 @@ export class MockOPFSDirectoryHandle implements FileSystemDirectoryHandle {
     FileSystemDirectoryHandle | FileSystemFileHandle
   >();
   private fileContents = new Map<string, ArrayBuffer>();
+  private fileModifiedAt = new Map<string, number>();
 
   constructor(name: string) {
     this.name = name;
@@ -707,6 +708,11 @@ export class MockOPFSDirectoryHandle implements FileSystemDirectoryHandle {
    */
   getStoredContent(fileName: string): ArrayBuffer | undefined {
     return this.fileContents.get(fileName);
+  }
+
+  /** Last-modified timestamp for `fileName`, stable between writes. */
+  getStoredLastModified(fileName: string): number {
+    return this.fileModifiedAt.get(fileName) ?? 0;
   }
 
   /**
@@ -731,6 +737,9 @@ export class MockOPFSDirectoryHandle implements FileSystemDirectoryHandle {
     } else {
       this.fileContents.set(fileName, content);
     }
+    const prev = this.fileModifiedAt.get(fileName) ?? 0;
+    const now = Date.now();
+    this.fileModifiedAt.set(fileName, now > prev ? now : prev + 1);
     // Ensure file handle exists in contents map for getFileHandle() and iterators
     if (!this.contents.has(fileName)) {
       this.contents.set(
@@ -811,6 +820,7 @@ export class MockOPFSDirectoryHandle implements FileSystemDirectoryHandle {
   removeEntry(name: string): Promise<void> {
     this.contents.delete(name);
     this.fileContents.delete(name);
+    this.fileModifiedAt.delete(name);
     return Promise.resolve();
   }
 
@@ -877,6 +887,7 @@ export class MockOPFSFileHandle implements FileSystemFileHandle {
     // Create a File object with text() method since jsdom may not have it
     const file = new File([contentArray], this.name, {
       type: 'application/octet-stream',
+      lastModified: this.parentDir.getStoredLastModified(this.storageKey),
     });
 
     // Add text() method if not present (jsdom compatibility)

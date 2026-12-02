@@ -57,12 +57,15 @@ type ZipAppendFallbackReason =
   | 'encrypted'
   | 'split-archive'
   | 'zip64-mismatch'
+  | 'stale-file'
   | 'unsupported-writable';
 
 /** Parsed central directory of an existing ZIP ready for in-place append. */
 export interface ParsedZipDirectory {
   readonly kind: 'ok';
   readonly fileSize: number;
+  /** `File.lastModified` of the inspected snapshot, or null when inspected from a plain Blob. */
+  readonly fileLastModified: number | null;
   readonly cdOffset: number;
   readonly cdSize: number;
   readonly cdBytes: Uint8Array<ArrayBuffer>;
@@ -673,9 +676,15 @@ export async function inspectZipDirectory(
     );
   }
 
+  const lastModified = (file as { readonly lastModified?: unknown })
+    .lastModified;
   return {
     kind: 'ok',
     fileSize: file.size,
+    fileLastModified:
+      typeof lastModified === 'number' && Number.isFinite(lastModified)
+        ? lastModified
+        : null,
     cdOffset: bounds.cdOffset,
     cdSize: bounds.cdSize,
     cdBytes,
@@ -836,9 +845,35 @@ function buildEndRecords(
   return out;
 }
 
+async function verifySameSnapshot(
+  fileHandle: FileSystemFileHandle,
+  dir: ParsedZipDirectory
+): Promise<FallbackResult | null> {
+  let current: File;
+  try {
+    current = await fileHandle.getFile();
+  } catch (err) {
+    return fallback(
+      'stale-file',
+      `Could not re-read file after opening writable: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  const sizeChanged = current.size !== dir.fileSize;
+  const modifiedChanged =
+    dir.fileLastModified !== null &&
+    current.lastModified !== dir.fileLastModified;
+  if (sizeChanged || modifiedChanged) {
+    return fallback(
+      'stale-file',
+      `File changed since inspection (size ${dir.fileSize} -> ${current.size})`
+    );
+  }
+  return null;
+}
+
 async function openSeekableWritable(
   fileHandle: FileSystemFileHandle,
-  cdOffset: number
+  dir: ParsedZipDirectory
 ): Promise<FileSystemWritableFileStream | FallbackResult> {
   let writable: FileSystemWritableFileStream;
   try {
@@ -865,13 +900,18 @@ async function openSeekableWritable(
       'FileSystemWritableFileStream.truncate is unavailable'
     );
   }
+  const stale = await verifySameSnapshot(fileHandle, dir);
+  if (stale !== null) {
+    await writable.abort().catch(() => {});
+    return stale;
+  }
   try {
-    await writable.seek(cdOffset);
+    await writable.seek(dir.cdOffset);
   } catch (err) {
     await writable.abort().catch(() => {});
     return fallback(
       'unsupported-writable',
-      `seek(${cdOffset}) failed: ${err instanceof Error ? err.message : String(err)}`
+      `seek(${dir.cdOffset}) failed: ${err instanceof Error ? err.message : String(err)}`
     );
   }
   return writable;
@@ -984,7 +1024,7 @@ export async function appendEntriesToZipFile(
   }
   assertSafeZipEntryPaths(newEntries.map((e) => e.path));
 
-  const opened = await openSeekableWritable(fileHandle, dir.cdOffset);
+  const opened = await openSeekableWritable(fileHandle, dir);
   if ('kind' in opened) return opened;
 
   try {

@@ -364,4 +364,34 @@ describe('zip-append', () => {
       reason: 'unreadable-directory',
     });
   });
+
+  // Why this test matters: if another writer replaces the zip between
+  // directory inspection and createWritable, appending at the old central
+  // directory offset would corrupt the replacement even when both files have
+  // the same byte size. Re-checking size and lastModified after opening the
+  // writable forces a safe fallback without modifying the file.
+  it('falls back without writing when file size or lastModified changes after inspection', async () => {
+    const firstBytes = await makeZip({ 'a.txt': '11111' });
+    const replacementSameSize = await makeZip({ 'a.txt': '22222' });
+    expect(replacementSameSize.byteLength).toBe(firstBytes.byteLength);
+
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', firstBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+
+    const snapshot = await handle.getFile();
+    const dir = await inspectZipDirectory(snapshot);
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    // Another writer replaces the file with a same-size zip (new lastModified).
+    folder.setStoredContent('rec.zip', replacementSameSize.slice().buffer);
+
+    const result = await appendEntriesToZipFile(handle, dir, [
+      appendEntry('b.txt', 'world'),
+    ]);
+
+    expect(result).toMatchObject({ kind: 'fallback', reason: 'stale-file' });
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(replacementSameSize);
+  });
 });
