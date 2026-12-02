@@ -212,10 +212,8 @@ describe('zip-append', () => {
     expect(seekResult).toMatchObject({
       kind: 'fallback',
       reason: 'unsupported-writable',
+      message: expect.stringContaining('seek refused'),
     });
-    if (seekResult.kind === 'fallback') {
-      expect(seekResult.message).toContain('seek refused');
-    }
     expect(seek).toHaveBeenCalledWith(dir.cdOffset);
     expect(abort).toHaveBeenCalledTimes(1);
   });
@@ -498,10 +496,8 @@ describe('zip-append', () => {
     expect(entriesRes).toMatchObject({
       kind: 'fallback',
       reason: 'unreadable-directory',
+      message: expect.stringContaining('safety caps'),
     });
-    if (entriesRes.kind === 'fallback') {
-      expect(entriesRes.message).toContain('safety caps');
-    }
 
     // 2. Directory byte size over maxDirectoryBytes
     const overBytes = ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes + 1;
@@ -518,10 +514,8 @@ describe('zip-append', () => {
     expect(bytesRes).toMatchObject({
       kind: 'fallback',
       reason: 'unreadable-directory',
+      message: expect.stringContaining('safety caps'),
     });
-    if (bytesRes.kind === 'fallback') {
-      expect(bytesRes.message).toContain('safety caps');
-    }
   });
 
   // Why this test matters: when the UTF-8 flag (bit 11) is unset, ZIP filenames

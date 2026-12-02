@@ -185,7 +185,9 @@ interface EocdInfo {
   readonly cdOffset: number;
 }
 
-async function readTailEocd(file: Blob): Promise<EocdInfo | 'ambiguous' | null> {
+async function readTailEocd(
+  file: Blob
+): Promise<EocdInfo | 'ambiguous' | null> {
   if (file.size < EOCD_MIN_LEN) return null;
   const tailLen = Math.min(file.size, EOCD_MIN_LEN + MAX_COMMENT_LEN);
   const tailStart = file.size - tailLen;
@@ -567,10 +569,7 @@ function recordEntrySize(
   tally.entries.set(path, prev === undefined || prev === size ? size : null);
 }
 
-function decodeEntryName(
-  nameBytes: Uint8Array,
-  flags: number
-): string | null {
+function decodeEntryName(nameBytes: Uint8Array, flags: number): string | null {
   if ((flags & FLAG_UTF8) === 0) {
     for (let i = 0; i < nameBytes.byteLength; i += 1) {
       if (nameBytes[i]! >= 0x80) return null;
@@ -641,6 +640,14 @@ function areBoundsValid(bounds: ResolvedBounds): boolean {
   );
 }
 
+function fileLastModifiedOf(file: Blob): number | null {
+  const lastModified = (file as { readonly lastModified?: unknown })
+    .lastModified;
+  return typeof lastModified === 'number' && Number.isFinite(lastModified)
+    ? lastModified
+    : null;
+}
+
 /**
  * Inspect an existing ZIP archive's central directory without inflating any
  * entry. Returns either the raw central directory bytes and normalized entry
@@ -697,15 +704,10 @@ export async function inspectZipDirectory(
     );
   }
 
-  const lastModified = (file as { readonly lastModified?: unknown })
-    .lastModified;
   return {
     kind: 'ok',
     fileSize: file.size,
-    fileLastModified:
-      typeof lastModified === 'number' && Number.isFinite(lastModified)
-        ? lastModified
-        : null,
+    fileLastModified: fileLastModifiedOf(file),
     cdOffset: bounds.cdOffset,
     cdSize: bounds.cdSize,
     cdBytes,
