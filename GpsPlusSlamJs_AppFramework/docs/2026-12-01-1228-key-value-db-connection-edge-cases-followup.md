@@ -38,11 +38,14 @@ path:
 
 Both items extend the adapter's open and transaction contracts beyond
 dropping dead connections on `close` and `versionchange`, and `onblocked`
-handling already behaved this way. A single rejected call is reported once
-and the record is kept: the feature match check holds the photo in memory,
-sets `photoStoreFailing` and writes it again when the next record comes or
-a write succeeds, so a photo is lost only if the page reloads before a
-retry succeeds. The database version is fixed at 1, so `onblocked` is rare.
+handling already behaved this way. A single rejected call is reported once.
+A rejected write keeps its record: the feature match check holds the photo
+in memory, sets `photoStoreFailing` and writes it again when the next
+record comes or a photo or result write succeeds, so a photo is lost only
+if the page reloads before a retry succeeds. A rejected read at restore has
+nothing to hold: the shot stays, the page says storage is failing, and the
+next start reads again; a failed log read stops this load's log writes.
+The database version is fixed at 1, so `onblocked` is rare.
 
 ## Related
 
