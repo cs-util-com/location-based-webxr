@@ -104,7 +104,7 @@ describe('createPerfStatsOverlay', () => {
 
   it('a throwing panel update does not break the other panels or the caller', () => {
     // update() runs inside the render/XR frame loop — a Stats hiccup must never
-    // kill the loop (defensive rule: isolate per-panel failures).
+    // kill the loop (each panel's failure stays isolated).
     const { handle, instances } = setup(true);
     instances[0]!.update.mockImplementation(() => {
       throw new Error('panel exploded');
