@@ -622,6 +622,38 @@ describe('completeZip', () => {
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/level.json')).toBe('{"qr":true}');
   });
+
+  // Why this test matters: when the file changes between the identity check
+  // and the write, it may now be another recording's zip. A rebuild would
+  // write this recording over it from the old snapshot, so a changed file
+  // must fail the completion and stay as it is.
+  it('fails without writing when the file changes after the identity check', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/level.json': '{"qr":true}',
+    });
+    const other = await zipOf({ 'actions/000001.json': '{"type":"other"}' });
+    const { parent, handle } = pickedFile(old);
+    const origCreate = handle.createWritable.bind(handle);
+    vi.spyOn(handle, 'createWritable').mockImplementation((opts) => {
+      if (opts?.keepExistingData) {
+        parent.setStoredContent('rec.zip', other.slice().buffer);
+      }
+      return origCreate(opts);
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'failed' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(other);
+  });
+
   // Why this test matters: an existing zip's sparse/ model was built from the
   // live recording; completing the zip must carry it over unchanged and take
   // the in-place append path instead of deriving a different sparse/ model
