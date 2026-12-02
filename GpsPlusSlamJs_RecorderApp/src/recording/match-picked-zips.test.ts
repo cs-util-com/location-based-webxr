@@ -510,6 +510,54 @@ describe('matchPickedZips', () => {
     expect(result.uncomparable.has('retry')).toBe(false);
   });
 
+  // Why this test matters: a complete zip skipped because the folder read
+  // failed was never compared. If a later, incomplete zip of the same
+  // recording read the folder and marked it compared, the finished scan
+  // would report the incomplete zip as this scan's best and replace the
+  // card's match with it, although a complete zip was picked.
+  it('keeps a session uncompared when a complete zip was skipped and a later zip is incomplete', async () => {
+    const first = '{"type":"recording/startSession","s":"skip"}';
+    const session = await makeSession('recording-skip', {
+      'session.json': '{}',
+      'actions/000001.json': first,
+      'actions/000002.json': '{"type":"gps/recordGpsEvent"}',
+    });
+    const realValues = session.values.bind(session);
+    let reads = 0;
+    vi.spyOn(session, 'values').mockImplementation(() => {
+      reads += 1;
+      if (reads === 1) {
+        return (async function* () {
+          await Promise.resolve();
+          throw new DOMException('busy', 'NoModificationAllowedError');
+          yield* [];
+        })();
+      }
+      return realValues();
+    });
+    const complete = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': first,
+      'actions/000002.json': '{"type":"gps/recordGpsEvent"}',
+    });
+    const partial = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': first,
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'skip', openSession: () => Promise.resolve(session) }],
+      [zipSource('complete.zip', complete), zipSource('partial.zip', partial)]
+    );
+
+    expect(result.matches.get('skip')).toMatchObject({
+      status: 'incomplete',
+      fileName: 'partial.zip',
+    });
+    expect(result.comparedKeys.has('skip')).toBe(false);
+    expect(result.uncomparable.get('skip')).toBe('folder-unreadable');
+  });
+
   // Why this test matters: if the matcher's path walk ever drifted from the
   // real zip writer's path layout, every real phone zip would report missing
   // files; round-tripping through exportSessionHandleAsZip pins agreement.
