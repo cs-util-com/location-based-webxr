@@ -618,6 +618,22 @@ function groupTitle(label: string, count: number, tone = ''): HTMLElement {
   return group;
 }
 
+function matchProgressLabel(
+  scan: NonNullable<UnfinishedSheetState['matchScan']>
+): string {
+  if (scan.phase === 'indexing' && scan.total > 0) {
+    return `Reading recording ${scan.checked} of ${scan.total}…`;
+  }
+  if (scan.phase === 'zips' && scan.total > 0) {
+    const filesPart =
+      scan.sessionFilesRead > 0
+        ? ` (${scan.sessionFilesRead} file${scan.sessionFilesRead === 1 ? '' : 's'} read)`
+        : '';
+    return `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}${filesPart}`;
+  }
+  return 'Reading zips…';
+}
+
 function matchSection(
   state: UnfinishedSheetState,
   busy: boolean
@@ -649,18 +665,8 @@ function matchSection(
   if (scan?.running) {
     const bar = el('div', 'notice n-info match-progress');
     bar.setAttribute('role', 'status');
-    let label = 'Reading zips…';
-    if (scan.phase === 'indexing' && scan.total > 0) {
-      label = `Reading recording ${scan.checked} of ${scan.total}…`;
-    } else if (scan.phase === 'zips' && scan.total > 0) {
-      const filesPart =
-        scan.sessionFilesRead > 0
-          ? ` (${scan.sessionFilesRead} file${scan.sessionFilesRead === 1 ? '' : 's'} read)`
-          : '';
-      label = `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}${filesPart}`;
-    }
     bar.append(
-      el('p', '', label),
+      el('p', '', matchProgressLabel(scan)),
       button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
     );
     parts.push(bar);

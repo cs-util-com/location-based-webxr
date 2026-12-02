@@ -636,7 +636,9 @@ describe('unfinished sheet view', () => {
         sessionFilesRead: 120,
       })
     );
-    expect(text(t.r.sheet)).toContain('Checked 40 of 189 zips (120 files read)');
+    expect(text(t.r.sheet)).toContain(
+      'Checked 40 of 189 zips (120 files read)'
+    );
     const completeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
       `button[data-act="guide"][data-key="${keyA}"]`
     );

@@ -90,6 +90,46 @@ async function makeZip(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+function without(
+  entries: Record<string, string>,
+  ...paths: string[]
+): Record<string, string> {
+  const out = { ...entries };
+  for (const path of paths) delete out[path];
+  return out;
+}
+
+/** The zip entries each variant holds, built from the session's files. */
+const VARIANT_ENTRIES: Record<
+  Exclude<ZipVariant, 'unreadable'>,
+  (files: Record<string, string>, sessionId: string) => Record<string, string>
+> = {
+  complete: (files) => files,
+  'no-first-action': (files) => without(files, 'actions/000001.json'),
+  'other-session': (files, sessionId) => ({
+    ...files,
+    'actions/000001.json': `{"session":"foreign-${sessionId}"}`,
+  }),
+  // Older zip writer stored frames/ instead of images/.
+  'older-layout': (files) =>
+    Object.fromEntries(
+      Object.entries(files).map(([path, text]) => [
+        path.replace(/^images\//, 'frames/'),
+        text,
+      ])
+    ),
+  'missing-end-marker': (files) => without(files, 'actions/000003.json'),
+  'missing-end-marker-and-image': (files) =>
+    without(files, 'actions/000003.json', 'images/frame-000001.jpg'),
+  'missing-image': (files) => without(files, 'images/frame-000001.jpg'),
+  'missing-action': (files) => without(files, 'actions/000002.json'),
+  // Same path, different uncompressed byte length.
+  'wrong-size': (files) => ({
+    ...files,
+    'images/frame-000001.jpg': `${files['images/frame-000001.jpg'] ?? ''}-extra`,
+  }),
+};
+
 async function buildZipForVariant(
   variant: ZipVariant,
   sessionFiles: Record<string, string>,
@@ -98,55 +138,7 @@ async function buildZipForVariant(
   if (variant === 'unreadable') {
     return new TextEncoder().encode('PK corrupt');
   }
-  if (variant === 'no-first-action') {
-    const entries = { ...sessionFiles };
-    delete entries['actions/000001.json'];
-    return makeZip(entries);
-  }
-  if (variant === 'other-session') {
-    return makeZip({
-      ...sessionFiles,
-      'actions/000001.json': `{"session":"foreign-${sessionId}"}`,
-    });
-  }
-  if (variant === 'older-layout') {
-    // Older zip writer stored frames/ instead of images/.
-    const entries: Record<string, string> = {};
-    for (const [path, text] of Object.entries(sessionFiles)) {
-      entries[path.replace(/^images\//, 'frames/')] = text;
-    }
-    return makeZip(entries);
-  }
-  if (variant === 'missing-end-marker') {
-    const entries = { ...sessionFiles };
-    delete entries['actions/000003.json'];
-    return makeZip(entries);
-  }
-  if (variant === 'missing-end-marker-and-image') {
-    const entries = { ...sessionFiles };
-    delete entries['actions/000003.json'];
-    delete entries['images/frame-000001.jpg'];
-    return makeZip(entries);
-  }
-  if (variant === 'missing-image') {
-    const entries = { ...sessionFiles };
-    delete entries['images/frame-000001.jpg'];
-    return makeZip(entries);
-  }
-  if (variant === 'missing-action') {
-    const entries = { ...sessionFiles };
-    delete entries['actions/000002.json'];
-    return makeZip(entries);
-  }
-  if (variant === 'wrong-size') {
-    return makeZip({
-      ...sessionFiles,
-      // Same path, different uncompressed byte length.
-      'images/frame-000001.jpg': `${sessionFiles['images/frame-000001.jpg'] ?? ''}-extra`,
-    });
-  }
-  // 'complete'
-  return makeZip(sessionFiles);
+  return makeZip(VARIANT_ENTRIES[variant](sessionFiles, sessionId));
 }
 
 async function seedSession(
@@ -200,16 +192,10 @@ async function seedSession(
   return { session, sessionName, files };
 }
 
-async function checkScenario(
-  specs: readonly SessionSpec[],
-  userConfirmed: boolean
-): Promise<void> {
-  const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
-  const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
-  const list = createPendingExportStore(() => Promise.resolve(appDir));
-  const deps: UnfinishedDeps = {
+function releaseDeps(appDir: MockOPFSDirectoryHandle): UnfinishedDeps {
+  return {
     appDir: () => Promise.resolve(appDir),
-    list,
+    list: createPendingExportStore(() => Promise.resolve(appDir)),
     locks: {
       query: () => Promise.resolve({ held: [], pending: [] }),
       request: vi.fn(),
@@ -224,6 +210,60 @@ async function checkScenario(
     resetSessionHandles: () => {},
     isRecordingActive: () => false,
   };
+}
+
+/** Whether `spec`'s picked zips include one the matcher must report complete. */
+function expectsCompleteMatch(spec: SessionSpec): boolean {
+  const endMarkerComplete =
+    spec.endActionKind === 'bare-end' &&
+    spec.zipVariants.includes('missing-end-marker');
+  return (
+    spec.hasFirstAction &&
+    (spec.zipVariants.includes('complete') || endMarkerComplete)
+  );
+}
+
+/** Put `spec`'s picked zips of session `i` into `pickedFolder`. */
+async function pickZips(
+  pickedFolder: MockOPFSDirectoryHandle,
+  spec: SessionSpec,
+  files: Record<string, string>,
+  i: number
+): Promise<void> {
+  for (let z = 0; z < spec.zipVariants.length; z += 1) {
+    const variant = spec.zipVariants[z]!;
+    const bytes = await buildZipForVariant(variant, files, `${i}-${z}`);
+    pickedFolder.setStoredContent(
+      `zip-${i}-${z}-${variant}.zip`,
+      bytes.slice().buffer
+    );
+  }
+}
+
+/** Drive the confirm gate through the sheet's actions: without
+ *  askFreeComplete + confirmFreeComplete, nothing is released. */
+async function answerFreeComplete(
+  actions: ReturnType<typeof createUnfinishedSheetActions>,
+  userConfirmed: boolean
+): Promise<void> {
+  if (userConfirmed) {
+    actions.askFreeComplete();
+    await actions.confirmFreeComplete();
+    return;
+  }
+  // Calling confirmFreeComplete without opening the dialog must be a no-op,
+  // and opening the dialog without confirming must also delete nothing.
+  await actions.confirmFreeComplete();
+  actions.askFreeComplete();
+}
+
+async function checkScenario(
+  specs: readonly SessionSpec[],
+  userConfirmed: boolean
+): Promise<void> {
+  const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+  const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
+  const deps = releaseDeps(appDir);
 
   const pickedFolder = new MockOPFSDirectoryHandle('PickedZips');
   const sessionHandles = new Map<string, MockOPFSDirectoryHandle>();
@@ -240,22 +280,8 @@ async function checkScenario(
     const key = `scenarios/park/${sessionName}`;
     sessionHandles.set(key, session);
 
-    for (let z = 0; z < spec.zipVariants.length; z += 1) {
-      const variant = spec.zipVariants[z]!;
-      const bytes = await buildZipForVariant(variant, files, `${i}-${z}`);
-      pickedFolder.setStoredContent(
-        `zip-${i}-${z}-${variant}.zip`,
-        bytes.slice().buffer
-      );
-    }
-
-    const hasEndMarkerComplete =
-      spec.endActionKind === 'bare-end' &&
-      spec.zipVariants.includes('missing-end-marker');
-    if (
-      spec.hasFirstAction &&
-      (spec.zipVariants.includes('complete') || hasEndMarkerComplete)
-    ) {
+    await pickZips(pickedFolder, spec, files, i);
+    if (expectsCompleteMatch(spec)) {
       expectedComplete.add(key);
       if (spec.hasMetadata && userConfirmed) expectedReleasable.add(key);
     }
@@ -302,17 +328,7 @@ async function checkScenario(
     );
   }
 
-  // Drive the confirm gate through createUnfinishedSheetActions:
-  // without askFreeComplete + confirmFreeComplete, nothing is released.
-  if (userConfirmed) {
-    actions.askFreeComplete();
-    await actions.confirmFreeComplete();
-  } else {
-    // Calling confirmFreeComplete without opening the dialog must be a no-op,
-    // and opening the dialog without confirming must also delete nothing.
-    await actions.confirmFreeComplete();
-    actions.askFreeComplete();
-  }
+  await answerFreeComplete(actions, userConfirmed);
 
   for (const key of sessionHandles.keys()) {
     const sessionName = key.split('/').at(-1)!;

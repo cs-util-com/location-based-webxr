@@ -62,10 +62,7 @@ import {
   type PickedZipSource,
   type ZipMatchOutcome,
 } from './match-picked-zips';
-import {
-  PROGRESS_INTERVAL_MS,
-  throttleProgress,
-} from './progress-throttle';
+import { PROGRESS_INTERVAL_MS, throttleProgress } from './progress-throttle';
 import type {
   ReleaseOutcome,
   ReleaseProof,
@@ -504,7 +501,11 @@ export function createUnfinishedSheetActions(
           const now = Date.now();
           const phaseChanged = p.phase !== lastPhase;
           const done = p.checked >= p.total;
-          if (!phaseChanged && !done && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
+          if (
+            !phaseChanged &&
+            !done &&
+            now - lastProgressAt < PROGRESS_INTERVAL_MS
+          ) {
             return;
           }
           lastProgressAt = now;

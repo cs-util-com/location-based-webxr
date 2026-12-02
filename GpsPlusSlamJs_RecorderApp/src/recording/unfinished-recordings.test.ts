@@ -400,7 +400,10 @@ describe('releaseUnfinished', () => {
     const session = await dir(scenario, S1);
     session.setStoredContent('session.json', '{"contextTag":"park"}');
     const actions = await dir(session, 'actions');
-    actions.setStoredContent('000001.json', '{"type":"recording/startSession"}');
+    actions.setStoredContent(
+      '000001.json',
+      '{"type":"recording/startSession"}'
+    );
     actions.setStoredContent('000002.json', '{"type":"gps/recordGpsEvent"}');
 
     // Without endMarkerOnly, filesFound === filesChecked - 1 is refused.

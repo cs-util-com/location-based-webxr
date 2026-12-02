@@ -358,7 +358,8 @@ async function collectRebuildEntries(
     out.push({
       path: entry.relativePath,
       size: file.size,
-      read: async () => (await entry.dirHandle.getFileHandle(entry.name)).getFile(),
+      read: async () =>
+        (await entry.dirHandle.getFileHandle(entry.name)).getFile(),
     });
   }
   const seenSubdirs = new Set<string>();
@@ -493,6 +494,47 @@ async function readBack(
   }
 }
 
+/** The refusal for a picked file that is not this recording's zip, or null
+ *  when the file may be written (`same` or `empty`). */
+function identityRefusal(
+  identity: ZipIdentity,
+  fileName: string
+): CompleteOutcome | null {
+  if (identity === 'other') {
+    log.warn(`Refused ${fileName}: it holds another recording's zip`);
+    return { kind: 'wrong-file', fileName };
+  }
+  if (identity === 'unknown') {
+    log.warn(
+      `Refused ${fileName}: the session has no readable first action to verify it`
+    );
+    return { kind: 'unknown-identity', fileName };
+  }
+  if (identity === 'unreadable') {
+    log.warn(`Refused ${fileName}: it does not read as a zip`);
+    return { kind: 'unreadable-file', fileName };
+  }
+  return null;
+}
+
+/** Append the missing entries in place when the picked zip allows it, else
+ *  rebuild the whole zip with `old`'s entries carried over. */
+async function appendOrRebuild(
+  handle: FileSystemFileHandle,
+  picked: Blob,
+  old: Blob | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
+  if (picked.size === 0) {
+    log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
+    return writeZip(handle, old, request);
+  }
+  return (
+    (await tryAppendZip(handle, picked, request)) ??
+    (await writeZip(handle, old, request))
+  );
+}
+
 /**
  * Complete the recording's zip into `target`. Call it in the user's click:
  * the permission request and the pickers need the gesture. Never rejects.
@@ -506,21 +548,11 @@ export async function completeZip(
   const { handle } = resolved;
   try {
     const picked = await handle.getFile();
-    const identity = await zipIdentity(picked, request.sessionHandle);
-    if (identity === 'other') {
-      log.warn(`Refused ${handle.name}: it holds another recording's zip`);
-      return { kind: 'wrong-file', fileName: handle.name };
-    }
-    if (identity === 'unknown') {
-      log.warn(
-        `Refused ${handle.name}: the session has no readable first action to verify it`
-      );
-      return { kind: 'unknown-identity', fileName: handle.name };
-    }
-    if (identity === 'unreadable') {
-      log.warn(`Refused ${handle.name}: it does not read as a zip`);
-      return { kind: 'unreadable-file', fileName: handle.name };
-    }
+    const refused = identityRefusal(
+      await zipIdentity(picked, request.sessionHandle),
+      handle.name
+    );
+    if (refused !== null) return refused;
     await request.prepare?.();
     // Counted after prepare (which may add session.json) and before the
     // zip is built: a file the folder gains later is in no zip.
@@ -528,13 +560,12 @@ export async function completeZip(
     // An empty target (a new file) still gets the old zip's sections when
     // the kept zip can be read.
     const old = picked.size > 0 ? picked : await keptOldZip(request);
-    const appended =
-      picked.size > 0 ? await tryAppendZip(handle, picked, request) : null;
-    if (picked.size === 0) {
-      log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
-    }
-    const { bytes, fileCount } =
-      appended ?? (await writeZip(handle, old, request));
+    const { bytes, fileCount } = await appendOrRebuild(
+      handle,
+      picked,
+      old,
+      request
+    );
     const back = await readBack(handle);
     return {
       kind: 'written',

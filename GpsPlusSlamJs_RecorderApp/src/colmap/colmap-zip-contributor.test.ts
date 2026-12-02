@@ -296,7 +296,9 @@ describe('createColmapZipContributor', () => {
   // carries the COLMAP model instead of losing it.
   it('derives sparse/0/ from an OPFS session folder actions directory', async () => {
     createSlamAppStore({ storageBackend: new NullStorageBackend() });
-    const session = new MockOPFSDirectoryHandle('recording-2026-01-02_10-00-00utc');
+    const session = new MockOPFSDirectoryHandle(
+      'recording-2026-01-02_10-00-00utc'
+    );
     const actions = (await session.getDirectoryHandle('actions', {
       create: true,
     })) as MockOPFSDirectoryHandle;

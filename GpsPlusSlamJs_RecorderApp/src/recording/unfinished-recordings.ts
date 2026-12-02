@@ -217,31 +217,57 @@ export async function loadUnfinished(
   return { entries, unlisted };
 }
 
+function matchedZipProven(
+  proof: Extract<ReleaseProof, { kind: 'matched-zip' }>
+): boolean {
+  if (
+    proof.identity !== 'same' ||
+    !Number.isInteger(proof.filesChecked) ||
+    !Number.isInteger(proof.filesFound) ||
+    proof.filesChecked <= 0
+  ) {
+    return false;
+  }
+  if (proof.filesFound === proof.filesChecked) return true;
+  return (
+    proof.endMarkerOnly === true &&
+    proof.filesChecked > 1 &&
+    proof.filesFound === proof.filesChecked - 1
+  );
+}
+
 /** Whether the proof allows a delete, before the folder is looked at. */
 function proven(proof: ReleaseProof): boolean {
   if (proof.kind === 'accepted-loss') return proof.confirmed === true;
-  if (proof.kind === 'matched-zip') {
-    if (
-      proof.identity !== 'same' ||
-      !Number.isInteger(proof.filesChecked) ||
-      !Number.isInteger(proof.filesFound) ||
-      proof.filesChecked <= 0
-    ) {
-      return false;
-    }
-    if (proof.filesFound === proof.filesChecked) return true;
-    return (
-      proof.endMarkerOnly === true &&
-      proof.filesChecked > 1 &&
-      proof.filesFound === proof.filesChecked - 1
-    );
-  }
+  if (proof.kind === 'matched-zip') return matchedZipProven(proof);
   return (
     proof.bytes > 0 &&
     proof.sizeReadBack === proof.bytes &&
     Number.isInteger(proof.filesInZip) &&
     proof.filesInZip >= 0
   );
+}
+
+/** Whether an end-marker-only proof fails its folder check: the folder's
+ *  highest-numbered action is not the bare end marker the zip may miss. */
+async function endMarkerUnproven(
+  folder: FileSystemDirectoryHandle,
+  proof: ReleaseProof
+): Promise<boolean> {
+  if (
+    proof.kind !== 'matched-zip' ||
+    proof.endMarkerOnly !== true ||
+    proof.filesFound !== proof.filesChecked - 1
+  ) {
+    return false;
+  }
+  return !(await hasBareEndMarkerLastAction(folder));
+}
+
+/** The file count the proof's zip holds for this folder. */
+function provenFileCount(proof: ReleaseProof): number {
+  if (proof.kind === 'verified-write') return proof.filesInZip;
+  return proof.kind === 'matched-zip' ? proof.filesChecked : 0;
 }
 
 /** Why `ref`'s folder may not go now, though the proof holds; null when
@@ -260,17 +286,10 @@ async function refusal(
   const folder = await openSessionFolder(appDir, ref);
   if (folder === null) return null;
   if (!(await hasMetadata(folder))) return 'no-metadata';
-  if (
-    proof.kind === 'matched-zip' &&
-    proof.endMarkerOnly === true &&
-    proof.filesFound === proof.filesChecked - 1 &&
-    !(await hasBareEndMarkerLastAction(folder))
-  ) {
-    return 'unproven';
-  }
-  const expectedFiles =
-    proof.kind === 'verified-write' ? proof.filesInZip : proof.filesChecked;
-  return (await countFolderFiles(folder)) > expectedFiles ? 'grown' : null;
+  if (await endMarkerUnproven(folder, proof)) return 'unproven';
+  return (await countFolderFiles(folder)) > provenFileCount(proof)
+    ? 'grown'
+    : null;
 }
 
 /** Whether `folder` holds a non-empty `session.json`. */

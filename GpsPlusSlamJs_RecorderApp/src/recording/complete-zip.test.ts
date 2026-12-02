@@ -499,7 +499,9 @@ describe('completeZip', () => {
       verified: true,
       carriedOver: true,
     });
-    const entries = await entriesOf(await (await handle.getFile()).arrayBuffer());
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/level.json')).toBe('{"qr":true}');
   });
@@ -533,7 +535,9 @@ describe('completeZip', () => {
       verified: true,
       carriedOver: true,
     });
-    const entries = await entriesOf(await (await handle.getFile()).arrayBuffer());
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/level.json')).toBe('{"qr":true}');
   });

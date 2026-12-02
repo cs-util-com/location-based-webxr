@@ -225,6 +225,63 @@ function recordedMinConfidence(
     : undefined;
 }
 
+/** Names of `actions/*.json` files in `actionsDir`, in numeric order. */
+async function listActionNames(
+  actionsDir: FileSystemDirectoryHandle
+): Promise<string[]> {
+  const names: string[] = [];
+  for await (const [name, handle] of actionsDir.entries()) {
+    if (handle.kind === 'file' && ACTION_JSON.test(name)) names.push(name);
+  }
+  return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** One persisted action, unpacked when it is a packed depth sample; null
+ *  for an empty file or a value without a string `type`. */
+async function readReplayAction(
+  actionsDir: FileSystemDirectoryHandle,
+  name: string
+): Promise<(Record<string, unknown> & { type: string }) | null> {
+  const file = await (await actionsDir.getFileHandle(name)).getFile();
+  if (file.size === 0) return null;
+  const raw: unknown = JSON.parse(await file.text());
+  const unpacked = unpackDepthAction(raw);
+  const action = unpacked.ok ? unpacked.action : raw;
+  if (!isRecord(action) || typeof action.type !== 'string') return null;
+  return action as Record<string, unknown> & { type: string };
+}
+
+/** Replay `names` into a fresh in-memory store and occupancy grid; an
+ *  unreadable action is logged and skipped. */
+async function replayActions(
+  actionsDir: FileSystemDirectoryHandle,
+  names: readonly string[]
+): Promise<{
+  readonly state: ReturnType<ReturnType<typeof createSlamAppStore>['getState']>;
+  readonly grid: OccupancyGrid;
+}> {
+  const store = createSlamAppStore({
+    storageBackend: new NullStorageBackend(),
+  });
+  const grid = new OccupancyGrid();
+  for (const name of names) {
+    try {
+      const action = await readReplayAction(actionsDir, name);
+      if (action === null) continue;
+      store.dispatch(action);
+      if (
+        action.type === DEPTH_SAMPLE_ACTION_TYPE &&
+        isRecord(action.payload)
+      ) {
+        grid.addSample(action.payload as unknown as DepthSample);
+      }
+    } catch (err) {
+      log.warn(`Skipping unreadable action ${name} for COLMAP export:`, err);
+    }
+  }
+  return { state: store.getState(), grid };
+}
+
 /**
  * Build a COLMAP `sparse/` contributor by replaying persisted `actions/*.json`
  * from an OPFS session folder into an in-memory store and occupancy grid.
@@ -243,40 +300,9 @@ export function createColmapZipContributorFromSessionFolder(
       } catch {
         return 0;
       }
-      const names: string[] = [];
-      for await (const [name, handle] of actionsDir.entries()) {
-        if (handle.kind === 'file' && ACTION_JSON.test(name)) {
-          names.push(name);
-        }
-      }
+      const names = await listActionNames(actionsDir);
       if (names.length === 0) return 0;
-      names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-      const store = createSlamAppStore({
-        storageBackend: new NullStorageBackend(),
-      });
-      const grid = new OccupancyGrid();
-      for (const name of names) {
-        try {
-          const file = await (await actionsDir.getFileHandle(name)).getFile();
-          if (file.size === 0) continue;
-          const raw: unknown = JSON.parse(await file.text());
-          const unpacked = unpackDepthAction(raw);
-          const action = unpacked.ok ? unpacked.action : raw;
-          if (!isRecord(action) || typeof action.type !== 'string') continue;
-          store.dispatch(action as { type: string });
-          if (
-            action.type === DEPTH_SAMPLE_ACTION_TYPE &&
-            isRecord(action.payload)
-          ) {
-            grid.addSample(action.payload as unknown as DepthSample);
-          }
-        } catch (err) {
-          log.warn(`Skipping unreadable action ${name} for COLMAP export:`, err);
-        }
-      }
-
-      const state = store.getState();
+      const { state, grid } = await replayActions(actionsDir, names);
       const recordedFloor = recordedMinConfidence(
         state.recording.sessionMetadata?.recordingOptions
       );

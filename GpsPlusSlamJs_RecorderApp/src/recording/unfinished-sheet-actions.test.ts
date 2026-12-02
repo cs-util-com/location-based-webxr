@@ -938,10 +938,12 @@ describe('unfinished sheet actions', () => {
             : null
         )
       ),
-      complete: vi.fn(async (_target, req) => {
-        await req.prepare?.();
-        return { kind: 'failed' as const, message: 'No space left' };
-      }),
+      complete: vi.fn(
+        async (_target: unknown, req: { prepare?: () => Promise<void> }) => {
+          await req.prepare?.();
+          return { kind: 'failed' as const, message: 'No space left' };
+        }
+      ),
       release,
       win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folder)) },
     });
@@ -991,7 +993,7 @@ describe('unfinished sheet actions', () => {
     })) as InstanceType<typeof MockOPFSDirectoryHandle>;
     sess.setStoredContent('session.json', '{"contextTag":"park"}');
 
-    const releaseSpy = vi.fn((ref, proof) =>
+    const releaseSpy = vi.fn<UnfinishedSheetDeps['release']>((ref, proof) =>
       releaseUnfinished(ref, proof, {
         appDir: () => Promise.resolve(appDir),
         list: createPendingExportStore(() => Promise.resolve(appDir)),
