@@ -504,7 +504,8 @@ const unfinishedSheetSlice = createSlice({
       if (next === null || !isScanForward(scan, next)) return;
       Object.assign(scan, next);
     },
-    /** A picked zip matched an open card; upgrades only. */
+    /** A picked zip matched an open card. Never downgrades; a match of equal
+     *  evidence replaces the earlier one, so a rescan refreshes the size. */
     cardZipMatched(
       state,
       action: PayloadAction<{ key: string; match: CardZipMatch }>

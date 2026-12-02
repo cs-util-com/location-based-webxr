@@ -249,6 +249,27 @@ describe('unfinished sheet slice', () => {
     expect(selectSpaceShortfall(reduce(s, spaceChecked(null)))).toBeNull();
   });
 
+  // Why this test matters: a rescan of the same zip after a sync wrote to it
+  // finds the same files with a new size; the card must show that later
+  // reading, since the space estimate is computed from it.
+  it('lets an equal match replace the earlier one, so a rescan refreshes the size', () => {
+    const complete = (zipBytes: number) =>
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      });
+    let s = reduce(loaded(), complete(100));
+    s = reduce(s, complete(120));
+    expect(s.cards[0]?.zipMatch).toMatchObject({ zipBytes: 120 });
+  });
+
   // Why this test matters: zip matching tracks progress, upgrades card match
   // state without ever downgrading a complete match, marks unmatched open
   // cards as none only when a scan finishes uncancelled, gates the
