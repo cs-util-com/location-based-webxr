@@ -580,7 +580,7 @@ const unfinishedSheetSlice = createSlice({
         cancelled: Boolean(p.cancelled),
         notice: p.notice,
       };
-      if (!p.cancelled && p.checked > 0) {
+      if (!p.cancelled) {
         stampUnmatchedCards(
           state.cards,
           p.comparedKeys,

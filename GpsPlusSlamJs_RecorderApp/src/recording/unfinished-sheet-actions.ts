@@ -560,7 +560,7 @@ export function createUnfinishedSheetActions(
       });
       if (activeMatchAbort === controller) activeMatchAbort = null;
       if (runId !== matchRunId) return;
-      if (!result.cancelled && result.checked > 0) {
+      if (!result.cancelled) {
         syncHandlesToScan(result.comparedKeys, result.matches);
       }
       store.dispatch(

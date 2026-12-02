@@ -645,6 +645,39 @@ describe('unfinished sheet slice', () => {
     expect(s.cards[0]?.zipMatch).toEqual(complete);
   });
 
+  // Why this test matters: picking the folder the zips used to be in, after
+  // they were deleted, finds no zip at all. Keeping the earlier "complete"
+  // then would let "Free" delete the browser copy on a zip that is gone, so
+  // a finished scan of no zips settles the compared cards like any other.
+  it('clears an earlier complete match when a finished scan found no zips', () => {
+    const complete: CardZipMatch = {
+      status: 'complete',
+      identity: 'same',
+      fileName: 'a.zip',
+      zipBytes: 1024,
+      filesChecked: 3,
+      filesFound: 3,
+    };
+    const first = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: complete })
+    );
+    const s = reduce(
+      reduce(first, matchScanStarted(0)),
+      matchScanFinished({
+        checked: 0,
+        total: 0,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [keyA],
+        uncomparable: {},
+        matches: {},
+        notice: 'No .zip files were found there.',
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+  });
+
   // Why this test matters: if a later scan discovers another session with a
   // byte-equal first action, the earlier "complete" match can no longer prove
   // which browser copy the zip belongs to; stamping "ambiguous" must clear it.
