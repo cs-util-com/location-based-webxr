@@ -1220,9 +1220,9 @@ describe('unfinished sheet actions', () => {
       fileName: 'full.zip',
       filesFound: 2,
     });
+    const upgraded = t.card(keyA)?.zipMatch;
     expect(
-      t.card(keyA)?.zipMatch?.status === 'complete' &&
-        t.card(keyA)?.zipMatch?.endMarkerOnly
+      upgraded?.status === 'complete' && upgraded.endMarkerOnly
     ).toBeFalsy();
   });
 });

@@ -307,6 +307,14 @@ function completedText(
   return `Complete zip saved as ${fileName}.${beside} Browser copy deleted.`;
 }
 
+function freedMatchNotice(
+  match: Extract<CardZipMatch, { status: 'complete' }>
+): string {
+  return match.endMarkerOnly
+    ? `Browser copy freed: ${match.fileName} holds the recording (only the end marker was missing).`
+    : `Browser copy freed: every file is in ${match.fileName}.`;
+}
+
 function proofOf(
   outcome: Extract<CompleteOutcome, { kind: 'written' }>
 ): ReleaseProof {
@@ -720,9 +728,7 @@ export function createUnfinishedSheetActions(
               phase: 'done',
               notice: {
                 kind: 'ok',
-                text: match.endMarkerOnly
-                  ? `Browser copy freed: ${match.fileName} holds the recording (only the end marker was missing).`
-                  : `Browser copy freed: every file is in ${match.fileName}.`,
+                text: freedMatchNotice(match),
               },
             })
           : cardSettled({

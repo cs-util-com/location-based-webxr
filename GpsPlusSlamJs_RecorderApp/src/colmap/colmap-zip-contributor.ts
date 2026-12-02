@@ -212,23 +212,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function positiveSafeInt(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1
+    ? v
+    : undefined;
+}
+
+function positiveFinite(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
 function recordedOccupancyOptions(
   recordingOptions: Record<string, unknown> | undefined
 ): { cellSizeM?: number; minConfidence?: number } {
   const occupancy = recordingOptions?.occupancy;
   if (!isRecord(occupancy)) return {};
-  const cellSizeM =
-    typeof occupancy.cellSizeM === 'number' &&
-    Number.isFinite(occupancy.cellSizeM) &&
-    occupancy.cellSizeM > 0
-      ? occupancy.cellSizeM
-      : undefined;
-  const minConfidence =
-    typeof occupancy.minConfidence === 'number' &&
-    Number.isSafeInteger(occupancy.minConfidence) &&
-    occupancy.minConfidence >= 1
-      ? occupancy.minConfidence
-      : undefined;
+  const cellSizeM = positiveFinite(occupancy.cellSizeM);
+  const minConfidence = positiveSafeInt(occupancy.minConfidence);
   return {
     ...(cellSizeM !== undefined ? { cellSizeM } : {}),
     ...(minConfidence !== undefined ? { minConfidence } : {}),
@@ -323,15 +323,16 @@ export function createColmapZipContributorFromSessionFolder(
   return {
     subdir: 'sparse',
     async contribute(addFile: ZipContributorAddFile): Promise<number> {
-      model ??= deriveSparseFiles(sessionHandle, getFallbackMinConfidence).catch(
-        (err) => {
-          log.warn(
-            'Could not derive COLMAP sparse/ from session folder; skipping:',
-            err
-          );
-          return [];
-        }
-      );
+      model ??= deriveSparseFiles(
+        sessionHandle,
+        getFallbackMinConfidence
+      ).catch((err) => {
+        log.warn(
+          'Could not derive COLMAP sparse/ from session folder; skipping:',
+          err
+        );
+        return [];
+      });
       const files = await model;
       for (const file of files) await addFile(file.path, file.blob);
       return files.length;
