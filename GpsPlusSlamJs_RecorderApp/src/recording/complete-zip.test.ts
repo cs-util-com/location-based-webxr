@@ -480,7 +480,10 @@ describe('completeZip', () => {
     vi.spyOn(handle, 'getFile').mockImplementation(async () => {
       calls += 1;
       const real = await realGetFile();
-      return calls === 1
+      // The existence check, the identity read, the carry-over read and the
+      // check before the write see the real file; the read-back after the
+      // write sees zeros.
+      return calls <= 4
         ? real
         : new File([new Uint8Array(real.size)], 'rec.zip');
     });
@@ -504,9 +507,10 @@ describe('completeZip', () => {
     let calls = 0;
     vi.spyOn(handle, 'getFile').mockImplementation(async () => {
       calls += 1;
-      // The existence check and the identity read see the real file;
-      // the read-back after the write sees a short one.
-      return calls <= 2 ? realGetFile() : new File(['short'], 'rec.zip');
+      // The existence check, the identity read, the carry-over read and the
+      // check before the write see the real file; the read-back after the
+      // write sees a short one.
+      return calls <= 4 ? realGetFile() : new File(['short'], 'rec.zip');
     });
 
     const outcome = await completeZip(
@@ -639,6 +643,40 @@ describe('completeZip', () => {
     vi.spyOn(handle, 'createWritable').mockImplementation((opts) => {
       if (opts?.keepExistingData) {
         parent.setStoredContent('rec.zip', other.slice().buffer);
+      }
+      return origCreate(opts);
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'failed' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(other);
+  });
+
+  // Why this test matters: the rebuild writes this recording into the file
+  // from the snapshot taken at the identity check. When the file was
+  // replaced after that check (here while the append was refused), it may
+  // be another recording's zip now; the rebuild must fail and leave it.
+  it('fails without writing when the file changes before the rebuild', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/level.json': '{"qr":true}',
+    });
+    const other = await zipOf({ 'actions/000001.json': '{"type":"other"}' });
+    const { parent, handle } = pickedFile(old);
+    const origCreate = handle.createWritable.bind(handle);
+    vi.spyOn(handle, 'createWritable').mockImplementation((opts) => {
+      if (opts?.keepExistingData) {
+        parent.setStoredContent('rec.zip', other.slice().buffer);
+        return Promise.reject(
+          new DOMException('keepExistingData unsupported', 'NotSupportedError')
+        );
       }
       return origCreate(opts);
     });

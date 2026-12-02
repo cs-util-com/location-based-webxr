@@ -50,6 +50,7 @@ import {
 import {
   appendEntriesToZipFile,
   inspectZipDirectory,
+  verifyZipFileSnapshot,
   ZIP_APPEND_DIRECTORY_LIMITS,
   type ParsedZipDirectory,
   type ZipAppendEntry,
@@ -602,22 +603,43 @@ function identityRefusal(
   return null;
 }
 
+/** The rebuild, but only into the file the identity check read: a file
+ *  replaced since then may be another recording's zip, which the rebuild
+ *  would overwrite from the old snapshot. Throws, writing nothing, then. */
+async function rebuildUnchanged(
+  handle: FileSystemFileHandle,
+  picked: File,
+  old: Blob | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
+  const stale = await verifyZipFileSnapshot(handle, {
+    fileSize: picked.size,
+    fileLastModified: picked.lastModified,
+  });
+  if (stale !== null) {
+    throw new Error(
+      `${handle.name} changed while completing: ${stale.message}`
+    );
+  }
+  return writeZip(handle, old, request);
+}
+
 /** Append the missing entries in place when the picked zip allows it, else
  *  rebuild the whole zip with `old`'s entries carried over. */
 async function appendOrRebuild(
   handle: FileSystemFileHandle,
-  picked: Blob,
+  picked: File,
   zipJsPaths: readonly string[] | null,
   old: Blob | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number }> {
   if (picked.size === 0) {
     log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
-    return writeZip(handle, old, request);
+    return rebuildUnchanged(handle, picked, old, request);
   }
   return (
     (await tryAppendZip(handle, picked, zipJsPaths, request)) ??
-    (await writeZip(handle, old, request))
+    (await rebuildUnchanged(handle, picked, old, request))
   );
 }
 
