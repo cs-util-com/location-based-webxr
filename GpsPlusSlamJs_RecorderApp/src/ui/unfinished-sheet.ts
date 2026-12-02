@@ -414,6 +414,8 @@ function uncomparableText(
       return "Could not compare: this recording's folder could not be opened.";
     case 'no-first-action':
       return "Could not compare: this recording's first action cannot be read.";
+    case 'ambiguous':
+      return 'Could not compare: more than one recording has the same first action.';
   }
 }
 

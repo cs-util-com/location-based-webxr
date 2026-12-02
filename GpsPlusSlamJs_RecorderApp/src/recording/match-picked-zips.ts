@@ -93,7 +93,10 @@ interface MatchPickedZipsOptions {
 }
 
 /** Why a recording could not be compared against picked zips. */
-export type UncomparableReason = 'folder-unreadable' | 'no-first-action';
+export type UncomparableReason =
+  | 'folder-unreadable'
+  | 'no-first-action'
+  | 'ambiguous';
 
 interface MatchRunResult {
   readonly matches: ReadonlyMap<string, ZipMatchOutcome>;
@@ -289,7 +292,38 @@ async function indexSessions(
     if (bucket === undefined) index.set(bucketKey, [entry]);
     else bucket.push(entry);
   }
+  dropAmbiguousSessions(index, comparedKeys, uncomparable);
   return { index, comparedKeys, uncomparable };
+}
+
+/**
+ * Remove any set of two or more sessions with byte-equal first actions from
+ * comparison and mark each `'ambiguous'`, so a zip can never match or free
+ * the wrong copy.
+ */
+function dropAmbiguousSessions(
+  index: Map<string, IndexedSession[]>,
+  comparedKeys: Set<string>,
+  uncomparable: Map<string, UncomparableReason>
+): void {
+  for (const [bucketKey, bucket] of index.entries()) {
+    if (bucket.length < 2) continue;
+    const unique: IndexedSession[] = [];
+    for (let i = 0; i < bucket.length; i += 1) {
+      const a = bucket[i]!;
+      const duplicate = bucket.some(
+        (b, j) => i !== j && matchFirstAction(a.firstAction, b.firstAction) === 'same'
+      );
+      if (duplicate) {
+        comparedKeys.delete(a.key);
+        uncomparable.set(a.key, 'ambiguous');
+      } else {
+        unique.push(a);
+      }
+    }
+    if (unique.length === 0) index.delete(bucketKey);
+    else index.set(bucketKey, unique);
+  }
 }
 
 function buildOutcome(

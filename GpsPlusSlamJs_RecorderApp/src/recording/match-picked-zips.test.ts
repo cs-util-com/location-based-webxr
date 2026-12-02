@@ -419,16 +419,18 @@ describe('matchPickedZips', () => {
   // Why this test matters: an OPFS folder read failure in listSessionFiles is
   // a problem with that browser copy (e.g. deleted by another tab mid-scan),
   // not a corrupt zip; it must neither inflate unreadable nor drop the zip for
-  // other candidate sessions sharing the same first-action bucket.
+  // other candidate sessions sharing the same index bucket prefix.
   it('isolates listSessionFiles OPFS failures without counting the zip unreadable', async () => {
-    const firstAction = '{"id":"shared-bucket"}';
+    const sharedPrefix = `{"pad":"${'x'.repeat(260)}","id":`;
+    const brokenFirst = `${sharedPrefix}"broken"}`;
+    const goodFirst = `${sharedPrefix}"good__"}`;
     const goodSession = await makeSession('recording-good', {
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': goodFirst,
     });
     const brokenSession = await makeSession('recording-broken', {
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': brokenFirst,
     });
     // Simulate OPFS failing when walking the folder after first-action indexing.
     vi.spyOn(brokenSession, 'values').mockImplementation(async function* () {
@@ -437,9 +439,13 @@ describe('matchPickedZips', () => {
       yield* [];
     });
 
-    const zipBytes = await makeZip({
+    const brokenZipBytes = await makeZip({
       'session.json': '{}',
-      'actions/000001.json': firstAction,
+      'actions/000001.json': brokenFirst,
+    });
+    const goodZipBytes = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': goodFirst,
     });
 
     const result = await matchPickedZips(
@@ -447,11 +453,15 @@ describe('matchPickedZips', () => {
         { key: 'broken', openSession: () => Promise.resolve(brokenSession) },
         { key: 'good', openSession: () => Promise.resolve(goodSession) },
       ],
-      [zipSource('valid.zip', zipBytes)]
+      [
+        zipSource('broken.zip', brokenZipBytes),
+        zipSource('valid.zip', goodZipBytes),
+      ]
     );
 
     expect(result.unreadable).toBe(0);
     expect(result.matches.has('broken')).toBe(false);
+    expect(result.uncomparable.get('broken')).toBe('folder-unreadable');
     expect(result.matches.get('good')).toMatchObject({
       status: 'complete',
       fileName: 'valid.zip',
@@ -498,5 +508,40 @@ describe('matchPickedZips', () => {
       filesFound: 5,
       writableHandle: null,
     });
+  });
+
+  // Why this test matters: if two browser copies share byte-equal first
+  // actions, a picked zip cannot be tied unambiguously to one of them; both
+  // must be marked uncomparable ('ambiguous') and never matched or freed.
+  it('treats sessions with byte-equal first actions as ambiguous and uncomparable', async () => {
+    const sharedFirst = '{"type":"recording/startSession","same":true}';
+    const s1 = await makeSession('recording-dup-1', {
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const s2 = await makeSession('recording-dup-2', {
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const zipBytes = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': sharedFirst,
+      'images/frame-000001.jpg': 'img-1',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'dup-1', openSession: () => Promise.resolve(s1) },
+        { key: 'dup-2', openSession: () => Promise.resolve(s2) },
+      ],
+      [zipSource('dup.zip', zipBytes)]
+    );
+
+    expect(result.matches.size).toBe(0);
+    expect(result.comparedKeys.size).toBe(0);
+    expect(result.uncomparable.get('dup-1')).toBe('ambiguous');
+    expect(result.uncomparable.get('dup-2')).toBe('ambiguous');
   });
 });
