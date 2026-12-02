@@ -868,9 +868,23 @@ function buildEndRecords(
   return out;
 }
 
-async function verifySameSnapshot(
+/** The file as it was inspected: what is checked again right before a write. */
+export interface ZipFileSnapshot {
+  readonly fileSize: number;
+  /** Null for a plain Blob, which has no `lastModified`: then only the size
+   *  is compared, and a same-size replacement goes unnoticed. */
+  readonly fileLastModified: number | null;
+}
+
+/**
+ * A `stale-file` fallback when the handle's file no longer has the
+ * snapshot's size and `lastModified` (or cannot be read), else null. A
+ * writer that replaced the file since the inspection may have put another
+ * archive there, which a write based on the old snapshot would damage.
+ */
+export async function verifyZipFileSnapshot(
   fileHandle: FileSystemFileHandle,
-  dir: ParsedZipDirectory
+  snapshot: ZipFileSnapshot
 ): Promise<FallbackResult | null> {
   let current: File;
   try {
@@ -878,17 +892,17 @@ async function verifySameSnapshot(
   } catch (err) {
     return fallback(
       'stale-file',
-      `Could not re-read file after opening writable: ${err instanceof Error ? err.message : String(err)}`
+      `Could not re-read the file: ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  const sizeChanged = current.size !== dir.fileSize;
+  const sizeChanged = current.size !== snapshot.fileSize;
   const modifiedChanged =
-    dir.fileLastModified !== null &&
-    current.lastModified !== dir.fileLastModified;
+    snapshot.fileLastModified !== null &&
+    current.lastModified !== snapshot.fileLastModified;
   if (sizeChanged || modifiedChanged) {
     return fallback(
       'stale-file',
-      `File changed since inspection (size ${dir.fileSize} -> ${current.size})`
+      `File changed since inspection (size ${snapshot.fileSize} -> ${current.size})`
     );
   }
   return null;
@@ -923,7 +937,7 @@ async function openSeekableWritable(
       'FileSystemWritableFileStream.truncate is unavailable'
     );
   }
-  const stale = await verifySameSnapshot(fileHandle, dir);
+  const stale = await verifyZipFileSnapshot(fileHandle, dir);
   if (stale !== null) {
     await writable.abort().catch(() => {});
     return stale;
@@ -1061,6 +1075,10 @@ export async function appendEntriesToZipFile(
   options: AppendEntriesOptions = {}
 ): Promise<AppendEntriesResult> {
   if (newEntries.length === 0) {
+    // Nothing to write, but the caller takes this answer as proof that the
+    // file on disk is complete, so it must still be the inspected file.
+    const stale = await verifyZipFileSnapshot(fileHandle, dir);
+    if (stale !== null) return stale;
     return {
       kind: 'appended',
       bytes: dir.fileSize,
