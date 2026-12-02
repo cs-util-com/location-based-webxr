@@ -449,11 +449,12 @@ export function createUnfinishedSheetActions(
     }
     if (total === 0) return 'No .zip files were found there.';
     const cards = state().cards.filter((c) => c.phase === 'open');
+    const isAmbiguous = (key: string) => uncomparable.get(key) === 'ambiguous';
     const completeCount = cards.filter(
-      (c) => c.zipMatch?.status === 'complete'
+      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'complete'
     ).length;
     const incompleteCount = cards.filter(
-      (c) => c.zipMatch?.status === 'incomplete'
+      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'incomplete'
     ).length;
     const noneCount = cards.filter(
       (c) =>
@@ -464,8 +465,9 @@ export function createUnfinishedSheetActions(
     const uncomparableCount = cards.filter(
       (c) =>
         uncomparable.has(c.key) &&
-        c.zipMatch?.status !== 'complete' &&
-        c.zipMatch?.status !== 'incomplete'
+        (isAmbiguous(c.key) ||
+          (c.zipMatch?.status !== 'complete' &&
+            c.zipMatch?.status !== 'incomplete'))
     ).length;
     const uncomparablePart =
       uncomparableCount > 0

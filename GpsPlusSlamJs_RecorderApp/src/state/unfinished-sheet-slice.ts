@@ -337,8 +337,9 @@ function uncomparableReasonOf(
     : null;
 }
 
-/** After a finished scan: open cards without a file match become
- *  `uncomparable` with their reason, or `none` when they were compared. */
+/** After a finished scan: open cards found `'ambiguous'` lose any earlier
+ *  match, and remaining open cards without a file match become `uncomparable`
+ *  with their reason or `none` when they were compared. */
 function stampUnmatchedCards(
   cards: Draft<UnfinishedCard>[],
   comparedKeys: readonly string[] = [],
@@ -346,8 +347,13 @@ function stampUnmatchedCards(
 ): void {
   const compared = new Set(comparedKeys);
   for (const c of cards) {
-    if (c.phase !== 'open' || isFileMatch(c.zipMatch)) continue;
+    if (c.phase !== 'open') continue;
     const reason = uncomparableReasonOf(uncomparable, c.key);
+    if (reason === 'ambiguous') {
+      c.zipMatch = { status: 'uncomparable', reason };
+      continue;
+    }
+    if (isFileMatch(c.zipMatch)) continue;
     if (reason !== null) c.zipMatch = { status: 'uncomparable', reason };
     else if (compared.has(c.key)) c.zipMatch = { status: 'none' };
   }

@@ -557,4 +557,46 @@ describe('unfinished sheet slice', () => {
     // Append needs ~2x zip (180 MB) + recording budget; rebuild needs 2*browser + oldZip (280 MB) + budget.
     expect(rebuildNeed - appendNeed).toBe(100 * MB);
   });
+
+  // Why this test matters: if a later scan discovers another session with a
+  // byte-equal first action, the earlier "complete" match can no longer prove
+  // which browser copy the zip belongs to; stamping "ambiguous" must clear it.
+  it('clears a stale complete match when a later scan finds the session ambiguous', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    expect(s.cards[0]?.zipMatch?.status).toBe('complete');
+
+    s = reduce(
+      s,
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys: [],
+        uncomparable: { [keyA]: 'ambiguous' },
+        notice: 'Checked 1 zip.',
+      })
+    );
+
+    expect(s.cards[0]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'ambiguous',
+    });
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
+    ).toBeNull();
+  });
 });
