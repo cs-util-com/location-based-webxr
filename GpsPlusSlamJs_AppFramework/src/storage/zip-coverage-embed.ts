@@ -21,15 +21,12 @@
  * @see GpsPlusSlamJs_Docs/docs/2026-06-14-1924-progressive-map-browser-indexing-and-backfill-followup.md (B3)
  */
 
-import {
-  BlobReader,
-  TextWriter,
-  ZipReader,
-  type FileEntry,
-} from '@zip.js/zip.js';
+import { type FileEntry } from '@zip.js/zip.js';
 import { createLogger } from '../utils/logger';
+import { DEFAULT_ARCHIVE_LIMITS } from './archive-limits.js';
+import { DecompressionBudget, readZipEntryText } from './capped-zip-entries.js';
 import { rebuildZipWithEntries } from './zip-rebuild.js';
-import { isSessionJsonEntryName } from './zip-reader.js';
+import { isSessionJsonEntryName, withCappedZipEntries } from './zip-reader.js';
 
 const log = createLogger('ZipCoverageEmbed');
 
@@ -45,7 +42,9 @@ const log = createLogger('ZipCoverageEmbed');
  *
  * On any unexpected read/write failure it also returns the input untouched —
  * it never emits a partial zip. Callers can detect a skip via reference
- * equality (`result === zip`).
+ * equality (`result === zip`). The zip may be any file in the user's
+ * folder, so it is read under the archive caps (`withCappedZipEntries`,
+ * `session.json` under `maxTextEntryBytes`); a refusal is such a failure.
  *
  * Built on `rebuildZipWithEntries` (store mode), so every non-`session.json`
  * entry is re-emitted with byte-identical uncompressed content.
@@ -57,21 +56,27 @@ export async function embedCoverageInSessionJson(
 ): Promise<Blob> {
   let sessionName: string;
   let session: Record<string, unknown>;
-  const reader = new ZipReader(new BlobReader(zip));
   try {
-    const entries = await reader.getEntries();
-    const sessionEntry = entries.find(
-      (e): e is FileEntry => !e.directory && isSessionJsonEntryName(e.filename)
-    );
-    if (!sessionEntry) {
+    const read = await withCappedZipEntries(zip, async (entries) => {
+      const sessionEntry = entries.find(
+        (e): e is FileEntry =>
+          !e.directory && isSessionJsonEntryName(e.filename)
+      );
+      if (!sessionEntry) return null;
+      const text = await readZipEntryText(
+        sessionEntry,
+        DecompressionBudget.forArchive(zip.size),
+        DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
+      );
+      return { name: sessionEntry.filename, text };
+    });
+    if (read === null) {
       log.warn('No session.json found; leaving zip untouched');
       return zip;
     }
-    sessionName = sessionEntry.filename;
+    sessionName = read.name;
     try {
-      const parsed: unknown = JSON.parse(
-        await sessionEntry.getData(new TextWriter())
-      );
+      const parsed: unknown = JSON.parse(read.text);
       // `JSON.parse` succeeds on `null`, `3` and `"text"`, and this
       // function promises to return the input untouched on ANY unexpected
       // read - a backfill over many recordings wants that rather than an
@@ -103,8 +108,6 @@ export async function embedCoverageInSessionJson(
   } catch (err) {
     log.warn('Failed to read zip for coverage embed; leaving untouched', err);
     return zip;
-  } finally {
-    await reader.close();
   }
 
   // Idempotent: a zip that already carries coverage is returned unchanged.

@@ -197,3 +197,27 @@ describe('a file whose name only ENDS in `session.json`', () => {
     expect(text('backup-session.json')).toEqual({ which: 'b' });
   });
 });
+
+describe('embedCoverageInSessionJson under the archive caps', () => {
+  it('leaves a zip whose session.json inflates past the text cap untouched', async () => {
+    // Why: the backfill rewrites zips found on disk, which need not be the
+    // app's own. A valid session.json padded past `maxTextEntryBytes` would
+    // otherwise be inflated whole onto the heap, parsed and re-emitted; the
+    // capped read refuses it, and the refusal maps onto this function's
+    // contract (the input back by reference).
+    const { DEFAULT_ARCHIVE_LIMITS } = await import('./archive-limits');
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 9,
+    });
+    await writer.add(
+      'session.json',
+      new TextReader(
+        '{"name":"legacy"}' +
+          ' '.repeat(DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes)
+      )
+    );
+    const input = await writer.close();
+    const out = await embedCoverageInSessionJson(input, CELLS, 11);
+    expect(out).toBe(input);
+  });
+});
