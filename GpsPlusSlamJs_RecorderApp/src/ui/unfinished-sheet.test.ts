@@ -789,7 +789,8 @@ describe('unfinished sheet view', () => {
 
   // Why this test matters: the pick buttons stay usable while a scan runs.
   // A pick the browser refuses then must still show a sentence, next to the
-  // progress that keeps running, instead of a tap with no visible outcome.
+  // progress that keeps running, instead of a tap with no visible outcome,
+  // and without a second live region that a screen reader would repeat.
   it('shows a refused pick next to the running scan progress', () => {
     const t = setup();
     t.load();
@@ -797,6 +798,9 @@ describe('unfinished sheet view', () => {
     t.store.dispatch(matchScanNoticed('Could not open those zip files.'));
     expect(t.r.sheet.querySelector('.match-progress')).not.toBeNull();
     expect(t.r.sheet.textContent).toContain('Could not open those zip files.');
+    // The sheet is redrawn on every progress step; only the progress bar is
+    // a live region then, so the sentence is not announced again each time.
+    expect(t.r.sheet.querySelectorAll('[role="status"]')).toHaveLength(1);
   });
 
   // Why this test matters: when non-image files are missing from a matched

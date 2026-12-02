@@ -744,6 +744,9 @@ describe('unfinished sheet slice', () => {
       running: true,
       notice: 'Could not open it.',
     });
+    // A notice shows under a running scan, so a new scan must not carry an
+    // earlier one over, where it would read as the new scan's result.
+    expect(reduce(noticed, matchScanStarted(1)).matchScan?.notice).toBeNull();
     expect(reduce(loaded(), matchScanNoticed('Could not open it.'))).toEqual(
       loaded()
     );

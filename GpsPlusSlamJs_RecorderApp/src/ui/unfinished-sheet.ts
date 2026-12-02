@@ -671,7 +671,12 @@ function matchSection(
       button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
     );
     parts.push(bar);
-    if (scan.notice) parts.push(notice('info', scan.notice));
+    if (scan.notice) {
+      // Redrawn on every progress step: only the bar announces meanwhile.
+      const note = notice('info', scan.notice);
+      note.removeAttribute('role');
+      parts.push(note);
+    }
   } else if (scan?.notice) {
     parts.push(notice('info', scan.notice));
   }
