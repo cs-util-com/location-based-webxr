@@ -16,11 +16,11 @@ Production-ready utilities for reading recording session ZIP files exported by t
 
 ### `readZipEntries(data: ZipSource): Promise<Entry[]>`
 
-Opens a ZIP file and returns all entries (directories and files), listed through `withCappedZipEntries`, so the directory is read under the archive caps. The reader is closed after enumeration.
+Opens a ZIP file and returns all entries (directories and files), listed through `withCappedZipEntries` at `RECORDING_DIRECTORY_LIMITS`, so the directory is read under the recording directory caps. The reader is closed after enumeration.
 
 - **Input:** ZIP bytes as `Uint8Array`, or a zip.js `Reader` (see `ZipSource`)
 - **Output:** Array of `Entry` objects from `@zip.js/zip.js`
-- **Errors:** Throws if the data is not a valid ZIP file, and `ArchiveLimitError` (`directory-bytes`, `entry-count`) when the directory passes `maxDirectoryBytes` or `maxEntries`. `loadActionsFromZip` lists through it, so it refuses the same archives.
+- **Errors:** Throws if the data is not a valid ZIP file, and `ArchiveLimitError` (`directory-bytes`, `entry-count`) when the directory passes `RECORDING_DIRECTORY_LIMITS.maxDirectoryBytes` or `.maxEntries`. `loadActionsFromZip` lists through it, so it refuses the same archives.
 
 ### `loadActionsFromZip(data: ZipSource, maxFileSize?: number, budget?: DecompressionBudget): Promise<ZipActionEntry[]>`
 
@@ -47,7 +47,7 @@ Reads `session.json` from the ZIP if present. Returns `null` when the file is ab
 
 - **Input:** ZIP file bytes as `Uint8Array`; optional `maxFileSize` (defaults to `MAX_ACTION_FILE_SIZE` = 1 MB)
 - **Output:** Parsed metadata object, or `null` if `session.json` is missing
-- **Errors:** Throws if `session.json` `uncompressedSize` exceeds `maxFileSize` (DoS protection), and `ArchiveLimitError` when the bytes actually inflated pass it (the declared size is not trusted alone, K0) or when the directory passes `maxDirectoryBytes` or `maxEntries` (it lists through `withCappedZipEntries`)
+- **Errors:** Throws if `session.json` `uncompressedSize` exceeds `maxFileSize` (DoS protection), and `ArchiveLimitError` when the bytes actually inflated pass it (the declared size is not trusted alone, K0) or when the directory passes the caps of `RECORDING_DIRECTORY_LIMITS` (it lists through `withCappedZipEntries`)
 
 ### `loadSessionMetadataFromBlob(blob: Blob, maxFileSize?: number): Promise<Record<string, unknown> | null>`
 
@@ -90,7 +90,7 @@ Memory-efficient GPS coordinate extractor for the replay preview map. Reads acti
 - **Input:** `Blob` or `File` containing ZIP data; optional `maxFileSize` (defaults to `MAX_ACTION_FILE_SIZE` = 1 MB)
 - **Output:** Array of `GpsPathCoord` in chronological order (sorted by action filename)
 - **Error handling:** Returns `[]` for invalid/corrupted zips (no throw). Skips action files that exceed `maxFileSize` or fail JSON parsing.
-- **Archive caps:** the replay picker opens any zip the user picks, so the path is read through `withCappedZipEntries` (directory caps) and each action through `readZipEntryText` with `maxFileSize` as its per-entry cap, all under one `DecompressionBudget.forArchive(blob.size)` (ratio 20, floor 64 MiB). A cap's refusal keeps the function's contract: it returns `[]` and logs `GPS path not read: <reason>` as a warning, so the refusal shows in the console. The total allowance holds real recordings: stored ones inflate about 1.0x and re-deflated JSON about 10.4x; a ratio of 10 would refuse the latter.
+- **Archive caps:** the replay picker opens any zip the user picks, so the path is read through `withCappedZipEntries` (the recording directory caps) and each action through `readZipEntryText` with `maxFileSize` as its per-entry cap, all under one `DecompressionBudget.forArchive(blob.size)` (ratio 20, floor 64 MiB). A cap's refusal keeps the function's contract: it returns `[]` and logs `GPS path not read: <reason>` as a warning, so the refusal shows in the console. The total allowance holds real recordings: stored ones inflate about 1.0x and re-deflated JSON about 10.4x; a ratio of 10 would refuse the latter.
 
 ### `isActionEntryName(filename: string): boolean`
 
@@ -99,6 +99,10 @@ Memory-efficient GPS coordinate extractor for the replay preview map. Reads acti
 ### `isMacOsMetadataName(filename: string): boolean`
 
 - The one macOS re-zip rule: true for an entry under a `__MACOSX/` segment or a `._<name>` resource-fork file (`(?:^|\/)(?:__MACOSX\/|\._[^/]*$)`). `isActionEntryName` applies it, and the Tour Viewer's file key (`tour-file-key.ts`) imports it, so the key never counts an entry the parser skips. Deep-imported, like `isActionEntryName`.
+
+### `RECORDING_DIRECTORY_LIMITS` (constant)
+
+The directory caps a recording's zip is listed under: the in-place append's `ZIP_APPEND_DIRECTORY_LIMITS` (`zip-append.ts`: 200 000 entries, a 32 MiB directory), not the downloaded-tour default of `DEFAULT_ARCHIVE_LIMITS` (20 000 entries, 16 MiB). A recording holds one entry per action and per image: about 20 000 an hour at the shipped defaults, about 50 000 an hour at the fastest settings and about 1 100 at the slowest, so the default would refuse a long recording that the append still extends. Every reader here passes it, as do `zip-coverage-embed.ts` and the Recorder's ref-point and frame readers, so every reader of a recording and the append accept the same files. Inflated bytes keep the default caps.
 
 ### `withCappedZipEntries(data: Blob | ZipSource, use, limits = DEFAULT_ARCHIVE_LIMITS): Promise<T>`
 
@@ -136,7 +140,7 @@ Turns a `Blob` or `ZipSource` into the `ByteSource` the capped open reads throug
 - The `Uint8Array` input works with both `fs.readFileSync()` (Node.js/tests) and `fetch().arrayBuffer()` (browser).
 - `@zip.js/zip.js` is the only ZIP library dependency; its `Entry` type is re-exported for convenience.
 - **Size guard**: Every entry is checked against `maxFileSize` (default 1 MB) before decompression. This prevents DoS from zip bombs or oversized entries.
-- **Every listing is capped**: each reader here lists through `withCappedZipEntries`, directly or through `readZipEntries`, so no read of a user-picked zip skips the directory caps.
+- **Every listing is capped**: each reader here lists through `withCappedZipEntries`, directly or through `readZipEntries`, at `RECORDING_DIRECTORY_LIMITS`, so no read of a user-picked zip skips the directory caps, and none refuses a recording the append accepts.
 - **No code duplication**: Session metadata extraction logic exists in a single private helper (`sessionMetadataFromEntries`), preventing copy-paste drift between the `Uint8Array` and `Blob` paths.
 
 ## Examples
@@ -164,7 +168,7 @@ const meta = await loadSessionMetadata(data);
 ## Tests
 
 - Unit tests: `zip-reader.test.ts` - covering entry reading, action loading, index extraction, payload preservation, graceful null return for missing `session.json`, size-limit enforcement for both actions and session metadata, warning logging for non-numeric action filenames, malformed JSON resilience (skip + warn + return remaining valid actions), `loadSessionMetadataFromBlob` (Blob-based metadata reading), `loadGpsPathFromBlob` (GPS-only extraction including happy path, filtering, device fixes only (synthetic QR votes and unknown stamps left out), empty GPS, corrupted zip, File support, and chronological ordering), and the `ZipSource` lazy-Reader path (result equivalence vs `Uint8Array` for all four helpers, lazy `getText()` after helper return, concurrent triple use of one shared Reader instance, `toZipReader` capability-marker pin), and the decompression budget (the archive total, also when every action entry carries ONE name), and packed depth samples (the JSON and the packed form read to the same action; a damaged grid skipped with a warning), and the path-segment rule (a sibling `myactions/` / `old-actions/` / `rec/backup_actions/` neither replayed nor read through a caller's reader nor drawn into the GPS path, a wrapping folder still read; `session.json` taken over a look-alike sorted before it, a wrapped one read, a look-alike alone giving `null`; macOS metadata entries never read as actions), `isActionEntryName` directly (segments, extension, macOS metadata), and `withCappedZipEntries` (the entries handed over, both caps, a non-zip never calling `use`, `use`'s rejection passed on, the reader closed once on each of those paths), and `isMacOsMetadataName` (direct cases, the edge names `._`, `dir/._x`, `dir/__MACOSX/foo`, `a._b` and `my__MACOSX.json` pinned at the source, and parity with the rule the Tour Viewer file key held before it imported this one).
-- `zip-reader-archive-caps.test.ts` - an over-cap archive refused with the existing error per reader: a crafted end record declaring a directory past `maxDirectoryBytes` refused with `directory-bytes` by `readZipEntries`, `loadActionsFromZip` and both session metadata loaders; a subdir entry padded past `maxTextEntryBytes` refused by `getText()` with `entry-bytes`; GPS actions padded past the archive's total read as `[]`; and a `Reader` reporting no size refused before any read.
+- `zip-reader-archive-caps.test.ts` - an over-cap archive refused with the existing error per reader: a crafted end record declaring a directory past the recording `maxDirectoryBytes` refused with `directory-bytes` by `readZipEntries`, `loadActionsFromZip` and both session metadata loaders; a subdir entry padded past `maxTextEntryBytes` refused by `getText()` with `entry-bytes`; GPS actions padded past the archive's total read as `[]`; and a `Reader` reporting no size refused before any read; a recording of 20 001 entries (one past the default entry cap, a directory-only zip from `test-utils/zip-central-directory.ts`) listed by `readZipEntries` and read as a recording without `session.json` by `loadSessionMetadataFromBlob`, and one past the recording entry cap still refused with `entry-count`.
 - `zip-reader-session-count.test.ts` - the `session.json` count alone stopping an entry that understates its size. It replaces zip.js's reader with one that inflates without zip.js's own declared-size check, because with zip.js 2.11.2 that check (or the declared-size refusal) always fires first, so no real archive can show the count working (K0 milestone review R11).
 - Integration consumer: `recording-replay.integration.test.ts` — uses `loadActionsFromZip` and `loadSessionMetadata` for full replay verification.
 - Test data: produced programmatically via `produceTestZip()` from `test-utils/zip-round-trip-helpers.ts` — no static test zip files.

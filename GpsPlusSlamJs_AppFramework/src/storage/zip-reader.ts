@@ -37,6 +37,7 @@ import {
 } from './capped-zip-entries';
 import { unpackDepthAction } from './depth-sample-codec';
 import { LocalCacheByteSource } from './local-cache-byte-source';
+import { ZIP_APPEND_DIRECTORY_LIMITS } from './zip-append';
 import { ByteSourceReader } from './zip-byte-source-reader';
 
 const log = createLogger('ZipReader');
@@ -135,6 +136,15 @@ async function byteSourceOf(data: Blob | ZipSource): Promise<ByteSource> {
 }
 
 /**
+ * Directory caps for a recording's zip. A recording holds one entry per
+ * action and per image (about 20 000 an hour at the shipped defaults), so
+ * it is listed under the in-place append's caps, not the downloaded-tour
+ * default of `DEFAULT_ARCHIVE_LIMITS`: every reader of a recording, and
+ * the append, accept the same files. Inflated bytes keep the default caps.
+ */
+export const RECORDING_DIRECTORY_LIMITS = ZIP_APPEND_DIRECTORY_LIMITS;
+
+/**
  * Open a zip (a Blob or File, the bytes, or a zip.js Reader) as untrusted
  * input and hand its entries to `use`: the directory is read in one piece,
  * so no single read may pass `limits.maxDirectoryBytes`, and the walk stops
@@ -165,16 +175,20 @@ export async function withCappedZipEntries<T>(
 }
 
 /**
- * Read all entries from a zip file, under the directory and entry caps of
- * {@link withCappedZipEntries}.
+ * Read all entries from a recording's zip file, under the directory and
+ * entry caps of {@link withCappedZipEntries} at {@link RECORDING_DIRECTORY_LIMITS}.
  *
  * @param data - The zip content as a Uint8Array, or a zip.js Reader for lazy access
  * @returns Array of zip entries (directories and files)
- * @throws ArchiveLimitError past `DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes`
+ * @throws ArchiveLimitError past `RECORDING_DIRECTORY_LIMITS.maxDirectoryBytes`
  *   or `maxEntries`
  */
 export async function readZipEntries(data: ZipSource): Promise<Entry[]> {
-  return withCappedZipEntries(data, (entries) => Promise.resolve(entries));
+  return withCappedZipEntries(
+    data,
+    (entries) => Promise.resolve(entries),
+    RECORDING_DIRECTORY_LIMITS
+  );
 }
 
 /**
@@ -450,8 +464,10 @@ export async function loadSessionMetadata(
   data: ZipSource,
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<Record<string, unknown> | null> {
-  return withCappedZipEntries(data, (entries) =>
-    sessionMetadataFromEntries(entries, maxFileSize)
+  return withCappedZipEntries(
+    data,
+    (entries) => sessionMetadataFromEntries(entries, maxFileSize),
+    RECORDING_DIRECTORY_LIMITS
   );
 }
 
@@ -477,8 +493,10 @@ export async function loadSessionMetadataFromBlob(
   blob: Blob,
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<Record<string, unknown> | null> {
-  return withCappedZipEntries(blob, (entries) =>
-    sessionMetadataFromEntries(entries, maxFileSize)
+  return withCappedZipEntries(
+    blob,
+    (entries) => sessionMetadataFromEntries(entries, maxFileSize),
+    RECORDING_DIRECTORY_LIMITS
   );
 }
 
@@ -566,40 +584,44 @@ export async function loadGpsPathFromBlob(
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<GpsPathCoord[]> {
   try {
-    return await withCappedZipEntries(blob, async (entries) => {
-      const budget = DecompressionBudget.forArchive(blob.size);
-      const actionEntries = entries
-        .filter(
-          (e): e is FileEntry => !e.directory && isActionEntryName(e.filename)
-        )
-        .sort((a, b) => a.filename.localeCompare(b.filename));
+    return await withCappedZipEntries(
+      blob,
+      async (entries) => {
+        const budget = DecompressionBudget.forArchive(blob.size);
+        const actionEntries = entries
+          .filter(
+            (e): e is FileEntry => !e.directory && isActionEntryName(e.filename)
+          )
+          .sort((a, b) => a.filename.localeCompare(b.filename));
 
-      const coords: GpsPathCoord[] = [];
+        const coords: GpsPathCoord[] = [];
 
-      for (const entry of actionEntries) {
-        if (entry.uncompressedSize > maxFileSize) {
-          continue;
+        for (const entry of actionEntries) {
+          if (entry.uncompressedSize > maxFileSize) {
+            continue;
+          }
+
+          const text = await readZipEntryText(entry, budget, maxFileSize);
+          let action: unknown;
+          try {
+            action = JSON.parse(text);
+          } catch {
+            continue;
+          }
+
+          // One fix per `recordGpsEvent`, every fix of a `recordGpsEventBatch`
+          // (core 1.26; the Tour Viewer's device fix with its ring), each read
+          // the same way.
+          for (const event of recordedGpsEventPayloads(action)) {
+            const coord = gpsPathCoordOf(event);
+            if (coord !== null) coords.push(coord);
+          }
         }
 
-        const text = await readZipEntryText(entry, budget, maxFileSize);
-        let action: unknown;
-        try {
-          action = JSON.parse(text);
-        } catch {
-          continue;
-        }
-
-        // One fix per `recordGpsEvent`, every fix of a `recordGpsEventBatch`
-        // (core 1.26; the Tour Viewer's device fix with its ring), each read
-        // the same way.
-        for (const event of recordedGpsEventPayloads(action)) {
-          const coord = gpsPathCoordOf(event);
-          if (coord !== null) coords.push(coord);
-        }
-      }
-
-      return coords;
-    });
+        return coords;
+      },
+      RECORDING_DIRECTORY_LIMITS
+    );
   } catch (err) {
     if (err instanceof ArchiveLimitError) {
       log.warn(`GPS path not read: ${err.message}`);

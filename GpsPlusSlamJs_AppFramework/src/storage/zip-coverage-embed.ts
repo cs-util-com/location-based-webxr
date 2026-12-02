@@ -26,7 +26,11 @@ import { createLogger } from '../utils/logger';
 import { DEFAULT_ARCHIVE_LIMITS } from './archive-limits.js';
 import { DecompressionBudget, readZipEntryText } from './capped-zip-entries.js';
 import { rebuildZipWithEntries } from './zip-rebuild.js';
-import { isSessionJsonEntryName, withCappedZipEntries } from './zip-reader.js';
+import {
+  isSessionJsonEntryName,
+  RECORDING_DIRECTORY_LIMITS,
+  withCappedZipEntries,
+} from './zip-reader.js';
 
 const log = createLogger('ZipCoverageEmbed');
 
@@ -57,19 +61,23 @@ export async function embedCoverageInSessionJson(
   let sessionName: string;
   let session: Record<string, unknown>;
   try {
-    const read = await withCappedZipEntries(zip, async (entries) => {
-      const sessionEntry = entries.find(
-        (e): e is FileEntry =>
-          !e.directory && isSessionJsonEntryName(e.filename)
-      );
-      if (!sessionEntry) return null;
-      const text = await readZipEntryText(
-        sessionEntry,
-        DecompressionBudget.forArchive(zip.size),
-        DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
-      );
-      return { name: sessionEntry.filename, text };
-    });
+    const read = await withCappedZipEntries(
+      zip,
+      async (entries) => {
+        const sessionEntry = entries.find(
+          (e): e is FileEntry =>
+            !e.directory && isSessionJsonEntryName(e.filename)
+        );
+        if (!sessionEntry) return null;
+        const text = await readZipEntryText(
+          sessionEntry,
+          DecompressionBudget.forArchive(zip.size),
+          DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
+        );
+        return { name: sessionEntry.filename, text };
+      },
+      RECORDING_DIRECTORY_LIMITS
+    );
     if (read === null) {
       log.warn('No session.json found; leaving zip untouched');
       return zip;

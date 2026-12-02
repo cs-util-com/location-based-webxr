@@ -100,9 +100,17 @@ Cap values, each checked over a range rather than at one value:
   stored recordings inflate about 1.0x, re-deflated JSON about 10.4x; a
   ratio of 10 would refuse the latter.
 - `MAX_ACTION_FILE_SIZE` (1 MB per action) is unchanged.
+- The directory caps of a recording's zip: `RECORDING_DIRECTORY_LIMITS`
+  (`zip-reader.ts`), the in-place append's 200 000 entries and 32 MiB
+  directory, not the downloaded-tour default of 20 000 and 16 MiB. A
+  recording holds one entry per action and per image: about 20 000 an hour
+  at the shipped defaults, about 50 000 at the fastest settings and about
+  1 100 at the slowest, so the default would refuse an hour-long recording
+  the append still extends. Every reader of a recording passes it.
 
-Not covered here: `zip-append.ts`, on an open change of its own, is the next
-reader to check against these caps.
+Not covered here: `zip-append.ts`, on an open change of its own, parses the
+directory itself; its caps are the ones the recording readers now share,
+and the constant could move into `archive-limits.ts` once that change lands.
 
 ## Related
 
