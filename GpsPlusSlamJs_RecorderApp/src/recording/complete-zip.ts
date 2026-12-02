@@ -498,15 +498,15 @@ async function tryAppendZip(
   const result = await appendEntriesToZipFile(handle, dir, missing, {
     ...(request.onProgress ? { onProgress: request.onProgress } : {}),
   });
-  if (result.kind === 'fallback' && result.reason === 'stale-file') {
-    // The file changed after the identity check: it may now be another
-    // recording's zip, and a rebuild would write over it from the old
-    // snapshot. Fail instead; the user can complete again.
-    throw new Error(
-      `${handle.name} changed while completing: ${result.message}`
-    );
-  }
   if (result.kind === 'fallback') {
+    if (result.reason === 'stale-file') {
+      // The file changed after the identity check: it may now be another
+      // recording's zip, and a rebuild would write over it from the old
+      // snapshot. Fail instead; the user can complete again.
+      throw new Error(
+        `${handle.name} changed while completing: ${result.message}`
+      );
+    }
     log.info(
       `Completing ${handle.name} via full rebuild (${result.reason}: ${result.message})`
     );
