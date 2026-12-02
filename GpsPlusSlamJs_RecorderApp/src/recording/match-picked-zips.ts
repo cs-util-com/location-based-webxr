@@ -100,8 +100,7 @@ interface MatchPickedZipsOptions {
 }
 
 /** Why a recording could not be compared against picked zips. */
-type UncomparableReason =
-  'folder-unreadable' | 'no-first-action' | 'ambiguous';
+type UncomparableReason = 'folder-unreadable' | 'no-first-action' | 'ambiguous';
 
 interface MatchRunResult {
   readonly matches: ReadonlyMap<string, ZipMatchOutcome>;
