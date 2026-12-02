@@ -61,7 +61,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
-- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/` and `sparse/`);
+- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/`, and `sparse/` when the replay can derive it: a derivation failure is logged and leaves `sparse/` out);
 - `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.
@@ -77,7 +77,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 ## Known limits
 
 - Each finished scan replaces the matches of every recording it compared, so the zips of one sheet are matched in one scan: a later scan of another folder that holds none of a recording's zips sets that card to `none`. Pick zips from several folders with "Pick zip files" in one go, or free the complete cards before scanning the next folder.
-- A new file gets `refPoints/` and `sparse/` from the browser copy, and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
+- A new file gets `refPoints/` from the browser copy, and `sparse/` when it can be derived from it (a failed derivation leaves `sparse/` out and the zip is still written), and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
 
 ## Tests
 
