@@ -112,8 +112,9 @@ describe('FrameBlobCache', () => {
     expect(cache.get('a')).toBeUndefined();
   });
 
-  // Why: an invalid cap is a programming error; fail fast rather than
-  // silently retain everything, which would let frame blobs grow without bound.
+  // Why: an invalid cap is a programming error; throwing at construction
+  // surfaces it at the call site, instead of silently degrading to a cache
+  // that evicts down to one entry and bounds nothing useful.
   it('throws when constructed with a non-positive maxBytes', () => {
     expect(() => new FrameBlobCache({ maxBytes: 0 })).toThrow();
     expect(() => new FrameBlobCache({ maxBytes: -1 })).toThrow();
