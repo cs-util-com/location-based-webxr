@@ -778,4 +778,38 @@ describe('matchPickedZips', () => {
       allExistingSizesMatch: false,
     });
   });
+
+  // Why this test matters: when two action filenames share the same numeric
+  // value (e.g. 000002.json and 0000002.json), scanning actions/ in directory
+  // order can inspect a different file than the missing path itself; the
+  // end-marker check must read the exact missing path's content.
+  it('checks the content of the missing path itself when two action names share the highest number', async () => {
+    const session = await makeSession('recording-same-num', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":9}',
+      'actions/0000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const actionsDir = await session.getDirectoryHandle('actions');
+    const origEntries = actionsDir.entries.bind(actionsDir);
+    vi.spyOn(actionsDir, 'entries').mockImplementation(async function* () {
+      const all: [string, FileSystemHandle][] = [];
+      for await (const pair of origEntries()) all.push(pair);
+      // Real filesystems do not guarantee identical iteration order across calls.
+      all.reverse();
+      for (const pair of all) yield pair;
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":9}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'same-num', openSession: () => Promise.resolve(session) }],
+      [zipSource('same-num.zip', zip)]
+    );
+
+    expect(result.matches.get('same-num')?.status).toBe('incomplete');
+  });
 });

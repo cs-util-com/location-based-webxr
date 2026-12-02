@@ -227,6 +227,16 @@ function isBareEndSessionMarker(text: string): boolean {
   }
 }
 
+/** Whether `actionsDir/<name>` is a bare `{ type: endSession.type }` marker. */
+async function isBareEndMarkerActionFile(
+  actionsDir: FileSystemDirectoryHandle,
+  fileName: string
+): Promise<boolean> {
+  const file = await (await actionsDir.getFileHandle(fileName)).getFile();
+  if (file.size === 0 || file.size > MAX_END_MARKER_BYTES) return false;
+  return isBareEndSessionMarker(await file.text());
+}
+
 /**
  * Whether `sessionHandle`'s highest-numbered `actions/NNNNNN.json` file is a
  * bare `{ type: endSession.type }` marker with no extra keys.
@@ -249,9 +259,7 @@ export async function hasBareEndMarkerLastAction(
       }
     }
     if (bestName === null) return false;
-    const file = await (await actionsDir.getFileHandle(bestName)).getFile();
-    if (file.size === 0 || file.size > MAX_END_MARKER_BYTES) return false;
-    return isBareEndSessionMarker(await file.text());
+    return await isBareEndMarkerActionFile(actionsDir, bestName);
   } catch {
     return false;
   }
@@ -278,7 +286,7 @@ function highestActionRelPath(
 /**
  * True when the single missing path is the session's highest-numbered
  * `actions/NNNNNN.json`, the zip has no entry under that path (a size
- * mismatch is not a missing file), and its content is a bare
+ * mismatch is not a missing file), and the missing path itself holds a bare
  * `{ type: endSession.type }` marker with no extra keys.
  */
 async function isMissingOnlyEndMarker(
@@ -291,7 +299,13 @@ async function isMissingOnlyEndMarker(
   const missing = missingPaths[0]!;
   if (!absentPaths.has(missing)) return false;
   if (missing !== highestActionRelPath(sessionFiles)) return false;
-  return hasBareEndMarkerLastAction(sessionHandle);
+  const fileName = missing.slice('actions/'.length);
+  try {
+    const actionsDir = await sessionHandle.getDirectoryHandle('actions');
+    return await isBareEndMarkerActionFile(actionsDir, fileName);
+  } catch {
+    return false;
+  }
 }
 
 /** Compare every session file against the zip central directory by path and uncompressed size. */
