@@ -474,4 +474,31 @@ describe('unfinished sheet slice', () => {
     });
     expect(s.cards[2]?.zipMatch).toBeNull();
   });
+  // Why this test matters: a card stamped "No zip found" by one scan must move
+  // to "Could not compare" when a later scan could not compare it; otherwise
+  // the sheet keeps claiming no zip exists for a recording it did not check.
+  it('lets a later scan move a none card to uncomparable', () => {
+    const finished = (
+      comparedKeys: string[],
+      uncomparable: Record<string, 'folder-unreadable'>
+    ) =>
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled: false,
+        comparedKeys,
+        uncomparable,
+        notice: 'Checked 1 zip.',
+      });
+    let s = reduce(loaded(), finished([keyA], {}));
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+
+    s = reduce(s, matchScanStarted(1));
+    s = reduce(s, finished([], { [keyA]: 'folder-unreadable' }));
+    expect(s.cards[0]?.zipMatch).toEqual({
+      status: 'uncomparable',
+      reason: 'folder-unreadable',
+    });
+  });
 });

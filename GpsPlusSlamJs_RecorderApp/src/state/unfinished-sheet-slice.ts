@@ -346,7 +346,6 @@ function stampUnmatchedCards(
   const compared = new Set(comparedKeys);
   for (const c of cards) {
     if (c.phase !== 'open' || isFileMatch(c.zipMatch)) continue;
-    if (c.zipMatch?.status === 'none') continue;
     const reason = uncomparableReasonOf(uncomparable, c.key);
     if (reason !== null) c.zipMatch = { status: 'uncomparable', reason };
     else if (compared.has(c.key)) c.zipMatch = { status: 'none' };

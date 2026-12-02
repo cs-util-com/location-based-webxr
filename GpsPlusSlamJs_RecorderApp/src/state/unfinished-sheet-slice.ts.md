@@ -42,7 +42,7 @@ again into each store.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
   - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
-  - `matchScanStarted(total)`, `matchScanProgressed({ checked, total })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable? })` (when finished uncancelled, marks compared unmatched open cards `none` and skipped cards `uncomparable` with their reason).
+  - `matchScanStarted(total)`, `matchScanProgressed({ checked, total })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable? })` (when finished uncancelled, marks compared unmatched open cards `none` and skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
