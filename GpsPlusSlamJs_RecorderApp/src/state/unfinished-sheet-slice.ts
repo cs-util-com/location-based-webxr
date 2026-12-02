@@ -39,31 +39,51 @@ export interface CardNotice {
   readonly noRetry?: boolean;
 }
 
+/** Why a card's recording could not be compared against picked zips. */
+type ZipUncomparableReason =
+  'folder-unreadable' | 'no-first-action' | 'ambiguous';
+
+const UNCOMPARABLE_REASONS: ReadonlySet<unknown> = new Set([
+  'folder-unreadable',
+  'no-first-action',
+  'ambiguous',
+]);
+
+/** Zip identity verdict carried from the matcher into the release proof. */
+type CardZipIdentity = 'empty' | 'same' | 'other' | 'unknown' | 'unreadable';
+
 /** Result of matching a card's browser copy against picked zips on the phone. */
 export type CardZipMatch =
   | {
       readonly status: 'complete';
+      readonly identity: CardZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
+      readonly endMarkerOnly?: boolean;
     }
   | {
       readonly status: 'incomplete';
+      readonly identity: CardZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
       readonly missingImages: number;
       readonly missingOther: number;
+      readonly allExistingSizesMatch?: boolean;
     }
-  | { readonly status: 'none' };
+  | { readonly status: 'none' }
+  | { readonly status: 'uncomparable'; readonly reason: ZipUncomparableReason };
 
 /** Progress and outcome of the sheet's read-only zip matching scan. */
 interface MatchScanState {
   readonly running: boolean;
+  readonly phase: 'reading' | 'indexing' | 'zips';
   readonly checked: number;
   readonly total: number;
+  readonly sessionFilesRead: number;
   readonly unreadable: number;
   readonly cancelled: boolean;
   readonly notice: string | null;
@@ -240,15 +260,103 @@ function mergedCards(
   return next;
 }
 
+/** A match against a zip's files (`complete` or `incomplete`). */
+type CardFileMatch = Extract<
+  CardZipMatch,
+  { status: 'complete' | 'incomplete' }
+>;
+
+function isFileMatch(match: CardZipMatch | null): match is CardFileMatch {
+  return (
+    match !== null &&
+    (match.status === 'complete' || match.status === 'incomplete')
+  );
+}
+
 function isBetterCardMatch(
   next: CardZipMatch,
   current: CardZipMatch | null
 ): boolean {
-  if (current === null || current.status === 'none') return true;
-  if (next.status === 'none') return false;
-  if (next.status === 'complete') return true;
-  if (current.status === 'complete') return false;
+  if (!isFileMatch(next)) return false;
+  if (!isFileMatch(current)) return true;
+  if ((next.status === 'complete') !== (current.status === 'complete')) {
+    return next.status === 'complete';
+  }
   return next.filesFound >= current.filesFound;
+}
+
+interface ScanProgressPayload {
+  phase?: 'indexing' | 'zips';
+  checked: number;
+  total: number;
+  sessionFilesRead?: number;
+}
+
+/** The payload as validated counts, or null when any count is invalid. A
+ *  missing `sessionFilesRead` keeps `filesBefore`. */
+function validScanProgress(
+  p: ScanProgressPayload | undefined,
+  filesBefore: number
+): Required<ScanProgressPayload> | null {
+  if (!p || !isCount(p.checked) || !isCount(p.total) || p.checked > p.total) {
+    return null;
+  }
+  const files =
+    p.sessionFilesRead === undefined ? filesBefore : p.sessionFilesRead;
+  if (!isCount(files)) return null;
+  return {
+    phase: p.phase ?? 'zips',
+    checked: p.checked,
+    total: p.total,
+    sessionFilesRead: files,
+  };
+}
+
+/** Whether `next` moves the scan forward: never back into indexing once
+ *  zips are checked, and never backwards within a phase. */
+function isScanForward(
+  scan: MatchScanState,
+  next: Required<ScanProgressPayload>
+): boolean {
+  if (next.phase !== scan.phase) {
+    return !(scan.phase === 'zips' && next.phase === 'indexing');
+  }
+  if (next.checked !== scan.checked) return next.checked > scan.checked;
+  return next.sessionFilesRead >= scan.sessionFilesRead;
+}
+
+/** The reason `uncomparable` holds for `key`, or null for none or an unknown one. */
+function uncomparableReasonOf(
+  uncomparable: Readonly<Record<string, ZipUncomparableReason>>,
+  key: string
+): ZipUncomparableReason | null {
+  if (!Object.prototype.hasOwnProperty.call(uncomparable, key)) return null;
+  const reason: unknown = uncomparable[key];
+  return UNCOMPARABLE_REASONS.has(reason)
+    ? (reason as ZipUncomparableReason)
+    : null;
+}
+
+/** After a finished scan: open cards found `'ambiguous'` lose any earlier
+ *  match, and remaining open cards without a file match become `uncomparable`
+ *  with their reason or `none` when they were compared. */
+function stampUnmatchedCards(
+  cards: Draft<UnfinishedCard>[],
+  comparedKeys: readonly string[] = [],
+  uncomparable: Readonly<Record<string, ZipUncomparableReason>> = {}
+): void {
+  const compared = new Set(comparedKeys);
+  for (const c of cards) {
+    if (c.phase !== 'open') continue;
+    const reason = uncomparableReasonOf(uncomparable, c.key);
+    if (reason === 'ambiguous') {
+      c.zipMatch = { status: 'uncomparable', reason };
+      continue;
+    }
+    if (isFileMatch(c.zipMatch)) continue;
+    if (reason !== null) c.zipMatch = { status: 'uncomparable', reason };
+    else if (compared.has(c.key)) c.zipMatch = { status: 'none' };
+  }
 }
 
 function startDeleting(
@@ -348,12 +456,14 @@ const unfinishedSheetSlice = createSlice({
       if (!c || !isCount(images) || !isCount(bytes)) return;
       c.stats = { images, bytes };
     },
-    /** A write started on an open card; one write at a time. */
+    /** A write started on an open card; one write at a time. Clears any prior
+     *  zip match because the write's prepare step can change the folder. */
     writeStarted(state, action: PayloadAction<string>) {
       const c = find(state, action.payload);
       if (!c || c.phase !== 'open') return;
       if (state.cards.some(isBusy)) return;
       c.phase = 'writing';
+      c.zipMatch = null;
       c.notice = null;
       c.progress = null;
       state.dialog = null;
@@ -377,26 +487,25 @@ const unfinishedSheetSlice = createSlice({
       const total = isCount(action.payload) ? action.payload : 0;
       state.matchScan = {
         running: true,
+        phase: total > 0 ? 'indexing' : 'reading',
         checked: 0,
         total,
+        sessionFilesRead: 0,
         unreadable: 0,
         cancelled: false,
         notice: null,
       };
     },
-    /** Read-only zip matching moved forward (monotonic). */
-    matchScanProgressed(
-      state,
-      action: PayloadAction<{ checked: number; total: number }>
-    ) {
-      if (!state.matchScan?.running) return;
-      const { checked, total } = action.payload ?? {};
-      if (!isCount(checked) || !isCount(total) || checked > total) return;
-      if (checked < state.matchScan.checked) return;
-      state.matchScan.checked = checked;
-      state.matchScan.total = total;
+    /** Read-only zip matching moved forward (monotonic within each phase). */
+    matchScanProgressed(state, action: PayloadAction<ScanProgressPayload>) {
+      const scan = state.matchScan;
+      if (!scan?.running) return;
+      const next = validScanProgress(action.payload, scan.sessionFilesRead);
+      if (next === null || !isScanForward(scan, next)) return;
+      Object.assign(scan, next);
     },
-    /** A picked zip matched an open card; upgrades only. */
+    /** A picked zip matched an open card. Never downgrades; a match of equal
+     *  evidence replaces the earlier one, so a rescan refreshes the size. */
     cardZipMatched(
       state,
       action: PayloadAction<{ key: string; match: CardZipMatch }>
@@ -415,6 +524,8 @@ const unfinishedSheetSlice = createSlice({
         unreadable: number;
         cancelled: boolean;
         notice: string | null;
+        comparedKeys?: readonly string[];
+        uncomparable?: Readonly<Record<string, ZipUncomparableReason>>;
       }>
     ) {
       const p = action.payload;
@@ -428,18 +539,16 @@ const unfinishedSheetSlice = createSlice({
       }
       state.matchScan = {
         running: false,
+        phase: 'zips',
         checked: p.checked,
         total: p.total,
+        sessionFilesRead: state.matchScan?.sessionFilesRead ?? 0,
         unreadable: p.unreadable,
         cancelled: Boolean(p.cancelled),
         notice: p.notice,
       };
       if (!p.cancelled && p.checked > 0) {
-        for (const c of state.cards) {
-          if (c.phase === 'open' && c.zipMatch === null) {
-            c.zipMatch = { status: 'none' };
-          }
-        }
+        stampUnmatchedCards(state.cards, p.comparedKeys, p.uncomparable);
       }
     },
     /** The write moved on: the writing card only, never backwards. */
@@ -587,7 +696,14 @@ export function selectSpaceShortfall(
     .map((c) => {
       const browserBytes = c.stats?.bytes ?? 0;
       return c.zipMatch?.status === 'incomplete'
-        ? { browserBytes, oldZipBytes: c.zipMatch.zipBytes }
+        ? {
+            browserBytes,
+            oldZipBytes: c.zipMatch.zipBytes,
+            mode:
+              c.zipMatch.allExistingSizesMatch === true
+                ? ('append' as const)
+                : ('rewrite' as const),
+          }
         : browserBytes;
     });
   const shortfall = spaceBeforeStart(

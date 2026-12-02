@@ -14,7 +14,7 @@ Read `AGENTS.md` in this repository whole and flag any change that breaks one
 of its rules. Weigh these hardest: "stop and explain why" (never weaken a test
 to pass), test-first with a why-comment per test, property tests, sidecars and
 their exemptions, a reported bug reproduced as a test, search before adding,
-app state in the Redux store, write defensively, public text, and the Playwright
+app state in the Redux store, validate where data enters, public text, and the Playwright
 wait rule.
 
 ## Also flag

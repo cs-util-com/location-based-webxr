@@ -52,9 +52,28 @@ function shortfall(
   return { freeBytes, neededBytes };
 }
 
-/** One pending rewrite: either browser-copy bytes alone or with a known old zip size. */
+/** One pending rewrite or append: either browser-copy bytes alone or with a known old zip size. */
 type PendingRewriteSize =
-  number | { readonly browserBytes: number; readonly oldZipBytes?: number };
+  | number
+  | {
+      readonly browserBytes: number;
+      readonly oldZipBytes?: number;
+      readonly mode?: 'append' | 'rewrite';
+    };
+
+/**
+ * The bytes an in-place zip append needs when `oldZipBytes` is known: the
+ * existing zip plus the browser's swap copy of it plus the appended missing
+ * bytes (about 2x the zip's size instead of ~3x for a full rebuild).
+ */
+export function bytesToAppend(
+  browserBytes: number,
+  oldZipBytes: number
+): number {
+  const copy = Math.max(0, Number.isFinite(browserBytes) ? browserBytes : 0);
+  const oldZip = Math.max(0, Number.isFinite(oldZipBytes) ? oldZipBytes : 0);
+  return Math.ceil(oldZip * 2 + Math.max(0, copy - oldZip));
+}
 
 /**
  * The bytes a zip rewrite of `zipBytes` needs. When `oldZipBytes` is known,
@@ -99,10 +118,14 @@ export function spaceBeforeStart(
   unfinishedZipBytes: readonly PendingRewriteSize[]
 ): SpaceShortfall | null {
   const largest = unfinishedZipBytes.reduce<number>((max, item) => {
-    const need =
-      typeof item === 'number'
-        ? bytesToRewrite(item)
-        : bytesToRewrite(item.browserBytes, item.oldZipBytes);
+    let need: number;
+    if (typeof item === 'number') {
+      need = bytesToRewrite(item);
+    } else if (item.mode === 'append' && item.oldZipBytes !== undefined) {
+      need = bytesToAppend(item.browserBytes, item.oldZipBytes);
+    } else {
+      need = bytesToRewrite(item.browserBytes, item.oldZipBytes);
+    }
     return Math.max(max, need);
   }, 0);
   return shortfall(

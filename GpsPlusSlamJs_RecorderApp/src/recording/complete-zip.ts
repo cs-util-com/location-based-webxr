@@ -39,12 +39,22 @@ import {
   type WritableFileHandle,
 } from 'gps-plus-slam-app-framework/storage/save-target';
 import {
+  listDirectoryFiles,
   streamSessionZipToFile,
   ZIP_FILE_TYPE,
   type CarriedZipEntry,
+  type ZipContributorAddFile,
   type ZipExportContributor,
   type ZipExportProgress,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
+import {
+  appendEntriesToZipFile,
+  inspectZipDirectory,
+  ZIP_APPEND_DIRECTORY_LIMITS,
+  type ParsedZipDirectory,
+  type ZipAppendEntry,
+} from 'gps-plus-slam-app-framework/storage/zip-append';
+import { assertSafeZipEntryPaths } from 'gps-plus-slam-app-framework/storage/zip-entry-path';
 import {
   MAX_ACTION_FILE_SIZE,
   withCappedZipEntries,
@@ -60,14 +70,12 @@ const FIRST_ACTION_PATH = 'actions/000001.json';
 /**
  * How large a picked zip's directory may be. A recording's own zip holds
  * one entry per image and per action, so an hour-long recording passes the
- * framework's default of 20 000 entries meant for downloaded tours; these
- * caps still stop a file that is no recording from exhausting memory (a
- * directory entry is under 100 bytes, so 200 000 entries fit in 32 MiB).
+ * framework's default of 20 000 entries meant for downloaded tours. These
+ * are the in-place append's own caps, so the matcher and the append accept
+ * the same files; they still stop a file that is no recording from
+ * exhausting memory.
  */
-export const PICKED_ZIP_LIMITS = {
-  maxEntries: 200_000,
-  maxDirectoryBytes: 32 * 1024 * 1024,
-} as const;
+export const PICKED_ZIP_LIMITS = ZIP_APPEND_DIRECTORY_LIMITS;
 
 /** Where the complete zip goes. */
 export type CompleteTarget = 'same-file' | 'new-file';
@@ -194,6 +202,38 @@ export function matchFirstAction(
   return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
+async function inspectZipIdentity(
+  picked: Blob,
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<{
+  readonly identity: ZipIdentity;
+  readonly filePaths: readonly string[] | null;
+}> {
+  if (picked.size === 0) return { identity: 'empty', filePaths: [] };
+  const own = await readSessionFirstAction(sessionHandle);
+  try {
+    const budget = DecompressionBudget.forArchive(picked.size);
+    return await withCappedZipEntries(
+      picked,
+      async (entries) => {
+        const files = entries.filter(isFileEntry);
+        if (own === null) {
+          return { identity: 'unknown', filePaths: files.map(entryPath) };
+        }
+        const zipFirst = await readZipFirstAction(files, budget);
+        return {
+          identity: matchFirstAction(zipFirst, own),
+          filePaths: files.map(entryPath),
+        };
+      },
+      PICKED_ZIP_LIMITS
+    );
+  } catch (err) {
+    log.info('The picked file does not read as a zip:', messageOf(err));
+    return { identity: 'unreadable', filePaths: null };
+  }
+}
+
 /**
  * Whether `picked` may be overwritten with the session's zip: `empty`, the
  * session's own zip (`same`), another zip (`other`), a readable zip whose
@@ -206,26 +246,7 @@ export async function zipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<ZipIdentity> {
-  if (picked.size === 0) return 'empty';
-  const own = await readSessionFirstAction(sessionHandle);
-  try {
-    const budget = DecompressionBudget.forArchive(picked.size);
-    return await withCappedZipEntries(
-      picked,
-      async (entries) => {
-        if (own === null) return 'unknown';
-        const zipFirst = await readZipFirstAction(
-          entries.filter(isFileEntry),
-          budget
-        );
-        return matchFirstAction(zipFirst, own);
-      },
-      PICKED_ZIP_LIMITS
-    );
-  } catch (err) {
-    log.info('The picked file does not read as a zip:', messageOf(err));
-    return 'unreadable';
-  }
+  return (await inspectZipIdentity(picked, sessionHandle)).identity;
 }
 
 type Resolved =
@@ -335,6 +356,168 @@ function carriedEntries(
   }));
 }
 
+/** Collect every entry a rebuild would write, without loading session file contents into memory. */
+async function collectRebuildEntries(
+  sessionHandle: FileSystemDirectoryHandle,
+  contributors: readonly ZipExportContributor[]
+): Promise<ZipAppendEntry[]> {
+  const out: ZipAppendEntry[] = [];
+  const seenPaths = new Set<string>();
+  const dirFiles = await listDirectoryFiles(sessionHandle);
+  for (const entry of dirFiles) {
+    const fileHandle = await entry.dirHandle.getFileHandle(entry.name);
+    const file = await fileHandle.getFile();
+    seenPaths.add(entry.relativePath);
+    out.push({
+      path: entry.relativePath,
+      size: file.size,
+      read: async () =>
+        (await entry.dirHandle.getFileHandle(entry.name)).getFile(),
+    });
+  }
+  const seenSubdirs = new Set<string>();
+  for (const contributor of contributors) {
+    const subdir = contributor.subdir;
+    if (!subdir || subdir.includes('/') || subdir.startsWith('.')) {
+      throw new Error(
+        `ZipExportContributor.subdir must be a non-empty single path segment, got: ${JSON.stringify(
+          subdir
+        )}`
+      );
+    }
+    if (seenSubdirs.has(subdir)) {
+      throw new Error(
+        `Duplicate ZipExportContributor.subdir registered: ${subdir}`
+      );
+    }
+    seenSubdirs.add(subdir);
+    const addFile: ZipContributorAddFile = (relativePath, blob) => {
+      const path = `${subdir}/${relativePath}`;
+      assertSafeZipEntryPaths([path]);
+      if (!seenPaths.has(path)) {
+        seenPaths.add(path);
+        out.push({ path, size: blob.size, read: () => Promise.resolve(blob) });
+      }
+      return Promise.resolve();
+    };
+    await contributor.contribute(addFile);
+  }
+  return out;
+}
+
+/** Skip the derived `sparse/` contributor when an existing zip already holds
+ *  one, so its recorded `sparse/` entries are carried over unchanged. Only
+ *  `sparse/` is kept on purpose: the zip's model was built from the live
+ *  grid and a replay can never be better than it. The other contributors
+ *  (`refPoints/` included) write from the newest data in the browser, which
+ *  may hold observations the zip's last sync missed; when such an entry
+ *  changed size the append falls back to the rebuild, which costs space but
+ *  keeps the newer data. */
+function filterContributorsForExistingZip(
+  contributors: readonly ZipExportContributor[],
+  existingPaths: Iterable<string>
+): readonly ZipExportContributor[] {
+  for (const path of existingPaths) {
+    if (path.startsWith('sparse/')) {
+      return contributors.filter((c) => c.subdir !== 'sparse');
+    }
+  }
+  return contributors;
+}
+
+/**
+ * Whether the append parser and zip.js agree on the zip's files: both count
+ * the same number of file records and both list the same set of distinct
+ * names. The two read names and folders differently (zip.js honours a
+ * Unicode Path extra field and the DOS directory attribute), and the
+ * identity proof holds only for the entries zip.js read. Equal sets suffice
+ * for the append: it skips a session file only when the append parser lists
+ * its name, and every such name is one zip.js lists too, so nothing is
+ * skipped that zip.js cannot find. The set holds `actions/000001.json`,
+ * which a `same` identity already found.
+ */
+function parsersAgree(
+  dir: ParsedZipDirectory,
+  zipJsPaths: readonly string[] | null
+): boolean {
+  if (zipJsPaths === null || zipJsPaths.length !== dir.fileEntryCount) {
+    return false;
+  }
+  const distinct = new Set(zipJsPaths);
+  if (distinct.size !== dir.entries.size) return false;
+  for (const path of distinct) {
+    if (!dir.entries.has(path)) return false;
+  }
+  return true;
+}
+
+/**
+ * Try to append only missing entries to an existing picked zip. Returns the
+ * written byte and entry counts on append, or null to fall back to a full
+ * rebuild (logging the reason).
+ */
+async function tryAppendZip(
+  handle: FileSystemFileHandle,
+  picked: Blob,
+  zipJsPaths: readonly string[] | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number } | null> {
+  const dir = await inspectZipDirectory(picked);
+  if (dir.kind === 'fallback') {
+    log.info(
+      `Completing ${handle.name} via full rebuild (${dir.reason}: ${dir.message})`
+    );
+    return null;
+  }
+  if (!parsersAgree(dir, zipJsPaths)) {
+    log.info(
+      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js lists ${String(zipJsPaths?.length)} files, the append parser ${dir.fileEntryCount})`
+    );
+    return null;
+  }
+  const contributors = filterContributorsForExistingZip(
+    request.contributors,
+    dir.entries.keys()
+  );
+  const rebuildEntries = await collectRebuildEntries(
+    request.sessionHandle,
+    contributors
+  );
+  const missing: ZipAppendEntry[] = [];
+  for (const entry of rebuildEntries) {
+    const existingSize = dir.entries.get(entry.path);
+    if (existingSize === undefined) {
+      missing.push(entry);
+    } else if (existingSize !== entry.size) {
+      log.info(
+        `Completing ${handle.name} via full rebuild (size-mismatch on ${entry.path}: zip=${String(existingSize)}, copy=${entry.size})`
+      );
+      return null;
+    }
+  }
+  const result = await appendEntriesToZipFile(handle, dir, missing, {
+    ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+  });
+  if (result.kind === 'fallback') {
+    if (result.reason === 'stale-file') {
+      // The file changed after the identity check: it may now be another
+      // recording's zip, and a rebuild would write over it from the old
+      // snapshot. Fail instead; the user can complete again.
+      throw new Error(
+        `${handle.name} changed while completing: ${result.message}`
+      );
+    }
+    log.info(
+      `Completing ${handle.name} via full rebuild (${result.reason}: ${result.message})`
+    );
+    return null;
+  }
+  log.info(
+    `Completed ${handle.name} via in-place append (${result.appended} missing entries, ${result.bytes} bytes, ${result.fileCount} total entries)`
+  );
+  return { bytes: result.bytes, fileCount: result.fileCount };
+}
+
 /** Stream the zip into `handle`, carrying over `old`'s entries. */
 async function writeZip(
   handle: FileSystemFileHandle,
@@ -353,11 +536,18 @@ async function writeZip(
   const budget = DecompressionBudget.forArchive(old.size);
   return withCappedZipEntries(
     old,
-    (entries) =>
-      streamSessionZipToFile(request.sessionHandle, handle, {
+    (entries) => {
+      const files = entries.filter(isFileEntry);
+      const contributors = filterContributorsForExistingZip(
+        request.contributors,
+        files.map(entryPath)
+      );
+      return streamSessionZipToFile(request.sessionHandle, handle, {
         ...options,
-        carryOver: carriedEntries(entries.filter(isFileEntry), budget),
-      }),
+        contributors,
+        carryOver: carriedEntries(files, budget),
+      });
+    },
     PICKED_ZIP_LIMITS
   );
 }
@@ -389,6 +579,48 @@ async function readBack(
   }
 }
 
+/** The refusal for a picked file that is not this recording's zip, or null
+ *  when the file may be written (`same` or `empty`). */
+function identityRefusal(
+  identity: ZipIdentity,
+  fileName: string
+): CompleteOutcome | null {
+  if (identity === 'other') {
+    log.warn(`Refused ${fileName}: it holds another recording's zip`);
+    return { kind: 'wrong-file', fileName };
+  }
+  if (identity === 'unknown') {
+    log.warn(
+      `Refused ${fileName}: the session has no readable first action to verify it`
+    );
+    return { kind: 'unknown-identity', fileName };
+  }
+  if (identity === 'unreadable') {
+    log.warn(`Refused ${fileName}: it does not read as a zip`);
+    return { kind: 'unreadable-file', fileName };
+  }
+  return null;
+}
+
+/** Append the missing entries in place when the picked zip allows it, else
+ *  rebuild the whole zip with `old`'s entries carried over. */
+async function appendOrRebuild(
+  handle: FileSystemFileHandle,
+  picked: Blob,
+  zipJsPaths: readonly string[] | null,
+  old: Blob | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
+  if (picked.size === 0) {
+    log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
+    return writeZip(handle, old, request);
+  }
+  return (
+    (await tryAppendZip(handle, picked, zipJsPaths, request)) ??
+    (await writeZip(handle, old, request))
+  );
+}
+
 /**
  * Complete the recording's zip into `target`. Call it in the user's click:
  * the permission request and the pickers need the gesture. Never rejects.
@@ -402,21 +634,9 @@ export async function completeZip(
   const { handle } = resolved;
   try {
     const picked = await handle.getFile();
-    const identity = await zipIdentity(picked, request.sessionHandle);
-    if (identity === 'other') {
-      log.warn(`Refused ${handle.name}: it holds another recording's zip`);
-      return { kind: 'wrong-file', fileName: handle.name };
-    }
-    if (identity === 'unknown') {
-      log.warn(
-        `Refused ${handle.name}: the session has no readable first action to verify it`
-      );
-      return { kind: 'unknown-identity', fileName: handle.name };
-    }
-    if (identity === 'unreadable') {
-      log.warn(`Refused ${handle.name}: it does not read as a zip`);
-      return { kind: 'unreadable-file', fileName: handle.name };
-    }
+    const inspected = await inspectZipIdentity(picked, request.sessionHandle);
+    const refused = identityRefusal(inspected.identity, handle.name);
+    if (refused !== null) return refused;
     await request.prepare?.();
     // Counted after prepare (which may add session.json) and before the
     // zip is built: a file the folder gains later is in no zip.
@@ -424,7 +644,13 @@ export async function completeZip(
     // An empty target (a new file) still gets the old zip's sections when
     // the kept zip can be read.
     const old = picked.size > 0 ? picked : await keptOldZip(request);
-    const { bytes, fileCount } = await writeZip(handle, old, request);
+    const { bytes, fileCount } = await appendOrRebuild(
+      handle,
+      picked,
+      inspected.filePaths,
+      old,
+      request
+    );
     const back = await readBack(handle);
     return {
       kind: 'written',

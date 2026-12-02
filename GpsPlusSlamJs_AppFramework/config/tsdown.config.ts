@@ -262,6 +262,7 @@ const entryFiles = [
   'src/storage/opfs-storage-backend.ts',
   'src/storage/storage-backend.ts',
   'src/storage/zip-export.ts',
+  'src/storage/zip-append.ts',
   'src/storage/zip-reader.ts',
   'src/storage/zip-coverage-embed.ts',
   // Archive caps and their validation: the splat trainer's reader deep-imports
