@@ -25,7 +25,15 @@ callers, `ref-point-recovery.ts` and `ref-point-loader.ts`. (A third,
 
 - Directory entries are always skipped (no `getData`).
 - `toItem(null)` is treated as a silent drop, not an error.
-- The ZIP reader is closed even when the loop throws.
+- The ZIP reader is closed even when the loop throws (`withCappedZipEntries`
+  owns it).
+- **Read under the archive caps.** The recordings folder may hold any zip,
+  so the listing goes through the framework's `withCappedZipEntries` and
+  each definition through `readZipEntryText` with `maxTextEntryBytes`
+  (16 MiB) under one `DecompressionBudget` for the archive. A directory past
+  `maxDirectoryBytes` or `maxEntries` rejects the whole call with
+  `ArchiveLimitError`, as a non-zip already did; an entry past the text cap
+  or the archive's total is one more entry error in `errors`.
 
 ## Examples
 
@@ -40,7 +48,9 @@ const { items, errors } = await extractRefPointEntriesFromZip(
 
 ## Tests
 
-- No direct test; `ref-point-recovery.test.ts`,
+- `ref-point-zip-helpers.test.ts`: a well-formed definition read, and one
+  padded past the text cap refused as one entry error.
+- `ref-point-recovery.test.ts`,
   `ref-point-recovery.property.test.ts` and `ref-point-loader.test.ts`
   exercise it through its callers (round-trip ZIP → parse → validate →
   transform, plus malformed-JSON / invalid-schema / IO-error paths).

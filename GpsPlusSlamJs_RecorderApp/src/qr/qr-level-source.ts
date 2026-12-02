@@ -27,7 +27,14 @@ import { openRemoteArchive } from 'gps-plus-slam-app-framework/storage';
 // on the way to the network, or the two drift and the gate inspects an
 // address nothing fetches.
 import { normalizeShareUrl } from 'gps-plus-slam-app-framework/storage/share-link';
-import { ByteSourceReader } from 'gps-plus-slam-app-framework/storage';
+import {
+  ByteSourceReader,
+  DEFAULT_ARCHIVE_LIMITS,
+  DecompressionBudget,
+  listZipEntriesCapped,
+  readZipEntryText,
+  type ByteSource,
+} from 'gps-plus-slam-app-framework/storage';
 import { parseQrLevelEntries } from 'gps-plus-slam-app-framework/ar/qr/qr-level-archive';
 import { qrCodeId } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-code-id';
 import { qrCodeIsOurs } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-code-origin';
@@ -434,21 +441,37 @@ function launchPayloadOf(text: string): string | null {
   }
 }
 
-/** Read every level out of an opened archive. */
+/** Read every level out of an opened archive. The archive comes from a link
+ *  on a printed sticker, so it is read under the archive caps: the
+ *  directory under `maxDirectoryBytes` and `maxEntries`, each level under
+ *  `maxTextEntryBytes` and the archive's `DecompressionBudget`. A refusal
+ *  (`ArchiveLimitError`) rejects, like any other failed read. */
 async function readLevels(
   archive: OpenedArchiveLike
 ): Promise<ReadonlyMap<string, QrLevel>> {
-  const { ZipReader, TextWriter } = await import('@zip.js/zip.js');
-  const reader = new ZipReader(new ByteSourceReader(archive.source as never));
-  const entries = await reader.getEntries();
-  const byName = new Map(
-    entries.filter((e) => !e.directory).map((e) => [e.filename, e])
+  const { ZipReader } = await import('@zip.js/zip.js');
+  const source = archive.source as ByteSource;
+  const reader = new ZipReader(
+    new ByteSourceReader(source, DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes)
   );
-  return parseQrLevelEntries([...byName.keys()], async (name) => {
-    const entry = byName.get(name);
-    if (entry === undefined) throw new Error(`missing entry: ${name}`);
-    return (await entry.getData?.(new TextWriter())) ?? '';
-  });
+  try {
+    const entries = await listZipEntriesCapped(reader);
+    const budget = DecompressionBudget.forArchive(source.size);
+    const byName = new Map(
+      entries.flatMap((e) => (e.directory ? [] : [[e.filename, e] as const]))
+    );
+    return await parseQrLevelEntries([...byName.keys()], (name) => {
+      const entry = byName.get(name);
+      if (entry === undefined) throw new Error(`missing entry: ${name}`);
+      return readZipEntryText(
+        entry,
+        budget,
+        DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
+      );
+    });
+  } finally {
+    await reader.close();
+  }
 }
 
 /**

@@ -108,13 +108,26 @@ Decision record:
       rule is deterministic and testable off-DOM; a path-relative url
       resolves to the page origin by definition, so the answer is the same.
 
+- **The default `readLevels` reads under the archive caps.** The archive is
+  remote and attacker-reachable, so its `ZipReader` sits over a
+  `ByteSourceReader` with `maxDirectoryBytes`, the listing goes through
+  `listZipEntriesCapped`, and each level entry is inflated through
+  `readZipEntryText` with `maxTextEntryBytes` (16 MiB) under one
+  `DecompressionBudget.forArchive(source.size)`. A directory past the caps
+  rejects, which `fetchLevel` reports as `failed` like any transport error.
+  An entry past the text cap reads as `absent`: the framework's
+  `parseQrLevelEntries` (shared with the Tour Viewer) treats a failed entry
+  read as a missing level, and that rule is kept.
+
 ## Tests
 
 `qr-level-source.test.ts` — the opener never called for a WiFi code, a foreign
 host, a bare `user/repo/path`, a raw-GitHub URL, or our own host without a
 payload; a placeholder rather than a rejection when the archive cannot open;
 one open for many concurrent frames; a transport failure retried only after
-its backoff; an absent level never re-asked; and nothing opened after dispose.
+its backoff; an absent level never re-asked; nothing opened after dispose;
+and against a real archive, a level entry inflating past the text cap read
+as `absent` and an end record declaring a directory past the cap as `failed`.
 
 - **The LOSER of the deadline race is disposed too** (PR #383 review). Only
   the winner reaches the `finally` that disposes the archive, so an open

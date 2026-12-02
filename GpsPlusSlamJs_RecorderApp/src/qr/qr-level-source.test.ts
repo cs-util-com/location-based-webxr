@@ -379,6 +379,66 @@ describe('createQrLevelSource — reading a real archive', () => {
     expect(onState).toHaveBeenCalled();
   });
 
+  it('refuses a level entry that inflates past the text cap', async () => {
+    // Why: the archive comes from a link on a printed sticker. A valid level
+    // padded past `maxTextEntryBytes` must be refused under the archive
+    // caps, not inflated whole onto the heap and parsed. A level file that
+    // cannot be read is no level (`parseQrLevelEntries`, so one bad file
+    // never hides the others), so the code reads as absent.
+    const { DEFAULT_ARCHIVE_LIMITS } =
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
+    const { qrCodeId } =
+      await import('gps-plus-slam-app-framework/utils/qr-payload/qr-code-id');
+    const id = await qrCodeId(OURS);
+    const level = JSON.stringify({
+      version: 1,
+      qr: {
+        physicalSizeM: 0.16,
+        geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 90 },
+      },
+    });
+    const bytes = await zipWith({
+      [`qr/${id}.json`]:
+        level + ' '.repeat(DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes),
+    });
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () =>
+        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    expect(source.stateFor(OURS)?.kind).toBe('absent');
+  });
+
+  it('refuses an archive whose end record declares a directory past the cap', async () => {
+    // Why: zip.js reads the directory an end record declares in ONE read
+    // before a single entry is counted, so only the reader's single-read
+    // cap stops a crafted one; the refusal fails the lookup with the cap's
+    // plain-words message.
+    const { DEFAULT_ARCHIVE_LIMITS } =
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
+    const directory = DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes + 2 ** 20;
+    const bytes = new Uint8Array(directory + 22);
+    const view = new DataView(bytes.buffer, directory);
+    view.setUint32(0, 0x06054b50, true); // end of central directory record
+    view.setUint16(8, 1, true); // entries on this disk
+    view.setUint16(10, 1, true); // entries in total
+    view.setUint32(12, directory, true); // directory size, at offset 0
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () =>
+        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    const state = source.stateFor(OURS);
+    expect(state?.kind).toBe('failed');
+    expect(state?.kind === 'failed' ? state.detail : '').toMatch(
+      /list of contents is too large/
+    );
+  });
+
   it('disposes the archive even when the read fails', async () => {
     const dispose = vi.fn();
     const source = createQrLevelSource({

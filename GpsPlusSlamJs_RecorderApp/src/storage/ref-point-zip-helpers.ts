@@ -11,7 +11,12 @@
  * reporting format and zip-reader lifecycle consistent across callers.
  */
 
-import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
+import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
+import {
+  DecompressionBudget,
+  readZipEntryText,
+} from 'gps-plus-slam-app-framework/storage';
+import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import type { RefPointDefinition } from './ref-point-loader';
 
 /** Case-insensitive `.zip` file-name check. */
@@ -66,8 +71,11 @@ export function isRefPointDefinitionShape(
  * `toItem` may return `null` to silently drop a definition without raising
  * an error (e.g. the importer drops definitions with no observations).
  *
- * The underlying `ZipReader` is always closed before returning, even on
- * exception inside the loop body.
+ * The zip may be any file in the user's folder, so it is read under the
+ * archive caps (`withCappedZipEntries`, which closes its reader on every
+ * path): a directory past them rejects the whole call with
+ * `ArchiveLimitError`; an entry inflating past `maxTextEntryBytes` or the
+ * archive's `DecompressionBudget` is one more entry error.
  */
 export async function extractRefPointEntriesFromZip<T>(
   zipBlob: Blob,
@@ -78,18 +86,18 @@ export async function extractRefPointEntriesFromZip<T>(
   const items: T[] = [];
   const errors: string[] = [];
 
-  const zipReader = new ZipReader(new BlobReader(zipBlob));
-
-  try {
-    const entries = await zipReader.getEntries();
-
+  await withCappedZipEntries(zipBlob, async (entries) => {
+    const budget = DecompressionBudget.forArchive(zipBlob.size);
     for (const entry of entries) {
       if (entry.directory) continue;
       if (!isRefPointEntry(entry.filename)) continue;
 
       try {
-        const textWriter = new TextWriter();
-        const jsonText = await entry.getData(textWriter);
+        const jsonText = await readZipEntryText(
+          entry,
+          budget,
+          DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes
+        );
 
         let parsed: unknown;
         try {
@@ -118,9 +126,7 @@ export async function extractRefPointEntriesFromZip<T>(
         );
       }
     }
-  } finally {
-    await zipReader.close();
-  }
+  });
 
   return { items, errors };
 }

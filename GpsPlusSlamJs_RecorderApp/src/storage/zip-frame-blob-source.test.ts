@@ -112,3 +112,26 @@ describe('createZipFrameBlobSource', () => {
 
 // Surface that we actually depend on `TextReader` import path correctness.
 void TextReader;
+
+describe('createZipFrameBlobSource under the archive caps', () => {
+  // Why: replay accepts any zip the user picks, so a frame is inflated
+  // under the archive's DecompressionBudget. 65 MiB of zeros deflate to a
+  // few dozen KB, whose allowance is the 64 MiB floor: zip.js alone would
+  // hand back all of it.
+  it('refuses a frame that inflates past the archive total', async () => {
+    const { ArchiveLimitError } =
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
+    const zip = await buildZip([
+      { name: 'frames/frame-000001.jpg', bytes: new Uint8Array(65 * 2 ** 20) },
+    ]);
+    const source = await createZipFrameBlobSource(zip);
+    const err = await source('frames/frame-000001.jpg').then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(ArchiveLimitError);
+    expect((err as InstanceType<typeof ArchiveLimitError>).kind).toBe(
+      'total-bytes'
+    );
+  });
+});
