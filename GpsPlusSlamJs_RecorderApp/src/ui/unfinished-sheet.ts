@@ -526,8 +526,8 @@ function completeAllLabel(
   open: number,
   busy: boolean
 ): string {
-  // Each freed card reads its zip again before it is deleted, so several
-  // at once take a while: the count shows that the run moves on.
+  // Free and "Accept loss for all" delete several cards one by one, and a
+  // freed card first reads its zip again: the count shows the run moves on.
   const deletingCount = state.cards.filter(
     (c) => c.phase === 'deleting'
   ).length;

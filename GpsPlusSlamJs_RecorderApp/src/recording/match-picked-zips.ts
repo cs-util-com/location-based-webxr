@@ -681,10 +681,12 @@ export async function matchPickedZips(
   let checked = 0;
   let unreadable = 0;
   let sessionFilesRead = 0;
+  // Copies: an inspection left running after Cancel can still write into
+  // the live maps, and what it answers then must not reach the caller.
   const cancelledResult = (): MatchRunResult => ({
-    matches,
-    comparedKeys: indexed.comparedKeys,
-    uncomparable: indexed.uncomparable,
+    matches: new Map(matches),
+    comparedKeys: new Set(indexed.comparedKeys),
+    uncomparable: new Map(indexed.uncomparable),
     checked,
     total,
     unreadable,

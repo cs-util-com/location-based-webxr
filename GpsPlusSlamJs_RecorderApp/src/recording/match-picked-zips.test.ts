@@ -1035,10 +1035,13 @@ describe('matchPickedZips cancel', () => {
     await vi.waitFor(() => expect(getFile).toHaveBeenCalled());
 
     controller.abort();
-    expect(await settledOrHung(run)).toMatchObject({ cancelled: true });
+    const result = await settledOrHung(run);
+    expect(result).toMatchObject({ cancelled: true });
     answer(new File([bytes], 'late.zip'));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(onMatch).not.toHaveBeenCalled();
+    // The result the caller holds does not take the late match either.
+    expect(result !== 'hung' && result.matches.size).toBe(0);
   });
 });

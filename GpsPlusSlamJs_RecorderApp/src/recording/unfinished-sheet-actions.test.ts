@@ -17,6 +17,7 @@ import {
   createUnfinishedSheetActions,
   LOAD_TIMEOUT_MS,
   RECALL_TIMEOUT_MS,
+  RECHECK_TIMEOUT_MS,
   ZIP_UNCHANGED,
   type UnfinishedSheetDeps,
 } from './unfinished-sheet-actions';
@@ -1585,6 +1586,52 @@ describe('Free reads the matched zip again', () => {
     expect(t.deps.release).not.toHaveBeenCalled();
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
+  });
+
+  // Why this test matters: a read that never answers (a stalled file) must
+  // not keep the card `deleting` for good, which disables every button on
+  // the blocking sheet; it frees nothing and the card opens again.
+  it('opens the card again when reading it again never answers', async () => {
+    const t = await freeFixture();
+    vi.mocked(t.deps.openRecording).mockImplementation(
+      () => new Promise(() => {})
+    );
+    vi.useFakeTimers();
+    try {
+      t.actions.askFreeComplete();
+      const freeing = t.actions.confirmFreeComplete();
+      await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
+      await freeing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
+    expect(t.card(keyA)?.notice?.text).toContain('could not be read');
+  });
+
+  // Why this test matters: when the zip is untouched but the browser copy
+  // gained files after the match, telling the user the zip changed sends
+  // them to pick a zip that is fine; the notice must name what happened.
+  it('says the recording gained files when the browser copy grew after the match', async () => {
+    const t = await freeFixture();
+    const images = await t.sessionA.getDirectoryHandle('images');
+    (images as typeof t.sessionA).setStoredContent(
+      'frame-000003.jpg',
+      'img-A-3'
+    );
+
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+
+    expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch?.status).toBe('incomplete');
+    expect(t.card(keyA)?.notice?.text).toContain('gained files');
   });
 });
 

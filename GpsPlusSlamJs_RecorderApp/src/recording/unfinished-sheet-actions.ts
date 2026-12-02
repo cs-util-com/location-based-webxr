@@ -81,7 +81,13 @@ type Recheck =
       kind: 'complete';
       outcome: Extract<ZipMatchOutcome, { status: 'complete' }>;
     }
-  | { kind: 'changed'; match: CardZipMatch; outcome?: ZipMatchOutcome };
+  | {
+      kind: 'changed';
+      match: CardZipMatch;
+      outcome?: ZipMatchOutcome;
+      /** The zip or the browser copy did not answer, or the read threw. */
+      unread?: true;
+    };
 
 /**
  * How long a load may run before the sheet shows its retry. The load lists
@@ -99,6 +105,14 @@ export const LOAD_TIMEOUT_MS = 15_000;
  * while the tap still counts as a user action.
  */
 export const RECALL_TIMEOUT_MS = 1_500;
+
+/**
+ * How long Free waits for a matched zip to be read again. The read is one
+ * zip directory and the browser copy's file list, so this long means a
+ * stalled file (a cloud copy, a removed card): the card then frees nothing
+ * and opens again, instead of staying `deleting` with every button off.
+ */
+export const RECHECK_TIMEOUT_MS = 20_000;
 
 /** The sentence every cancel and failure ends with. */
 export const ZIP_UNCHANGED =
@@ -484,14 +498,23 @@ export function createUnfinishedSheetActions(
    * matcher's own rules (the end-marker-only rule included): one zip
    * directory read under the matcher's caps. Anything but a complete
    * match, also a zip that cannot be read or a card without a kept zip,
-   * comes back as the match its card shows instead.
+   * comes back as the match its card shows instead. A read that has not
+   * answered after `RECHECK_TIMEOUT_MS` is aborted and counts as unread.
    */
   async function recheckMatch(card: UnfinishedCard): Promise<Recheck> {
     const zip = matchedZips.get(card.key);
     if (zip === undefined)
       return { kind: 'changed', match: { status: 'none' } };
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
     try {
-      const result = await matchPickedZips([candidateOf(card)], [zip]);
+      const result = await matchPickedZips([candidateOf(card)], [zip], {
+        signal: deadline.signal,
+      });
+      if (result.cancelled) {
+        log.warn(`Reading the zip of ${card.key} again timed out`);
+        return { kind: 'changed', match: { status: 'none' }, unread: true };
+      }
       const outcome = result.matches.get(card.key);
       if (outcome?.status === 'complete') return { kind: 'complete', outcome };
       if (outcome !== undefined) {
@@ -507,8 +530,36 @@ export function createUnfinishedSheetActions(
       };
     } catch (err) {
       log.warn(`Reading the zip of ${card.key} again failed:`, err);
-      return { kind: 'changed', match: { status: 'none' } };
+      return { kind: 'changed', match: { status: 'none' }, unread: true };
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  /** Why a free was not confirmed, in one line: the zip lost files, the
+   *  browser copy gained some (more files to check than at the match), or
+   *  either could not be read. */
+  function changedText(
+    card: UnfinishedCard,
+    recheck: Extract<Recheck, { kind: 'changed' }>
+  ): string {
+    const before = card.zipMatch;
+    const name =
+      before?.status === 'complete' ? before.fileName : zipNameOf(card);
+    if (recheck.unread === true) {
+      return `${name} could not be read, so nothing was freed. Pick the zip again to check it.`;
+    }
+    if (recheck.match.status === 'uncomparable') {
+      return 'The browser copy could not be read, so nothing was freed. Try again.';
+    }
+    if (
+      before?.status === 'complete' &&
+      recheck.outcome !== undefined &&
+      recheck.outcome.filesChecked > before.filesChecked
+    ) {
+      return `The recording gained files after ${name} was checked, so nothing was freed. Complete the zip to add them.`;
+    }
+    return `${name} changed since it was checked, so nothing was freed. Pick the zip again to check it.`;
   }
 
   /** A free the zip read again did not confirm: the card stays open with
@@ -522,10 +573,7 @@ export function createUnfinishedSheetActions(
     } else {
       matchedZips.delete(card.key);
     }
-    const text =
-      recheck.match.status === 'uncomparable'
-        ? 'The browser copy could not be read, so nothing was freed. Try again.'
-        : `${zipNameOf(card)} changed since it was checked, so nothing was freed. Pick the zip again to check it.`;
+    const text = changedText(card, recheck);
     deps.getStore().dispatch(
       cardZipRechecked({
         key: card.key,

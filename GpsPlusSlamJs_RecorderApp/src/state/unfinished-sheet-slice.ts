@@ -570,7 +570,9 @@ const unfinishedSheetSlice = createSlice({
     },
     /** Free read a deleting card's zip again and found it no longer holds
      *  every file, or could not read it: nothing was deleted, and the card
-     *  is open again with that result as its match and the notice. */
+     *  is open again with that result as its match and the notice. A
+     *  payload it cannot take still opens the card (with `none` and a plain
+     *  notice): it is the only way out of `deleting` for that card. */
     cardZipRechecked(
       state,
       action: PayloadAction<{
@@ -581,11 +583,13 @@ const unfinishedSheetSlice = createSlice({
     ) {
       const { key, match, notice } = action.payload ?? {};
       const c = find(state, key);
-      if (!c || c.phase !== 'deleting' || !isRecheckedMatch(match)) return;
-      if (typeof notice?.text !== 'string') return;
+      if (!c || c.phase !== 'deleting') return;
       c.phase = 'open';
-      c.zipMatch = match;
-      c.notice = notice;
+      c.zipMatch = isRecheckedMatch(match) ? match : { status: 'none' };
+      c.notice =
+        typeof notice?.text === 'string'
+          ? notice
+          : { kind: 'warn', text: 'Nothing was freed. Pick the zip again.' };
     },
     /** A pick failed while a scan runs: show why, and keep the scan
      *  running, since settling it would end its guard on Free. Without a
