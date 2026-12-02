@@ -120,6 +120,14 @@ async function byteSourceOf(data: Blob | ZipSource): Promise<ByteSource> {
     };
   }
   await data.init?.();
+  // A Reader handed in untyped may still report no size; every clamp of the
+  // capped reader would then be NaN, so refuse it before any read. A size
+  // of 0 is left to zip.js, which reports it as no zip.
+  if (!Number.isSafeInteger(data.size) || data.size < 0) {
+    throw new Error(
+      `zip Reader reported an unusable size: ${String(data.size)}`
+    );
+  }
   return {
     size: data.size,
     read: (offset, length) => data.readUint8Array(offset, length),

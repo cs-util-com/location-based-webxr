@@ -21,6 +21,7 @@ import {
   loadSessionMetadata,
   loadSessionMetadataFromBlob,
   readZipEntries,
+  type ZipSource,
 } from './zip-reader';
 
 const MiB = 1024 * 1024;
@@ -122,5 +123,23 @@ describe('zip-reader readers refuse entries that inflate past a cap', () => {
       DEFAULT_ARCHIVE_LIMITS.totalFloorBytes
     );
     expect(await loadGpsPathFromBlob(new Blob([zip]))).toEqual([]);
+  });
+});
+
+describe('withCappedZipEntries over a zip.js Reader', () => {
+  it('refuses a Reader whose size is unusable after init, before reading', async () => {
+    // A Reader handed in untyped (a consumer of the published dist) may
+    // report no size; every clamp of the capped reader would then be NaN.
+    let reads = 0;
+    const reader = {
+      size: undefined,
+      init: () => Promise.resolve(),
+      readUint8Array: () => {
+        reads += 1;
+        return Promise.resolve(new Uint8Array(0));
+      },
+    } as unknown as ZipSource;
+    await expect(readZipEntries(reader)).rejects.toThrow(/unusable size/);
+    expect(reads).toBe(0);
   });
 });
