@@ -1260,6 +1260,66 @@ describe('unfinished sheet actions', () => {
     expect(t.deps.release).not.toHaveBeenCalled();
   });
 
+  // Why this test matters: both pickers stay usable while a scan runs. A
+  // second pick that the browser refuses must not mark the running scan as
+  // settled, or Free would open again and delete a browser copy on a match
+  // that the still-running scan may overturn.
+  it('keeps a scan running and Free refused when another pick fails meanwhile', async () => {
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    const folderOfZips = new MockOPFSDirectoryHandle('Folder');
+    folderOfZips.setStoredContent('a.zip', new Uint8Array([1, 2, 3]).buffer);
+
+    let hold: Promise<void> | null = null;
+    let letScanOn = (): void => undefined;
+    const t = setup({
+      openRecording: vi.fn(async () => {
+        if (hold !== null) await hold;
+        return null;
+      }),
+      win: {
+        showDirectoryPicker: vi
+          .fn()
+          .mockResolvedValueOnce(folderOfZips)
+          .mockRejectedValueOnce(new DOMException('blocked', 'SecurityError')),
+        showOpenFilePicker: vi
+          .fn()
+          .mockRejectedValue(new DOMException('denied', 'NotAllowedError')),
+      },
+    });
+    await t.actions.refresh();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 2048,
+          filesChecked: 4,
+          filesFound: 4,
+        },
+      })
+    );
+
+    hold = new Promise((resolve) => {
+      letScanOn = resolve;
+    });
+    const scan = t.actions.matchFolder();
+    await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(true));
+    await t.actions.matchFolder();
+    await t.actions.matchFiles();
+    expect(t.sheet().matchScan?.running).toBe(true);
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toBeNull();
+
+    letScanOn();
+    await scan;
+    expect(t.sheet().matchScan?.running).toBe(false);
+    expect(t.deps.release).not.toHaveBeenCalled();
+  });
+
   // Why this test matters: Complete writes into the kept writable handle of
   // a card's match. A finished scan that found no zips at all settles the
   // card to "none"; a handle kept from an earlier pick would then send the
