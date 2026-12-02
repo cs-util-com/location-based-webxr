@@ -33,6 +33,9 @@ Iter 3.
     `sparse/0/`. Prefers the session's recorded `occupancy.minConfidence` over
     `getFallbackMinConfidence`. Returns 0 files when `actions/` is missing or
     lacks intrinsics.
+  - Replays once per contributor: the first `contribute` keeps the derived
+    files and later calls hand out the same blobs, so "Complete zip" sizing
+    the append and then falling back to a rebuild replays the log once.
 
 ## Behavior & invariants
 

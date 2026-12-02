@@ -291,30 +291,53 @@ export function createColmapZipContributorFromSessionFolder(
   sessionHandle: FileSystemDirectoryHandle,
   getFallbackMinConfidence?: () => number
 ): ZipExportContributor {
+  // "Complete zip" asks once to size the append and again if it falls back
+  // to a rebuild; the replay runs once and both calls get the same files.
+  let model: Promise<readonly ContributedFile[]> | null = null;
   return {
     subdir: 'sparse',
     async contribute(addFile: ZipContributorAddFile): Promise<number> {
-      let actionsDir: FileSystemDirectoryHandle;
-      try {
-        actionsDir = await sessionHandle.getDirectoryHandle('actions');
-      } catch {
-        return 0;
-      }
-      const names = await listActionNames(actionsDir);
-      if (names.length === 0) return 0;
-      const { state, grid } = await replayActions(actionsDir, names);
-      const recordedFloor = recordedMinConfidence(
-        state.recording.sessionMetadata?.recordingOptions
-      );
-      const inner = createColmapZipContributor({
-        getFrames: () => selectFrameTilesInWebXR(state),
-        getProjectionMatrix: () =>
-          state.recording.latestDepthSample?.projectionMatrix,
-        getOccupancyGrid: () => grid,
-        getMinConfidence: () =>
-          recordedFloor ?? getFallbackMinConfidence?.() ?? 1,
-      });
-      return inner.contribute(addFile);
+      model ??= deriveSparseFiles(sessionHandle, getFallbackMinConfidence);
+      const files = await model;
+      for (const file of files) await addFile(file.path, file.blob);
+      return files.length;
     },
   };
+}
+
+interface ContributedFile {
+  readonly path: string;
+  readonly blob: Blob;
+}
+
+/** Replay the folder's actions and collect the `sparse/` files they yield. */
+async function deriveSparseFiles(
+  sessionHandle: FileSystemDirectoryHandle,
+  getFallbackMinConfidence?: () => number
+): Promise<ContributedFile[]> {
+  let actionsDir: FileSystemDirectoryHandle;
+  try {
+    actionsDir = await sessionHandle.getDirectoryHandle('actions');
+  } catch {
+    return [];
+  }
+  const names = await listActionNames(actionsDir);
+  if (names.length === 0) return [];
+  const { state, grid } = await replayActions(actionsDir, names);
+  const recordedFloor = recordedMinConfidence(
+    state.recording.sessionMetadata?.recordingOptions
+  );
+  const inner = createColmapZipContributor({
+    getFrames: () => selectFrameTilesInWebXR(state),
+    getProjectionMatrix: () =>
+      state.recording.latestDepthSample?.projectionMatrix,
+    getOccupancyGrid: () => grid,
+    getMinConfidence: () => recordedFloor ?? getFallbackMinConfidence?.() ?? 1,
+  });
+  const files: ContributedFile[] = [];
+  await inner.contribute((path, blob) => {
+    files.push({ path, blob });
+    return Promise.resolve();
+  });
+  return files;
 }

@@ -13,7 +13,7 @@
  *  - points come from the occupancy grid with the SAME world frame as cameras.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import {
@@ -48,6 +48,48 @@ function frame(overrides: Partial<ArImageCapture> = {}): ArImageCapture {
     height: 960,
     ...overrides,
   };
+}
+
+/** An OPFS session folder with a start, a zero position, one image and one depth sample. */
+async function sessionWithActions(): Promise<MockOPFSDirectoryHandle> {
+  createSlamAppStore({ storageBackend: new NullStorageBackend() });
+  const session = new MockOPFSDirectoryHandle(
+    'recording-2026-01-02_10-00-00utc'
+  );
+  const actions = (await session.getDirectoryHandle('actions', {
+    create: true,
+  })) as MockOPFSDirectoryHandle;
+  actions.setStoredContent(
+    '000001.json',
+    JSON.stringify(
+      startSession({
+        contextTag: 'park',
+        sessionName: 'recording-2026-01-02_10-00-00utc',
+        startTime: 1000,
+      })
+    )
+  );
+  actions.setStoredContent(
+    '000002.json',
+    JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+  );
+  actions.setStoredContent(
+    '000003.json',
+    JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+  );
+  actions.setStoredContent(
+    '000004.json',
+    JSON.stringify(
+      recordDepthSample({
+        timestamp: 1500,
+        cameraPos: [0, 0, 0],
+        cameraRot: [0, 0, 0, 1],
+        projectionMatrix: PROJECTION,
+        points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+      })
+    )
+  );
+  return session;
 }
 
 /** Collect the files a contributor writes into a path→text map. */
@@ -295,43 +337,7 @@ describe('createColmapZipContributor', () => {
   // directly from the session folder's persisted actions ensures the new file
   // carries the COLMAP model instead of losing it.
   it('derives sparse/0/ from an OPFS session folder actions directory', async () => {
-    createSlamAppStore({ storageBackend: new NullStorageBackend() });
-    const session = new MockOPFSDirectoryHandle(
-      'recording-2026-01-02_10-00-00utc'
-    );
-    const actions = (await session.getDirectoryHandle('actions', {
-      create: true,
-    })) as MockOPFSDirectoryHandle;
-    actions.setStoredContent(
-      '000001.json',
-      JSON.stringify(
-        startSession({
-          contextTag: 'park',
-          sessionName: 'recording-2026-01-02_10-00-00utc',
-          startTime: 1000,
-        })
-      )
-    );
-    actions.setStoredContent(
-      '000002.json',
-      JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
-    );
-    actions.setStoredContent(
-      '000003.json',
-      JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
-    );
-    actions.setStoredContent(
-      '000004.json',
-      JSON.stringify(
-        recordDepthSample({
-          timestamp: 1500,
-          cameraPos: [0, 0, 0],
-          cameraRot: [0, 0, 0, 1],
-          projectionMatrix: PROJECTION,
-          points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
-        })
-      )
-    );
+    const session = await sessionWithActions();
 
     const contributor = createColmapZipContributorFromSessionFolder(session);
     const files = new Map<string, string>();
@@ -352,5 +358,28 @@ describe('createColmapZipContributor', () => {
         .split('\n')
         .filter((l) => l && !l.startsWith('#'))
     ).toHaveLength(1);
+  });
+
+  // Why this test matters: "Complete zip" asks the contributor for its files
+  // once to size the append and again when it falls back to a rebuild; the
+  // action log must be replayed once, not twice, on an hour-long recording.
+  it('replays the session folder once when contribute is called twice', async () => {
+    const session = await sessionWithActions();
+    const opened = vi.spyOn(session, 'getDirectoryHandle');
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const run = async () => {
+      const files = new Map<string, string>();
+      const count = await contributor.contribute(async (path, blob) => {
+        files.set(path, await blob.text());
+      });
+      return { count, files };
+    };
+
+    const first = await run();
+    const second = await run();
+
+    expect(second).toEqual(first);
+    expect(first.count).toBe(3);
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
