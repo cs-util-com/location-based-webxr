@@ -43,7 +43,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `openGuide(key)`, `closeGuide()`: leaving the guide also stops "Complete all".
   - `askLoss(keys)`: opens the loss confirm; with an empty list it covers every open card.
   - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
-  - `matchFolder()`: opens `showDirectoryPicker({ mode: 'read' })`, collects read-only zip sources (`writableHandle: null`), and runs `matchPickedZips` with progress and cancel support. Never writes through a picked directory.
+  - `matchFolder()`: opens `showDirectoryPicker({ mode: 'read' })`, collects read-only zip sources (`writableHandle: null`), and runs `matchPickedZips` with progress and cancel support. Never writes through a picked directory. A finished scan sets every compared card to this scan's best match, or `none`, also when an earlier scan found a better one (the zip may have been deleted or replaced by an older copy since); the kept handle and the summary follow that match.
   - `matchFiles()`: opens `showOpenFilePicker({ multiple: true })`, wraps the handles (preserving them in an in-memory map for "Complete" so `completeZip` asks `requestPermission({ mode: 'readwrite' })` on the matched file first), and runs the same matching.
   - `cancelMatch()`: aborts an active zip matching scan; matches already found stay, and any late `onMatch`/`onProgress` callbacks from the aborted scan are ignored.
   - `askFreeComplete()`: opens the single confirm dialog for all open cards matched as `complete`.
@@ -61,7 +61,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
-- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/` and `sparse/`);
+- `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/`, and `sparse/` when the replay can derive it: a derivation failure is logged and leaves `sparse/` out);
 - `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.
@@ -76,7 +76,9 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Known limits
 
-- A new file gets `refPoints/` and `sparse/` from the browser copy, and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
+- A recording whose folder cannot be read during a scan is not settled by it: its card keeps an earlier match, also a `complete` one. The summary counts such a card by the match it still shows (complete or missing files), not as "could not be compared"; only a card with no match at all is counted there. The same holds when a complete zip of it was skipped for that reason and a later zip read the folder but was incomplete: the card then shows the better of its earlier match and the incomplete one.
+- Each finished scan replaces the matches of every recording it compared, also a scan that found no zips at all, so the zips of one sheet are matched in one scan: a later scan of another folder that holds none of a recording's zips sets that card to `none`. Pick zips from several folders with "Pick zip files" in one go, or free the complete cards before scanning the next folder.
+- A new file gets `refPoints/` from the browser copy, and `sparse/` when it can be derived from it (a failed derivation leaves `sparse/` out and the zip is still written), and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
 
 ## Tests
 
@@ -89,4 +91,4 @@ All IO is injected (`UnfinishedSheetDeps`):
 - a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;
 - the kept handle recalled when the guide opens and reused while still being read, a rejecting recall handled without an unhandled rejection, and a completion that goes on without a handle that does not come;
 - the order and stop of "Complete all", and the loss confirm;
-- read-only folder and multi-file matching, summary not-found counts on the first scan, handle synchronization across repeated scans, folder enumeration failures, superseded scans, and confirmed `matched-zip` release.
+- read-only folder and multi-file matching, summary not-found counts on the first scan, handle synchronization across repeated scans, a rescan that replaces a complete match with a worse one, folder enumeration failures, superseded scans, and confirmed `matched-zip` release.

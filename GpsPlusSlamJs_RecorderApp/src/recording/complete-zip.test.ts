@@ -480,7 +480,10 @@ describe('completeZip', () => {
     vi.spyOn(handle, 'getFile').mockImplementation(async () => {
       calls += 1;
       const real = await realGetFile();
-      return calls === 1
+      // The existence check, the identity read, the carry-over read and the
+      // check before the write see the real file; the read-back after the
+      // write sees zeros.
+      return calls <= 4
         ? real
         : new File([new Uint8Array(real.size)], 'rec.zip');
     });
@@ -504,9 +507,10 @@ describe('completeZip', () => {
     let calls = 0;
     vi.spyOn(handle, 'getFile').mockImplementation(async () => {
       calls += 1;
-      // The existence check and the identity read see the real file;
-      // the read-back after the write sees a short one.
-      return calls <= 2 ? realGetFile() : new File(['short'], 'rec.zip');
+      // The existence check, the identity read, the carry-over read and the
+      // check before the write see the real file; the read-back after the
+      // write sees a short one.
+      return calls <= 4 ? realGetFile() : new File(['short'], 'rec.zip');
     });
 
     const outcome = await completeZip(
@@ -654,6 +658,40 @@ describe('completeZip', () => {
     ).toEqual(other);
   });
 
+  // Why this test matters: the rebuild writes this recording into the file
+  // from the snapshot taken at the identity check. When the file was
+  // replaced after that check (here while the append was refused), it may
+  // be another recording's zip now; the rebuild must fail and leave it.
+  it('fails without writing when the file changes before the rebuild', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'qr/level.json': '{"qr":true}',
+    });
+    const other = await zipOf({ 'actions/000001.json': '{"type":"other"}' });
+    const { parent, handle } = pickedFile(old);
+    const origCreate = handle.createWritable.bind(handle);
+    vi.spyOn(handle, 'createWritable').mockImplementation((opts) => {
+      if (opts?.keepExistingData) {
+        parent.setStoredContent('rec.zip', other.slice().buffer);
+        return Promise.reject(
+          new DOMException('keepExistingData unsupported', 'NotSupportedError')
+        );
+      }
+      return origCreate(opts);
+    });
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'failed' });
+    expect(
+      new Uint8Array(parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0))
+    ).toEqual(other);
+  });
+
   // Why this test matters: an existing zip's sparse/ model was built from the
   // live recording; completing the zip must carry it over unchanged and take
   // the in-place append path instead of deriving a different sparse/ model
@@ -705,6 +743,51 @@ describe('completeZip', () => {
     const entries = await entriesOf(afterBytes.slice().buffer);
     expect(entries.get('sparse/0/points3D.txt')).toBe(recordedPoints);
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+  });
+
+  // Why this test matters: when the append falls back to the rebuild (here
+  // an action whose size differs from the browser copy), the rebuild must
+  // still carry the zip's recorded sparse/ over unchanged and never derive
+  // a replayed one in its place; the zip's model came from the live grid.
+  it('keeps an existing zip sparse/ byte-identical when the append falls back to the rebuild', async () => {
+    const session = await sessionFolder();
+    const recordedPoints = '# recorded sparse points\n1 0 0 0 1 2 3 1\n';
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'actions/000002.json': 'short',
+      'sparse/0/points3D.txt': recordedPoints,
+    });
+    const contribute = vi.fn(
+      async (addFile: (path: string, blob: Blob) => Promise<void>) => {
+        await addFile(
+          '0/points3D.txt',
+          new Blob(['# different derived points with another size'])
+        );
+        return 1;
+      }
+    );
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, {
+        storedHandle: handle,
+        contributors: [{ subdir: 'sparse', contribute }],
+      })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    // The rebuilt action proves the rebuild ran, not the append.
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+    expect(entries.get('sparse/0/points3D.txt')).toBe(recordedPoints);
+    expect(contribute).not.toHaveBeenCalled();
   });
 
   // Why this test matters: a zip whose archive comment embeds a fake empty
@@ -847,6 +930,38 @@ describe('completeZip', () => {
       outcome: { kind: 'written', verified: true },
       names: expect.arrayContaining(['actions/000002.json']) as unknown,
     });
+  });
+
+  // Why this test matters: two Unicode Path fields that swap two names keep
+  // the name sets and counts of both parsers equal, but each name has
+  // another size in each parser. The append compares sizes through its own
+  // parser, would find both images present, and the browser copy would be
+  // freed while zip.js reads each name with the other image's bytes.
+  it('falls back to rebuild when the parsers give a name different sizes', async () => {
+    const session = await sessionFolder();
+    const images = (await session.getDirectoryHandle('images', {
+      create: true,
+    })) as MockOPFSDirectoryHandle;
+    images.setStoredContent('a.jpg', 'aaaaaaaa');
+    images.setStoredContent('b.jpg', 'bbbb');
+    const old = await zipWithRawNames([
+      { path: 'actions/000001.json', text: OWN_FIRST },
+      { path: 'images/a.jpg', text: 'AAAA', raw: 'images/b.jpg' },
+      { path: 'images/b.jpg', text: 'BBBBBBBB', raw: 'images/a.jpg' },
+    ]);
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, { storedHandle: handle })
+    );
+
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+    const entries = await entriesOf(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    expect(entries.get('images/a.jpg')).toBe('aaaaaaaa');
+    expect(entries.get('images/b.jpg')).toBe('bbbb');
   });
 
   // Why this test matters: the matcher and the in-place append read the same

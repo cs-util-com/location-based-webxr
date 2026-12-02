@@ -268,7 +268,9 @@ async function listActionNames(
 }
 
 /** One persisted action, unpacked when it is a packed depth sample; null
- *  for an empty file or a value without a string `type`. */
+ *  for an empty file or a value without a string `type`. Throws on a packed
+ *  depth sample whose grid cannot be unpacked, so the replay skips it with
+ *  a warning instead of feeding a sample without points. */
 async function readReplayAction(
   actionsDir: FileSystemDirectoryHandle,
   name: string
@@ -277,7 +279,8 @@ async function readReplayAction(
   if (file.size === 0) return null;
   const raw: unknown = JSON.parse(await file.text());
   const unpacked = unpackDepthAction(raw);
-  const action = unpacked.ok ? unpacked.action : raw;
+  if (!unpacked.ok) throw new Error(unpacked.reason);
+  const action = unpacked.action;
   if (!isRecord(action) || typeof action.type !== 'string') return null;
   return action as Record<string, unknown> & { type: string };
 }

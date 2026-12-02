@@ -403,6 +403,50 @@ describe('zip-append', () => {
     expect(after).toEqual(replacementSameSize);
   });
 
+  // Why this test matters: an append with nothing to add still answers
+  // with the file's size and file count, which the caller takes as proof
+  // that the file on disk is complete. When another writer replaced the
+  // file after the inspection, that answer would describe a file that is
+  // no longer there, so the empty append must check the snapshot too.
+  it('falls back on an empty append when the file changed after inspection', async () => {
+    const firstBytes = await makeZip({ 'a.txt': '11111' });
+    const replacementSameSize = await makeZip({ 'a.txt': '22222' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', firstBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    folder.setStoredContent('rec.zip', replacementSameSize.slice().buffer);
+
+    expect(await appendEntriesToZipFile(handle, dir, [])).toMatchObject({
+      kind: 'fallback',
+      reason: 'stale-file',
+    });
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(replacementSameSize);
+  });
+
+  // Why this test matters: the snapshot check must not turn the common empty
+  // append (the zip already holds everything) into a fallback.
+  it('returns appended 0 on an empty append to an unchanged file', async () => {
+    const bytes = await makeZip({ 'a.txt': '11111' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', bytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    expect(await appendEntriesToZipFile(handle, dir, [])).toEqual({
+      kind: 'appended',
+      bytes: bytes.byteLength,
+      fileCount: 1,
+      appended: 0,
+    });
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(bytes);
+  });
+
   // Why this test matters: an archive comment can embed a fake EOCD record
   // whose comment length reaches EOF (for example, an empty directory at
   // offset 0). Accepting the last matching signature would overwrite the zip
@@ -576,6 +620,96 @@ describe('zip-append', () => {
       ])
     ).toMatchObject({ kind: 'fallback', reason: 'unreadable-directory' });
 
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(oldBytes);
+  });
+
+  // Why this test matters: the standard end record's entries-on-this-disk
+  // count is a field like the others; when it is no Zip64 sentinel and
+  // disagrees with the Zip64 record, the archive is malformed or a polyglot
+  // and must fall back like a mismatch in any other field.
+  it('falls back with zip64-mismatch when the EOCD entries-on-disk count disagrees', async () => {
+    const bytes = (
+      await makeZip({ 'a.txt': 'hello' }, { zip64: true })
+    ).slice();
+    const view = new DataView(bytes.buffer);
+    view.setUint16(bytes.byteLength - 22 + 8, 99, true);
+
+    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'zip64-mismatch',
+    });
+  });
+
+  // Why this test matters: a Zip64 end record declares its own length; one
+  // that claims to run past the locator overlaps the records after it and
+  // cannot be trusted, even though its fixed 56 bytes fit. 56 is a writer
+  // that stores the total length instead of the 44 after the size field:
+  // refused on purpose, so such a zip gets the rebuild.
+  it.each([10_000, 56])(
+    'falls back with zip64-mismatch when the Zip64 EOCD record length %i runs past the locator',
+    async (recordSize) => {
+      const bytes = (
+        await makeZip({ 'a.txt': 'hello' }, { zip64: true })
+      ).slice();
+      const view = new DataView(bytes.buffer);
+      const locOff = bytes.byteLength - 22 - 20;
+      const z64Off = Number(view.getBigUint64(locOff + 8, true));
+      expect(view.getBigUint64(z64Off + 4, true)).toBe(44n);
+      view.setBigUint64(z64Off + 4, BigInt(recordSize), true);
+
+      expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+        kind: 'fallback',
+        reason: 'zip64-mismatch',
+      });
+    }
+  );
+
+  // Why this test matters: a progress listener belongs to the UI; when it
+  // throws, the append must still finish, since aborting would throw away a
+  // write that was going well over a display error.
+  it('finishes the append when the progress listener throws', async () => {
+    const oldBytes = await makeZip({ 'a.txt': 'hello' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const result = await appendEntriesToZipFile(
+      handle,
+      dir,
+      [appendEntry('b.txt', 'world')],
+      {
+        onProgress: () => {
+          throw new Error('listener failed');
+        },
+      }
+    );
+
+    expect(result).toMatchObject({ kind: 'appended', appended: 1 });
+    const entries = await readAllEntries(await handle.getFile());
+    expect([...entries.keys()].sort()).toEqual(['a.txt', 'b.txt']);
+  });
+
+  // Why this test matters: a zip header stores a name's length in 16 bits;
+  // a longer name would be written with a wrapped length and corrupt the
+  // archive, so it must be refused before the file is opened for writing.
+  it('refuses an entry name longer than 65535 bytes and leaves the file unchanged', async () => {
+    const oldBytes = await makeZip({ 'a.txt': 'hello' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+    const createWritable = vi.spyOn(handle, 'createWritable');
+
+    await expect(
+      appendEntriesToZipFile(handle, dir, [
+        appendEntry(`d/${'x'.repeat(65_534)}`, 'long'),
+      ])
+    ).rejects.toThrow(/65535/);
+    expect(createWritable).not.toHaveBeenCalled();
     const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
     expect(after).toEqual(oldBytes);
   });

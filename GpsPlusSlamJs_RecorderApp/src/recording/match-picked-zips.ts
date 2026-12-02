@@ -27,12 +27,12 @@ import {
   type SessionFileEntry,
 } from '../storage/session-folders';
 import {
-  entryPath,
   isFileEntry,
   matchFirstAction,
   PICKED_ZIP_LIMITS,
   readSessionFirstAction,
   readZipFirstAction,
+  zipEntrySizes,
   type ZipIdentity,
 } from './complete-zip';
 
@@ -178,23 +178,6 @@ function bytesIndexKey(bytes: Uint8Array): string {
     key += String.fromCharCode(bytes[i]!);
   }
   return key;
-}
-
-/** Build a map from normalized zip entry path to unique uncompressed size (null on size conflict). */
-function zipEntrySizes(
-  files: readonly FileEntry[]
-): Map<string, number | null> {
-  const sizes = new Map<string, number | null>();
-  for (const entry of files) {
-    const path = entryPath(entry);
-    const existing = sizes.get(path);
-    if (existing === undefined) {
-      sizes.set(path, entry.uncompressedSize);
-    } else if (existing !== entry.uncompressedSize) {
-      sizes.set(path, null);
-    }
-  }
-  return sizes;
 }
 
 const ACTION_REL_PATH = /^actions\/(\d{6,})\.json$/;
@@ -519,7 +502,9 @@ function buildOutcome(
 }
 
 /** The session's files, read once and cached; null (and the session marked
- *  `folder-unreadable`) when its folder cannot be read. */
+ *  `folder-unreadable`) when its folder cannot be read. The next zip of the
+ *  session reads again; see `restoreRetriedSessions` for when a session the
+ *  retry could read counts as compared again. */
 async function sessionFilesOf(
   session: IndexedSession,
   indexed: IndexedSessionsResult,
@@ -625,6 +610,28 @@ function maybeYield(checked: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
+ * A session marked `folder-unreadable` had a zip of its own skipped. It
+ * counts as compared again only when a later zip read its folder and gave a
+ * full complete match, which a skipped zip cannot beat; with a lesser match
+ * the skipped zip may have been the better one, so this scan's best is not
+ * known and the session stays uncompared.
+ */
+function restoreRetriedSessions(
+  indexed: IndexedSessionsResult,
+  matches: ReadonlyMap<string, ZipMatchOutcome>
+): void {
+  for (const [key, reason] of [...indexed.uncomparable]) {
+    const match = matches.get(key);
+    if (reason !== 'folder-unreadable' || match?.status !== 'complete') {
+      continue;
+    }
+    if (match.endMarkerOnly === true) continue;
+    indexed.uncomparable.delete(key);
+    indexed.comparedKeys.add(key);
+  }
+}
+
+/**
  * Match `sessions` against `zips` by `actions/000001.json` byte equality and
  * compare every session file against the matched zip's central directory.
  * Reads only the central directory and `actions/000001.json` per zip.
@@ -666,6 +673,7 @@ export async function matchPickedZips(
     await maybeYield(checked, signal);
   }
 
+  restoreRetriedSessions(indexed, matches);
   return {
     matches,
     comparedKeys: indexed.comparedKeys,

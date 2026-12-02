@@ -24,6 +24,7 @@ import {
 } from 'gps-plus-slam-app-framework/state';
 import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import { packDepthAction } from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
 import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import {
   createColmapZipContributor,
@@ -358,6 +359,44 @@ describe('createColmapZipContributor', () => {
         .split('\n')
         .filter((l) => l && !l.startsWith('#'))
     ).toHaveLength(1);
+  });
+
+  // Why this test matters: a packed depth sample whose grid is damaged
+  // cannot be read; like malformed JSON it must be skipped with a warning
+  // that names it, never fed to the store as a sample without points.
+  it('skips a damaged packed depth sample with a warning', async () => {
+    const session = await sessionWithActions();
+    const actions = await session.getDirectoryHandle('actions');
+    const packed = packDepthAction(
+      recordDepthSample({
+        timestamp: 1600,
+        cameraPos: [0, 0, 0],
+        cameraRot: [0, 0, 0, 1],
+        projectionMatrix: PROJECTION,
+        points: [{ screenX: 0.5, screenY: 0.5, depthM: 3 }],
+      })
+    ) as { payload: { grid: { depthF32: string } } };
+    expect(packed.payload.grid.depthF32.length).toBeGreaterThan(1);
+    packed.payload.grid.depthF32 = packed.payload.grid.depthF32.slice(1);
+    (actions as MockOPFSDirectoryHandle).setStoredContent(
+      '000005.json',
+      JSON.stringify(packed)
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    const count = await contributor.contribute(async (relativePath, blob) => {
+      files.set(relativePath, await blob.text());
+    });
+
+    expect(count).toBe(3);
+    expect(
+      warn.mock.calls.some((args) =>
+        args.some((arg) => String(arg).includes('000005.json'))
+      )
+    ).toBe(true);
+    warn.mockRestore();
   });
 
   // Why this test matters: "Complete zip" asks the contributor for its files

@@ -50,6 +50,7 @@ import {
 import {
   appendEntriesToZipFile,
   inspectZipDirectory,
+  verifyZipFileSnapshot,
   ZIP_APPEND_DIRECTORY_LIMITS,
   type ParsedZipDirectory,
   type ZipAppendEntry,
@@ -140,7 +141,7 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-export function entryPath(entry: Entry): string {
+function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
@@ -202,14 +203,47 @@ export function matchFirstAction(
   return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
+/**
+ * Each file path of a zip's entries mapped to its uncompressed size, or to
+ * null when the path occurs twice with different sizes (such a path proves
+ * no size). The append parser builds the same map from its own reading.
+ */
+export function zipEntrySizes(
+  files: readonly FileEntry[]
+): Map<string, number | null> {
+  const sizes = new Map<string, number | null>();
+  for (const entry of files) {
+    const path = entryPath(entry);
+    const existing = sizes.get(path);
+    if (existing === undefined) {
+      sizes.set(path, entry.uncompressedSize);
+    } else if (existing !== entry.uncompressedSize) {
+      sizes.set(path, null);
+    }
+  }
+  return sizes;
+}
+
+/** The files of a zip as zip.js reads them: how many, and each path's size. */
+interface ZipJsFiles {
+  readonly fileCount: number;
+  readonly sizes: ReadonlyMap<string, number | null>;
+}
+
+function zipJsFilesOf(files: readonly FileEntry[]): ZipJsFiles {
+  return { fileCount: files.length, sizes: zipEntrySizes(files) };
+}
+
 async function inspectZipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
 ): Promise<{
   readonly identity: ZipIdentity;
-  readonly filePaths: readonly string[] | null;
+  readonly zipJs: ZipJsFiles | null;
 }> {
-  if (picked.size === 0) return { identity: 'empty', filePaths: [] };
+  if (picked.size === 0) {
+    return { identity: 'empty', zipJs: zipJsFilesOf([]) };
+  }
   const own = await readSessionFirstAction(sessionHandle);
   try {
     const budget = DecompressionBudget.forArchive(picked.size);
@@ -218,19 +252,19 @@ async function inspectZipIdentity(
       async (entries) => {
         const files = entries.filter(isFileEntry);
         if (own === null) {
-          return { identity: 'unknown', filePaths: files.map(entryPath) };
+          return { identity: 'unknown', zipJs: zipJsFilesOf(files) };
         }
         const zipFirst = await readZipFirstAction(files, budget);
         return {
           identity: matchFirstAction(zipFirst, own),
-          filePaths: files.map(entryPath),
+          zipJs: zipJsFilesOf(files),
         };
       },
       PICKED_ZIP_LIMITS
     );
   } catch (err) {
     log.info('The picked file does not read as a zip:', messageOf(err));
-    return { identity: 'unreadable', filePaths: null };
+    return { identity: 'unreadable', zipJs: null };
   }
 }
 
@@ -427,26 +461,25 @@ function filterContributorsForExistingZip(
 
 /**
  * Whether the append parser and zip.js agree on the zip's files: both count
- * the same number of file records and both list the same set of distinct
- * names. The two read names and folders differently (zip.js honours a
+ * the same number of file records and both map the same names to the same
+ * sizes. The two read names and folders differently (zip.js honours a
  * Unicode Path extra field and the DOS directory attribute), and the
- * identity proof holds only for the entries zip.js read. Equal sets suffice
+ * identity proof holds only for the entries zip.js read. Equal maps suffice
  * for the append: it skips a session file only when the append parser lists
- * its name, and every such name is one zip.js lists too, so nothing is
- * skipped that zip.js cannot find. The set holds `actions/000001.json`,
- * which a `same` identity already found.
+ * its name with the file's size, and zip.js then lists that name with that
+ * size too, so nothing is skipped that zip.js reads differently. Equal names
+ * alone do not: two swapped names keep both sets equal while each name has
+ * the other entry's size. The map holds `actions/000001.json`, which a
+ * `same` identity already found.
  */
 function parsersAgree(
   dir: ParsedZipDirectory,
-  zipJsPaths: readonly string[] | null
+  zipJs: ZipJsFiles | null
 ): boolean {
-  if (zipJsPaths === null || zipJsPaths.length !== dir.fileEntryCount) {
-    return false;
-  }
-  const distinct = new Set(zipJsPaths);
-  if (distinct.size !== dir.entries.size) return false;
-  for (const path of distinct) {
-    if (!dir.entries.has(path)) return false;
+  if (zipJs === null || zipJs.fileCount !== dir.fileEntryCount) return false;
+  if (zipJs.sizes.size !== dir.entries.size) return false;
+  for (const [path, size] of zipJs.sizes) {
+    if (dir.entries.get(path) !== size) return false;
   }
   return true;
 }
@@ -459,7 +492,7 @@ function parsersAgree(
 async function tryAppendZip(
   handle: FileSystemFileHandle,
   picked: Blob,
-  zipJsPaths: readonly string[] | null,
+  zipJs: ZipJsFiles | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number } | null> {
   const dir = await inspectZipDirectory(picked);
@@ -469,9 +502,9 @@ async function tryAppendZip(
     );
     return null;
   }
-  if (!parsersAgree(dir, zipJsPaths)) {
+  if (!parsersAgree(dir, zipJs)) {
     log.info(
-      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js lists ${String(zipJsPaths?.length)} files, the append parser ${dir.fileEntryCount})`
+      `Completing ${handle.name} via full rebuild (parser-mismatch: zip.js lists ${String(zipJs?.fileCount)} files, the append parser ${dir.fileEntryCount}, or a name or size differs)`
     );
     return null;
   }
@@ -602,22 +635,43 @@ function identityRefusal(
   return null;
 }
 
+/** The rebuild, but only into the file the identity check read: a file
+ *  replaced since then may be another recording's zip, which the rebuild
+ *  would overwrite from the old snapshot. Throws, writing nothing, then. */
+async function rebuildUnchanged(
+  handle: FileSystemFileHandle,
+  picked: File,
+  old: Blob | null,
+  request: CompleteZipRequest
+): Promise<{ readonly bytes: number; readonly fileCount: number }> {
+  const stale = await verifyZipFileSnapshot(handle, {
+    fileSize: picked.size,
+    fileLastModified: picked.lastModified,
+  });
+  if (stale !== null) {
+    throw new Error(
+      `${handle.name} changed while completing: ${stale.message}`
+    );
+  }
+  return writeZip(handle, old, request);
+}
+
 /** Append the missing entries in place when the picked zip allows it, else
  *  rebuild the whole zip with `old`'s entries carried over. */
 async function appendOrRebuild(
   handle: FileSystemFileHandle,
-  picked: Blob,
-  zipJsPaths: readonly string[] | null,
+  picked: File,
+  zipJs: ZipJsFiles | null,
   old: Blob | null,
   request: CompleteZipRequest
 ): Promise<{ readonly bytes: number; readonly fileCount: number }> {
   if (picked.size === 0) {
     log.info(`Completing ${handle.name} via full rebuild (empty target file)`);
-    return writeZip(handle, old, request);
+    return rebuildUnchanged(handle, picked, old, request);
   }
   return (
-    (await tryAppendZip(handle, picked, zipJsPaths, request)) ??
-    (await writeZip(handle, old, request))
+    (await tryAppendZip(handle, picked, zipJs, request)) ??
+    (await rebuildUnchanged(handle, picked, old, request))
   );
 }
 
@@ -647,7 +701,7 @@ export async function completeZip(
     const { bytes, fileCount } = await appendOrRebuild(
       handle,
       picked,
-      inspected.filePaths,
+      inspected.zipJs,
       old,
       request
     );

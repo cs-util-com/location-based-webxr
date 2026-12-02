@@ -13,7 +13,10 @@
  * @see zip-append.ts.md
  */
 
+import { createLogger } from '../utils/logger';
 import { assertSafeZipEntryPaths } from './zip-entry-path.js';
+
+const log = createLogger('ZipAppend');
 
 const LFH_SIG = 0x04034b50;
 const CDFH_SIG = 0x02014b50;
@@ -26,6 +29,9 @@ const EOCD_MIN_LEN = 22;
 const MAX_COMMENT_LEN = 65535;
 const ZIP64_LOCATOR_LEN = 20;
 const ZIP64_EOCD_LEN = 56;
+/** Bytes of the Zip64 end record up to and including its size field, which
+ *  counts only the bytes after them (44 for the fixed record). */
+const ZIP64_EOCD_SIZE_FIELD_END = 12;
 const CDFH_FIXED_LEN = 46;
 const LFH_FIXED_LEN = 30;
 
@@ -269,6 +275,7 @@ function eocdMatchesZip64(
   z64: {
     disk: number;
     cdDisk: number;
+    diskEntries: number;
     totalEntries: number;
     cdSize: number;
     cdOffset: number;
@@ -277,6 +284,7 @@ function eocdMatchesZip64(
   const checks: readonly [number, number, number][] = [
     [eocd.diskNumber, U16_MAX, z64.disk],
     [eocd.cdStartDisk, U16_MAX, z64.cdDisk],
+    [eocd.diskEntries, U16_MAX, z64.diskEntries],
     [eocd.totalEntries, U16_MAX, z64.totalEntries],
     [eocd.cdSize, U32_MAX, z64.cdSize],
     [eocd.cdOffset, U32_MAX, z64.cdOffset],
@@ -293,6 +301,7 @@ function parseZip64EocdFields(z64: DataView) {
   const vals = [recordSize, diskEntries, totalEntries, cdSize, cdOffset];
   if (vals.some((v) => v === null) || recordSize! < 44) return null;
   return {
+    recordSize: recordSize!,
     disk: z64.getUint32(16, true),
     cdDisk: z64.getUint32(20, true),
     diskEntries: diskEntries!,
@@ -344,6 +353,19 @@ async function resolveZip64Bounds(
       : null;
   if (fields === null) {
     return fallback('zip64-mismatch', 'Zip64 EOCD header or field is invalid');
+  }
+  // The record's size field counts the bytes after its first 12; a record
+  // that claims to run past the locator overlaps it. A writer that stores
+  // the total length (56) instead lands here too, on purpose: such a zip
+  // gets the full rebuild, never an append on a misread record.
+  if (
+    locator.zip64EocdOffset + ZIP64_EOCD_SIZE_FIELD_END + fields.recordSize >
+    locStart
+  ) {
+    return fallback(
+      'zip64-mismatch',
+      'Zip64 EOCD record length runs past the Zip64 locator'
+    );
   }
   if (!isSingleDiskZip64(fields)) {
     return fallback(
@@ -825,7 +847,11 @@ function writeZip64EndSection(
 ): number {
   const zip64EocdOffset = cdOffset + cdSize;
   view.setUint32(0, ZIP64_EOCD_SIG, true);
-  view.setBigUint64(4, BigInt(44), true);
+  view.setBigUint64(
+    4,
+    BigInt(ZIP64_EOCD_LEN - ZIP64_EOCD_SIZE_FIELD_END),
+    true
+  );
   view.setUint16(12, 45, true);
   view.setUint16(14, 45, true);
   view.setBigUint64(24, BigInt(totalEntries), true);
@@ -868,9 +894,23 @@ function buildEndRecords(
   return out;
 }
 
-async function verifySameSnapshot(
+/** The file as it was inspected: what is checked again right before a write. */
+export interface ZipFileSnapshot {
+  readonly fileSize: number;
+  /** Null for a plain Blob, which has no `lastModified`: then only the size
+   *  is compared, and a same-size replacement goes unnoticed. */
+  readonly fileLastModified: number | null;
+}
+
+/**
+ * A `stale-file` fallback when the handle's file no longer has the
+ * snapshot's size and `lastModified` (or cannot be read), else null. A
+ * writer that replaced the file since the inspection may have put another
+ * archive there, which a write based on the old snapshot would damage.
+ */
+export async function verifyZipFileSnapshot(
   fileHandle: FileSystemFileHandle,
-  dir: ParsedZipDirectory
+  snapshot: ZipFileSnapshot
 ): Promise<FallbackResult | null> {
   let current: File;
   try {
@@ -878,17 +918,17 @@ async function verifySameSnapshot(
   } catch (err) {
     return fallback(
       'stale-file',
-      `Could not re-read file after opening writable: ${err instanceof Error ? err.message : String(err)}`
+      `Could not re-read the file: ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  const sizeChanged = current.size !== dir.fileSize;
+  const sizeChanged = current.size !== snapshot.fileSize;
   const modifiedChanged =
-    dir.fileLastModified !== null &&
-    current.lastModified !== dir.fileLastModified;
+    snapshot.fileLastModified !== null &&
+    current.lastModified !== snapshot.fileLastModified;
   if (sizeChanged || modifiedChanged) {
     return fallback(
       'stale-file',
-      `File changed since inspection (size ${dir.fileSize} -> ${current.size})`
+      `File changed since inspection (size ${snapshot.fileSize} -> ${current.size})`
     );
   }
   return null;
@@ -923,7 +963,7 @@ async function openSeekableWritable(
       'FileSystemWritableFileStream.truncate is unavailable'
     );
   }
-  const stale = await verifySameSnapshot(fileHandle, dir);
+  const stale = await verifyZipFileSnapshot(fileHandle, dir);
   if (stale !== null) {
     await writable.abort().catch(() => {});
     return stale;
@@ -980,11 +1020,19 @@ async function writeNewEntries(
     currentOffset += lfh.byteLength + data.byteLength;
     cdChunks.push(cdfh);
     bytesDone += data.byteLength;
-    options.onProgress?.({
-      filesDone: i + 1,
-      filesTotal: newEntries.length,
-      bytesDone,
-    });
+    try {
+      options.onProgress?.({
+        filesDone: i + 1,
+        filesTotal: newEntries.length,
+        bytesDone,
+      });
+    } catch (err) {
+      // A display error must not abort a write that is going well.
+      log.warn(
+        'ZIP append progress listener threw; the append continues:',
+        err
+      );
+    }
   }
   return { nextOffset: currentOffset, cdChunks };
 }
@@ -1018,6 +1066,18 @@ async function writeUpdatedDirectoryAndClose(
     bytes: totalBytes,
     fileCount: dir.fileEntryCount + cdChunks.length,
   };
+}
+
+/** Both headers store a name's length in 16 bits: throw before any write
+ *  when a name's UTF-8 bytes do not fit. */
+function assertNameLengthsFit(newEntries: readonly ZipAppendEntry[]): void {
+  for (const entry of newEntries) {
+    if (utf8Encoder.encode(entry.path).byteLength > U16_MAX) {
+      throw new Error(
+        `zip entry name is longer than ${U16_MAX} bytes: ${entry.path.slice(0, 64)}...`
+      );
+    }
+  }
 }
 
 function projectedDirectoryExceedsCaps(
@@ -1061,6 +1121,10 @@ export async function appendEntriesToZipFile(
   options: AppendEntriesOptions = {}
 ): Promise<AppendEntriesResult> {
   if (newEntries.length === 0) {
+    // Nothing to write, but the caller takes this answer as proof that the
+    // file on disk is complete, so it must still be the inspected file.
+    const stale = await verifyZipFileSnapshot(fileHandle, dir);
+    if (stale !== null) return stale;
     return {
       kind: 'appended',
       bytes: dir.fileSize,
@@ -1069,6 +1133,7 @@ export async function appendEntriesToZipFile(
     };
   }
   assertSafeZipEntryPaths(newEntries.map((e) => e.path));
+  assertNameLengthsFit(newEntries);
   if (
     projectedDirectoryExceedsCaps(dir, newEntries, options.forceZip64 === true)
   ) {

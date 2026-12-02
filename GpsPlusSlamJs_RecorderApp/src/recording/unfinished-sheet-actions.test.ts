@@ -727,8 +727,9 @@ describe('unfinished sheet actions', () => {
 
   // Why this test matters: across repeated folder and multi-file scans, the
   // in-memory handle passed to Complete must stay aligned with the card's
-  // winning zipMatch so Complete never writes into an older or worse file.
-  it('keeps matched writable handles aligned with the winning match across scans', async () => {
+  // zipMatch, which is the latest finished scan's best match, so Complete
+  // writes into the file the card names and never into one it no longer shows.
+  it('keeps matched writable handles aligned with the latest scan match across scans', async () => {
     const { BlobWriter, TextReader, ZipWriter } =
       await import('@zip.js/zip.js');
     const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
@@ -801,22 +802,77 @@ describe('unfinished sheet actions', () => {
       fileName: 'better.zip',
       filesFound: 3,
     });
-    // 3. Another multi-file scan sees worse.zip again: must NOT overwrite handle
-    //    because better.zip remains the winning match.
+    // 3. Another multi-file scan sees only worse.zip: this finished scan
+    //    replaces the match with it, worse or not, and keeps its handle.
     await t.actions.matchFiles();
     expect(t.card(keyA)?.zipMatch).toMatchObject({
       status: 'incomplete',
-      fileName: 'better.zip',
+      fileName: 'worse.zip',
+      filesFound: 2,
     });
 
     await t.actions.complete(keyA, 'same-file');
     expect(t.deps.complete).toHaveBeenCalledWith(
       'same-file',
       expect.objectContaining({
-        storedHandle: null,
-        suggestedName: 'better.zip',
+        storedHandle: worseHandle,
+        suggestedName: 'worse.zip',
       })
     );
+  });
+
+  // Why this test matters: a zip found complete can be replaced on the phone
+  // by an older copy; the next scan must show the older copy's result, so
+  // "Free" no longer offers to delete the browser copy on the first scan.
+  it('lets a rescan replace a complete match with a worse one', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const makeZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, txt] of Object.entries(entries)) {
+        await w.add(p, new TextReader(txt));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    sessionA.setStoredContent('session.json', '{}');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+    const full = { 'session.json': '{}', 'actions/000001.json': '{"id":"A"}' };
+    const folder = new MockOPFSDirectoryHandle('Zips');
+    folder.setStoredContent('a.zip', (await makeZip(full)).slice().buffer);
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folder)) },
+    });
+
+    await t.actions.refresh();
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+
+    // The zip is replaced by an older copy that lacks session.json.
+    folder.setStoredContent(
+      'a.zip',
+      (await makeZip({ 'actions/000001.json': '{"id":"A"}' })).slice().buffer
+    );
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      filesFound: 1,
+    });
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toBeNull();
   });
 
   // Why this test matters: matchFolder is invoked from a click handler that
