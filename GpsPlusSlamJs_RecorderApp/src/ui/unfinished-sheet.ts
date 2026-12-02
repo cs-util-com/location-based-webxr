@@ -14,6 +14,7 @@
 import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-session-metadata';
 import {
   isBusy,
+  isMatchScanRunning,
   isUndecided,
   selectSpaceShortfall,
   selectUnfinishedSheet,
@@ -670,6 +671,12 @@ function matchSection(
       button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
     );
     parts.push(bar);
+    if (scan.notice) {
+      // Redrawn on every progress step: only the bar announces meanwhile.
+      const note = notice('info', scan.notice);
+      note.removeAttribute('role');
+      parts.push(note);
+    }
   } else if (scan?.notice) {
     parts.push(notice('info', scan.notice));
   }
@@ -714,14 +721,16 @@ function matchedCardGroups(
   if (complete.length > 0) {
     parts.push(groupTitle('Zip complete', complete.length, 'ok'));
     const openComplete = complete.filter((c) => c.phase === 'open').length;
+    // The slice frees nothing while a scan runs; the label says why.
+    const scanning = isMatchScanRunning(state);
     if (openComplete > 0) {
       parts.push(
         button(
           'btn btn-primary btn-big',
           'free-complete',
-          freeCompleteLabel(openComplete),
+          scanning ? 'Checking zips…' : freeCompleteLabel(openComplete),
           undefined,
-          busy
+          busy || scanning
         )
       );
     }

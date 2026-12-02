@@ -22,6 +22,7 @@ import {
 import {
   appendEntriesToZipFile,
   inspectZipDirectory,
+  verifyZipFileSnapshot,
   ZIP_APPEND_DIRECTORY_LIMITS,
   type ZipAppendEntry,
 } from './zip-append';
@@ -401,6 +402,31 @@ describe('zip-append', () => {
     expect(result).toMatchObject({ kind: 'fallback', reason: 'stale-file' });
     const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
     expect(after).toEqual(replacementSameSize);
+  });
+
+  // Why this test matters: a file can count as changed by its time alone,
+  // with the same size (a sync tool touching it, or a same-size rewrite).
+  // A message that names only the sizes then reads "size 5 -> 5" and hides
+  // why the write was refused, so it names both lastModified values too.
+  it('names both sizes and both lastModified values in a stale-file message', async () => {
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    const bytes = await makeZip({ 'a.txt': '11111' });
+    folder.setStoredContent('rec.zip', bytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const current = await handle.getFile();
+
+    const result = await verifyZipFileSnapshot(handle, {
+      fileSize: current.size,
+      fileLastModified: current.lastModified - 1000,
+    });
+
+    expect(result).toMatchObject({ kind: 'fallback', reason: 'stale-file' });
+    expect(result?.message).toContain(
+      `size ${current.size} -> ${current.size}`
+    );
+    expect(result?.message).toContain(
+      `lastModified ${current.lastModified - 1000} -> ${current.lastModified}`
+    );
   });
 
   // Why this test matters: an append with nothing to add still answers

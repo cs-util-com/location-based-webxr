@@ -32,6 +32,7 @@ import {
   freeCompleteStarted,
   lossStarted,
   matchScanFinished,
+  matchScanNoticed,
   matchScanProgressed,
   matchScanStarted,
   queueStarted,
@@ -605,19 +606,33 @@ export function createUnfinishedSheetActions(
     }
   }
 
+  /** Shows why a pick could not start a scan. A scan in flight only gets
+   *  the notice: settling it here would end its guard on Free while it
+   *  still reads zips. `activeMatchAbort` is null once a scan is cancelled,
+   *  so a cancelled scan still unwinding is settled here; its late matches
+   *  are dropped by the abort checks, so it can change no card. */
+  function reportPickProblem(notice: string): void {
+    if (activeMatchAbort !== null) {
+      deps.getStore().dispatch(matchScanNoticed(notice));
+      return;
+    }
+    deps.getStore().dispatch(
+      matchScanFinished({
+        checked: 0,
+        total: 0,
+        unreadable: 0,
+        cancelled: false,
+        notice,
+      })
+    );
+  }
+
   async function matchFolder(): Promise<void> {
     const picker = deps.win.showDirectoryPicker;
     const store = deps.getStore();
     if (typeof picker !== 'function') {
-      store.dispatch(
-        matchScanFinished({
-          checked: 0,
-          total: 0,
-          unreadable: 0,
-          cancelled: false,
-          notice:
-            'This browser cannot pick a folder. Try "Pick zip files" instead.',
-        })
+      reportPickProblem(
+        'This browser cannot pick a folder. Try "Pick zip files" instead.'
       );
       return;
     }
@@ -627,15 +642,8 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       if (classifyPickerRejection(err) === 'cancelled') return;
       log.warn('Picking a zip folder failed:', err);
-      store.dispatch(
-        matchScanFinished({
-          checked: 0,
-          total: 0,
-          unreadable: 0,
-          cancelled: false,
-          notice:
-            'Could not open that folder. Try a subfolder or use "Pick zip files".',
-        })
+      reportPickProblem(
+        'Could not open that folder. Try a subfolder or use "Pick zip files".'
       );
       return;
     }
@@ -669,17 +677,8 @@ export function createUnfinishedSheetActions(
 
   async function matchFiles(): Promise<void> {
     const picker = deps.win.showOpenFilePicker;
-    const store = deps.getStore();
     if (typeof picker !== 'function') {
-      store.dispatch(
-        matchScanFinished({
-          checked: 0,
-          total: 0,
-          unreadable: 0,
-          cancelled: false,
-          notice: 'This browser cannot open a multi-file picker.',
-        })
-      );
+      reportPickProblem('This browser cannot open a multi-file picker.');
       return;
     }
     let handles: WritableFileHandle[];
@@ -696,15 +695,7 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       if (classifyPickerRejection(err) === 'cancelled') return;
       log.warn('Picking zip files failed:', err);
-      store.dispatch(
-        matchScanFinished({
-          checked: 0,
-          total: 0,
-          unreadable: 0,
-          cancelled: false,
-          notice: 'Could not open those zip files.',
-        })
-      );
+      reportPickProblem('Could not open those zip files.');
       return;
     }
     if (handles.length === 0) return;
@@ -727,8 +718,10 @@ export function createUnfinishedSheetActions(
 
   async function confirmFreeComplete(): Promise<void> {
     const dialog = state().dialog;
+    // No scan runs here: the slice opens this dialog only between scans
+    // and closes it when one starts, and a failed pick never settles a
+    // running scan (`reportPickProblem`).
     if (dialog?.kind !== 'free-complete') return;
-    cancelMatch();
     const store = deps.getStore();
     store.dispatch(freeCompleteStarted(dialog.keys));
     store.dispatch(queueStopped());

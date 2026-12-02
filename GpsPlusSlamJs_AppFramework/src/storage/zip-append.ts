@@ -928,7 +928,7 @@ export async function verifyZipFileSnapshot(
   if (sizeChanged || modifiedChanged) {
     return fallback(
       'stale-file',
-      `File changed since inspection (size ${snapshot.fileSize} -> ${current.size})`
+      `File changed since inspection (size ${snapshot.fileSize} -> ${current.size}, lastModified ${snapshot.fileLastModified ?? 'not recorded'} -> ${current.lastModified})`
     );
   }
   return null;

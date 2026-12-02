@@ -11,6 +11,7 @@ import {
   dialogOpened,
   lossStarted,
   matchScanFinished,
+  matchScanNoticed,
   matchScanProgressed,
   matchScanStarted,
   queueStarted,
@@ -731,6 +732,75 @@ describe('unfinished sheet view', () => {
     expect(t.actions.confirmFreeComplete).toHaveBeenCalledTimes(1);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(t.actions.closeDialog).toHaveBeenCalled();
+  });
+
+  // Why this test matters: while a zip scan runs, a card's "complete" may
+  // rest on a zip that has since been replaced by an older copy, and the
+  // slice refuses to free on it. The button must say so and be disabled
+  // rather than offer a tap that does nothing, and it must come back once
+  // the scan has finished or was cancelled.
+  it('disables Free with a reason while a zip scan runs', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'real-a.zip',
+          zipBytes: 1024,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    const freeBtn = () =>
+      t.r.sheet.querySelector<HTMLButtonElement>(
+        'button[data-act="free-complete"]'
+      );
+    const label = 'Free 1 browser copy whose zip is complete';
+    const finish = (cancelled: boolean) =>
+      t.store.dispatch(
+        matchScanFinished({
+          checked: 0,
+          total: 1,
+          unreadable: 0,
+          cancelled,
+          notice: null,
+        })
+      );
+    expect(freeBtn()?.disabled).toBe(false);
+
+    t.store.dispatch(matchScanStarted(1));
+    expect(freeBtn()?.disabled).toBe(true);
+    expect(freeBtn()?.textContent).toBe('Checking zips…');
+
+    finish(true);
+    expect(freeBtn()?.disabled).toBe(false);
+    expect(freeBtn()?.textContent).toBe(label);
+
+    t.store.dispatch(matchScanStarted(1));
+    expect(freeBtn()?.disabled).toBe(true);
+    finish(false);
+    expect(freeBtn()?.disabled).toBe(false);
+    expect(freeBtn()?.textContent).toBe(label);
+  });
+
+  // Why this test matters: the pick buttons stay usable while a scan runs.
+  // A pick the browser refuses then must still show a sentence, next to the
+  // progress that keeps running, instead of a tap with no visible outcome,
+  // and without a second live region that a screen reader would repeat.
+  it('shows a refused pick next to the running scan progress', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(matchScanStarted(1));
+    t.store.dispatch(matchScanNoticed('Could not open those zip files.'));
+    expect(t.r.sheet.querySelector('.match-progress')).not.toBeNull();
+    expect(t.r.sheet.textContent).toContain('Could not open those zip files.');
+    // The sheet is redrawn on every progress step; only the progress bar is
+    // a live region then, so the sentence is not announced again each time.
+    expect(t.r.sheet.querySelectorAll('[role="status"]')).toHaveLength(1);
   });
 
   // Why this test matters: when non-image files are missing from a matched
