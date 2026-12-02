@@ -181,7 +181,7 @@ async function verifyReleases(
       { scenarioName: ref.scenarioName, sessionName: ref.sessionName },
       {
         kind: 'matched-zip',
-        identity: 'same',
+        identity: match.identity,
         filesChecked: match.filesChecked,
         filesFound: match.filesFound,
       },

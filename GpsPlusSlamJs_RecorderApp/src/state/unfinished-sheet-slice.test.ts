@@ -268,6 +268,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 100 * mb,
           filesChecked: 5,
@@ -283,6 +284,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'a-full.zip',
           zipBytes: 200 * mb,
           filesChecked: 5,
@@ -296,6 +298,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a-partial.zip',
           zipBytes: 50 * mb,
           filesChecked: 5,
@@ -316,6 +319,7 @@ describe('unfinished sheet slice', () => {
         key: keyB,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 80 * mb,
           filesChecked: 4,
@@ -378,6 +382,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 80 * mb,
           filesChecked: 4,
@@ -415,6 +420,7 @@ describe('unfinished sheet slice', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 1024,
           filesChecked: 3,

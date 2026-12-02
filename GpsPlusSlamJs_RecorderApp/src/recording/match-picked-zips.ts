@@ -32,6 +32,7 @@ import {
   PICKED_ZIP_LIMITS,
   readSessionFirstAction,
   readZipFirstAction,
+  type ZipIdentity,
 } from './complete-zip';
 
 const log = createLogger('MatchPickedZips');
@@ -61,6 +62,7 @@ export interface MatchCandidateSession {
 export type ZipMatchOutcome =
   | {
       readonly status: 'complete';
+      readonly identity: ZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
@@ -69,6 +71,7 @@ export type ZipMatchOutcome =
     }
   | {
       readonly status: 'incomplete';
+      readonly identity: ZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
@@ -292,11 +295,13 @@ async function indexSessions(
 function buildOutcome(
   zip: PickedZipSource,
   zipBytes: number,
+  identity: ZipIdentity,
   cmp: ReturnType<typeof compareSessionToZipEntries>
 ): ZipMatchOutcome {
   if (cmp.filesFound === cmp.filesChecked) {
     return {
       status: 'complete',
+      identity,
       fileName: zip.name,
       zipBytes,
       filesChecked: cmp.filesChecked,
@@ -306,6 +311,7 @@ function buildOutcome(
   }
   return {
     status: 'incomplete',
+    identity,
     fileName: zip.name,
     zipBytes,
     filesChecked: cmp.filesChecked,
@@ -342,7 +348,8 @@ async function inspectOneZip(
         const candidates = indexed.index.get(bytesIndexKey(zipFirst));
         if (candidates === undefined) return;
         for (const session of candidates) {
-          if (matchFirstAction(zipFirst, session.firstAction) !== 'same') {
+          const identity = matchFirstAction(zipFirst, session.firstAction);
+          if (identity !== 'same') {
             continue;
           }
           let sessionFiles = session.files;
@@ -362,7 +369,7 @@ async function inspectOneZip(
           }
           if (sessionFiles.length === 0) continue;
           const cmp = compareSessionToZipEntries(sessionFiles, files);
-          const outcome = buildOutcome(zip, file.size, cmp);
+          const outcome = buildOutcome(zip, file.size, identity, cmp);
           if (isBetterZipMatch(outcome, matches.get(session.key))) {
             matches.set(session.key, outcome);
             onMatch?.(session.key, outcome);

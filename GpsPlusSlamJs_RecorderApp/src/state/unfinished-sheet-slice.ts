@@ -47,10 +47,14 @@ const UNCOMPARABLE_REASONS: ReadonlySet<unknown> = new Set([
   'no-first-action',
 ]);
 
+/** Zip identity verdict carried from the matcher into the release proof. */
+type CardZipIdentity = 'empty' | 'same' | 'other' | 'unknown' | 'unreadable';
+
 /** Result of matching a card's browser copy against picked zips on the phone. */
 export type CardZipMatch =
   | {
       readonly status: 'complete';
+      readonly identity: CardZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;
@@ -58,6 +62,7 @@ export type CardZipMatch =
     }
   | {
       readonly status: 'incomplete';
+      readonly identity: CardZipIdentity;
       readonly fileName: string;
       readonly zipBytes: number;
       readonly filesChecked: number;

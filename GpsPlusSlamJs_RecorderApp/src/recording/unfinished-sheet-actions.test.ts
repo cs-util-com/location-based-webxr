@@ -967,4 +967,78 @@ describe('unfinished sheet actions', () => {
     await t.actions.confirmFreeComplete();
     expect(release).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: confirmFreeComplete must forward the card's matched
+  // identity into the release proof rather than hard-coding 'same', so
+  // releaseUnfinished's proven() check can refuse any non-'same' identity.
+  it('forwards non-same match identity into release proof so releaseUnfinished refuses it', async () => {
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    const { releaseUnfinished } = await import('./unfinished-recordings');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const { createPendingExportStore } =
+      await import('../storage/pending-exports');
+
+    const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+    const scenarios = (await appDir.getDirectoryHandle('scenarios', {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    const park = (await scenarios.getDirectoryHandle('park', {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    const sess = (await park.getDirectoryHandle(A.sessionName, {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    sess.setStoredContent('session.json', '{"contextTag":"park"}');
+
+    const releaseSpy = vi.fn((ref, proof) =>
+      releaseUnfinished(ref, proof, {
+        appDir: () => Promise.resolve(appDir),
+        list: createPendingExportStore(() => Promise.resolve(appDir)),
+        locks: {
+          query: () => Promise.resolve({ held: [], pending: [] }),
+          request: vi.fn(),
+        },
+        ownLockKeys: () => new Set(),
+        handles: {
+          remember: () => Promise.resolve(),
+          recall: () => Promise.resolve(null),
+          forget: () => Promise.resolve(),
+        },
+        isCurrentSession: () => false,
+        resetSessionHandles: () => {},
+        isRecordingActive: () => false,
+      })
+    );
+
+    const t = setup({ release: releaseSpy });
+    await t.actions.refresh();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'other',
+          fileName: 'wrong.zip',
+          zipBytes: 512,
+          filesChecked: 1,
+          filesFound: 1,
+        },
+      })
+    );
+
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+
+    expect(releaseSpy).toHaveBeenCalledWith(
+      A,
+      expect.objectContaining({ kind: 'matched-zip', identity: 'other' })
+    );
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain(
+      'the write could not be confirmed'
+    );
+    // Browser copy must still exist in OPFS.
+    await expect(park.getDirectoryHandle(A.sessionName)).resolves.toBeDefined();
+  });
 });

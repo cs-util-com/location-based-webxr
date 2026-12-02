@@ -373,6 +373,7 @@ export function createUnfinishedSheetActions(
     if (outcome.status === 'complete') {
       return {
         status: 'complete',
+        identity: outcome.identity,
         fileName: outcome.fileName,
         zipBytes: outcome.zipBytes,
         filesChecked: outcome.filesChecked,
@@ -381,6 +382,7 @@ export function createUnfinishedSheetActions(
     }
     return {
       status: 'incomplete',
+      identity: outcome.identity,
       fileName: outcome.fileName,
       zipBytes: outcome.zipBytes,
       filesChecked: outcome.filesChecked,
@@ -684,7 +686,7 @@ export function createUnfinishedSheetActions(
       const match = card.zipMatch;
       const released = await deps.release(refOf(card), {
         kind: 'matched-zip',
-        identity: 'same',
+        identity: match.identity,
         filesChecked: match.filesChecked,
         filesFound: match.filesFound,
       });

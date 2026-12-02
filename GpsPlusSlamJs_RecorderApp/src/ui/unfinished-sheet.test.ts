@@ -639,6 +639,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'real-a.zip',
           zipBytes: 1024,
           filesChecked: 5,
@@ -651,6 +652,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'real-b.zip',
           zipBytes: 512,
           filesChecked: 6,
@@ -730,6 +732,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 256,
           filesChecked: 5,
@@ -744,6 +747,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -790,6 +794,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -824,6 +829,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'incomplete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 512,
           filesChecked: 5,
@@ -838,6 +844,7 @@ describe('unfinished sheet view', () => {
         key: keyB,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'b.zip',
           zipBytes: 512,
           filesChecked: 3,
@@ -880,6 +887,7 @@ describe('unfinished sheet view', () => {
         key: keyA,
         match: {
           status: 'complete',
+          identity: 'same',
           fileName: 'a.zip',
           zipBytes: 512,
           filesChecked: 3,

@@ -157,6 +157,7 @@ describe('matchPickedZips', () => {
     expect(result.unreadable).toBe(1);
     expect(result.matches.get('a')).toEqual({
       status: 'complete',
+      identity: 'same',
       fileName: 'renamed-walk.zip',
       zipBytes: renamedComplete.byteLength,
       filesChecked: 3,
@@ -165,6 +166,7 @@ describe('matchPickedZips', () => {
     });
     expect(result.matches.get('b')).toEqual({
       status: 'incomplete',
+      identity: 'same',
       fileName: 'picked-b.zip',
       zipBytes: partialImages.byteLength,
       filesChecked: 5,
@@ -175,6 +177,7 @@ describe('matchPickedZips', () => {
     });
     expect(result.matches.get('c')).toEqual({
       status: 'incomplete',
+      identity: 'same',
       fileName: 'c.zip',
       zipBytes: wrongSizeAction.byteLength,
       filesChecked: 4,
@@ -488,6 +491,7 @@ describe('matchPickedZips', () => {
     expect(result.unreadable).toBe(0);
     expect(result.matches.get('real')).toEqual({
       status: 'complete',
+      identity: 'same',
       fileName: 'real-export.zip',
       zipBytes: zipBytes.byteLength,
       filesChecked: 5,

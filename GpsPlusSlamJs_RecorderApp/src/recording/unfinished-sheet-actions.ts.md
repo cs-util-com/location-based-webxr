@@ -47,7 +47,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `matchFiles()`: opens `showOpenFilePicker({ multiple: true })`, wraps the handles (preserving them in an in-memory map for "Complete" so `completeZip` asks `requestPermission({ mode: 'readwrite' })` on the matched file first), and runs the same matching.
   - `cancelMatch()`: aborts an active zip matching scan; matches already found stay.
   - `askFreeComplete()`: opens the single confirm dialog for all open cards matched as `complete`.
-  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: 'same', filesChecked, filesFound }`. Refused cards stay open with their refusal notice.
+  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: match.identity, filesChecked, filesFound }`. Refused cards stay open with their refusal notice.
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
