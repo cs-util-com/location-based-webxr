@@ -394,4 +394,51 @@ describe('unfinished sheet slice', () => {
       includesRewrite: true,
     });
   });
+
+  // Why this test matters: a write attempt runs prepare() which can drop empty
+  // files and add session.json without changing the folder's file count; if
+  // the write then fails, a pre-write "complete" match would pass the file
+  // count check and delete the browser copy while the zip still lacks
+  // session.json. Clearing zipMatch on writeStarted forces a fresh match.
+  it('clears zipMatch when a write starts so a failed write cannot be freed by a stale match', () => {
+    let s = reduce(
+      undefined,
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 1000, fileName: 'a.zip' }],
+        unlisted: [],
+      })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    expect(s.cards[0]?.zipMatch?.status).toBe('complete');
+
+    s = reduce(s, writeStarted(keyA));
+    expect(s.cards[0]?.phase).toBe('writing');
+    expect(s.cards[0]?.zipMatch).toBeNull();
+
+    s = reduce(
+      s,
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'err', text: 'Writing failed.' },
+      })
+    );
+    expect(s.cards[0]?.zipMatch).toBeNull();
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
+    ).toBeNull();
+    expect(reduce(s, freeCompleteStarted([keyA])).cards[0]?.phase).toBe('open');
+  });
 });

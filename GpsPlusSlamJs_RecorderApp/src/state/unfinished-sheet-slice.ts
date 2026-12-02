@@ -348,12 +348,14 @@ const unfinishedSheetSlice = createSlice({
       if (!c || !isCount(images) || !isCount(bytes)) return;
       c.stats = { images, bytes };
     },
-    /** A write started on an open card; one write at a time. */
+    /** A write started on an open card; one write at a time. Clears any prior
+     *  zip match because the write's prepare step can change the folder. */
     writeStarted(state, action: PayloadAction<string>) {
       const c = find(state, action.payload);
       if (!c || c.phase !== 'open') return;
       if (state.cards.some(isBusy)) return;
       c.phase = 'writing';
+      c.zipMatch = null;
       c.notice = null;
       c.progress = null;
       state.dialog = null;

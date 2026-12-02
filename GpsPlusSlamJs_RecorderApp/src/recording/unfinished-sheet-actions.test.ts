@@ -896,4 +896,75 @@ describe('unfinished sheet actions', () => {
     await scan2;
     expect(t.sheet().matchScan?.running).toBe(false);
   });
+
+  // Why this test matters: if a pre-write complete match survived a failed
+  // write whose prepare() replaced a zero-byte file with session.json (same
+  // file count), a second "Free" would delete the browser copy while the zip
+  // on the phone still lacks session.json.
+  it('invalidates a complete match when a write attempt starts and fails', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+    await w.add('actions/000001.json', new TextReader('{"id":"A"}'));
+    await w.add('images/empty.jpg', new TextReader(''));
+    const zipA = new Uint8Array(await (await w.close()).arrayBuffer());
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+    (
+      (await sessionA.getDirectoryHandle('images', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('empty.jpg', '');
+
+    const folder = new MockOPFSDirectoryHandle('Zips');
+    folder.setStoredContent('a.zip', zipA.slice().buffer);
+
+    const release = vi.fn((): Promise<ReleaseOutcome> =>
+      Promise.resolve({ kind: 'refused', reason: 'no-metadata' })
+    );
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      complete: vi.fn(async (_target, req) => {
+        await req.prepare?.();
+        return { kind: 'failed' as const, message: 'No space left' };
+      }),
+      release,
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folder)) },
+    });
+
+    await t.actions.refresh();
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+
+    // First Free is refused as no-metadata.
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)?.phase).toBe('open');
+
+    // User taps Complete zip; prepare runs, then the write fails.
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch).toBeNull();
+
+    // A second Free cannot even open the dialog or call release.
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toBeNull();
+    await t.actions.confirmFreeComplete();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
 });

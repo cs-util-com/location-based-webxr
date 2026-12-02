@@ -39,7 +39,7 @@ again into each store.
   - `unfinishedLoadStarted()`: sets `checking`.
   - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
   - `cardStatsFound({ key, images, bytes })`.
-  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; this closes the dialog.
+  - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
   - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
   - `matchScanStarted(total)`, `matchScanProgressed({ checked, total })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice })` (marks remaining unmatched open cards `none` when finished uncancelled).
@@ -66,4 +66,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.
