@@ -141,7 +141,7 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-export function entryPath(entry: Entry): string {
+function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
