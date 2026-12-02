@@ -610,11 +610,6 @@ function maybeYield(checked: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Match `sessions` against `zips` by `actions/000001.json` byte equality and
- * compare every session file against the matched zip's central directory.
- * Reads only the central directory and `actions/000001.json` per zip.
- */
-/**
  * A session marked `folder-unreadable` had a zip of its own skipped. It
  * counts as compared again only when a later zip read its folder and gave a
  * full complete match, which a skipped zip cannot beat; with a lesser match
@@ -636,6 +631,11 @@ function restoreRetriedSessions(
   }
 }
 
+/**
+ * Match `sessions` against `zips` by `actions/000001.json` byte equality and
+ * compare every session file against the matched zip's central directory.
+ * Reads only the central directory and `actions/000001.json` per zip.
+ */
 export async function matchPickedZips(
   sessions: readonly MatchCandidateSession[],
   zips: readonly PickedZipSource[],
