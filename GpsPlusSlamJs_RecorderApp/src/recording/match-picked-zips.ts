@@ -274,16 +274,19 @@ function highestActionRelPath(
 
 /**
  * True when the single missing path is the session's highest-numbered
- * `actions/NNNNNN.json` and its content is a bare `{ type: endSession.type }`
- * marker with no extra keys.
+ * `actions/NNNNNN.json`, the zip has no entry under that path (a size
+ * mismatch is not a missing file), and its content is a bare
+ * `{ type: endSession.type }` marker with no extra keys.
  */
 async function isMissingOnlyEndMarker(
   sessionHandle: FileSystemDirectoryHandle,
   sessionFiles: readonly SessionFileEntry[],
-  missingPaths: readonly string[]
+  missingPaths: readonly string[],
+  absentPaths: ReadonlySet<string>
 ): Promise<boolean> {
   if (missingPaths.length !== 1) return false;
   const missing = missingPaths[0]!;
+  if (!absentPaths.has(missing)) return false;
   if (missing !== highestActionRelPath(sessionFiles)) return false;
   return hasBareEndMarkerLastAction(sessionHandle);
 }
@@ -298,18 +301,22 @@ function compareSessionToZipEntries(
   missingImages: number;
   missingOther: number;
   missingPaths: string[];
+  /** Missing paths the zip has no entry for at all. */
+  absentPaths: Set<string>;
 } {
   const sizes = zipEntrySizes(zipFiles);
   let filesFound = 0;
   let missingImages = 0;
   let missingOther = 0;
   const missingPaths: string[] = [];
+  const absentPaths = new Set<string>();
   for (const file of sessionFiles) {
     const zipSize = sizes.get(file.relativePath);
     if (zipSize === file.size) {
       filesFound += 1;
     } else {
       missingPaths.push(file.relativePath);
+      if (zipSize === undefined) absentPaths.add(file.relativePath);
       if (file.isImage) {
         missingImages += 1;
       } else {
@@ -323,6 +330,7 @@ function compareSessionToZipEntries(
     missingImages,
     missingOther,
     missingPaths,
+    absentPaths,
   };
 }
 
@@ -520,7 +528,12 @@ function missesOnlyEndMarker(
   cmp: ReturnType<typeof compareSessionToZipEntries>
 ): Promise<boolean> {
   if (cmp.filesFound !== cmp.filesChecked - 1) return Promise.resolve(false);
-  return isMissingOnlyEndMarker(sessionHandle, sessionFiles, cmp.missingPaths);
+  return isMissingOnlyEndMarker(
+    sessionHandle,
+    sessionFiles,
+    cmp.missingPaths,
+    cmp.absentPaths
+  );
 }
 
 /** Inspect one picked zip against the indexed sessions. Returns false when unreadable. */

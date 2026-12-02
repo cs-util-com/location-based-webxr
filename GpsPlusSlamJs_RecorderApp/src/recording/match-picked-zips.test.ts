@@ -681,4 +681,27 @@ describe('matchPickedZips', () => {
     expect(result.matches.get('nonfinal')?.status).toBe('incomplete');
     expect(result.matches.get('two')?.status).toBe('incomplete');
   });
+  // Why this test matters: "misses only the end marker" must mean the zip
+  // lacks that entry. A zip holding the last action with other bytes is not
+  // that zip, and counting it complete would free the browser copy while the
+  // zip keeps a different last action.
+  it('does not count a zip complete when it holds the last action with different bytes', async () => {
+    const session = await makeSession('recording-end-differs', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":5}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":5}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'differs', openSession: () => Promise.resolve(session) }],
+      [zipSource('differs.zip', zip)]
+    );
+
+    expect(result.matches.get('differs')?.status).toBe('incomplete');
+  });
 });
