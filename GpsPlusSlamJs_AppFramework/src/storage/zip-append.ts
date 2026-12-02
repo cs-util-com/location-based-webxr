@@ -29,6 +29,9 @@ const EOCD_MIN_LEN = 22;
 const MAX_COMMENT_LEN = 65535;
 const ZIP64_LOCATOR_LEN = 20;
 const ZIP64_EOCD_LEN = 56;
+/** Bytes of the Zip64 end record up to and including its size field, which
+ *  counts only the bytes after them (44 for the fixed record). */
+const ZIP64_EOCD_SIZE_FIELD_END = 12;
 const CDFH_FIXED_LEN = 46;
 const LFH_FIXED_LEN = 30;
 
@@ -352,8 +355,13 @@ async function resolveZip64Bounds(
     return fallback('zip64-mismatch', 'Zip64 EOCD header or field is invalid');
   }
   // The record's size field counts the bytes after its first 12; a record
-  // that claims to run past the locator overlaps it.
-  if (locator.zip64EocdOffset + 12 + fields.recordSize > locStart) {
+  // that claims to run past the locator overlaps it. A writer that stores
+  // the total length (56) instead lands here too, on purpose: such a zip
+  // gets the full rebuild, never an append on a misread record.
+  if (
+    locator.zip64EocdOffset + ZIP64_EOCD_SIZE_FIELD_END + fields.recordSize >
+    locStart
+  ) {
     return fallback(
       'zip64-mismatch',
       'Zip64 EOCD record length runs past the Zip64 locator'
@@ -839,7 +847,11 @@ function writeZip64EndSection(
 ): number {
   const zip64EocdOffset = cdOffset + cdSize;
   view.setUint32(0, ZIP64_EOCD_SIG, true);
-  view.setBigUint64(4, BigInt(44), true);
+  view.setBigUint64(
+    4,
+    BigInt(ZIP64_EOCD_LEN - ZIP64_EOCD_SIZE_FIELD_END),
+    true
+  );
   view.setUint16(12, 45, true);
   view.setUint16(14, 45, true);
   view.setBigUint64(24, BigInt(totalEntries), true);

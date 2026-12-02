@@ -643,21 +643,27 @@ describe('zip-append', () => {
 
   // Why this test matters: a Zip64 end record declares its own length; one
   // that claims to run past the locator overlaps the records after it and
-  // cannot be trusted, even though its fixed 56 bytes fit.
-  it('falls back with zip64-mismatch when the Zip64 EOCD record length runs past the locator', async () => {
-    const bytes = (
-      await makeZip({ 'a.txt': 'hello' }, { zip64: true })
-    ).slice();
-    const view = new DataView(bytes.buffer);
-    const locOff = bytes.byteLength - 22 - 20;
-    const z64Off = Number(view.getBigUint64(locOff + 8, true));
-    view.setBigUint64(z64Off + 4, BigInt(10_000), true);
+  // cannot be trusted, even though its fixed 56 bytes fit. 56 is a writer
+  // that stores the total length instead of the 44 after the size field:
+  // refused on purpose, so such a zip gets the rebuild.
+  it.each([10_000, 56])(
+    'falls back with zip64-mismatch when the Zip64 EOCD record length %i runs past the locator',
+    async (recordSize) => {
+      const bytes = (
+        await makeZip({ 'a.txt': 'hello' }, { zip64: true })
+      ).slice();
+      const view = new DataView(bytes.buffer);
+      const locOff = bytes.byteLength - 22 - 20;
+      const z64Off = Number(view.getBigUint64(locOff + 8, true));
+      expect(view.getBigUint64(z64Off + 4, true)).toBe(44n);
+      view.setBigUint64(z64Off + 4, BigInt(recordSize), true);
 
-    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
-      kind: 'fallback',
-      reason: 'zip64-mismatch',
-    });
-  });
+      expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+        kind: 'fallback',
+        reason: 'zip64-mismatch',
+      });
+    }
+  );
 
   // Why this test matters: a progress listener belongs to the UI; when it
   // throws, the append must still finish, since aborting would throw away a
