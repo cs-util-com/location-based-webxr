@@ -229,6 +229,9 @@ describe('embedCoverageInSessionJson on a long recording', () => {
     // an hour at the shipped defaults, so both the read and the re-emit
     // list under the recording directory caps: one past the default entry
     // cap must still be embedded, not returned untouched.
+    // The entries are folders: the directory cap counts them, and the
+    // rebuild drops them rather than copying each, which keeps this spec
+    // near a second instead of about 25 s for 20 000 files.
     const writer = new ZipWriter(new BlobWriter('application/zip'), {
       level: 0,
     });
@@ -237,12 +240,12 @@ describe('embedCoverageInSessionJson on a long recording', () => {
       new TextReader(JSON.stringify({ name: 'long' }))
     );
     for (let i = 0; i < DEFAULT_ARCHIVE_LIMITS.maxEntries; i += 1) {
-      await writer.add(`images/${i}.jpg`, undefined);
+      await writer.add(`images/${i}/`, undefined, { directory: true });
     }
     const input = await writer.close();
     const out = await embedCoverageInSessionJson(input, CELLS, 11);
     expect(out).not.toBe(input);
     const session = await loadSessionMetadataFromBlob(out);
     expect(session?.h3Cells).toEqual(CELLS);
-  }, 60_000);
+  }, 20_000);
 });
