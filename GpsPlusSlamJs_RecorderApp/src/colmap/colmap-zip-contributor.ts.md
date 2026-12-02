@@ -37,7 +37,9 @@ Iter 3.
     when `actions/` is missing or lacks intrinsics.
   - Replays once per contributor: the first `contribute` keeps the derived
     files and later calls hand out the same blobs, so "Complete zip" sizing
-    the append and then falling back to a rebuild replays the log once.
+    the append and then falling back to a rebuild replays the log once. Any
+    error during derivation is caught and logged, contributing 0 files so a
+    best-effort `sparse/` failure never fails the zip completion.
 
 ## Behavior & invariants
 

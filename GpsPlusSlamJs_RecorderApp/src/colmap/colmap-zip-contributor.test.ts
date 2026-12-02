@@ -448,4 +448,30 @@ describe('createColmapZipContributor', () => {
       .filter((l) => l && !l.startsWith('#'));
     expect(pointLines).toHaveLength(1);
   });
+
+  // Why this test matters: deriving sparse/ is best-effort; if listing
+  // actions/ or building the model throws, the contributor must log and emit
+  // 0 files instead of rejecting and failing the entire zip completion.
+  it('catches errors during sparse/ derivation and contributes 0 files', async () => {
+    const brokenActions = {
+      entries: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new Error('I/O error listing actions')),
+        }),
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+    const session = {
+      getDirectoryHandle: vi.fn(() => Promise.resolve(brokenActions)),
+    } as unknown as FileSystemDirectoryHandle;
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, Blob>();
+    const count = await contributor.contribute((path, blob) => {
+      files.set(path, blob);
+      return Promise.resolve();
+    });
+
+    expect(count).toBe(0);
+    expect(files.size).toBe(0);
+  });
 });

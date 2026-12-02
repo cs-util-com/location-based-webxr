@@ -323,7 +323,15 @@ export function createColmapZipContributorFromSessionFolder(
   return {
     subdir: 'sparse',
     async contribute(addFile: ZipContributorAddFile): Promise<number> {
-      model ??= deriveSparseFiles(sessionHandle, getFallbackMinConfidence);
+      model ??= deriveSparseFiles(sessionHandle, getFallbackMinConfidence).catch(
+        (err) => {
+          log.warn(
+            'Could not derive COLMAP sparse/ from session folder; skipping:',
+            err
+          );
+          return [];
+        }
+      );
       const files = await model;
       for (const file of files) await addFile(file.path, file.blob);
       return files.length;
