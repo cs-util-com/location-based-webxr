@@ -45,7 +45,7 @@ const utf8Decoder = new TextDecoder('utf-8');
 const utf8Encoder = new TextEncoder();
 
 /** Why an archive cannot be appended in place and must fall back to a full rebuild. */
-export type ZipAppendFallbackReason =
+type ZipAppendFallbackReason =
   | 'unreadable-directory'
   | 'encrypted'
   | 'split-archive'
@@ -80,7 +80,7 @@ export interface ZipAppendEntry {
   read(): Promise<Blob>;
 }
 
-export interface ZipAppendProgress {
+interface ZipAppendProgress {
   readonly filesDone: number;
   readonly filesTotal: number;
   readonly bytesDone: number;

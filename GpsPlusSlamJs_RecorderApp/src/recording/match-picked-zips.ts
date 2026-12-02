@@ -86,7 +86,7 @@ export type ZipMatchOutcome =
       readonly writableHandle: WritableFileHandle | null;
     };
 
-export interface MatchProgressReport {
+interface MatchProgressReport {
   readonly phase: 'indexing' | 'zips';
   readonly checked: number;
   readonly total: number;
@@ -100,7 +100,7 @@ interface MatchPickedZipsOptions {
 }
 
 /** Why a recording could not be compared against picked zips. */
-export type UncomparableReason =
+type UncomparableReason =
   'folder-unreadable' | 'no-first-action' | 'ambiguous';
 
 interface MatchRunResult {
@@ -204,7 +204,7 @@ const MAX_END_MARKER_BYTES = 256;
  * Whether `text` parses as a plain JSON object equal to `{ type: endSession.type }`
  * with no other keys.
  */
-export function isBareEndSessionMarker(text: string): boolean {
+function isBareEndSessionMarker(text: string): boolean {
   try {
     const parsed: unknown = JSON.parse(text);
     if (

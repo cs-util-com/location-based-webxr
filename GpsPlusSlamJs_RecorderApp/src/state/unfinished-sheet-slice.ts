@@ -40,7 +40,7 @@ export interface CardNotice {
 }
 
 /** Why a card's recording could not be compared against picked zips. */
-export type ZipUncomparableReason =
+type ZipUncomparableReason =
   'folder-unreadable' | 'no-first-action' | 'ambiguous';
 
 const UNCOMPARABLE_REASONS: ReadonlySet<unknown> = new Set([
