@@ -444,6 +444,19 @@ export function createUnfinishedSheetActions(
     }
   }
 
+  /** A finished scan sets each compared card to this scan's best match
+   *  (worse ones included), so the kept handle follows that match. */
+  function syncHandlesToScan(
+    comparedKeys: Iterable<string>,
+    matches: ReadonlyMap<string, ZipMatchOutcome>
+  ): void {
+    for (const key of comparedKeys) {
+      const handle = matches.get(key)?.writableHandle ?? null;
+      if (handle !== null) matchedHandles.set(key, handle);
+      else matchedHandles.delete(key);
+    }
+  }
+
   function cancelMatch(): void {
     activeMatchAbort?.abort();
     activeMatchAbort = null;
@@ -547,15 +560,8 @@ export function createUnfinishedSheetActions(
       });
       if (activeMatchAbort === controller) activeMatchAbort = null;
       if (runId !== matchRunId) return;
-      const settles = !result.cancelled && result.checked > 0;
-      if (settles) {
-        // The finished scan sets each compared card to this scan's best
-        // match (worse ones included), so the handle follows that match.
-        for (const key of result.comparedKeys) {
-          const handle = result.matches.get(key)?.writableHandle ?? null;
-          if (handle !== null) matchedHandles.set(key, handle);
-          else matchedHandles.delete(key);
-        }
+      if (!result.cancelled && result.checked > 0) {
+        syncHandlesToScan(result.comparedKeys, result.matches);
       }
       store.dispatch(
         matchScanFinished({

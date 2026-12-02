@@ -367,16 +367,24 @@ function stampUnmatchedCards(
     const reason = uncomparableReasonOf(uncomparable, c.key);
     if (reason === 'ambiguous') {
       c.zipMatch = { status: 'uncomparable', reason };
-      continue;
-    }
-    if (matches !== undefined && compared.has(c.key)) {
+    } else if (matches !== undefined && compared.has(c.key)) {
       c.zipMatch = scanMatchOf(matches, c.key) ?? { status: 'none' };
-      continue;
+    } else {
+      stampWithoutScanMatch(c, reason, compared.has(c.key));
     }
-    if (isFileMatch(c.zipMatch)) continue;
-    if (reason !== null) c.zipMatch = { status: 'uncomparable', reason };
-    else if (compared.has(c.key)) c.zipMatch = { status: 'none' };
   }
+}
+
+/** A card the scan's matches do not settle keeps a file match; otherwise
+ *  it becomes `uncomparable` with its reason, or `none` when compared. */
+function stampWithoutScanMatch(
+  c: Draft<UnfinishedCard>,
+  reason: ZipUncomparableReason | null,
+  compared: boolean
+): void {
+  if (isFileMatch(c.zipMatch)) return;
+  if (reason !== null) c.zipMatch = { status: 'uncomparable', reason };
+  else if (compared) c.zipMatch = { status: 'none' };
 }
 
 function startDeleting(

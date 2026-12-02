@@ -1056,6 +1056,18 @@ async function writeUpdatedDirectoryAndClose(
   };
 }
 
+/** Both headers store a name's length in 16 bits: throw before any write
+ *  when a name's UTF-8 bytes do not fit. */
+function assertNameLengthsFit(newEntries: readonly ZipAppendEntry[]): void {
+  for (const entry of newEntries) {
+    if (utf8Encoder.encode(entry.path).byteLength > U16_MAX) {
+      throw new Error(
+        `zip entry name is longer than ${U16_MAX} bytes: ${entry.path.slice(0, 64)}...`
+      );
+    }
+  }
+}
+
 function projectedDirectoryExceedsCaps(
   dir: ParsedZipDirectory,
   newEntries: readonly ZipAppendEntry[],
@@ -1109,14 +1121,7 @@ export async function appendEntriesToZipFile(
     };
   }
   assertSafeZipEntryPaths(newEntries.map((e) => e.path));
-  for (const entry of newEntries) {
-    // Both headers store the name's length in 16 bits.
-    if (utf8Encoder.encode(entry.path).byteLength > U16_MAX) {
-      throw new Error(
-        `zip entry name is longer than ${U16_MAX} bytes: ${entry.path.slice(0, 64)}...`
-      );
-    }
-  }
+  assertNameLengthsFit(newEntries);
   if (
     projectedDirectoryExceedsCaps(dir, newEntries, options.forceZip64 === true)
   ) {

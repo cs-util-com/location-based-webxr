@@ -27,7 +27,6 @@ import {
   type SessionFileEntry,
 } from '../storage/session-folders';
 import {
-  entryPath,
   isFileEntry,
   matchFirstAction,
   PICKED_ZIP_LIMITS,
