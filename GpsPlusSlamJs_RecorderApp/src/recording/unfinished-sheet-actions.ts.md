@@ -76,7 +76,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 ## Known limits
 
-- A recording whose folder cannot be read during a scan is not settled by it: its card keeps an earlier match, also a `complete` one, and shows as not compared in the summary. The same holds when a complete zip of it was skipped for that reason and a later zip read the folder but was incomplete.
+- A recording whose folder cannot be read during a scan is not settled by it: its card keeps an earlier match, also a `complete` one. The summary counts such a card by the match it still shows (complete or missing files), not as "could not be compared"; only a card with no match at all is counted there. The same holds when a complete zip of it was skipped for that reason and a later zip read the folder but was incomplete: the card then shows the better of its earlier match and the incomplete one.
 - Each finished scan replaces the matches of every recording it compared, also a scan that found no zips at all, so the zips of one sheet are matched in one scan: a later scan of another folder that holds none of a recording's zips sets that card to `none`. Pick zips from several folders with "Pick zip files" in one go, or free the complete cards before scanning the next folder.
 - A new file gets `refPoints/` from the browser copy, and `sparse/` when it can be derived from it (a failed derivation leaves `sparse/` out and the zip is still written), and gets the old zip's carry-over only when the kept handle still reads without a new permission (after a reload Android asks again, and the save dialog has used the click); without a carry-over, a new file can still lack `qr/` and the in-memory session log (`diagnostics/`), so its notice says to keep both zips.
 
