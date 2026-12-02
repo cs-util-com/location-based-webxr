@@ -497,7 +497,7 @@ export function createUnfinishedSheetActions(
       const result = await matchPickedZips(candidates, sources, {
         signal: controller.signal,
         onProgress: (p) => {
-          if (runId !== matchRunId) return;
+          if (runId !== matchRunId || controller.signal.aborted) return;
           const now = Date.now();
           const phaseChanged = p.phase !== lastPhase;
           const done = p.checked >= p.total;
@@ -520,7 +520,7 @@ export function createUnfinishedSheetActions(
           );
         },
         onMatch: (key, outcome) => {
-          if (runId !== matchRunId) return;
+          if (runId !== matchRunId || controller.signal.aborted) return;
           recordCardMatch(key, outcome);
         },
       });

@@ -1043,4 +1043,76 @@ describe('unfinished sheet actions', () => {
     // Browser copy must still exist in OPFS.
     await expect(park.getDirectoryHandle(A.sessionName)).resolves.toBeDefined();
   });
+
+  // Why this test matters: complete() calls cancelMatch(), which aborts the
+  // scan signal without bumping matchRunId. If an in-flight zip inspection
+  // finishes after the write fails and the card reopens, onMatch must ignore
+  // it when aborted so stale pre-write evidence cannot stamp "complete".
+  it('ignores a late match from a cancelled scan after a failed write reopens the card', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+    await w.add('actions/000001.json', new TextReader('{"id":"A"}'));
+    const zipBytes = new Uint8Array(await (await w.close()).arrayBuffer());
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    (
+      (await sessionA.getDirectoryHandle('actions', {
+        create: true,
+      })) as InstanceType<typeof MockOPFSDirectoryHandle>
+    ).setStoredContent('000001.json', '{"id":"A"}');
+
+    let zipReadStarted!: () => void;
+    const zipReadStartedWait = new Promise<void>((r) => {
+      zipReadStarted = r;
+    });
+    let releaseZip!: () => void;
+    const zipGate = new Promise<void>((r) => {
+      releaseZip = r;
+    });
+    const slowZipHandle = {
+      name: 'a.zip',
+      getFile: async () => {
+        zipReadStarted();
+        await zipGate;
+        return new File([zipBytes], 'a.zip');
+      },
+    } as unknown as WritableFileHandle;
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      complete: vi.fn(() =>
+        Promise.resolve({ kind: 'failed' as const, message: 'No space left' })
+      ),
+      win: {
+        showOpenFilePicker: vi.fn(() => Promise.resolve([slowZipHandle])),
+      },
+    });
+
+    await t.actions.refresh();
+    const scanPromise = t.actions.matchFiles();
+    await zipReadStartedWait;
+
+    // Starting Complete cancels the active scan, then the write fails and the card reopens.
+    await t.actions.complete(keyA, 'same-file');
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch).toBeNull();
+
+    // The cancelled scan's in-flight zip read now resolves.
+    releaseZip();
+    await scanPromise;
+
+    expect(t.card(keyA)?.zipMatch).toBeNull();
+    expect(t.sheet().matchScan?.running).toBe(false);
+    expect(t.sheet().matchScan?.cancelled).toBe(true);
+  });
 });
