@@ -850,12 +850,18 @@ export function createUnfinishedSheetActions(
     const store = deps.getStore();
     store.dispatch(freeCompleteStarted(dialog.keys));
     store.dispatch(queueStopped());
-    // One deadline for the whole run: a stalled folder stalls every zip
-    // of it, and N cards must not wait N times.
+    // One deadline shared by the reads: a stalled folder stalls every zip
+    // of it, and N cards must not wait N times. Each card whose read
+    // answered renews it, so it bounds a stall, not a run that is only
+    // slow over many cards.
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
+    let timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
+    const renew = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
+    };
     try {
-      await freeEach(dialog.keys, deadline.signal);
+      await freeEach(dialog.keys, deadline.signal, renew);
     } finally {
       clearTimeout(timer);
     }
@@ -864,7 +870,8 @@ export function createUnfinishedSheetActions(
 
   async function freeEach(
     keys: readonly string[],
-    deadline: AbortSignal
+    deadline: AbortSignal,
+    renew: () => void
   ): Promise<void> {
     for (const key of keys) {
       const card = cardOf(key);
@@ -880,6 +887,7 @@ export function createUnfinishedSheetActions(
       const recheck = await recheckMatch(card, deadline);
       if (recheck.kind === 'changed') keepChanged(card, recheck);
       else await freeMatched(card, recheck.outcome);
+      if (!(recheck.kind === 'changed' && recheck.unread === true)) renew();
     }
   }
 

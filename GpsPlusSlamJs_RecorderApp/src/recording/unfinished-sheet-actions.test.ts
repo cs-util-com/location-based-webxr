@@ -1616,6 +1616,36 @@ describe('Free reads the matched zip again', () => {
     expect(t.card(keyA)?.notice?.text).toContain('could not be read');
   });
 
+  // Why this test matters: the deadline bounds a stall, not the run. Reads
+  // that each answer, but together take longer than one deadline (large
+  // zips, a slow card), must still free every card; cutting the run short
+  // would tell the user to pick zips that were never touched.
+  it('frees every card when each read answers but the run outlasts one deadline', async () => {
+    const t = await freeFixture();
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    const slow = (RECHECK_TIMEOUT_MS * 3) / 4;
+    open.mockImplementation(
+      (ref) =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(answer(ref)), slow);
+        })
+    );
+    vi.useFakeTimers();
+    try {
+      t.actions.askFreeComplete();
+      const freeing = t.actions.confirmFreeComplete();
+      for (let i = 0; i < 4; i++) await vi.advanceTimersByTimeAsync(slow);
+      await freeing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.card(keyB)?.phase).toBe('done');
+  });
+
   // Why this test matters: when the zip is untouched but the browser copy
   // gained files after the match, telling the user the zip changed sends
   // them to pick a zip that is fine; the notice must name what happened.
