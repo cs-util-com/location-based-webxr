@@ -710,13 +710,14 @@ describe('matchPickedZips', () => {
   // Why this test matters: the end-marker exception applies only when the
   // missing path itself is the highest-numbered action. If an earlier action
   // (000002) is missing while the highest action (000003) is a bare end marker
-  // already present in the zip, the zip misses real recorded data and must
-  // stay incomplete.
+  // already present in the zip, the zip misses a recorded action and must
+  // stay incomplete. The missing action is a bare end marker itself, so only
+  // the check that it is the highest action keeps the zip incomplete.
   it('does not count a zip complete when an earlier action is missing while the highest action is a bare end marker', async () => {
     const session = await makeSession('recording-missing-earlier', {
       'session.json': '{"contextTag":"park"}',
       'actions/000001.json': '{"type":"recording/startSession","s":6}',
-      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
       'actions/000003.json': '{"type":"recording/endSession"}',
     });
     const zip = await makeZip({
