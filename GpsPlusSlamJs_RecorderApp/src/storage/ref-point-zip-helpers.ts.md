@@ -33,7 +33,9 @@ callers, `ref-point-recovery.ts` and `ref-point-loader.ts`. (A third,
   (16 MiB) under one `DecompressionBudget` for the archive. A directory past
   `maxDirectoryBytes` or `maxEntries` rejects the whole call with
   `ArchiveLimitError`, as a non-zip already did; an entry past the text cap
-  or the archive's total is one more entry error in `errors`.
+  or the archive's total is one more entry error in `errors`; a
+  `total-bytes` refusal is the last one, since the allowance is never given
+  back and every later entry would be refused the same way.
 
 ## Examples
 
@@ -48,8 +50,9 @@ const { items, errors } = await extractRefPointEntriesFromZip(
 
 ## Tests
 
-- `ref-point-zip-helpers.test.ts`: a well-formed definition read, and one
-  padded past the text cap refused as one entry error.
+- `ref-point-zip-helpers.test.ts`: a well-formed definition read, one
+  padded past the text cap refused as one entry error, and a refusal at the
+  archive total stopping the walk (one error, not one per remaining entry).
 - `ref-point-recovery.test.ts`,
   `ref-point-recovery.property.test.ts` and `ref-point-loader.test.ts`
   exercise it through its callers (round-trip ZIP → parse → validate →

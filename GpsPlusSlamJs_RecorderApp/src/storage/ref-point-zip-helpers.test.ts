@@ -61,3 +61,26 @@ describe('extractRefPointEntriesFromZip', () => {
     expect(errors[0]).toMatch(/^x\.zip\/refPoints\/a\.json: .*too large/);
   });
 });
+
+describe('extractRefPointEntriesFromZip past the archive total', () => {
+  it('stops at the first total-bytes refusal instead of one error per entry', async () => {
+    // Five definitions just under the text cap pass the 64 MiB floor on the
+    // fifth, which is charged up to the last chunk that fit. The allowance
+    // is never given back, so every later entry larger than that remainder
+    // would inflate one more chunk and be refused the same way: a sixth
+    // must not add a second error.
+    const big = DEFINITION + ' '.repeat(15 * 1024 * 1024);
+    const files: Record<string, string> = {};
+    for (let i = 1; i <= 5; i += 1) files[`refPoints/big${i}.json`] = big;
+    files['refPoints/big6.json'] = DEFINITION + ' '.repeat(1024 * 1024);
+    const zip = await deflatedZip(files);
+    const { errors } = await extractRefPointEntriesFromZip(
+      zip,
+      'x.zip',
+      isRefPointDefinitionShape,
+      (def) => def.id
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^x\.zip\/refPoints\/big5\.json: /);
+  });
+});

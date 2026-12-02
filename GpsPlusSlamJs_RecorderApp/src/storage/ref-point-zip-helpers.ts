@@ -13,6 +13,7 @@
 
 import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
 import {
+  ArchiveLimitError,
   DecompressionBudget,
   readZipEntryText,
 } from 'gps-plus-slam-app-framework/storage';
@@ -74,8 +75,9 @@ export function isRefPointDefinitionShape(
  * The zip may be any file in the user's folder, so it is read under the
  * archive caps (`withCappedZipEntries`, which closes its reader on every
  * path): a directory past them rejects the whole call with
- * `ArchiveLimitError`; an entry inflating past `maxTextEntryBytes` or the
- * archive's `DecompressionBudget` is one more entry error.
+ * `ArchiveLimitError`; an entry inflating past `maxTextEntryBytes` is one
+ * more entry error, and one passing the archive's `DecompressionBudget` is
+ * the last: the loop stops there.
  */
 export async function extractRefPointEntriesFromZip<T>(
   zipBlob: Blob,
@@ -124,6 +126,14 @@ export async function extractRefPointEntriesFromZip<T>(
         errors.push(
           `${zipFileName}/${entry.filename}: ${(entryErr as Error).message}`
         );
+        // The archive's total is spent for good: every later entry would
+        // inflate one more chunk and be refused the same way.
+        if (
+          entryErr instanceof ArchiveLimitError &&
+          entryErr.kind === 'total-bytes'
+        ) {
+          break;
+        }
       }
     }
   });
