@@ -523,4 +523,66 @@ describe('zip-append', () => {
       expect(bytesRes.message).toContain('safety caps');
     }
   });
+
+  // Why this test matters: when the UTF-8 flag (bit 11) is unset, ZIP filenames
+  // use CP437 rather than UTF-8; decoding non-ASCII CP437 bytes as UTF-8 would
+  // disagree with zip.js and cause tryAppendZip to append duplicate entries.
+  it('falls back on non-ASCII entry filenames without the UTF-8 flag while accepting UTF-8 names', async () => {
+    const utf8Bytes = await makeZip({ 'images/café.jpg': 'hello' });
+    expect(await inspectZipDirectory(new Blob([utf8Bytes]))).toMatchObject({
+      kind: 'ok',
+    });
+
+    const cp437Bytes = utf8Bytes.slice();
+    const cdStart = cp437Bytes.findIndex(
+      (_, i) =>
+        cp437Bytes[i] === 0x50 &&
+        cp437Bytes[i + 1] === 0x4b &&
+        cp437Bytes[i + 2] === 0x01 &&
+        cp437Bytes[i + 3] === 0x02
+    );
+    expect(cdStart).toBeGreaterThan(0);
+    // Clear bit 11 (FLAG_UTF8 = 0x0800 -> byte +9 bit 0x08).
+    cp437Bytes[cdStart + 9] = (cp437Bytes[cdStart + 9] ?? 0) & ~0x08;
+
+    expect(await inspectZipDirectory(new Blob([cp437Bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+  });
+
+  // Why this test matters: an archive at the directory cap passes inspection,
+  // but appending another entry would produce an output directory exceeding
+  // ZIP_APPEND_DIRECTORY_LIMITS that read-back would reject.
+  it('falls back when appending would exceed the output directory entry or byte caps', async () => {
+    const oldBytes = await makeZip({ 'a.txt': 'hello' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const atEntryCap = {
+      ...dir,
+      entryCount: ZIP_APPEND_DIRECTORY_LIMITS.maxEntries,
+    };
+    expect(
+      await appendEntriesToZipFile(handle, atEntryCap, [
+        appendEntry('b.txt', 'world'),
+      ])
+    ).toMatchObject({ kind: 'fallback', reason: 'unreadable-directory' });
+
+    const atByteCap = {
+      ...dir,
+      cdSize: ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes,
+    };
+    expect(
+      await appendEntriesToZipFile(handle, atByteCap, [
+        appendEntry('b.txt', 'world'),
+      ])
+    ).toMatchObject({ kind: 'fallback', reason: 'unreadable-directory' });
+
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(oldBytes);
+  });
 });

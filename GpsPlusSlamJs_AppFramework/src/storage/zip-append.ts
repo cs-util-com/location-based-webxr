@@ -567,6 +567,18 @@ function recordEntrySize(
   tally.entries.set(path, prev === undefined || prev === size ? size : null);
 }
 
+function decodeEntryName(
+  nameBytes: Uint8Array,
+  flags: number
+): string | null {
+  if ((flags & FLAG_UTF8) === 0) {
+    for (let i = 0; i < nameBytes.byteLength; i += 1) {
+      if (nameBytes[i]! >= 0x80) return null;
+    }
+  }
+  return normalizePath(utf8Decoder.decode(nameBytes));
+}
+
 function parseCentralDirectoryEntry(
   cdBytes: Uint8Array,
   view: DataView,
@@ -605,11 +617,16 @@ function parseCentralDirectoryEntry(
   if ('kind' in sizes) return sizes;
   const refused = placementFallback(sizes, nameLen, cdOffset);
   if (refused !== null) return refused;
-  const path = normalizePath(
-    utf8Decoder.decode(
-      cdBytes.subarray(pos + CDFH_FIXED_LEN, pos + CDFH_FIXED_LEN + nameLen)
-    )
+  const path = decodeEntryName(
+    cdBytes.subarray(pos + CDFH_FIXED_LEN, pos + CDFH_FIXED_LEN + nameLen),
+    flags
   );
+  if (path === null) {
+    return fallback(
+      'unreadable-directory',
+      'Non-ASCII CP437 entry filename cannot be appended safely'
+    );
+  }
   recordEntrySize(tally, path, sizes.uncompressedSize);
   return nextPos;
 }
@@ -1001,6 +1018,29 @@ async function writeUpdatedDirectoryAndClose(
   };
 }
 
+function projectedDirectoryExceedsCaps(
+  dir: ParsedZipDirectory,
+  newEntries: readonly ZipAppendEntry[],
+  forceZip64: boolean
+): boolean {
+  if (
+    dir.entryCount + newEntries.length >
+    ZIP_APPEND_DIRECTORY_LIMITS.maxEntries
+  ) {
+    return true;
+  }
+  let projectedBytes = dir.cdSize;
+  for (const entry of newEntries) {
+    const nameLen = utf8Encoder.encode(entry.path).byteLength;
+    const extraLen = forceZip64 || entry.size >= U32_MAX ? 28 : 0;
+    projectedBytes += CDFH_FIXED_LEN + nameLen + extraLen;
+    if (projectedBytes > ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Append `newEntries` in place to `fileHandle` starting at `dir.cdOffset`,
  * copying old central directory records byte for byte and writing updated end
@@ -1027,6 +1067,14 @@ export async function appendEntriesToZipFile(
     };
   }
   assertSafeZipEntryPaths(newEntries.map((e) => e.path));
+  if (
+    projectedDirectoryExceedsCaps(dir, newEntries, options.forceZip64 === true)
+  ) {
+    return fallback(
+      'unreadable-directory',
+      'Appended central directory would exceed safety caps'
+    );
+  }
 
   const opened = await openSeekableWritable(fileHandle, dir);
   if ('kind' in opened) return opened;
