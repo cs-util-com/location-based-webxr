@@ -83,6 +83,9 @@ export type ZipMatchOutcome =
       readonly filesFound: number;
       readonly missingImages: number;
       readonly missingOther: number;
+      /** True when every session file already in the zip has the same byte size
+       *  as the browser copy, so in-place append can add only the missing files. */
+      readonly allExistingSizesMatch: boolean;
       readonly writableHandle: WritableFileHandle | null;
     };
 
@@ -496,6 +499,7 @@ function buildOutcome(
     filesFound: cmp.filesFound,
     missingImages: cmp.missingImages,
     missingOther: cmp.missingOther,
+    allExistingSizesMatch: cmp.absentPaths.size === cmp.missingPaths.length,
     writableHandle: zip.writableHandle,
   };
 }

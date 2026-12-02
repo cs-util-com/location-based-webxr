@@ -173,6 +173,7 @@ describe('matchPickedZips', () => {
       filesFound: 3,
       missingImages: 2,
       missingOther: 0,
+      allExistingSizesMatch: true,
       writableHandle: pickedHandle,
     });
     expect(result.matches.get('c')).toEqual({
@@ -184,6 +185,7 @@ describe('matchPickedZips', () => {
       filesFound: 3,
       missingImages: 0,
       missingOther: 1,
+      allExistingSizesMatch: false,
       writableHandle: null,
     });
     expect(result.matches.has('d')).toBe(false);
@@ -729,5 +731,51 @@ describe('matchPickedZips', () => {
     );
 
     expect(result.matches.get('earlier')?.status).toBe('incomplete');
+  });
+
+  // Why this test matters: the space estimator chooses between the ~2x append
+  // figure and the ~3x rebuild figure based on whether every existing entry in
+  // the matched zip kept its size.
+  it('sets allExistingSizesMatch true when only entries are missing and false on a size mismatch', async () => {
+    const missingSession = await makeSession('recording-space-append', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":7}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+    const missingZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":7}',
+    });
+
+    const mismatchSession = await makeSession('recording-space-rebuild', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":8}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+    });
+    const mismatchZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":8}',
+      'actions/000002.json': 'shorter',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'append', openSession: () => Promise.resolve(missingSession) },
+        { key: 'rebuild', openSession: () => Promise.resolve(mismatchSession) },
+      ],
+      [
+        zipSource('append.zip', missingZip),
+        zipSource('rebuild.zip', mismatchZip),
+      ]
+    );
+
+    expect(result.matches.get('append')).toMatchObject({
+      status: 'incomplete',
+      allExistingSizesMatch: true,
+    });
+    expect(result.matches.get('rebuild')).toMatchObject({
+      status: 'incomplete',
+      allExistingSizesMatch: false,
+    });
   });
 });

@@ -72,6 +72,7 @@ export type CardZipMatch =
       readonly filesFound: number;
       readonly missingImages: number;
       readonly missingOther: number;
+      readonly allExistingSizesMatch?: boolean;
     }
   | { readonly status: 'none' }
   | { readonly status: 'uncomparable'; readonly reason: ZipUncomparableReason };
@@ -691,7 +692,10 @@ export function selectSpaceShortfall(
         ? {
             browserBytes,
             oldZipBytes: c.zipMatch.zipBytes,
-            mode: 'append' as const,
+            mode:
+              c.zipMatch.allExistingSizesMatch === true
+                ? ('append' as const)
+                : ('rewrite' as const),
           }
         : browserBytes;
     });

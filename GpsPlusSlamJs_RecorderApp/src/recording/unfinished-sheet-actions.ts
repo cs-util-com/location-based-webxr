@@ -390,6 +390,7 @@ export function createUnfinishedSheetActions(
       filesFound: outcome.filesFound,
       missingImages: outcome.missingImages,
       missingOther: outcome.missingOther,
+      allExistingSizesMatch: outcome.allExistingSizesMatch,
     };
   }
 

@@ -326,6 +326,7 @@ describe('unfinished sheet slice', () => {
           filesFound: 2,
           missingImages: 2,
           missingOther: 0,
+          allExistingSizesMatch: true,
         },
       })
     );
@@ -389,6 +390,7 @@ describe('unfinished sheet slice', () => {
           filesFound: 2,
           missingImages: 2,
           missingOther: 0,
+          allExistingSizesMatch: true,
         },
       })
     );
@@ -500,5 +502,59 @@ describe('unfinished sheet slice', () => {
       status: 'uncomparable',
       reason: 'folder-unreadable',
     });
+  });
+
+  // Why this test matters: an incomplete zip whose existing entries all keep
+  // their sizes uses the ~2x in-place append path, while one with a size
+  // mismatch falls back to the ~3x full rebuild; selectSpaceShortfall must
+  // cost each path accurately.
+  it('uses the 2x append estimate when existing sizes match and 3x rebuild otherwise', () => {
+    const MB = 1024 * 1024;
+    const browserBytes = 100 * MB;
+    const zipBytes = 80 * MB;
+    const base = reduce(
+      reduce(loaded(), cardStatsFound({ key: keyA, images: 10, bytes: browserBytes })),
+      spaceChecked(10 * MB)
+    );
+
+    const appendState = reduce(
+      base,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 10,
+          filesFound: 8,
+          missingImages: 2,
+          missingOther: 0,
+          allExistingSizesMatch: true,
+        },
+      })
+    );
+    const rebuildState = reduce(
+      base,
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'incomplete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes,
+          filesChecked: 10,
+          filesFound: 8,
+          missingImages: 2,
+          missingOther: 0,
+          allExistingSizesMatch: false,
+        },
+      })
+    );
+
+    const appendNeed = selectSpaceShortfall(appendState)!.neededBytes;
+    const rebuildNeed = selectSpaceShortfall(rebuildState)!.neededBytes;
+    // Append needs ~2x zip (180 MB) + recording budget; rebuild needs 2*browser + oldZip (280 MB) + budget.
+    expect(rebuildNeed - appendNeed).toBe(100 * MB);
   });
 });
