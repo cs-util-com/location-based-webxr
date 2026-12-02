@@ -80,8 +80,10 @@ export type CardZipMatch =
 /** Progress and outcome of the sheet's read-only zip matching scan. */
 interface MatchScanState {
   readonly running: boolean;
+  readonly phase: 'reading' | 'indexing' | 'zips';
   readonly checked: number;
   readonly total: number;
+  readonly sessionFilesRead: number;
   readonly unreadable: number;
   readonly cancelled: boolean;
   readonly notice: string | null;
@@ -403,24 +405,56 @@ const unfinishedSheetSlice = createSlice({
       const total = isCount(action.payload) ? action.payload : 0;
       state.matchScan = {
         running: true,
+        phase: total > 0 ? 'indexing' : 'reading',
         checked: 0,
         total,
+        sessionFilesRead: 0,
         unreadable: 0,
         cancelled: false,
         notice: null,
       };
     },
-    /** Read-only zip matching moved forward (monotonic). */
+    /** Read-only zip matching moved forward (monotonic within each phase). */
     matchScanProgressed(
       state,
-      action: PayloadAction<{ checked: number; total: number }>
+      action: PayloadAction<{
+        phase?: 'indexing' | 'zips';
+        checked: number;
+        total: number;
+        sessionFilesRead?: number;
+      }>
     ) {
       if (!state.matchScan?.running) return;
-      const { checked, total } = action.payload ?? {};
-      if (!isCount(checked) || !isCount(total) || checked > total) return;
-      if (checked < state.matchScan.checked) return;
+      const { phase, checked, total, sessionFilesRead } = action.payload ?? {};
+      const nextPhase = phase ?? 'zips';
+      const nextFiles =
+        sessionFilesRead !== undefined
+          ? sessionFilesRead
+          : state.matchScan.sessionFilesRead;
+      if (
+        !isCount(checked) ||
+        !isCount(total) ||
+        checked > total ||
+        !isCount(nextFiles)
+      ) {
+        return;
+      }
+      const samePhase = nextPhase === state.matchScan.phase;
+      if (samePhase) {
+        if (checked < state.matchScan.checked) return;
+        if (
+          checked === state.matchScan.checked &&
+          nextFiles < state.matchScan.sessionFilesRead
+        ) {
+          return;
+        }
+      } else if (state.matchScan.phase === 'zips' && nextPhase === 'indexing') {
+        return;
+      }
+      state.matchScan.phase = nextPhase;
       state.matchScan.checked = checked;
       state.matchScan.total = total;
+      state.matchScan.sessionFilesRead = nextFiles;
     },
     /** A picked zip matched an open card; upgrades only. */
     cardZipMatched(
@@ -456,8 +490,10 @@ const unfinishedSheetSlice = createSlice({
       }
       state.matchScan = {
         running: false,
+        phase: 'zips',
         checked: p.checked,
         total: p.total,
+        sessionFilesRead: state.matchScan?.sessionFilesRead ?? 0,
         unreadable: p.unreadable,
         cancelled: Boolean(p.cancelled),
         notice: p.notice,

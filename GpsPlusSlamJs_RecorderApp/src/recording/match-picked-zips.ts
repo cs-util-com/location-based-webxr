@@ -42,6 +42,8 @@ const ZIP_FILE = /\.zip$/i;
 const MAX_DIR_DEPTH = 3;
 /** Yield periodically so Cancel clicks and scrolling stay responsive on large lists. */
 const YIELD_EVERY_ZIPS = 10;
+/** Emit progress every N OPFS files read while walking a matched session folder. */
+const SESSION_FILE_PROGRESS_STEP = 25;
 
 /** One picked zip source to inspect (read-only). */
 export interface PickedZipSource {
@@ -81,9 +83,11 @@ export type ZipMatchOutcome =
       readonly writableHandle: WritableFileHandle | null;
     };
 
-interface MatchProgressReport {
+export interface MatchProgressReport {
+  readonly phase: 'indexing' | 'zips';
   readonly checked: number;
   readonly total: number;
+  readonly sessionFilesRead: number;
 }
 
 interface MatchPickedZipsOptions {
@@ -256,11 +260,13 @@ interface IndexedSessionsResult {
 /** Index sessions by their first action, recording why any skipped session could not be compared. */
 async function indexSessions(
   sessions: readonly MatchCandidateSession[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onProgress?: (progress: MatchProgressReport) => void
 ): Promise<IndexedSessionsResult> {
   const index = new Map<string, IndexedSession[]>();
   const comparedKeys = new Set<string>();
   const uncomparable = new Map<string, UncomparableReason>();
+  let indexedCount = 0;
   for (const candidate of sessions) {
     if (signal?.aborted) break;
     let handle: FileSystemDirectoryHandle | null;
@@ -269,15 +275,36 @@ async function indexSessions(
     } catch (err) {
       log.warn(`Could not open ${candidate.key} for matching:`, err);
       uncomparable.set(candidate.key, 'folder-unreadable');
+      indexedCount += 1;
+      onProgress?.({
+        phase: 'indexing',
+        checked: indexedCount,
+        total: sessions.length,
+        sessionFilesRead: 0,
+      });
       continue;
     }
     if (handle === null) {
       uncomparable.set(candidate.key, 'folder-unreadable');
+      indexedCount += 1;
+      onProgress?.({
+        phase: 'indexing',
+        checked: indexedCount,
+        total: sessions.length,
+        sessionFilesRead: 0,
+      });
       continue;
     }
     const firstAction = await readSessionFirstAction(handle);
     if (firstAction === null) {
       uncomparable.set(candidate.key, 'no-first-action');
+      indexedCount += 1;
+      onProgress?.({
+        phase: 'indexing',
+        checked: indexedCount,
+        total: sessions.length,
+        sessionFilesRead: 0,
+      });
       continue;
     }
     comparedKeys.add(candidate.key);
@@ -291,6 +318,14 @@ async function indexSessions(
     };
     if (bucket === undefined) index.set(bucketKey, [entry]);
     else bucket.push(entry);
+    indexedCount += 1;
+    onProgress?.({
+      phase: 'indexing',
+      checked: indexedCount,
+      total: sessions.length,
+      sessionFilesRead: 0,
+    });
+    await maybeYield(indexedCount, signal);
   }
   dropAmbiguousSessions(index, comparedKeys, uncomparable);
   return { index, comparedKeys, uncomparable };
@@ -361,7 +396,8 @@ async function inspectOneZip(
   zip: PickedZipSource,
   indexed: IndexedSessionsResult,
   matches: Map<string, ZipMatchOutcome>,
-  onMatch?: (key: string, match: ZipMatchOutcome) => void
+  onMatch?: (key: string, match: ZipMatchOutcome) => void,
+  onSessionFileRead?: () => void
 ): Promise<boolean> {
   let file: File;
   try {
@@ -389,7 +425,9 @@ async function inspectOneZip(
           let sessionFiles = session.files;
           if (sessionFiles === null) {
             try {
-              sessionFiles = await listSessionFiles(session.handle);
+              sessionFiles = await listSessionFiles(session.handle, () =>
+                onSessionFileRead?.()
+              );
               session.files = sessionFiles;
             } catch (err) {
               log.warn(
@@ -438,10 +476,11 @@ export async function matchPickedZips(
 ): Promise<MatchRunResult> {
   const { signal, onProgress, onMatch } = options;
   const matches = new Map<string, ZipMatchOutcome>();
-  const indexed = await indexSessions(sessions, signal);
+  const indexed = await indexSessions(sessions, signal, onProgress);
   const total = zips.length;
   let checked = 0;
   let unreadable = 0;
+  let sessionFilesRead = 0;
 
   for (const zip of zips) {
     if (signal?.aborted) {
@@ -455,10 +494,15 @@ export async function matchPickedZips(
         cancelled: true,
       };
     }
-    const ok = await inspectOneZip(zip, indexed, matches, onMatch);
+    const ok = await inspectOneZip(zip, indexed, matches, onMatch, () => {
+      sessionFilesRead += 1;
+      if (sessionFilesRead % SESSION_FILE_PROGRESS_STEP === 0) {
+        onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });
+      }
+    });
     if (!ok) unreadable += 1;
     checked += 1;
-    onProgress?.({ checked, total });
+    onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });
     await maybeYield(checked, signal);
   }
 

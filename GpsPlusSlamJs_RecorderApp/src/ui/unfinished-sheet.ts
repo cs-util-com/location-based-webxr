@@ -650,10 +650,16 @@ function matchSection(
   if (scan?.running) {
     const bar = el('div', 'notice n-info match-progress');
     bar.setAttribute('role', 'status');
-    const label =
-      scan.total > 0
-        ? `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}`
-        : 'Reading zips…';
+    let label = 'Reading zips…';
+    if (scan.phase === 'indexing' && scan.total > 0) {
+      label = `Reading recording ${scan.checked} of ${scan.total}…`;
+    } else if (scan.phase === 'zips' && scan.total > 0) {
+      const filesPart =
+        scan.sessionFilesRead > 0
+          ? ` (${scan.sessionFilesRead} file${scan.sessionFilesRead === 1 ? '' : 's'} read)`
+          : '';
+      label = `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}${filesPart}`;
+    }
     bar.append(
       el('p', '', label),
       button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')

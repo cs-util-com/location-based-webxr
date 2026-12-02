@@ -243,10 +243,12 @@ export interface SessionFileEntry {
  * Every file under `folder`, using the framework zip writer's
  * {@link listDirectoryFiles} walk so relative paths stay identical to what
  * `zip-export.ts` writes into a session zip, with each file's byte size and
- * whether it is an image.
+ * whether it is an image. When `onFile` is given, it is called after each
+ * file's metadata is read.
  */
 export async function listSessionFiles(
-  folder: FileSystemDirectoryHandle
+  folder: FileSystemDirectoryHandle,
+  onFile?: (filesRead: number) => void
 ): Promise<SessionFileEntry[]> {
   const files = await listDirectoryFiles(folder);
   const out: SessionFileEntry[] = [];
@@ -259,6 +261,7 @@ export async function listSessionFiles(
       size: file.size,
       isImage: IMAGE_FILE.test(entry.name),
     });
+    onFile?.(out.length);
   }
   return out;
 }

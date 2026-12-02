@@ -24,7 +24,7 @@ again into each store.
 - `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, freeBytes, matchScan }`.
   - `checking`: a load runs; `failedAgain`: the last load failed after a failed one.
   - `queueStop`: `{ at }`, the card "Complete all" stopped at (null when its guide was left); the view words it.
-  - `matchScan`: `{ running, checked, total, unreadable, cancelled, notice } | null`.
+  - `matchScan`: `{ running, phase, checked, total, sessionFilesRead, unreadable, cancelled, notice } | null`.
 - `SheetDialog`: one of these three:
   - `{ kind: 'guide', key }` names the file to pick;
   - `{ kind: 'loss', keys }` confirms a loss;

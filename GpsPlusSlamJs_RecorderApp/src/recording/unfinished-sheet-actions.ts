@@ -62,7 +62,10 @@ import {
   type PickedZipSource,
   type ZipMatchOutcome,
 } from './match-picked-zips';
-import { throttleProgress } from './progress-throttle';
+import {
+  PROGRESS_INTERVAL_MS,
+  throttleProgress,
+} from './progress-throttle';
 import type {
   ReleaseOutcome,
   ReleaseProof,
@@ -490,21 +493,30 @@ export function createUnfinishedSheetActions(
         openSession: async () =>
           (await deps.openRecording(refOf(card)))?.session ?? null,
       }));
-    const reportProgress = throttleProgress((p) => {
-      if (runId !== matchRunId) return;
-      store.dispatch(
-        matchScanProgressed({ checked: p.filesDone, total: p.filesTotal })
-      );
-    });
+    let lastProgressAt = -Infinity;
+    let lastPhase: 'indexing' | 'zips' | null = null;
     try {
       const result = await matchPickedZips(candidates, sources, {
         signal: controller.signal,
-        onProgress: (p) =>
-          reportProgress({
-            filesDone: p.checked,
-            filesTotal: p.total,
-            bytesDone: 0,
-          }),
+        onProgress: (p) => {
+          if (runId !== matchRunId) return;
+          const now = Date.now();
+          const phaseChanged = p.phase !== lastPhase;
+          const done = p.checked >= p.total;
+          if (!phaseChanged && !done && now - lastProgressAt < PROGRESS_INTERVAL_MS) {
+            return;
+          }
+          lastProgressAt = now;
+          lastPhase = p.phase;
+          store.dispatch(
+            matchScanProgressed({
+              phase: p.phase,
+              checked: p.checked,
+              total: p.total,
+              sessionFilesRead: p.sessionFilesRead,
+            })
+          );
+        },
         onMatch: (key, outcome) => {
           if (runId !== matchRunId) return;
           recordCardMatch(key, outcome);

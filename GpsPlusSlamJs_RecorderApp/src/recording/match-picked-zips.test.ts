@@ -321,7 +321,7 @@ describe('matchPickedZips', () => {
       ...Array.from({ length: 19 }, (_, i) => zipSource(`o-${i}.zip`, other)),
     ];
     const controller = new AbortController();
-    const seen: Array<{ checked: number; total: number }> = [];
+    const seen: Array<{ phase: string; checked: number; total: number }> = [];
 
     const result = await matchPickedZips(
       [{ key: 'r1', openSession: () => Promise.resolve(s1) }],
@@ -330,17 +330,18 @@ describe('matchPickedZips', () => {
         signal: controller.signal,
         onProgress: (p) => {
           seen.push(p);
-          if (p.checked === 5) controller.abort();
+          if (p.phase === 'zips' && p.checked === 5) controller.abort();
         },
       }
     );
 
+    const zipSeen = seen.filter((p) => p.phase === 'zips');
     expect(result.cancelled).toBe(true);
     expect(result.checked).toBe(5);
     expect(result.total).toBe(20);
-    expect(seen).toHaveLength(5);
-    expect(seen[0]).toEqual({ checked: 1, total: 20 });
-    expect(seen[4]).toEqual({ checked: 5, total: 20 });
+    expect(zipSeen).toHaveLength(5);
+    expect(zipSeen[0]).toMatchObject({ checked: 1, total: 20 });
+    expect(zipSeen[4]).toMatchObject({ checked: 5, total: 20 });
     expect(result.matches.get('r1')?.status).toBe('complete');
   });
 
@@ -543,5 +544,57 @@ describe('matchPickedZips', () => {
     expect(result.comparedKeys.size).toBe(0);
     expect(result.uncomparable.get('dup-1')).toBe('ambiguous');
     expect(result.uncomparable.get('dup-2')).toBe('ambiguous');
+  });
+
+  // Why this test matters: reading ~200 OPFS sessions of hundreds of files
+  // each can take tens of seconds on a phone; progress must advance during
+  // session indexing and while reading session files so the sheet never looks
+  // stalled.
+  it('reports progress while indexing sessions and while reading session files', async () => {
+    const files: Record<string, string> = {
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"many-files"}',
+    };
+    for (let i = 1; i <= 30; i += 1) {
+      files[`images/frame-${String(i).padStart(6, '0')}.jpg`] = `img-${i}`;
+    }
+    const s1 = await makeSession('recording-many', files);
+    const s2 = await makeSession('recording-other', {
+      'session.json': '{}',
+      'actions/000001.json': '{"id":"other"}',
+    });
+    const z1 = await makeZip(files);
+
+    const events: Array<{
+      phase?: string;
+      checked: number;
+      total: number;
+      sessionFilesRead?: number;
+    }> = [];
+    await matchPickedZips(
+      [
+        { key: 'many', openSession: () => Promise.resolve(s1) },
+        { key: 'other', openSession: () => Promise.resolve(s2) },
+      ],
+      [zipSource('z1.zip', z1)],
+      { onProgress: (p) => events.push(p) }
+    );
+
+    const indexing = events.filter((e) => e.phase === 'indexing');
+    expect(indexing.map((e) => [e.checked, e.total])).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+    const zipEvents = events.filter((e) => e.phase === 'zips');
+    expect(zipEvents.length).toBeGreaterThanOrEqual(2);
+    expect(
+      zipEvents.some((e) => (e.sessionFilesRead ?? 0) >= 25 && e.checked === 0)
+    ).toBe(true);
+    expect(zipEvents.at(-1)).toMatchObject({
+      phase: 'zips',
+      checked: 1,
+      total: 1,
+      sessionFilesRead: 32,
+    });
   });
 });

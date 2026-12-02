@@ -624,8 +624,19 @@ describe('unfinished sheet view', () => {
 
     // Progress while matching keeps card buttons enabled and offers Cancel.
     t.store.dispatch(matchScanStarted(189));
-    t.store.dispatch(matchScanProgressed({ checked: 40, total: 189 }));
-    expect(text(t.r.sheet)).toContain('Checked 40 of 189 zips');
+    t.store.dispatch(
+      matchScanProgressed({ phase: 'indexing', checked: 12, total: 50 })
+    );
+    expect(text(t.r.sheet)).toContain('Reading recording 12 of 50');
+    t.store.dispatch(
+      matchScanProgressed({
+        phase: 'zips',
+        checked: 40,
+        total: 189,
+        sessionFilesRead: 120,
+      })
+    );
+    expect(text(t.r.sheet)).toContain('Checked 40 of 189 zips (120 files read)');
     const completeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
       `button[data-act="guide"][data-key="${keyA}"]`
     );
