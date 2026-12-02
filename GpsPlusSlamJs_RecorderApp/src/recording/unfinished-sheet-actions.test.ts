@@ -1145,4 +1145,84 @@ describe('unfinished sheet actions', () => {
     expect(t.card(keyA)?.notice?.text).toContain('end marker');
     expect(t.card(keyA)?.notice?.text).not.toContain('every file is in');
   });
+
+  // Why this test matters: a full zip provides stronger proof than a
+  // marker-only zip; even when the marker-only match came from a writable
+  // multi-file pick, a full zip found later via folder scan must replace it.
+  it('lets a full zip from a folder scan replace a writable end-marker-only match', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+
+    const buildZip = async (entries: Record<string, string>) => {
+      const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+      for (const [p, v] of Object.entries(entries)) {
+        await w.add(p, new TextReader(v));
+      }
+      return new Uint8Array(await (await w.close()).arrayBuffer());
+    };
+
+    const sessionA = new MockOPFSDirectoryHandle('recording-1000');
+    const actionsDir = (await sessionA.getDirectoryHandle('actions', {
+      create: true,
+    })) as InstanceType<typeof MockOPFSDirectoryHandle>;
+    actionsDir.setStoredContent('000001.json', '{"id":"A"}');
+    actionsDir.setStoredContent(
+      '000002.json',
+      '{"type":"recording/endSession"}'
+    );
+
+    const markerOnlyZip = await buildZip({
+      'actions/000001.json': '{"id":"A"}',
+    });
+    const fullZip = await buildZip({
+      'actions/000001.json': '{"id":"A"}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+
+    const pickDir = new MockOPFSDirectoryHandle('Picked');
+    pickDir.setStoredContent('marker-only.zip', markerOnlyZip.slice().buffer);
+    const writableMarkerHandle = Object.assign(
+      new MockOPFSFileHandle('marker-only.zip', pickDir, 'marker-only.zip'),
+      { requestPermission: vi.fn(() => Promise.resolve('granted' as const)) }
+    );
+    const readFolder = new MockOPFSDirectoryHandle('Folder');
+    readFolder.setStoredContent('full.zip', fullZip.slice().buffer);
+
+    const t = setup({
+      openRecording: vi.fn((ref: { sessionName: string }) =>
+        Promise.resolve(
+          ref.sessionName === A.sessionName
+            ? { session: sessionA, scenario: null }
+            : null
+        )
+      ),
+      win: {
+        showOpenFilePicker: vi.fn(() =>
+          Promise.resolve([writableMarkerHandle])
+        ),
+        showDirectoryPicker: vi.fn(() => Promise.resolve(readFolder)),
+      },
+    });
+
+    await t.actions.refresh();
+    await t.actions.matchFiles();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'complete',
+      endMarkerOnly: true,
+      fileName: 'marker-only.zip',
+    });
+
+    await t.actions.matchFolder();
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'complete',
+      fileName: 'full.zip',
+      filesFound: 2,
+    });
+    expect(
+      t.card(keyA)?.zipMatch?.status === 'complete' &&
+        t.card(keyA)?.zipMatch?.endMarkerOnly
+    ).toBeFalsy();
+  });
 });

@@ -405,7 +405,12 @@ export function createUnfinishedSheetActions(
     ) {
       return true;
     }
-    if (outcome.status === 'complete') return prev.status !== 'complete';
+    if (outcome.status === 'complete') {
+      return (
+        prev.status !== 'complete' ||
+        (prev.endMarkerOnly === true && outcome.endMarkerOnly !== true)
+      );
+    }
     if (prev.status === 'complete') return false;
     return outcome.filesFound > prev.filesFound;
   }
