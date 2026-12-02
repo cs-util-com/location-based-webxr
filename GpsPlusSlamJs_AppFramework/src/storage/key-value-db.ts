@@ -55,6 +55,7 @@ export function indexedDbKeyValueStore(
         reject(new Error('IndexedDB is blocked by another tab'));
       };
     }).catch((err: unknown) => {
+      // Nothing else can replace `db` while this open is pending.
       db = null;
       throw err;
     });
