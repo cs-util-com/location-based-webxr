@@ -31,6 +31,12 @@ interface ZipExportResult {
 }
 ```
 
+### List directory files with the zip writer's path mapping
+
+`listDirectoryFiles(dirHandle): Promise<DirectoryFile[]>`
+
+- Walks `dirHandle` depth first and returns `{ dirHandle, name, relativePath }` for every file using the exact relative-path mapping (`basePath/name`, no leading `/`) that `exportSessionHandleAsZip` and `streamSessionZipToFile` write into a session archive. Exported so callers that compare an OPFS session folder against a zip share one path-mapping implementation.
+
 ### Stream a session ZIP into a file
 
 `streamSessionZipToFile(sessionHandle, fileHandle, options?): Promise<StreamedZipResult>`

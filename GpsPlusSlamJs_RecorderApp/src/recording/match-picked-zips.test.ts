@@ -5,6 +5,7 @@ import {
   MockOPFSFileHandle,
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
+import { exportSessionHandleAsZip } from 'gps-plus-slam-app-framework/storage/zip-export';
 import {
   collectZipSourcesFromDirectory,
   matchPickedZips,
@@ -449,6 +450,47 @@ describe('matchPickedZips', () => {
     expect(result.matches.get('good')).toMatchObject({
       status: 'complete',
       fileName: 'valid.zip',
+    });
+  });
+
+  // Why this test matters: if the matcher's path walk ever drifted from the
+  // real zip writer's path layout, every real phone zip would report missing
+  // files; round-tripping through exportSessionHandleAsZip pins agreement.
+  it('reports complete for a zip written by the real exportSessionHandleAsZip writer', async () => {
+    const session = await makeSession('recording-real-writer', {
+      'session.json': '{"contextTag":"park","version":1}',
+      'actions/000001.json': '{"type":"recording/startSession"}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent"}',
+      'images/frame-000001.jpg': 'jpeg-bytes-1',
+      'images/frame-000002.jpg': 'jpeg-bytes-2',
+    });
+
+    const exported = await exportSessionHandleAsZip(session, {
+      contributors: [
+        {
+          subdir: 'refPoints',
+          async contribute(addFile) {
+            await addFile('point-a.json', new Blob(['{"id":"a"}']));
+            return 1;
+          },
+        },
+      ],
+    });
+    const zipBytes = new Uint8Array(await exported.blob.arrayBuffer());
+
+    const result = await matchPickedZips(
+      [{ key: 'real', openSession: () => Promise.resolve(session) }],
+      [zipSource('real-export.zip', zipBytes)]
+    );
+
+    expect(result.unreadable).toBe(0);
+    expect(result.matches.get('real')).toEqual({
+      status: 'complete',
+      fileName: 'real-export.zip',
+      zipBytes: zipBytes.byteLength,
+      filesChecked: 5,
+      filesFound: 5,
+      writableHandle: null,
     });
   });
 });

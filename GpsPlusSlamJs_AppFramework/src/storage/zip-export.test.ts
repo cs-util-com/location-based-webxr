@@ -41,6 +41,7 @@ import {
 import {
   exportSessionAsZip,
   exportSessionHandleAsZip,
+  listDirectoryFiles,
   downloadBlob,
   downloadZip,
   ZIP_FILE_TYPE,
@@ -882,5 +883,32 @@ describe('exportSessionHandleAsZip onProgress', () => {
     expect(fileCount).toBe(2);
     const files = await unzipBlob(blob);
     expect([...files.keys()].sort()).toEqual(['b.json', 'session.json']);
+  });
+
+  /**
+   * Why this test matters: callers that compare an OPFS session folder against
+   * a written zip must use the exact same relative-path walk as the zip writer
+   * so the two path mappings can never drift.
+   */
+  it('exports listDirectoryFiles matching the exact paths written into the zip', async () => {
+    const root = await navigator.storage.getDirectory();
+    const session = await root.getDirectoryHandle('s4', { create: true });
+    await writeFile(session, 'session.json', 5);
+    const actions = await session.getDirectoryHandle('actions', {
+      create: true,
+    });
+    await writeFile(actions, '000001.json', 8);
+    const images = await session.getDirectoryHandle('images', {
+      create: true,
+    });
+    await writeFile(images, 'frame-000001.jpg', 12);
+
+    const listed = await listDirectoryFiles(session);
+    const { blob } = await exportSessionHandleAsZip(session);
+    const unzipped = await unzipBlob(blob);
+
+    expect(listed.map((f) => f.relativePath).sort()).toEqual(
+      [...unzipped.keys()].sort()
+    );
   });
 });

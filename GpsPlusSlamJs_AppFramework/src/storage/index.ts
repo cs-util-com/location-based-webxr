@@ -58,11 +58,13 @@ export {
 export { fileNameFor, keyForFileName } from './opfs-file-names.js';
 
 export {
+  type DirectoryFile,
   type ZipExportResult,
   type ZipExportContributor,
   type ZipContributorAddFile,
   type ExportSessionAsZipOptions,
   type ZipExportProgress,
+  listDirectoryFiles,
   exportSessionAsZip,
   exportSessionHandleAsZip,
   syncToExternalZip,

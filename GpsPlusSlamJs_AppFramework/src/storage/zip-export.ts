@@ -141,7 +141,7 @@ function getSessionsHandle(): FileSystemDirectoryHandle {
 }
 
 /** One file of the session directory, found by {@link listDirectoryFiles}. */
-interface DirectoryFile {
+export interface DirectoryFile {
   readonly dirHandle: FileSystemDirectoryHandle;
   readonly name: string;
   readonly relativePath: string;
@@ -155,7 +155,7 @@ interface DirectoryFile {
  * without a second walk; holding names and handles costs a few bytes per
  * file, never file contents.
  */
-async function listDirectoryFiles(
+export async function listDirectoryFiles(
   dirHandle: FileSystemDirectoryHandle,
   basePath: string = '',
   out: DirectoryFile[] = []
