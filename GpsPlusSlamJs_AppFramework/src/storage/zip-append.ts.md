@@ -9,7 +9,7 @@ In-place ZIP appender built directly on the ZIP binary format (PKWARE APPNOTE, i
 - `ZIP_APPEND_DIRECTORY_LIMITS`: the directory caps (200 000 entries, 32 MiB of directory). The recorder reads picked zips under these same caps, so a zip its matcher accepts is never refused here for size.
 - `inspectZipDirectory(file: Blob): Promise<InspectZipDirectoryResult>`:
   - Reads the tail EOCD record (and Zip64 locator + Zip64 EOCD when present) and parses the central directory without inflating any entry.
-  - Returns `{ kind: 'ok', fileSize, cdOffset, cdSize, cdBytes, entryCount, fileEntryCount, entries, isZip64 }`. `entryCount` counts every central directory record, directory records such as `actions/` included; `fileEntryCount` counts file records only. `entries` maps each normalized file path (no leading `./`) to its unique `uncompressedSize` (`null` on duplicate path with conflicting sizes).
+  - Returns `{ kind: 'ok', fileSize, fileLastModified, cdOffset, cdSize, cdBytes, entryCount, fileEntryCount, entries, isZip64 }`. `entryCount` counts every central directory record, directory records such as `actions/` included; `fileEntryCount` counts file records only. `entries` maps each normalized file path (no leading `./`) to its unique `uncompressedSize` (`null` on duplicate path with conflicting sizes).
   - Returns `{ kind: 'fallback', reason, message }` for:
     - `'unreadable-directory'` (missing or ambiguous EOCD, truncated/invalid CDFH, trailing bytes, non-ASCII CP437 entry filename without the UTF-8 flag, an entry whose local header and data do not end before the central directory, or exceeds the directory caps);
     - `'encrypted'` (general purpose bit 0 or 6 set, or WinZip AES method 99);

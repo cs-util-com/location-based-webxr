@@ -406,7 +406,13 @@ async function collectRebuildEntries(
 }
 
 /** Skip the derived `sparse/` contributor when an existing zip already holds
- *  one, so its recorded `sparse/` entries are carried over unchanged. */
+ *  one, so its recorded `sparse/` entries are carried over unchanged. Only
+ *  `sparse/` is kept on purpose: the zip's model was built from the live
+ *  grid and a replay can never be better than it. The other contributors
+ *  (`refPoints/` included) write from the newest data in the browser, which
+ *  may hold observations the zip's last sync missed; when such an entry
+ *  changed size the append falls back to the rebuild, which costs space but
+ *  keeps the newer data. */
 function filterContributorsForExistingZip(
   contributors: readonly ZipExportContributor[],
   existingPaths: Iterable<string>
@@ -420,12 +426,15 @@ function filterContributorsForExistingZip(
 }
 
 /**
- * Whether the append parser's directory lists the same file names, as many
- * times, as zip.js listed for the identity check. The two read names and
- * folders differently (zip.js honours a Unicode Path extra field and the DOS
- * directory attribute), and the identity proof holds only for the entries
- * zip.js read. Equal names include `actions/000001.json`, which a `same`
- * identity already found.
+ * Whether the append parser and zip.js agree on the zip's files: both count
+ * the same number of file records and both list the same set of distinct
+ * names. The two read names and folders differently (zip.js honours a
+ * Unicode Path extra field and the DOS directory attribute), and the
+ * identity proof holds only for the entries zip.js read. Equal sets suffice
+ * for the append: it skips a session file only when the append parser lists
+ * its name, and every such name is one zip.js lists too, so nothing is
+ * skipped that zip.js cannot find. The set holds `actions/000001.json`,
+ * which a `same` identity already found.
  */
 function parsersAgree(
   dir: ParsedZipDirectory,
