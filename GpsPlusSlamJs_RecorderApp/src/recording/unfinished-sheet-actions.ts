@@ -27,6 +27,7 @@ import {
   cardSettled,
   cardStatsFound,
   cardZipMatched,
+  cardZipRechecked,
   dialogClosed,
   dialogOpened,
   freeCompleteStarted,
@@ -60,6 +61,7 @@ import {
   collectZipSourcesFromDirectory,
   matchPickedZips,
   zipSourcesFromPickedFiles,
+  type MatchCandidateSession,
   type PickedZipSource,
   type ZipMatchOutcome,
 } from './match-picked-zips';
@@ -71,6 +73,15 @@ import type {
 } from './unfinished-recordings';
 
 const log = createLogger('UnfinishedSheet');
+
+/** A card's match read again before a free: still complete, or what its
+ *  card shows instead (with the outcome when a zip could be compared). */
+type Recheck =
+  | {
+      kind: 'complete';
+      outcome: Extract<ZipMatchOutcome, { status: 'complete' }>;
+    }
+  | { kind: 'changed'; match: CardZipMatch; outcome?: ZipMatchOutcome };
 
 /**
  * How long a load may run before the sheet shows its retry. The load lists
@@ -308,9 +319,10 @@ function completedText(
   return `Complete zip saved as ${fileName}.${beside} Browser copy deleted.`;
 }
 
-function freedMatchNotice(
-  match: Extract<CardZipMatch, { status: 'complete' }>
-): string {
+function freedMatchNotice(match: {
+  readonly fileName: string;
+  readonly endMarkerOnly?: boolean;
+}): string {
   return match.endMarkerOnly
     ? `Browser copy freed: ${match.fileName} holds the recording (only the end marker was missing).`
     : `Browser copy freed: every file is in ${match.fileName}.`;
@@ -372,9 +384,13 @@ export function createUnfinishedSheetActions(
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   };
 
-  /** Imperative file handles from multi-file zip matching (never from a
-   *  picked directory). Used first when completing a matched incomplete card. */
-  const matchedHandles = new Map<string, WritableFileHandle>();
+  /** The zip each card's match was read from: Free reads it again before
+   *  it deletes, and its writable handle (from a multi-file pick only,
+   *  never from a picked directory) is used first when completing a
+   *  matched incomplete card. */
+  const matchedZips = new Map<string, PickedZipSource>();
+  const matchedHandleOf = (key: string) =>
+    matchedZips.get(key)?.writableHandle ?? null;
   let activeMatchAbort: AbortController | null = null;
   let matchRunId = 0;
 
@@ -428,7 +444,7 @@ export function createUnfinishedSheetActions(
     const prev = cardOf(key)?.zipMatch ?? null;
     if (
       outcome.writableHandle === null &&
-      matchedHandles.has(key) &&
+      matchedHandleOf(key) !== null &&
       !isStrictlyBetterMatch(outcome, prev)
     ) {
       return;
@@ -437,25 +453,86 @@ export function createUnfinishedSheetActions(
       .getStore()
       .dispatch(cardZipMatched({ key, match: toCardMatch(outcome) }));
     if ((cardOf(key)?.zipMatch ?? null) !== prev) {
-      if (outcome.writableHandle !== null) {
-        matchedHandles.set(key, outcome.writableHandle);
-      } else {
-        matchedHandles.delete(key);
-      }
+      matchedZips.set(key, outcome.source);
     }
   }
 
   /** A finished scan sets each compared card to this scan's best match
-   *  (worse ones included), so the kept handle follows that match. */
-  function syncHandlesToScan(
+   *  (worse ones included), so the kept zip follows that match. */
+  function syncZipsToScan(
     comparedKeys: Iterable<string>,
     matches: ReadonlyMap<string, ZipMatchOutcome>
   ): void {
     for (const key of comparedKeys) {
-      const handle = matches.get(key)?.writableHandle ?? null;
-      if (handle !== null) matchedHandles.set(key, handle);
-      else matchedHandles.delete(key);
+      const source = matches.get(key)?.source;
+      if (source !== undefined) matchedZips.set(key, source);
+      else matchedZips.delete(key);
     }
+  }
+
+  /** A card's recording as the matcher opens it. */
+  function candidateOf(card: UnfinishedCard): MatchCandidateSession {
+    return {
+      key: card.key,
+      openSession: async () =>
+        (await deps.openRecording(refOf(card)))?.session ?? null,
+    };
+  }
+
+  /**
+   * The card's match read again from the zip it came from, by the
+   * matcher's own rules (the end-marker-only rule included): one zip
+   * directory read under the matcher's caps. Anything but a complete
+   * match, also a zip that cannot be read or a card without a kept zip,
+   * comes back as the match its card shows instead.
+   */
+  async function recheckMatch(card: UnfinishedCard): Promise<Recheck> {
+    const zip = matchedZips.get(card.key);
+    if (zip === undefined)
+      return { kind: 'changed', match: { status: 'none' } };
+    try {
+      const result = await matchPickedZips([candidateOf(card)], [zip]);
+      const outcome = result.matches.get(card.key);
+      if (outcome?.status === 'complete') return { kind: 'complete', outcome };
+      if (outcome !== undefined) {
+        return { kind: 'changed', match: toCardMatch(outcome), outcome };
+      }
+      const reason = result.uncomparable.get(card.key);
+      return {
+        kind: 'changed',
+        match:
+          reason === undefined
+            ? { status: 'none' }
+            : { status: 'uncomparable', reason },
+      };
+    } catch (err) {
+      log.warn(`Reading the zip of ${card.key} again failed:`, err);
+      return { kind: 'changed', match: { status: 'none' } };
+    }
+  }
+
+  /** A free the zip read again did not confirm: the card stays open with
+   *  the new result as its match, and nothing is deleted. */
+  function keepChanged(
+    card: UnfinishedCard,
+    recheck: Extract<Recheck, { kind: 'changed' }>
+  ): void {
+    if (recheck.outcome !== undefined) {
+      matchedZips.set(card.key, recheck.outcome.source);
+    } else {
+      matchedZips.delete(card.key);
+    }
+    const text =
+      recheck.match.status === 'uncomparable'
+        ? 'The browser copy could not be read, so nothing was freed. Try again.'
+        : `${zipNameOf(card)} changed since it was checked, so nothing was freed. Pick the zip again to check it.`;
+    deps.getStore().dispatch(
+      cardZipRechecked({
+        key: card.key,
+        match: recheck.match,
+        notice: { kind: 'warn', text },
+      })
+    );
   }
 
   function cancelMatch(): void {
@@ -562,7 +639,7 @@ export function createUnfinishedSheetActions(
       if (activeMatchAbort === controller) activeMatchAbort = null;
       if (runId !== matchRunId) return;
       if (!result.cancelled) {
-        syncHandlesToScan(result.comparedKeys, result.matches);
+        syncZipsToScan(result.comparedKeys, result.matches);
       }
       store.dispatch(
         matchScanFinished({
@@ -734,35 +811,44 @@ export function createUnfinishedSheetActions(
       ) {
         continue;
       }
-      const match = card.zipMatch;
-      const released = await deps.release(refOf(card), {
-        kind: 'matched-zip',
-        identity: match.identity,
-        filesChecked: match.filesChecked,
-        filesFound: match.filesFound,
-        ...(match.endMarkerOnly ? { endMarkerOnly: true } : {}),
-      });
-      store.dispatch(
-        released.kind === 'released'
-          ? cardSettled({
-              key,
-              phase: 'done',
-              notice: {
-                kind: 'ok',
-                text: freedMatchNotice(match),
-              },
-            })
-          : cardSettled({
-              key,
-              phase: 'open',
-              notice: {
-                kind: 'warn',
-                text: keptText(card, match.fileName, released.reason),
-              },
-            })
-      );
+      // The zip may have been replaced or deleted since it was matched:
+      // only a match read again just now frees the browser copy.
+      const recheck = await recheckMatch(card);
+      if (recheck.kind === 'changed') keepChanged(card, recheck);
+      else await freeMatched(card, recheck.outcome);
     }
     await checkSpace();
+  }
+
+  /** Releases a card whose zip, read again just now, still holds every
+   *  file, with the proof of that fresh read. */
+  async function freeMatched(
+    card: UnfinishedCard,
+    outcome: Extract<ZipMatchOutcome, { status: 'complete' }>
+  ): Promise<void> {
+    const released = await deps.release(refOf(card), {
+      kind: 'matched-zip',
+      identity: outcome.identity,
+      filesChecked: outcome.filesChecked,
+      filesFound: outcome.filesFound,
+      ...(outcome.endMarkerOnly ? { endMarkerOnly: true } : {}),
+    });
+    deps.getStore().dispatch(
+      released.kind === 'released'
+        ? cardSettled({
+            key: card.key,
+            phase: 'done',
+            notice: { kind: 'ok', text: freedMatchNotice(outcome) },
+          })
+        : cardSettled({
+            key: card.key,
+            phase: 'open',
+            notice: {
+              kind: 'warn',
+              text: keptText(card, outcome.fileName, released.reason),
+            },
+          })
+    );
   }
 
   async function countCards(): Promise<void> {
@@ -878,8 +964,8 @@ export function createUnfinishedSheetActions(
   function handleForComplete(
     card: UnfinishedCard
   ): Promise<WritableFileHandle | null> {
-    const matched = matchedHandles.get(card.key);
-    return matched !== undefined ? Promise.resolve(matched) : recallOf(card);
+    const matched = matchedHandleOf(card.key);
+    return matched !== null ? Promise.resolve(matched) : recallOf(card);
   }
 
   async function complete(key: string, target: CompleteTarget): Promise<void> {
@@ -1051,7 +1137,7 @@ export function createUnfinishedSheetActions(
     confirmFreeComplete,
     closeDialog: () => deps.getStore().dispatch(dialogClosed()),
     close: () => {
-      matchedHandles.clear();
+      matchedZips.clear();
       deps.getStore().dispatch(sheetClosed());
     },
   };

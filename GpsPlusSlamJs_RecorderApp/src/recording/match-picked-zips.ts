@@ -73,6 +73,8 @@ export type ZipMatchOutcome =
       /** True when the zip holds every file except the bare final endSession marker. */
       readonly endMarkerOnly?: boolean;
       readonly writableHandle: WritableFileHandle | null;
+      /** The zip this match was read from, so it can be read again. */
+      readonly source: PickedZipSource;
     }
   | {
       readonly status: 'incomplete';
@@ -87,6 +89,7 @@ export type ZipMatchOutcome =
        *  as the browser copy, so in-place append can add only the missing files. */
       readonly allExistingSizesMatch: boolean;
       readonly writableHandle: WritableFileHandle | null;
+      readonly source: PickedZipSource;
     };
 
 interface MatchProgressReport {
@@ -403,7 +406,8 @@ async function indexSessions(
   let indexedCount = 0;
   for (const candidate of sessions) {
     if (signal?.aborted) break;
-    const outcome = await indexOne(candidate);
+    const outcome = await unlessAborted(indexOne(candidate), signal);
+    if (outcome === ABORTED) break;
     if (outcome.kind === 'skipped') {
       uncomparable.set(candidate.key, outcome.reason);
     } else {
@@ -473,6 +477,7 @@ function buildOutcome(
       filesChecked: cmp.filesChecked,
       filesFound: cmp.filesFound,
       writableHandle: zip.writableHandle,
+      source: zip,
     };
   }
   if (endMarkerOnly) {
@@ -485,6 +490,7 @@ function buildOutcome(
       filesChecked: cmp.filesChecked,
       filesFound: cmp.filesFound,
       writableHandle: zip.writableHandle,
+      source: zip,
     };
   }
   return {
@@ -498,6 +504,7 @@ function buildOutcome(
     missingOther: cmp.missingOther,
     allExistingSizesMatch: cmp.absentPaths.size === cmp.missingPaths.length,
     writableHandle: zip.writableHandle,
+    source: zip,
   };
 }
 
@@ -602,6 +609,28 @@ async function inspectOneZip(
   }
 }
 
+const ABORTED = Symbol('aborted');
+
+/**
+ * `work`, or ABORTED as soon as `signal` aborts: an open or read that
+ * never settles cannot hold a cancelled scan, and what it answers later is
+ * dropped.
+ */
+function unlessAborted<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T | typeof ABORTED> {
+  if (signal === undefined) return work;
+  if (signal.aborted) return Promise.resolve(ABORTED);
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve(ABORTED);
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', onAbort);
+    });
+  });
+}
+
 function maybeYield(checked: number, signal?: AbortSignal): Promise<void> {
   if (checked % YIELD_EVERY_ZIPS !== 0 || signal?.aborted) {
     return Promise.resolve();
@@ -641,32 +670,37 @@ export async function matchPickedZips(
   zips: readonly PickedZipSource[],
   options: MatchPickedZipsOptions = {}
 ): Promise<MatchRunResult> {
-  const { signal, onProgress, onMatch } = options;
+  const { signal, onProgress } = options;
+  // A match an inspection reports after Cancel is dropped.
+  const onMatch = (key: string, match: ZipMatchOutcome): void => {
+    if (!signal?.aborted) options.onMatch?.(key, match);
+  };
   const matches = new Map<string, ZipMatchOutcome>();
   const indexed = await indexSessions(sessions, signal, onProgress);
   const total = zips.length;
   let checked = 0;
   let unreadable = 0;
   let sessionFilesRead = 0;
+  const cancelledResult = (): MatchRunResult => ({
+    matches,
+    comparedKeys: indexed.comparedKeys,
+    uncomparable: indexed.uncomparable,
+    checked,
+    total,
+    unreadable,
+    cancelled: true,
+  });
 
   for (const zip of zips) {
-    if (signal?.aborted) {
-      return {
-        matches,
-        comparedKeys: indexed.comparedKeys,
-        uncomparable: indexed.uncomparable,
-        checked,
-        total,
-        unreadable,
-        cancelled: true,
-      };
-    }
-    const ok = await inspectOneZip(zip, indexed, matches, onMatch, () => {
+    if (signal?.aborted) return cancelledResult();
+    const inspected = inspectOneZip(zip, indexed, matches, onMatch, () => {
       sessionFilesRead += 1;
       if (sessionFilesRead % SESSION_FILE_PROGRESS_STEP === 0) {
         onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });
       }
     });
+    const ok = await unlessAborted(inspected, signal);
+    if (ok === ABORTED) return cancelledResult();
     if (!ok) unreadable += 1;
     checked += 1;
     onProgress?.({ phase: 'zips', checked, total, sessionFilesRead });

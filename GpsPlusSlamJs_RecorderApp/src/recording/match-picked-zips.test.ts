@@ -163,6 +163,7 @@ describe('matchPickedZips', () => {
       filesChecked: 3,
       filesFound: 3,
       writableHandle: null,
+      source: expect.objectContaining({ name: 'renamed-walk.zip' }),
     });
     expect(result.matches.get('b')).toEqual({
       status: 'incomplete',
@@ -175,6 +176,7 @@ describe('matchPickedZips', () => {
       missingOther: 0,
       allExistingSizesMatch: true,
       writableHandle: pickedHandle,
+      source: expect.objectContaining({ name: 'picked-b.zip' }),
     });
     expect(result.matches.get('c')).toEqual({
       status: 'incomplete',
@@ -187,6 +189,7 @@ describe('matchPickedZips', () => {
       missingOther: 1,
       allExistingSizesMatch: false,
       writableHandle: null,
+      source: expect.objectContaining({ name: 'c.zip' }),
     });
     expect(result.matches.has('d')).toBe(false);
     expect(result.matches.has('e')).toBe(false);
@@ -648,6 +651,7 @@ describe('matchPickedZips', () => {
       filesChecked: 5,
       filesFound: 5,
       writableHandle: null,
+      source: expect.objectContaining({ name: 'real-export.zip' }),
     });
   });
 
@@ -816,6 +820,7 @@ describe('matchPickedZips', () => {
       filesChecked: 4,
       filesFound: 3,
       writableHandle: null,
+      source: expect.objectContaining({ name: 'ok.zip' }),
     });
     expect(result.matches.get('extra')?.status).toBe('incomplete');
     expect(result.matches.get('nonfinal')?.status).toBe('incomplete');
@@ -950,5 +955,90 @@ describe('matchPickedZips', () => {
     );
 
     expect(result.matches.get('same-num')?.status).toBe('incomplete');
+  });
+});
+
+describe('matchPickedZips cancel', () => {
+  /** The run's result, or 'hung' when it has not settled within 1 s. */
+  const settledOrHung = <T>(run: Promise<T>) =>
+    Promise.race([
+      run,
+      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 1000)),
+    ]);
+
+  // Why this test matters: an OPFS open that never answers must not keep a
+  // cancelled scan running; the sheet keeps "Free" disabled while it runs.
+  it('settles at once when cancelled while a session open never answers', async () => {
+    const controller = new AbortController();
+    const openSession = vi.fn(() => new Promise<never>(() => {}));
+    const run = matchPickedZips(
+      [{ key: 'stuck', openSession }],
+      [zipSource('a.zip', await makeZip({ 'actions/000001.json': '{}' }))],
+      { signal: controller.signal }
+    );
+    await vi.waitFor(() => expect(openSession).toHaveBeenCalled());
+
+    controller.abort();
+
+    expect(await settledOrHung(run)).toMatchObject({
+      cancelled: true,
+      checked: 0,
+    });
+  });
+
+  // Why this test matters: a picked zip whose read never answers (a cloud
+  // file, a removed card) must not keep a cancelled scan running either, and
+  // a result that comes after Cancel must change no card.
+  it('settles at once when cancelled while a zip read never answers', async () => {
+    const session = await makeSession('recording-s', {
+      'actions/000001.json': '{"id":"s"}',
+    });
+    const controller = new AbortController();
+    const onMatch = vi.fn();
+    const getFile = vi.fn(() => new Promise<File>(() => {}));
+    const run = matchPickedZips(
+      [{ key: 's', openSession: () => Promise.resolve(session) }],
+      [{ name: 'stuck.zip', getFile, writableHandle: null }],
+      { signal: controller.signal, onMatch }
+    );
+    await vi.waitFor(() => expect(getFile).toHaveBeenCalled());
+
+    controller.abort();
+
+    expect(await settledOrHung(run)).toMatchObject({
+      cancelled: true,
+      checked: 0,
+    });
+    expect(onMatch).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: a zip read that answers after Cancel is a late
+  // result; reporting it would change a card after the scan was settled.
+  it('drops a match whose zip read answers after Cancel', async () => {
+    const files = { 'actions/000001.json': '{"id":"late"}' };
+    const session = await makeSession('recording-late', files);
+    const bytes = await makeZip(files);
+    const controller = new AbortController();
+    const onMatch = vi.fn();
+    let answer = (_file: File): void => undefined;
+    const getFile = vi.fn(
+      () =>
+        new Promise<File>((resolve) => {
+          answer = resolve;
+        })
+    );
+    const run = matchPickedZips(
+      [{ key: 'late', openSession: () => Promise.resolve(session) }],
+      [{ name: 'late.zip', getFile, writableHandle: null }],
+      { signal: controller.signal, onMatch }
+    );
+    await vi.waitFor(() => expect(getFile).toHaveBeenCalled());
+
+    controller.abort();
+    expect(await settledOrHung(run)).toMatchObject({ cancelled: true });
+    answer(new File([bytes], 'late.zip'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(onMatch).not.toHaveBeenCalled();
   });
 });

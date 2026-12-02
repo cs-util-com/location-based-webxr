@@ -315,6 +315,16 @@ describe('unfinished sheet view', () => {
     expect(text(t.r.sheet)).toContain('Deleting…');
   });
 
+  // Why this test matters: freeing several browser copies reads each zip
+  // again first, which takes a while per card; the foot says how many are
+  // left so the sheet does not look stalled.
+  it('counts the cards left while several browser copies are deleted', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(lossStarted([keyA, keyB]));
+    expect(text(t.r.sheet)).toContain('Deleting, 2 left…');
+  });
+
   // Why this test matters: a load can drop the cards an open dialog is
   // about (it was opened, the sheet hidden, and the recordings went). The
   // sheet must not break drawing it, and the dialog must close.
