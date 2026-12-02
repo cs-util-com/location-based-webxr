@@ -27,12 +27,14 @@ Iter 3.
     files** when intrinsics are unavailable.
 - `createColmapZipContributorFromSessionFolder(sessionHandle, getFallbackMinConfidence?): ZipExportContributor`
   - Replays persisted `actions/*.json` from an OPFS session folder into an
-    in-memory store (`NullStorageBackend`) and `OccupancyGrid`, then delegates
-    to `createColmapZipContributor`. Used by unfinished-sheet writes where no
-    live recording store exists, so saving a new zip file still includes
-    `sparse/0/`. Prefers the session's recorded `occupancy.minConfidence` over
-    `getFallbackMinConfidence`. Returns 0 files when `actions/` is missing or
-    lacks intrinsics.
+    in-memory store (`NullStorageBackend`) and an `OccupancyGrid` built with the
+    recording's own `recordingOptions.occupancy.cellSizeM` and
+    `recordingOptions.occupancy.minConfidence` (as `carveConfidenceThreshold`),
+    then delegates to `createColmapZipContributor`. Used by unfinished-sheet
+    writes when the target zip holds no `sparse/` yet, so saving a new zip file
+    still includes `sparse/0/`. Prefers the session's recorded
+    `occupancy.minConfidence` over `getFallbackMinConfidence`. Returns 0 files
+    when `actions/` is missing or lacks intrinsics.
   - Replays once per contributor: the first `contribute` keeps the derived
     files and later calls hand out the same blobs, so "Complete zip" sizing
     the append and then falling back to a rebuild replays the log once.

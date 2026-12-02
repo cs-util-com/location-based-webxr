@@ -542,6 +542,59 @@ describe('completeZip', () => {
     expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
     expect(entries.get('qr/level.json')).toBe('{"qr":true}');
   });
+  // Why this test matters: an existing zip's sparse/ model was built from the
+  // live recording; completing the zip must carry it over unchanged and take
+  // the in-place append path instead of deriving a different sparse/ model
+  // that causes a size mismatch and overwrites the recorded one.
+  it('keeps an existing zip sparse/ byte-identical and appends in place without calling the sparse contributor', async () => {
+    const session = await sessionFolder();
+    const recordedPoints = '# recorded sparse points\n1 0 0 0 1 2 3 1\n';
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'sparse/0/points3D.txt': recordedPoints,
+    });
+    const { inspectZipDirectory } =
+      await import('gps-plus-slam-app-framework/storage/zip-append');
+    const oldDir = await inspectZipDirectory(new Blob([old]));
+    if (oldDir.kind !== 'ok') throw new Error('expected ok');
+
+    const contribute = vi.fn(
+      async (addFile: (path: string, blob: Blob) => Promise<void>) => {
+        await addFile(
+          '0/points3D.txt',
+          new Blob(['# different derived points with another size'])
+        );
+        return 1;
+      }
+    );
+    const { handle } = pickedFile(old);
+
+    const outcome = await completeZip(
+      'same-file',
+      request(session, {
+        storedHandle: handle,
+        contributors: [{ subdir: 'sparse', contribute }],
+      })
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'written',
+      verified: true,
+      carriedOver: true,
+    });
+    expect(contribute).not.toHaveBeenCalled();
+    const afterBytes = new Uint8Array(
+      await (await handle.getFile()).arrayBuffer()
+    );
+    // In-place append kept the prefix before the old central directory intact.
+    expect(afterBytes.slice(0, oldDir.cdOffset)).toEqual(
+      old.slice(0, oldDir.cdOffset)
+    );
+    const entries = await entriesOf(afterBytes.slice().buffer);
+    expect(entries.get('sparse/0/points3D.txt')).toBe(recordedPoints);
+    expect(entries.get('actions/000002.json')).toBe('{"type":"b"}');
+  });
+
   // Why this test matters: the matcher and the in-place append read the same
   // picked file under directory caps; the recorder's caps must come from the
   // framework's, so raising one cannot make the append fall back on a zip the

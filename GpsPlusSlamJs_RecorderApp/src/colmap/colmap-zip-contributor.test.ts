@@ -382,4 +382,70 @@ describe('createColmapZipContributor', () => {
     expect(first.count).toBe(3);
     expect(opened).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: the derived sparse/ model must match the live
+  // occupancy grid's cellSizeM and carveConfidenceThreshold from the
+  // recording's startSession options, not OccupancyGrid's 0.15 m / unguarded
+  // defaults.
+  it('builds the replay grid with the recorded cellSizeM and carve confidence threshold', async () => {
+    createSlamAppStore({ storageBackend: new NullStorageBackend() });
+    const session = new MockOPFSDirectoryHandle(
+      'recording-2026-01-02_10-00-00utc'
+    );
+    const actions = (await session.getDirectoryHandle('actions', {
+      create: true,
+    })) as MockOPFSDirectoryHandle;
+    actions.setStoredContent(
+      '000001.json',
+      JSON.stringify(
+        startSession({
+          contextTag: 'park',
+          sessionName: 'recording-2026-01-02_10-00-00utc',
+          startTime: 1000,
+          recordingOptions: {
+            occupancy: { cellSizeM: 0.5, minConfidence: 2 },
+          },
+        })
+      )
+    );
+    actions.setStoredContent(
+      '000002.json',
+      JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+    );
+    actions.setStoredContent(
+      '000003.json',
+      JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+    );
+    // Three samples at depths 2.0, 2.1, 2.05 m share one 0.5 m cell (count 3),
+    // whereas at the 0.15 m default 2.0 and 2.1 land in different cells.
+    // A single deeper ray at 4.0 m then decays a guarded cell from 3 to 2
+    // (surviving minConfidence=2), while unguarded carving would delete it.
+    const depths = [2.0, 2.1, 2.05, 4.0];
+    depths.forEach((depthM, i) => {
+      actions.setStoredContent(
+        `00000${i + 4}.json`,
+        JSON.stringify(
+          recordDepthSample({
+            timestamp: 1500 + i * 100,
+            cameraPos: [0, 0, 0],
+            cameraRot: [0, 0, 0, 1],
+            projectionMatrix: PROJECTION,
+            points: [{ screenX: 0.5, screenY: 0.5, depthM }],
+          })
+        )
+      );
+    });
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    await contributor.contribute(async (relativePath, blob) => {
+      files.set(`${contributor.subdir}/${relativePath}`, await blob.text());
+    });
+
+    const pointLines = files
+      .get('sparse/0/points3D.txt')!
+      .split('\n')
+      .filter((l) => l && !l.startsWith('#'));
+    expect(pointLines).toHaveLength(1);
+  });
 });

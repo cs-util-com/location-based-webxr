@@ -212,17 +212,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function recordedMinConfidence(
+function recordedOccupancyOptions(
   recordingOptions: Record<string, unknown> | undefined
-): number | undefined {
+): { cellSizeM?: number; minConfidence?: number } {
   const occupancy = recordingOptions?.occupancy;
-  if (!isRecord(occupancy)) return undefined;
-  const minConfidence = occupancy.minConfidence;
-  return typeof minConfidence === 'number' &&
-    Number.isFinite(minConfidence) &&
-    minConfidence >= 1
-    ? minConfidence
-    : undefined;
+  if (!isRecord(occupancy)) return {};
+  const cellSizeM =
+    typeof occupancy.cellSizeM === 'number' &&
+    Number.isFinite(occupancy.cellSizeM) &&
+    occupancy.cellSizeM > 0
+      ? occupancy.cellSizeM
+      : undefined;
+  const minConfidence =
+    typeof occupancy.minConfidence === 'number' &&
+    Number.isSafeInteger(occupancy.minConfidence) &&
+    occupancy.minConfidence >= 1
+      ? occupancy.minConfidence
+      : undefined;
+  return {
+    ...(cellSizeM !== undefined ? { cellSizeM } : {}),
+    ...(minConfidence !== undefined ? { minConfidence } : {}),
+  };
+}
+
+function createReplayGrid(
+  recordingOptions: Record<string, unknown> | undefined
+): OccupancyGrid {
+  const { cellSizeM, minConfidence } =
+    recordedOccupancyOptions(recordingOptions);
+  return new OccupancyGrid({
+    ...(cellSizeM !== undefined ? { cellSizeM } : {}),
+    ...(minConfidence !== undefined
+      ? { carveConfidenceThreshold: minConfidence }
+      : {}),
+  });
 }
 
 /** Names of `actions/*.json` files in `actionsDir`, in numeric order. */
@@ -258,12 +281,12 @@ async function replayActions(
   names: readonly string[]
 ): Promise<{
   readonly state: ReturnType<ReturnType<typeof createSlamAppStore>['getState']>;
-  readonly grid: OccupancyGrid;
+  readonly grid: OccupancyGrid | null;
 }> {
   const store = createSlamAppStore({
     storageBackend: new NullStorageBackend(),
   });
-  const grid = new OccupancyGrid();
+  let grid: OccupancyGrid | null = null;
   for (const name of names) {
     try {
       const action = await readReplayAction(actionsDir, name);
@@ -273,6 +296,9 @@ async function replayActions(
         action.type === DEPTH_SAMPLE_ACTION_TYPE &&
         isRecord(action.payload)
       ) {
+        grid ??= createReplayGrid(
+          store.getState().recording.sessionMetadata?.recordingOptions
+        );
         grid.addSample(action.payload as unknown as DepthSample);
       }
     } catch (err) {
@@ -324,7 +350,7 @@ async function deriveSparseFiles(
   const names = await listActionNames(actionsDir);
   if (names.length === 0) return [];
   const { state, grid } = await replayActions(actionsDir, names);
-  const recordedFloor = recordedMinConfidence(
+  const { minConfidence: recordedFloor } = recordedOccupancyOptions(
     state.recording.sessionMetadata?.recordingOptions
   );
   const inner = createColmapZipContributor({

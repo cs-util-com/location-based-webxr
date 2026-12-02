@@ -391,6 +391,20 @@ async function collectRebuildEntries(
   return out;
 }
 
+/** Skip the derived `sparse/` contributor when an existing zip already holds
+ *  one, so its recorded `sparse/` entries are carried over unchanged. */
+function filterContributorsForExistingZip(
+  contributors: readonly ZipExportContributor[],
+  existingPaths: Iterable<string>
+): readonly ZipExportContributor[] {
+  for (const path of existingPaths) {
+    if (path.startsWith('sparse/')) {
+      return contributors.filter((c) => c.subdir !== 'sparse');
+    }
+  }
+  return contributors;
+}
+
 /**
  * Try to append only missing entries to an existing picked zip. Returns the
  * written byte and entry counts on append, or null to fall back to a full
@@ -408,9 +422,13 @@ async function tryAppendZip(
     );
     return null;
   }
+  const contributors = filterContributorsForExistingZip(
+    request.contributors,
+    dir.entries.keys()
+  );
   const rebuildEntries = await collectRebuildEntries(
     request.sessionHandle,
-    request.contributors
+    contributors
   );
   const missing: ZipAppendEntry[] = [];
   for (const entry of rebuildEntries) {
@@ -457,11 +475,18 @@ async function writeZip(
   const budget = DecompressionBudget.forArchive(old.size);
   return withCappedZipEntries(
     old,
-    (entries) =>
-      streamSessionZipToFile(request.sessionHandle, handle, {
+    (entries) => {
+      const files = entries.filter(isFileEntry);
+      const contributors = filterContributorsForExistingZip(
+        request.contributors,
+        files.map(entryPath)
+      );
+      return streamSessionZipToFile(request.sessionHandle, handle, {
         ...options,
-        carryOver: carriedEntries(entries.filter(isFileEntry), budget),
-      }),
+        contributors,
+        carryOver: carriedEntries(files, budget),
+      });
+    },
     PICKED_ZIP_LIMITS
   );
 }
