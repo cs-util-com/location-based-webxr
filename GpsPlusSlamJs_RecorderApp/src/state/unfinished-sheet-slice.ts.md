@@ -57,7 +57,7 @@ again into each store.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
-- `isMatchScanRunning(sheet)`: whether a zip scan runs; nothing is freed on matches meanwhile, and the view disables "Free" with it.
+- `isMatchScanRunning(sheet)`: whether a zip scan runs; no free is started meanwhile, and the view disables "Free" with it.
 
 ## Invariants and defensive measures
 
