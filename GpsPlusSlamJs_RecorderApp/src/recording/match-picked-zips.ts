@@ -503,7 +503,8 @@ function buildOutcome(
 }
 
 /** The session's files, read once and cached; null (and the session marked
- *  `folder-unreadable`) when its folder cannot be read. */
+ *  `folder-unreadable`) when its folder cannot be read. The next zip of the
+ *  session reads again, and a read that succeeds marks it compared again. */
 async function sessionFilesOf(
   session: IndexedSession,
   indexed: IndexedSessionsResult,
@@ -514,6 +515,10 @@ async function sessionFilesOf(
     session.files = await listSessionFiles(session.handle, () =>
       onSessionFileRead?.()
     );
+    if (indexed.uncomparable.get(session.key) === 'folder-unreadable') {
+      indexed.uncomparable.delete(session.key);
+      indexed.comparedKeys.add(session.key);
+    }
     return session.files;
   } catch (err) {
     log.warn(`Could not read files of ${session.key} for matching:`, err);

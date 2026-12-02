@@ -471,6 +471,45 @@ describe('matchPickedZips', () => {
     });
   });
 
+  // Why this test matters: a folder read that fails once (a busy OPFS) is
+  // retried for the session's next zip. When the retry reads the folder,
+  // the session was compared after all; leaving it marked
+  // `folder-unreadable` would count it twice in the summary and keep it out
+  // of the compared recordings whose matches a finished scan settles.
+  it('restores a session to compared when a later folder read succeeds', async () => {
+    const first = '{"type":"recording/startSession","s":"retry"}';
+    const session = await makeSession('recording-retry', {
+      'session.json': '{}',
+      'actions/000001.json': first,
+    });
+    const realValues = session.values.bind(session);
+    let reads = 0;
+    vi.spyOn(session, 'values').mockImplementation(() => {
+      reads += 1;
+      if (reads === 1) {
+        return (async function* () {
+          await Promise.resolve();
+          throw new DOMException('busy', 'NoModificationAllowedError');
+          yield* [];
+        })();
+      }
+      return realValues();
+    });
+    const zip = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': first,
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'retry', openSession: () => Promise.resolve(session) }],
+      [zipSource('one.zip', zip), zipSource('two.zip', zip)]
+    );
+
+    expect(result.matches.get('retry')).toMatchObject({ status: 'complete' });
+    expect(result.comparedKeys.has('retry')).toBe(true);
+    expect(result.uncomparable.has('retry')).toBe(false);
+  });
+
   // Why this test matters: if the matcher's path walk ever drifted from the
   // real zip writer's path layout, every real phone zip would report missing
   // files; round-tripping through exportSessionHandleAsZip pins agreement.
