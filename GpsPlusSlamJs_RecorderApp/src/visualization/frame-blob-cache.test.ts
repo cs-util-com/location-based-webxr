@@ -113,7 +113,7 @@ describe('FrameBlobCache', () => {
   });
 
   // Why: an invalid cap is a programming error; fail fast rather than
-  // silently retain everything (defensive boundary per AGENTS.md).
+  // silently retain everything, which would let frame blobs grow without bound.
   it('throws when constructed with a non-positive maxBytes', () => {
     expect(() => new FrameBlobCache({ maxBytes: 0 })).toThrow();
     expect(() => new FrameBlobCache({ maxBytes: -1 })).toThrow();

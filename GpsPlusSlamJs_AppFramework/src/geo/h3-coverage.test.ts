@@ -77,7 +77,7 @@ describe('gpsPathToCoverageCells', () => {
   });
 
   // Why: Sensor data is not trusted — non-finite coords must be skipped, not
-  // crash latLngToCell (defensive boundary per CLAUDE.md).
+  // crash latLngToCell (sensor input is validated where it enters).
   it('skips non-finite coordinates defensively', () => {
     const path = [
       { lat: Number.NaN, lng: 6.4812 },

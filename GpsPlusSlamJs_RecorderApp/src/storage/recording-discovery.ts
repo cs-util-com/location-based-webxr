@@ -183,7 +183,7 @@ const METADATA_SCAN_CONCURRENCY = 4;
  * decode to a real cell (e.g. `"garbage"`) — the whole array is rejected
  * (returns `undefined`), rather than silently keeping the good entries. The
  * metadata comes from a file on disk and must not be assumed well-formed
- * (defensive boundary per CLAUDE.md); a partially-corrupt array is
+ * (validate where data enters); a partially-corrupt array is
  * untrustworthy, and surfacing a truncated-but-valid-looking coverage is worse
  * than falling back to deriving coverage from the authoritative GPS path.
  * `undefined` is what triggers that legacy backfill downstream
