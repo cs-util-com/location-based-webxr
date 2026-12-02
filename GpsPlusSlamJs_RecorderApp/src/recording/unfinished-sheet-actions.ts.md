@@ -45,9 +45,9 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `confirmLoss()`: marks the cards `deleting` (`lossStarted`, which also closes the dialog, so a second tap confirms nothing), then releases each with `accepted-loss`. A refused card stays open with the reason.
   - `matchFolder()`: opens `showDirectoryPicker({ mode: 'read' })`, collects read-only zip sources (`writableHandle: null`), and runs `matchPickedZips` with progress and cancel support. Never writes through a picked directory.
   - `matchFiles()`: opens `showOpenFilePicker({ multiple: true })`, wraps the handles (preserving them in an in-memory map for "Complete" so `completeZip` asks `requestPermission({ mode: 'readwrite' })` on the matched file first), and runs the same matching.
-  - `cancelMatch()`: aborts an active zip matching scan; matches already found stay.
+  - `cancelMatch()`: aborts an active zip matching scan; matches already found stay, and any late `onMatch`/`onProgress` callbacks from the aborted scan are ignored.
   - `askFreeComplete()`: opens the single confirm dialog for all open cards matched as `complete`.
-  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: match.identity, filesChecked, filesFound }`. Refused cards stay open with their refusal notice.
+  - `confirmFreeComplete()`: marks those cards `deleting` (`freeCompleteStarted`), then releases each through `release` with proof `{ kind: 'matched-zip', identity: match.identity, filesChecked, filesFound, endMarkerOnly? }`. Refused cards stay open with their refusal notice; freed end-marker-only cards state that only the end marker was missing.
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.

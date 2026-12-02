@@ -1,9 +1,12 @@
 /**
  * Property test over fake OPFS sessions and fake picked zips: for random sets
- * of sessions and picked zips (complete, missing files, wrong file sizes,
- * another session's, older layout, unreadable, without actions/000001.json),
- * a browser copy is released ONLY when its matched zip holds every file of
- * that session with equal uncompressed size AND the user confirmed.
+ * of sessions and picked zips (complete, missing-end-marker with bare-end /
+ * extra-keys / non-final-end / gps, missing-end-marker-and-image, missing
+ * files, wrong file sizes, another session's, older layout, unreadable,
+ * without actions/000001.json), a browser copy is released ONLY when its
+ * matched zip holds every file of that session with equal uncompressed size
+ * (or misses only the bare highest-numbered recording/endSession marker) AND
+ * the user confirmed.
  */
 
 import { describe, expect, it, vi } from 'vitest';
