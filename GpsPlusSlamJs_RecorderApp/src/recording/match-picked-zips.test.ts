@@ -558,6 +558,57 @@ describe('matchPickedZips', () => {
     expect(result.uncomparable.get('skip')).toBe('folder-unreadable');
   });
 
+  // Why this test matters: a zip that lacks only the end marker counts as
+  // complete, but a full zip is stronger evidence. When the full zip of a
+  // recording was skipped (its folder read failed) and a later zip misses
+  // only the end marker, this scan never saw its best match; counting the
+  // session compared would settle the card to the end-marker-only match and
+  // drop a full match an earlier scan found. It stays uncompared, so the
+  // card keeps the full one.
+  it('keeps a session uncompared when a full zip was skipped and a later zip misses only the end marker', async () => {
+    const first = '{"type":"recording/startSession","s":"marker"}';
+    const session = await makeSession('recording-marker', {
+      'session.json': '{}',
+      'actions/000001.json': first,
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const realValues = session.values.bind(session);
+    let reads = 0;
+    vi.spyOn(session, 'values').mockImplementation(() => {
+      reads += 1;
+      if (reads === 1) {
+        return (async function* () {
+          await Promise.resolve();
+          throw new DOMException('busy', 'NoModificationAllowedError');
+          yield* [];
+        })();
+      }
+      return realValues();
+    });
+    const full = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': first,
+      'actions/000002.json': '{"type":"recording/endSession"}',
+    });
+    const markerOnly = await makeZip({
+      'session.json': '{}',
+      'actions/000001.json': first,
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'marker', openSession: () => Promise.resolve(session) }],
+      [zipSource('full.zip', full), zipSource('marker-only.zip', markerOnly)]
+    );
+
+    expect(result.matches.get('marker')).toMatchObject({
+      status: 'complete',
+      endMarkerOnly: true,
+      fileName: 'marker-only.zip',
+    });
+    expect(result.comparedKeys.has('marker')).toBe(false);
+    expect(result.uncomparable.get('marker')).toBe('folder-unreadable');
+  });
+
   // Why this test matters: if the matcher's path walk ever drifted from the
   // real zip writer's path layout, every real phone zip would report missing
   // files; round-tripping through exportSessionHandleAsZip pins agreement.

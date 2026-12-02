@@ -27,7 +27,7 @@ Matches recording folders in browser storage (OPFS) against zip files picked fro
   - reports per-zip progress and stops cleanly on cancel while keeping earlier matches;
   - keeps directory-picked zips read-only (`writableHandle: null`) and preserves handles from multi-file picks;
   - verifies via a `File.slice` spy that matching a multi-megabyte zip reads only central directory and `actions/000001.json` slices (< 128 KiB, never touching the image payload);
-  - isolates `listSessionFiles` OPFS failures to the failing session without marking the zip unreadable or skipping sibling sessions, restores a session to `comparedKeys` when a later folder read gives a complete match, and keeps it uncompared when a complete zip was skipped and the later zip is incomplete;
+  - isolates `listSessionFiles` OPFS failures to the failing session without marking the zip unreadable or skipping sibling sessions, restores a session to `comparedKeys` when a later folder read gives a complete match, and keeps it uncompared when a complete zip was skipped and the later zip is incomplete or misses only the end marker;
   - round-trips a fake session through the real `exportSessionHandleAsZip` writer and expects `matchPickedZips` to report it complete;
   - covers end-marker-only matches and rejections (extra keys, non-final end marker, second missing file, size-mismatched end marker, missing earlier action while highest is bare end marker, and two filenames sharing the highest action number) as well as `allExistingSizesMatch`.
 - `match-picked-zips.property.test.ts`:
