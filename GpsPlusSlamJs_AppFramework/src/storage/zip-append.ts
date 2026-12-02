@@ -37,9 +37,16 @@ const FLAG_UTF8 = 0x0800;
 const METHOD_STORE = 0;
 const METHOD_AES = 99;
 
-/** Directory caps aligned with recording zips (up to 200 000 entries / 32 MiB). */
-const MAX_DIRECTORY_ENTRIES = 200_000;
-const MAX_DIRECTORY_BYTES = 32 * 1024 * 1024;
+/**
+ * Directory caps for a recording's zip: one entry per image and per action,
+ * so an hour-long recording needs far more than a downloaded tour. A
+ * directory record is under 100 bytes, so 200 000 entries fit in 32 MiB.
+ * The recorder reads picked zips under these same caps.
+ */
+export const ZIP_APPEND_DIRECTORY_LIMITS = {
+  maxEntries: 200_000,
+  maxDirectoryBytes: 32 * 1024 * 1024,
+} as const;
 
 const utf8Decoder = new TextDecoder('utf-8');
 const utf8Encoder = new TextEncoder();
@@ -59,7 +66,11 @@ export interface ParsedZipDirectory {
   readonly cdOffset: number;
   readonly cdSize: number;
   readonly cdBytes: Uint8Array<ArrayBuffer>;
+  /** Central directory records, directory records (`actions/`) included. */
   readonly entryCount: number;
+  /** Records that are files, not directories: what a read-back that skips
+   *  directories counts. */
+  readonly fileEntryCount: number;
   /** Map from normalized entry path (no leading `./`) to unique uncompressed size (null on size conflict). */
   readonly entries: ReadonlyMap<string, number | null>;
   readonly isZip64: boolean;
@@ -418,7 +429,14 @@ function readZip64U64Slot(
 function parseZip64ExtraFields(
   extra: Uint8Array,
   needs: Zip64ExtraNeeds
-): { ok: true; uncompressedSize?: number; diskStart?: number } | { ok: false } {
+):
+  | {
+      ok: true;
+      uncompressedSize: number | undefined;
+      localHeaderOffset: number | undefined;
+      diskStart: number | undefined;
+    }
+  | { ok: false } {
   const block = findZip64ExtraBlock(extra);
   if (block === null) return { ok: false };
   const u64Count =
@@ -435,9 +453,17 @@ function parseZip64ExtraFields(
   const diskStart = needs.disk ? block.getUint32(o.next, true) : undefined;
   return {
     ok: true,
-    ...(u.val !== undefined ? { uncompressedSize: u.val } : {}),
-    ...(diskStart !== undefined ? { diskStart } : {}),
+    uncompressedSize: u.val,
+    localHeaderOffset: o.val,
+    diskStart,
   };
+}
+
+/** What one central directory record says about its entry's size and place. */
+interface EntryPlacement {
+  readonly uncompressedSize: number;
+  readonly localHeaderOffset: number;
+  readonly diskStart: number;
 }
 
 function resolveEntrySizes(
@@ -446,19 +472,22 @@ function resolveEntrySizes(
   pos: number,
   nameLen: number,
   extraLen: number
-):
-  | { readonly uncompressedSize: number; readonly diskStart: number }
-  | FallbackResult {
+): EntryPlacement | FallbackResult {
   const uncomp32 = view.getUint32(pos + 24, true);
   const disk16 = view.getUint16(pos + 34, true);
+  const offset32 = view.getUint32(pos + 42, true);
   const needs: Zip64ExtraNeeds = {
     uncomp: uncomp32 === U32_MAX,
     comp: view.getUint32(pos + 20, true) === U32_MAX,
-    off: view.getUint32(pos + 42, true) === U32_MAX,
+    off: offset32 === U32_MAX,
     disk: disk16 === U16_MAX,
   };
   if (!needs.uncomp && !needs.comp && !needs.off && !needs.disk) {
-    return { uncompressedSize: uncomp32, diskStart: disk16 };
+    return {
+      uncompressedSize: uncomp32,
+      localHeaderOffset: offset32,
+      diskStart: disk16,
+    };
   }
   const extra = cdBytes.subarray(
     pos + CDFH_FIXED_LEN + nameLen,
@@ -473,25 +502,59 @@ function resolveEntrySizes(
   }
   return {
     uncompressedSize: parsed.uncompressedSize ?? uncomp32,
+    localHeaderOffset: parsed.localHeaderOffset ?? offset32,
     diskStart: parsed.diskStart ?? disk16,
   };
 }
 
+/**
+ * Refuse an entry that lies on another disk, or whose local header does not
+ * end before the central directory: the append overwrites everything from
+ * the directory on, so such an entry's data would be lost while its record
+ * is copied unchanged.
+ */
+function placementFallback(
+  placement: EntryPlacement,
+  cdOffset: number
+): FallbackResult | null {
+  if (placement.diskStart !== 0) {
+    return fallback(
+      'split-archive',
+      'Central directory entry spans another disk'
+    );
+  }
+  if (placement.localHeaderOffset + LFH_FIXED_LEN > cdOffset) {
+    return fallback(
+      'unreadable-directory',
+      'Local header offset reaches the central directory'
+    );
+  }
+  return null;
+}
+
+/** Entry sizes collected while parsing, plus the count of file records. */
+interface DirectoryTally {
+  readonly entries: Map<string, number | null>;
+  files: number;
+}
+
 function recordEntrySize(
-  entries: Map<string, number | null>,
+  tally: DirectoryTally,
   path: string,
   size: number
 ): void {
   if (path.endsWith('/')) return;
-  const prev = entries.get(path);
-  entries.set(path, prev === undefined || prev === size ? size : null);
+  tally.files += 1;
+  const prev = tally.entries.get(path);
+  tally.entries.set(path, prev === undefined || prev === size ? size : null);
 }
 
 function parseCentralDirectoryEntry(
   cdBytes: Uint8Array,
   view: DataView,
   pos: number,
-  entries: Map<string, number | null>
+  cdOffset: number,
+  tally: DirectoryTally
 ): number | FallbackResult {
   if (
     pos + CDFH_FIXED_LEN > cdBytes.byteLength ||
@@ -522,25 +585,21 @@ function parseCentralDirectoryEntry(
   }
   const sizes = resolveEntrySizes(cdBytes, view, pos, nameLen, extraLen);
   if ('kind' in sizes) return sizes;
-  if (sizes.diskStart !== 0) {
-    return fallback(
-      'split-archive',
-      'Central directory entry spans another disk'
-    );
-  }
+  const refused = placementFallback(sizes, cdOffset);
+  if (refused !== null) return refused;
   const path = normalizePath(
     utf8Decoder.decode(
       cdBytes.subarray(pos + CDFH_FIXED_LEN, pos + CDFH_FIXED_LEN + nameLen)
     )
   );
-  recordEntrySize(entries, path, sizes.uncompressedSize);
+  recordEntrySize(tally, path, sizes.uncompressedSize);
   return nextPos;
 }
 
 function areBoundsValid(bounds: ResolvedBounds): boolean {
   return (
-    bounds.entryCount <= MAX_DIRECTORY_ENTRIES &&
-    bounds.cdSize <= MAX_DIRECTORY_BYTES &&
+    bounds.entryCount <= ZIP_APPEND_DIRECTORY_LIMITS.maxEntries &&
+    bounds.cdSize <= ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes &&
     bounds.cdOffset >= 0 &&
     bounds.cdSize >= 0 &&
     bounds.cdOffset + bounds.cdSize <= bounds.directoryEndLimit
@@ -581,10 +640,16 @@ export async function inspectZipDirectory(
     cdBytes.byteOffset,
     cdBytes.byteLength
   );
-  const entries = new Map<string, number | null>();
+  const tally: DirectoryTally = { entries: new Map(), files: 0 };
   let pos = 0;
   for (let i = 0; i < bounds.entryCount; i += 1) {
-    const next = parseCentralDirectoryEntry(cdBytes, view, pos, entries);
+    const next = parseCentralDirectoryEntry(
+      cdBytes,
+      view,
+      pos,
+      bounds.cdOffset,
+      tally
+    );
     if (typeof next !== 'number') return next;
     pos = next;
   }
@@ -602,7 +667,8 @@ export async function inspectZipDirectory(
     cdSize: bounds.cdSize,
     cdBytes,
     entryCount: bounds.entryCount,
-    entries,
+    fileEntryCount: tally.files,
+    entries: tally.entries,
     isZip64: bounds.isZip64,
   };
 }
@@ -777,6 +843,15 @@ async function openSeekableWritable(
       'FileSystemWritableFileStream.seek is unavailable'
     );
   }
+  if (typeof writable.truncate !== 'function') {
+    // The new archive can be shorter than the old file (a long old archive
+    // comment); without truncate the old end record would stay in the tail.
+    await writable.abort().catch(() => {});
+    return fallback(
+      'unsupported-writable',
+      'FileSystemWritableFileStream.truncate is unavailable'
+    );
+  }
   try {
     await writable.seek(cdOffset);
   } catch (err) {
@@ -861,11 +936,12 @@ async function writeUpdatedDirectoryAndClose(
   await writable.write(endRecords);
 
   const totalBytes = cdOffset + newCdSize + endRecords.byteLength;
-  if (totalBytes < dir.fileSize && typeof writable.truncate === 'function') {
-    await writable.truncate(totalBytes);
-  }
+  if (totalBytes < dir.fileSize) await writable.truncate(totalBytes);
   await writable.close();
-  return { bytes: totalBytes, fileCount: totalEntries };
+  return {
+    bytes: totalBytes,
+    fileCount: dir.fileEntryCount + cdChunks.length,
+  };
 }
 
 /**
@@ -888,7 +964,7 @@ export async function appendEntriesToZipFile(
     return {
       kind: 'appended',
       bytes: dir.fileSize,
-      fileCount: dir.entryCount,
+      fileCount: dir.fileEntryCount,
       appended: 0,
     };
   }

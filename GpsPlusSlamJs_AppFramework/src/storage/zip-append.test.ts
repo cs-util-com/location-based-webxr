@@ -248,4 +248,95 @@ describe('zip-append', () => {
     const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
     expect(after).toEqual(oldBytes);
   });
+  // Why this test matters: desktop zip tools write explicit directory records
+  // ("actions/"); the reported file count must count files only, because the
+  // caller compares it with a read-back that skips directories, and a mismatch
+  // would leave a correct write unconfirmed forever.
+  it('counts only file entries in fileCount when the old zip has directory records', async () => {
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add('actions/', undefined, { directory: true });
+    await writer.add('actions/000001.json', new TextReader('{"type":"a"}'));
+    await writer.add('images/', undefined, { directory: true });
+    await writer.add('images/frame-000001.jpg', new TextReader('img-1'));
+    const oldBytes = new Uint8Array(await (await writer.close()).arrayBuffer());
+    const dir = await inspectZipDirectory(new Blob([oldBytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const result = await appendEntriesToZipFile(handle, dir, [
+      appendEntry('actions/000002.json', '{"type":"b"}'),
+    ]);
+
+    expect(result).toMatchObject({ kind: 'appended', fileCount: 3 });
+    const files = await readAllEntries(await handle.getFile());
+    expect(files.size).toBe(3);
+  });
+
+  // Why this test matters: when the new archive is shorter than the old file
+  // (a long old archive comment), the tail must be cut off, or a reader finds
+  // the old end record first and loses the appended entries. A writable that
+  // cannot truncate must fall back before anything is written.
+  it('falls back without writing when the writable cannot truncate', async () => {
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add('a.txt', new TextReader('hello'));
+    const comment = new TextEncoder().encode('c'.repeat(2000));
+    const oldBytes = new Uint8Array(
+      await (await writer.close(comment)).arrayBuffer()
+    );
+    const dir = await inspectZipDirectory(new Blob([oldBytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const origCreate = handle.createWritable.bind(handle);
+    vi.spyOn(handle, 'createWritable').mockImplementation(async (opts) => {
+      const w = await origCreate(opts);
+      Object.defineProperty(w, 'truncate', { value: undefined });
+      return w;
+    });
+
+    const result = await appendEntriesToZipFile(handle, dir, [
+      appendEntry('b.txt', 'world'),
+    ]);
+
+    expect(result).toMatchObject({
+      kind: 'fallback',
+      reason: 'unsupported-writable',
+    });
+    const after = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    expect(after).toEqual(oldBytes);
+  });
+
+  // Why this test matters: the append overwrites everything from the old
+  // central directory on; an entry whose local header sits at or past that
+  // offset would be clobbered while its directory record is copied unchanged,
+  // and a directory-only read-back cannot see it.
+  it('falls back when a local header offset reaches the central directory', async () => {
+    const bytes = (
+      await makeZip({ 'a.txt': 'hello', 'b.txt': 'world' })
+    ).slice();
+    const dir = await inspectZipDirectory(new Blob([bytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+    const view = new DataView(bytes.buffer);
+    const secondRecord =
+      dir.cdOffset +
+      46 +
+      view.getUint16(dir.cdOffset + 28, true) +
+      view.getUint16(dir.cdOffset + 30, true) +
+      view.getUint16(dir.cdOffset + 32, true);
+    expect(view.getUint32(secondRecord, true)).toBe(0x02014b50);
+    view.setUint32(secondRecord + 42, dir.cdOffset, true);
+
+    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+  });
 });
