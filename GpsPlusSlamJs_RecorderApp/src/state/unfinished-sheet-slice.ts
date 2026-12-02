@@ -559,6 +559,14 @@ const unfinishedSheetSlice = createSlice({
       if (!c || c.phase !== 'open' || !match) return;
       if (isBetterCardMatch(match, c.zipMatch)) c.zipMatch = match;
     },
+    /** A pick failed while a scan runs: show why, and keep the scan
+     *  running, since settling it would end its guard on Free. Without a
+     *  running scan nothing changes. */
+    matchScanNoticed(state, action: PayloadAction<string>) {
+      if (state.matchScan?.running !== true) return;
+      if (typeof action.payload !== 'string') return;
+      state.matchScan.notice = action.payload;
+    },
     /** Read-only zip matching settled (finished or cancelled). */
     matchScanFinished(
       state,
@@ -694,6 +702,7 @@ export const {
   matchScanProgressed,
   cardZipMatched,
   matchScanFinished,
+  matchScanNoticed,
   writeProgressed,
   cardSettled,
   queueStarted,

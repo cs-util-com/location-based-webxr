@@ -1263,7 +1263,7 @@ describe('unfinished sheet actions', () => {
   // Why this test matters: both pickers stay usable while a scan runs. A
   // second pick that the browser refuses must not mark the running scan as
   // settled, or Free would open again and delete a browser copy on a match
-  // that the still-running scan may overturn.
+  // that the still-running scan may overturn; the refusal still shows.
   it('keeps a scan running and Free refused when another pick fails meanwhile', async () => {
     const { MockOPFSDirectoryHandle } =
       await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
@@ -1310,7 +1310,10 @@ describe('unfinished sheet actions', () => {
     await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(true));
     await t.actions.matchFolder();
     await t.actions.matchFiles();
-    expect(t.sheet().matchScan?.running).toBe(true);
+    expect(t.sheet().matchScan).toMatchObject({
+      running: true,
+      notice: 'Could not open those zip files.',
+    });
     t.actions.askFreeComplete();
     expect(t.sheet().dialog).toBeNull();
 

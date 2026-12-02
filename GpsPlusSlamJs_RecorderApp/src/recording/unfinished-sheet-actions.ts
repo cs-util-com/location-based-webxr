@@ -32,6 +32,7 @@ import {
   freeCompleteStarted,
   lossStarted,
   matchScanFinished,
+  matchScanNoticed,
   matchScanProgressed,
   matchScanStarted,
   queueStarted,
@@ -605,11 +606,16 @@ export function createUnfinishedSheetActions(
     }
   }
 
-  /** Shows why a pick could not start a scan. A scan already running is
-   *  left alone: settling it here would end its guard on Free while it
-   *  still reads zips, and its own summary follows when it ends. */
+  /** Shows why a pick could not start a scan. A scan in flight only gets
+   *  the notice: settling it here would end its guard on Free while it
+   *  still reads zips. `activeMatchAbort` is null once a scan is cancelled,
+   *  so a cancelled scan still unwinding is settled here; its late matches
+   *  are dropped by the abort checks, so it can change no card. */
   function reportPickProblem(notice: string): void {
-    if (activeMatchAbort !== null) return;
+    if (activeMatchAbort !== null) {
+      deps.getStore().dispatch(matchScanNoticed(notice));
+      return;
+    }
     deps.getStore().dispatch(
       matchScanFinished({
         checked: 0,

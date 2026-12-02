@@ -7,6 +7,7 @@ import {
   freeCompleteStarted,
   lossStarted,
   matchScanFinished,
+  matchScanNoticed,
   matchScanProgressed,
   matchScanStarted,
   queueStarted,
@@ -730,6 +731,22 @@ describe('unfinished sheet slice', () => {
       kind: 'free-complete',
       keys: [keyA],
     });
+  });
+
+  // Why this test matters: a pick the browser refuses while a scan runs must
+  // still say so, yet must not settle that scan, or Free would open again on
+  // matches the scan may overturn. Without a running scan the action does
+  // nothing: the pick's own settle shows the notice then.
+  it('shows a pick problem under a running scan without settling it', () => {
+    const scanning = reduce(loaded(), matchScanStarted(1));
+    const noticed = reduce(scanning, matchScanNoticed('Could not open it.'));
+    expect(noticed.matchScan).toMatchObject({
+      running: true,
+      notice: 'Could not open it.',
+    });
+    expect(reduce(loaded(), matchScanNoticed('Could not open it.'))).toEqual(
+      loaded()
+    );
   });
 
   // Why this test matters: if a later scan discovers another session with a

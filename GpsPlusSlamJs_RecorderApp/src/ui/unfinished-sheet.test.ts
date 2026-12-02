@@ -11,6 +11,7 @@ import {
   dialogOpened,
   lossStarted,
   matchScanFinished,
+  matchScanNoticed,
   matchScanProgressed,
   matchScanStarted,
   queueStarted,
@@ -784,6 +785,18 @@ describe('unfinished sheet view', () => {
     finish(false);
     expect(freeBtn()?.disabled).toBe(false);
     expect(freeBtn()?.textContent).toBe(label);
+  });
+
+  // Why this test matters: the pick buttons stay usable while a scan runs.
+  // A pick the browser refuses then must still show a sentence, next to the
+  // progress that keeps running, instead of a tap with no visible outcome.
+  it('shows a refused pick next to the running scan progress', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(matchScanStarted(1));
+    t.store.dispatch(matchScanNoticed('Could not open those zip files.'));
+    expect(t.r.sheet.querySelector('.match-progress')).not.toBeNull();
+    expect(t.r.sheet.textContent).toContain('Could not open those zip files.');
   });
 
   // Why this test matters: when non-image files are missing from a matched
