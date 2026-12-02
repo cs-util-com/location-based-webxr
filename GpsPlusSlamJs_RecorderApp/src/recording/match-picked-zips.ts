@@ -17,6 +17,7 @@
  */
 
 import type { FileEntry } from '@zip.js/zip.js';
+import { endSession } from 'gps-plus-slam-app-framework/state';
 import { DecompressionBudget } from 'gps-plus-slam-app-framework/storage';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
 import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
@@ -69,6 +70,8 @@ export type ZipMatchOutcome =
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
+      /** True when the zip holds every file except the bare final endSession marker. */
+      readonly endMarkerOnly?: boolean;
       readonly writableHandle: WritableFileHandle | null;
     }
   | {
@@ -194,6 +197,100 @@ function zipEntrySizes(
   return sizes;
 }
 
+const ACTION_REL_PATH = /^actions\/(\d{6,})\.json$/;
+const ACTION_FILE_NAME = /^(\d{6,})\.json$/;
+/** Upper bound on a bare `{"type":"recording/endSession"}` JSON file. */
+const MAX_END_MARKER_BYTES = 256;
+
+/**
+ * Whether `text` parses as a plain JSON object equal to `{ type: endSession.type }`
+ * with no other keys.
+ */
+export function isBareEndSessionMarker(text: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return false;
+    }
+    const keys = Object.keys(parsed);
+    return (
+      keys.length === 1 &&
+      keys[0] === 'type' &&
+      (parsed as { readonly type?: unknown }).type === endSession.type
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `sessionHandle`'s highest-numbered `actions/NNNNNN.json` file is a
+ * bare `{ type: endSession.type }` marker with no extra keys.
+ */
+export async function hasBareEndMarkerLastAction(
+  sessionHandle: FileSystemDirectoryHandle
+): Promise<boolean> {
+  try {
+    const actionsDir = await sessionHandle.getDirectoryHandle('actions');
+    let bestNum = -1;
+    let bestName: string | null = null;
+    for await (const [name, handle] of actionsDir.entries()) {
+      if (handle.kind !== 'file') continue;
+      const m = ACTION_FILE_NAME.exec(name);
+      if (m === null) continue;
+      const num = Number(m[1]);
+      if (num > bestNum) {
+        bestNum = num;
+        bestName = name;
+      }
+    }
+    if (bestName === null) return false;
+    const file = await (await actionsDir.getFileHandle(bestName)).getFile();
+    if (file.size === 0 || file.size > MAX_END_MARKER_BYTES) return false;
+    return isBareEndSessionMarker(await file.text());
+  } catch {
+    return false;
+  }
+}
+
+/** Highest-numbered `actions/NNNNNN.json` relative path in `sessionFiles`, or null. */
+function highestActionRelPath(
+  sessionFiles: readonly SessionFileEntry[]
+): string | null {
+  let bestNum = -1;
+  let bestPath: string | null = null;
+  for (const file of sessionFiles) {
+    const m = ACTION_REL_PATH.exec(file.relativePath);
+    if (m === null) continue;
+    const num = Number(m[1]);
+    if (num > bestNum) {
+      bestNum = num;
+      bestPath = file.relativePath;
+    }
+  }
+  return bestPath;
+}
+
+/**
+ * True when the single missing path is the session's highest-numbered
+ * `actions/NNNNNN.json` and its content is a bare `{ type: endSession.type }`
+ * marker with no extra keys.
+ */
+async function isMissingOnlyEndMarker(
+  sessionHandle: FileSystemDirectoryHandle,
+  sessionFiles: readonly SessionFileEntry[],
+  missingPaths: readonly string[]
+): Promise<boolean> {
+  if (missingPaths.length !== 1) return false;
+  const missing = missingPaths[0]!;
+  if (missing !== highestActionRelPath(sessionFiles)) return false;
+  return hasBareEndMarkerLastAction(sessionHandle);
+}
+
 /** Compare every session file against the zip central directory by path and uncompressed size. */
 function compareSessionToZipEntries(
   sessionFiles: readonly SessionFileEntry[],
@@ -203,19 +300,24 @@ function compareSessionToZipEntries(
   filesFound: number;
   missingImages: number;
   missingOther: number;
+  missingPaths: string[];
 } {
   const sizes = zipEntrySizes(zipFiles);
   let filesFound = 0;
   let missingImages = 0;
   let missingOther = 0;
+  const missingPaths: string[] = [];
   for (const file of sessionFiles) {
     const zipSize = sizes.get(file.relativePath);
     if (zipSize === file.size) {
       filesFound += 1;
-    } else if (file.isImage) {
-      missingImages += 1;
     } else {
-      missingOther += 1;
+      missingPaths.push(file.relativePath);
+      if (file.isImage) {
+        missingImages += 1;
+      } else {
+        missingOther += 1;
+      }
     }
   }
   return {
@@ -223,6 +325,7 @@ function compareSessionToZipEntries(
     filesFound,
     missingImages,
     missingOther,
+    missingPaths,
   };
 }
 
@@ -365,12 +468,25 @@ function buildOutcome(
   zip: PickedZipSource,
   zipBytes: number,
   identity: ZipIdentity,
-  cmp: ReturnType<typeof compareSessionToZipEntries>
+  cmp: ReturnType<typeof compareSessionToZipEntries>,
+  endMarkerOnly: boolean
 ): ZipMatchOutcome {
   if (cmp.filesFound === cmp.filesChecked) {
     return {
       status: 'complete',
       identity,
+      fileName: zip.name,
+      zipBytes,
+      filesChecked: cmp.filesChecked,
+      filesFound: cmp.filesFound,
+      writableHandle: zip.writableHandle,
+    };
+  }
+  if (endMarkerOnly) {
+    return {
+      status: 'complete',
+      identity,
+      endMarkerOnly: true,
       fileName: zip.name,
       zipBytes,
       filesChecked: cmp.filesChecked,
@@ -441,7 +557,21 @@ async function inspectOneZip(
           }
           if (sessionFiles.length === 0) continue;
           const cmp = compareSessionToZipEntries(sessionFiles, files);
-          const outcome = buildOutcome(zip, file.size, identity, cmp);
+          const endMarkerOnly =
+            cmp.filesFound === cmp.filesChecked - 1
+              ? await isMissingOnlyEndMarker(
+                  session.handle,
+                  sessionFiles,
+                  cmp.missingPaths
+                )
+              : false;
+          const outcome = buildOutcome(
+            zip,
+            file.size,
+            identity,
+            cmp,
+            endMarkerOnly
+          );
           if (isBetterZipMatch(outcome, matches.get(session.key))) {
             matches.set(session.key, outcome);
             onMatch?.(session.key, outcome);

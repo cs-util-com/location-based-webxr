@@ -959,4 +959,33 @@ describe('unfinished sheet view', () => {
     expect(text(cardA)).toContain('first action cannot be read');
     expect(text(cardB)).toContain('folder could not be opened');
   });
+
+  // Why this test matters: a zip missing only the recording/endSession marker
+  // belongs in "Zip complete" with its single confirm, and its card line must
+  // tell the user that only the end marker is missing.
+  it('shows endMarkerOnly complete cards in Zip complete with the end-marker wording', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          endMarkerOnly: true,
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 4,
+          filesFound: 3,
+        },
+      })
+    );
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('Complete, only the end marker is missing.');
+    expect(
+      t.r.sheet.querySelector('button[data-act="free-complete"]')?.textContent
+    ).toBe('Free 1 browser copy whose zip is complete');
+  });
 });

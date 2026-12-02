@@ -63,6 +63,7 @@ export type CardZipMatch =
       readonly zipBytes: number;
       readonly filesChecked: number;
       readonly filesFound: number;
+      readonly endMarkerOnly?: boolean;
     }
   | {
       readonly status: 'incomplete';
@@ -272,8 +273,8 @@ function isBetterCardMatch(
     return next.status !== 'none' && next.status !== 'uncomparable';
   }
   if (next.status === 'none' || next.status === 'uncomparable') return false;
-  if (next.status === 'complete') return true;
-  if (current.status === 'complete') return false;
+  if (next.status === 'complete' && current.status !== 'complete') return true;
+  if (current.status === 'complete' && next.status !== 'complete') return false;
   return next.filesFound >= current.filesFound;
 }
 

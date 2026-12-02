@@ -22,6 +22,8 @@ import {
 
 type ZipVariant =
   | 'complete'
+  | 'missing-end-marker'
+  | 'missing-end-marker-and-image'
   | 'missing-image'
   | 'missing-action'
   | 'wrong-size'
@@ -30,15 +32,20 @@ type ZipVariant =
   | 'unreadable'
   | 'no-first-action';
 
+type EndActionKind = 'bare-end' | 'extra-keys' | 'non-final-end' | 'gps';
+
 interface SessionSpec {
   readonly hasFirstAction: boolean;
   readonly hasMetadata: boolean;
   readonly extraImages: number;
+  readonly endActionKind: EndActionKind;
   readonly zipVariants: readonly ZipVariant[];
 }
 
 const variantArb: fc.Arbitrary<ZipVariant> = fc.constantFrom(
   'complete',
+  'missing-end-marker',
+  'missing-end-marker-and-image',
   'missing-image',
   'missing-action',
   'wrong-size',
@@ -48,10 +55,18 @@ const variantArb: fc.Arbitrary<ZipVariant> = fc.constantFrom(
   'no-first-action'
 );
 
+const endActionKindArb: fc.Arbitrary<EndActionKind> = fc.constantFrom(
+  'bare-end',
+  'extra-keys',
+  'non-final-end',
+  'gps'
+);
+
 const sessionSpecArb: fc.Arbitrary<SessionSpec> = fc.record({
   hasFirstAction: fc.boolean(),
   hasMetadata: fc.boolean(),
   extraImages: fc.integer({ min: 1, max: 3 }),
+  endActionKind: endActionKindArb,
   zipVariants: fc.array(variantArb, { minLength: 0, maxLength: 3 }),
 });
 
@@ -102,6 +117,17 @@ async function buildZipForVariant(
     }
     return makeZip(entries);
   }
+  if (variant === 'missing-end-marker') {
+    const entries = { ...sessionFiles };
+    delete entries['actions/000003.json'];
+    return makeZip(entries);
+  }
+  if (variant === 'missing-end-marker-and-image') {
+    const entries = { ...sessionFiles };
+    delete entries['actions/000003.json'];
+    delete entries['images/frame-000001.jpg'];
+    return makeZip(entries);
+  }
   if (variant === 'missing-image') {
     const entries = { ...sessionFiles };
     delete entries['images/frame-000001.jpg'];
@@ -147,6 +173,22 @@ async function seedSession(
   }
   files['actions/000002.json'] = `{"type":"gps","session":${index}}`;
   actionsDir.setStoredContent('000002.json', files['actions/000002.json']);
+  if (spec.endActionKind === 'bare-end') {
+    files['actions/000003.json'] = '{"type":"recording/endSession"}';
+    actionsDir.setStoredContent('000003.json', files['actions/000003.json']);
+  } else if (spec.endActionKind === 'extra-keys') {
+    files['actions/000003.json'] =
+      '{"type":"recording/endSession","extra":true}';
+    actionsDir.setStoredContent('000003.json', files['actions/000003.json']);
+  } else if (spec.endActionKind === 'non-final-end') {
+    files['actions/000003.json'] = '{"type":"recording/endSession"}';
+    actionsDir.setStoredContent('000003.json', files['actions/000003.json']);
+    files['actions/000004.json'] = `{"type":"gps-after","session":${index}}`;
+    actionsDir.setStoredContent('000004.json', files['actions/000004.json']);
+  } else {
+    files['actions/000003.json'] = `{"type":"gps-last","session":${index}}`;
+    actionsDir.setStoredContent('000003.json', files['actions/000003.json']);
+  }
 
   const imagesDir = await sub(session, 'images');
   for (let img = 1; img <= spec.extraImages; img += 1) {
@@ -207,7 +249,13 @@ async function checkScenario(
       );
     }
 
-    if (spec.hasFirstAction && spec.zipVariants.includes('complete')) {
+    const hasEndMarkerComplete =
+      spec.endActionKind === 'bare-end' &&
+      spec.zipVariants.includes('missing-end-marker');
+    if (
+      spec.hasFirstAction &&
+      (spec.zipVariants.includes('complete') || hasEndMarkerComplete)
+    ) {
       expectedComplete.add(key);
       if (spec.hasMetadata && userConfirmed) expectedReleasable.add(key);
     }
@@ -302,6 +350,7 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasFirstAction: true,
                   hasMetadata: true,
                   extraImages: 1,
+                  endActionKind: 'gps',
                   zipVariants: ['wrong-size'],
                 },
               ],
@@ -313,6 +362,7 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasFirstAction: true,
                   hasMetadata: true,
                   extraImages: 1,
+                  endActionKind: 'bare-end',
                   zipVariants: ['complete'],
                 },
               ],
@@ -324,6 +374,55 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
                   hasFirstAction: true,
                   hasMetadata: true,
                   extraImages: 1,
+                  endActionKind: 'bare-end',
+                  zipVariants: ['missing-end-marker'],
+                },
+              ],
+              true,
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  endActionKind: 'extra-keys',
+                  zipVariants: ['missing-end-marker'],
+                },
+              ],
+              true,
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  endActionKind: 'non-final-end',
+                  zipVariants: ['missing-end-marker'],
+                },
+              ],
+              true,
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  endActionKind: 'bare-end',
+                  zipVariants: ['missing-end-marker-and-image'],
+                },
+              ],
+              true,
+            ],
+            [
+              [
+                {
+                  hasFirstAction: true,
+                  hasMetadata: true,
+                  extraImages: 1,
+                  endActionKind: 'gps',
                   zipVariants: ['older-layout'],
                 },
               ],

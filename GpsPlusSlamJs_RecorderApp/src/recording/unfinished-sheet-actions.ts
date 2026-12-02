@@ -381,6 +381,7 @@ export function createUnfinishedSheetActions(
         zipBytes: outcome.zipBytes,
         filesChecked: outcome.filesChecked,
         filesFound: outcome.filesFound,
+        ...(outcome.endMarkerOnly ? { endMarkerOnly: true } : {}),
       };
     }
     return {
@@ -701,6 +702,7 @@ export function createUnfinishedSheetActions(
         identity: match.identity,
         filesChecked: match.filesChecked,
         filesFound: match.filesFound,
+        ...(match.endMarkerOnly ? { endMarkerOnly: true } : {}),
       });
       store.dispatch(
         released.kind === 'released'

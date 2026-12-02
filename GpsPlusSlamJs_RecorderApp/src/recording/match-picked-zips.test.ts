@@ -597,4 +597,88 @@ describe('matchPickedZips', () => {
       sessionFilesRead: 32,
     });
   });
+
+  // Why this test matters: the periodic zip sync often runs just before Stop
+  // writes the bare recording/endSession marker, leaving a zip that holds the
+  // entire recording minus that one dataless final action; only that exact
+  // case may count as complete, never an extra key, non-final marker, or
+  // second missing file.
+  it('treats a zip missing only the bare highest-numbered endSession marker as complete, and rejects all near-misses', async () => {
+    const okSession = await makeSession('recording-end-ok', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":1}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'images/frame-000001.jpg': 'img-1',
+    });
+    const okZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":1}',
+      'images/frame-000001.jpg': 'img-1',
+    });
+
+    const extraKeySession = await makeSession('recording-end-extra', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":2}',
+      'actions/000002.json': '{"type":"recording/endSession","extra":true}',
+    });
+    const extraKeyZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":2}',
+    });
+
+    const nonFinalSession = await makeSession('recording-end-nonfinal', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":3}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'actions/000003.json': '{"type":"gps/recordGpsEvent"}',
+    });
+    const nonFinalZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":3}',
+      'actions/000003.json': '{"type":"gps/recordGpsEvent"}',
+    });
+
+    const twoMissingSession = await makeSession('recording-end-two', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":4}',
+      'actions/000002.json': '{"type":"recording/endSession"}',
+      'images/frame-000001.jpg': 'img-4',
+    });
+    const twoMissingZip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":4}',
+    });
+
+    const result = await matchPickedZips(
+      [
+        { key: 'ok', openSession: () => Promise.resolve(okSession) },
+        { key: 'extra', openSession: () => Promise.resolve(extraKeySession) },
+        {
+          key: 'nonfinal',
+          openSession: () => Promise.resolve(nonFinalSession),
+        },
+        { key: 'two', openSession: () => Promise.resolve(twoMissingSession) },
+      ],
+      [
+        zipSource('ok.zip', okZip),
+        zipSource('extra.zip', extraKeyZip),
+        zipSource('nonfinal.zip', nonFinalZip),
+        zipSource('two.zip', twoMissingZip),
+      ]
+    );
+
+    expect(result.matches.get('ok')).toEqual({
+      status: 'complete',
+      identity: 'same',
+      endMarkerOnly: true,
+      fileName: 'ok.zip',
+      zipBytes: okZip.byteLength,
+      filesChecked: 4,
+      filesFound: 3,
+      writableHandle: null,
+    });
+    expect(result.matches.get('extra')?.status).toBe('incomplete');
+    expect(result.matches.get('nonfinal')?.status).toBe('incomplete');
+    expect(result.matches.get('two')?.status).toBe('incomplete');
+  });
 });

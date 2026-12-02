@@ -44,6 +44,7 @@ import {
   type SessionFolderRef,
 } from '../storage/session-folders';
 import type { ZipIdentity } from './complete-zip';
+import { hasBareEndMarkerLastAction } from './match-picked-zips';
 
 const log = createLogger('UnfinishedRecordings');
 
@@ -71,12 +72,15 @@ export type ReleaseProof =
       readonly filesInZip: number;
     }
   /** A picked zip on the phone matched this recording and holds every file
-   *  of the browser copy with equal uncompressed size. */
+   *  of the browser copy with equal uncompressed size (or misses only the
+   *  bare highest-numbered `recording/endSession` marker when `endMarkerOnly`
+   *  is true). */
   | {
       readonly kind: 'matched-zip';
       readonly identity: ZipIdentity;
       readonly filesChecked: number;
       readonly filesFound: number;
+      readonly endMarkerOnly?: boolean;
     }
   /** The user confirmed that the recording is to be lost. */
   | { readonly kind: 'accepted-loss'; readonly confirmed: true };
@@ -217,12 +221,19 @@ export async function loadUnfinished(
 function proven(proof: ReleaseProof): boolean {
   if (proof.kind === 'accepted-loss') return proof.confirmed === true;
   if (proof.kind === 'matched-zip') {
+    if (
+      proof.identity !== 'same' ||
+      !Number.isInteger(proof.filesChecked) ||
+      !Number.isInteger(proof.filesFound) ||
+      proof.filesChecked <= 0
+    ) {
+      return false;
+    }
+    if (proof.filesFound === proof.filesChecked) return true;
     return (
-      proof.identity === 'same' &&
-      Number.isInteger(proof.filesChecked) &&
-      Number.isInteger(proof.filesFound) &&
-      proof.filesChecked > 0 &&
-      proof.filesFound === proof.filesChecked
+      proof.endMarkerOnly === true &&
+      proof.filesChecked > 1 &&
+      proof.filesFound === proof.filesChecked - 1
     );
   }
   return (
@@ -249,6 +260,14 @@ async function refusal(
   const folder = await openSessionFolder(appDir, ref);
   if (folder === null) return null;
   if (!(await hasMetadata(folder))) return 'no-metadata';
+  if (
+    proof.kind === 'matched-zip' &&
+    proof.endMarkerOnly === true &&
+    proof.filesFound === proof.filesChecked - 1 &&
+    !(await hasBareEndMarkerLastAction(folder))
+  ) {
+    return 'unproven';
+  }
   const expectedFiles =
     proof.kind === 'verified-write' ? proof.filesInZip : proof.filesChecked;
   return (await countFolderFiles(folder)) > expectedFiles ? 'grown' : null;

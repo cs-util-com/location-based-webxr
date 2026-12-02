@@ -421,11 +421,10 @@ function uncomparableText(
 
 function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
   if (card.zipMatch?.status === 'complete') {
-    return el(
-      'div',
-      'meta',
-      `All ${card.zipMatch.filesFound} files matched in this zip.`
-    );
+    const label = card.zipMatch.endMarkerOnly
+      ? 'Complete, only the end marker is missing.'
+      : `All ${card.zipMatch.filesFound} files matched in this zip.`;
+    return el('div', 'meta', label);
   }
   if (card.zipMatch?.status === 'incomplete') {
     const line = el('div', 'missing');
