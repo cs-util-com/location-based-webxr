@@ -13,7 +13,10 @@
  * @see zip-append.ts.md
  */
 
+import { createLogger } from '../utils/logger';
 import { assertSafeZipEntryPaths } from './zip-entry-path.js';
+
+const log = createLogger('ZipAppend');
 
 const LFH_SIG = 0x04034b50;
 const CDFH_SIG = 0x02014b50;
@@ -269,6 +272,7 @@ function eocdMatchesZip64(
   z64: {
     disk: number;
     cdDisk: number;
+    diskEntries: number;
     totalEntries: number;
     cdSize: number;
     cdOffset: number;
@@ -277,6 +281,7 @@ function eocdMatchesZip64(
   const checks: readonly [number, number, number][] = [
     [eocd.diskNumber, U16_MAX, z64.disk],
     [eocd.cdStartDisk, U16_MAX, z64.cdDisk],
+    [eocd.diskEntries, U16_MAX, z64.diskEntries],
     [eocd.totalEntries, U16_MAX, z64.totalEntries],
     [eocd.cdSize, U32_MAX, z64.cdSize],
     [eocd.cdOffset, U32_MAX, z64.cdOffset],
@@ -293,6 +298,7 @@ function parseZip64EocdFields(z64: DataView) {
   const vals = [recordSize, diskEntries, totalEntries, cdSize, cdOffset];
   if (vals.some((v) => v === null) || recordSize! < 44) return null;
   return {
+    recordSize: recordSize!,
     disk: z64.getUint32(16, true),
     cdDisk: z64.getUint32(20, true),
     diskEntries: diskEntries!,
@@ -344,6 +350,14 @@ async function resolveZip64Bounds(
       : null;
   if (fields === null) {
     return fallback('zip64-mismatch', 'Zip64 EOCD header or field is invalid');
+  }
+  // The record's size field counts the bytes after its first 12; a record
+  // that claims to run past the locator overlaps it.
+  if (locator.zip64EocdOffset + 12 + fields.recordSize > locStart) {
+    return fallback(
+      'zip64-mismatch',
+      'Zip64 EOCD record length runs past the Zip64 locator'
+    );
   }
   if (!isSingleDiskZip64(fields)) {
     return fallback(
@@ -994,11 +1008,19 @@ async function writeNewEntries(
     currentOffset += lfh.byteLength + data.byteLength;
     cdChunks.push(cdfh);
     bytesDone += data.byteLength;
-    options.onProgress?.({
-      filesDone: i + 1,
-      filesTotal: newEntries.length,
-      bytesDone,
-    });
+    try {
+      options.onProgress?.({
+        filesDone: i + 1,
+        filesTotal: newEntries.length,
+        bytesDone,
+      });
+    } catch (err) {
+      // A display error must not abort a write that is going well.
+      log.warn(
+        'ZIP append progress listener threw; the append continues:',
+        err
+      );
+    }
   }
   return { nextOffset: currentOffset, cdChunks };
 }
@@ -1087,6 +1109,14 @@ export async function appendEntriesToZipFile(
     };
   }
   assertSafeZipEntryPaths(newEntries.map((e) => e.path));
+  for (const entry of newEntries) {
+    // Both headers store the name's length in 16 bits.
+    if (utf8Encoder.encode(entry.path).byteLength > U16_MAX) {
+      throw new Error(
+        `zip entry name is longer than ${U16_MAX} bytes: ${entry.path.slice(0, 64)}...`
+      );
+    }
+  }
   if (
     projectedDirectoryExceedsCaps(dir, newEntries, options.forceZip64 === true)
   ) {
