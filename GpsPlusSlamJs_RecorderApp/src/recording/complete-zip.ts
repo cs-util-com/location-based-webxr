@@ -204,7 +204,10 @@ export function matchFirstAction(
 async function inspectZipIdentity(
   picked: Blob,
   sessionHandle: FileSystemDirectoryHandle
-): Promise<{ readonly identity: ZipIdentity; readonly fileCount: number | null }> {
+): Promise<{
+  readonly identity: ZipIdentity;
+  readonly fileCount: number | null;
+}> {
   if (picked.size === 0) return { identity: 'empty', fileCount: 0 };
   const own = await readSessionFirstAction(sessionHandle);
   try {

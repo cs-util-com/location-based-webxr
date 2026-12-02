@@ -513,7 +513,10 @@ describe('unfinished sheet slice', () => {
     const browserBytes = 100 * MB;
     const zipBytes = 80 * MB;
     const base = reduce(
-      reduce(loaded(), cardStatsFound({ key: keyA, images: 10, bytes: browserBytes })),
+      reduce(
+        loaded(),
+        cardStatsFound({ key: keyA, images: 10, bytes: browserBytes })
+      ),
       spaceChecked(10 * MB)
     );
 
