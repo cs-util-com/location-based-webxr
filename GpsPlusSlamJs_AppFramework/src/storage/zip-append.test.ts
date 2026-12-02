@@ -22,6 +22,7 @@ import {
 import {
   appendEntriesToZipFile,
   inspectZipDirectory,
+  ZIP_APPEND_DIRECTORY_LIMITS,
   type ZipAppendEntry,
 } from './zip-append';
 
@@ -191,22 +192,31 @@ describe('zip-append', () => {
     ).toMatchObject({ kind: 'fallback', reason: 'unsupported-writable' });
 
     const abort = vi.fn(() => Promise.resolve());
+    const seek = vi.fn(() => Promise.reject(new Error('seek refused')));
     const refusedSeek = {
       name: 'rec.zip',
+      getFile: vi.fn(() => Promise.resolve(new File([oldBytes], 'rec.zip'))),
       createWritable: vi.fn(() =>
         Promise.resolve({
-          seek: vi.fn(() => Promise.reject(new Error('seek refused'))),
+          seek,
+          truncate: vi.fn(() => Promise.resolve()),
           write: vi.fn(),
           close: vi.fn(),
           abort,
         })
       ),
     } as unknown as FileSystemFileHandle;
-    expect(
-      await appendEntriesToZipFile(refusedSeek, dir, [
-        appendEntry('b.txt', 'world'),
-      ])
-    ).toMatchObject({ kind: 'fallback', reason: 'unsupported-writable' });
+    const seekResult = await appendEntriesToZipFile(refusedSeek, dir, [
+      appendEntry('b.txt', 'world'),
+    ]);
+    expect(seekResult).toMatchObject({
+      kind: 'fallback',
+      reason: 'unsupported-writable',
+    });
+    if (seekResult.kind === 'fallback') {
+      expect(seekResult.message).toContain('seek refused');
+    }
+    expect(seek).toHaveBeenCalledWith(dir.cdOffset);
     expect(abort).toHaveBeenCalledTimes(1);
   });
 
@@ -415,5 +425,102 @@ describe('zip-append', () => {
       kind: 'fallback',
       reason: 'unreadable-directory',
     });
+  });
+
+  // Why this test matters: when an archive has a long comment and the appended
+  // output is shorter than the old file, appendEntriesToZipFile must truncate
+  // the file to the new end; without truncate, trailing bytes keep the old
+  // EOCD at EOF so readers miss the appended entry.
+  it('truncates the file when the appended archive is shorter than the old file', async () => {
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add('a.txt', new TextReader('hello'));
+    const comment = new TextEncoder().encode('c'.repeat(2000));
+    const oldBytes = new Uint8Array(
+      await (await writer.close(comment)).arrayBuffer()
+    );
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('rec.zip', oldBytes.slice().buffer);
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const dir = await inspectZipDirectory(await handle.getFile());
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+
+    const result = await appendEntriesToZipFile(handle, dir, [
+      appendEntry('b.txt', 'world'),
+    ]);
+
+    expect(result.kind).toBe('appended');
+    if (result.kind !== 'appended') return;
+    expect(result.bytes).toBeLessThan(oldBytes.byteLength);
+    const updated = await handle.getFile();
+    expect(updated.size).toBe(result.bytes);
+    const entries = await readAllEntries(updated);
+    expect([...entries.keys()].sort()).toEqual(['a.txt', 'b.txt']);
+  });
+
+  // Why this test matters: when both a Zip64 EOCD and a standard EOCD are
+  // present, any non-sentinel standard EOCD field that disagrees with the
+  // Zip64 EOCD indicates a malformed or polyglot archive and must fall back.
+  it('falls back with zip64-mismatch when non-sentinel EOCD fields disagree with Zip64 EOCD', async () => {
+    const bytes = (
+      await makeZip({ 'a.txt': 'hello' }, { zip64: true })
+    ).slice();
+    const view = new DataView(bytes.buffer);
+    const eocdOff = bytes.byteLength - 22;
+    expect(view.getUint32(eocdOff, true)).toBe(0x06054b50);
+    // Replace the Zip64 sentinel in standard EOCD totalEntries with a wrong count.
+    view.setUint16(eocdOff + 10, 99, true);
+
+    expect(await inspectZipDirectory(new Blob([bytes]))).toMatchObject({
+      kind: 'fallback',
+      reason: 'zip64-mismatch',
+    });
+  });
+
+  // Why this test matters: directory caps prevent a crafted zip header from
+  // triggering unbounded allocation or loops; exceeding either maxEntries or
+  // maxDirectoryBytes must fall back at the bounds check.
+  it('falls back when declared entry count or directory byte size exceeds safety caps', async () => {
+    // 1. Entry count over maxEntries (using Zip64 EOCD)
+    const overEntries = (
+      await makeZip({ 'a.txt': 'hello' }, { zip64: true })
+    ).slice();
+    const eocdOff = overEntries.byteLength - 22;
+    const locOff = eocdOff - 20;
+    const view = new DataView(overEntries.buffer);
+    const z64Off = Number(view.getBigUint64(locOff + 8, true));
+    const overCount = BigInt(ZIP_APPEND_DIRECTORY_LIMITS.maxEntries + 1);
+    view.setBigUint64(z64Off + 24, overCount, true);
+    view.setBigUint64(z64Off + 32, overCount, true);
+
+    const entriesRes = await inspectZipDirectory(new Blob([overEntries]));
+    expect(entriesRes).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+    if (entriesRes.kind === 'fallback') {
+      expect(entriesRes.message).toContain('safety caps');
+    }
+
+    // 2. Directory byte size over maxDirectoryBytes
+    const overBytes = ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes + 1;
+    const tail = new Uint8Array(22);
+    const tailView = new DataView(tail.buffer);
+    tailView.setUint32(0, 0x06054b50, true);
+    tailView.setUint16(8, 1, true);
+    tailView.setUint16(10, 1, true);
+    tailView.setUint32(12, overBytes, true);
+    tailView.setUint32(16, 0, true);
+    const fakeLargeZip = new Blob([new Uint8Array(overBytes), tail]);
+
+    const bytesRes = await inspectZipDirectory(fakeLargeZip);
+    expect(bytesRes).toMatchObject({
+      kind: 'fallback',
+      reason: 'unreadable-directory',
+    });
+    if (bytesRes.kind === 'fallback') {
+      expect(bytesRes.message).toContain('safety caps');
+    }
   });
 });

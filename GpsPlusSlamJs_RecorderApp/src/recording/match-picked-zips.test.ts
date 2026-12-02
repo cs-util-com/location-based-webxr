@@ -704,4 +704,30 @@ describe('matchPickedZips', () => {
 
     expect(result.matches.get('differs')?.status).toBe('incomplete');
   });
+
+  // Why this test matters: the end-marker exception applies only when the
+  // missing path itself is the highest-numbered action. If an earlier action
+  // (000002) is missing while the highest action (000003) is a bare end marker
+  // already present in the zip, the zip misses real recorded data and must
+  // stay incomplete.
+  it('does not count a zip complete when an earlier action is missing while the highest action is a bare end marker', async () => {
+    const session = await makeSession('recording-missing-earlier', {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":6}',
+      'actions/000002.json': '{"type":"gps/recordGpsEvent","lat":50}',
+      'actions/000003.json': '{"type":"recording/endSession"}',
+    });
+    const zip = await makeZip({
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': '{"type":"recording/startSession","s":6}',
+      'actions/000003.json': '{"type":"recording/endSession"}',
+    });
+
+    const result = await matchPickedZips(
+      [{ key: 'earlier', openSession: () => Promise.resolve(session) }],
+      [zipSource('earlier.zip', zip)]
+    );
+
+    expect(result.matches.get('earlier')?.status).toBe('incomplete');
+  });
 });

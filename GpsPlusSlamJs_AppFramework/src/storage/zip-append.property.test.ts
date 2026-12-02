@@ -132,8 +132,10 @@ describe('zip-append property', () => {
               oldBytes.slice(0, dir.cdOffset)
             );
 
-            // zip.js reads back every old and appended entry with exact bytes.
-            const reader = new ZipReader(new BlobReader(updatedFile));
+            // zip.js reads back every old and appended entry with exact bytes and valid CRC-32.
+            const reader = new ZipReader(new BlobReader(updatedFile), {
+              checkCrc32: true,
+            });
             const readBack = new Map<string, Uint8Array>();
             for (const entry of await reader.getEntries()) {
               if (!entry.directory) {
@@ -154,7 +156,7 @@ describe('zip-append property', () => {
             }
           }
         ),
-        { numRuns: 50 }
+        { numRuns: 50, seed: 20261202 }
       )
     ).resolves.toBeUndefined();
   }, 60_000);

@@ -358,6 +358,7 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
         ),
         {
           numRuns: 60,
+          seed: 20261202,
           // Explicit counterexamples, including wrong-size and unconfirmed.
           examples: [
             [
