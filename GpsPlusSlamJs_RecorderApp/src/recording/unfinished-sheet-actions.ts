@@ -455,7 +455,8 @@ export function createUnfinishedSheetActions(
     unreadable: number,
     cancelled: boolean,
     comparedKeys: ReadonlySet<string>,
-    uncomparable: ReadonlyMap<string, unknown>
+    uncomparable: ReadonlyMap<string, unknown>,
+    matches: ReadonlyMap<string, ZipMatchOutcome>
   ): string {
     if (cancelled) {
       return `Stopped after checking ${checked} of ${total} zip${total === 1 ? '' : 's'}.`;
@@ -463,24 +464,28 @@ export function createUnfinishedSheetActions(
     if (total === 0) return 'No .zip files were found there.';
     const cards = state().cards.filter((c) => c.phase === 'open');
     const isAmbiguous = (key: string) => uncomparable.get(key) === 'ambiguous';
+    // A compared card shows this scan's match once the scan is finished.
+    const statusOf = (c: UnfinishedCard) =>
+      comparedKeys.has(c.key)
+        ? (matches.get(c.key)?.status ?? 'none')
+        : c.zipMatch?.status;
     const completeCount = cards.filter(
-      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'complete'
+      (c) => !isAmbiguous(c.key) && statusOf(c) === 'complete'
     ).length;
     const incompleteCount = cards.filter(
-      (c) => !isAmbiguous(c.key) && c.zipMatch?.status === 'incomplete'
+      (c) => !isAmbiguous(c.key) && statusOf(c) === 'incomplete'
     ).length;
     const noneCount = cards.filter(
       (c) =>
         comparedKeys.has(c.key) &&
-        c.zipMatch?.status !== 'complete' &&
-        c.zipMatch?.status !== 'incomplete'
+        statusOf(c) !== 'complete' &&
+        statusOf(c) !== 'incomplete'
     ).length;
     const uncomparableCount = cards.filter(
       (c) =>
         uncomparable.has(c.key) &&
         (isAmbiguous(c.key) ||
-          (c.zipMatch?.status !== 'complete' &&
-            c.zipMatch?.status !== 'incomplete'))
+          (statusOf(c) !== 'complete' && statusOf(c) !== 'incomplete'))
     ).length;
     const uncomparablePart =
       uncomparableCount > 0
@@ -542,6 +547,16 @@ export function createUnfinishedSheetActions(
       });
       if (activeMatchAbort === controller) activeMatchAbort = null;
       if (runId !== matchRunId) return;
+      const settles = !result.cancelled && result.checked > 0;
+      if (settles) {
+        // The finished scan sets each compared card to this scan's best
+        // match (worse ones included), so the handle follows that match.
+        for (const key of result.comparedKeys) {
+          const handle = result.matches.get(key)?.writableHandle ?? null;
+          if (handle !== null) matchedHandles.set(key, handle);
+          else matchedHandles.delete(key);
+        }
+      }
       store.dispatch(
         matchScanFinished({
           checked: result.checked,
@@ -550,13 +565,20 @@ export function createUnfinishedSheetActions(
           cancelled: result.cancelled,
           comparedKeys: [...result.comparedKeys],
           uncomparable: Object.fromEntries(result.uncomparable),
+          matches: Object.fromEntries(
+            [...result.matches].map(([key, outcome]) => [
+              key,
+              toCardMatch(outcome),
+            ])
+          ),
           notice: matchSummaryNotice(
             result.checked,
             result.total,
             result.unreadable,
             result.cancelled,
             result.comparedKeys,
-            result.uncomparable
+            result.uncomparable,
+            result.matches
           ),
         })
       );

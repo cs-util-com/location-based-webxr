@@ -42,7 +42,7 @@ again into each store.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
   - `lossStarted(keys)`: the open ones become `deleting`, while no other attempt runs; this closes the dialog, so a confirm cannot be given twice.
   - `freeCompleteStarted(keys)`: same busy guard for open cards whose `zipMatch.status === 'complete'`.
-  - `matchScanStarted(total)`, `matchScanProgressed({ phase?, checked, total, sessionFilesRead? })`, `cardZipMatched({ key, match })` (upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable? })` (when finished uncancelled, clears any earlier match on cards found `'ambiguous'`, marks compared unmatched open cards `none`, and marks skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
+  - `matchScanStarted(total)`, `matchScanProgressed({ phase?, checked, total, sessionFilesRead? })`, `cardZipMatched({ key, match })` (shown while a scan runs; upgrades only: never downgrades `complete`), `matchScanFinished({ checked, total, unreadable, cancelled, notice, comparedKeys?, uncomparable?, matches? })` (when finished uncancelled, clears any earlier match on cards found `'ambiguous'`; with `matches`, the scan's best match per recording, every compared open card takes that match or `none`, also when an earlier scan found a better one, since the zip it found may have been deleted or replaced by an older copy and a kept `complete` would let "Free" act on stale evidence; without `matches` it marks compared unmatched open cards `none`; and marks skipped cards `uncomparable` with their reason; a card a later scan could not compare moves from `none` to `uncomparable`).
   - `writeProgressed({ key, filesDone, filesTotal })`: for the writing card only, never backwards and never past the total.
   - `cardSettled({ key, phase, notice })`:
     - `done` and `lost` decide the card, and the queue moves on;
@@ -66,4 +66,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, a finished rescan replacing an earlier match with a worse one or `none` (and a cancelled one keeping it), the running and failed-again load, the deleting phase, the queue stop, dialog guards, closing, and the space shortfall.

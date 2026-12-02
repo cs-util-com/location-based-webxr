@@ -337,13 +337,29 @@ function uncomparableReasonOf(
     : null;
 }
 
+/** The file match `matches` holds for `key`, or null for none or a value
+ *  that is no file match. */
+function scanMatchOf(
+  matches: Readonly<Record<string, CardZipMatch>>,
+  key: string
+): CardZipMatch | null {
+  if (!Object.prototype.hasOwnProperty.call(matches, key)) return null;
+  const match = matches[key] ?? null;
+  return isFileMatch(match) ? match : null;
+}
+
 /** After a finished scan: open cards found `'ambiguous'` lose any earlier
- *  match, and remaining open cards without a file match become `uncomparable`
- *  with their reason or `none` when they were compared. */
+ *  match. With the scan's `matches`, every compared open card takes this
+ *  scan's best match, or `none`, also when an earlier scan found a better
+ *  one: the zip it found may have been deleted or replaced by an older copy
+ *  since, and a kept "complete" would let "Free" act on evidence that no
+ *  longer holds. Without them, remaining open cards without a file match
+ *  become `uncomparable` with their reason or `none` when they were compared. */
 function stampUnmatchedCards(
   cards: Draft<UnfinishedCard>[],
   comparedKeys: readonly string[] = [],
-  uncomparable: Readonly<Record<string, ZipUncomparableReason>> = {}
+  uncomparable: Readonly<Record<string, ZipUncomparableReason>> = {},
+  matches?: Readonly<Record<string, CardZipMatch>>
 ): void {
   const compared = new Set(comparedKeys);
   for (const c of cards) {
@@ -351,6 +367,10 @@ function stampUnmatchedCards(
     const reason = uncomparableReasonOf(uncomparable, c.key);
     if (reason === 'ambiguous') {
       c.zipMatch = { status: 'uncomparable', reason };
+      continue;
+    }
+    if (matches !== undefined && compared.has(c.key)) {
+      c.zipMatch = scanMatchOf(matches, c.key) ?? { status: 'none' };
       continue;
     }
     if (isFileMatch(c.zipMatch)) continue;
@@ -504,8 +524,10 @@ const unfinishedSheetSlice = createSlice({
       if (next === null || !isScanForward(scan, next)) return;
       Object.assign(scan, next);
     },
-    /** A picked zip matched an open card. Never downgrades; a match of equal
-     *  evidence replaces the earlier one, so a rescan refreshes the size. */
+    /** A picked zip matched an open card, shown while the scan runs. Never
+     *  downgrades; a match of equal evidence replaces the earlier one, so a
+     *  rescan refreshes the size. The finished scan then sets the card to
+     *  that scan's best match, worse ones included (`matchScanFinished`). */
     cardZipMatched(
       state,
       action: PayloadAction<{ key: string; match: CardZipMatch }>
@@ -526,6 +548,9 @@ const unfinishedSheetSlice = createSlice({
         notice: string | null;
         comparedKeys?: readonly string[];
         uncomparable?: Readonly<Record<string, ZipUncomparableReason>>;
+        /** This scan's best match per compared recording; with it, a
+         *  finished scan replaces each compared card's match. */
+        matches?: Readonly<Record<string, CardZipMatch>>;
       }>
     ) {
       const p = action.payload;
@@ -548,7 +573,12 @@ const unfinishedSheetSlice = createSlice({
         notice: p.notice,
       };
       if (!p.cancelled && p.checked > 0) {
-        stampUnmatchedCards(state.cards, p.comparedKeys, p.uncomparable);
+        stampUnmatchedCards(
+          state.cards,
+          p.comparedKeys,
+          p.uncomparable,
+          p.matches
+        );
       }
     },
     /** The write moved on: the writing card only, never backwards. */

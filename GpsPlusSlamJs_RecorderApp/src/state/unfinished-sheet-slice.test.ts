@@ -23,6 +23,7 @@ import {
   unfinishedSheetReducer as reduce,
   writeProgressed,
   writeStarted,
+  type CardZipMatch,
   type UnfinishedSheetState,
 } from './unfinished-sheet-slice';
 
@@ -580,6 +581,68 @@ describe('unfinished sheet slice', () => {
     const rebuildNeed = selectSpaceShortfall(rebuildState)!.neededBytes;
     // Append needs ~2x zip (180 MB) + recording budget; rebuild needs 2*browser + oldZip (280 MB) + budget.
     expect(rebuildNeed - appendNeed).toBe(100 * MB);
+  });
+
+  // Why this test matters: a zip can be deleted or replaced by an older copy
+  // after the first scan. A rescan that compared the recording must replace
+  // the card's match with what it found, also when that is worse; a card
+  // that kept its earlier "complete" would let "Free" delete the browser
+  // copy on evidence that no longer holds.
+  it('replaces an earlier match with a finished rescan result, also a worse one', () => {
+    const complete: CardZipMatch = {
+      status: 'complete',
+      identity: 'same',
+      fileName: 'a.zip',
+      zipBytes: 1024,
+      filesChecked: 3,
+      filesFound: 3,
+    };
+    const older: CardZipMatch = {
+      status: 'incomplete',
+      identity: 'same',
+      fileName: 'a.zip',
+      zipBytes: 512,
+      filesChecked: 3,
+      filesFound: 2,
+      missingImages: 1,
+      missingOther: 0,
+    };
+    const finished = (
+      matches: Record<string, CardZipMatch>,
+      cancelled = false
+    ) =>
+      matchScanFinished({
+        checked: 1,
+        total: 1,
+        unreadable: 0,
+        cancelled,
+        comparedKeys: [keyA],
+        uncomparable: {},
+        matches,
+        notice: 'Checked 1 zip.',
+      });
+    const first = reduce(
+      reduce(loaded(), cardZipMatched({ key: keyA, match: complete })),
+      finished({ [keyA]: complete })
+    );
+    expect(first.cards[0]?.zipMatch).toEqual(complete);
+
+    // The rescan finds an older copy: the card shows it.
+    let s = reduce(first, matchScanStarted(1));
+    s = reduce(s, cardZipMatched({ key: keyA, match: older }));
+    s = reduce(s, finished({ [keyA]: older }));
+    expect(s.cards[0]?.zipMatch).toEqual(older);
+
+    // The rescan finds no zip of the recording: the card shows none.
+    s = reduce(reduce(first, matchScanStarted(1)), finished({}));
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+    expect(
+      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
+    ).toBeNull();
+
+    // A cancelled rescan proves nothing: the earlier match stays.
+    s = reduce(reduce(first, matchScanStarted(1)), finished({}, true));
+    expect(s.cards[0]?.zipMatch).toEqual(complete);
   });
 
   // Why this test matters: if a later scan discovers another session with a
