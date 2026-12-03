@@ -5,11 +5,11 @@ import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
 import {
+  autoFreeStarted,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
   dialogOpened,
-  freeCompleteStarted,
   lossStarted,
   matchScanFinished,
   matchScanNoticed,
@@ -70,8 +70,6 @@ function fakeActions(): UnfinishedSheetActions {
     matchFolder: vi.fn(() => Promise.resolve()),
     matchFiles: vi.fn(() => Promise.resolve()),
     cancelMatch: vi.fn(),
-    askFreeComplete: vi.fn(),
-    confirmFreeComplete: vi.fn(() => Promise.resolve()),
     closeDialog: vi.fn(),
     close: vi.fn(),
   };
@@ -343,8 +341,8 @@ describe('unfinished sheet view', () => {
         })
       );
     }
-    f.store.dispatch(freeCompleteStarted([keyA, keyB]));
-    expect(text(f.r.sheet)).toContain('Deleting, 2 left…');
+    f.store.dispatch(autoFreeStarted([keyA, keyB]));
+    expect(text(f.r.sheet)).toContain('Freeing complete copies, 2 left…');
   });
 
   // Why this test matters: a load can drop the cards an open dialog is
@@ -634,9 +632,9 @@ describe('unfinished sheet view', () => {
 
   // Why this test matters: the sheet must offer both folder and multi-file
   // read-only matching buttons, show live progress with Cancel while keeping
-  // cards usable, render the three matched groups without per-card buttons on
-  // complete cards, and confirm freeing complete copies in one dialog.
-  it('renders zip matching controls, progress with cancel, three groups, and free-complete confirm', () => {
+  // cards usable, and group the matched cards; a complete card is not
+  // listed, since it is freed by itself, and nothing offers to free it.
+  it('renders zip matching controls, progress with cancel, and the matched groups without complete cards', () => {
     const t = setup();
     const C = { scenarioName: 'park', sessionName: 'recording-c' };
     const keyC = 'scenarios/park/recording-c';
@@ -722,17 +720,9 @@ describe('unfinished sheet view', () => {
     const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
       (g) => g.firstChild?.textContent
     );
-    expect(groups).toEqual([
-      'Zip complete',
-      'Zip misses files',
-      'No zip found',
-    ]);
-
-    const cardA = t.r.sheet.querySelector(
-      `article[data-key="${keyA}"]`
-    ) as Element;
-    expect(text(cardA)).toContain('real-a.zip');
-    expect(cardA.querySelectorAll('button')).toHaveLength(0);
+    expect(groups).toEqual(['Zip misses files', 'No zip found']);
+    expect(t.r.sheet.querySelector(`article[data-key="${keyA}"]`)).toBeNull();
+    expect(t.r.sheet.querySelector('button[data-act^="free"]')).toBeNull();
 
     const cardB = t.r.sheet.querySelector(
       `article[data-key="${keyB}"]`
@@ -747,31 +737,73 @@ describe('unfinished sheet view', () => {
         `article[data-key="${keyC}"] button[data-act="guide"]`
       )
     ).not.toBeNull();
-
-    // Sheet-wide button opens confirm dialog; confirming calls confirmFreeComplete.
-    const freeBtn = t.r.sheet.querySelector<HTMLButtonElement>(
-      'button[data-act="free-complete"]'
-    );
-    expect(freeBtn?.textContent).toBe(
-      'Free 1 browser copy whose zip is complete'
-    );
-    t.click('free-complete');
-    expect(t.actions.askFreeComplete).toHaveBeenCalledTimes(1);
-
-    t.store.dispatch(dialogOpened({ kind: 'free-complete', keys: [keyA] }));
-    expect(text(t.r.dialog)).toContain('Free 1 browser copy?');
-    t.click('free-complete-confirm');
-    expect(t.actions.confirmFreeComplete).toHaveBeenCalledTimes(1);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(t.actions.closeDialog).toHaveBeenCalled();
   });
 
-  // Why this test matters: while a zip scan runs, a card's "complete" may
-  // rest on a zip that has since been replaced by an older copy, and the
-  // slice refuses to free on it. The button must say so and be disabled
-  // rather than offer a tap that does nothing, and it must come back once
-  // the scan has finished or was cancelled.
-  it('disables Free with a reason while a zip scan runs', () => {
+  // Why this test matters: complete copies are freed with no tap, so the
+  // sheet is the only sign of it: it must count down while the copies are
+  // freed, then say how many were freed, and never list them as cards or
+  // in a "Zip complete" group the user would have to act on.
+  it('shows the freeing progress, then how many complete copies were freed', () => {
+    const t = setup();
+    t.load();
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardZipMatched({
+          key,
+          match: {
+            status: 'complete',
+            identity: 'same',
+            fileName: `${key}.zip`,
+            zipBytes: 1024,
+            filesChecked: 5,
+            filesFound: 5,
+          },
+        })
+      );
+    }
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 2,
+        total: 2,
+        unreadable: 0,
+        cancelled: false,
+        notice: 'Checked 2 zips: 2 complete.',
+      })
+    );
+    t.store.dispatch(autoFreeStarted([keyA, keyB]));
+    expect(text(t.r.sheet)).toContain('Freeing complete copies, 2 left…');
+    expect(t.r.sheet.querySelectorAll('article')).toHaveLength(0);
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups).not.toContain('Zip complete');
+    expect(t.r.sheet.querySelector('button[data-act^="free"]')).toBeNull();
+
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet)).toContain('Freeing complete copies, 1 left…');
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet)).not.toContain('Freeing complete copies');
+    expect(text(t.r.sheet)).toContain(
+      '2 recordings were complete in their zip and were freed'
+    );
+    expect(t.r.sheet.querySelectorAll('article')).toHaveLength(0);
+  });
+
+  // Why this test matters: the summary is read at a glance; with one copy
+  // freed it must not say "1 recordings were".
+  it('words the summary for one freed copy', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
@@ -780,43 +812,108 @@ describe('unfinished sheet view', () => {
         match: {
           status: 'complete',
           identity: 'same',
-          fileName: 'real-a.zip',
+          fileName: 'a.zip',
           zipBytes: 1024,
           filesChecked: 5,
           filesFound: 5,
         },
       })
     );
-    const freeBtn = () =>
-      t.r.sheet.querySelector<HTMLButtonElement>(
-        'button[data-act="free-complete"]'
-      );
-    const label = 'Free 1 browser copy whose zip is complete';
-    const finish = (cancelled: boolean) =>
-      t.store.dispatch(
-        matchScanFinished({
-          checked: 0,
-          total: 1,
-          unreadable: 0,
-          cancelled,
-          notice: null,
-        })
-      );
-    expect(freeBtn()?.disabled).toBe(false);
+    t.store.dispatch(autoFreeStarted([keyA]));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet)).toContain(
+      '1 recording was complete in its zip and was freed'
+    );
+  });
 
-    t.store.dispatch(matchScanStarted(1));
-    expect(freeBtn()?.disabled).toBe(true);
-    expect(freeBtn()?.textContent).toBe('Checking zips…');
+  // Why this test matters: a complete copy whose zip could not be read again
+  // in time was not freed, so it needs the user again: it comes back into
+  // the list with the reason, and the title counts it, while the copies
+  // being freed are not counted as needing a decision.
+  it('lists a complete card that was not freed with its reason, and counts only cards to decide', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    t.store.dispatch(autoFreeStarted([keyA]));
+    // A (listed, so counted as an incomplete zip before) is being freed:
+    // only B is left to decide.
+    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+      '1 recording needs a decision'
+    );
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: {
+          kind: 'warn',
+          text: 'a.zip was not read in time, so nothing was freed. It is read again after the next scan.',
+        },
+      })
+    );
+    const cardA = t.r.sheet.querySelector(
+      `article[data-key="${keyA}"]`
+    ) as Element;
+    expect(text(cardA)).toContain('was not read in time');
+    expect(text(cardA)).toContain('All 5 files matched in this zip.');
+    const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
+      (g) => g.firstChild?.textContent
+    );
+    expect(groups[0]).toBe('Zip complete, copy kept');
+    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+      '1 zip on your phone is incomplete'
+    );
+  });
 
-    finish(true);
-    expect(freeBtn()?.disabled).toBe(false);
-    expect(freeBtn()?.textContent).toBe(label);
-
-    t.store.dispatch(matchScanStarted(1));
-    expect(freeBtn()?.disabled).toBe(true);
-    finish(false);
-    expect(freeBtn()?.disabled).toBe(false);
-    expect(freeBtn()?.textContent).toBe(label);
+  // Why this test matters: a stopped scan frees nothing, so a complete copy
+  // it found waits; the sheet must say why it is still there, or the user
+  // cannot tell what blocks the next recording.
+  it('says that complete copies wait for a finished scan after a cancelled one', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(matchScanStarted(2));
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1024,
+          filesChecked: 5,
+          filesFound: 5,
+        },
+      })
+    );
+    t.store.dispatch(
+      matchScanFinished({
+        checked: 1,
+        total: 2,
+        unreadable: 0,
+        cancelled: true,
+        notice: 'Stopped.',
+      })
+    );
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed after the next finished scan'
+    );
   });
 
   // Why this test matters: the pick buttons stay usable while a scan runs.
@@ -837,9 +934,9 @@ describe('unfinished sheet view', () => {
 
   // Why this test matters: when non-image files are missing from a matched
   // zip, the card must say "misses N files" (not images); and when only
-  // complete cards remain open, there must be a single free-complete button
-  // (no duplicate in the foot) and no disabled "Complete all 0".
-  it('words non-image missing counts as files and shows one free-complete button without a duplicate in the foot', () => {
+  // complete cards remain open, there is no Free button and no disabled
+  // "Complete all 0".
+  it('words non-image missing counts as files and offers nothing for complete cards in the foot', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
@@ -879,13 +976,7 @@ describe('unfinished sheet view', () => {
         notice: { kind: 'ok', text: 'done' },
       })
     );
-    const freeButtons = t.r.sheet.querySelectorAll<HTMLButtonElement>(
-      'button[data-act="free-complete"]'
-    );
-    expect(freeButtons).toHaveLength(1);
-    expect(freeButtons[0]?.textContent).toBe(
-      'Free 1 browser copy whose zip is complete'
-    );
+    expect(t.r.sheet.querySelector('button[data-act^="free"]')).toBeNull();
     expect(
       t.r.sheet.querySelector('.foot button[data-act="complete-all"]')
     ).toBeNull();
@@ -930,7 +1021,8 @@ describe('unfinished sheet view', () => {
       (g) => g.firstChild?.textContent
     );
     expect(groups).not.toContain('No zip found');
-    expect(groups).toEqual(['Zip complete', 'Decided']);
+    // B, complete, is freed by itself and not listed.
+    expect(groups).toEqual(['Decided']);
   });
 
   // Why this test matters: completing an incomplete-matched card must move it
@@ -981,7 +1073,7 @@ describe('unfinished sheet view', () => {
     const groups = [...t.r.sheet.querySelectorAll('h2.group-title')].map(
       (g) => g.firstChild?.textContent
     );
-    expect(groups).toEqual(['Zip complete', 'Decided']);
+    expect(groups).toEqual(['Decided']);
     const cardA = t.r.sheet.querySelector(
       `article[data-key="${keyA}"]`
     ) as Element;
@@ -1024,7 +1116,7 @@ describe('unfinished sheet view', () => {
       (g) => g.firstChild?.textContent
     );
     expect(groups).not.toContain('No zip found');
-    expect(groups).toEqual(['Zip complete', 'Not checked yet']);
+    expect(groups).toEqual(['Not checked yet']);
   });
 
   // Why this test matters: recordings that were skipped from comparison must
@@ -1065,9 +1157,9 @@ describe('unfinished sheet view', () => {
   });
 
   // Why this test matters: a zip missing only the recording/endSession marker
-  // belongs in "Zip complete" with its single confirm, and its card line must
-  // tell the user that only the end marker is missing.
-  it('shows endMarkerOnly complete cards in Zip complete with the end-marker wording', () => {
+  // counts as complete; when its copy was kept, the card line must tell the
+  // user that only the end marker is missing.
+  it('shows a kept endMarkerOnly complete card with the end-marker wording', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
@@ -1084,12 +1176,16 @@ describe('unfinished sheet view', () => {
         },
       })
     );
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'The browser copy was kept.' },
+      })
+    );
     const cardA = t.r.sheet.querySelector(
       `article[data-key="${keyA}"]`
     ) as Element;
     expect(text(cardA)).toContain('Complete, only the end marker is missing.');
-    expect(
-      t.r.sheet.querySelector('button[data-act="free-complete"]')?.textContent
-    ).toBe('Free 1 browser copy whose zip is complete');
   });
 });

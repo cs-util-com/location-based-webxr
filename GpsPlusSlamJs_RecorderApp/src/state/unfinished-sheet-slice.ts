@@ -116,9 +116,7 @@ type SheetDialog =
   /** Names the file to pick before the picker opens. */
   | { readonly kind: 'guide'; readonly key: string }
   /** Asks to confirm a loss, for one card or several. */
-  | { readonly kind: 'loss'; readonly keys: readonly string[] }
-  /** Asks to confirm freeing browser copies whose matched zips are complete. */
-  | { readonly kind: 'free-complete'; readonly keys: readonly string[] };
+  | { readonly kind: 'loss'; readonly keys: readonly string[] };
 
 export interface UnfinishedSheetState {
   /** A load has finished in this store (until then, nothing is known). */
@@ -421,19 +419,29 @@ export function isMatchScanRunning(state: UnfinishedSheetState): boolean {
   return state.matchScan?.running === true;
 }
 
-function validatedMultiDialog(
+function validatedLossDialog(
   state: Draft<UnfinishedSheetState>,
-  kind: 'loss' | 'free-complete',
   keys: readonly string[]
 ): Draft<SheetDialog> | null {
   if (keys.length === 0) return null;
-  if (kind === 'free-complete' && isMatchScanRunning(state)) return null;
-  const ok = (k: string) => {
-    const c = find(state, k);
-    if (!c || c.phase !== 'open') return false;
-    return kind === 'loss' || c.zipMatch?.status === 'complete';
-  };
-  return keys.every(ok) ? { kind, keys: [...keys] } : null;
+  const ok = (k: string) => find(state, k)?.phase === 'open';
+  return keys.every(ok) ? { kind: 'loss', keys: [...keys] } : null;
+}
+
+/** An open card matched as complete: one the free after a scan takes. */
+function isOpenComplete(c: UnfinishedCard): boolean {
+  return c.phase === 'open' && c.zipMatch?.status === 'complete';
+}
+
+/** Whether `c` is a complete copy the sheet frees by itself: its zip holds
+ *  every file, and no free of it failed since (that failure is shown on
+ *  its card, so it is listed again until the next free). */
+function isFreedByItself(c: UnfinishedCard): boolean {
+  if (c.zipMatch?.status !== 'complete') return false;
+  const failed =
+    c.phase === 'open' &&
+    (c.notice?.kind === 'warn' || c.notice?.kind === 'err');
+  return !failed;
 }
 
 function validatedDialog(
@@ -446,9 +454,7 @@ function validatedDialog(
       ? { kind: 'guide', key: d.key }
       : null;
   }
-  if (d?.kind === 'loss' || d?.kind === 'free-complete') {
-    return validatedMultiDialog(state, d.kind, d.keys);
-  }
+  if (d?.kind === 'loss') return validatedLossDialog(state, d.keys);
   return null;
 }
 
@@ -521,21 +527,27 @@ const unfinishedSheetSlice = createSlice({
     lossStarted(state, action: PayloadAction<readonly string[]>) {
       startDeleting(state, action.payload ?? [], () => true);
     },
-    /** Confirmed freeing of browser copies whose matched zips are complete;
-     *  refused while a zip scan runs (`isMatchScanRunning`). */
-    freeCompleteStarted(state, action: PayloadAction<readonly string[]>) {
-      if (isMatchScanRunning(state)) return;
-      startDeleting(
-        state,
-        action.payload ?? [],
-        (c) => c.zipMatch?.status === 'complete'
-      );
+    /** A finished scan frees the open cards whose zips are complete: each
+     *  is `deleting` until its zip, read again, answers. Refused while a
+     *  scan runs (`isMatchScanRunning`) or another attempt is busy. A
+     *  dialog about a card now being freed closes; any other stays. */
+    autoFreeStarted(state, action: PayloadAction<readonly string[]>) {
+      if (isMatchScanRunning(state) || state.cards.some(isBusy)) return;
+      const freeing = new Set<string>();
+      for (const key of action.payload ?? []) {
+        const c = find(state, key);
+        if (c === undefined || !isOpenComplete(c)) continue;
+        c.phase = 'deleting';
+        c.notice = null;
+        freeing.add(key);
+      }
+      const d = state.dialog;
+      const names = d === null ? [] : d.kind === 'guide' ? [d.key] : d.keys;
+      if (names.some((k) => freeing.has(k))) state.dialog = null;
     },
-    /** Read-only matching of picked zips started. A free-complete confirm
-     *  still open closes: it rests on matches this scan may overturn. */
+    /** Read-only matching of picked zips started. */
     matchScanStarted(state, action: PayloadAction<number>) {
       const total = isCount(action.payload) ? action.payload : 0;
-      if (state.dialog?.kind === 'free-complete') state.dialog = null;
       state.matchScan = {
         running: true,
         phase: total > 0 ? 'indexing' : 'reading',
@@ -729,7 +741,7 @@ export const {
   cardStatsFound,
   writeStarted,
   lossStarted,
-  freeCompleteStarted,
+  autoFreeStarted,
   matchScanStarted,
   matchScanProgressed,
   cardZipMatched,
@@ -771,6 +783,37 @@ export type StartBlock = 'checking' | 'undecided' | null;
 export function selectStartBlock(state: UnfinishedSheetState): StartBlock {
   if (state.loadFailed || state.cards.some(isUndecided)) return 'undecided';
   return state.loaded ? null : 'checking';
+}
+
+/** The cards the sheet lists: every card but the complete copies it frees
+ *  by itself (open, being freed, or freed). */
+export function selectShownCards(
+  state: UnfinishedSheetState
+): readonly UnfinishedCard[] {
+  return state.cards.filter((c) => !isFreedByItself(c));
+}
+
+/** The listed cards that still need a decision: what the title counts. */
+export function selectCardsToDecide(
+  state: UnfinishedSheetState
+): readonly UnfinishedCard[] {
+  return selectShownCards(state).filter(isUndecided);
+}
+
+/** The automatic free of complete copies: how many are still being freed,
+ *  how many were freed, and how many wait for the next finished scan (a
+ *  stopped scan frees nothing). */
+export function selectAutoFree(state: UnfinishedSheetState): {
+  readonly left: number;
+  readonly freed: number;
+  readonly waiting: number;
+} {
+  const own = state.cards.filter(isFreedByItself);
+  return {
+    left: own.filter((c) => c.phase === 'deleting').length,
+    freed: own.filter((c) => c.phase === 'done').length,
+    waiting: own.filter((c) => c.phase === 'open').length,
+  };
 }
 
 /** Space shortfall computed from one state snapshot so the needed figure

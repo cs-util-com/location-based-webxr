@@ -1,7 +1,8 @@
 /**
  * What the unfinished-zips sheet's buttons do: load the cards, match picked
  * zips read-only against browser copies (folder or multi-file pick), free
- * confirmed complete browser copies via `matched-zip` proof, complete a
+ * the browser copies whose zip is complete after each finished scan, on
+ * the `matched-zip` proof of a fresh read of the zip, complete a
  * recording's zip into the file on the phone (or a new file), "Complete
  * all" as a queue of single picks, and accept a loss. Every attempt ends
  * in the store as a decided card or an open card with one sentence of
@@ -30,7 +31,7 @@ import {
   cardZipRechecked,
   dialogClosed,
   dialogOpened,
-  freeCompleteStarted,
+  autoFreeStarted,
   lossStarted,
   matchScanFinished,
   matchScanNoticed,
@@ -38,6 +39,7 @@ import {
   matchScanStarted,
   queueStarted,
   queueStopped,
+  selectShownCards,
   selectUnfinishedSheet,
   sheetClosed,
   spaceChecked,
@@ -76,8 +78,8 @@ const log = createLogger('UnfinishedSheet');
 
 /** A card's match read again before a free: still complete, what its card
  *  shows instead (with the outcome when a zip could be compared), or
- *  unread: the deadline passed or the read threw before an answer, so
- *  nothing new is known about the zip. */
+ *  unread: the read was cut off by its deadline (`cutOff`) or threw before
+ *  an answer, so nothing new is known about the zip. */
 type Recheck =
   | {
       kind: 'complete';
@@ -88,7 +90,7 @@ type Recheck =
       match: CardZipMatch;
       outcome?: ZipMatchOutcome;
     }
-  | { kind: 'unread' };
+  | { kind: 'unread'; cutOff: boolean };
 
 /**
  * How long a load may run before the sheet shows its retry. The load lists
@@ -108,14 +110,14 @@ export const LOAD_TIMEOUT_MS = 15_000;
 export const RECALL_TIMEOUT_MS = 1_500;
 
 /**
- * How long a read of a matched zip before Free may go without progress.
+ * How long a read of a matched zip before a free may go without progress.
  * A read is one zip directory and the browser copy's file list, and it
  * reports progress at each step and every 25 browser files, so this long
- * without a step means a stalled file (a cloud copy, a removed card). That
- * hits every zip of a picked folder at once, so the deadline is shared by
- * the reads of one Free: once it passes, the cards not read by then free
- * nothing and open again, instead of staying `deleting` with every button
- * off.
+ * without a step means a stalled file (a cloud copy, a removed card). Each
+ * card's read has its own deadline: a cut-off card frees nothing and opens
+ * again, instead of staying `deleting` with every button off, and the
+ * cards after it are still read. A stalled folder then costs this long
+ * per card, which the free's progress line shows.
  */
 export const RECHECK_TIMEOUT_MS = 20_000;
 
@@ -199,16 +201,14 @@ export interface UnfinishedSheetActions {
   askLoss(keys: readonly string[]): void;
   /** The confirmed loss: delete the browser copies. Never rejects. */
   confirmLoss(): Promise<void>;
-  /** Pick a folder (read-only) and match its zips against open cards. */
+  /** Pick a folder (read-only), match its zips against open cards, and
+   *  once the scan finished, free the browser copies whose zip is
+   *  complete. Never rejects. */
   matchFolder(): Promise<void>;
-  /** Pick multiple zip files (read-only) and match them against open cards. */
+  /** As `matchFolder`, for multiple picked zip files. */
   matchFiles(): Promise<void>;
-  /** Stop an active zip matching scan. */
+  /** Stop an active zip matching scan (a stopped scan frees nothing). */
   cancelMatch(): void;
-  /** Open the single confirm dialog for freeing all complete matched cards. */
-  askFreeComplete(): void;
-  /** Release all confirmed complete matched cards via `matched-zip` proof. */
-  confirmFreeComplete(): Promise<void>;
   closeDialog(): void;
   /** "Continue to setup", once every card is decided. */
   close(): void;
@@ -248,18 +248,20 @@ const REFUSAL_TEXT: Record<string, string> = {
   'storage-failed': 'the browser storage refused',
 };
 
-/** The notice of a written zip whose browser copy the release kept. */
+/** The notice of a complete zip whose browser copy the release kept;
+ *  `retry` says how to try again. */
 function keptText(
   card: UnfinishedCard,
   fileName: string,
-  reason: string
+  reason: string,
+  retry = 'Try again.'
 ): string {
   if (reason === 'no-metadata' && recordingStartOf(card.sessionName) === null) {
     // The repair rebuilds session.json from the folder name's start time;
     // without one no attempt can ever succeed.
     return `The zip is written to ${fileName}, but without a session.json: the folder name holds no start time to rebuild one from, so trying again cannot help. Keep the zip, and use Accept loss to delete the browser copy.`;
   }
-  return `The zip is complete in ${fileName}, but the browser copy was kept: ${REFUSAL_TEXT[reason] ?? reason}. Try again.`;
+  return `The zip is complete in ${fileName}, but the browser copy was kept: ${REFUSAL_TEXT[reason] ?? reason}. ${retry}`;
 }
 
 /** The card's notice for an attempt that wrote nothing. */
@@ -347,14 +349,13 @@ function freedMatchNotice(match: {
     : `Browser copy freed: every file is in ${match.fileName}.`;
 }
 
-/** The deadline of the reads of one Free: it runs only while a read runs,
- *  restarts at each read and each progress step, and once passed stays
- *  passed, so the later reads end at once. */
+/** The deadline of one card's read before a free: it runs only while the
+ *  read runs and restarts at each progress step. */
 interface ReadDeadline {
   readonly signal: AbortSignal;
-  /** Starts the clock again (at a read's start and at each step). */
+  /** Starts the clock again (at the read's start and at each step). */
   readonly renew: () => void;
-  /** Stops the clock (a read answered; a release may take its time). */
+  /** Stops the clock (the read answered; a release may take its time). */
   readonly stop: () => void;
 }
 
@@ -438,6 +439,10 @@ export function createUnfinishedSheetActions(
     matchedZips.get(key)?.writableHandle ?? null;
   let activeMatchAbort: AbortController | null = null;
   let matchRunId = 0;
+  /** Cards whose last read before a free was cut off by its deadline: the
+   *  next free reads them after the others, so a card that always stalls
+   *  costs its own wait last. */
+  const cutOffKeys = new Set<string>();
 
   function toCardMatch(outcome: ZipMatchOutcome): CardZipMatch {
     if (outcome.status === 'complete') {
@@ -549,7 +554,7 @@ export function createUnfinishedSheetActions(
       });
       if (result.cancelled) {
         log.warn(`Reading the zip of ${card.key} again timed out`);
-        return { kind: 'unread' };
+        return { kind: 'unread', cutOff: true };
       }
       const outcome = result.matches.get(card.key);
       if (outcome?.status === 'complete') return { kind: 'complete', outcome };
@@ -566,7 +571,7 @@ export function createUnfinishedSheetActions(
       };
     } catch (err) {
       log.warn(`Reading the zip of ${card.key} again failed:`, err);
-      return { kind: 'unread' };
+      return { kind: 'unread', cutOff: deadline.signal.aborted };
     } finally {
       deadline.stop();
     }
@@ -617,15 +622,17 @@ export function createUnfinishedSheetActions(
 
   /** A free whose zip read did not answer: nothing is deleted, and the
    *  card is open again with its match and kept zip as they were, since
-   *  nothing new is known; the next Free reads the zip again first. */
-  function keepUnread(card: UnfinishedCard): void {
+   *  nothing new is known; the free after the next finished scan reads the
+   *  zip again first. */
+  function keepUnread(card: UnfinishedCard, cutOff: boolean): void {
+    const why = cutOff ? 'was not read in time' : 'could not be read';
     deps.getStore().dispatch(
       cardSettled({
         key: card.key,
         phase: 'open',
         notice: {
           kind: 'warn',
-          text: `${zipNameOf(card)} could not be read, so nothing was freed. Tap Free to try again.`,
+          text: `${zipNameOf(card)} ${why}, so nothing was freed. It is read again after the next scan.`,
         },
       })
     );
@@ -763,6 +770,8 @@ export function createUnfinishedSheetActions(
         })
       );
       await checkSpace();
+      // A stopped scan frees nothing; a newer scan frees after itself.
+      if (!result.cancelled && runId === matchRunId) await freeComplete();
     } catch (err) {
       log.warn('Matching picked zips failed:', err);
       if (activeMatchAbort === controller) activeMatchAbort = null;
@@ -879,40 +888,29 @@ export function createUnfinishedSheetActions(
     await runMatch(zipSourcesFromPickedFiles(handles), controller, runId);
   }
 
-  function askFreeComplete(): void {
-    const keys = state()
+  /**
+   * After a finished scan: frees every open card whose zip is complete, one
+   * at a time, each only on a fresh read of its zip. Cards whose last read
+   * was cut off go last. Nothing starts while a scan runs or another
+   * attempt is busy (the slice refuses `autoFreeStarted`).
+   */
+  async function freeComplete(): Promise<void> {
+    const completeKeys = state()
       .cards.filter(
         (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
       )
       .map((c) => c.key);
+    const keys = [
+      ...completeKeys.filter((k) => !cutOffKeys.has(k)),
+      ...completeKeys.filter((k) => cutOffKeys.has(k)),
+    ];
     if (keys.length === 0) return;
-    deps.getStore().dispatch(dialogOpened({ kind: 'free-complete', keys }));
-  }
-
-  async function confirmFreeComplete(): Promise<void> {
-    const dialog = state().dialog;
-    // No scan runs here: the slice opens this dialog only between scans
-    // and closes it when one starts, and a failed pick never settles a
-    // running scan (`reportPickProblem`).
-    if (dialog?.kind !== 'free-complete') return;
-    const store = deps.getStore();
-    store.dispatch(freeCompleteStarted(dialog.keys));
-    store.dispatch(queueStopped());
-    // One deadline shared by the reads: a stalled folder stalls every zip
-    // of it, and N cards must not wait N times.
-    const deadline = readDeadline();
-    try {
-      await freeEach(dialog.keys, deadline);
-    } finally {
-      deadline.stop();
-    }
+    deps.getStore().dispatch(autoFreeStarted(keys));
+    await freeEach(keys);
     await checkSpace();
   }
 
-  async function freeEach(
-    keys: readonly string[],
-    deadline: ReadDeadline
-  ): Promise<void> {
+  async function freeEach(keys: readonly string[]): Promise<void> {
     for (const key of keys) {
       const card = cardOf(key);
       if (
@@ -924,8 +922,16 @@ export function createUnfinishedSheetActions(
       }
       // The zip may have been replaced or deleted since it was matched:
       // only a match read again just now frees the browser copy.
-      const recheck = await recheckMatch(card, deadline);
-      if (recheck.kind === 'unread') keepUnread(card);
+      const deadline = readDeadline();
+      let recheck: Recheck;
+      try {
+        recheck = await recheckMatch(card, deadline);
+      } finally {
+        deadline.stop();
+      }
+      if (recheck.kind === 'unread' && recheck.cutOff) cutOffKeys.add(key);
+      else cutOffKeys.delete(key);
+      if (recheck.kind === 'unread') keepUnread(card, recheck.cutOff);
       else if (recheck.kind === 'changed') keepChanged(card, recheck);
       else await freeMatched(card, recheck.outcome);
     }
@@ -956,7 +962,12 @@ export function createUnfinishedSheetActions(
             phase: 'open',
             notice: {
               kind: 'warn',
-              text: keptText(card, outcome.fileName, released.reason),
+              text: keptText(
+                card,
+                outcome.fileName,
+                released.reason,
+                'It is tried again after the next scan.'
+              ),
             },
           })
     );
@@ -1185,11 +1196,12 @@ export function createUnfinishedSheetActions(
   }
 
   function askLoss(keys: readonly string[]): void {
+    // "All" is all the sheet lists: a complete copy is freed by itself.
     const chosen =
       keys.length > 0
         ? keys
-        : state()
-            .cards.filter((c) => c.phase === 'open')
+        : selectShownCards(state())
+            .filter((c) => c.phase === 'open')
             .map((c) => c.key);
     deps.getStore().dispatch(dialogOpened({ kind: 'loss', keys: chosen }));
   }
@@ -1244,8 +1256,6 @@ export function createUnfinishedSheetActions(
     matchFolder,
     matchFiles,
     cancelMatch,
-    askFreeComplete,
-    confirmFreeComplete,
     closeDialog: () => deps.getStore().dispatch(dialogClosed()),
     close: () => {
       matchedZips.clear();

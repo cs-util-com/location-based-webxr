@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
 import {
   cardStatsFound,
+  selectAutoFree,
+  selectShownCards,
   selectSpaceShortfall,
   selectUnfinishedSheet,
   unfinishedSheetReducer,
@@ -465,12 +467,11 @@ describe('unfinished sheet actions', () => {
     expect(t.deps.release).toHaveBeenCalledTimes(2);
   });
 
-  // Why this test matters: matching must be read-only (never releasing before
-  // confirmation), must keep multi-file handles for Complete's permission
-  // request, must never keep a directory-picked handle as writable, and must
-  // release complete cards only after confirmFreeComplete using the
-  // matched-zip proof.
-  it('matches zips read-only, frees complete copies only on confirm, and reuses multi-file handles', async () => {
+  // Why this test matters: matching must be read-only (nothing is released
+  // while the scan runs), must keep multi-file handles for Complete's
+  // permission request, and must free complete cards only after the scan
+  // finished, using the matched-zip proof.
+  it('matches zips read-only, frees complete copies after the scan, and reuses multi-file handles', async () => {
     const { BlobWriter, TextReader, ZipWriter } =
       await import('@zip.js/zip.js');
     const { MockOPFSDirectoryHandle, MockOPFSFileHandle } =
@@ -539,10 +540,23 @@ describe('unfinished sheet actions', () => {
       },
     });
     await t.actions.refresh();
+    const release = vi.mocked(t.deps.release);
+    release.mockImplementation(() => {
+      // Matching is read-only: nothing is released while the scan runs.
+      expect(t.sheet().matchScan?.running).toBe(false);
+      return Promise.resolve({ kind: 'released' });
+    });
     await t.actions.matchFiles();
 
-    // Matching is read-only: nothing released before confirm.
-    expect(t.deps.release).not.toHaveBeenCalled();
+    // The complete copy was freed by itself, with the matched-zip proof.
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenLastCalledWith(A, {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 2,
+      filesFound: 2,
+    });
+    expect(t.card(keyA)?.phase).toBe('done');
     expect(t.card(keyA)?.zipMatch).toMatchObject({
       status: 'complete',
       fileName: 'found-a.zip',
@@ -566,19 +580,6 @@ describe('unfinished sheet actions', () => {
         suggestedName: 'found-b.zip',
       })
     );
-
-    // Free complete requires confirm dialog and releases with matched-zip proof.
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
-    expect(t.deps.release).toHaveBeenCalledTimes(1); // only keyB from complete
-    await t.actions.confirmFreeComplete();
-    expect(t.deps.release).toHaveBeenLastCalledWith(A, {
-      kind: 'matched-zip',
-      identity: 'same',
-      filesChecked: 2,
-      filesFound: 2,
-    });
-    expect(t.card(keyA)?.phase).toBe('done');
   });
 
   // Why this test matters: Android writes through a picked directory are
@@ -659,6 +660,9 @@ describe('unfinished sheet actions', () => {
     await t.actions.matchFolder();
 
     expect(showDirectoryPicker).toHaveBeenCalledWith({ mode: 'read' });
+    // The free after the scan was refused: A stays listed with the reason.
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain('gained files');
     await t.actions.complete(keyB, 'same-file');
     expect(t.deps.complete).toHaveBeenCalledWith(
       'same-file',
@@ -667,11 +671,6 @@ describe('unfinished sheet actions', () => {
         suggestedName: 'dir-b.zip',
       })
     );
-
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
-    expect(t.card(keyA)?.phase).toBe('open');
-    expect(t.card(keyA)?.notice?.text).toContain('gained files');
   });
 
   // Why this test matters: the summary notice is shown immediately after the
@@ -824,7 +823,7 @@ describe('unfinished sheet actions', () => {
 
   // Why this test matters: a zip found complete can be replaced on the phone
   // by an older copy; the next scan must show the older copy's result, so
-  // "Free" no longer offers to delete the browser copy on the first scan.
+  // no free deletes the browser copy on the first scan's evidence.
   it('lets a rescan replace a complete match with a worse one', async () => {
     const { BlobWriter, TextReader, ZipWriter } =
       await import('@zip.js/zip.js');
@@ -855,12 +854,18 @@ describe('unfinished sheet actions', () => {
             : null
         )
       ),
+      // Another tab holds the recording, so the first free is refused.
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'refused', reason: 'locked' })
+      ),
       win: { showDirectoryPicker: vi.fn(() => Promise.resolve(folder)) },
     });
 
     await t.actions.refresh();
     await t.actions.matchFolder();
     expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
 
     // The zip is replaced by an older copy that lacks session.json.
     folder.setStoredContent(
@@ -872,8 +877,8 @@ describe('unfinished sheet actions', () => {
       status: 'incomplete',
       filesFound: 1,
     });
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toBeNull();
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)?.phase).toBe('open');
   });
 
   // Why this test matters: matchFolder is invoked from a click handler that
@@ -956,7 +961,7 @@ describe('unfinished sheet actions', () => {
 
   // Why this test matters: if a pre-write complete match survived a failed
   // write whose prepare() replaced a zero-byte file with session.json (same
-  // file count), a second "Free" would delete the browser copy while the zip
+  // file count), the next free would delete the browser copy while the zip
   // on the phone still lacks session.json.
   it('invalidates a complete match when a write attempt starts and fails', async () => {
     const { BlobWriter, TextReader, ZipWriter } =
@@ -1009,9 +1014,7 @@ describe('unfinished sheet actions', () => {
     await t.actions.matchFolder();
     expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
 
-    // First Free is refused as no-metadata.
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    // The free after the scan is refused as no-metadata.
     expect(release).toHaveBeenCalledTimes(1);
     expect(t.card(keyA)?.phase).toBe('open');
 
@@ -1020,10 +1023,7 @@ describe('unfinished sheet actions', () => {
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.zipMatch).toBeNull();
 
-    // A second Free cannot even open the dialog or call release.
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toBeNull();
-    await t.actions.confirmFreeComplete();
+    // No complete match is left for a later free to act on.
     expect(release).toHaveBeenCalledTimes(1);
   });
 
@@ -1101,9 +1101,9 @@ describe('unfinished sheet actions', () => {
 
   // Why this test matters: a card found complete keeps "complete" while a
   // rescan runs, because a running scan never downgrades. If the zip was
-  // replaced by an older copy that lacks files, a "Free" tapped before the
-  // rescan ends would cancel it (which settles nothing) and delete the
-  // browser copy on the first scan's evidence, losing the missing files.
+  // replaced by an older copy that lacks files, a free before the rescan
+  // ends would delete the browser copy on the first scan's evidence,
+  // losing the missing files.
   it('does not free on an earlier complete match while a rescan runs', async () => {
     const { BlobWriter, TextReader, ZipWriter } =
       await import('@zip.js/zip.js');
@@ -1169,9 +1169,6 @@ describe('unfinished sheet actions', () => {
     });
     const scan = t.actions.matchFolder();
     await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(true));
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toBeNull();
-    await t.actions.confirmFreeComplete();
     expect(t.deps.release).not.toHaveBeenCalled();
 
     hold = null;
@@ -1181,17 +1178,15 @@ describe('unfinished sheet actions', () => {
       status: 'incomplete',
       fileName: 'a.zip',
     });
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toBeNull();
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.deps.release).not.toHaveBeenCalled();
   });
 
   // Why this test matters: both pickers stay usable while a scan runs. A
   // second pick that the browser refuses must not mark the running scan as
-  // settled, or Free would open again and delete a browser copy on a match
+  // settled, or a free would start and delete a browser copy on a match
   // that the still-running scan may overturn; the refusal still shows.
-  it('keeps a scan running and Free refused when another pick fails meanwhile', async () => {
+  it('keeps a scan running and frees nothing when another pick fails meanwhile', async () => {
     const { MockOPFSDirectoryHandle } =
       await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
     const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
@@ -1241,8 +1236,7 @@ describe('unfinished sheet actions', () => {
       running: true,
       notice: 'Could not open those zip files.',
     });
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toBeNull();
+    expect(t.deps.release).not.toHaveBeenCalled();
 
     letScanOn();
     await scan;
@@ -1288,6 +1282,10 @@ describe('unfinished sheet actions', () => {
         )
       ),
       recallHandle: vi.fn(() => Promise.resolve(null)),
+      // The free after the first scan is refused, so the card stays listed.
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'refused', reason: 'locked' })
+      ),
       win: {
         showOpenFilePicker: vi.fn(() => Promise.resolve([writable])),
         showDirectoryPicker: vi.fn(() => Promise.resolve(emptyFolder)),
@@ -1362,6 +1360,10 @@ describe('unfinished sheet actions', () => {
             : null
         )
       ),
+      // The free after the first scan is refused, so the card stays listed.
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'refused', reason: 'locked' })
+      ),
       win: {
         showOpenFilePicker: vi.fn(() =>
           Promise.resolve([writableMarkerHandle])
@@ -1392,8 +1394,10 @@ describe('unfinished sheet actions', () => {
 });
 
 /** Two recordings in browser storage and a folder holding a complete zip
- *  of each, matched by a finished folder scan. Each recording holds
- *  `images` image files (at least 2). */
+ *  of each. `scan(between)` picks the folder: the scan matches both, then
+ *  `between` runs (after the scan read the zips, before the free reads
+ *  them again), then the free runs. Each recording holds `images` image
+ *  files (at least 2). */
 async function freeFixture({ images = 2 }: { images?: number } = {}) {
   const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js');
   const { MockOPFSDirectoryHandle } =
@@ -1436,6 +1440,7 @@ async function freeFixture({ images = 2 }: { images?: number } = {}) {
   const zips = new MockOPFSDirectoryHandle('Download');
   zips.setStoredContent('a.zip', (await makeZip(filesOf('A'))).slice().buffer);
   zips.setStoredContent('b.zip', (await makeZip(filesOf('B'))).slice().buffer);
+  let between: (() => unknown) | null = null;
   const t = setup({
     openRecording: vi.fn((ref: { sessionName: string }) =>
       Promise.resolve({
@@ -1444,12 +1449,21 @@ async function freeFixture({ images = 2 }: { images?: number } = {}) {
       })
     ),
     recallHandle: vi.fn(() => Promise.resolve(null)),
+    // The space check right after a finished scan is the seam: the free
+    // starts once it answered.
+    estimate: vi.fn(async () => {
+      const run = between;
+      between = null;
+      await run?.();
+      return { quota: 1e12, usage: 0 };
+    }),
     win: { showDirectoryPicker: vi.fn(() => Promise.resolve(zips)) },
   });
   await t.actions.refresh();
-  await t.actions.matchFolder();
-  expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
-  expect(t.card(keyB)?.zipMatch?.status).toBe('complete');
+  const scan = (then?: () => unknown) => {
+    between = then ?? null;
+    return t.actions.matchFolder();
+  };
   const replaceWithOlderA = async () =>
     zips.setStoredContent('a.zip', (await makeZip(olderA)).slice().buffer);
   /** The zip of A rewritten to hold these extra files too. */
@@ -1458,7 +1472,13 @@ async function freeFixture({ images = 2 }: { images?: number } = {}) {
       'a.zip',
       (await makeZip({ ...filesOf('A'), ...extra })).slice().buffer
     );
-  return { ...t, zips, sessionA, replaceWithOlderA, rewriteA };
+  /** One more image in the browser copy of A. */
+  const growA = async () =>
+    ((await sessionA.getDirectoryHandle('images')) as Dir).setStoredContent(
+      'frame-999999.jpg',
+      'img-A-new'
+    );
+  return { ...t, zips, sessionA, scan, replaceWithOlderA, rewriteA, growA };
 }
 
 /** Runs `work` under fake timers, moving the clock `stepMs` at a time
@@ -1504,51 +1524,187 @@ async function slowFileReads(ms: number): Promise<() => void> {
   return () => spy.mockRestore();
 }
 
-describe('Free reads the matched zip again', () => {
-  // Why this test matters: a card keeps "complete" from an earlier scan
-  // while the zip on the phone can be replaced by an older copy since (a
-  // cancelled rescan, or none at all). Freeing on the stored match would
-  // delete the files only the browser copy still holds.
-  it('releases nothing when the zip was replaced by an older copy after the match', async () => {
-    const t = await freeFixture();
-    await t.replaceWithOlderA();
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
 
-    expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
-    expect(t.card(keyA)?.phase).toBe('open');
-    expect(t.card(keyA)?.zipMatch).toMatchObject({
-      status: 'incomplete',
-      fileName: 'a.zip',
-      missingImages: 1,
+/** A stored (uncompressed) zip of these files, built by hand: thousands
+ *  of entries in a few milliseconds, where a zip writer takes seconds. */
+function storedZip(files: readonly (readonly [string, string])[]): ArrayBuffer {
+  const enc = new TextEncoder();
+  const local: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const [path, text] of files) {
+    const name = enc.encode(path);
+    const data = enc.encode(text);
+    const crc = crc32(data);
+    const head = new DataView(new ArrayBuffer(30));
+    head.setUint32(0, 0x04034b50, true);
+    head.setUint16(4, 20, true);
+    head.setUint16(12, 0x21, true);
+    head.setUint32(14, crc, true);
+    head.setUint32(18, data.length, true);
+    head.setUint32(22, data.length, true);
+    head.setUint16(26, name.length, true);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(4, 20, true);
+    entry.setUint16(6, 20, true);
+    entry.setUint16(14, 0x21, true);
+    entry.setUint32(16, crc, true);
+    entry.setUint32(20, data.length, true);
+    entry.setUint32(24, data.length, true);
+    entry.setUint16(28, name.length, true);
+    entry.setUint32(42, offset, true);
+    local.push(new Uint8Array(head.buffer), name, data);
+    central.push(new Uint8Array(entry.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const centralSize = central.reduce((sum, p) => sum + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  const parts = [...local, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out.buffer;
+}
+
+/** `cards` listed recordings of `images` images each, and a folder with a
+ *  complete zip of each; `release` as given. */
+async function manyFixture(
+  cards: number,
+  images: number,
+  release: UnfinishedSheetDeps['release']
+) {
+  const { MockOPFSDirectoryHandle } =
+    await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+  type Dir = InstanceType<typeof MockOPFSDirectoryHandle>;
+  const zips = new MockOPFSDirectoryHandle('Download');
+  const sessions = new Map<string, Dir>();
+  const entries: {
+    scenarioName: string;
+    sessionName: string;
+    recordedAt: number;
+  }[] = [];
+  for (let i = 0; i < cards; i++) {
+    const name = `recording-${10_000 + i}`;
+    const files: [string, string][] = [
+      ['session.json', '{"contextTag":"park"}'],
+      ['actions/000001.json', `{"id":${i}}`],
+    ];
+    const session = new MockOPFSDirectoryHandle(name);
+    session.setStoredContent('session.json', files[0]![1]);
+    (
+      (await session.getDirectoryHandle('actions', { create: true })) as Dir
+    ).setStoredContent('000001.json', files[1]![1]);
+    const imgs = (await session.getDirectoryHandle('images', {
+      create: true,
+    })) as Dir;
+    for (let f = 1; f <= images; f++) {
+      const file = `frame-${String(f).padStart(6, '0')}.jpg`;
+      imgs.setStoredContent(file, `img-${f}`);
+      files.push([`images/${file}`, `img-${f}`]);
+    }
+    sessions.set(name, session);
+    zips.setStoredContent(`${name}.zip`, storedZip(files));
+    entries.push({ scenarioName: 'park', sessionName: name, recordedAt: i });
+  }
+  const t = setup({
+    load: vi.fn(() => Promise.resolve({ entries, unlisted: [] })),
+    release,
+    openRecording: vi.fn((ref: { sessionName: string }) =>
+      Promise.resolve({
+        session: sessions.get(ref.sessionName)!,
+        scenario: null,
+      })
+    ),
+    recallHandle: vi.fn(() => Promise.resolve(null)),
+    win: { showDirectoryPicker: vi.fn(() => Promise.resolve(zips)) },
+  });
+  await t.actions.refresh();
+  const keyOf = (i: number) => `scenarios/park/recording-${10_000 + i}`;
+  return { ...t, keyOf };
+}
+
+describe('a finished scan frees the complete copies by itself', () => {
+  // Why this test matters: this is the scale on which "Free" once released
+  // nothing on a phone: 96 complete copies of thousands of files each,
+  // where reading one copy again takes longer than the read deadline. A
+  // deadline over each whole read cut off the first card, stayed passed,
+  // and ended every later read at once, so all 96 stayed. The deadline
+  // must bound a stall, not a slow read that keeps making progress, and
+  // every card must be freed, one at a time, with no tap.
+  it('frees 96 large complete copies whose reads each outlast the deadline', async () => {
+    const cards = 96;
+    const images = 2000;
+    const perFileMs = 15;
+    const releaseMs = 3000;
+    expect(images * perFileMs).toBeGreaterThan(RECHECK_TIMEOUT_MS);
+    const t = await manyFixture(
+      cards,
+      images,
+      vi.fn(
+        (): Promise<ReleaseOutcome> =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve({ kind: 'released' }), releaseMs);
+          })
+      )
+    );
+    const estimate = vi.mocked(t.deps.estimate);
+    let restore = (): void => undefined;
+    estimate.mockImplementationOnce(async () => {
+      restore = await slowFileReads(perFileMs);
+      return { quota: 1e12, usage: 0 };
     });
-    expect(t.card(keyA)?.notice?.text).toContain('changed');
-    expect(t.card(keyA)?.notice?.text).toContain('check');
-  });
+    try {
+      await underFakeClock(() => t.actions.matchFolder(), 5000, 5000);
+    } finally {
+      restore();
+    }
 
-  // Why this test matters: a zip deleted after the match can prove nothing;
-  // the browser copy is then the only copy of the recording.
-  it('releases nothing when the zip was deleted after the match', async () => {
+    expect(t.deps.release).toHaveBeenCalledTimes(cards);
+    expect(t.sheet().cards.every((c) => c.phase === 'done')).toBe(true);
+    expect(selectShownCards(t.sheet())).toEqual([]);
+    expect(selectAutoFree(t.sheet())).toEqual({
+      left: 0,
+      freed: cards,
+      waiting: 0,
+    });
+  }, 60_000);
+
+  // Why this test matters: a complete copy needs no tap: once a scan has
+  // finished, each one is freed on the proof of its zip read again, and
+  // the progress the sheet shows counts down while it runs.
+  it('frees each complete copy after a finished scan, on a fresh read', async () => {
     const t = await freeFixture();
-    await t.zips.removeEntry('a.zip');
+    const left: number[] = [];
+    vi.mocked(t.deps.release).mockImplementation(() => {
+      left.push(selectAutoFree(t.sheet()).left);
+      return Promise.resolve({ kind: 'released' });
+    });
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
-
-    expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
-    expect(t.card(keyA)?.phase).toBe('open');
-    expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
-    expect(t.card(keyA)?.notice?.text).toContain('changed');
-  });
-
-  // Why this test matters: the check must not stop a free whose zip still
-  // holds every file.
-  it('releases as before when the zip is unchanged', async () => {
-    const t = await freeFixture();
-
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    await t.scan();
 
     expect(t.deps.release).toHaveBeenCalledWith(A, {
       kind: 'matched-zip',
@@ -1556,15 +1712,101 @@ describe('Free reads the matched zip again', () => {
       filesChecked: 4,
       filesFound: 4,
     });
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
+    expect(left).toEqual([2, 1]);
     expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.card(keyB)?.phase).toBe('done');
+    expect(selectAutoFree(t.sheet())).toEqual({
+      left: 0,
+      freed: 2,
+      waiting: 0,
+    });
+  });
+
+  // Why this test matters: the zip on the phone can be replaced by an
+  // older copy between the scan's read and the free; freeing on the scan's
+  // match would delete the files only the browser copy still holds. The
+  // card comes back into the list with the new result and the reason, and
+  // the other card is freed.
+  it('keeps a card listed with its reason when its zip changed after the scan', async () => {
+    const t = await freeFixture();
+
+    await t.scan(() => t.replaceWithOlderA());
+
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.deps.release).toHaveBeenCalledWith(B, expect.anything());
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      status: 'incomplete',
+      fileName: 'a.zip',
+      missingImages: 1,
+    });
+    expect(t.card(keyA)?.notice?.text).toContain('changed');
+    expect(selectShownCards(t.sheet()).map((c) => c.key)).toEqual([keyA]);
     expect(t.card(keyB)?.phase).toBe('done');
   });
 
+  // Why this test matters: a zip deleted after the scan can prove nothing;
+  // the browser copy is then the only copy of the recording.
+  it('frees nothing when the zip was deleted after the scan', async () => {
+    const t = await freeFixture();
+
+    await t.scan(() => t.zips.removeEntry('a.zip'));
+
+    expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
+    expect(t.card(keyA)?.notice?.text).toContain('changed');
+  });
+
+  // Why this test matters: a stopped scan has not compared every zip, so
+  // its "complete" may rest on a zip a later one would overturn: it frees
+  // nothing, and the complete copy waits for the next finished scan.
+  it('frees nothing after a cancelled scan', async () => {
+    const t = await freeFixture();
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    let reached = (): void => undefined;
+    const second = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    // The scan matches A, then stops while it opens B.
+    open.mockImplementation((ref) => {
+      if (ref.sessionName !== B.sessionName) return answer(ref);
+      reached();
+      return new Promise(() => {});
+    });
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    t.store.dispatch(
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 1,
+          filesChecked: 4,
+          filesFound: 4,
+        },
+      })
+    );
+
+    const scan = t.scan();
+    await second;
+    t.actions.cancelMatch();
+    await scan;
+
+    expect(t.sheet().matchScan?.cancelled).toBe(true);
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(selectAutoFree(t.sheet()).waiting).toBe(1);
+  });
+
   // Why this test matters: a zip that lacks only the bare end marker counts
-  // as complete by the matcher's rule; the check reads it by the same rule,
+  // as complete by the matcher's rule; the free reads it by the same rule,
   // so such a zip, unchanged, is still freed, and the notice says what was
   // missing.
-  it('releases an end-marker-only match whose zip is unchanged', async () => {
+  it('frees an end-marker-only match whose zip is unchanged', async () => {
     const t = await freeFixture();
     const actionsDir = (await t.sessionA.getDirectoryHandle(
       'actions'
@@ -1574,14 +1816,8 @@ describe('Free reads the matched zip again', () => {
       '000002.json',
       '{"type":"recording/endSession"}'
     );
-    await t.actions.matchFolder();
-    expect(t.card(keyA)?.zipMatch).toMatchObject({
-      status: 'complete',
-      endMarkerOnly: true,
-    });
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    await t.scan();
 
     expect(t.deps.release).toHaveBeenCalledWith(A, {
       kind: 'matched-zip',
@@ -1595,32 +1831,11 @@ describe('Free reads the matched zip again', () => {
     expect(t.card(keyA)?.notice?.text).not.toContain('every file is in');
   });
 
-  // Why this test matters: one changed zip among several must keep only
-  // its own browser copy; the others are freed in the same tap.
-  it('frees only the unchanged ones when several are freed at once', async () => {
-    const t = await freeFixture();
-    await t.replaceWithOlderA();
-
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toEqual({
-      kind: 'free-complete',
-      keys: [keyA, keyB],
-    });
-    await t.actions.confirmFreeComplete();
-
-    expect(t.deps.release).toHaveBeenCalledTimes(1);
-    expect(t.deps.release).toHaveBeenCalledWith(B, expect.anything());
-    expect(t.card(keyA)?.phase).toBe('open');
-    expect(t.card(keyA)?.zipMatch?.status).toBe('incomplete');
-    expect(t.card(keyB)?.phase).toBe('done');
-  });
-
   // Why this test matters: a "complete" this page has no zip for, none it
-  // could read again, proves nothing, so Free keeps the browser copy.
-  it('releases nothing on a complete match without a zip to read again', async () => {
+  // could read again, proves nothing, so the free keeps the browser copy.
+  it('frees nothing on a complete match without a zip to read again', async () => {
     const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
-    const t = setup();
-    await t.actions.refresh();
+    const t = await freeFixture();
     t.store.dispatch(
       cardZipMatched({
         key: keyA,
@@ -1634,32 +1849,111 @@ describe('Free reads the matched zip again', () => {
         },
       })
     );
+    // A cannot be opened in this scan, so it keeps the match it had.
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    open.mockImplementation((ref) =>
+      ref.sessionName === A.sessionName ? Promise.resolve(null) : answer(ref)
+    );
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    await t.scan(() => open.mockImplementation(answer));
 
-    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
   });
 
-  // Why this test matters: a read that never answers (a stalled file) must
-  // not keep the card `deleting` for good, which disables every button on
-  // the blocking sheet; it frees nothing and the card opens again. A
-  // stalled folder stalls every zip of it, so the deadline holds for the
-  // whole run: two cards wait once, not twice. Nothing was read, so each
-  // card keeps the match it had and Free can be tried again.
-  it('opens the cards again within one deadline when reading them again never answers', async () => {
+  // Why this test matters: a release can be refused (the recording gained
+  // files, another tab records into it). The card was not freed, so it
+  // comes back into the list with the reason, and nothing is deleted.
+  it('lists a card whose release was refused, with the reason', async () => {
     const t = await freeFixture();
-    vi.mocked(t.deps.openRecording).mockImplementation(
-      () => new Promise(() => {})
+    vi.mocked(t.deps.release).mockResolvedValue({
+      kind: 'refused',
+      reason: 'locked',
+    });
+
+    await t.scan();
+
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice?.text).toContain('another tab');
+    expect(t.card(keyA)?.notice?.text).toContain('next scan');
+    expect(selectShownCards(t.sheet()).map((c) => c.key)).toEqual([keyA, keyB]);
+  });
+
+  // Why this test matters: one card whose read always stalls (a cloud
+  // copy that never downloads) must not keep the others: with one deadline
+  // for the whole run, every card after it was refused unread at once, and
+  // with a free after every scan that would repeat on every scan. Each
+  // card's read has its own deadline, the stalled card says it was not
+  // read in time, and the next free reads it after the others.
+  it('frees the other cards when one card always stalls, and reads that one last', async () => {
+    const t = await manyFixture(
+      4,
+      2,
+      vi.fn(() => Promise.resolve<ReleaseOutcome>({ kind: 'released' }))
     );
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    const stalled = 'recording-10000';
+    const estimate = vi.mocked(t.deps.estimate);
+    // After the scan read it, the first card's copy never answers again.
+    estimate.mockImplementationOnce(() => {
+      open.mockImplementation((ref) =>
+        ref.sessionName === stalled ? new Promise(() => {}) : answer(ref)
+      );
+      return Promise.resolve({ quota: 1e12, usage: 0 });
+    });
+
+    await underFakeClock(() => t.actions.matchFolder(), 1000);
+
+    expect(t.deps.release).toHaveBeenCalledTimes(3);
+    expect(t.card(t.keyOf(0))?.phase).toBe('open');
+    expect(t.card(t.keyOf(0))?.zipMatch?.status).toBe('complete');
+    expect(t.card(t.keyOf(0))?.notice?.text).toContain('was not read in time');
+    expect([1, 2, 3].map((i) => t.card(t.keyOf(i))?.phase)).toEqual([
+      'done',
+      'done',
+      'done',
+    ]);
+
+    // The next scan's free reads the cut-off card after the others.
+    open.mockImplementation(answer);
+    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
+    const opened: string[] = [];
+    const scanAnswer = open.getMockImplementation()!;
+    open.mockImplementation((ref) => {
+      opened.push(ref.sessionName);
+      return scanAnswer(ref);
+    });
+    t.store.dispatch(
+      cardZipMatched({
+        key: t.keyOf(1),
+        match: { status: 'none' },
+      })
+    );
+    await t.actions.matchFolder();
+    expect(t.card(t.keyOf(0))?.phase).toBe('done');
+    expect(opened.at(-1)).toBe(stalled);
+  });
+
+  // Why this test matters: a read that never answers must not keep its card
+  // `deleting` for good, which disables every button on the blocking sheet;
+  // it frees nothing and the card opens again within its own deadline,
+  // keeping the match it had, since nothing new is known.
+  it('opens each card again within its own deadline when its read never answers', async () => {
+    const t = await freeFixture();
+    const open = vi.mocked(t.deps.openRecording);
     vi.useFakeTimers();
     try {
-      t.actions.askFreeComplete();
-      const freeing = t.actions.confirmFreeComplete();
+      const freeing = t.scan(() =>
+        open.mockImplementation(() => new Promise(() => {}))
+      );
+      await vi.waitFor(() => expect(t.card(keyA)?.phase).toBe('deleting'));
       await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
-      expect(t.card(keyB)?.phase).toBe('open');
+      expect(t.card(keyA)?.phase).toBe('open');
+      expect(t.card(keyB)?.phase).toBe('deleting');
+      await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS);
       await freeing;
     } finally {
       vi.useRealTimers();
@@ -1674,17 +1968,17 @@ describe('Free reads the matched zip again', () => {
       ['open', 'complete'],
       ['open', 'complete'],
     ]);
-    expect(t.card(keyA)?.notice?.text).toContain('could not be read');
-    expect(t.card(keyA)?.notice?.text).toContain('Free');
+    expect(t.card(keyA)?.notice?.text).toContain('was not read in time');
+    expect(t.card(keyA)?.notice?.text).toContain('next scan');
   });
 
   // Why this test matters: reading a large recording again reads every
   // file of its browser copy, which on a slow phone can take longer than
   // the deadline while it never stops making progress. Cutting it off would
-  // make Free refuse that recording every time. The cases sweep the time
-  // one file read takes: the deadline holds off as long as the matcher
-  // reports progress (every 25 files) within it, and a read slower than
-  // that still refuses, keeping its match.
+  // refuse that recording every time. The cases sweep the time one file
+  // read takes: the deadline holds off as long as the matcher reports
+  // progress (every 25 files) within it, and a read slower than that still
+  // refuses, keeping its match.
   it.each([
     { perFileMs: 100, images: 300, freed: true },
     { perFileMs: 500, images: 60, freed: true },
@@ -1696,10 +1990,16 @@ describe('Free reads the matched zip again', () => {
       const t = await freeFixture({ images });
       // The whole read of one recording takes longer than the deadline.
       expect((images + 3) * perFileMs).toBeGreaterThan(RECHECK_TIMEOUT_MS);
-      const restore = await slowFileReads(perFileMs);
+      let restore = (): void => undefined;
       try {
-        t.actions.askFreeComplete();
-        await underFakeClock(() => t.actions.confirmFreeComplete(), perFileMs);
+        await underFakeClock(
+          () =>
+            t.scan(async () => {
+              restore = await slowFileReads(perFileMs);
+            }),
+          perFileMs,
+          5000
+        );
       } finally {
         restore();
       }
@@ -1726,8 +2026,7 @@ describe('Free reads the matched zip again', () => {
   // Why this test matters: deleting a browser copy (a folder walk, then a
   // recursive delete) can take longer than the deadline. The deadline
   // bounds the reads only; were it left running through a release, it
-  // would cut off the next card's read, and an abort cannot be undone, so
-  // every later card would be refused although no read stalled.
+  // would cut off the next card's read although no read stalled.
   it('frees the next card when a release takes longer than the deadline', async () => {
     const t = await freeFixture();
     vi.mocked(t.deps.release).mockImplementation(
@@ -1740,8 +2039,7 @@ describe('Free reads the matched zip again', () => {
         })
     );
 
-    t.actions.askFreeComplete();
-    await underFakeClock(() => t.actions.confirmFreeComplete(), 1000);
+    await underFakeClock(() => t.scan(), 1000);
 
     expect(t.deps.release).toHaveBeenCalledTimes(2);
     expect(t.card(keyA)?.phase).toBe('done');
@@ -1749,21 +2047,26 @@ describe('Free reads the matched zip again', () => {
   });
 
   // Why this test matters: a card whose read was cut off learned nothing
-  // new about its zip, so it keeps its match and its kept zip, and Free can
-  // simply be tapped again without picking the folder again (still safe:
-  // every Free reads the zip again first). A card whose read did answer
-  // takes the new result, also a worse one.
-  it('keeps the match of a card whose read was cut off, and takes the new result of one that answered', async () => {
+  // new about its zip, so it keeps its match, and the next finished scan
+  // frees it (still safe: every free reads the zip again first). A card
+  // whose read did answer takes the new result, also a worse one.
+  it('keeps the match of a cut-off card, takes the new result of one that answered, and frees the cut-off one after the next scan', async () => {
     const t = await freeFixture();
-    await t.replaceWithOlderA();
     const open = vi.mocked(t.deps.openRecording);
     const answer = open.getMockImplementation()!;
-    open.mockImplementation((ref) =>
-      ref.sessionName === B.sessionName ? new Promise(() => {}) : answer(ref)
-    );
 
-    t.actions.askFreeComplete();
-    await underFakeClock(() => t.actions.confirmFreeComplete(), 1000);
+    await underFakeClock(
+      () =>
+        t.scan(async () => {
+          await t.replaceWithOlderA();
+          open.mockImplementation((ref) =>
+            ref.sessionName === B.sessionName
+              ? new Promise(() => {})
+              : answer(ref)
+          );
+        }),
+      1000
+    );
 
     expect(t.deps.release).not.toHaveBeenCalled();
     expect(t.card(keyA)?.phase).toBe('open');
@@ -1772,35 +2075,29 @@ describe('Free reads the matched zip again', () => {
     expect(t.card(keyB)?.zipMatch?.status).toBe('complete');
 
     open.mockImplementation(answer);
-    t.actions.askFreeComplete();
-    expect(t.sheet().dialog).toEqual({ kind: 'free-complete', keys: [keyB] });
-    await t.actions.confirmFreeComplete();
+    await t.scan();
 
-    expect(t.deps.win.showDirectoryPicker).toHaveBeenCalledTimes(1);
     expect(t.deps.release).toHaveBeenCalledTimes(1);
     expect(t.deps.release).toHaveBeenCalledWith(B, expect.anything());
     expect(t.card(keyB)?.phase).toBe('done');
+    expect(t.card(keyA)?.phase).toBe('open');
   });
 
   // Why this test matters: the release proof must describe the zip as it
-  // is now, not as an earlier scan saw it. Here the recording gained a
-  // file after the scan and the zip was rewritten to hold it too, so the
-  // scan's counts (4 of 4) and the fresh read's (5 of 5) differ.
+  // is now, not as the scan saw it. Here the recording gained a file after
+  // the scan and the zip was rewritten to hold it too, so the scan's
+  // counts (4 of 4) and the fresh read's (5 of 5) differ.
   it('builds the release proof from the fresh read, not from the scan', async () => {
     const t = await freeFixture();
-    const images = await t.sessionA.getDirectoryHandle('images');
-    (images as typeof t.sessionA).setStoredContent(
-      'frame-000003.jpg',
-      'img-A-3'
-    );
-    await t.rewriteA({ 'images/frame-000003.jpg': 'img-A-3' });
-    expect(t.card(keyA)?.zipMatch).toMatchObject({
-      filesChecked: 4,
-      filesFound: 4,
-    });
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    await t.scan(async () => {
+      expect(t.card(keyA)?.zipMatch).toMatchObject({
+        filesChecked: 4,
+        filesFound: 4,
+      });
+      await t.growA();
+      await t.rewriteA({ 'images/frame-999999.jpg': 'img-A-new' });
+    });
 
     expect(t.deps.release).toHaveBeenCalledWith(A, {
       kind: 'matched-zip',
@@ -1811,49 +2108,13 @@ describe('Free reads the matched zip again', () => {
     expect(t.card(keyA)?.phase).toBe('done');
   });
 
-  // Why this test matters: the deadline bounds a stall, not the run. Reads
-  // that each answer, but together take longer than one deadline (large
-  // zips, a slow card), must still free every card; cutting the run short
-  // would tell the user to pick zips that were never touched.
-  it('frees every card when each read answers but the run outlasts one deadline', async () => {
-    const t = await freeFixture();
-    const open = vi.mocked(t.deps.openRecording);
-    const answer = open.getMockImplementation()!;
-    const slow = (RECHECK_TIMEOUT_MS * 3) / 4;
-    open.mockImplementation(
-      (ref) =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve(answer(ref)), slow);
-        })
-    );
-    vi.useFakeTimers();
-    try {
-      t.actions.askFreeComplete();
-      const freeing = t.actions.confirmFreeComplete();
-      for (let i = 0; i < 4; i++) await vi.advanceTimersByTimeAsync(slow);
-      await freeing;
-    } finally {
-      vi.useRealTimers();
-    }
-
-    expect(t.deps.release).toHaveBeenCalledTimes(2);
-    expect(t.card(keyA)?.phase).toBe('done');
-    expect(t.card(keyB)?.phase).toBe('done');
-  });
-
   // Why this test matters: when the zip is untouched but the browser copy
-  // gained files after the match, telling the user the zip changed sends
+  // gained files after the scan, telling the user the zip changed sends
   // them to pick a zip that is fine; the notice must name what happened.
-  it('says the recording gained files when the browser copy grew after the match', async () => {
+  it('says the recording gained files when the browser copy grew after the scan', async () => {
     const t = await freeFixture();
-    const images = await t.sessionA.getDirectoryHandle('images');
-    (images as typeof t.sessionA).setStoredContent(
-      'frame-000003.jpg',
-      'img-A-3'
-    );
 
-    t.actions.askFreeComplete();
-    await t.actions.confirmFreeComplete();
+    await t.scan(() => t.growA());
 
     expect(t.deps.release).not.toHaveBeenCalledWith(A, expect.anything());
     expect(t.card(keyA)?.phase).toBe('open');
