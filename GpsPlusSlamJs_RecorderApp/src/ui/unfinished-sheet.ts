@@ -526,7 +526,13 @@ function completeAllLabel(
   open: number,
   busy: boolean
 ): string {
-  if (state.cards.some((c) => c.phase === 'deleting')) return 'Deleting…';
+  // Free and "Accept loss for all" delete several cards one by one, and a
+  // freed card first reads its zip again: the count shows the run moves on.
+  const deletingCount = state.cards.filter(
+    (c) => c.phase === 'deleting'
+  ).length;
+  if (deletingCount > 1) return `Deleting, ${deletingCount} left…`;
+  if (deletingCount === 1) return 'Deleting…';
   if (busy) {
     return state.queue ? `Completing, ${state.queue.length} left…` : 'Writing…';
   }

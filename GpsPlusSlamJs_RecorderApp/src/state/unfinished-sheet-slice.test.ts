@@ -3,6 +3,7 @@ import {
   cardSettled,
   cardStatsFound,
   cardZipMatched,
+  cardZipRechecked,
   dialogOpened,
   freeCompleteStarted,
   lossStarted,
@@ -385,6 +386,42 @@ describe('unfinished sheet slice', () => {
     s = reduce(s, freeCompleteStarted([keyA]));
     expect(s.dialog).toBeNull();
     expect(s.cards[0]?.phase).toBe('deleting');
+  });
+
+  // Why this test matters: Free dispatches this once per card it did not
+  // free, and it is the card's only way out of `deleting`; a payload the
+  // slice cannot take (a match reason the matcher added later) must still
+  // open the card, never strand it busy on a blocking sheet.
+  it('opens a rechecked card also when its match cannot be taken', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({
+        key: keyA,
+        match: {
+          status: 'complete',
+          identity: 'same',
+          fileName: 'a.zip',
+          zipBytes: 512,
+          filesChecked: 3,
+          filesFound: 3,
+        },
+      })
+    );
+    s = reduce(s, freeCompleteStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('deleting');
+
+    s = reduce(
+      s,
+      cardZipRechecked({
+        key: keyA,
+        match: { status: 'uncomparable', reason: 'later-reason' },
+        notice: { kind: 'warn', text: 'a.zip changed' },
+      } as unknown as Parameters<typeof cardZipRechecked>[0])
+    );
+
+    expect(s.cards[0]?.phase).toBe('open');
+    expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
+    expect(s.cards[0]?.notice?.text).toBe('a.zip changed');
   });
 
   // Why this test matters: when an incomplete matched card has a known old zip

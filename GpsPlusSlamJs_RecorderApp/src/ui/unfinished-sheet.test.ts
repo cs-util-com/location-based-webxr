@@ -9,6 +9,7 @@ import {
   cardStatsFound,
   cardZipMatched,
   dialogOpened,
+  freeCompleteStarted,
   lossStarted,
   matchScanFinished,
   matchScanNoticed,
@@ -313,6 +314,37 @@ describe('unfinished sheet view', () => {
     );
     expect(enabled).toEqual([]);
     expect(text(t.r.sheet)).toContain('Deleting…');
+  });
+
+  // Why this test matters: freeing several browser copies reads each zip
+  // again first, which takes a while per card, and a loss for all deletes
+  // one card after the other; the foot says how many are left so the sheet
+  // does not look stalled.
+  it('counts the cards left while several browser copies are deleted', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(lossStarted([keyA, keyB]));
+    expect(text(t.r.sheet)).toContain('Deleting, 2 left…');
+
+    const f = setup();
+    f.load();
+    for (const key of [keyA, keyB]) {
+      f.store.dispatch(
+        cardZipMatched({
+          key,
+          match: {
+            status: 'complete',
+            identity: 'same',
+            fileName: `${key}.zip`,
+            zipBytes: 1024,
+            filesChecked: 5,
+            filesFound: 5,
+          },
+        })
+      );
+    }
+    f.store.dispatch(freeCompleteStarted([keyA, keyB]));
+    expect(text(f.r.sheet)).toContain('Deleting, 2 left…');
   });
 
   // Why this test matters: a load can drop the cards an open dialog is

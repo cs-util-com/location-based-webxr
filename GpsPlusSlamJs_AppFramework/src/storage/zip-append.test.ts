@@ -429,6 +429,28 @@ describe('zip-append', () => {
     );
   });
 
+  // Why this test matters: a directory inspected from a plain Blob carries
+  // no lastModified; the stale-file message must say so instead of printing
+  // "null", so a size-only check reads apart from a time that changed.
+  it('says "not recorded" for the time of a snapshot inspected from a Blob', async () => {
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    const bytes = await makeZip({ 'a.txt': '11111' });
+    const dir = await inspectZipDirectory(new Blob([bytes]));
+    if (dir.kind !== 'ok') throw new Error('expected ok');
+    folder.setStoredContent(
+      'rec.zip',
+      (await makeZip({ 'a.txt': '111112222' })).slice().buffer
+    );
+    const handle = new MockOPFSFileHandle('rec.zip', folder, 'rec.zip');
+    const current = await handle.getFile();
+
+    const result = await verifyZipFileSnapshot(handle, dir);
+
+    expect(result?.message).toContain(
+      `lastModified not recorded -> ${current.lastModified}`
+    );
+  });
+
   // Why this test matters: an append with nothing to add still answers
   // with the file's size and file count, which the caller takes as proof
   // that the file on disk is complete. When another writer replaced the

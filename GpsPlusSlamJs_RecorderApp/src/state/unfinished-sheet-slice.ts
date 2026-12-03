@@ -285,6 +285,15 @@ function isBetterCardMatch(
   return next.filesFound >= current.filesFound;
 }
 
+/** What a zip read again before a free may leave on its card: never
+ *  `complete`, which the free acts on instead. */
+function isRecheckedMatch(match: CardZipMatch | undefined): boolean {
+  if (match?.status === 'incomplete' || match?.status === 'none') return true;
+  return (
+    match?.status === 'uncomparable' && UNCOMPARABLE_REASONS.has(match.reason)
+  );
+}
+
 interface ScanProgressPayload {
   phase?: 'indexing' | 'zips';
   checked: number;
@@ -559,6 +568,29 @@ const unfinishedSheetSlice = createSlice({
       if (!c || c.phase !== 'open' || !match) return;
       if (isBetterCardMatch(match, c.zipMatch)) c.zipMatch = match;
     },
+    /** Free read a deleting card's zip again and found it no longer holds
+     *  every file, or could not read it: nothing was deleted, and the card
+     *  is open again with that result as its match and the notice. A
+     *  payload it cannot take still opens the card (with `none` and a plain
+     *  notice): it is the only way out of `deleting` for that card. */
+    cardZipRechecked(
+      state,
+      action: PayloadAction<{
+        key: string;
+        match: CardZipMatch;
+        notice: CardNotice;
+      }>
+    ) {
+      const { key, match, notice } = action.payload ?? {};
+      const c = find(state, key);
+      if (!c || c.phase !== 'deleting') return;
+      c.phase = 'open';
+      c.zipMatch = isRecheckedMatch(match) ? match : { status: 'none' };
+      c.notice =
+        typeof notice?.text === 'string'
+          ? notice
+          : { kind: 'warn', text: 'Nothing was freed. Pick the zip again.' };
+    },
     /** A pick failed while a scan runs: show why, and keep the scan
      *  running, since settling it would end its guard on Free. Without a
      *  running scan nothing changes. */
@@ -703,6 +735,7 @@ export const {
   cardZipMatched,
   matchScanFinished,
   matchScanNoticed,
+  cardZipRechecked,
   writeProgressed,
   cardSettled,
   queueStarted,
