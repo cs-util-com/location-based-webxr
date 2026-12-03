@@ -141,25 +141,39 @@ async function walkDirectoryEntry(
   if (depth >= MAX_DIR_DEPTH) return;
   try {
     const sub = await dir.getDirectoryHandle(name);
-    await collectZipSourcesFromDirectory(sub, signal, depth + 1, out);
+    await collectInto(sub, signal, depth + 1, out);
   } catch (err) {
     log.warn(`Skipping unreadable directory ${name}:`, err);
   }
 }
 
-/** Collect `.zip` files from a picked directory (read-only: `writableHandle` is always null). */
-export async function collectZipSourcesFromDirectory(
+async function collectInto(
   dir: FileSystemDirectoryHandle,
-  signal?: AbortSignal,
-  depth = 0,
-  out: PickedZipSource[] = []
-): Promise<PickedZipSource[]> {
-  if (signal?.aborted || depth > MAX_DIR_DEPTH) return out;
+  signal: AbortSignal | undefined,
+  depth: number,
+  out: PickedZipSource[]
+): Promise<void> {
+  if (signal?.aborted || depth > MAX_DIR_DEPTH) return;
   for await (const [name, handle] of dir.entries()) {
     if (signal?.aborted) break;
     await walkDirectoryEntry(dir, name, handle, signal, depth, out);
   }
-  return out;
+}
+
+/**
+ * Collect `.zip` files from a picked directory (read-only: `writableHandle`
+ * is always null). The walk is raced against `signal`: a listing step that
+ * never answers cannot hold a cancelled scan, which gets the zips found so
+ * far.
+ */
+export async function collectZipSourcesFromDirectory(
+  dir: FileSystemDirectoryHandle,
+  signal?: AbortSignal
+): Promise<PickedZipSource[]> {
+  const out: PickedZipSource[] = [];
+  const walked = await unlessAborted(collectInto(dir, signal, 0, out), signal);
+  // A copy: the walk left running after an abort may still add to `out`.
+  return walked === ABORTED ? [...out] : out;
 }
 
 /** Wrap handles returned by `showOpenFilePicker({ multiple: true })`. */

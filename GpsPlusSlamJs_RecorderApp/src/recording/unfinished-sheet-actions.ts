@@ -74,8 +74,10 @@ import type {
 
 const log = createLogger('UnfinishedSheet');
 
-/** A card's match read again before a free: still complete, or what its
- *  card shows instead (with the outcome when a zip could be compared). */
+/** A card's match read again before a free: still complete, what its card
+ *  shows instead (with the outcome when a zip could be compared), or
+ *  unread: the deadline passed or the read threw before an answer, so
+ *  nothing new is known about the zip. */
 type Recheck =
   | {
       kind: 'complete';
@@ -85,9 +87,8 @@ type Recheck =
       kind: 'changed';
       match: CardZipMatch;
       outcome?: ZipMatchOutcome;
-      /** The zip or the browser copy did not answer, or the read threw. */
-      unread?: true;
-    };
+    }
+  | { kind: 'unread' };
 
 /**
  * How long a load may run before the sheet shows its retry. The load lists
@@ -107,12 +108,14 @@ export const LOAD_TIMEOUT_MS = 15_000;
 export const RECALL_TIMEOUT_MS = 1_500;
 
 /**
- * How long one Free waits for its matched zips to be read again, all cards
- * together. Each read is one zip directory and the browser copy's file
- * list, so this long means a stalled file (a cloud copy, a removed card),
- * which hits every zip of a picked folder at once: the cards not read by
- * then free nothing and open again, instead of staying `deleting` with
- * every button off.
+ * How long a read of a matched zip before Free may go without progress.
+ * A read is one zip directory and the browser copy's file list, and it
+ * reports progress at each step and every 25 browser files, so this long
+ * without a step means a stalled file (a cloud copy, a removed card). That
+ * hits every zip of a picked folder at once, so the deadline is shared by
+ * the reads of one Free: once it passes, the cards not read by then free
+ * nothing and open again, instead of staying `deleting` with every button
+ * off.
  */
 export const RECHECK_TIMEOUT_MS = 20_000;
 
@@ -344,6 +347,32 @@ function freedMatchNotice(match: {
     : `Browser copy freed: every file is in ${match.fileName}.`;
 }
 
+/** The deadline of the reads of one Free: it runs only while a read runs,
+ *  restarts at each read and each progress step, and once passed stays
+ *  passed, so the later reads end at once. */
+interface ReadDeadline {
+  readonly signal: AbortSignal;
+  /** Starts the clock again (at a read's start and at each step). */
+  readonly renew: () => void;
+  /** Stops the clock (a read answered; a release may take its time). */
+  readonly stop: () => void;
+}
+
+function readDeadline(): ReadDeadline {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = (): void => clearTimeout(timer);
+  return {
+    signal: controller.signal,
+    renew: () => {
+      stop();
+      if (controller.signal.aborted) return;
+      timer = setTimeout(() => controller.abort(), RECHECK_TIMEOUT_MS);
+    },
+    stop,
+  };
+}
+
 function proofOf(
   outcome: Extract<CompleteOutcome, { kind: 'written' }>
 ): ReleaseProof {
@@ -500,23 +529,27 @@ export function createUnfinishedSheetActions(
    * matcher's own rules (the end-marker-only rule included): one zip
    * directory read under the matcher's caps. Anything but a complete
    * match, also a zip that cannot be read or a card without a kept zip,
-   * comes back as the match its card shows instead. A read still running
-   * when `deadline` aborts is dropped and counts as unread.
+   * comes back as the match its card shows instead. The deadline runs only
+   * during the read and restarts at each progress step, so it cuts off a
+   * stall, not a large recording read slowly; a read still running when it
+   * passes is dropped and counts as unread.
    */
   async function recheckMatch(
     card: UnfinishedCard,
-    deadline: AbortSignal
+    deadline: ReadDeadline
   ): Promise<Recheck> {
     const zip = matchedZips.get(card.key);
     if (zip === undefined)
       return { kind: 'changed', match: { status: 'none' } };
+    deadline.renew();
     try {
       const result = await matchPickedZips([candidateOf(card)], [zip], {
-        signal: deadline,
+        signal: deadline.signal,
+        onProgress: deadline.renew,
       });
       if (result.cancelled) {
         log.warn(`Reading the zip of ${card.key} again timed out`);
-        return { kind: 'changed', match: { status: 'none' }, unread: true };
+        return { kind: 'unread' };
       }
       const outcome = result.matches.get(card.key);
       if (outcome?.status === 'complete') return { kind: 'complete', outcome };
@@ -533,22 +566,21 @@ export function createUnfinishedSheetActions(
       };
     } catch (err) {
       log.warn(`Reading the zip of ${card.key} again failed:`, err);
-      return { kind: 'changed', match: { status: 'none' }, unread: true };
+      return { kind: 'unread' };
+    } finally {
+      deadline.stop();
     }
   }
 
   /** Why a free was not confirmed, in one line: the zip lost files, the
    *  browser copy gained some (more files to check than at the match), or
-   *  either could not be read. */
+   *  the browser copy could not be read. */
   function changedText(
     card: UnfinishedCard,
     recheck: Extract<Recheck, { kind: 'changed' }>
   ): string {
     const before = card.zipMatch;
     const name = zipNameOf(card);
-    if (recheck.unread === true) {
-      return `${name} could not be read, so nothing was freed. Pick the zip again to check it.`;
-    }
     if (recheck.match.status === 'uncomparable') {
       return 'The browser copy could not be read, so nothing was freed. Try again.';
     }
@@ -579,6 +611,22 @@ export function createUnfinishedSheetActions(
         key: card.key,
         match: recheck.match,
         notice: { kind: 'warn', text },
+      })
+    );
+  }
+
+  /** A free whose zip read did not answer: nothing is deleted, and the
+   *  card is open again with its match and kept zip as they were, since
+   *  nothing new is known; the next Free reads the zip again first. */
+  function keepUnread(card: UnfinishedCard): void {
+    deps.getStore().dispatch(
+      cardSettled({
+        key: card.key,
+        phase: 'open',
+        notice: {
+          kind: 'warn',
+          text: `${zipNameOf(card)} could not be read, so nothing was freed. Tap Free to try again.`,
+        },
       })
     );
   }
@@ -851,27 +899,19 @@ export function createUnfinishedSheetActions(
     store.dispatch(freeCompleteStarted(dialog.keys));
     store.dispatch(queueStopped());
     // One deadline shared by the reads: a stalled folder stalls every zip
-    // of it, and N cards must not wait N times. Each card whose read
-    // answered renews it, so it bounds a stall, not a run that is only
-    // slow over many cards.
-    const deadline = new AbortController();
-    let timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
-    const renew = (): void => {
-      clearTimeout(timer);
-      timer = setTimeout(() => deadline.abort(), RECHECK_TIMEOUT_MS);
-    };
+    // of it, and N cards must not wait N times.
+    const deadline = readDeadline();
     try {
-      await freeEach(dialog.keys, deadline.signal, renew);
+      await freeEach(dialog.keys, deadline);
     } finally {
-      clearTimeout(timer);
+      deadline.stop();
     }
     await checkSpace();
   }
 
   async function freeEach(
     keys: readonly string[],
-    deadline: AbortSignal,
-    renew: () => void
+    deadline: ReadDeadline
   ): Promise<void> {
     for (const key of keys) {
       const card = cardOf(key);
@@ -885,9 +925,9 @@ export function createUnfinishedSheetActions(
       // The zip may have been replaced or deleted since it was matched:
       // only a match read again just now frees the browser copy.
       const recheck = await recheckMatch(card, deadline);
-      if (recheck.kind === 'changed') keepChanged(card, recheck);
+      if (recheck.kind === 'unread') keepUnread(card);
+      else if (recheck.kind === 'changed') keepChanged(card, recheck);
       else await freeMatched(card, recheck.outcome);
-      if (!(recheck.kind === 'changed' && recheck.unread === true)) renew();
     }
   }
 

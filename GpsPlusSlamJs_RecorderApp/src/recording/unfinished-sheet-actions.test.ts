@@ -1392,8 +1392,9 @@ describe('unfinished sheet actions', () => {
 });
 
 /** Two recordings in browser storage and a folder holding a complete zip
- *  of each, matched by a finished folder scan. */
-async function freeFixture() {
+ *  of each, matched by a finished folder scan. Each recording holds
+ *  `images` image files (at least 2). */
+async function freeFixture({ images = 2 }: { images?: number } = {}) {
   const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js');
   const { MockOPFSDirectoryHandle } =
     await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
@@ -1417,12 +1418,17 @@ async function freeFixture() {
     }
     return session;
   };
-  const filesOf = (id: string): Record<string, string> => ({
-    'session.json': '{"contextTag":"park"}',
-    'actions/000001.json': `{"id":"${id}"}`,
-    'images/frame-000001.jpg': `img-${id}-1`,
-    'images/frame-000002.jpg': `img-${id}-2`,
-  });
+  const filesOf = (id: string): Record<string, string> => {
+    const files: Record<string, string> = {
+      'session.json': '{"contextTag":"park"}',
+      'actions/000001.json': `{"id":"${id}"}`,
+    };
+    for (let i = 1; i <= Math.max(2, images); i++) {
+      files[`images/frame-${String(i).padStart(6, '0')}.jpg`] =
+        `img-${id}-${i}`;
+    }
+    return files;
+  };
   const sessionA = await makeSession(A.sessionName, filesOf('A'));
   const sessionB = await makeSession(B.sessionName, filesOf('B'));
   const olderA = filesOf('A');
@@ -1446,7 +1452,56 @@ async function freeFixture() {
   expect(t.card(keyB)?.zipMatch?.status).toBe('complete');
   const replaceWithOlderA = async () =>
     zips.setStoredContent('a.zip', (await makeZip(olderA)).slice().buffer);
-  return { ...t, zips, sessionA, replaceWithOlderA };
+  /** The zip of A rewritten to hold these extra files too. */
+  const rewriteA = async (extra: Record<string, string>) =>
+    zips.setStoredContent(
+      'a.zip',
+      (await makeZip({ ...filesOf('A'), ...extra })).slice().buffer
+    );
+  return { ...t, zips, sessionA, replaceWithOlderA, rewriteA };
+}
+
+/** Runs `work` under fake timers, moving the clock `stepMs` at a time
+ *  until it settles (at most `maxSteps` steps). */
+async function underFakeClock<T>(
+  work: () => Promise<T>,
+  stepMs: number,
+  maxSteps = 1000
+): Promise<T> {
+  vi.useFakeTimers();
+  try {
+    let settled = false;
+    const running = work().finally(() => {
+      settled = true;
+    });
+    for (let i = 0; i < maxSteps && !settled; i++) {
+      await vi.advanceTimersByTimeAsync(stepMs);
+    }
+    expect(settled).toBe(true);
+    return await running;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+/** Every browser-storage and picked-folder file read takes `ms` on the
+ *  fake clock, as on a slow phone. Returns the undo. */
+async function slowFileReads(ms: number): Promise<() => void> {
+  const { MockOPFSFileHandle } =
+    await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+  const read = MockOPFSFileHandle.prototype.getFile;
+  const spy = vi
+    .spyOn(MockOPFSFileHandle.prototype, 'getFile')
+    .mockImplementation(function (
+      this: InstanceType<typeof MockOPFSFileHandle>
+    ) {
+      return new Promise<File>((resolve, reject) => {
+        setTimeout(() => {
+          void read.call(this).then(resolve, reject);
+        }, ms);
+      });
+    });
+  return () => spy.mockRestore();
 }
 
 describe('Free reads the matched zip again', () => {
@@ -1592,7 +1647,8 @@ describe('Free reads the matched zip again', () => {
   // not keep the card `deleting` for good, which disables every button on
   // the blocking sheet; it frees nothing and the card opens again. A
   // stalled folder stalls every zip of it, so the deadline holds for the
-  // whole run: two cards wait once, not twice.
+  // whole run: two cards wait once, not twice. Nothing was read, so each
+  // card keeps the match it had and Free can be tried again.
   it('opens the cards again within one deadline when reading them again never answers', async () => {
     const t = await freeFixture();
     vi.mocked(t.deps.openRecording).mockImplementation(
@@ -1610,10 +1666,149 @@ describe('Free reads the matched zip again', () => {
     }
 
     expect(t.deps.release).not.toHaveBeenCalled();
-    expect(t.card(keyA)?.phase).toBe('open');
-    expect(t.card(keyB)?.phase).toBe('open');
-    expect(t.card(keyA)?.zipMatch?.status).not.toBe('complete');
+    const shown = (key: string) => {
+      const c = t.card(key);
+      return [c?.phase, c?.zipMatch?.status];
+    };
+    expect([shown(keyA), shown(keyB)]).toEqual([
+      ['open', 'complete'],
+      ['open', 'complete'],
+    ]);
     expect(t.card(keyA)?.notice?.text).toContain('could not be read');
+    expect(t.card(keyA)?.notice?.text).toContain('Free');
+  });
+
+  // Why this test matters: reading a large recording again reads every
+  // file of its browser copy, which on a slow phone can take longer than
+  // the deadline while it never stops making progress. Cutting it off would
+  // make Free refuse that recording every time. The cases sweep the time
+  // one file read takes: the deadline holds off as long as the matcher
+  // reports progress (every 25 files) within it, and a read slower than
+  // that still refuses, keeping its match.
+  it.each([
+    { perFileMs: 100, images: 300, freed: true },
+    { perFileMs: 500, images: 60, freed: true },
+    { perFileMs: 700, images: 40, freed: true },
+    { perFileMs: 900, images: 40, freed: false },
+  ])(
+    'frees a card whose read outlasts the deadline while it makes progress ($perFileMs ms per file, freed: $freed)',
+    async ({ perFileMs, images, freed }) => {
+      const t = await freeFixture({ images });
+      // The whole read of one recording takes longer than the deadline.
+      expect((images + 3) * perFileMs).toBeGreaterThan(RECHECK_TIMEOUT_MS);
+      const restore = await slowFileReads(perFileMs);
+      try {
+        t.actions.askFreeComplete();
+        await underFakeClock(() => t.actions.confirmFreeComplete(), perFileMs);
+      } finally {
+        restore();
+      }
+
+      expect(t.card(keyA)?.phase).toBe(freed ? 'done' : 'open');
+      expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+      expect(t.deps.release).toHaveBeenCalledTimes(freed ? 2 : 0);
+      expect(vi.mocked(t.deps.release).mock.calls[0]).toEqual(
+        freed
+          ? [
+              A,
+              {
+                kind: 'matched-zip',
+                identity: 'same',
+                filesChecked: images + 2,
+                filesFound: images + 2,
+              },
+            ]
+          : undefined
+      );
+    }
+  );
+
+  // Why this test matters: deleting a browser copy (a folder walk, then a
+  // recursive delete) can take longer than the deadline. The deadline
+  // bounds the reads only; were it left running through a release, it
+  // would cut off the next card's read, and an abort cannot be undone, so
+  // every later card would be refused although no read stalled.
+  it('frees the next card when a release takes longer than the deadline', async () => {
+    const t = await freeFixture();
+    vi.mocked(t.deps.release).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(
+            () => resolve({ kind: 'released' }),
+            RECHECK_TIMEOUT_MS * 1.5
+          );
+        })
+    );
+
+    t.actions.askFreeComplete();
+    await underFakeClock(() => t.actions.confirmFreeComplete(), 1000);
+
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.card(keyB)?.phase).toBe('done');
+  });
+
+  // Why this test matters: a card whose read was cut off learned nothing
+  // new about its zip, so it keeps its match and its kept zip, and Free can
+  // simply be tapped again without picking the folder again (still safe:
+  // every Free reads the zip again first). A card whose read did answer
+  // takes the new result, also a worse one.
+  it('keeps the match of a card whose read was cut off, and takes the new result of one that answered', async () => {
+    const t = await freeFixture();
+    await t.replaceWithOlderA();
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    open.mockImplementation((ref) =>
+      ref.sessionName === B.sessionName ? new Promise(() => {}) : answer(ref)
+    );
+
+    t.actions.askFreeComplete();
+    await underFakeClock(() => t.actions.confirmFreeComplete(), 1000);
+
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch?.status).toBe('incomplete');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.card(keyB)?.zipMatch?.status).toBe('complete');
+
+    open.mockImplementation(answer);
+    t.actions.askFreeComplete();
+    expect(t.sheet().dialog).toEqual({ kind: 'free-complete', keys: [keyB] });
+    await t.actions.confirmFreeComplete();
+
+    expect(t.deps.win.showDirectoryPicker).toHaveBeenCalledTimes(1);
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.deps.release).toHaveBeenCalledWith(B, expect.anything());
+    expect(t.card(keyB)?.phase).toBe('done');
+  });
+
+  // Why this test matters: the release proof must describe the zip as it
+  // is now, not as an earlier scan saw it. Here the recording gained a
+  // file after the scan and the zip was rewritten to hold it too, so the
+  // scan's counts (4 of 4) and the fresh read's (5 of 5) differ.
+  it('builds the release proof from the fresh read, not from the scan', async () => {
+    const t = await freeFixture();
+    const images = await t.sessionA.getDirectoryHandle('images');
+    (images as typeof t.sessionA).setStoredContent(
+      'frame-000003.jpg',
+      'img-A-3'
+    );
+    await t.rewriteA({ 'images/frame-000003.jpg': 'img-A-3' });
+    expect(t.card(keyA)?.zipMatch).toMatchObject({
+      filesChecked: 4,
+      filesFound: 4,
+    });
+
+    t.actions.askFreeComplete();
+    await t.actions.confirmFreeComplete();
+
+    expect(t.deps.release).toHaveBeenCalledWith(A, {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 5,
+      filesFound: 5,
+    });
+    expect(t.card(keyA)?.phase).toBe('done');
   });
 
   // Why this test matters: the deadline bounds a stall, not the run. Reads
@@ -1667,35 +1862,73 @@ describe('Free reads the matched zip again', () => {
   });
 });
 
-// Why this test matters: Cancel must settle a scan at once. A session open
-// that never answers otherwise keeps the scan running, and with it "Free"
-// disabled as "Checking zips..." until a reload.
-it('settles a cancelled scan while a session open never answers', async () => {
-  const { MockOPFSDirectoryHandle } =
-    await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
-  const zips = new MockOPFSDirectoryHandle('Download');
-  zips.setStoredContent('a.zip', new Uint8Array([1, 2, 3]).buffer);
-  let stall = false;
-  const opens = vi.fn();
-  const t = setup({
-    openRecording: vi.fn(() => {
-      if (!stall) return Promise.resolve(null);
-      opens();
-      return new Promise<never>(() => {});
-    }),
-    win: { showDirectoryPicker: vi.fn(() => Promise.resolve(zips)) },
-  });
-  await t.actions.refresh();
-  stall = true;
-  const scan = t.actions.matchFolder();
-  await vi.waitFor(() => expect(opens).toHaveBeenCalled());
-  expect(t.sheet().matchScan?.running).toBe(true);
+describe('Cancel settles a scan at once', () => {
+  // Why this test matters: Cancel must settle a scan at once. A session
+  // open that never answers otherwise keeps the scan running, and with it
+  // "Free" disabled as "Checking zips..." until a reload.
+  it('settles a cancelled scan while a session open never answers', async () => {
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const zips = new MockOPFSDirectoryHandle('Download');
+    zips.setStoredContent('a.zip', new Uint8Array([1, 2, 3]).buffer);
+    let stall = false;
+    const opens = vi.fn();
+    const t = setup({
+      openRecording: vi.fn(() => {
+        if (!stall) return Promise.resolve(null);
+        opens();
+        return new Promise<never>(() => {});
+      }),
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(zips)) },
+    });
+    await t.actions.refresh();
+    stall = true;
+    const scan = t.actions.matchFolder();
+    await vi.waitFor(() => expect(opens).toHaveBeenCalled());
+    expect(t.sheet().matchScan?.running).toBe(true);
 
-  t.actions.cancelMatch();
+    t.actions.cancelMatch();
 
-  await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(false), {
-    timeout: 1000,
+    await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(false), {
+      timeout: 1000,
+    });
+    expect(t.sheet().matchScan?.cancelled).toBe(true);
+    await scan;
   });
-  expect(t.sheet().matchScan?.cancelled).toBe(true);
-  await scan;
+
+  // Why this test matters: listing a picked folder (a cloud folder, a
+  // removed card) can stall before any zip is found. Cancel must settle
+  // the scan then too, or the sheet shows "Checking zips..." with Free
+  // disabled until a reload.
+  it('settles a cancelled scan while the picked folder listing never answers', async () => {
+    const listing = vi.fn();
+    const stalled = {
+      kind: 'directory',
+      name: 'Download',
+      entries: () => ({
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        next: () => {
+          listing();
+          return new Promise<never>(() => {});
+        },
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+    const t = setup({
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(stalled)) },
+    });
+    await t.actions.refresh();
+    const scan = t.actions.matchFolder();
+    await vi.waitFor(() => expect(listing).toHaveBeenCalled());
+    expect(t.sheet().matchScan?.running).toBe(true);
+
+    t.actions.cancelMatch();
+
+    await vi.waitFor(() => expect(t.sheet().matchScan?.running).toBe(false), {
+      timeout: 1000,
+    });
+    expect(t.sheet().matchScan?.cancelled).toBe(true);
+    await scan;
+  });
 });

@@ -569,10 +569,10 @@ const unfinishedSheetSlice = createSlice({
       if (isBetterCardMatch(match, c.zipMatch)) c.zipMatch = match;
     },
     /** Free read a deleting card's zip again and found it no longer holds
-     *  every file, or could not read it: nothing was deleted, and the card
-     *  is open again with that result as its match and the notice. A
-     *  payload it cannot take still opens the card (with `none` and a plain
-     *  notice): it is the only way out of `deleting` for that card. */
+     *  every file, or could not compare the browser copy: nothing was
+     *  deleted, and the card is open again with that result as its match
+     *  and the notice. A payload it cannot take still opens the card (with
+     *  `none` and a plain notice), so the card never stays `deleting`. */
     cardZipRechecked(
       state,
       action: PayloadAction<{
