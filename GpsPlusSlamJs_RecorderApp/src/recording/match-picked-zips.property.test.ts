@@ -273,6 +273,10 @@ async function cancelAtLastZip(
   }
 }
 
+function sorted(keys: Iterable<string> | undefined): string[] {
+  return [...(keys ?? [])].sort();
+}
+
 async function checkScenario(
   specs: readonly SessionSpec[],
   scanFinishes: boolean
@@ -321,9 +325,13 @@ async function checkScenario(
     countFolder: () => Promise.resolve({ images: 1, bytes: 100 }),
     contributors: () => [],
     recallHandle: () => Promise.resolve(null),
-    // Runs once the scan settled, before the free that follows it.
+    // Also runs on load and after the free; only the first call once the
+    // scan settled is the one between the scan and its free.
     estimate: async () => {
-      await afterScan();
+      const scan = store.getState().unfinishedSheet.matchScan;
+      if (afterScan === null && scan?.running === false) {
+        afterScan = await observe();
+      }
       return undefined;
     },
     win: {
@@ -331,23 +339,29 @@ async function checkScenario(
     },
   });
 
-  let checkedAfterScan = false;
-  async function afterScan(): Promise<void> {
-    // Matching itself must be read-only: every folder still exists after it.
+  // What the settled scan left, captured in the estimate seam and asserted
+  // below: an assertion thrown inside the seam would be caught by the
+  // action and never reach the test runner.
+  interface ScanObservation {
+    readonly existing: readonly string[];
+    readonly complete: readonly string[];
+  }
+  let afterScan: ScanObservation | null = null;
+  async function observe(): Promise<ScanObservation> {
+    const existing: string[] = [];
     for (const key of sessionHandles.keys()) {
       const sessionName = key.split('/').at(-1)!;
-      await expect(
-        scenario.getDirectoryHandle(sessionName)
-      ).resolves.toBeDefined();
-      if (!scanFinishes) continue;
-      const card = store
-        .getState()
-        .unfinishedSheet.cards.find((c) => c.key === key);
-      expect(card?.zipMatch?.status === 'complete').toBe(
-        expectedComplete.has(key)
+      const exists = await scenario.getDirectoryHandle(sessionName).then(
+        () => true,
+        () => false
       );
+      if (exists) existing.push(key);
     }
-    checkedAfterScan = true;
+    const complete = store
+      .getState()
+      .unfinishedSheet.cards.filter((c) => c.zipMatch?.status === 'complete')
+      .map((c) => c.key);
+    return { existing, complete };
   }
 
   await actions.refresh();
@@ -361,7 +375,13 @@ async function checkScenario(
       () => actions.matchFolder()
     );
   }
-  expect(checkedAfterScan).toBe(true);
+  const observed = afterScan as ScanObservation | null;
+  expect(observed).not.toBeNull();
+  // Matching itself must be read-only: every folder still exists after it.
+  expect(sorted(observed?.existing)).toEqual(sorted(sessionHandles.keys()));
+  if (scanFinishes) {
+    expect(sorted(observed?.complete)).toEqual(sorted(expectedComplete));
+  }
 
   for (const key of sessionHandles.keys()) {
     const sessionName = key.split('/').at(-1)!;
