@@ -1648,13 +1648,13 @@ async function manyFixture(
 }
 
 describe('a finished scan frees the complete copies by itself', () => {
-  // Why this test matters: this is the scale on which "Free" once released
-  // nothing on a phone: 96 complete copies of thousands of files each,
-  // where reading one copy again takes longer than the read deadline. A
-  // deadline over each whole read cut off the first card, stayed passed,
-  // and ended every later read at once, so all 96 stayed. The deadline
-  // must bound a stall, not a slow read that keeps making progress, and
-  // every card must be freed, one at a time, with no tap.
+  // Why this test matters: a phone can hold 96 complete copies of
+  // thousands of files each, where reading one copy again takes longer
+  // than the read deadline. A deadline over each whole read would cut off
+  // the first card and, once passed, end every later read at once, so
+  // none would be freed. The deadline must bound a stall, not a slow read
+  // that keeps making progress, and every card must be freed, one at a
+  // time, with no tap.
   it('frees 96 large complete copies whose reads each outlast the deadline', async () => {
     const cards = 96;
     const images = 2000;
@@ -2126,7 +2126,7 @@ describe('a finished scan frees the complete copies by itself', () => {
 describe('Cancel settles a scan at once', () => {
   // Why this test matters: Cancel must settle a scan at once. A session
   // open that never answers otherwise keeps the scan running, and with it
-  // "Free" disabled as "Checking zips..." until a reload.
+  // the free of complete copies held off until a reload.
   it('settles a cancelled scan while a session open never answers', async () => {
     const { MockOPFSDirectoryHandle } =
       await import('gps-plus-slam-app-framework/test-utils/browser-mocks');

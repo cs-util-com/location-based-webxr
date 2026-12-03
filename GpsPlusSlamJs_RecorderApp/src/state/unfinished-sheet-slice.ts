@@ -359,7 +359,7 @@ function scanMatchOf(
  *  match. With the scan's `matches`, every compared open card takes this
  *  scan's best match, or `none`, also when an earlier scan found a better
  *  one: the zip it found may have been deleted or replaced by an older copy
- *  since, and a kept "complete" would let "Free" act on evidence that no
+ *  since, and a kept "complete" would let the free act on evidence that no
  *  longer holds. Without them, remaining open cards without a file match
  *  become `uncomparable` with their reason or `none` when they were compared. */
 function stampUnmatchedCards(
@@ -415,7 +415,7 @@ function startDeleting(
  * it finishes, so a "complete" may rest on a zip replaced by an older copy
  * since: nothing is freed on them meanwhile.
  */
-export function isMatchScanRunning(state: UnfinishedSheetState): boolean {
+function isMatchScanRunning(state: UnfinishedSheetState): boolean {
   return state.matchScan?.running === true;
 }
 

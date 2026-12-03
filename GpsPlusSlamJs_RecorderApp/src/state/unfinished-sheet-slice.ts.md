@@ -57,8 +57,8 @@ again into each store.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
-- `isMatchScanRunning(sheet)`: whether a zip scan runs; no free is started meanwhile.
-- `isFreedByItself(card)`: a card matched `complete` that is not open with a warning or error notice: it is being freed, was freed, or waits for the next finished scan. The sheet never lists it.
+- Internally, `isMatchScanRunning(sheet)` (whether a zip scan runs) guards the free: none starts meanwhile.
+- A card is freed by itself (internal `isFreedByItself`) when it is matched `complete` and is not open with a warning or error notice: it is being freed, was freed, or waits for the next finished scan. The sheet never lists it.
 - `selectShownCards(sheet)`: the cards the sheet lists (all but those freed by themselves). `selectCardsToDecide(sheet)`: the listed cards that still need a decision, which the title counts.
 - `selectAutoFree(sheet)`: `{ left, freed, waiting }` over the cards freed by themselves: being freed, freed, and waiting for the next finished scan.
 

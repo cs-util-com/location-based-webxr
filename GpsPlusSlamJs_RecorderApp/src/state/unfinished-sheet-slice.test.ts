@@ -618,7 +618,7 @@ describe('unfinished sheet slice', () => {
   // Why this test matters: a zip can be deleted or replaced by an older copy
   // after the first scan. A rescan that compared the recording must replace
   // the card's match with what it found, also when that is worse; a card
-  // that kept its earlier "complete" would let "Free" delete the browser
+  // that kept its earlier "complete" would let the free delete the browser
   // copy on evidence that no longer holds.
   it('replaces an earlier match with a finished rescan result, also a worse one', () => {
     const complete: CardZipMatch = {
@@ -677,7 +677,7 @@ describe('unfinished sheet slice', () => {
 
   // Why this test matters: picking the folder the zips used to be in, after
   // they were deleted, finds no zip at all. Keeping the earlier "complete"
-  // then would let "Free" delete the browser copy on a zip that is gone, so
+  // then would let the free delete the browser copy on a zip that is gone, so
   // a finished scan of no zips settles the compared cards like any other.
   it('clears an earlier complete match when a finished scan found no zips', () => {
     const complete: CardZipMatch = {

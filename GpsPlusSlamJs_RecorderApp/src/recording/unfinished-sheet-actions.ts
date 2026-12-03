@@ -430,7 +430,7 @@ export function createUnfinishedSheetActions(
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   };
 
-  /** The zip each card's match was read from: Free reads it again before
+  /** The zip each card's match was read from: the free reads it again before
    *  it deletes, and its writable handle (from a multi-file pick only,
    *  never from a picked directory) is used first when completing a
    *  matched incomplete card. */
