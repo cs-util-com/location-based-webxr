@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autoFreeStarted,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
   cardZipRechecked,
   dialogOpened,
-  freeCompleteStarted,
   lossStarted,
   matchScanFinished,
   matchScanNoticed,
@@ -13,6 +13,9 @@ import {
   matchScanStarted,
   queueStarted,
   queueStopped,
+  selectAutoFree,
+  selectCardsToDecide,
+  selectShownCards,
   selectSpaceShortfall,
   selectStartBlock,
   selectStartBlocked,
@@ -275,10 +278,9 @@ describe('unfinished sheet slice', () => {
 
   // Why this test matters: zip matching tracks progress, upgrades card match
   // state without ever downgrading a complete match, marks unmatched open
-  // cards as none only when a scan finishes uncancelled, gates the
-  // free-complete dialog to complete open cards, and feeds matched sizes into
-  // the space shortfall.
-  it('tracks zip matching, upgrades matches, gates free-complete, and refines space', () => {
+  // cards as none only when a scan finishes uncancelled, frees only complete
+  // open cards, and feeds matched sizes into the space shortfall.
+  it('tracks zip matching, upgrades matches, frees only complete cards, and refines space', () => {
     const mb = 1024 * 1024;
     let s = reduce(loaded(), matchScanStarted(10));
     expect(s.matchScan).toMatchObject({ running: true, checked: 0, total: 10 });
@@ -377,15 +379,10 @@ describe('unfinished sheet slice', () => {
       includesRewrite: true,
     });
 
-    // free-complete dialog rejects non-complete keys and accepts complete ones.
-    expect(
-      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyB] })).dialog
-    ).toBeNull();
-    s = reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] }));
-    expect(s.dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
-    s = reduce(s, freeCompleteStarted([keyA]));
-    expect(s.dialog).toBeNull();
+    // The free takes the complete card and leaves the incomplete one open.
+    s = reduce(s, autoFreeStarted([keyA, keyB]));
     expect(s.cards[0]?.phase).toBe('deleting');
+    expect(s.cards[1]?.phase).toBe('open');
   });
 
   // Why this test matters: Free dispatches this once per card it did not
@@ -407,7 +404,7 @@ describe('unfinished sheet slice', () => {
         },
       })
     );
-    s = reduce(s, freeCompleteStarted([keyA]));
+    s = reduce(s, autoFreeStarted([keyA]));
     expect(s.cards[0]?.phase).toBe('deleting');
 
     s = reduce(
@@ -505,10 +502,7 @@ describe('unfinished sheet slice', () => {
       })
     );
     expect(s.cards[0]?.zipMatch).toBeNull();
-    expect(
-      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
-    ).toBeNull();
-    expect(reduce(s, freeCompleteStarted([keyA])).cards[0]?.phase).toBe('open');
+    expect(reduce(s, autoFreeStarted([keyA])).cards[0]?.phase).toBe('open');
   });
 
   // Why this test matters: sessions whose folder could not be opened or whose
@@ -624,7 +618,7 @@ describe('unfinished sheet slice', () => {
   // Why this test matters: a zip can be deleted or replaced by an older copy
   // after the first scan. A rescan that compared the recording must replace
   // the card's match with what it found, also when that is worse; a card
-  // that kept its earlier "complete" would let "Free" delete the browser
+  // that kept its earlier "complete" would let the free delete the browser
   // copy on evidence that no longer holds.
   it('replaces an earlier match with a finished rescan result, also a worse one', () => {
     const complete: CardZipMatch = {
@@ -674,9 +668,7 @@ describe('unfinished sheet slice', () => {
     // The rescan finds no zip of the recording: the card shows none.
     s = reduce(reduce(first, matchScanStarted(1)), finished({}));
     expect(s.cards[0]?.zipMatch).toEqual({ status: 'none' });
-    expect(
-      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
-    ).toBeNull();
+    expect(reduce(s, autoFreeStarted([keyA])).cards[0]?.phase).toBe('open');
 
     // A cancelled rescan proves nothing: the earlier match stays.
     s = reduce(reduce(first, matchScanStarted(1)), finished({}, true));
@@ -685,7 +677,7 @@ describe('unfinished sheet slice', () => {
 
   // Why this test matters: picking the folder the zips used to be in, after
   // they were deleted, finds no zip at all. Keeping the earlier "complete"
-  // then would let "Free" delete the browser copy on a zip that is gone, so
+  // then would let the free delete the browser copy on a zip that is gone, so
   // a finished scan of no zips settles the compared cards like any other.
   it('clears an earlier complete match when a finished scan found no zips', () => {
     const complete: CardZipMatch = {
@@ -720,9 +712,8 @@ describe('unfinished sheet slice', () => {
   // so a card stays "complete" from an earlier scan even when its zip was
   // replaced by an older copy since. Freeing then would delete the browser
   // copy on evidence the running scan may overturn, so the slice refuses
-  // the free-complete confirm (and its start) until the scan has settled,
-  // closes one still open when a scan starts, and lets it through again
-  // once the scan finished or was cancelled.
+  // the free until the scan has settled, finished or cancelled; a loss
+  // needs no zip evidence, so its confirm stays open to a scan.
   it('refuses freeing complete copies while a zip scan runs', () => {
     const complete: CardZipMatch = {
       status: 'complete',
@@ -736,7 +727,6 @@ describe('unfinished sheet slice', () => {
       loaded(),
       cardZipMatched({ key: keyA, match: complete })
     );
-    const ask = dialogOpened({ kind: 'free-complete', keys: [keyA] });
     const done = (cancelled: boolean) =>
       matchScanFinished({
         checked: 0,
@@ -745,29 +735,16 @@ describe('unfinished sheet slice', () => {
         cancelled,
         notice: null,
       });
+    const phaseAfterFree = (s: UnfinishedSheetState) =>
+      reduce(s, autoFreeStarted([keyA])).cards[0]?.phase;
 
     const scanning = reduce(matched, matchScanStarted(1));
-    expect(reduce(scanning, ask).dialog).toBeNull();
-    expect(reduce(scanning, freeCompleteStarted([keyA])).cards[0]?.phase).toBe(
-      'open'
-    );
-    // A loss needs no zip evidence, so its confirm stays open to a scan.
+    expect(phaseAfterFree(scanning)).toBe('open');
     expect(
       reduce(scanning, dialogOpened({ kind: 'loss', keys: [keyA] })).dialog
     ).toEqual({ kind: 'loss', keys: [keyA] });
-
-    const asked = reduce(matched, ask);
-    expect(asked.dialog).toEqual({ kind: 'free-complete', keys: [keyA] });
-    expect(reduce(asked, matchScanStarted(1)).dialog).toBeNull();
-
-    expect(reduce(reduce(scanning, done(true)), ask).dialog).toEqual({
-      kind: 'free-complete',
-      keys: [keyA],
-    });
-    expect(reduce(reduce(scanning, done(false)), ask).dialog).toEqual({
-      kind: 'free-complete',
-      keys: [keyA],
-    });
+    expect(phaseAfterFree(reduce(scanning, done(true)))).toBe('deleting');
+    expect(phaseAfterFree(reduce(scanning, done(false)))).toBe('deleting');
   });
 
   // Why this test matters: a pick the browser refuses while a scan runs must
@@ -826,8 +803,139 @@ describe('unfinished sheet slice', () => {
       status: 'uncomparable',
       reason: 'ambiguous',
     });
-    expect(
-      reduce(s, dialogOpened({ kind: 'free-complete', keys: [keyA] })).dialog
-    ).toBeNull();
+    expect(reduce(s, autoFreeStarted([keyA])).cards[0]?.phase).toBe('open');
+  });
+});
+
+describe('complete copies are freed, not listed', () => {
+  const completeMatch: CardZipMatch = {
+    status: 'complete',
+    identity: 'same',
+    fileName: 'a.zip',
+    zipBytes: 1024,
+    filesChecked: 3,
+    filesFound: 3,
+  };
+  const keysOf = (cards: readonly { key: string }[]) => cards.map((c) => c.key);
+
+  // Why this test matters: a recording whose zip already holds every file
+  // needs no decision; listing it, or counting it in the title, sends the
+  // user to decide about copies the sheet frees by itself. It comes back
+  // only when its free failed, with the reason on its card.
+  it('lists no complete card and counts only the cards that need a decision', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    expect(keysOf(selectShownCards(s))).toEqual([keyB, keyC]);
+    expect(keysOf(selectCardsToDecide(s))).toEqual([keyB, keyC]);
+
+    s = reduce(s, autoFreeStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('deleting');
+    expect(keysOf(selectShownCards(s))).toEqual([keyB, keyC]);
+
+    const kept = reduce(
+      s,
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'a.zip was not read in time' },
+      })
+    );
+    expect(keysOf(selectShownCards(kept))).toEqual([keyA, keyB, keyC]);
+    expect(keysOf(selectCardsToDecide(kept))).toEqual([keyA, keyB, keyC]);
+
+    const freed = reduce(
+      s,
+      cardSettled({ key: keyA, phase: 'done', notice: ok })
+    );
+    expect(keysOf(selectShownCards(freed))).toEqual([keyB, keyC]);
+    expect(keysOf(selectCardsToDecide(freed))).toEqual([keyB, keyC]);
+  });
+
+  // Why this test matters: the free runs on its own, so the sheet must say
+  // how far it is and, afterwards, how many copies it freed; a complete
+  // card a stopped scan left behind is counted as waiting for the next
+  // finished scan, not silently held.
+  it('counts the copies being freed, the freed ones and the waiting ones', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyB,
+        match: { ...completeMatch, fileName: 'b.zip' },
+      })
+    );
+    expect(selectAutoFree(s)).toEqual({ left: 0, freed: 0, waiting: 2 });
+
+    s = reduce(s, autoFreeStarted([keyA, keyB, keyC]));
+    expect(s.cards.map((c) => c.phase)).toEqual([
+      'deleting',
+      'deleting',
+      'open',
+    ]);
+    expect(selectAutoFree(s)).toEqual({ left: 2, freed: 0, waiting: 0 });
+
+    s = reduce(s, cardSettled({ key: keyA, phase: 'done', notice: ok }));
+    expect(selectAutoFree(s)).toEqual({ left: 1, freed: 1, waiting: 0 });
+  });
+
+  // Why this test matters: a running scan only upgrades matches, so a
+  // "complete" may rest on a zip replaced since; nothing is freed until the
+  // scan has settled. A guide or loss confirm about a card being freed
+  // closes, since its card is no longer open.
+  it('frees nothing while a scan runs and closes a dialog about a freed card', () => {
+    const matched = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    const scanning = reduce(matched, matchScanStarted(1));
+    expect(reduce(scanning, autoFreeStarted([keyA])).cards[0]?.phase).toBe(
+      'open'
+    );
+
+    const guide = reduce(matched, dialogOpened({ kind: 'guide', key: keyA }));
+    expect(reduce(guide, autoFreeStarted([keyA])).dialog).toBeNull();
+    const other = reduce(matched, dialogOpened({ kind: 'guide', key: keyB }));
+    expect(reduce(other, autoFreeStarted([keyA])).dialog).toEqual({
+      kind: 'guide',
+      key: keyB,
+    });
+  });
+
+  // Why this test matters: a complete copy whose free was refused stays
+  // listed with Accept loss. That delete is the user's own decision, not
+  // the free: its card must stay listed while it runs and once it is lost,
+  // so its confirmation shows and the decided count includes it, and the
+  // free's progress and summary must not count it.
+  it('keeps a confirmed loss of a kept complete copy listed and out of the free', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    s = reduce(s, autoFreeStarted([keyA]));
+    s = reduce(
+      s,
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'a.zip is open in another tab' },
+      })
+    );
+    s = reduce(s, lossStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('deleting');
+    expect(keysOf(selectShownCards(s))).toEqual([keyA, keyB, keyC]);
+    expect(selectAutoFree(s)).toEqual({ left: 0, freed: 0, waiting: 0 });
+
+    const lost = reduce(
+      s,
+      cardSettled({ key: keyA, phase: 'lost', notice: ok })
+    );
+    expect(keysOf(selectShownCards(lost))).toEqual([keyA, keyB, keyC]);
+    expect(keysOf(selectCardsToDecide(lost))).toEqual([keyB, keyC]);
+    expect(selectAutoFree(lost)).toEqual({ left: 0, freed: 0, waiting: 0 });
   });
 });

@@ -967,7 +967,7 @@ describe('matchPickedZips cancel', () => {
     ]);
 
   // Why this test matters: an OPFS open that never answers must not keep a
-  // cancelled scan running; the sheet keeps "Free" disabled while it runs.
+  // cancelled scan running; no complete copy is freed while it runs.
   it('settles at once when cancelled while a session open never answers', async () => {
     const controller = new AbortController();
     const openSession = vi.fn(() => new Promise<never>(() => {}));

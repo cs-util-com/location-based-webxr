@@ -6,14 +6,17 @@
  * without actions/000001.json), a browser copy is released ONLY when its
  * matched zip holds every file of that session with equal uncompressed size
  * (or misses only the bare highest-numbered recording/endSession marker) AND
- * the user confirmed.
+ * the scan finished (a cancelled one frees nothing).
  */
 
 import { describe, expect, it, vi } from 'vitest';
 import { configureStore } from '@reduxjs/toolkit';
 import fc from 'fast-check';
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
-import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import {
+  MockOPFSDirectoryHandle,
+  MockOPFSFileHandle,
+} from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { unfinishedSheetReducer } from '../state/unfinished-sheet-slice';
 import { createPendingExportStore } from '../storage/pending-exports';
 import { createUnfinishedSheetActions } from './unfinished-sheet-actions';
@@ -243,26 +246,40 @@ async function pickZips(
   }
 }
 
-/** Drive the confirm gate through the sheet's actions: without
- *  askFreeComplete + confirmFreeComplete, nothing is released. */
-async function answerFreeComplete(
-  actions: ReturnType<typeof createUnfinishedSheetActions>,
-  userConfirmed: boolean
+/** Runs `scan`, cancelling it while it reads the last picked zip, after
+ *  it may have matched the others. */
+async function cancelAtLastZip(
+  zipCount: number,
+  cancel: () => void,
+  scan: () => Promise<void>
 ): Promise<void> {
-  if (userConfirmed) {
-    actions.askFreeComplete();
-    await actions.confirmFreeComplete();
-    return;
+  const read = MockOPFSFileHandle.prototype.getFile;
+  let zipsRead = 0;
+  const spy = vi
+    .spyOn(MockOPFSFileHandle.prototype, 'getFile')
+    .mockImplementation(function (
+      this: InstanceType<typeof MockOPFSFileHandle>
+    ) {
+      if (this.name.endsWith('.zip')) {
+        zipsRead += 1;
+        if (zipsRead === zipCount) cancel();
+      }
+      return read.call(this);
+    });
+  try {
+    await scan();
+  } finally {
+    spy.mockRestore();
   }
-  // Calling confirmFreeComplete without opening the dialog must be a no-op,
-  // and opening the dialog without confirming must also delete nothing.
-  await actions.confirmFreeComplete();
-  actions.askFreeComplete();
+}
+
+function sorted(keys: Iterable<string> | undefined): string[] {
+  return [...(keys ?? [])].sort();
 }
 
 async function checkScenario(
   specs: readonly SessionSpec[],
-  userConfirmed: boolean
+  scanFinishes: boolean
 ): Promise<void> {
   const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
   const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
@@ -286,7 +303,7 @@ async function checkScenario(
     await pickZips(pickedFolder, spec, files, i);
     if (expectsCompleteMatch(spec)) {
       expectedComplete.add(key);
-      if (spec.hasMetadata && userConfirmed) expectedReleasable.add(key);
+      if (spec.hasMetadata && scanFinishes) expectedReleasable.add(key);
     }
   }
 
@@ -308,30 +325,63 @@ async function checkScenario(
     countFolder: () => Promise.resolve({ images: 1, bytes: 100 }),
     contributors: () => [],
     recallHandle: () => Promise.resolve(null),
-    estimate: () => Promise.resolve(undefined),
+    // Also runs on load and after the free; only the first call once the
+    // scan settled is the one between the scan and its free.
+    estimate: async () => {
+      const scan = store.getState().unfinishedSheet.matchScan;
+      if (afterScan === null && scan?.running === false) {
+        afterScan = await observe();
+      }
+      return undefined;
+    },
     win: {
       showDirectoryPicker: () => Promise.resolve(pickedFolder),
     },
   });
 
-  await actions.refresh();
-  await actions.matchFolder();
-
-  // Matching itself must be read-only: every folder still exists after it.
-  for (const key of sessionHandles.keys()) {
-    const sessionName = key.split('/').at(-1)!;
-    await expect(
-      scenario.getDirectoryHandle(sessionName)
-    ).resolves.toBeDefined();
-    const card = store
+  // What the settled scan left, captured in the estimate seam and asserted
+  // below: an assertion thrown inside the seam would be caught by the
+  // action and never reach the test runner.
+  interface ScanObservation {
+    readonly existing: readonly string[];
+    readonly complete: readonly string[];
+  }
+  let afterScan: ScanObservation | null = null;
+  async function observe(): Promise<ScanObservation> {
+    const existing: string[] = [];
+    for (const key of sessionHandles.keys()) {
+      const sessionName = key.split('/').at(-1)!;
+      const exists = await scenario.getDirectoryHandle(sessionName).then(
+        () => true,
+        () => false
+      );
+      if (exists) existing.push(key);
+    }
+    const complete = store
       .getState()
-      .unfinishedSheet.cards.find((c) => c.key === key);
-    expect(card?.zipMatch?.status === 'complete').toBe(
-      expectedComplete.has(key)
-    );
+      .unfinishedSheet.cards.filter((c) => c.zipMatch?.status === 'complete')
+      .map((c) => c.key);
+    return { existing, complete };
   }
 
-  await answerFreeComplete(actions, userConfirmed);
+  await actions.refresh();
+  const zipCount = specs.reduce((n, spec) => n + spec.zipVariants.length, 0);
+  if (scanFinishes) {
+    await actions.matchFolder();
+  } else {
+    await cancelAtLastZip(
+      zipCount,
+      () => actions.cancelMatch(),
+      () => actions.matchFolder()
+    );
+  }
+  const observed = afterScan as ScanObservation | null;
+  expect(observed).not.toBeNull();
+  // Matching itself must be read-only: every folder still exists after it.
+  expect(sorted(observed?.existing)).toEqual(sorted(sessionHandles.keys()));
+  if (scanFinishes) {
+    expect(sorted(observed?.complete)).toEqual(sorted(expectedComplete));
+  }
 
   for (const key of sessionHandles.keys()) {
     const sessionName = key.split('/').at(-1)!;
@@ -345,13 +395,13 @@ async function checkScenario(
 
 describe('matched-zip release property over fake OPFS and fake zips', () => {
   // Why this test matters: deleting a browser copy based on a picked zip is
-  // irreversible; this drives the full matchFolder -> askFreeComplete ->
-  // confirmFreeComplete path across random combinations of sessions and zips
-  // (wrong-size entries, missing files, older layouts, unreadable files, and
-  // confirmed vs unconfirmed) so a folder is deleted only when its matched zip
-  // holds every file with equal size, session.json exists, and the user
-  // confirmed through the sheet's dialog.
-  it('releases a browser copy only for a confirmed exact-size complete match', async () => {
+  // irreversible and now needs no tap; this drives the full matchFolder
+  // path, scan and the free after it, across random combinations of
+  // sessions and zips (wrong-size entries, missing files, older layouts,
+  // unreadable files, and a scan that finishes or is cancelled) so a folder
+  // is deleted only when its matched zip holds every file with equal size,
+  // session.json exists, and the scan finished.
+  it('releases a browser copy only for an exact-size complete match after a finished scan', async () => {
     await expect(
       fc.assert(
         fc.asyncProperty(
@@ -362,7 +412,7 @@ describe('matched-zip release property over fake OPFS and fake zips', () => {
         {
           numRuns: 60,
           seed: 20261202,
-          // Explicit counterexamples, including wrong-size and unconfirmed.
+          // Explicit counterexamples, including wrong-size and cancelled.
           examples: [
             [
               [

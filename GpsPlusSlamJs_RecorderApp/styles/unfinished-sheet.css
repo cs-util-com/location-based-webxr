@@ -213,15 +213,6 @@
   border-left-color: var(--green);
   background: var(--card-2);
 }
-.uz .freelist {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--muted);
-  font-size: 0.9rem;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .uz .group-title .count {
   font-weight: 600;
   letter-spacing: 0;
