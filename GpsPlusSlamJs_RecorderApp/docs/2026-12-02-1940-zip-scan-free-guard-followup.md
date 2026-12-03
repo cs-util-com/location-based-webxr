@@ -24,3 +24,8 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 
 - The per-file read time and the release time (folder walk and recursive delete) of a real recording on a phone are not measured. The tests sweep them on a fake clock (up to 900 ms per file, a release up to 30 s, 96 copies of 2000 files at 15 ms per file with a 3 s release); the speed on a phone is the open number.
 - A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies hold the sheet for about half an hour with every button off. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
+
+## A free refused by a busy card is not tried again
+
+- The free starts only at the end of a finished scan, and it does nothing while another attempt runs. Card buttons stay usable while a scan runs, so a "Complete zip" started then can still be writing when the scan finishes. The complete copies then stay unfreed until the next finished scan.
+- The sheet says so once the write ends ("N complete copies are freed after the next finished scan"), so nothing is held without a reason. A free started again once the busy attempt settles would close the gap without another scan.
