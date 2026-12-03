@@ -19,6 +19,7 @@ again into each store.
   - `stats`: `{ images, bytes }` once counted, else null;
   - `zipMatch`: `CardZipMatch | null` (`complete` with optional `endMarkerOnly`, `incomplete` with `missingImages`/`missingOther`/`zipBytes`/`allExistingSizesMatch`, `none`, or `uncomparable` with `reason`); preserved across reloads;
   - `phase`: one of `open`, `writing`, `deleting`, `done` or `lost` (`writing` and `deleting` are an attempt in progress);
+  - `autoFree`: true when the card's `deleting` or `done` is the free after a finished scan; set by `autoFreeStarted`, cleared when a loss or a write starts;
   - `notice`: `{ kind: warn | err | ok | gone, text, noRetry? }` or null (`noRetry` hides the same-file retry when picking a zip again cannot succeed);
   - `progress`: `{ filesDone, filesTotal }`, only while `writing`.
 - `UnfinishedSheetState`: `{ loaded, loadFailed, checking, failedAgain, cards, queue, queueStop, dialog, freeBytes, matchScan }`.
@@ -58,7 +59,7 @@ again into each store.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
 - Internally, `isMatchScanRunning(sheet)` (whether a zip scan runs) guards the free: none starts meanwhile.
-- A card is freed by itself (internal `isFreedByItself`) when it is matched `complete` and is not open with a warning or error notice: it is being freed, was freed, or waits for the next finished scan. The sheet never lists it.
+- A card is freed by itself (internal `isFreedByItself`) when the free after a scan is taking or took it (`autoFree` while `deleting` or `done`), or when it is open, matched `complete` and without a warning or error notice (it waits for the next finished scan). The sheet never lists it. A confirmed loss of a kept complete card is not one: it stays listed while it runs and once lost, and the free's counts leave it out.
 - `selectShownCards(sheet)`: the cards the sheet lists (all but those freed by themselves). `selectCardsToDecide(sheet)`: the listed cards that still need a decision, which the title counts.
 - `selectAutoFree(sheet)`: `{ left, freed, waiting }` over the cards freed by themselves: being freed, freed, and waiting for the next finished scan.
 
@@ -70,4 +71,4 @@ again into each store.
 
 ## Tests
 
-`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, a finished rescan replacing an earlier match with a worse one or `none` (and a cancelled one keeping it), the running and failed-again load, the deleting phase, a rechecked card opened also with a match it cannot take, the queue stop, no automatic free while a zip scan runs, a dialog about a freed card closed, the listed cards and the count of cards to decide, the count of copies being freed, freed and waiting, closing, and the space shortfall.
+`unfinished-sheet-slice.test.ts`: covers the blocking rule, one card per folder across scenarios, reload survival, one attempt at a time, clearing `zipMatch` on `writeStarted`, a finished rescan replacing an earlier match with a worse one or `none` (and a cancelled one keeping it), the running and failed-again load, the deleting phase, a rechecked card opened also with a match it cannot take, the queue stop, no automatic free while a zip scan runs, a dialog about a freed card closed, the listed cards and the count of cards to decide, the count of copies being freed, freed and waiting, a confirmed loss of a kept complete card listed and left out of those counts, closing, and the space shortfall.

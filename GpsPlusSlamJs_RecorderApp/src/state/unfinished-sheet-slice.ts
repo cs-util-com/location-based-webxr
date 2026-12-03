@@ -104,6 +104,9 @@ export interface UnfinishedCard extends SessionFolderRef {
   /** Outcome of matching this recording against picked zips, or null before matching. */
   readonly zipMatch: CardZipMatch | null;
   readonly phase: CardPhase;
+  /** Its `deleting` or `done` is the free after a scan, not a confirmed
+   *  loss or a written zip: only such a card leaves the list. */
+  readonly autoFree: boolean;
   readonly notice: CardNotice | null;
   /** How far the zip being written is; only while `writing`. */
   readonly progress: {
@@ -188,6 +191,7 @@ function card(
     stats: null,
     zipMatch: null,
     phase: 'open',
+    autoFree: false,
     notice: null,
     progress: null,
   };
@@ -404,6 +408,7 @@ function startDeleting(
     const c = find(state, key);
     if (!c || c.phase !== 'open' || !accept(c)) continue;
     c.phase = 'deleting';
+    c.autoFree = false;
     c.notice = null;
   }
   state.dialog = null;
@@ -433,15 +438,14 @@ function isOpenComplete(c: UnfinishedCard): boolean {
   return c.phase === 'open' && c.zipMatch?.status === 'complete';
 }
 
-/** Whether `c` is a complete copy the sheet frees by itself: its zip holds
- *  every file, and no free of it failed since (that failure is shown on
- *  its card, so it is listed again until the next free). */
+/** Whether `c` is a complete copy the sheet frees by itself: one the free
+ *  is taking or took, or an open one whose zip holds every file and whose
+ *  last free did not fail (that failure is shown on its card, so it is
+ *  listed again until the next free). A confirmed loss is never one. */
 function isFreedByItself(c: UnfinishedCard): boolean {
-  if (c.zipMatch?.status !== 'complete') return false;
-  const failed =
-    c.phase === 'open' &&
-    (c.notice?.kind === 'warn' || c.notice?.kind === 'err');
-  return !failed;
+  if (c.phase === 'deleting' || c.phase === 'done') return c.autoFree;
+  const failed = c.notice?.kind === 'warn' || c.notice?.kind === 'err';
+  return isOpenComplete(c) && !failed;
 }
 
 function validatedDialog(
@@ -516,6 +520,7 @@ const unfinishedSheetSlice = createSlice({
       if (!c || c.phase !== 'open') return;
       if (state.cards.some(isBusy)) return;
       c.phase = 'writing';
+      c.autoFree = false;
       c.zipMatch = null;
       c.notice = null;
       c.progress = null;
@@ -538,6 +543,7 @@ const unfinishedSheetSlice = createSlice({
         const c = find(state, key);
         if (c === undefined || !isOpenComplete(c)) continue;
         c.phase = 'deleting';
+        c.autoFree = true;
         c.notice = null;
         freeing.add(key);
       }

@@ -905,4 +905,37 @@ describe('complete copies are freed, not listed', () => {
       key: keyB,
     });
   });
+
+  // Why this test matters: a complete copy whose free was refused stays
+  // listed with Accept loss. That delete is the user's own decision, not
+  // the free: its card must stay listed while it runs and once it is lost,
+  // so its confirmation shows and the decided count includes it, and the
+  // free's progress and summary must not count it.
+  it('keeps a confirmed loss of a kept complete copy listed and out of the free', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    s = reduce(s, autoFreeStarted([keyA]));
+    s = reduce(
+      s,
+      cardSettled({
+        key: keyA,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'a.zip is open in another tab' },
+      })
+    );
+    s = reduce(s, lossStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('deleting');
+    expect(keysOf(selectShownCards(s))).toEqual([keyA, keyB, keyC]);
+    expect(selectAutoFree(s)).toEqual({ left: 0, freed: 0, waiting: 0 });
+
+    const lost = reduce(
+      s,
+      cardSettled({ key: keyA, phase: 'lost', notice: ok })
+    );
+    expect(keysOf(selectShownCards(lost))).toEqual([keyA, keyB, keyC]);
+    expect(keysOf(selectCardsToDecide(lost))).toEqual([keyB, keyC]);
+    expect(selectAutoFree(lost)).toEqual({ left: 0, freed: 0, waiting: 0 });
+  });
 });

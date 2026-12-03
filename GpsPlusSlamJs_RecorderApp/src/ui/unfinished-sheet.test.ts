@@ -140,6 +140,7 @@ describe('unfinished sheet view', () => {
         stats: null,
         zipMatch: null,
         phase: 'open',
+        autoFree: false,
         notice: null,
         progress: null,
       }).title
@@ -902,6 +903,8 @@ describe('unfinished sheet view', () => {
         },
       })
     );
+    // While the scan that frees it still runs, it is not waiting for another.
+    expect(text(t.r.sheet)).not.toContain('after the next finished scan');
     t.store.dispatch(
       matchScanFinished({
         checked: 1,

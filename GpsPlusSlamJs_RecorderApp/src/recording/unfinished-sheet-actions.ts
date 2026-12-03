@@ -922,13 +922,8 @@ export function createUnfinishedSheetActions(
       }
       // The zip may have been replaced or deleted since it was matched:
       // only a match read again just now frees the browser copy.
-      const deadline = readDeadline();
-      let recheck: Recheck;
-      try {
-        recheck = await recheckMatch(card, deadline);
-      } finally {
-        deadline.stop();
-      }
+      // Each card gets its own deadline; recheckMatch stops it.
+      const recheck = await recheckMatch(card, readDeadline());
       if (recheck.kind === 'unread' && recheck.cutOff) cutOffKeys.add(key);
       else cutOffKeys.delete(key);
       if (recheck.kind === 'unread') keepUnread(card, recheck.cutOff);

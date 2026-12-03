@@ -725,7 +725,8 @@ function autoFreeLine(state: UnfinishedSheetState): HTMLElement | null {
         : `${freed} recordings were complete in their zip and were freed.`
     );
   }
-  if (waiting > 0) {
+  // While a scan runs, it is the one that frees them: none waits yet.
+  if (waiting > 0 && state.matchScan?.running !== true) {
     sentences.push(
       waiting === 1
         ? '1 complete copy is freed after the next finished scan.'
