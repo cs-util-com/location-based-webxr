@@ -86,10 +86,11 @@ through the `ar` barrel.
   frustum is built from `inv(parent.matrixWorld) * worldFromView`, and the
   subtree's spheres are placed by the anchor's local matrix (or `atLocal`). A
   rigid move of everything above the parent, camera included, cannot change the
-  answer (a property test) for skin weights that sum to one. three skins about
-  the world origin, so a vertex whose weights sum to s draws (s - 1) * t away
-  from where a move by t carries it: a part with other weight sums really
-  moves, and its sphere with it.
+  answer (a property test) for skin weights that sum to one. three.js skins
+  about the world origin, so a vertex whose weights sum to s draws (s - 1) * t
+  away from where a move by t carries it: a part with other weight sums really
+  moves, and its sphere with it. The "never a false out" properties keep the
+  generator's own weights, so the bound is still checked for any sum.
 - **World matrices are read as they are.** Three refreshes them when it
   renders; a cache build refreshes the subtree's own (`updateWorldMatrix`).
 - **What is read live on every test:** `visible` and the ignore hint (by
@@ -320,8 +321,9 @@ renderer.setAnimationLoop((time) => {
   sprites, instanced meshes, morphed boxes, posed, scaled and morphed skinned
   meshes, merge roots, sheared instances) and random XR views at a margin of
   0, 5 or a random [0, 30) deg; a part just inside any side plane of any view
-  at any margin; and parent-frame invariance, with a replayed seed
-  (-1063494343) whose skinned sphere changed under a world turn. A
+  at any margin; and parent-frame invariance, with the counterexample of
+  seed -1063494343 written out (a skinned sphere that changed under a world
+  turn). A
   non-vacuity floor checks that at least 10 % of the scenes draw something
   (measured 17-33 % over 24 seeds). Random views rarely graze a part's edge,
   so these properties are a safety net; the edge cases are pinned by the unit

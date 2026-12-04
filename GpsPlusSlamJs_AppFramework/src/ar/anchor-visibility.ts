@@ -381,7 +381,7 @@ function entrySphereInAnchor(
     return memberMask(entry);
   }
   if (!isCounted(entry.mesh, anchor)) return 0;
-  skinnedSphereInAnchor(entry, invStretch);
+  skinnedSphereInAnchor(entry, anchor, invStretch);
   return entry.mesh.layers.mask;
 }
 
@@ -567,8 +567,21 @@ function nonAttenuatedSpriteSlope(sprite: THREE.Sprite): number {
   return isNonAttenuatedSprite(sprite) ? spriteSpread(sprite) : 0;
 }
 
-function skinnedSphereInAnchor(entry: SkinnedEntry, invStretch: number): void {
-  skinnedWorldSphere(entry.mesh, entry.bound, scratchInvAnchor, scratchCentre);
+/** The anchor's frame for `skinnedWorldSphere`, refilled per test (no allocation). */
+const anchorFrame: BoxFrame = {
+  matrix: new THREE.Matrix4(),
+  inverse: scratchInvAnchor,
+  inverseStretch: 1,
+};
+
+function skinnedSphereInAnchor(
+  entry: SkinnedEntry,
+  anchor: THREE.Object3D,
+  invStretch: number
+): void {
+  anchorFrame.matrix = anchor.matrixWorld;
+  anchorFrame.inverseStretch = invStretch;
+  skinnedWorldSphere(entry.mesh, entry.bound, anchorFrame, scratchCentre);
   scratchCentre.applyMatrix4(scratchInvAnchor);
   scratchRadius *= invStretch;
 }
@@ -1025,6 +1038,11 @@ function mergeRootSphere(root: THREE.Object3D): MergeRootSphere {
   const loose: THREE.Object3D[] = [];
   let layerMask = 0;
   const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const frame: BoxFrame = {
+    matrix: root.matrixWorld,
+    inverse: invRoot,
+    inverseStretch: maxStretch(invRoot),
+  };
   root.traverse((object) => {
     if (!isRenderable(object)) return;
     if (
@@ -1034,7 +1052,7 @@ function mergeRootSphere(root: THREE.Object3D): MergeRootSphere {
       loose.push(object);
       return;
     }
-    const sphere = sphereInRoot(object, invRoot);
+    const sphere = sphereInRoot(object, frame);
     if (sphere) {
       spheres.push(sphere);
       layerMask |= object.layers.mask;
@@ -1048,16 +1066,14 @@ function mergeRootSphere(root: THREE.Object3D): MergeRootSphere {
 }
 
 /** One renderable's sphere in a merge root's frame (null when it has no bound). */
-function sphereInRoot(
-  r: Renderable,
-  invRoot: THREE.Matrix4
-): THREE.Sphere | null {
+function sphereInRoot(r: Renderable, frame: BoxFrame): THREE.Sphere | null {
+  const invRoot = frame.inverse;
   if (r.isSprite || r.isCSS3DObject) {
     const centre = new THREE.Vector3()
       .setFromMatrixPosition(r.matrixWorld)
       .applyMatrix4(invRoot);
     const radius = r.isSprite
-      ? spriteWorldRadius(r as unknown as THREE.Sprite) * maxStretch(invRoot)
+      ? spriteWorldRadius(r as unknown as THREE.Sprite) * frame.inverseStretch
       : 0;
     return new THREE.Sphere(centre, radius);
   }
@@ -1070,10 +1086,10 @@ function sphereInRoot(
     const bound = skin && skinBound(mesh, skin, null);
     if (bound) {
       const centre = new THREE.Vector3();
-      skinnedWorldSphere(mesh, bound, invRoot, centre);
+      skinnedWorldSphere(mesh, bound, frame, centre);
       return new THREE.Sphere(
         centre.applyMatrix4(invRoot),
-        scratchRadius * maxStretch(invRoot)
+        scratchRadius * frame.inverseStretch
       );
     }
   }
@@ -1478,7 +1494,17 @@ function foldBone(acc: SkinAccumulator, bone: number): void {
 const skinBox = new THREE.Box3();
 const skinBonePos = new THREE.Vector3();
 const skinG = new THREE.Matrix4();
-const skinFrame = new THREE.Matrix4();
+
+/**
+ * A frame that turns with the subtree (the anchor's or a merge root's
+ * world matrix), its inverse and the inverse's `maxStretch`, all in the
+ * caller's hands already.
+ */
+interface BoxFrame {
+  matrix: THREE.Matrix4;
+  readonly inverse: THREE.Matrix4;
+  inverseStretch: number;
+}
 
 /**
  * Writes the skinned mesh's world sphere centre into `out` and its radius
@@ -1486,16 +1512,17 @@ const skinFrame = new THREE.Matrix4();
  * current morph influences (two passes over the bones).
  *
  * The centre is the middle of a box around the bones' balls taken along the
- * axes of `invFrame`'s frame (the anchor's or the merge root's), not the
- * world's: that frame turns with the subtree, so a rigid move of everything
- * above it picks the same centre and the same sphere. A box along the world
- * axes turns with the world and gave a sphere up to a few percent larger or
- * smaller. Any centre bounds, as the radius is measured from it.
+ * axes of `frame` (the anchor's or the merge root's), not the world's:
+ * that frame turns with the subtree, so a rigid move of everything above it
+ * picks the same centre and the same sphere. A box along the world axes
+ * turned with the world and gave a sphere up to a fifth larger or smaller
+ * (measured over random scenes). Any centre bounds, as the radius is
+ * measured from it.
  */
 function skinnedWorldSphere(
   mesh: THREE.SkinnedMesh,
   bound: SkinBound,
-  invFrame: THREE.Matrix4,
+  frame: BoxFrame,
   out: THREE.Vector3
 ): void {
   const bones = mesh.skeleton.bones;
@@ -1513,18 +1540,17 @@ function skinnedWorldSphere(
     }
     return d * maxStretch(bones[i]!.matrixWorld);
   };
-  const frameStretch = maxStretch(invFrame);
   skinBox.makeEmpty();
   for (let i = 0; i < bones.length; i += 1) {
     if (bound.base[i]! < 0) continue;
-    const r = reachOf(i) * frameStretch;
+    const r = reachOf(i) * frame.inverseStretch;
     skinBonePos
       .setFromMatrixPosition(bones[i]!.matrixWorld)
-      .applyMatrix4(invFrame);
+      .applyMatrix4(frame.inverse);
     skinBox.expandByPoint(scratchVec.copy(skinBonePos).addScalar(r));
     skinBox.expandByPoint(scratchVec.copy(skinBonePos).addScalar(-r));
   }
-  skinBox.getCenter(out).applyMatrix4(skinFrame.copy(invFrame).invert());
+  skinBox.getCenter(out).applyMatrix4(frame.matrix);
   let radius = 0;
   for (let i = 0; i < bones.length; i += 1) {
     if (bound.base[i]! < 0) continue;

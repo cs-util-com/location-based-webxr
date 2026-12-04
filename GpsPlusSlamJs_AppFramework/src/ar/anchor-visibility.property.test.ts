@@ -780,33 +780,86 @@ describe('anchor-visibility properties', () => {
     // Why this test matters: a skinned part's sphere was centred on a box
     // taken along the world axes, so turning the world turned the box and
     // moved the centre: the sphere grew or shrank (1.5 % here, up to a fifth
-    // in a sweep of random scenes) and a part near
-    // a side plane of the view flipped between in and out. Replays the case
-    // (seed and shrink path) that found it.
-    fc.assert(
-      fc.property(sceneArb(12), vec3(5000), euler, (spec, pos, rot) => {
-        const [before, after] = answersAroundRigidMove(spec, pos, rot);
-        expect(after).toBe(before);
-      }),
-      {
-        seed: -1063494343,
-        path: '32',
-        endOnFailure: true,
-      }
+    // in a sweep of random scenes) and a part near a side plane of the view
+    // flipped between in and out. The property found it with seed
+    // -1063494343; this is that case, shrunk to the one skinned part that
+    // flipped, its values written out so a new fast-check cannot change it.
+    const [before, after] = answersAroundRigidMove(
+      RIGID_SKINNED_CASE,
+      [5000, 0, 0],
+      [Math.PI, 0, 0]
     );
+    expect(after).toBe(before);
   });
 });
+
+/** The rigid-move counterexample of seed -1063494343, shrunk to its one flipping part. */
+const RIGID_SKINNED_CASE: SceneSpec = {
+  worldPos: [0, 0, 0],
+  worldRot: [0, 0, 0.1645657551279247],
+  parentPos: [0, 0, 0],
+  parentRot: [-Math.PI, 0, 0],
+  anchorPos: [-20, 0, 0],
+  anchorRot: [Math.PI, 0, 0],
+  originPos: [-10, 10, 0],
+  originRot: [0, 0, 0],
+  xr: 0,
+  views: [
+    {
+      pos: [0, 0, 0],
+      rot: [0, 0, 0],
+      fovDeg: 35.245626170815285,
+      aspect: 0.9699390722470441,
+      near: 0.22565619169335985,
+      far: 63.771946136586166,
+      skew: [0, 0],
+      layers: 3,
+    },
+  ],
+  parts: [
+    {
+      kind: 'skinned',
+      pos: [0, 0, 0],
+      size: [0.7565090624091648, 3.8294619095629, 0.3554334687095975],
+      bones: [
+        {
+          pos: [0, 0, 0],
+          rot: [0, 0, 0],
+          scale: [0.43698416301652626, 2.8610481344285303, 1.850608460673533],
+        },
+        {
+          pos: [0, 0, 0],
+          rot: [0, 0, 0],
+          scale: [1.879297970434919, 0.40422792479039693, 1.514910791614324],
+        },
+        {
+          pos: [0, 0, 0],
+          rot: [0, 0, 0],
+          scale: [0.6826679270372478, 0.8671586568633793, 0.5694647112394461],
+        },
+      ],
+      morph: { seed: 885764, size: 0, influence: 0 },
+      groupRot: [0, 0, 0],
+      groupScale: [2.143951116397637, 1.550240435527628, 0.43580922411527534],
+      visible: true,
+      ignored: false,
+      layer: 0,
+      groupVisible: true,
+    },
+  ],
+};
 
 /**
  * The answers before and after a rigid move of the world above the anchor
  * parent and the camera, which the predicate promises to be equal for skin
- * weights that sum to one. three skins about the world origin: a vertex
+ * weights that sum to one. three.js skins about the world origin: a vertex
  * whose weights sum to s draws (s - 1) * t away from where a move by t
  * carries it, so for other sums the drawn part itself shifts and the sphere
  * with it. The generator's float32 weights `1 - f, f` sum to one within
  * 3e-8, which over the 8.7 km a move here reaches shifts a part by up to
  * 0.26 mm (measured); the weights are set to sum to exactly one here, and
- * nothing else changes.
+ * nothing else changes. The "never a false out" properties keep the
+ * generator's weights, so the bound is still checked for any sum.
  */
 function answersAroundRigidMove(
   spec: SceneSpec,
