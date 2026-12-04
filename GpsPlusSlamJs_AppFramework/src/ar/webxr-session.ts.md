@@ -260,7 +260,7 @@ Full integration testing requires an Android device with WebXR support.
 The throttle math + the **performance regression** test (blit fires at the
 detection cadence, not per frame) live in `camera-frame-source.test.ts`; the
 image + pose + time pairing is pinned by `captured-camera-frame.test.ts`.
-`webxr-session.camera-frame.test.ts` also pins that the per-frame XR callbacks get the pose `onXRFrame` read, with one `getViewerPose` call per frame.
+`webxr-session.camera-frame.test.ts` also pins that the per-frame XR callbacks get the pose `onXRFrame` read, with one `getViewerPose` call per frame, and `null` (never `undefined`) when there is no pose.
 `acquireCameraFrame` itself (the null-before-blit without a pose) has no unit
 test here: this jsdom file cannot create a live source.
 

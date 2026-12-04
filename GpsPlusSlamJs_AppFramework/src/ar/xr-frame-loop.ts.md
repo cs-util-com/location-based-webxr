@@ -23,7 +23,7 @@ viewer `pose` the frame loop already read for that frame.
   `resetWebXRState()`).
 - `XrFrameContext`: `{ frame, referenceSpace, session, pose, dt, elapsed }`.
   `pose` is `frame.getViewerPose(referenceSpace)` as `onXRFrame` read it
-  (`null` while tracking is lost); a callback uses it instead of reading the
+  (`null` while tracking is lost, also when the browser returns `undefined`); a callback uses it instead of reading the
   pose a second time.
 - `XrFrameUpdate` — `(ctx: XrFrameContext) => void`.
 

@@ -173,6 +173,20 @@ describe('initAR camera-frame delivery', () => {
     expect(seen[1]!.pose).toBeNull();
   });
 
+  /**
+   * Why this test matters: the WebXR typings declare `getViewerPose` as
+   * returning `undefined` when there is no pose, and the callbacks only
+   * check for `null`. An `undefined` passed on would throw in every one of
+   * them, once per frame.
+   */
+  it('hands the callbacks null when the browser returns no pose as undefined', () => {
+    const seen: XrFrameContext[] = [];
+    registerXrFrameUpdate((ctx) => seen.push(ctx));
+    loop(1000, { getViewerPose: () => undefined });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.pose).toBeNull();
+  });
+
   it('pairs each delivered frame with the pose and time of the XR frame it was captured in', () => {
     expect(typeof loop).toBe('function');
     loop(1000, xrFrame(1));

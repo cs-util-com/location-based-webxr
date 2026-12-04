@@ -1305,7 +1305,10 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     return;
   }
 
-  const pose = frame.getViewerPose(referenceSpace);
+  // The one viewer pose read of the frame, handed to every frame callback.
+  // `?? null`: the WebXR typings return `undefined` for no pose, and the
+  // callbacks check for `null` only.
+  const pose = frame.getViewerPose(referenceSpace) ?? null;
   const arPose = extractPoseFromViewer(pose);
 
   // Update tracking state manager
