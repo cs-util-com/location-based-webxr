@@ -36,9 +36,12 @@
     unchanged on scope `all` or a whole-set selection; otherwise the entries
     the selection picked, in matrix order, each with `scripts` cut to the
     picked scripts and every other field kept. `deadcode` is never an
-    entry; `include` may be empty. An unknown scope throws.
+    entry; `include` may be empty, though no selection makes it empty today
+    (`test:repo-config` always runs; a property test pins that). An unknown
+    scope throws.
   - `githubOutput(scope, matrix)`: the `GITHUB_OUTPUT` lines
-    `scope=...`, `matrix=<one line of JSON>` and `empty=true|false`.
+    `scope=...`, `matrix=<one line of JSON>` and `empty=true|false`; the
+    `CI result` job reads all three (`result.mjs`).
   - `describeAffected(result, base)`: the one human line;
     `stepSummary(result, base, scope)`: a heading that names the scope and
     whether the run tests the selection or every job, then that line and the

@@ -327,7 +327,9 @@ jobs:
   # reader: red unless every job concluded "success", so a cancelled,
   # timed-out or skipped job reads red too, not only a failed one. The one
   # exception is a test job skipped because the selection was empty, on the
-  # select job's word (scripts/ci/result.mjs). It checks out that one folder
+  # select job's word (scripts/ci/result.mjs), which also prints the scope and
+  # how many matrix entries ran, so a green on a narrowed run says how much it
+  # covered. It checks out that one folder
   # and runs the runner's own Node: the script reads plain JavaScript only.
   # `!cancelled()` asks whether the RUN was cancelled: after a failed or
   # timed-out job this still runs and reads red. In a cancelled run (superseded

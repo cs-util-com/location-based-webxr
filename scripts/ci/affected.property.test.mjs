@@ -115,4 +115,17 @@ describe('affected properties', () => {
       })
     );
   });
+
+  // Why: test:repo-config runs on every selection, so the matrix is never
+  // empty and the test job never skips for that reason. The skip path (the
+  // test job's `if`, the result job's one exception) stays as the guard for
+  // the day that changes, since GitHub fails a run whose matrix has no entry;
+  // this property says it is unreachable today, and fails when it no longer is.
+  it('never builds an empty matrix of scope affected', () => {
+    fc.assert(
+      fc.property(changes, (changed) => {
+        expect(ciMatrix(run(changed), 'affected', CI_JOBS).include.length).toBeGreaterThan(0);
+      })
+    );
+  });
 });

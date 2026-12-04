@@ -13,10 +13,13 @@
   - the workflow has no static matrix; `tests/repo-config/ci-jobs.test.js`
     reads this module for every guard on the matrix and asserts the test
     job takes its matrix from the select job;
+  - the keys used here and the `matrix.<key>` names the workflow reads are
+    the same set (a renamed key would reach the workflow as an empty value);
   - the reasons for each limit, lane and grouping are commented here, next
     to the entries.
 - Example: `CI_JOBS.filter((e) => e.dir === 'GpsPlusSlamJs_TourViewer')` are
   the Tour Viewer's browser lanes.
 - Tests: `tests/repo-config/ci-jobs.test.js` (every guard on the matrix,
-  and "takes its matrix from the select job"), `affected.test.mjs` and
+  "takes its matrix from the select job" and "uses exactly the keys of the
+  job module in the workflow"), `affected.test.mjs` and
   `affected.property.test.mjs` (`ciMatrix` over these entries).

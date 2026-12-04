@@ -26,7 +26,8 @@ import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import { PROJECTS } from '../../scripts/test-timing/projects.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const workflow = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'));
+const workflowText = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const workflow = parse(workflowText);
 /** @param {string} file - repo-relative */
 const load = (file) => import(pathToFileURL(join(ROOT, file)).href);
 /**
@@ -81,6 +82,14 @@ describe('the CI jobs run every root cascade stage exactly once', () => {
         expect(Object.hasOwn(scripts, name), `${entry.job}: ${entry.dir ?? '.'} has no "${name}"`).toBe(true);
       }
     }
+  });
+
+  // Why: the job module is the only copy of the matrix, so a key renamed
+  // there reaches the workflow as an empty `matrix.<key>`: a report nobody
+  // uploads, a lane nobody runs, and every guard here stays green.
+  it('uses exactly the keys of the job module in the workflow', () => {
+    const referenced = new Set([...workflowText.matchAll(/matrix\.(\w+)/g)].map((m) => m[1]));
+    expect([...referenced].sort()).toEqual([...new Set(entries.flatMap(Object.keys))].sort());
   });
 
   it('gives every job a unique name', () => {

@@ -6,7 +6,7 @@
 // package through.
 import { describe, expect, it } from 'vitest';
 
-import { ciResult } from './result.mjs';
+import { ciResult, runScope } from './result.mjs';
 
 /**
  * @param {string} test - the test job's result
@@ -55,5 +55,28 @@ describe('ciResult', () => {
     ['a job without a result', { deadcode: {} }],
   ])('is red on input it cannot read: %s', (_name, input) => {
     expect(ciResult(input).ok).toBe(false);
+  });
+});
+
+// Why: on scope affected a green verdict covers the selected entries only,
+// so the one check a reader looks at says how much of the matrix it covered.
+describe('runScope', () => {
+  it('names the scope and how many matrix entries the test job ran', () => {
+    const matrix = JSON.stringify({ include: [{ job: 'libraries' }, { job: 'osm-demo-1' }] });
+    expect(runScope(needs('success', { scope: 'affected', matrix, empty: 'false' }))).toBe('scope affected, 2 matrix entries');
+  });
+
+  it('says one entry in the singular', () => {
+    const matrix = JSON.stringify({ include: [{ job: 'libraries' }] });
+    expect(runScope(needs('success', { scope: 'all', matrix }))).toBe('scope all, 1 matrix entry');
+  });
+
+  it.each([
+    ['no select job', {}],
+    ['no scope output', needs('success', {})],
+    ['a matrix that is not JSON', needs('success', { scope: 'affected', matrix: '{' })],
+    ['not an object', null],
+  ])('says the scope is unknown on %s', (_name, input) => {
+    expect(runScope(input)).toBe('scope unknown');
   });
 });

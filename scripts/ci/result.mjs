@@ -33,6 +33,32 @@ export function ciResult(needs) {
   return { ok: problems.length === 0, problems };
 }
 
+/**
+ * How much of the matrix the run tested, from the select job's outputs: on
+ * scope affected a green verdict covers the selected entries only.
+ *
+ * @param {unknown} needs - the workflow's `needs` context
+ * @returns {string} `scope <scope>, <n> matrix entries`, or `scope unknown`
+ *   when the select job left no scope or no readable matrix
+ */
+export function runScope(needs) {
+  const unknown = 'scope unknown';
+  if (needs === null || typeof needs !== 'object') return unknown;
+  const outputs = /** @type {Record<string, { outputs?: Record<string, unknown> } | null>} */ (needs)[SELECT_JOB]?.outputs;
+  const scope = outputs?.scope;
+  if (typeof scope !== 'string' || scope === '' || typeof outputs?.matrix !== 'string') return unknown;
+  /** @type {unknown} */
+  let matrix;
+  try {
+    matrix = JSON.parse(outputs.matrix);
+  } catch {
+    return unknown;
+  }
+  const include = /** @type {{ include?: unknown } | null} */ (matrix)?.include;
+  if (!Array.isArray(include)) return unknown;
+  return `scope ${scope}, ${include.length} matrix ${include.length === 1 ? 'entry' : 'entries'}`;
+}
+
 function main() {
   const raw = process.env.RESULTS ?? '';
   console.log(raw);
@@ -46,6 +72,7 @@ function main() {
   }
   const verdict = ciResult(needs);
   for (const problem of verdict.problems) console.error(`ci-result: ${problem}`);
+  console.log(`ci-result: ${runScope(needs)}`);
   if (verdict.ok) console.log('ci-result: every job passed');
   return verdict.ok ? 0 : 1;
 }
