@@ -6,10 +6,11 @@
 // before CI trusts them.
 //
 // It starts from the local gate's selection (scripts/test-changed/select.mjs)
-// and changes one rule for CI: `.github/workflows/**` and every path under
-// `scripts/` run the whole set. Locally `.github/**` and root markdown are
-// narrowed, which is right for a gate that runs on a developer's machine;
-// on CI a workflow or script change changes the run itself. The overlay
+// and changes one rule for CI: `.github/workflows/**`, `.github/actions/**`
+// and every path under `scripts/` run the whole set. Locally `.github/**` and
+// root markdown are narrowed, which is right for a gate that runs on a
+// developer's machine; on CI a workflow, action or script change changes the
+// run itself. The overlay
 // lives here so the local rule stays as it is.
 //
 // Every module this imports uses Node built-ins only, so the job needs a
@@ -89,7 +90,7 @@ const scriptList = (entry) => entry.scripts.trim().split(/\s+/);
  */
 export function ciForcesWholeSet(p) {
   const path_ = normalize(p);
-  return path_.startsWith('.github/workflows/') || path_.startsWith('scripts/');
+  return ['.github/workflows/', '.github/actions/', 'scripts/'].some((prefix) => path_.startsWith(prefix));
 }
 
 /**

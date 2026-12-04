@@ -100,8 +100,16 @@ describe('config files and Playwright specs read only packages the selector link
 });
 
 describe('a change to CI itself runs everything', () => {
-  it('sends every workflow and every path under scripts/ to the whole set', () => {
-    for (const p of ['.github/workflows/ci.yml', '.github/workflows/new.yml', 'scripts/ci/jobs.mjs', 'scripts/a/b/c.md', 'scripts/x.mjs']) {
+  // An action a workflow uses changes the run as much as the workflow does.
+  it('sends every workflow, every local action and every path under scripts/ to the whole set', () => {
+    for (const p of [
+      '.github/workflows/ci.yml',
+      '.github/workflows/new.yml',
+      '.github/actions/setup/action.yml',
+      'scripts/ci/jobs.mjs',
+      'scripts/a/b/c.md',
+      'scripts/x.mjs',
+    ]) {
       expect(ciForcesWholeSet(p), p).toBe(true);
       expect(run([p]).mode, p).toBe('all');
     }

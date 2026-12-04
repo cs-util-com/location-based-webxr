@@ -17,8 +17,8 @@
     - `packages`: the closure (every package on the whole set);
     - `jobs`: `deadcode` first, then the matrix entries in matrix order, each
       with the scripts it would run.
-  - `ciForcesWholeSet(path)`: true for `.github/workflows/**` and every path
-    under `scripts/`.
+  - `ciForcesWholeSet(path)`: true for `.github/workflows/**`,
+    `.github/actions/**` and every path under `scripts/`.
   - `packageStages(projects, packages)`: package dir -> its root cascade
     stage (the one that runs `pnpm --filter <name> test`).
   - `CI_SERVED_BY`, `SERVED_EXEMPT`: the CI served edges, and the served
@@ -40,7 +40,7 @@
     argument prints the usage and exits 2; a base git cannot read prints
     the whole set, so the selector never turns a run red over its base.
 - How it decides, in order:
-  - a path under `.github/workflows/` or `scripts/`, or a path the local
+  - a path under `.github/workflows/`, `.github/actions/` or `scripts/`, or a path the local
     selection ([select.mjs](../test-changed/select.mjs.md)) sends to the
     whole cascade (the lockfile, `package.json`, an unknown root path), runs
     the whole set; the first such path is the reason;
@@ -58,7 +58,7 @@
 - The CI rule differs from the local one in two ways, on purpose:
   - the overlay above: locally `.github/**` and root markdown are narrowed,
     which is right for a gate on a developer's machine, while on CI a
-    workflow or script change changes the run itself;
+    workflow, action or script change changes the run itself;
   - the served edges: locally the framework, Osm and OsmDemo are left out of
     `SERVED_BY` to keep the design system's browser suite off every
     framework commit; on CI it is one more stage in a parallel job, and every
