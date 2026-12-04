@@ -194,7 +194,6 @@ import { createArFrameTick } from './ar/create-ar-frame-tick';
 import { subscribeHudToTrackingQuality } from './ui/hud-tracking-quality-subscriber';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
-import { FrameBlobCache } from './visualization/frame-blob-cache';
 import { SESSION_IMAGES_DIR } from 'gps-plus-slam-app-framework/storage/file-system-utils';
 
 import {
@@ -338,22 +337,6 @@ function refreshQrStatus(): void {
     })
   );
 }
-
-// F3.5d — live frame-tile visualization. The recorder caches every captured
-// frame blob in memory keyed by its `frames/<filename>` path, so the
-// FrameTileVisualizer can paint the same textures the replay path uses.
-// The wirer subscribes to `selectFrameTilesInWebXR` (memoised over
-// `state.gpsData.odometryPath.points`), and FrameTileVisualizer.addTile
-// reads the blob out of this cache. Cleared on `resetMainState`.
-//
-// Step 7 of the 2026-05-27 slice-collapse plan: bounded by an LRU byte
-// cap so multi-hour outdoor sessions don't accumulate every JPEG in RAM
-// (review §E). The wirer processes frames tail-first and never re-reads a
-// blob once its tile is decoded, so evicting cold/old blobs is safe.
-const LIVE_FRAME_BLOB_CACHE_MAX_BYTES = 64 * 1024 * 1024; // 64 MiB
-const liveFrameBlobs = new FrameBlobCache({
-  maxBytes: LIVE_FRAME_BLOB_CACHE_MAX_BYTES,
-});
 
 // Off-thread image-quality analyzer for the CURRENT recording (null between
 // recordings / when the gate is off). Recordings start and stop WITHIN one AR
@@ -613,7 +596,6 @@ function wireRelocalizationFeed(): () => void {
  */
 export function resetMainState(): void {
   arSessionScope.dispose();
-  liveFrameBlobs.clear();
   recordingSessionHandlers.reset();
   refPointHandlers.reset();
   destroyConfirmDialog();
@@ -1574,7 +1556,6 @@ async function enterAr(): Promise<void> {
         scope: arSessionScope,
         resources: arSessionResources,
         storeRef,
-        liveFrameBlobs,
         onQrLevelState: (text, state) => {
           qrHud.noteLevelState(text, state);
           refreshQrStatus();
@@ -1686,10 +1667,14 @@ function handleImageCaptured(image: CapturedImage): void {
 
   const filename = `frame-${String(image.frameIndex).padStart(6, '0')}.jpg`;
 
-  // F3.5d — cache the blob BEFORE dispatch so the frame-tile listener
-  // (F3.2) and visualizer (F3.5d wire-up) can resolve it synchronously
-  // when they react to the add2dImage action.
-  liveFrameBlobs.set(`${SESSION_IMAGES_DIR}/${filename}`, image.blob);
+  // Cache the blob BEFORE dispatch so the frame tiles can resolve it
+  // synchronously when they react to the add2dImage action. The cache
+  // exists only while the tiles are wired (ar/wire-ar-scene.ts), so a
+  // session without them keeps no JPEG in memory.
+  arSessionResources.liveFrameBlobs?.set(
+    `${SESSION_IMAGES_DIR}/${filename}`,
+    image.blob
+  );
 
   // Dispatch first to preserve chronological action order (see DESIGN NOTE above)
   // Raw WebXR position — the reducer applies WebXR→NUE conversion
@@ -1795,6 +1780,8 @@ function handleToggleMap(): void {
     // re-show too: phases without store events (e.g. AR_READY has no GPS
     // watch) would otherwise never trigger the wirer's subscriber.
     arSessionResources.refPointViews?.refreshMapMarkers();
+    // The trajectory is not redrawn while the map is hidden; catch it up.
+    recordingSessionHandlers.refreshMap();
   }
   log.info(
     `Map overlay ${arSessionResources.mapOverlay.isVisible() ? 'shown' : 'hidden'}`
@@ -1869,6 +1856,11 @@ export function handleEnterARForTesting(): Promise<void> {
  */
 export function getRevisitLogForTesting(): string | null {
   return revisitLog?.() ?? null;
+}
+
+/** Exported for testing: how many captured frames the frame tiles hold. */
+export function getLiveFrameBlobCountForTesting(): number {
+  return arSessionResources.liveFrameBlobs?.size ?? 0;
 }
 
 /**

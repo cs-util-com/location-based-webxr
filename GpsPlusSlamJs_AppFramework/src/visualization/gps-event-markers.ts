@@ -140,12 +140,18 @@ export class GpsEventVisualizer {
   private snapshotCounter = 0;
   /**
    * Whether the debug markers are drawn. Toggled by {@link setVisible} for the
-   * recorder's `visualization.gpsAlignmentMarkers` opt-out (Finding B). Applied
-   * to every marker at creation so events spawned later by the live
-   * store-subscriber inherit the current state instead of popping into view.
-   * Default `true` — the markers render exactly as before until opted out.
+   * recorder's `visualization.gpsAlignmentMarkers` opt-out. While it is false
+   * no marker mesh is built, so markers recorded later never pop into view.
+   * Default `true`: the markers render as before until opted out.
    */
   private markersVisible = true;
+
+  /**
+   * NUE position of every alignment snapshot, in order, with or without a
+   * mesh. Kept apart from the meshes so the session-summary map gets them
+   * while the markers are off.
+   */
+  private snapshotPositions: Vector3[] = [];
 
   /**
    * Scene graph the markers are parented into. Defaults to the live AR
@@ -221,27 +227,29 @@ export class GpsEventVisualizer {
     // Create raw GPS marker (yellow) at GPS coordinates — added to scene root.
     // Replay-mode ellipsoid uses a unit-radius sphere scaled non-uniformly;
     // legacy recording-mode marker uses the fixed 8 cm radius.
-    const rawMesh = this.createMarkerMesh(
-      VIS_COLORS.RAW_GPS.hex,
-      'raw-gps',
-      eventId,
-      ellipsoidScale ? 1 : GPS_MARKER_RADIUS,
-      ellipsoidScale ? RAW_GPS_ACCURACY_OPACITY : RAW_GPS_FIXED_OPACITY
-    );
-    rawMesh.position.set(gpsCoords[0], gpsCoords[1], gpsCoords[2]);
-    if (ellipsoidScale) {
-      rawMesh.scale.set(
-        ellipsoidScale.horizontal,
-        ellipsoidScale.vertical,
-        ellipsoidScale.horizontal
+    this.place(() => {
+      const rawMesh = this.createMarkerMesh(
+        VIS_COLORS.RAW_GPS.hex,
+        'raw-gps',
+        eventId,
+        ellipsoidScale ? 1 : GPS_MARKER_RADIUS,
+        ellipsoidScale ? RAW_GPS_ACCURACY_OPACITY : RAW_GPS_FIXED_OPACITY
       );
-      // Render large translucent ellipsoids before smaller markers so the
-      // cyan / red spheres remain visible inside them. Negative renderOrder
-      // pushes these to the front of the transparent draw queue.
-      rawMesh.renderOrder = -1;
-    }
-    scene.add(rawMesh);
-    this.rawGpsMarkers.push(rawMesh);
+      rawMesh.position.set(gpsCoords[0], gpsCoords[1], gpsCoords[2]);
+      if (ellipsoidScale) {
+        rawMesh.scale.set(
+          ellipsoidScale.horizontal,
+          ellipsoidScale.vertical,
+          ellipsoidScale.horizontal
+        );
+        // Render large translucent ellipsoids before smaller markers so the
+        // cyan / red spheres remain visible inside them. Negative renderOrder
+        // pushes these to the front of the transparent draw queue.
+        rawMesh.renderOrder = -1;
+      }
+      scene.add(rawMesh);
+      this.rawGpsMarkers.push(rawMesh);
+    });
 
     // Create fused marker (cyan) at raw odom position — added to arWorldGroup
     // Scene-graph propagation: world pos = arWorldGroup.matrix × odomPos
@@ -251,14 +259,16 @@ export class GpsEventVisualizer {
       return;
     }
 
-    const fusedMesh = this.createMarkerMesh(
-      VIS_COLORS.FUSED_VIO.hex,
-      'fused',
-      eventId
-    );
-    fusedMesh.position.set(odomPosition[0], odomPosition[1], odomPosition[2]);
-    arWorldGroup.add(fusedMesh);
-    this.fusedMarkers.push(fusedMesh);
+    this.place(() => {
+      const fusedMesh = this.createMarkerMesh(
+        VIS_COLORS.FUSED_VIO.hex,
+        'fused',
+        eventId
+      );
+      fusedMesh.position.set(odomPosition[0], odomPosition[1], odomPosition[2]);
+      arWorldGroup.add(fusedMesh);
+      this.fusedMarkers.push(fusedMesh);
+    });
 
     log.debug(
       `Added GPS event ${eventId}: raw=[${gpsCoords.join(',')}] odom=[${odomPosition.join(',')}]`
@@ -278,16 +288,23 @@ export class GpsEventVisualizer {
     }
 
     const id = this.snapshotCounter++;
-    const mesh = this.createMarkerMesh(
-      VIS_COLORS.ALIGNMENT_SNAPSHOT.hex,
-      'alignment-snapshot',
-      id,
-      SNAPSHOT_MARKER_RADIUS,
-      0.5
-    );
-    mesh.position.set(nuePosition[0], nuePosition[1], nuePosition[2]);
-    scene.add(mesh);
-    this.snapshotMarkers.push(mesh);
+    this.snapshotPositions.push([
+      nuePosition[0],
+      nuePosition[1],
+      nuePosition[2],
+    ]);
+    this.place(() => {
+      const mesh = this.createMarkerMesh(
+        VIS_COLORS.ALIGNMENT_SNAPSHOT.hex,
+        'alignment-snapshot',
+        id,
+        SNAPSHOT_MARKER_RADIUS,
+        0.5
+      );
+      mesh.position.set(nuePosition[0], nuePosition[1], nuePosition[2]);
+      scene.add(mesh);
+      this.snapshotMarkers.push(mesh);
+    });
 
     log.debug(`Added alignment snapshot ${id}: pos=[${nuePosition.join(',')}]`);
   }
@@ -297,9 +314,16 @@ export class GpsEventVisualizer {
    * Used at session end to convert to GPS coordinates for the summary map.
    */
   getAlignmentSnapshotPositions(): Vector3[] {
-    return this.snapshotMarkers.map(
-      (m) => [m.position.x, m.position.y, m.position.z] as Vector3
-    );
+    return this.snapshotPositions.map((p) => [p[0], p[1], p[2]] as Vector3);
+  }
+
+  /**
+   * Build a marker only while the markers are shown. One recorded while
+   * they are off never gets a mesh: the recorder sets the visibility once,
+   * before the first marker, so nothing would ever show it.
+   */
+  private place(build: () => void): void {
+    if (this.markersVisible) build();
   }
 
   /**
@@ -321,9 +345,6 @@ export class GpsEventVisualizer {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `${namePrefix}-${eventId}`;
-    // Inherit the current visibility so markers spawned while the operator has
-    // the overlay toggled off (Finding B) do not pop into view.
-    mesh.visible = this.markersVisible;
     return mesh;
   }
 
@@ -333,8 +354,9 @@ export class GpsEventVisualizer {
    * inherit it. Used by the recorder's `visualization.gpsAlignmentMarkers`
    * opt-out, read once at Enter-AR (live only; replay keeps markers visible).
    *
-   * This only changes rendering: capture, GPS-event recording, counts, and the
-   * snapshot positions read back at session end are all unaffected.
+   * Markers recorded while they are off get no mesh, and a later
+   * `setVisible(true)` does not build them. Capture, GPS-event recording and
+   * the snapshot positions read back at session end are unaffected.
    */
   setVisible(visible: boolean): void {
     this.markersVisible = visible;
@@ -357,6 +379,7 @@ export class GpsEventVisualizer {
     for (const marker of this.fusedMarkers) marker.removeFromParent();
     disposeMeshArray(this.fusedMarkers, null);
     disposeMeshArray(this.snapshotMarkers, scene);
+    this.snapshotPositions = [];
 
     // Reset state
     this.zeroRef = null;
@@ -371,7 +394,8 @@ export class GpsEventVisualizer {
   }
 
   /**
-   * Get count of visible markers.
+   * Count the marker meshes in the scene (markers recorded while they are
+   * off have none, so the recorder's perf readout reads 0 for them).
    */
   getCounts(): { raw: number; fused: number; snapshots: number } {
     return {

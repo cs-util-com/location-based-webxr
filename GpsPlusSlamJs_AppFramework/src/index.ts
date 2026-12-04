@@ -85,6 +85,7 @@ export {
   ReplayEngine,
   type SubscribableStore,
   type StoreSubscriberDeps,
+  type StoreSubscriptions,
   wireStoreSubscribers,
   // tracking-quality (Phase A — see
   // docs/2026-05-16-tracking-quality-metrics-plan.md).

@@ -10,7 +10,8 @@ Uses `subscribeToSelector` for selective change detection — each state slice (
 
 | Symbol                 | Signature                                                                                                                                                                                  | Description                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `wireStoreSubscribers` | `(store: SubscribableStore, deps: StoreSubscriberDeps) => () => void`                                                                                                                      | Subscribe to store changes and drive visualizers. Returns unsubscribe.   |
+| `wireStoreSubscribers` | `(store: SubscribableStore, deps: StoreSubscriberDeps) => StoreSubscriptions`                                                                                                              | Subscribe to store changes and drive visualizers. Returns unsubscribe.   |
+| `StoreSubscriptions`   | `{ (): void; refreshMap(): void }`                                                                                                                                                         | The unsubscribe function, carrying `refreshMap()` for a just-shown map.  |
 | `SubscribableStore`    | `{ getState, subscribe }` interface                                                                                                                                                        | Minimal store contract — satisfied by `RecorderStore` and replay stores. |
 | `StoreSubscriberDeps`  | `{ applyAlignmentMatrix, gpsEventVisualizer, mapOverlay?, refPointVisualizer?, onNewGpsPosition?, onNewOdomPose?, onAlignmentSnapshot?, onNewGpsLatLng?, showAccuracySpheres? }` interface | Injected dependencies for visualization updates.                         |
 
@@ -18,6 +19,7 @@ Uses `subscribeToSelector` for selective change detection — each state slice (
 
 - `setGpsPosition(lat, lon)` — called on GPS-position changes to center the map on the **same coordinate the blue dot shows**: the rebuilt `MapData.userPosition` (fused tip when an alignment exists, raw fix before the first solve). For a **render-less** overlay (minimal `setGpsPosition`-only shape) there is no rebuilt snapshot, so centering keeps the last raw fix. See [2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md) decisions 3, 5, 6.
 - `render?(data: MapData)` — draws the full shared trajectory snapshot (raw GPS + accuracy circles, fused path, alignment snapshots, user dot) via the shared `drawMapData` routine.
+- `isVisible?()`: when given and it returns `false`, the map is neither rebuilt nor re-centered on any store change, so a hidden map costs nothing per GPS tick. Alignment snapshots are still accumulated, so nothing is lost. The caller calls `refreshMap()` once after showing the map; without `isVisible` the map counts as always visible (replay).
 - The previous incremental API (`addRawGpsPoint` / `addFusedPoint` / `addAlignmentSnapshot` / `addRefPoint`) **no longer exists** — the fused path recomputes wholesale from the latest matrix on every rebuild (D2, unified-trajectory-map Phase 3), and ref points are recorder-owned.
 
 ### `wireStoreSubscribers(store, deps)`
@@ -29,7 +31,7 @@ On each state change the subscriber:
 3. **GPS event markers** — incrementally adds markers for new GPS events (since the last notification). Sets the zero reference on the visualizer when first available.
 4. **Orbit target** — if `deps.onNewGpsPosition` is provided, calls it with the GPS world-space coordinates of each new event. Used in replay mode to auto-follow `OrbitControls` (Risk R9).
 5. **AR pose update** — if `deps.onNewOdomPose` is provided, calls it with `(odomPosition, odomRotation)` for each new event that has both position and rotation data. Used in replay mode to update the `arpose` Object3D so the camera follows the recorded trajectory.
-6. **Map overlay** — on every GPS-positions or alignment-matrix change, `rebuildMap()` rebuilds the full `MapData` snapshot via `buildMapData` (D2: fused path always recomputed from the latest matrix) and hands it to `deps.mapOverlay.render`. On GPS changes it then centers via `setGpsPosition` on the rebuilt snapshot's `userPosition` — the same coordinate the blue dot shows (fused when aligned, raw before the first solve; raw also for a render-less overlay, which has no snapshot). Alignment-change redraws intentionally do **not** re-center (centering stays a GPS-event-rate concern). Skipped entirely if `mapOverlay` is `null`/`undefined`.
+6. **Map overlay**: on every GPS-positions or alignment-matrix change, `rebuildMap()` rebuilds the full `MapData` snapshot via `buildMapData` (the fused path is always recomputed from the latest matrix) and hands it to `deps.mapOverlay.render`. On GPS changes it then centers via `setGpsPosition` on the rebuilt snapshot's `userPosition`, the same coordinate the blue dot shows (fused when aligned, raw before the first solve; raw also for a render-less overlay, which has no snapshot). Alignment-change redraws intentionally do **not** re-center (centering stays a GPS-event-rate concern). Skipped entirely if `mapOverlay` is `null`/`undefined`, or while its `isVisible()` returns `false`.
 7. **GPS lat/lng callback** — if `deps.onNewGpsLatLng` is provided, calls it with `(lat, lng)` for each new GPS event. Used in live recording to drive ref-point proximity detection for the dynamic button label.
 8. **GPS accuracy ellipsoid (rec31 investigation §3)** — when `deps.showAccuracySpheres === true`, each new GPS event additionally forwards `{ horizontal: gpsPoint.latLongAccuracy, vertical: gpsPoint.altitudeAccuracy }` to `addGpsEvent`. The visualizer then renders the raw-GPS marker as a non-uniform-scaled ellipsoid (see `../visualization/gps-event-markers.ts` §Marker Sizing). When the flag is `false`/omitted (the live-recording default), `undefined` is forwarded and the legacy fixed 8 cm sphere is drawn. See [../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-19-investigate-rec31-altitude-drop.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-19-investigate-rec31-altitude-drop.md).
 9. **Reference points are NOT wired here, and that is the point.** The recorder app owns the ref-points slice and wires its own visualizer and map-overlay subscriptions on top of this function (`wireRefPointSubscribers`); the framework has been agnostic of ref points since iteration 4 of the boundary migration, as the code says at the end of `wireStoreSubscribers`.
@@ -37,7 +39,7 @@ On each state change the subscriber:
 
 Each call creates **fresh selector subscriptions** scoped to that call — no manual reset needed between sessions.
 
-Returns an unsubscribe function that removes all listeners from the store.
+Returns an unsubscribe function that removes all listeners from the store. It carries `refreshMap()`: one forced rebuild and re-center from the current store state (the memo is dropped first, since what it holds may never have reached this overlay), and nothing while the overlay is hidden.
 
 ## Invariants & Assumptions
 
@@ -95,7 +97,7 @@ unsub();
 
 ## Tests
 
-Covered by `store-subscribers.test.ts` (47 test cases):
+Covered by `store-subscribers.test.ts` (52 test cases):
 
 - Subscription lifecycle: subscribe, unsubscribe, no callbacks after unsubscribe
 - Alignment matrix: applied when present, updates fused markers, skipped when gpsData null
@@ -104,6 +106,7 @@ Covered by `store-subscribers.test.ts` (47 test cases):
 - Map overlay centering (2026-07-06 fused-dot Slice B): centers on the rendered `MapData.userPosition` (fused ≠ raw when aligned), on the raw fix without alignment, on the raw fix for a render-less overlay; handles null overlay gracefully, skips empty positions
 - Map overlay rendering: full `MapData` snapshot per store change (raw path, fused path recomputed per matrix — snaps, empty when matrix/zeroRef missing —, alignment-snapshot GPS coords, `userHeadingDeg` wiring), safe when `render` absent; a **throwing** `render` is contained (centering still runs, nothing escapes the listener)
 - `showAccuracySpheres` flag (rec31 §3): flag on → forwards `{ horizontal, vertical }` from `latLongAccuracy`/`altitudeAccuracy`; flag off/default → forwards `undefined`; partial accuracy fields preserved (e.g. `altitudeAccuracy` missing → `vertical: undefined`)
+- Hidden map overlay: no rebuild and no centering over GPS ticks while `isVisible()` is false (markers and snapshots still run); `refreshMap()` after show rebuilds once with the latest data and centers, redraws even on a memo hit, does nothing while hidden; per-tick redraws resume once visible
 - Fresh counter: each `wireStoreSubscribers()` call starts from 0
 
 ## Related Files
