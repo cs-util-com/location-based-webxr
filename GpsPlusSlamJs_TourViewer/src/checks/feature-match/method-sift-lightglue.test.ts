@@ -7,10 +7,12 @@ import { SIFT_URL } from "./method-sift";
 import {
   SIFT_LIGHTGLUE_PATH,
   SIFT_LIGHTGLUE_SHA256,
+  loadSiftLightGlueModel,
+  runSiftLightGlue,
   sha256Hex,
   siftLightGlueMethod,
 } from "./method-sift-lightglue";
-import { LIGHTGLUE_SIFT_INPUTS } from "./sift-lightglue-io";
+import { LIGHTGLUE_SIFT_INPUTS, lightGlueSiftFrame } from "./sift-lightglue-io";
 
 const MODEL = new Uint8Array([1, 2, 3, 4]);
 
@@ -216,5 +218,60 @@ describe("siftLightGlueMethod in a worker", () => {
     }).init();
     expect(page.notes[0]).toContain("(sift.js, main thread)");
     expect(worker.notes[0]).toContain("(sift.js, worker)");
+  });
+});
+
+// Why: the 46 MB model must come from the Cache API on the next load
+// (no download), and the load record must say where it came from.
+describe("loadSiftLightGlueModel", () => {
+  it("stores the model on the first load and reads it back on the next", async () => {
+    const store = new Map<string, Uint8Array>();
+    const caches = {
+      open: () =>
+        Promise.resolve({
+          match: (u: string) =>
+            Promise.resolve(
+              store.has(u)
+                ? new Response(store.get(u) as Uint8Array<ArrayBuffer>)
+                : undefined,
+            ),
+          put: async (u: string, r: Response) => {
+            store.set(u, new Uint8Array(await r.arrayBuffer()));
+          },
+          delete: (u: string) => Promise.resolve(store.delete(u)),
+        }),
+    };
+    const fetched: string[] = [];
+    const d = { ...deps(fakeOrt().api, fetched), caches };
+    const options = {
+      modelUrl: "https://example.test/m.onnx",
+      sha256: await sha256Hex(MODEL),
+    };
+    const first = await loadSiftLightGlueModel("wasm", d, options);
+    const second = await loadSiftLightGlueModel("wasm", d, options);
+    expect(first.load.modelFrom).toBe("network");
+    expect(second.load.modelFrom).toBe("cache");
+    expect(second.load.modelBytes).toBe(4);
+    expect(fetched).toEqual(["https://example.test/m.onnx"]);
+  });
+});
+
+// Why: the score bars are applied by the caller, so the run must hand
+// back the scores beside the matches.
+describe("runSiftLightGlue", () => {
+  it("returns matches0 and mscores0", async () => {
+    const ort = fakeOrt();
+    const model = await loadSiftLightGlueModel("wasm", deps(ort.api, []), {
+      sha256: await sha256Hex(MODEL),
+    });
+    const f = lightGlueSiftFrame(
+      detectSift(new Float32Array(), 40, 30, 3),
+      3,
+      40,
+      30,
+    );
+    const out = await runSiftLightGlue(model, f, f);
+    expect(Array.from(out.matches0, Number)).toEqual([0, -1, 2]);
+    expect(Array.from(out.mscores0!)).toEqual([0, 0, 0]);
   });
 });

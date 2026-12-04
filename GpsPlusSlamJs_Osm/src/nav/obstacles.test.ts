@@ -37,9 +37,13 @@ import {
   buildObstacleIndex,
   crossesObstacle,
   obstacleLevelsAt,
+  type Obstacle,
+  type ObstacleIndex,
 } from "./obstacles.js";
+import { uniqueObstacles } from "../test-utils/obstacle-index.js";
 import { DEFAULT_BARRIER_HEIGHT_M } from "../mesh/barriers.js";
 import { PASSAGE_CORRIDOR_M } from "./building-passages.js";
+import type { Bbox } from "../spatial/clip.js";
 import { AFFORDANCE_RES } from "../spatial/resolutions.js";
 import type { OsmFeature, OsmWay } from "../model/osm-feature.js";
 
@@ -271,6 +275,128 @@ describe("buildObstacleIndex", () => {
       wall(),
     ]);
     expect(index.obstaclesIn(cellAt(HOME.lat, HOME.lng)).length).toBe(1);
+  });
+
+  // Why this test matters: callers that pass `clipWaterTo` to keep
+  // kilometre-scale water features cheap rely on it affecting water banks only.
+  // Production passes no box and indexes every building; if `clipWaterTo` ever
+  // bounded buildings too, clipped runs would silently drop or shrink buildings
+  // that production still indexes.
+  it("keeps buildings wholly or partly outside clipWaterTo unchanged", () => {
+    const box: Bbox = {
+      south: HOME.lat - STEP * 30,
+      west: HOME.lng - STEP * 30,
+      north: HOME.lat + STEP * 30,
+      east: HOME.lng + STEP * 30,
+    };
+    const rect = (
+      id: number,
+      south: number,
+      west: number,
+      north: number,
+      east: number,
+      tags: Record<string, string>,
+    ): OsmFeature => ({
+      type: "way",
+      id,
+      geometry: [
+        { lat: south, lng: west },
+        { lat: south, lng: east },
+        { lat: north, lng: east },
+        { lat: north, lng: west },
+        { lat: south, lng: west },
+      ],
+      tags,
+    });
+
+    const whollyOutside = rect(
+      90,
+      HOME.lat + STEP * 70,
+      HOME.lng - STEP * 20,
+      HOME.lat + STEP * 110,
+      HOME.lng + STEP * 20,
+      { building: "yes", height: "14" },
+    );
+    const partlyOutside = rect(
+      91,
+      HOME.lat - STEP * 10,
+      HOME.lng + STEP * 5,
+      HOME.lat + STEP * 20,
+      HOME.lng + STEP * 75,
+      { building: "yes" },
+    );
+    const river = rect(
+      92,
+      HOME.lat - STEP * 28,
+      HOME.lng - STEP * 200,
+      HOME.lat - STEP * 18,
+      HOME.lng + STEP * 200,
+      { natural: "water", water: "river" },
+    );
+
+    const passageThroughPartly: OsmFeature = {
+      type: "way",
+      id: 93,
+      geometry: [
+        { lat: HOME.lat + STEP * 5, lng: HOME.lng },
+        { lat: HOME.lat + STEP * 5, lng: HOME.lng + STEP * 90 },
+      ],
+      tags: { highway: "footway", tunnel: "building_passage" },
+    };
+
+    const features = [
+      whollyOutside,
+      partlyOutside,
+      river,
+      passageThroughPartly,
+    ];
+    const unclipped = buildObstacleIndex(features);
+    const clipped = buildObstacleIndex(features, undefined, {
+      clipWaterTo: box,
+    });
+
+    const summaryFor = (index: ObstacleIndex, key: string) => {
+      const cells = new Set<string>();
+      const obstacles: Obstacle[] = [];
+      for (const [obstacle, covered] of uniqueObstacles(index)) {
+        if (obstacle.feature !== key) continue;
+        obstacles.push(obstacle);
+        for (const cell of covered) cells.add(cell);
+      }
+      return { cells, obstacles };
+    };
+
+    const unclippedWholly = summaryFor(unclipped, "way/90");
+    const clippedWholly = summaryFor(clipped, "way/90");
+    const unclippedPartly = summaryFor(unclipped, "way/91");
+    const clippedPartly = summaryFor(clipped, "way/91");
+    const unclippedRiver = summaryFor(unclipped, "way/92");
+    const clippedRiver = summaryFor(clipped, "way/92");
+
+    // Verify the fixture actually exercises both regimes, passages and water clipping.
+    expect(unclippedWholly.cells.size).toBeGreaterThan(0);
+    expect(unclippedWholly.obstacles).toHaveLength(1);
+    for (const cell of unclippedWholly.cells) {
+      const [lat] = cellToLatLng(cell);
+      expect(lat).toBeGreaterThan(box.north);
+    }
+    expect(unclippedPartly.obstacles).toHaveLength(1);
+    expect(unclippedPartly.obstacles[0]!.passages).toBeDefined();
+    const partlyLngs = [...unclippedPartly.cells].map(
+      (cell) => cellToLatLng(cell)[1],
+    );
+    expect(partlyLngs.some((lng) => lng < box.east)).toBe(true);
+    expect(partlyLngs.some((lng) => lng > box.east)).toBe(true);
+    expect(clippedRiver.cells.size).toBeGreaterThan(0);
+    expect(clippedRiver.cells.size).toBeLessThan(unclippedRiver.cells.size);
+
+    // Compare the deduplicated building obstacles whole (heightM, rings,
+    // passages) alongside their covered cells, so clipping a footprint or its
+    // passage without dropping every cell is still caught.
+    expect(clippedWholly.cells).toEqual(unclippedWholly.cells);
+    expect(clippedWholly.obstacles).toEqual(unclippedWholly.obstacles);
+    expect(clippedPartly.cells).toEqual(unclippedPartly.cells);
+    expect(clippedPartly.obstacles).toEqual(unclippedPartly.obstacles);
   });
 });
 
@@ -587,11 +713,9 @@ describe("crossesObstacle — what finally makes a wall block", () => {
     };
 
     const index = buildObstacleIndex([outline, part]);
-    const indexed = new Set<string>();
-    for (const cell of index.cells) {
-      for (const obstacle of index.obstaclesIn(cell))
-        indexed.add(obstacle.feature);
-    }
+    const indexed = new Set(
+      [...uniqueObstacles(index).keys()].map((obstacle) => obstacle.feature),
+    );
 
     expect(indexed.has("way/24")).toBe(true);
     expect(indexed.has("way/23")).toBe(false);
@@ -875,11 +999,9 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
       block,
       passage({ tunnel: "building_passage" }),
     ]);
-    const indexed = new Set<string>();
-    for (const cell of index.cells) {
-      for (const obstacle of index.obstaclesIn(cell))
-        indexed.add(obstacle.feature);
-    }
+    const indexed = new Set(
+      [...uniqueObstacles(index).keys()].map((obstacle) => obstacle.feature),
+    );
     expect(indexed.has("way/30")).toBe(true);
   });
 });

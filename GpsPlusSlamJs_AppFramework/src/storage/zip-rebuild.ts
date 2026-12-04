@@ -137,6 +137,9 @@ export interface RebuildZipOptions {
   /** The central directory's entry cap; default
    *  `DEFAULT_ARCHIVE_LIMITS.maxEntries`. */
   maxEntries?: number;
+  /** The central directory's single-read cap; default
+   *  `DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes`. */
+  maxDirectoryBytes?: number;
 }
 
 /**
@@ -160,7 +163,8 @@ export async function rebuildZipWithEntries(
       zip,
       (listed) => rebuildFromListed(listed, entries, options, budget),
       {
-        maxDirectoryBytes: DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes,
+        maxDirectoryBytes:
+          options.maxDirectoryBytes ?? DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes,
         maxEntries: options.maxEntries ?? DEFAULT_ARCHIVE_LIMITS.maxEntries,
       }
     );

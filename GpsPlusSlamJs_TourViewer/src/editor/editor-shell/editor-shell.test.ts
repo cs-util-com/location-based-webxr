@@ -3444,6 +3444,32 @@ describe("the context menus", () => {
     shell.hide();
   });
 
+  // Why: the object menu's commands act on the live selection, so a
+  // selection that changes while it shows (a paste landing selects its
+  // copy) must close it: a Delete still offered for the object it was
+  // opened on would otherwise remove the pasted copy instead.
+  it("closes the object menu when the selection changes while it shows", () => {
+    const { shell, store, select, deps } = setUp();
+    rightClick(row("station:b"));
+    expect(open("object-menu")).toBe(true);
+    select("pa");
+    expect(open("object-menu")).toBe(false);
+    for (const id of [
+      "object-copy",
+      "object-cut",
+      "object-duplicate",
+      "object-delete",
+    ]) {
+      item(id).click();
+    }
+    expect(deps.stations.remove).not.toHaveBeenCalled();
+    expect(deps.stations.duplicate).not.toHaveBeenCalled();
+    expect(deps.clipboard.copy).not.toHaveBeenCalled();
+    expect(deps.clipboard.cut).not.toHaveBeenCalled();
+    expect(store.getState().editorView.selected).toBe("pa");
+    shell.hide();
+  });
+
   // Why: the ground menu's Paste here pastes into the station whose
   // circle was pressed, whatever was selected; outside every circle, and
   // while a paste still runs, it says why it cannot. New station here

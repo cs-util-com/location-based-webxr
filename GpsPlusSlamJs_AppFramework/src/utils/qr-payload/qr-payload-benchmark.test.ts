@@ -4,7 +4,6 @@ import {
   type QrEcLevel,
   type QrSizeEstimate,
 } from './qr-size-estimator';
-import { decodeBase64Url } from './base64url';
 import { encodeBase32Up } from './base32up';
 import { compressBytes } from './compression';
 import {
@@ -12,7 +11,6 @@ import {
   encodeDictionaryPayload,
   packDictionaryBytes,
 } from './codec-dictionary';
-import { encodeBinaryAnchorPayload } from './codec-binary-anchor';
 
 /**
  * P4/P5 of the QR payload-compression benchmark
@@ -29,20 +27,19 @@ import { encodeBinaryAnchorPayload } from './codec-binary-anchor';
  * - pointer `/S/<BASE32>` upgrade: dict+deflate+base32 (v5 — two versions
  *   below the query form, ×1.32 scan distance) once the Cloudflare rewrite
  *   exists;
- * - inline: A5 binary envelope (v4 on C3; base32 path form v3 — TIES the
- *   A7 indirection yardstick);
+ * - inline: the dictionary codecs above; no dedicated binary envelope;
  * - A7 short id: owner-only convenience and the lower bound (decision D1).
  *
  * Per decision D5 the decision pins below are the ONLY assertions — no
  * snapshot of the numbers table. The table is logged (--silent=false).
  */
 
-/** The deployed launch-URL prefix every QR payload rides on (plan §1). */
+/** The deployed launch-URL prefix every QR payload rides on. */
 const PREFIX_QUERY = 'https://gps.csutil.com/?qr=';
 /** All-uppercase path form (A6) — stays in QR alphanumeric mode entirely. */
 const PREFIX_UPPER = 'HTTPS://GPS.CSUTIL.COM/S/';
 
-// ——— Corpus (plan §5) — fixed, deterministic, no network ———
+// ——— Corpus — fixed, deterministic, no network ———
 
 /** C1: typical raw-GitHub pointer. */
 const C1 =
@@ -80,7 +77,7 @@ const CORPUS: readonly CorpusRow[] = [
   { key: 'C5', kind: 'id', payload: C5 },
 ];
 
-// ——— Candidates (plan §4, post-P5 survivors) ———
+// ——— Candidates ———
 
 interface CandidateSpec {
   key: string;
@@ -117,11 +114,6 @@ const CANDIDATES: readonly CandidateSpec[] = [
       PREFIX_QUERY + (await encodeDictionaryDeflatePayload(p)),
   },
   {
-    key: 'A5-binary',
-    kinds: ['inline'],
-    toUrl: async (p) => PREFIX_QUERY + (await encodeBinaryAnchorPayload(p)),
-  },
-  {
     // Best pointer bytes (dict+deflate) on the uppercase path.
     key: 'A6-32/d+d',
     kinds: ['pointer'],
@@ -130,15 +122,6 @@ const CANDIDATES: readonly CandidateSpec[] = [
       encodeBase32Up(
         await compressBytes(packDictionaryBytes(p), 'deflate-raw')
       ),
-  },
-  {
-    // Best inline bytes (A5 binary) on the uppercase path.
-    key: 'A6-32/bin',
-    kinds: ['inline'],
-    toUrl: async (p) => {
-      const bytes = decodeBase64Url(await encodeBinaryAnchorPayload(p));
-      return PREFIX_UPPER + encodeBase32Up(bytes ?? new Uint8Array());
-    },
   },
   {
     key: 'A7-id',
@@ -265,7 +248,7 @@ describe('decision pin — dictionary beats the raw pointer (why A4 ships)', () 
 
 describe('decision pin — the /S/<BASE32> path form is a real upgrade (H3)', () => {
   // Why this test matters: the uppercase path form costs infrastructure (a
-  // Cloudflare rewrite rule) — plan §8 gates it on winning at least one
+  // Cloudflare rewrite rule), so it is worth it only when it wins at least one
   // full version over the query form. Measured: two versions (v5 vs v7).
   it('dict+deflate+base32 on the upper path beats A4 on the query form by ≥1 version', () => {
     expect(qVersion('C1', 'A6-32/d+d')).toBeLessThan(qVersion('C1', 'A4-dict'));
@@ -273,28 +256,10 @@ describe('decision pin — the /S/<BASE32> path form is a real upgrade (H3)', ()
   });
 });
 
-describe('decision pin — binary envelope carries the inline variant', () => {
-  // Why this test matters: inline only stays viable because A5 crushes the
-  // percent-encoded JSON baseline; A1 does not even FIT EC Q on C4.
-  it('A5 bits < A1 bits on both inline rows at EC Q', () => {
-    expect(qBits('C3', 'A5-binary')).toBeLessThan(qBits('C3', 'A1-json'));
-    expect(qBits('C4', 'A5-binary')).toBeLessThan(qBits('C4', 'A1-json'));
-  });
-
-  it('the base32 path form never costs more than the query form', () => {
-    expect(qVersion('C3', 'A6-32/bin')).toBeLessThanOrEqual(
-      qVersion('C3', 'A5-binary')
-    );
-    expect(qVersion('C4', 'A6-32/bin')).toBeLessThanOrEqual(
-      qVersion('C4', 'A5-binary')
-    );
-  });
-});
-
 describe('H4 — indirection dominates every compression scheme (kept from P4)', () => {
   // Why this test matters: A7 is the reference lower bound (never the sole
   // shipped shape per decision D1) — every codec is judged by its distance
-  // to this yardstick. Measured: the single-anchor A6-32/bin TIES it (v3).
+  // to this yardstick.
   it('the short-id URL needs the lowest version of the whole benchmark at EC Q', () => {
     const idVersion = qVersion('C5', 'A7-id');
     for (const [rowKey, candidates] of matrix) {

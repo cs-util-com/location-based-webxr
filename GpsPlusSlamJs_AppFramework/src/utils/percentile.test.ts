@@ -44,6 +44,9 @@ describe('nearestRank', () => {
   it('clamps p into [0, 1], as every former copy did', () => {
     expect(nearestRank(10, -0.5)).toBe(1);
     expect(nearestRank(10, 1.5)).toBe(10);
+    // -0 is the lowest rank like +0: the clamp keeps its sign, and the
+    // rank must not depend on it.
+    expect(nearestRank(10, -0)).toBe(1);
   });
 
   it('refuses a non-finite p or a count that is not a positive integer', () => {

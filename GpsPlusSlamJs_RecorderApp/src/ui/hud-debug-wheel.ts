@@ -1,7 +1,7 @@
 /**
- * The in-recording settings wheel - a gear in the AR HUD, visible only with
- * `?debug=1`, that switches alignment presets and compass options DURING a
- * running recording (2026-09-02, rotation-first search plan D8 / M3).
+ * The in-recording settings wheel - a panel opened from the HUD menu, there
+ * only with `?debug=1`, that switches alignment presets and compass options
+ * DURING a running recording.
  *
  * WHY IT EXISTS. The settings modal is reachable only before Enter AR and its
  * values apply on the next session, so a tester comparing candidate configs
@@ -11,9 +11,9 @@
  * re-applies it - what was seen in the field is reproducible offline.
  *
  * TWO TRAPS THE DESIGN ROUTES AROUND (cold-review finding 5):
- * - The recorder SWAPS its store at Start Recording and on replay. A dispatch
- *   into a captured store would be lost with it, so the wheel follows
- *   `storeRef` and re-applies whatever the tester touched to every new store.
+ * - The recorder RESETS its one store at Start Recording, which drops every
+ *   setting the wheel dispatched, so the wheel follows the recording counter
+ *   and re-applies whatever the tester touched to every new recording.
  * - Every alignment setter is a no-op before `setZeroPos` (the `gpsData` slice
  *   is `null` until the first GPS fix). The wheel therefore watches the store
  *   and flushes once it is decided, from a microtask scheduled by the
@@ -21,7 +21,7 @@
  *   middleware's re-entrancy tripwire would (rightly) refuse.
  *
  * RELATIONSHIP TO THE SETTINGS MODAL. The modal's compass block stays the
- * PRE-SESSION persisted default and seeds each new store. The wheel is the
+ * PRE-SESSION persisted default and seeds each new recording. The wheel is the
  * LIVE surface: it persists nothing, and only the CONTROL the tester touched
  * is dispatched (PR #405/#406 review: dispatching every control from the
  * wheel's defaults turned a preset A/B into a compass-config change) - a
@@ -29,10 +29,9 @@
  * every other control its own setter. Untouched controls show the store's
  * values once it is decided.
  *
- * REPLAY. The recorder swaps a REPLAY store through the same `storeRef`; the
- * wheel must not drive it, or a recording made without the wheel would replay
- * against the tester's live config. `main.ts` suspends the wheel while replay
- * owns the store and resumes it for recording stores.
+ * REPLAY. A replay has its own store, which the wheel never sees: a
+ * recording made without the wheel replays against the config in the
+ * recording, never against the tester's live one.
  *
  * See `hud-debug-wheel.ts.md`.
  */
@@ -63,7 +62,10 @@ import {
   SHIPPED_PRESET_ID,
   findAlignmentPreset,
 } from '../alignment-presets';
-import { followStore, type StoreRef } from '../state/store-ref';
+import {
+  followRecordings,
+  selectRecordingCounter,
+} from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
 import {
   createYawChurnTracker,
@@ -350,14 +352,13 @@ function observeYawChurn(
 }
 
 export interface DebugWheelDeps {
-  readonly storeRef: StoreRef<RecorderStore>;
-  /** Where the gear button goes (the `#controls` overlay). */
-  readonly controlsRoot: HTMLElement;
+  /** The live store (the wheel re-applies its settings per recording). */
+  readonly store: RecorderStore;
   /** Where the panel goes (the `#app` DOM-overlay root, so it composites in AR). */
   readonly overlayRoot: HTMLElement;
   /**
    * The AR sun check's switch (sun-overlay plan M3). Local UI state, not a
-   * store setting: never dispatched, never replayed onto a new store.
+   * store setting: never dispatched, never replayed onto a new recording.
    * Resolves to the state actually reached (the safety note can be
    * declined). Absent: no switch is shown.
    */
@@ -367,16 +368,17 @@ export interface DebugWheelDeps {
 export interface DebugWheel {
   attach(): void;
   dispose(): void;
+  /** Whether the panel shows. */
+  isOpen(): boolean;
+  /** Shows or hides the panel (the HUD menu's entry, and its Done). */
+  setOpen(open: boolean): void;
+  toggle(): void;
   /** Current wheel values (not necessarily dispatched - see `touched`). */
   values(): WheelSettings;
   /** Whether the tester changed anything, i.e. whether the wheel dispatches at all. */
   touched(): boolean;
   /** Programmatic change, for the e2e hook; behaves like a tap on each key. */
   set(patch: Partial<WheelSettings>): void;
-  /** Stop driving stores (replay owns the store); changes are held. */
-  suspend(): void;
-  /** Drive stores again; held changes reach the current store if decided. */
-  resume(): void;
   /**
    * Show the sun check's state when the APP changed it (the check turned
    * itself off on attach); a no-op without the box.
@@ -387,31 +389,37 @@ export interface DebugWheel {
 export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
   let current: WheelSettings = WHEEL_DEFAULTS;
   const touched = new Set<WheelControl>();
-  let suspended = false;
   let attached = false;
   let open = false;
   let unfollow: (() => void) | null = null;
-  /** Stores this wheel already applied its settings to (re-applied per swap). */
-  const applied = new WeakSet<object>();
-  /** Churn tracker of the store currently followed (one per store: the fix count restarts per store). */
+  /**
+   * The recording (counter value) this wheel last applied its settings to;
+   * every new recording gets them again.
+   */
+  let appliedRecording: number | null = null;
+  const applied = (store: RecorderStore): boolean =>
+    appliedRecording === selectRecordingCounter(store.getState());
+  /** Churn tracker of the current recording (the fix count restarts per recording). */
   let churn: YawChurnTracker | null = null;
 
   // --- DOM -----------------------------------------------------------------
-  const gear = document.createElement('button');
-  gear.type = 'button';
-  gear.id = 'btn-debug-wheel';
-  gear.className =
-    'bg-gray-700/80 hover:bg-gray-600 text-white font-bold py-2 px-3 rounded-full shadow-lg';
-  gear.setAttribute('aria-label', 'Debug settings');
-  gear.setAttribute('aria-expanded', 'false');
-  gear.textContent = '⚙';
-
+  // Above the bottom controls and left of the map pill (about 3.5 rem wide),
+  // so the map stays in reach while the panel is open; it scrolls when the
+  // viewport is short (a phone held sideways).
   const panel = document.createElement('div');
   panel.id = 'debug-wheel-panel';
   panel.className =
-    'fixed left-2 right-2 bottom-24 z-[65] rounded-xl bg-black/85 text-white text-sm p-3 shadow-lg space-y-2';
+    'fixed left-2 right-[4.5rem] bottom-24 z-[65] max-h-[calc(100dvh-10.5rem)] overflow-y-auto rounded-xl bg-black/85 text-white text-sm p-3 shadow-lg space-y-2';
   panel.hidden = true;
-  gear.setAttribute('aria-controls', panel.id);
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Alignment debug panel');
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.id = 'debug-wheel-close';
+  closeButton.className =
+    'w-full min-h-11 rounded-lg bg-blue-600 hover:bg-blue-500 font-semibold';
+  closeButton.textContent = 'Done';
 
   const readout = document.createElement('div');
   readout.id = 'debug-wheel-readout';
@@ -540,6 +548,7 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     row('heading penalty', penalty)
   );
   if (sunCheck) panel.append(row('sun check (AR)', sunCheck));
+  panel.append(closeButton);
   penalty.parentElement?.append(penaltyHint);
   pairSelect.parentElement?.append(pairHint);
 
@@ -548,10 +557,10 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     store: RecorderStore,
     controls?: ReadonlySet<WheelControl>
   ): void => {
-    if (suspended || touched.size === 0) return;
+    if (touched.size === 0) return;
     if (store.getState().gpsData === null) return; // not decided yet
     dispatchWheelSettings(store, current, controls ?? touched);
-    applied.add(store);
+    appliedRecording = selectRecordingCounter(store.getState());
     log.info(`applied ${JSON.stringify(current)}`);
   };
 
@@ -564,15 +573,9 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
       now.add(k);
     }
     render();
-    // Only the control(s) just touched go out now; a later store swap
+    // Only the control(s) just touched go out now; a later recording
     // re-applies everything ever touched.
-    const store = deps.storeRef.get();
-    // A change held while suspended makes "applied" false for the store the
-    // wheel will resume onto - forget the mark so resume() re-applies rather
-    // than skipping the held change (PR #411 review; unreachable from the UI
-    // today, reachable through the e2e set() hook).
-    if (suspended) applied.delete(store);
-    applyTo(store, now);
+    applyTo(deps.store, now);
   };
 
   const seed = (store: RecorderStore): void => {
@@ -628,17 +631,16 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
   const setOpen = (next: boolean): void => {
     open = next;
     panel.hidden = !next;
-    gear.setAttribute('aria-expanded', String(next));
     if (next)
       readout.textContent = formatWheelReadout(
-        deps.storeRef.get().getState(),
+        deps.store.getState(),
         churn?.summary() ?? null
       );
   };
-  gear.addEventListener('click', () => setOpen(!open));
+  closeButton.addEventListener('click', () => setOpen(false));
 
   /**
-   * Per store: feed the churn tracker on every change (it samples once per
+   * Per recording: feed the churn tracker on every change (it samples once per
    * fix, so the number is ready when the panel opens), refresh the readout
    * while the panel is open, and flush the touched settings once the store
    * becomes decided - from a microtask, outside the dispatch that made it
@@ -660,22 +662,16 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
         seeded = true;
         seed(store);
       }
-      if (
-        touched.size > 0 &&
-        !suspended &&
-        !applied.has(store) &&
-        decided &&
-        !flushScheduled
-      ) {
+      if (touched.size > 0 && !applied(store) && decided && !flushScheduled) {
         flushScheduled = true;
         queueMicrotask(() => {
           flushScheduled = false;
-          if (!applied.has(store)) applyTo(store);
+          if (!applied(store)) applyTo(store);
         });
       }
     };
     const unsubscribe = store.subscribe(listener);
-    // A swapped-in store that is already decided: read it, then apply what was
+    // A recording that is already decided: read it, then apply what was
     // touched (nothing, for an untouched wheel).
     if (store.getState().gpsData !== null) {
       seeded = true;
@@ -691,30 +687,24 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     },
     attach() {
       if (attached) return;
-      deps.controlsRoot.append(gear);
       deps.overlayRoot.append(panel);
       render();
-      unfollow = followStore(deps.storeRef, attachStore);
+      unfollow = followRecordings(deps.store, attachStore);
       attached = true;
     },
     dispose() {
       if (!attached) return;
       unfollow?.();
       unfollow = null;
-      gear.remove();
+      setOpen(false);
       panel.remove();
       attached = false;
     },
+    isOpen: () => open,
+    setOpen,
+    toggle: () => setOpen(!open),
     values: () => current,
     touched: () => touched.size > 0,
     set: (patch) => change(patch),
-    suspend() {
-      suspended = true;
-    },
-    resume() {
-      suspended = false;
-      const store = deps.storeRef.get();
-      if (!applied.has(store)) applyTo(store);
-    },
   };
 }

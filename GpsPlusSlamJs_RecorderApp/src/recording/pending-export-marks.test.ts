@@ -1,8 +1,9 @@
 /**
  * Why these tests matter: these two calls decide whether a recording is
  * offered again after the page dies. Listing must never stop the recording
- * flow and must say so visibly when it fails; releasing must lift the
- * leave-page warning even when the list cannot be written.
+ * flow and must say so visibly when it fails; a share must never release;
+ * a write to the picked file releases only through the proof-checking
+ * release.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,10 +25,15 @@ vi.mock('../ui/toast', () => ({
   showToast: mockShowToast,
   TOAST_DURATION_ERROR: 8000,
 }));
+const { mockRelease } = vi.hoisted(() => ({ mockRelease: vi.fn() }));
+vi.mock('./unfinished-recordings-app', () => ({
+  releaseRecordingFolder: mockRelease,
+}));
 
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingDelivered,
+  recordingWrittenToFile,
 } from './pending-export-marks';
 
 const entry = {
@@ -58,14 +64,58 @@ describe('pending-export-marks', () => {
     );
   });
 
-  // Why: releasing lifts the warning and removes the entry; a failed
-  // removal only logs (the row shows once more and can be removed there).
-  it('lifts the warning and removes the entry, even when removal fails', async () => {
-    mockStore.remove.mockRejectedValueOnce(new Error('locked'));
-    expect(() => releaseRecording('recording-1')).not.toThrow();
+  // Why: a delivered share proves nothing about the zip that arrived; it
+  // lifts the leave warning and must neither take the recording off the
+  // list nor delete its browser copy.
+  it('a delivered share lifts the warning and releases nothing', () => {
+    recordingDelivered();
     expect(mockDisable).toHaveBeenCalledTimes(1);
-    expect(mockStore.remove).toHaveBeenCalledWith('recording-1');
+    expect(mockStore.remove).not.toHaveBeenCalled();
+    expect(mockRelease).not.toHaveBeenCalled();
+  });
+
+  // Why: a zip written to the picked file lifts the warning and hands the
+  // proof to the release, which alone decides; a refusal only logs and
+  // never rejects into the packaging flow.
+  it('a write to the picked file releases with its proof, a refusal only logs', async () => {
+    const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
+    const proof = {
+      kind: 'verified-write',
+      bytes: 9,
+      sizeReadBack: 9,
+      filesInZip: 3,
+    } as const;
+    mockRelease.mockResolvedValueOnce({ kind: 'refused', reason: 'unproven' });
+    expect(() => recordingWrittenToFile(ref, proof)).not.toThrow();
+    expect(mockDisable).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledWith(ref, proof);
     await Promise.resolve();
     expect(mockShowToast).not.toHaveBeenCalled();
+  });
+
+  // Why: a release cut short after its mark is no refusal: the entry is
+  // marked released and the next load deletes the rest of the folder.
+  // The log must say so, not stay silent or claim the copy was kept.
+  it('logs a release cut short after its mark as finished by the next load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
+      mockRelease.mockResolvedValueOnce({ kind: 'interrupted' });
+      recordingWrittenToFile(ref, {
+        kind: 'verified-write',
+        bytes: 9,
+        sizeReadBack: 9,
+        filesInZip: 3,
+      });
+      await vi.waitFor(() =>
+        expect(warn.mock.calls.flat().join(' ')).toContain(
+          'the next load deletes the rest'
+        )
+      );
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('Kept');
+      expect(mockShowToast).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

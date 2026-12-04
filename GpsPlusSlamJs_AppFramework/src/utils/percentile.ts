@@ -12,6 +12,8 @@
  * @see percentile.ts.md
  */
 
+import { clamp01 } from './clamp01.js';
+
 /**
  * The 1-based nearest rank of fraction `p` in a sample of `count` values:
  * `ceil(p * count)`, at least 1. `p` is clamped into [0, 1], as every
@@ -35,7 +37,7 @@ export function nearestRank(count: number, p: number): number {
   if (!Number.isFinite(p)) {
     throw new RangeError(`p must be finite, got ${String(p)}`);
   }
-  const q = Math.min(1, Math.max(0, p));
+  const q = clamp01(p);
   const x = q * count;
   const rank = Math.ceil(x - 2 * x * Number.EPSILON);
   return Math.min(count, Math.max(1, rank));

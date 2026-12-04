@@ -10,13 +10,22 @@
  * (the gallery, the image planes, a retry) charges only bytes beyond its
  * largest earlier read. An entry is known by WHERE its data starts (its
  * local header offset), never by its name: a crafted directory can list one
- * name thousands of times (K0 milestone review R3). Two directory records
- * whose data overlap - one offset under two names, or a shared-kernel bomb -
- * are refused by zip.js's own overlap check, so one offset never stands for
- * more than one record's data.
+ * name thousands of times. Two records at one offset are always refused,
+ * and so is any overlap within a record's header plus compressed size (the
+ * shared-kernel bomb): once for the whole listing when it is walked here,
+ * or by zip.js's own per-read check for an entry listed elsewhere. So one
+ * offset never stands for more than one record's data. The listing's check
+ * does not see an overlap only through a local name, extra field or data
+ * descriptor; each read of such a record is still charged in full under
+ * its own offset, so the archive total still bounds what is inflated.
  */
 
-import { type Entry, type FileEntry, type ZipReader } from '@zip.js/zip.js';
+import {
+  ERR_OVERLAPPING_ENTRY,
+  type Entry,
+  type FileEntry,
+  type ZipReader,
+} from '@zip.js/zip.js';
 
 import {
   ArchiveLimitError,
@@ -26,6 +35,14 @@ import {
   type ArchiveLimits,
 } from './archive-limits.js';
 import { byteCountingStream } from './byte-counting-stream.js';
+import { overlappingRecords } from './zip-entry-overlaps.js';
+
+/**
+ * File entries whose listing was checked for overlaps here, each with the
+ * verdict: true when it overlaps another record of its archive. Weak, so an
+ * entry list the caller drops is not kept alive by it.
+ */
+const overlapVerdicts = new WeakMap<Entry, boolean>();
 
 /**
  * The central directory's entries, walked one at a time and refused once
@@ -34,7 +51,13 @@ import { byteCountingStream } from './byte-counting-stream.js';
  * zip.js has read the directory's BYTES whole by then - the size its end
  * record declares, in one read - so this cap does not bound them: a reader
  * with a single-read cap does (`new ByteSourceReader(source,
- * limits.maxDirectoryBytes)`, K0 milestone review R4).
+ * limits.maxDirectoryBytes)`).
+ *
+ * The listing's file records are checked for overlaps once, sorted by
+ * offset (`zip-entry-overlaps.ts`): a read of a record that overlaps
+ * another is refused, and the readers below skip zip.js's per-read check,
+ * which compares each read with every earlier one (n(n-1)/2 comparisons
+ * for n reads). Directory records are never read, so they are left out.
  */
 export async function listZipEntriesCapped(
   reader: ZipReader<unknown>,
@@ -51,6 +74,9 @@ export async function listZipEntriesCapped(
     }
     entries.push(entry);
   }
+  const files = entries.filter((e): e is FileEntry => !e.directory);
+  const overlapping = overlappingRecords(files);
+  for (const file of files) overlapVerdicts.set(file, overlapping.has(file));
   return entries;
 }
 
@@ -119,8 +145,8 @@ export class DecompressionBudget {
  * Inflate one entry through a byte counter that charges the budget as each
  * chunk arrives, handing the counted stream to `consume` as a Response
  * body. zip.js writes straight into the counter's writable, so nothing is
- * collected in page memory on the way (K0 milestone review R5): a Blob is
- * assembled by `Response.blob()` (outside the JS heap in a browser).
+ * collected in page memory on the way: a Blob is assembled by
+ * `Response.blob()` (outside the JS heap in a browser).
  */
 async function readCounted<T>(
   entry: FileEntry,
@@ -129,6 +155,8 @@ async function readCounted<T>(
   consume: (body: Response) => Promise<T>
 ): Promise<T> {
   if (maxEntryBytes !== undefined) assertCap('maxEntryBytes', maxEntryBytes);
+  const overlaps = overlapVerdicts.get(entry);
+  if (overlaps === true) throw new Error(ERR_OVERLAPPING_ENTRY);
   const cap = Math.min(budget.maxEntryBytes, maxEntryBytes ?? Infinity);
   /** The cap error, kept in case zip.js wraps the stream's abort reason. */
   let limitError: ArchiveLimitError | null = null;
@@ -146,9 +174,12 @@ async function readCounted<T>(
   consumed.catch(() => undefined); // its error is the read's, thrown below
   try {
     // The overlap check is what makes the offset a sound key: a second
-    // record over data another record already read is refused, never
-    // charged as a free re-read.
-    await entry.getData(counter.writable, { checkOverlappingEntry: true });
+    // record over another record's data is refused, never charged as a
+    // free re-read. An entry this module listed was checked with its whole
+    // listing; any other gets zip.js's per-read check.
+    await entry.getData(counter.writable, {
+      checkOverlappingEntry: overlaps === undefined,
+    });
   } catch (err) {
     // The cap's own error wins over however zip.js reports the abort.
     throw limitError ?? err;

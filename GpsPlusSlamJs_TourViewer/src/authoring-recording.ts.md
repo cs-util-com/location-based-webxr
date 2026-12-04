@@ -48,7 +48,8 @@ loads. Plan:
 - `RECORDING_BYTES_PER_SECOND`, `LOW_STORAGE_BYTES`,
   `lowStorageWarning(estimate): string | null` - the measured write rate, the
   free-space threshold derived from it, and the warning the panel shows at
-  opt-in (null with room, or without a usable estimate). See "Storage cost".
+  opt-in (null with room, or without a usable estimate, read through the
+  framework's `utils/free-storage`). See "Storage cost".
 - `type RecordingStatus`.
 
 ## Invariants & assumptions

@@ -47,6 +47,8 @@ const {
     scenario?: {
       currentScenarioName?: string;
     };
+    routing?: { currentScreen: string };
+    unfinishedSheet?: Record<string, unknown>;
     refPoints?: {
       entries: ReadonlyArray<{
         id: string;
@@ -66,6 +68,19 @@ const {
     },
     scenario: {
       currentScenarioName: '',
+    },
+    routing: { currentScreen: 'ar' },
+    // Loaded with nothing incomplete: Enter AR is not blocked.
+    unfinishedSheet: {
+      loaded: true,
+      loadFailed: false,
+      checking: false,
+      failedAgain: false,
+      cards: [],
+      queue: null,
+      queueStop: null,
+      dialog: null,
+      space: null,
     },
     refPoints: { entries: [] },
   };
@@ -93,15 +108,21 @@ const {
       // selectors (and exports like `getImportedRefPoints`) observe
       // the write. Legacy `refPoints/*` actions were removed in
       // 5.7a-3 Option C.
-      if (action?.type === 'refPoints/setImportedRefPointEntries') {
+      const type = action?.type ?? '';
+      if (type === 'refPoints/setImportedRefPointEntries') {
         mockState.refPoints = {
-          entries: action.payload as NonNullable<
+          entries: action?.payload as NonNullable<
             typeof mockState.refPoints
           >['entries'],
         };
-      } else if (action?.type === 'refPoints/resetRefPoints') {
+      } else if (type === 'slamApp/resetState') {
+        // A reset (a new recording) also drops the packaging slice, as the
+        // real store's reset does, so a test sees what a reset drops.
+        delete (mockState as Record<string, unknown>).sessionExport;
         mockState.refPoints = { entries: [] };
-      } else if (action?.type?.startsWith('sessionExport/')) {
+      } else if (type === 'refPoints/resetRefPoints') {
+        mockState.refPoints = { entries: [] };
+      } else if (type.startsWith('sessionExport/')) {
         // The packaging job reads its own start back, so the slice runs its
         // real reducer here (wired in after the imports).
         (mockState as Record<string, unknown>).sessionExport =
@@ -109,10 +130,10 @@ const {
             (mockState as Record<string, unknown>).sessionExport,
             action
           );
-      } else if (action?.type === 'scenario/setCurrentScenarioName') {
+      } else if (type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
-          currentScenarioName: action.payload as string,
+          currentScenarioName: action?.payload as string,
         };
       }
     },
@@ -169,16 +190,20 @@ vi.mock('./state/recorder-store', async () => {
   );
   return {
     ...actual,
-    // A new store starts with a fresh packaging slice, like the real one.
-    createRecorderStore: () => {
+    // The store starts with a fresh packaging slice and no ref points, like
+    // the real one.
+    createRecorderStore: vi.fn(() => {
       delete (mockState as Record<string, unknown>).sessionExport;
+      mockState.refPoints = { entries: [] };
       return mockStore;
-    },
+    }),
   };
 });
 
 // Mock dependencies that handleScenarioChange uses
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   setCurrentScenario: vi.fn().mockResolvedValue(null),
   getCurrentScenarioHandle: vi.fn().mockReturnValue(null),
   initStorage: vi.fn().mockResolvedValue([]),
@@ -228,9 +253,6 @@ vi.mock('./storage/scenario-zip-export', () => ({
   exportScenarioSessionAsZip: vi
     .fn()
     .mockResolvedValue({ blob: new Blob(['test']), fileCount: 1 }),
-  exportStoredRecordingAsZip: vi
-    .fn()
-    .mockResolvedValue({ blob: new Blob(['stored']), fileCount: 1 }),
 }));
 
 // The durable not-yet-packaged list touches OPFS, absent here.
@@ -450,8 +472,8 @@ vi.mock('./state/recording-options', () => {
         gpsAlignmentMarkers: true,
         compassCubes: true,
       },
-      loopClosureDebug: { detectorEnabled: false },
       arSpaceCorrection: { applyEnabled: false },
+      revisitCorrection: { enabled: false },
     }),
   };
 });
@@ -478,7 +500,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopImageCapture: vi.fn(),
   startDepthCapture: vi.fn(),
   stopDepthCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   getScene: vi.fn().mockReturnValue(null),
   getCamera: vi.fn().mockReturnValue(null),
   getArWorldGroup: vi.fn().mockReturnValue(null),
@@ -486,6 +507,10 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   getImageCaptureFrameCount: vi.fn().mockReturnValue(0),
   getDepthSampleCount: vi.fn().mockReturnValue(0),
 }));
+
+// The scene wiring is replaced so a test can say which AR-session
+// resources it leaves (the default mocks give no scene, so it never runs).
+vi.mock('./ar/wire-ar-scene', () => ({ wireArScene: vi.fn() }));
 
 /**
  * Extract the `callbacks` struct handed to the mocked initAR (4th argument).
@@ -1120,6 +1145,36 @@ describe('AR Tracking Lost Callback', () => {
     // Store + callbacks arrive together in the tracking group.
     expect(callbacks.tracking?.store).toBeDefined();
     expect(typeof callbacks.tracking?.onLost).toBe('function');
+  });
+
+  it('feeds AR tracking into the one store that each new recording resets', async () => {
+    // Why this test matters: the AR session keeps the tracking store it got
+    // at Enter-AR for its whole life, and nothing re-points it any more. If
+    // Start Recording built a new store, or the AR session got a store of its
+    // own, every pose after the second Start Recording would land in a store
+    // no view reads and the tracking HUD would stay on "AR LOST".
+    const {
+      handleEnterARForTesting,
+      handleStartRecordingForTesting,
+      handleStopRecordingForTesting,
+    } = await import('./main');
+    const { createRecorderStore } = await import('./state/recorder-store');
+    const built = vi.mocked(createRecorderStore).mock.calls.length;
+
+    await handleEnterARForTesting();
+    const tracking = (await getInitArCallbacks()).tracking?.store;
+    expect(tracking).toBeDefined();
+    const dispatch = vi.spyOn(tracking!, 'dispatch');
+    await handleStartRecordingForTesting();
+    await handleStopRecordingForTesting();
+    await handleStartRecordingForTesting();
+
+    const resets = dispatch.mock.calls.filter(
+      ([action]) => (action as { type?: string }).type === 'slamApp/resetState'
+    );
+    expect(resets).toHaveLength(2);
+    expect(vi.mocked(createRecorderStore).mock.calls.length).toBe(built);
+    dispatch.mockRestore();
   });
 
   /**
@@ -2024,12 +2079,11 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(resetExternalForNewRecording).toHaveBeenCalled();
   });
 
-  // Why this test matters: Bug 7 (SPA audit) — clearSessionRefPointUsage
-  // was dispatched to the old store before createNewStore() replaced it,
-  // making the dispatch a no-op. The new store starts with clean state by
-  // default, so the dispatch was redundant. This test documents that the
-  // redundant call was removed.
-  it('does not dispatch clearSessionRefPointUsage to old store', async () => {
+  // Why this test matters: clearSessionRefPointUsage was dispatched right
+  // before the store was replaced, so it did nothing. The reset now clears
+  // that state, so the dispatch stays redundant. This test documents that
+  // the redundant call was removed.
+  it('does not dispatch clearSessionRefPointUsage before the reset', async () => {
     // Get the mock store and spy on dispatch
     const { createRecorderStore } = await import('./state/recorder-store');
     const store = createRecorderStore();
@@ -2081,6 +2135,49 @@ describe('resetForNewRecording (soft reset)', () => {
     });
     // Imported ref points should be preserved
     expect(getImportedRefPoints()).toHaveLength(1);
+  });
+
+  // Why this test matters: the soft reset resets the store, which clears its
+  // ref points. The folder status must show the imported points the
+  // user still has, and the store the app uses afterwards must still hold
+  // them (the proximity check and the picker read it), while the finished
+  // session's own marks stay behind with that session.
+  it('keeps the imported ref points and shows their count after the reset', async () => {
+    vi.mocked(hasReadFolderPermission).mockResolvedValue(true);
+    vi.mocked(getReadFolderHandle).mockReturnValue({
+      name: 'TestFolder',
+    } as unknown as FileSystemDirectoryHandle);
+    vi.mocked(updateFolderStatus).mockClear();
+
+    setImportedRefPointsForTesting([
+      { id: 'bench', name: 'bench', lat: 50, lon: 8 },
+      { id: 'tree', name: 'tree', lat: 50.1, lon: 8.1 },
+    ]);
+    // A mark of the finished session (timestamp > 0) is not an import.
+    mockState.refPoints = {
+      entries: [
+        ...(mockState.refPoints?.entries ?? []),
+        {
+          id: 'gate',
+          timestamp: 1234,
+          rawGpsPoint: { id: 'g', latitude: 50.2, longitude: 8.2 },
+        },
+      ],
+    };
+
+    await resetForNewRecording();
+
+    expect(vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0]).toBe(
+      '✅ TestFolder (2 ref pts)'
+    );
+    expect(getImportedRefPoints().map((p) => p.h3Index)).toEqual([
+      'bench',
+      'tree',
+    ]);
+    expect(mockState.refPoints?.entries.map((e) => e.id)).toEqual([
+      'bench',
+      'tree',
+    ]);
   });
 
   // Why this test matters: When the read folder permission has been revoked
@@ -2521,39 +2618,73 @@ describe('collectTrackerErrors', () => {
    * trackers and appends human-readable error messages. Verifying the helper
    * ensures consistent error reporting across tracker types.
    */
-  it('should collect errors and reset tracker when failures exist', async () => {
+  it('should collect errors and leave the tracker untouched', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
-      getFailureCount: vi.fn().mockReturnValue(5),
+      getTotalFailureCount: vi.fn().mockReturnValue(5),
       reset: vi.fn(),
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image write failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image write failures`,
+      errors
+    );
 
     expect(errors).toEqual(['5 image write failures']);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    // Read only: the stop flow clears the trackers after the summary, so a
+    // Stop retried after a throw reads the same counts.
+    expect(mockTracker.reset).not.toHaveBeenCalled();
   });
 
   /**
    * Why this test matters:
    * When a tracker has zero failures, no error string should be pushed.
-   * The tracker should still be reset (cleanup).
    */
-  it('should reset tracker but not add errors when failure count is zero', async () => {
+  it('should add no errors when failure count is zero', async () => {
     const { collectTrackerErrors } = await import('./main');
 
     const mockTracker = {
-      getFailureCount: vi.fn().mockReturnValue(0),
+      getTotalFailureCount: vi.fn().mockReturnValue(0),
       reset: vi.fn(),
     };
     const errors: string[] = [];
 
-    collectTrackerErrors(mockTracker, 'image capture failures', errors);
+    collectTrackerErrors(
+      mockTracker,
+      (n) => `${n} image capture failures`,
+      errors
+    );
 
     expect(errors).toHaveLength(0);
-    expect(mockTracker.reset).toHaveBeenCalled();
+    expect(mockTracker.reset).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Why this test matters:
+   * every failed frame write is an image missing from the zip. A storage that
+   * fails on and off (a nearly full one: a small JPEG fits, a large one does
+   * not) resets the tracker's consecutive count on each success, and the
+   * summary used to read that count: it showed the last streak, or nothing,
+   * for a zip with images missing all over. It must report every failure.
+   */
+  it('reports every failed write, not only the last streak', async () => {
+    const { collectTrackerErrors } = await import('./main');
+    const { createWriteFailureTracker } =
+      await import('./storage/write-failure-tracker');
+    const tracker = createWriteFailureTracker({ onWarning: vi.fn() });
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordSuccess();
+    tracker.recordFailure(new Error('quota'));
+    tracker.recordSuccess();
+    const errors: string[] = [];
+
+    collectTrackerErrors(tracker, (n) => `${n} image write failures`, errors);
+
+    expect(errors).toEqual(['3 image write failures']);
   });
 
   /**
@@ -2566,7 +2697,7 @@ describe('collectTrackerErrors', () => {
 
     const errors: string[] = [];
 
-    collectTrackerErrors(null, 'image write failures', errors);
+    collectTrackerErrors(null, (n) => `${n} image write failures`, errors);
 
     expect(errors).toHaveLength(0);
   });
@@ -3189,5 +3320,110 @@ describe('handleRefPointIndexingSettled', () => {
 
     expect(setFolderImportProgress).toHaveBeenCalledWith(null);
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Revisit correction log', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    vi.mocked(getScene).mockReturnValue(null);
+    vi.mocked(getArWorldGroup).mockReturnValue(null);
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the copy button outlives the session, so the
+   * log is kept after AR ends. An Enter AR with the setting off has no log
+   * of its own, and the menu must not hand out the earlier session's as
+   * this one's.
+   */
+  it('forgets the earlier log when the next AR session runs without it', async () => {
+    const { getScene, getArWorldGroup } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { wireArScene } = await import('./ar/wire-ar-scene');
+    const { handleEnterARForTesting, getRevisitLogForTesting } =
+      await import('./main');
+    vi.mocked(getScene).mockReturnValue({} as never);
+    vi.mocked(getArWorldGroup).mockReturnValue({} as never);
+    const withRevisit = (on: boolean) =>
+      vi.mocked(wireArScene).mockImplementationOnce(({ resources }) => {
+        resources.revisitCorrection = on
+          ? ({ logText: () => 'first session log' } as never)
+          : null;
+      });
+
+    withRevisit(true);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBe('first session log');
+
+    withRevisit(false);
+    await handleEnterARForTesting();
+    expect(getRevisitLogForTesting()).toBeNull();
+  });
+});
+
+describe('Enter AR start block', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+
+  afterEach(() => {
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    resetMainState();
+  });
+
+  /**
+   * Why this test matters: the block before a new recording rested only on
+   * a disabled button and the sheet's backdrop. Any other way to call Enter
+   * AR (a stale handler, a test hook) must still be refused while the list
+   * of incomplete zips is not known or not decided.
+   */
+  it('refuses to enter AR while the start is blocked', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { showError } = await import('./ui/hud');
+    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { handleEnterARForTesting } = await import('./main');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    // It rejects, so the HUD keeps the setup screen and hides Start (the
+    // HUD's own test pins that), and says why.
+    await expect(handleEnterARForTesting()).rejects.toThrow(UNFINISHED_HINT);
+    expect(initAR).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
+
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    await handleEnterARForTesting();
+    expect(initAR).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Why this test matters: Start is a tap of its own. A Start button left
+   * on screen (a stale AR screen, a store swap) must not begin a recording
+   * while an incomplete zip waits for a decision.
+   */
+  it('refuses the Start tap while the start is blocked', async () => {
+    const { showRecordingControls, showError } = await import('./ui/hud');
+    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { handleStartTapForTesting } = await import('./main');
+    setCurrentScenarioName('TestScenario');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    await handleStartTapForTesting();
+    expect(showRecordingControls).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
+
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    await handleStartTapForTesting();
+    expect(showRecordingControls).toHaveBeenCalled();
   });
 });

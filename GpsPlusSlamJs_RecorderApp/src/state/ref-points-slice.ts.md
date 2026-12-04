@@ -26,6 +26,7 @@ collapses the two.
 | `selectRefPointEntries(state)`                   | selector | Memoised; returns a stable empty sentinel when no entries.                                                                                                                |
 | `selectKnownAnchorsByCell(state)`                | selector | Memoised; groups by H3 cell `id`; first-non-null `name` per cell wins.                                                                                                    |
 | `selectImportedKnownAnchors(state)`              | selector | Memoised; filters entries by `timestamp === 0` (sidecar imports) and maps to `KnownGeoAnchor[]`. Mirrors the legacy `selectCachedKnownRefPoints` output (Option C, §A.6). |
+| `selectImportedRefPointEntries(state)`           | selector | Memoised; the imported entries (`timestamp === 0`) in order, the one home of that marker; a stable empty sentinel when none.                                              |
 | `countEntriesByCellInSession(state, start, end)` | helper   | `Map<id, count>` filtered by inclusive timestamp range.                                                                                                                   |
 
 ## Invariants
@@ -51,4 +52,6 @@ collapses the two.
   `selectKnownAnchorsByCell` (grouping, first-non-null name, lat/lon
   surface, memoisation), `selectImportedKnownAnchors` (timestamp-0
   filter, displayName fallback, memoisation, stable empty sentinel),
+  `selectImportedRefPointEntries` (timestamp-0 filter keeping whole
+  entries in order, memoisation, stable empty sentinel),
   and `countEntriesByCellInSession` (inclusive range filtering).

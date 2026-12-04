@@ -17,7 +17,7 @@ mirror — `selectFrameTilesInWebXR` is now the sole source.
 
 ## Responsibilities
 
-- Subscribe to the active store in `StoreRef<RecorderStore>` and run
+- Subscribe to `options.store` and run
   `selectFrameTilesInWebXR` on every dispatch. The selector is
   reselect-memoised over `state.gpsData`, so the subscribe handler is
   cheap when no frame was added.
@@ -31,15 +31,17 @@ mirror — `selectFrameTilesInWebXR` is now the sole source.
      `createImageBitmap` in production),
   4. call `visualizer.addTile(frame, texture)`.
 - Texture-leak guard: `decodeTexture` is async, so the subscriber may
-  be disposed (or the store swapped) while a decode is in flight. If
-  `disposed` is true after the decode resolves, the wirer disposes the
+  be disposed (or a new recording start) while a decode is in flight. If
+  `disposed` is true, or the recording counter moved, after the decode resolves, the wirer disposes the
   freshly decoded `THREE.Texture` itself instead of handing it to the
   visualizer — otherwise that texture's GPU resources would leak, since
   only the visualizer disposes the textures it actually receives.
-- De-duplicate by `imageFile` within a single store lifetime via an
+- De-duplicate by `imageFile` within a single recording via an
   internal `Set<string>`.
-- React to store swaps (F1 pattern): clear the visualizer, reset the
-  processed-set by re-attaching to the new store.
+- Start each recording empty: the wirer follows the recording counter
+  (`followRecordings` in `state/recording-counter.ts`); when the one store
+  is reset for a new recording it clears the visualizer and the
+  processed-set and attaches again. A replay passes its own store.
 
 ## Why dependency injection of `blobSource` and `decodeTexture`
 

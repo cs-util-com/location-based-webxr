@@ -14,9 +14,12 @@
 
 import { DEFAULT_SCENARIO } from '../storage/session-zip-naming';
 import type { FailureTracker } from 'gps-plus-slam-app-framework/utils/failure-tracker';
+import type { StoreSubscriptions } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { SyncManager } from '../storage/sync-manager';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 import type { ImageQualityClient } from './image-quality-client';
+import type { PerfSampleWindow } from './perf-sample-window';
+import type { SessionLogCollector } from './session-log-collector';
 
 /**
  * Single fallback used everywhere a scenario name is needed but unavailable.
@@ -68,8 +71,11 @@ export interface SessionRuntime {
    * and Share uses it only when the two names agree.
    */
   keptZip: { readonly sessionName: string; readonly blob: Blob } | null;
-  /** Teardown for this recording's store subscriptions. */
-  unsubscribeStore: (() => void) | null;
+  /**
+   * Teardown for this recording's store subscriptions; its `refreshMap()`
+   * redraws the live map once when it is shown again.
+   */
+  unsubscribeStore: StoreSubscriptions | null;
   /**
    * Off-thread blur/blackness analyzer worker for this recording (null when the
    * quality gate is disabled). Owned here: created on start, disposed on stop.
@@ -84,4 +90,16 @@ export interface SessionRuntime {
    * on stop.
    */
   absCompassHudTimer: ReturnType<typeof setInterval> | null;
+  /**
+   * This recording's perf samples (a `perf-sample` note every 10 s). Created
+   * right after `startSession`; finished, which writes the partial window,
+   * when the live feeds stop.
+   */
+  perfSamples: PerfSampleWindow | null;
+  /**
+   * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
+   * Opened at Start and collecting until the summary is left (so a
+   * packaging failure after Stop is in it), then closed and dropped.
+   */
+  logCollector: SessionLogCollector | null;
 }

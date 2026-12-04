@@ -98,8 +98,8 @@ export interface RecordingOptionsInput {
   visualization?: Partial<VisualizationOptions>;
   qr?: Partial<QrCaptureOptions>;
   compassDebug?: Partial<CompassDebugOptions>;
-  loopClosureDebug?: Partial<LoopClosureDebugOptions>;
   arSpaceCorrection?: Partial<ArSpaceCorrectionOptions>;
+  revisitCorrection?: Partial<RevisitCorrectionOptions>;
 }
 
 /**
@@ -153,24 +153,6 @@ export interface CompassDebugOptions {
 }
 
 /**
- * Live loop-closure capture toggles (experimental, default OFF).
- *
- * When `detectorEnabled` is on, the recorder feeds every AR frame's raw WebXR
- * pose into the library's `createLoopClosureHandler`, so an AR relocalization
- * jump (>1 m between consecutive frames) dispatches `arLoopClosureDetected`
- * into the session store — and therefore into the recording. This is the
- * missing producer that has kept the whole corpus loop-closure-free (the
- * pair-refresh T5 verdict is blocked on such recordings). It also changes the
- * LIVE alignment (each closure Bézier-deforms the stored trajectory), which is
- * why it stays an operator opt-in. See
- * GpsPlusSlamJs_Docs/docs/2026-07-06-2228-recorder-loop-closure-detector-wiring-plan.md.
- */
-export interface LoopClosureDebugOptions {
-  /** Wire the live loop-closure handler into the AR frame loop. Default OFF. */
-  detectorEnabled: boolean;
-}
-
-/**
  * The AR-space content correction after an ARCore relocalization. The
  * observation of each relocalization is always recorded; this group only
  * decides whether the scene content (GPS markers, frame tiles, the QR debug
@@ -180,6 +162,17 @@ export interface LoopClosureDebugOptions {
 export interface ArSpaceCorrectionOptions {
   /** Correct AR content after a relocalization. Default ON. */
   applyEnabled: boolean;
+}
+
+/**
+ * The revisit correction: a worker recognises places the camera saw
+ * before and corrects the drift of the raw odometry; the frame tiles placed
+ * before move onto the corrected path, and each correction is recorded.
+ * Read once at Enter AR. Experimental, default OFF.
+ */
+export interface RevisitCorrectionOptions {
+  /** Run the revisit correction worker in AR sessions. Default OFF. */
+  enabled: boolean;
 }
 
 /**
@@ -524,10 +517,10 @@ export type RecordingOptions = {
   qr: QrCaptureOptions;
   /** Compass alignment debug toggles (Stage 0 / Stage C / consistency gate) */
   compassDebug: CompassDebugOptions;
-  /** Live loop-closure capture toggles (experimental, default OFF) */
-  loopClosureDebug: LoopClosureDebugOptions;
   /** AR content correction after a relocalization (default ON) */
   arSpaceCorrection: ArSpaceCorrectionOptions;
+  /** Revisit correction of the odometry drift (default OFF) */
+  revisitCorrection: RevisitCorrectionOptions;
 };
 
 // --- Constants ---
@@ -636,16 +629,15 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     consensusSolverComparison: false,
     voteWeight: 0.1,
   },
-  loopClosureDebug: {
-    // OFF by default: with it ON every AR relocalization jump dispatches
-    // arLoopClosureDetected into the recording AND deforms the live
-    // alignment — an experimental capture feature until corpus-validated.
-    detectorEnabled: false,
-  },
   arSpaceCorrection: {
     // ON by default: the correction only moves scene content; the
     // observation itself is recorded with the setting on or off.
     applyEnabled: true,
+  },
+  revisitCorrection: {
+    // OFF by default: an experimental worker that re-places the frame
+    // tiles when it recognises a revisited place.
+    enabled: false,
   },
 };
 
@@ -848,23 +840,6 @@ export function compassStoreOptions(
     enableConsensusSolverComparison: compass.consensusSolverComparison,
     compassVoteWeight: priorActive ? compass.voteWeight : undefined,
   };
-}
-
-/**
- * Validate and normalize the loop-closure capture toggles. Boolean-or-default
- * per field; a missing/corrupted/pre-feature value falls back to the OFF
- * default so a bad persisted value can never silently wire the detector in.
- */
-export function validateLoopClosureDebugOptions(
-  options: Partial<LoopClosureDebugOptions>
-): LoopClosureDebugOptions {
-  return validateOptionFields(
-    options,
-    DEFAULT_RECORDING_OPTIONS.loopClosureDebug,
-    {
-      detectorEnabled: { kind: 'bool' },
-    }
-  );
 }
 
 /**
@@ -1133,6 +1108,23 @@ export function validateArSpaceCorrectionOptions(
 }
 
 /**
+ * Validate and normalize the revisit correction toggle. Boolean-or-default:
+ * a missing, corrupted or pre-feature value falls back to the OFF default,
+ * so only an explicit `true` switches the worker on.
+ */
+export function validateRevisitCorrectionOptions(
+  options: Partial<RevisitCorrectionOptions> = {}
+): RevisitCorrectionOptions {
+  return validateOptionFields(
+    options,
+    DEFAULT_RECORDING_OPTIONS.revisitCorrection,
+    {
+      enabled: { kind: 'bool' },
+    }
+  );
+}
+
+/**
  * Validate and normalize a full RecordingOptions object.
  * Merges with defaults and clamps invalid values.
  *
@@ -1157,11 +1149,11 @@ export function validateRecordingOptions(
     visualization: validateVisualizationOptions(options.visualization ?? {}),
     qr: validateQrOptions(options.qr ?? {}),
     compassDebug: validateCompassDebugOptions(options.compassDebug ?? {}),
-    loopClosureDebug: validateLoopClosureDebugOptions(
-      options.loopClosureDebug ?? {}
-    ),
     arSpaceCorrection: validateArSpaceCorrectionOptions(
       options.arSpaceCorrection
+    ),
+    revisitCorrection: validateRevisitCorrectionOptions(
+      options.revisitCorrection
     ),
   };
 }

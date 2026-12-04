@@ -33,13 +33,14 @@ the library default is off.
     this limit alone.
 - `fetchTile(tile, { signal?, speculative? })` - `OsmDataSource`.
 - `sourceId` - `static:<host>`; `attribution` - the OSM attribution.
-- `OSM_TILES_BASE_URL` - the project's own host
-  (`https://osm-tiles.csutil.workers.dev`); used only when a consumer passes it.
-  Every city loader of the workspace does: OsmDemo's worker (unless
-  `tiles=off`), the Tour Editor's globe city worker (through the Globe
-  core's `staticTilesBaseUrl`) and the design system's globe lab worker.
 
 ## Behaviour
+
+The host's paths (`osm/v{schema}/`, `fill/v{schema}/`,
+`report/v{schema}/`, `.json.gz`) and the project's own host
+`OSM_TILES_BASE_URL` come from `osm-tiles-routes.ts` (this module does not
+export them), which the `osm-tiles` Worker imports too, so the two never
+spell a path apart.
 
 1. `GET {origin}/osm/v{schema}/{tile}.json.gz`.
    - 200: the body is the Overpass answer (the host sends `Content-Encoding`,
@@ -292,4 +293,8 @@ const source = new CachingSource(
   overtaken by an answer in its millisecond does not mark it, a fill POST
   sent in its read's 404 millisecond does), the poll timings (`slotWaitMs`
   for the wait), the bounded wait, the memory expiring, abort, the base URL check, and the property test.
+- `static-tile-source.routes.test.ts`: every request URL (read, re-read,
+  report, fill) built from the paths of `osm-tiles-routes.ts`.
+- `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against
+  the Worker's real routes.
 - `city/city-data.test.ts`: `createCityTileSource` with and without the option.

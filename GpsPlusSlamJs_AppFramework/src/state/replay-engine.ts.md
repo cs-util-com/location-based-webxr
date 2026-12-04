@@ -10,20 +10,29 @@ Controls timed playback of recorded AR+GPS sessions by dispatching Redux actions
 
 Pure function that extracts an absolute epoch-ms timestamp from a Redux action.
 
-| Action type                   | Timestamp source                                                                        | Returns  |
-| ----------------------------- | --------------------------------------------------------------------------------------- | -------- |
-| `gpsData/recordGpsEvent`      | `payload.rawGpsPoint.timestamp` (new) or `payload.gpsPoint.timestamp` (old recordings)  | epoch ms |
-| `gpsData/recordGpsEventBatch` | the FIRST event with a finite time, read like the single action (core 1.26)             | epoch ms |
-| `recorder/startSession`       | `payload.startTime`                                                                     | epoch ms |
-| `gpsData/markReferencePoint`  | `payload.timestamp`, fallback to `rawGpsPoint.timestamp` or `gpsPoint.timestamp`        | epoch ms |
-| `recorder/recordDepthSample`  | _(ignored — uses performance.now)_                                                      | `null`   |
-| `diagnostics/note`            | `payload.atMs` (epoch ms by contract, see `diagnostics-action.ts`)                      | epoch ms |
-| `phaseMarkers/phaseMarked`    | `payload.timestamp` when finite and positive (epoch ms at the tap; the slice accepts 0) | epoch ms |
-| `refPoints/addRefPointEntry`  | `payload.timestamp` when finite and positive (the migration writes 0 for "unknown")     | epoch ms |
-| `recorder/endSession`         | _(no timestamp)_                                                                        | `null`   |
-| All other types               | _(no known timestamp location)_                                                         | `null`   |
+| Action type                                                        | Timestamp source                                                                       | Returns  |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------- |
+| `gpsData/recordGpsEvent`                                           | `payload.rawGpsPoint.timestamp` (new) or `payload.gpsPoint.timestamp` (old recordings) | epoch ms |
+| `gpsData/recordGpsEventBatch`                                      | the FIRST event with a finite time, read like the single action (core 1.26)            | epoch ms |
+| `recording/startSession`                                           | `payload.startTime`                                                                    | epoch ms |
+| `gpsData/markReferencePoint`                                       | `payload.timestamp`, fallback to `rawGpsPoint.timestamp` or `gpsPoint.timestamp`       | epoch ms |
+| `recording/recordDepthSample` (read from `recordDepthSample.type`) | _(ignored, replayed in recorded order)_                                                | `null`   |
+| `diagnostics/note`                                                 | `payload.atMs` (epoch ms by contract, see `diagnostics-action.ts`)                     | epoch ms |
+| `phaseMarkers/phaseMarked`                                         | `payload.timestamp` when finite and positive (older recordings only; may carry 0)      | epoch ms |
+| `recording/endSession`                                             | _(no timestamp)_                                                                       | `null`   |
+| All other types                                                    | _(no known timestamp location)_                                                        | `null`   |
 
 **Critical invariant (Risk R4):** `depthSample` uses `performance.now()` (relative to page load), NOT epoch ms. Returning it would mix clock domains and produce garbage delays.
+
+It knows the framework's own actions only. An app whose recordings carry timed actions of its own (the RecorderApp's ref point entry) passes a reader to the engine (`timestampOf`, below) that reads those and hands every other action to this function.
+
+### `payloadEpochTimestamp(action: ReplayAction): number | null`
+
+The action's `payload.timestamp` when it is a positive finite number (epoch ms, read by `utils/finite-positive.ts`), else `null`; a missing or non-object payload gives `null`. A recorded `0` means "unknown" (a legacy migration may write it): pacing on it, or on a negative value, would turn the delay after the action into the max clamp. The phase marker case uses it, and so do the apps' readers, so the rule has one implementation.
+
+### `type ActionTimestampReader` and `interface ReplayEngineOptions`
+
+`ActionTimestampReader = (action: ReplayAction) => number | null`. `ReplayEngineOptions.timestampOf?: ActionTimestampReader` sets how the engine reads each action's pacing time; the default is `extractActionTimestamp`.
 
 ### `computeInterActionDelay(currentTs, nextTs, speedFactor, maxDelay?): number`
 
@@ -40,7 +49,7 @@ Exported constant: `30_000` (30 seconds). Prevents indefinite waits on stale rec
 
 ### `class ReplayEngine`
 
-Async controller with state machine: `idle → playing → paused → playing → completed`.
+Async controller with state machine: `idle → playing → paused → playing → completed`. `new ReplayEngine(options?: ReplayEngineOptions)`: the delay between two actions is computed from `options.timestampOf` (default `extractActionTimestamp`).
 
 | Method                              | Description                                                                              |
 | ----------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -117,4 +126,6 @@ engine.dispose();
   - `abortableDelay listener cleanup`: 1 case verifying abort listeners are removed when timeouts complete normally
   - `play() cancellation`: 1 case verifying second `play()` cancels the first
   - `setSpeed() validation`: 5 cases covering zero, negative, NaN, Infinity, and valid inputs
+  - `payloadEpochTimestamp`: a positive finite time, every refused value, a missing payload
+  - `ReplayEngine with an app timestamp reader`: the engine paces an app action by the given reader, and without one by `extractActionTimestamp` alone
 - Property-based tests: `replay-engine.property.test.ts` (planned)

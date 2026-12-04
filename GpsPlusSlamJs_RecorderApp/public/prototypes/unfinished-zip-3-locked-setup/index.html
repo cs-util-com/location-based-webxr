@@ -1,0 +1,2712 @@
+<!doctype html>
+<!--
+  Unfinished-zip guard, direction 3: "Locked setup with a recording health inbox"
+
+  Throwaway UX prototype. Standalone, every interaction is faked, no file APIs,
+  no network. Jump between states with ?state=<name> or the yellow PROTOTYPE
+  strip on the left (states: locked, low-space, picker, progress, failed,
+  cancelled, accept-loss, one-left, unlocked, unknown-only, clean).
+
+  Key choices:
+  - The setup screen never goes away. It stays visible but dimmed and inert, so
+    the user sees what they are coming back to; its Enter AR button is replaced
+    by an amber "Resolve N incomplete zips first" button that scrolls to the
+    first open card.
+  - Above it sits an inbox: one card per recording whose zip on the phone is
+    incomplete. Each card shows a bar of what the zip holds (solid) against
+    what only this browser still holds (amber stripes plus a session.json
+    block), so "how much is missing" is visible at a glance, not only in text.
+  - Three actions per card: Complete zip (re-open the same file, Android asks
+    for write access), Save complete copy (a new file, the fallback when the
+    old file cannot be written), Accept loss (opens a panel that names the
+    recording and what stays missing; confirmed only by sliding a thumb across,
+    never by a tap; a short Undo follows before the browser copy is deleted).
+  - Cards leave the stack as they are resolved. When the last one leaves, the
+    inbox turns into a green summary and the setup unlocks.
+  - Cancel, wrong file, refused permission and a failed write all keep the card
+    in the stack with a plain message of what happened and the next step.
+  - "Status unknown" recordings (made before tracking existed) sit in a calmer,
+    collapsed grey group with the same choices. They do NOT lock the setup.
+  - A storage meter heads the inbox. It is one quiet line while space is fine
+    and an amber warning when the phone is nearly full, which also says how
+    much resolving the cards would free.
+  - Portrait phone first; from 760 px wide the inbox and the locked setup sit
+    side by side, each scrolling on its own.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Unfinished zips - Locked setup</title>
+    <style>
+      :root {
+        --black: #000;
+        --gray-900: #111827;
+        --gray-800: #1f2937;
+        --gray-750: #2b3544;
+        --gray-700: #374151;
+        --gray-600: #4b5563;
+        --gray-500: #6b7280;
+        --gray-400: #9ca3af;
+        --gray-300: #d1d5db;
+        --gray-200: #e5e7eb;
+        --white: #f9fafb;
+        --amber-500: #f59e0b;
+        --amber-400: #fbbf24;
+        --amber-300: #fcd34d;
+        --amber-100: #fef3c7;
+        --amber-bg: rgb(245 158 11 / 15%);
+        --red-600: #dc2626;
+        --red-500: #ef4444;
+        --red-400: #f87171;
+        --red-bg: rgb(239 68 68 / 14%);
+        --blue-600: #2563eb;
+        --blue-500: #3b82f6;
+        --blue-400: #60a5fa;
+        --blue-bg: rgb(59 130 246 / 14%);
+        --green-600: #16a34a;
+        --green-500: #22c55e;
+        --green-400: #4ade80;
+        --green-bg: rgb(34 197 94 / 14%);
+        --yellow-400: #facc15;
+        --zip-in: #94a3b8;
+        --radius: 0.75rem;
+        --tap: 48px;
+        --safe-b: env(safe-area-inset-bottom, 0px);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--black);
+        color: var(--white);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Noto Sans',
+          sans-serif;
+        font-size: 16px;
+        line-height: 1.45;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        cursor: pointer;
+        background: none;
+      }
+      button:focus-visible,
+      [role='slider']:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--blue-400);
+        outline-offset: 2px;
+      }
+      code {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.86em;
+        word-break: break-all;
+        color: var(--gray-200);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      /* ---------- Modal shell (mirrors #setup-modal) ---------- */
+      #backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 90%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.5rem;
+      }
+      #modal {
+        background: var(--gray-800);
+        border-radius: var(--radius);
+        width: 100%;
+        max-width: 28rem;
+        height: 100%;
+        max-height: calc(100dvh - 1rem);
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 25px 50px rgb(0 0 0 / 60%);
+        overflow: hidden;
+      }
+      #cols {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      #health,
+      #setup {
+        padding: 1rem;
+      }
+      #health:empty {
+        display: none;
+      }
+      @media (min-width: 760px) {
+        #modal {
+          max-width: 62rem;
+        }
+        #cols {
+          display: grid;
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+          overflow: hidden;
+        }
+        #health,
+        #setup {
+          overflow-y: auto;
+          min-height: 0;
+          padding: 1.25rem;
+        }
+        #setup {
+          border-left: 1px solid var(--gray-700);
+        }
+        #cols.no-health {
+          grid-template-columns: minmax(0, 1fr);
+          max-width: 30rem;
+          margin: 0 auto;
+          width: 100%;
+        }
+      }
+
+      /* ---------- Health inbox ---------- */
+      .h-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin: 0 0 0.6rem;
+      }
+      .h-title h1 {
+        font-size: 1.35rem;
+        margin: 0;
+        line-height: 1.2;
+      }
+      .badge {
+        flex: none;
+        font-size: 0.8rem;
+        font-weight: 800;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        background: var(--amber-400);
+        color: #1a1200;
+      }
+      .badge.grey {
+        background: var(--gray-600);
+        color: var(--gray-200);
+      }
+      .badge.ok {
+        background: var(--green-400);
+        color: #04210f;
+      }
+
+      /* storage meter */
+      .meter {
+        background: rgb(55 65 81 / 50%);
+        border-radius: 0.6rem;
+        padding: 0.6rem 0.75rem 0.7rem;
+        margin-bottom: 0.9rem;
+        font-size: 0.9rem;
+      }
+      .meter.low {
+        background: var(--amber-bg);
+        border: 2px solid var(--amber-500);
+        color: var(--amber-100);
+      }
+      .meter-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .meter-top b {
+        font-size: 1rem;
+      }
+      .meter-bar {
+        display: flex;
+        height: 12px;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #0b1220;
+        margin: 0.45rem 0 0.35rem;
+        border: 1px solid var(--gray-600);
+      }
+      .meter-bar span {
+        display: block;
+        height: 100%;
+        transition: width 0.6s ease;
+      }
+      .m-other {
+        background: var(--gray-500);
+      }
+      .m-cache {
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--amber-400) 0 4px,
+          #b45309 4px 8px
+        );
+        min-width: 4px;
+      }
+      .meter-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.2rem 0.9rem;
+        font-size: 0.8rem;
+        color: var(--gray-300);
+      }
+      .meter.low .meter-legend {
+        color: var(--amber-100);
+      }
+      .sw {
+        display: inline-block;
+        width: 0.8rem;
+        height: 0.8rem;
+        border-radius: 3px;
+        vertical-align: -0.1rem;
+        margin-right: 0.3rem;
+      }
+      .sw.other {
+        background: var(--gray-500);
+      }
+      .sw.free {
+        background: #0b1220;
+        border: 1px solid var(--gray-500);
+      }
+      .sw.cache,
+      .sw.out {
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--amber-400) 0 3px,
+          #b45309 3px 6px
+        );
+      }
+      .sw.in {
+        background: var(--zip-in);
+      }
+      .sw.done {
+        background: var(--green-500);
+      }
+      .meter-warn {
+        margin-top: 0.5rem;
+        font-weight: 600;
+      }
+
+      /* intro + bulk */
+      .intro {
+        border-left: 4px solid var(--amber-500);
+        padding: 0.1rem 0 0.1rem 0.7rem;
+        margin: 0 0 0.8rem;
+        color: var(--gray-200);
+        font-size: 0.95rem;
+      }
+      .intro strong {
+        color: var(--amber-300);
+      }
+      .how {
+        font-size: 0.85rem;
+        color: var(--gray-300);
+        margin: 0 0 0.8rem;
+      }
+      .how summary {
+        cursor: pointer;
+        color: var(--blue-400);
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+      }
+      .how ul {
+        margin: 0.3rem 0 0;
+        padding-left: 1.1rem;
+      }
+      .how li {
+        margin: 0.25rem 0;
+      }
+      .bulk {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        margin-bottom: 0.9rem;
+      }
+      .queue-line {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--blue-400);
+        margin: -0.3rem 0 0.8rem;
+      }
+
+      /* buttons */
+      .btn {
+        min-height: var(--tap);
+        border-radius: 0.6rem;
+        padding: 0.55rem 0.9rem;
+        font-weight: 700;
+        font-size: 0.98rem;
+        line-height: 1.2;
+        text-align: center;
+        width: 100%;
+        transition:
+          background 0.15s,
+          transform 0.1s;
+      }
+      .btn:active {
+        transform: scale(0.98);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .btn.primary {
+        background: var(--blue-600);
+        color: #fff;
+      }
+      .btn.primary:hover:not(:disabled) {
+        background: var(--blue-500);
+      }
+      .btn.secondary {
+        background: var(--gray-700);
+        color: #fff;
+        border: 1.5px solid var(--gray-500);
+      }
+      .btn.secondary:hover:not(:disabled) {
+        background: var(--gray-600);
+      }
+      .btn.loss {
+        background: transparent;
+        color: var(--red-400);
+        border: 1.5px solid rgb(248 113 113 / 55%);
+      }
+      .btn.loss:hover:not(:disabled) {
+        background: var(--red-bg);
+      }
+      .btn.ghost {
+        background: transparent;
+        color: var(--gray-200);
+        border: 1.5px solid var(--gray-600);
+      }
+      .row2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .row3 {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+
+      /* ---------- Cards ---------- */
+      #stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .card {
+        position: relative;
+        background: var(--gray-750);
+        border: 2px solid var(--amber-500);
+        border-radius: var(--radius);
+        padding: 0.85rem 0.85rem 0.9rem;
+        overflow: hidden;
+        transition:
+          height 0.35s ease,
+          opacity 0.35s ease,
+          transform 0.35s ease,
+          margin 0.35s ease,
+          padding 0.35s ease,
+          border-color 0.3s;
+      }
+      .card.unknown {
+        border: 1.5px solid var(--gray-600);
+        background: rgb(55 65 81 / 45%);
+      }
+      .card.is-done {
+        border-color: var(--green-500);
+      }
+      .card.is-lost {
+        border-color: var(--gray-500);
+      }
+      .card.is-failed {
+        border-color: var(--red-500);
+      }
+      .card.flash {
+        animation: flash 0.9s ease 2;
+      }
+      @keyframes flash {
+        50% {
+          box-shadow: 0 0 0 5px rgb(251 191 36 / 55%);
+        }
+      }
+      .card.leaving {
+        opacity: 0;
+        transform: translateX(30%);
+        margin-top: -0.75rem;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-width: 0;
+      }
+      .c-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+      }
+      .c-name {
+        font-weight: 800;
+        font-size: 1.08rem;
+        line-height: 1.25;
+      }
+      .c-meta {
+        color: var(--gray-300);
+        font-size: 0.86rem;
+        margin-top: 0.1rem;
+      }
+      .c-tag {
+        flex: none;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.35rem;
+        background: var(--amber-400);
+        color: #1a1200;
+      }
+      .c-tag.grey {
+        background: var(--gray-600);
+        color: var(--gray-200);
+      }
+      .c-tag.green {
+        background: var(--green-400);
+        color: #04210f;
+      }
+      .c-tag.red {
+        background: var(--red-500);
+        color: #fff;
+      }
+
+      /* zip bar: what the zip holds vs what only the browser has */
+      .zipbar {
+        display: flex;
+        align-items: stretch;
+        gap: 3px;
+        height: 22px;
+        margin: 0.7rem 0 0.45rem;
+      }
+      .zb-track {
+        flex: 1;
+        display: flex;
+        border-radius: 5px;
+        overflow: hidden;
+        background: #0b1220;
+      }
+      .zb-in {
+        background: var(--zip-in);
+        transition:
+          width 0.5s ease,
+          background 0.4s;
+      }
+      .zb-out {
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--amber-400) 0 5px,
+          #b45309 5px 10px
+        );
+        min-width: 14px;
+        transition: width 0.5s ease;
+      }
+      .zb-json {
+        flex: none;
+        display: flex;
+        align-items: center;
+        padding: 0 0.35rem;
+        border-radius: 5px;
+        font:
+          700 0.68rem/1 ui-monospace,
+          Consolas,
+          monospace;
+        border: 2px dashed var(--amber-400);
+        color: var(--amber-300);
+      }
+      .zipbar.full .zb-in {
+        background: var(--green-500);
+      }
+      .zipbar.full .zb-out {
+        display: none;
+      }
+      .zipbar.full .zb-json {
+        border: 2px solid var(--green-500);
+        background: var(--green-500);
+        color: #04210f;
+      }
+      .legend {
+        font-size: 0.88rem;
+        display: grid;
+        gap: 0.15rem;
+        color: var(--gray-200);
+      }
+      .legend b {
+        color: #fff;
+      }
+      .legend .out-line b {
+        color: var(--amber-300);
+      }
+      .c-file {
+        margin-top: 0.45rem;
+        font-size: 0.84rem;
+        color: var(--gray-300);
+      }
+      .why {
+        margin-top: 0.3rem;
+        font-size: 0.86rem;
+        color: var(--gray-300);
+      }
+      .why summary {
+        cursor: pointer;
+        color: var(--blue-400);
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+      }
+      .c-actions {
+        margin-top: 0.7rem;
+      }
+      .pick-hint {
+        font-size: 0.82rem;
+        color: var(--gray-300);
+        margin: 0.35rem 0 0;
+      }
+
+      /* notes inside a card */
+      .note {
+        border-radius: 0.5rem;
+        padding: 0.55rem 0.7rem;
+        font-size: 0.9rem;
+        margin-top: 0.7rem;
+        display: flex;
+        gap: 0.5rem;
+      }
+      .note .ic {
+        flex: none;
+      }
+      .note.info {
+        background: var(--blue-bg);
+        border: 1.5px solid rgb(96 165 250 / 55%);
+        color: #dbeafe;
+      }
+      .note.warn {
+        background: var(--amber-bg);
+        border: 1.5px solid var(--amber-500);
+        color: var(--amber-100);
+      }
+      .note.err {
+        background: var(--red-bg);
+        border: 1.5px solid var(--red-500);
+        color: #fee2e2;
+      }
+      .note.ok {
+        background: var(--green-bg);
+        border: 1.5px solid var(--green-500);
+        color: #dcfce7;
+      }
+
+      /* progress */
+      .prog {
+        margin-top: 0.7rem;
+        background: rgb(0 0 0 / 25%);
+        border-radius: 0.55rem;
+        padding: 0.65rem 0.7rem;
+      }
+      .prog-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.9rem;
+        font-weight: 700;
+      }
+      .prog-bar {
+        height: 14px;
+        background: #0b1220;
+        border-radius: 7px;
+        overflow: hidden;
+        margin: 0.45rem 0;
+        border: 1px solid var(--gray-600);
+      }
+      .prog-bar div {
+        height: 100%;
+        width: 0;
+        background: linear-gradient(90deg, var(--blue-600), var(--blue-400));
+        transition: width 0.12s linear;
+      }
+      .prog-stage {
+        font-size: 0.86rem;
+        color: var(--gray-200);
+      }
+      .prog .pick-hint {
+        margin-bottom: 0.5rem;
+      }
+
+      /* waiting for picker */
+      .waiting {
+        margin-top: 0.7rem;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.92rem;
+        color: var(--gray-200);
+        min-height: var(--tap);
+      }
+      .spin {
+        width: 20px;
+        height: 20px;
+        border: 3px solid var(--gray-600);
+        border-top-color: var(--blue-400);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+        flex: none;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* accept-loss panel */
+      .loss-panel {
+        margin-top: 0.7rem;
+        border: 2px solid var(--red-500);
+        background: var(--red-bg);
+        border-radius: 0.6rem;
+        padding: 0.7rem;
+      }
+      .loss-title {
+        font-weight: 800;
+        margin: 0 0 0.35rem;
+        color: #fee2e2;
+      }
+      .loss-panel ul {
+        margin: 0 0 0.7rem;
+        padding-left: 1.1rem;
+        font-size: 0.9rem;
+        color: #fee2e2;
+      }
+      .loss-panel li {
+        margin: 0.2rem 0;
+      }
+      .loss-panel .btn.ghost {
+        margin-top: 0.5rem;
+      }
+      .bulk-names {
+        margin: 0 0 0.6rem;
+        padding-left: 1.1rem;
+        font-size: 0.9rem;
+        color: #fee2e2;
+      }
+
+      /* slide-to-confirm */
+      .slide {
+        position: relative;
+        height: 56px;
+        border-radius: 28px;
+        background: #3b0d0d;
+        border: 2px solid var(--red-500);
+        overflow: hidden;
+        user-select: none;
+        touch-action: pan-y;
+      }
+      .slide-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 0;
+        background: var(--red-600);
+      }
+      .slide-label {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 0.8rem 0 60px;
+        font-weight: 700;
+        font-size: 0.9rem;
+        line-height: 1.15;
+        text-align: center;
+        color: #fecaca;
+        pointer-events: none;
+      }
+      .slide-thumb {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--red-600);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 900;
+        font-size: 1.3rem;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+        touch-action: none;
+        cursor: grab;
+      }
+      .slide.springing .slide-thumb,
+      .slide.springing .slide-fill {
+        transition:
+          transform 0.25s ease,
+          width 0.25s ease;
+      }
+
+      /* status unknown group */
+      #unknown {
+        margin-top: 1.1rem;
+        border: 1.5px solid var(--gray-600);
+        border-radius: var(--radius);
+        background: rgb(55 65 81 / 35%);
+      }
+      #unknown > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 0.7rem 0.8rem;
+        min-height: var(--tap);
+        display: flex;
+        gap: 0.6rem;
+        align-items: center;
+      }
+      #unknown > summary::-webkit-details-marker {
+        display: none;
+      }
+      .u-sum-text {
+        flex: 1;
+      }
+      .u-sum-title {
+        font-weight: 700;
+      }
+      .u-sum-sub {
+        font-size: 0.85rem;
+        color: var(--gray-300);
+      }
+      .chev {
+        flex: none;
+        transition: transform 0.2s;
+        color: var(--gray-300);
+      }
+      #unknown[open] .chev {
+        transform: rotate(90deg);
+      }
+      .u-body {
+        padding: 0 0.8rem 0.8rem;
+      }
+      .u-body > p {
+        font-size: 0.88rem;
+        color: var(--gray-300);
+        margin: 0 0 0.7rem;
+      }
+      #unknown-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .u-lines {
+        margin-top: 0.5rem;
+        font-size: 0.88rem;
+        color: var(--gray-200);
+        display: grid;
+        gap: 0.15rem;
+      }
+
+      /* unlocked banner */
+      .unlocked {
+        border: 2px solid var(--green-500);
+        background: var(--green-bg);
+        border-radius: var(--radius);
+        padding: 0.85rem;
+        animation: pop 0.45s ease;
+      }
+      .unlocked h2 {
+        margin: 0 0 0.3rem;
+        font-size: 1.15rem;
+        color: #dcfce7;
+      }
+      .unlocked ul {
+        margin: 0.2rem 0 0.6rem;
+        padding-left: 1.1rem;
+        font-size: 0.92rem;
+        color: #dcfce7;
+      }
+      .unlocked .btn {
+        min-height: 40px;
+        width: auto;
+        padding: 0.4rem 0.9rem;
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.96);
+          opacity: 0;
+        }
+      }
+
+      /* ---------- Setup (simplified copy of the real one) ---------- */
+      #setup .s-inner {
+        transition:
+          opacity 0.45s ease,
+          filter 0.45s ease;
+      }
+      #setup[data-locked='true'] .s-inner {
+        opacity: 0.3;
+        filter: grayscale(0.7);
+        pointer-events: none;
+      }
+      .lock-pill {
+        display: none;
+        align-items: center;
+        gap: 0.5rem;
+        background: var(--gray-900);
+        border: 1.5px solid var(--amber-500);
+        color: var(--amber-100);
+        border-radius: 0.6rem;
+        padding: 0.55rem 0.75rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 0.8rem;
+      }
+      #setup[data-locked='true'] .lock-pill {
+        display: flex;
+      }
+      .s-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.8rem;
+      }
+      .s-head h2 {
+        font-size: 1.4rem;
+        margin: 0;
+      }
+      .gear {
+        min-width: 44px;
+        min-height: 44px;
+        font-size: 1.2rem;
+      }
+      .s-help {
+        font-size: 0.88rem;
+        color: var(--blue-400);
+        margin-bottom: 0.9rem;
+      }
+      .s-label {
+        font-size: 0.85rem;
+        color: var(--gray-400);
+        margin: 0 0 0.3rem;
+      }
+      .s-box {
+        background: rgb(55 65 81 / 50%);
+        border-radius: 0.55rem;
+        padding: 0.7rem;
+        margin-bottom: 0.9rem;
+      }
+      .perm {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        padding: 0.18rem 0;
+      }
+      .perm .st {
+        color: var(--green-400);
+      }
+      .s-box p {
+        font-size: 0.8rem;
+        color: var(--gray-400);
+        margin: 0 0 0.6rem;
+      }
+      .btn.save {
+        background: var(--blue-600);
+        text-align: left;
+        font-weight: 600;
+        font-size: 0.92rem;
+      }
+      .save-status {
+        font-size: 0.8rem;
+        color: var(--gray-300);
+        margin: 0.35rem 0 0;
+        word-break: break-all;
+      }
+      .s-collapsed {
+        font-size: 0.9rem;
+        color: var(--gray-300);
+      }
+
+      /* ---------- Footer CTA ---------- */
+      #cta {
+        flex: none;
+        border-top: 1px solid var(--gray-700);
+        background: var(--gray-800);
+        padding: 0.75rem 1rem calc(0.8rem + var(--safe-b));
+      }
+      .cta-hint {
+        font-size: 0.82rem;
+        text-align: center;
+        margin: 0 0 0.45rem;
+        color: var(--yellow-400);
+      }
+      .cta-hint.amber {
+        color: var(--amber-300);
+        font-weight: 600;
+      }
+      .cta-hint.muted {
+        color: var(--gray-300);
+        margin: 0.45rem 0 0;
+      }
+      .btn.enter {
+        background: var(--red-600);
+        color: #fff;
+        font-size: 1.12rem;
+        min-height: 58px;
+      }
+      .btn.enter:disabled {
+        background: var(--gray-600);
+        opacity: 1;
+        color: var(--gray-300);
+      }
+      .btn.enter.glow {
+        animation: glow 1.2s ease 2;
+      }
+      @keyframes glow {
+        50% {
+          box-shadow: 0 0 0 6px rgb(74 222 128 / 45%);
+        }
+      }
+      .btn.locked {
+        background: var(--amber-400);
+        color: #1a1200;
+        font-size: 1.05rem;
+        min-height: 58px;
+        font-weight: 800;
+      }
+      @media (min-width: 760px) {
+        #cta {
+          display: grid;
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+          gap: 1.25rem;
+          align-items: center;
+        }
+        #cta .cta-inner {
+          grid-column: 2;
+        }
+        #cta.no-health {
+          display: block;
+          max-width: 30rem;
+          margin: 0 auto;
+          width: 100%;
+        }
+      }
+
+      /* ---------- Simulated system UI (picker, permission) ---------- */
+      #sys {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 60%);
+        display: none;
+        align-items: flex-end;
+        justify-content: center;
+        z-index: 80;
+      }
+      #sys.open {
+        display: flex;
+      }
+      #sys.center {
+        align-items: center;
+      }
+      .sys-sheet {
+        background: #f3f4f6;
+        color: #111;
+        width: 100%;
+        max-width: 30rem;
+        max-height: 88dvh;
+        overflow: auto;
+        border-radius: 1.1rem 1.1rem 0 0;
+        padding: 0.9rem 1rem calc(1rem + var(--safe-b));
+        font-family: Roboto, system-ui, sans-serif;
+        animation: up 0.22s ease;
+      }
+      #sys.center .sys-sheet {
+        border-radius: 1.1rem;
+        max-width: 22rem;
+        margin: 1rem;
+        animation: pop 0.2s ease;
+      }
+      @keyframes up {
+        from {
+          transform: translateY(40%);
+          opacity: 0;
+        }
+      }
+      .sys-tag {
+        display: inline-block;
+        font:
+          700 0.68rem/1 ui-monospace,
+          Consolas,
+          monospace;
+        background: #fde047;
+        border: 1px dashed #111;
+        padding: 0.2rem 0.35rem;
+        border-radius: 0.25rem;
+        margin-bottom: 0.5rem;
+      }
+      .sys-title {
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin: 0 0 0.2rem;
+      }
+      .sys-crumbs {
+        font-size: 0.85rem;
+        color: #4b5563;
+        margin-bottom: 0.5rem;
+      }
+      .sys-files {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border-top: 1px solid #d1d5db;
+      }
+      .sys-files button {
+        width: 100%;
+        display: flex;
+        gap: 0.7rem;
+        align-items: center;
+        text-align: left;
+        padding: 0.6rem 0.2rem;
+        min-height: 56px;
+        border-bottom: 1px solid #e5e7eb;
+        color: #111;
+      }
+      .sys-files button:hover {
+        background: #e5e7eb;
+      }
+      .sys-files .fi {
+        width: 36px;
+        height: 36px;
+        border-radius: 6px;
+        background: #dbeafe;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+      .sys-files .fn {
+        font-size: 0.9rem;
+        word-break: break-all;
+      }
+      .sys-files .fs {
+        font-size: 0.78rem;
+        color: #6b7280;
+      }
+      .sys-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+      }
+      .sys-btn {
+        min-height: 44px;
+        padding: 0 1rem;
+        border-radius: 999px;
+        font-weight: 600;
+        color: #1d4ed8;
+      }
+      .sys-btn.fill {
+        background: #1d4ed8;
+        color: #fff;
+      }
+      .sys-field {
+        width: 100%;
+        min-height: 48px;
+        border: 2px solid #1d4ed8;
+        border-radius: 0.4rem;
+        padding: 0 0.6rem;
+        background: #fff;
+        color: #111;
+        font-size: 0.95rem;
+      }
+      .sys-p {
+        font-size: 0.92rem;
+        color: #374151;
+        margin: 0.3rem 0 0;
+      }
+
+      /* ---------- Toast ---------- */
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(6.5rem + var(--safe-b));
+        transform: translateX(-50%) translateY(20px);
+        width: min(26rem, calc(100% - 1.5rem));
+        background: #f9fafb;
+        color: #111;
+        border-radius: 0.7rem;
+        padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.92rem;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 55%);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.2s,
+          transform 0.2s;
+        z-index: 70;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+        pointer-events: auto;
+      }
+      #toast .t-text {
+        flex: 1;
+      }
+      #toast .t-btn {
+        min-height: 44px;
+        padding: 0 0.9rem;
+        border-radius: 0.5rem;
+        background: #111827;
+        color: #fde047;
+        font-weight: 800;
+        flex: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      /* ---------- Prototype controls (not part of the design) ---------- */
+      #proto {
+        position: fixed;
+        z-index: 100;
+        left: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        font:
+          12px/1.35 ui-sans-serif,
+          system-ui,
+          sans-serif;
+        color: #111;
+      }
+      #proto-toggle {
+        background: repeating-linear-gradient(
+          45deg,
+          #fde047 0 8px,
+          #facc15 8px 16px
+        );
+        color: #111;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        font-size: 10px;
+        border: 2px dashed #111;
+        border-radius: 0.4rem;
+        min-height: 44px;
+        padding: 0.4rem 0.2rem;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+      }
+      #proto[data-open='true'] #proto-toggle {
+        display: none;
+      }
+      #proto-panel {
+        display: none;
+        width: 272px;
+        max-height: calc(100dvh - 1rem);
+        overflow: auto;
+        background: #fefce8;
+        border: 2px dashed #111;
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.6rem 0.6rem;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+      }
+      #proto[data-open='true'] #proto-panel {
+        display: block;
+      }
+      .proto-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        font-size: 11px;
+      }
+      .proto-title button {
+        background: #111;
+        color: #fde047;
+        border-radius: 0.3rem;
+        padding: 0 0.6rem;
+        min-height: 32px;
+        font-weight: 700;
+      }
+      .proto-group {
+        margin-top: 0.45rem;
+      }
+      .g-label {
+        font-weight: 700;
+        margin-bottom: 0.15rem;
+      }
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        border: 1.5px solid #111;
+        border-radius: 0.35rem;
+        overflow: hidden;
+      }
+      .seg button {
+        flex: 1 1 auto;
+        background: #fff;
+        color: #111;
+        min-height: 32px;
+        font-size: 12px;
+        padding: 0 0.35rem;
+        border-right: 1px solid #111;
+        border-bottom: 1px solid #111;
+        margin: 0 -1px -1px 0;
+      }
+      .seg button[aria-pressed='true'] {
+        background: #111;
+        color: #fde047;
+        font-weight: 700;
+      }
+      #proto-events {
+        margin-top: 0.4rem;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 0.3rem;
+        padding: 0.3rem;
+        height: 5rem;
+        overflow: auto;
+        font:
+          11px/1.3 ui-monospace,
+          Consolas,
+          monospace;
+        color: #333;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="backdrop">
+      <div id="modal" role="dialog" aria-modal="true" aria-labelledby="h-title">
+        <div id="cols">
+          <section id="health" aria-labelledby="h-title"></section>
+          <section id="setup" data-locked="false" aria-label="Recording setup">
+            <div class="lock-pill" id="lock-pill">
+              <span aria-hidden="true">🔒</span>
+              <span id="lock-pill-text"
+                >Locked until every incomplete zip is resolved.</span
+              >
+            </div>
+            <div class="s-inner" id="s-inner">
+              <div class="s-head">
+                <h2>GPS + SLAM Recorder</h2>
+                <button class="gear" aria-label="Recording Settings">⚙️</button>
+              </div>
+              <div class="s-help">ℹ️ What is this app?</div>
+              <p class="s-label">Required Permissions</p>
+              <div class="s-box">
+                <div class="perm">
+                  <span>📁 File Storage</span><span class="st">✅ Granted</span>
+                </div>
+                <div class="perm">
+                  <span>🥽 AR + Depth Sensing</span
+                  ><span class="st">✅ Supported</span>
+                </div>
+                <div class="perm">
+                  <span>📷 Camera</span><span class="st">✅ Granted</span>
+                </div>
+                <div class="perm">
+                  <span>📍 Location (GPS)</span
+                  ><span class="st">✅ Granted</span>
+                </div>
+              </div>
+              <div class="s-box">
+                <p>
+                  Choose where to save this recording. Importing a previous
+                  recordings folder is optional.
+                </p>
+                <button class="btn save" id="btn-choose-save">
+                  💾 Choose Save Location...
+                </button>
+                <p class="save-status" id="save-status"></p>
+              </div>
+              <div class="s-box s-collapsed">
+                ▸ 🗂️ Scenario &amp; session (optional)
+              </div>
+            </div>
+          </section>
+        </div>
+        <footer id="cta"><div class="cta-inner" id="cta-inner"></div></footer>
+      </div>
+    </div>
+
+    <div id="sys" aria-modal="true" role="dialog"></div>
+    <div id="toast" role="status">
+      <span class="t-text" id="t-text"></span>
+    </div>
+    <div id="sr-live" class="sr-only" aria-live="polite"></div>
+
+    <!-- ===== Prototype controls (not part of the design) ===== -->
+    <aside id="proto" data-open="false" aria-label="Prototype controls">
+      <button id="proto-toggle" type="button" aria-expanded="false">
+        PROTOTYPE
+      </button>
+      <div id="proto-panel">
+        <div class="proto-title">
+          <span>PROTOTYPE CONTROLS</span>
+          <button type="button" id="proto-hide">Hide</button>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Jump to state (?state=)</div>
+          <div class="seg" data-key="state">
+            <button data-v="locked">locked</button
+            ><button data-v="low-space">low-space</button
+            ><button data-v="picker">picker</button
+            ><button data-v="progress">progress</button
+            ><button data-v="failed">failed</button
+            ><button data-v="cancelled">cancelled</button
+            ><button data-v="accept-loss">accept-loss</button
+            ><button data-v="one-left">one-left</button
+            ><button data-v="unlocked">unlocked</button
+            ><button data-v="unknown-only">unknown-only</button
+            ><button data-v="clean">clean</button>
+          </div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">How the old zip is reopened (spike M1)</div>
+          <div class="seg" data-key="reopen">
+            <button data-v="picker">File picker</button
+            ><button data-v="prompt">Permission prompt only</button>
+          </div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Next write result</div>
+          <div class="seg" data-key="result">
+            <button data-v="ok">Works</button
+            ><button data-v="fail">Fails at 62%</button
+            ><button data-v="newfile">Android makes "(1)"</button>
+          </div>
+        </div>
+        <div class="proto-group">
+          <div class="g-label">Write speed</div>
+          <div class="seg" data-key="speed">
+            <button data-v="real">Realistic (9 s)</button
+            ><button data-v="fast">Fast (2.5 s)</button>
+          </div>
+        </div>
+        <div id="proto-events" aria-live="off"></div>
+      </div>
+    </aside>
+
+    <script>
+      'use strict';
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"]/g,
+            (c) =>
+              ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+          );
+        const fmt = (n) => n.toLocaleString('en-US');
+        const size = (mb) =>
+          mb >= 1000
+            ? (mb / 1000).toFixed(mb >= 10000 ? 0 : 1) + ' GB'
+            : Math.round(mb) + ' MB';
+        const plural = (n, one, many) => (n === 1 ? one : many);
+
+        // Rough data rate of a recording, used for "room for N minutes".
+        const MB_PER_MIN = 17;
+        // Below this much free space the meter turns into a warning.
+        const LOW_MB = 1500;
+
+        // ------------------------------------------------------------------
+        // Fake data
+        // ------------------------------------------------------------------
+        function baseData() {
+          return {
+            totalMb: 64000,
+            freeMb: 7800,
+            stats: { completed: 0, copies: 0, lost: 0, deleted: 0, freedMb: 0 },
+            wasLocked: false,
+            unlockSeen: false,
+            bannerDismissed: false,
+            saveChosen: false,
+            bulkLoss: false,
+            queue: [],
+            queueTotal: 0,
+            recs: [
+              {
+                id: 'a',
+                kind: 'incomplete',
+                name: 'Park path loop',
+                when: 'Sat 29 Nov, 16:42',
+                dur: '23 min',
+                images: 1184,
+                inZip: 1131,
+                zipMb: 362,
+                fullMb: 400,
+                cacheMb: 400,
+                file: 'park-path-loop_2026-11-29_1642.zip',
+                lastWrite: 'Sat 17:05',
+                reason:
+                  'A background save was still running when you pressed Stop, so the final save never reached the zip. The last 53 images and session.json (the index of the recording) were not written.',
+              },
+              {
+                id: 'b',
+                kind: 'incomplete',
+                name: 'Courtyard test',
+                when: 'Sat 29 Nov, 11:08',
+                dur: '9 min',
+                images: 486,
+                inZip: 396,
+                zipMb: 139,
+                fullMb: 171,
+                cacheMb: 171,
+                file: 'courtyard-test_2026-11-29_1108.zip',
+                lastWrite: 'Sat 11:16',
+                reason:
+                  'The page was closed while the zip was being written. The last background save before that was about 1 minute earlier.',
+              },
+              {
+                id: 'c',
+                kind: 'incomplete',
+                name: 'Default scenario',
+                when: 'Sun 30 Nov, 09:15',
+                dur: '31 min',
+                images: 1602,
+                inZip: 1577,
+                zipMb: 498,
+                fullMb: 506,
+                cacheMb: 506,
+                file: 'default_2026-11-30_0915.zip',
+                lastWrite: 'Sun 09:45',
+                reason:
+                  'The recording was interrupted: the browser was closed before Stop. Everything up to that moment is in this browser.',
+              },
+              {
+                id: 'u1',
+                kind: 'unknown',
+                name: 'Bike lane test',
+                when: 'Fri 21 Nov, 14:30',
+                dur: '14 min',
+                images: 702,
+                fullMb: 262,
+                cacheMb: 262,
+                file: 'bike-lane-test_2026-11-21_1430.zip',
+              },
+              {
+                id: 'u2',
+                kind: 'unknown',
+                name: 'Default scenario',
+                when: 'Tue 18 Nov, 10:02',
+                dur: '6 min',
+                images: 298,
+                fullMb: 118,
+                cacheMb: 118,
+                file: 'default_2026-11-18_1002.zip',
+              },
+            ].map((r) => ({
+              ...r,
+              phase: 'idle',
+              note: null,
+              prog: 0,
+              removed: false,
+              mode: null,
+            })),
+          };
+        }
+
+        const opts = { reopen: 'picker', result: 'ok', speed: 'real' };
+        let S = baseData();
+        let writeTimer = null;
+        let toastTimer = null;
+        let undoFn = null;
+        const cardEls = new Map();
+        const leaveTimers = new Set();
+
+        const byId = (id) => S.recs.find((r) => r.id === id);
+        const openIncomplete = () =>
+          S.recs.filter((r) => r.kind === 'incomplete' && !r.removed);
+        const openUnknown = () =>
+          S.recs.filter((r) => r.kind === 'unknown' && !r.removed);
+        const cacheTotal = () =>
+          S.recs
+            .filter((r) => !r.removed || r.phase === 'lost')
+            .reduce((a, r) => a + (r.cacheDeleted ? 0 : r.cacheMb), 0);
+        const busyRec = () =>
+          S.recs.find((r) => r.phase === 'picking' || r.phase === 'writing');
+        const isLow = () => S.freeMb < LOW_MB;
+
+        function log(msg) {
+          const el = $('proto-events');
+          const t = new Date().toLocaleTimeString([], { hour12: false });
+          el.insertAdjacentHTML('afterbegin', `<div>${t} ${esc(msg)}</div>`);
+        }
+        function announce(msg) {
+          const el = $('sr-live');
+          el.textContent = '';
+          setTimeout(() => (el.textContent = msg), 30);
+        }
+
+        // ------------------------------------------------------------------
+        // Rendering: health inbox
+        // ------------------------------------------------------------------
+        function meterHtml() {
+          const cache = cacheTotal();
+          const other = Math.max(0, S.totalMb - S.freeMb - cache);
+          const pct = (v) => ((v / S.totalMb) * 100).toFixed(2) + '%';
+          const low = isLow();
+          const minutes = Math.floor(S.freeMb / MB_PER_MIN);
+          const freeable = S.recs
+            .filter((r) => !r.removed && !r.cacheDeleted)
+            .reduce((a, r) => a + r.cacheMb, 0);
+          return `
+            <div class="meter ${low ? 'low' : ''}" role="group" aria-label="Phone storage">
+              <div class="meter-top">
+                <span>${low ? '⚠️' : '📱'} Phone storage</span>
+                <span><b>${size(S.freeMb)} free</b> of ${size(S.totalMb)}</span>
+              </div>
+              <div class="meter-bar" aria-hidden="true">
+                <span class="m-other" style="width:${pct(other)}"></span>
+                <span class="m-cache" style="width:${pct(cache)}"></span>
+              </div>
+              <div class="meter-legend">
+                <span><i class="sw other"></i>Other apps and files</span>
+                <span><i class="sw cache"></i>Recorder's temporary copies: ${size(cache)}</span>
+                <span><i class="sw free"></i>Free</span>
+              </div>
+              ${
+                low
+                  ? `<div class="meter-warn">The phone is nearly full: room for about ${minutes} minutes of recording. Writing a zip also needs free space as large as the zip while Android saves it.${
+                      freeable > 0
+                        ? ` Resolving the recordings below frees up to ${size(freeable)}.`
+                        : ''
+                    }</div>`
+                  : ''
+              }
+            </div>`;
+        }
+
+        function inboxHeadHtml(open) {
+          const n = open.length;
+          if (n === 0) return '';
+          const anyBusy = !!busyRec();
+          const queueLine =
+            S.queue.length || (S.queueTotal && anyBusy)
+              ? `<p class="queue-line">Completing all: ${S.queueTotal - S.queue.length} of ${S.queueTotal}. Android asks once per file.</p>`
+              : '';
+          let bulk = '';
+          if (n >= 2 && !S.bulkLoss) {
+            bulk = `<div class="bulk">
+              <button class="btn primary" data-act="complete-all" ${anyBusy ? 'disabled' : ''}>Complete all ${n}</button>
+              <button class="btn loss" data-act="loss-all" ${anyBusy ? 'disabled' : ''}>Accept loss for all...</button>
+            </div>`;
+          } else if (n >= 2 && S.bulkLoss) {
+            bulk = `<div class="loss-panel" id="bulk-loss">
+              <p class="loss-title">Accept the loss for all ${n} recordings?</p>
+              <ul class="bulk-names">${open
+                .map(
+                  (r) =>
+                    `<li><b>${esc(r.name)}</b>, ${esc(r.when)}: about ${fmt(r.images - r.inZip)} images and session.json stay missing</li>`
+                )
+                .join('')}</ul>
+              <ul><li>Their zips on your phone stay incomplete.</li><li>Their copies in this browser (${size(
+                open.reduce((a, r) => a + r.cacheMb, 0)
+              )}) are deleted and cannot be brought back.</li></ul>
+              ${sliderHtml('bulk', `Slide to accept loss of ${n} recordings`)}
+              <button class="btn ghost" data-act="bulk-keep">Keep them, go back</button>
+            </div>`;
+          }
+          return `
+            <p class="intro">The zip on your phone is <strong>incomplete</strong> for ${n === 1 ? 'this recording' : `these ${n} recordings`}. The missing part is still in this browser's temporary storage, which Android or the browser can clear at any time. <strong>Complete each zip now, or decide to accept the loss.</strong> A new recording can start after that.</p>
+            <details class="how">
+              <summary>What do the buttons do?</summary>
+              <ul>
+                <li><b>Complete zip:</b> you pick the same zip file again, Android asks if the recorder may change it, and the recorder writes the full recording into it.</li>
+                <li><b>Save complete copy:</b> writes the full recording as a new file. Use it when picking the old file does not work. The old, incomplete zip stays where it is.</li>
+                <li><b>Accept loss:</b> keeps the incomplete zip as it is and deletes the browser copy. Only you can decide this.</li>
+              </ul>
+            </details>
+            ${queueLine}
+            ${bulk}`;
+        }
+
+        function unlockedHtml() {
+          const s = S.stats;
+          const lines = [];
+          if (s.completed)
+            lines.push(
+              `${s.completed} ${plural(s.completed, 'zip', 'zips')} completed`
+            );
+          if (s.copies)
+            lines.push(
+              `${s.copies} complete ${plural(s.copies, 'copy', 'copies')} saved as a new file`
+            );
+          if (s.lost)
+            lines.push(
+              `${s.lost} ${plural(s.lost, 'loss', 'losses')} accepted by you`
+            );
+          if (s.freedMb)
+            lines.push(`${size(s.freedMb)} of browser storage freed`);
+          return `<div class="unlocked" role="status">
+            <h2>✅ Every zip is resolved. Setup unlocked.</h2>
+            ${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}
+            <button class="btn ghost" data-act="dismiss-banner">OK</button>
+          </div>`;
+        }
+
+        function unknownGroupHtml(list) {
+          if (!list.length) return '';
+          const total = list.reduce((a, r) => a + r.cacheMb, 0);
+          return `<details id="unknown" ${S.unknownOpen ? 'open' : ''}>
+            <summary>
+              <span aria-hidden="true">🗃️</span>
+              <span class="u-sum-text">
+                <span class="u-sum-title">${list.length} older ${plural(list.length, 'recording', 'recordings')}: status unknown</span><br />
+                <span class="u-sum-sub">Probably complete. They do not block a new recording.</span>
+              </span>
+              <span class="chev" aria-hidden="true">▶</span>
+            </summary>
+            <div class="u-body">
+              <p>Made before 29 Nov 2026, when the recorder started checking its zips, so it cannot tell whether their zips are complete. Their copies in this browser use ${size(total)}. If you already copied a good zip off the phone, deleting the browser copy is safe.</p>
+              <div id="unknown-list"></div>
+            </div>
+          </details>`;
+        }
+
+        function renderHealth() {
+          const health = $('health');
+          const cols = $('cols');
+          const keepScroll = [cols.scrollTop, health.scrollTop];
+          const open = openIncomplete();
+          const unk = openUnknown();
+          if (open.length) S.wasLocked = true;
+          const showBanner =
+            S.wasLocked && open.length === 0 && !S.bannerDismissed;
+          const needHealth = open.length || unk.length || showBanner || isLow();
+          $('cols').classList.toggle('no-health', !needHealth);
+          $('cta').classList.toggle('no-health', !needHealth);
+          if (!needHealth) {
+            health.innerHTML = '';
+            cardEls.clear();
+            return;
+          }
+          const n = open.length;
+          const title = n
+            ? `<div class="h-title"><h1 id="h-title">Recording health</h1><span class="badge">${n} incomplete</span></div>`
+            : unk.length
+              ? `<div class="h-title"><h1 id="h-title">Recording health</h1><span class="badge grey">${unk.length} unknown</span></div>`
+              : `<div class="h-title"><h1 id="h-title">Recording health</h1><span class="badge ok">OK</span></div>`;
+          // Keep live card nodes (sliders mid-drag, progress) across renders.
+          const keep = new Map(cardEls);
+          health.innerHTML = `${title}${meterHtml()}
+            <div id="inbox-head">${inboxHeadHtml(open)}</div>
+            ${showBanner ? unlockedHtml() : ''}
+            <div id="stack"></div>
+            ${unknownGroupHtml(unk)}`;
+          const stack = $('stack');
+          for (const r of open) placeCard(r, stack, keep);
+          const ul = $('unknown-list');
+          if (ul) for (const r of unk) placeCard(r, ul, keep);
+          // Leaving cards finish their animation in place.
+          for (const [id, el] of keep) {
+            if (el.classList.contains('leaving') && !el.isConnected) {
+              const r = byId(id);
+              (r && r.kind === 'unknown' ? ul : stack)?.appendChild(el);
+            }
+          }
+          if (S.bulkLoss) {
+            const sl = health.querySelector('[data-slider="bulk"]');
+            if (sl) attachSlider(sl, confirmBulkLoss);
+          }
+          $('unknown')?.addEventListener('toggle', (e) => {
+            S.unknownOpen = e.target.open;
+          });
+          cols.scrollTop = keepScroll[0];
+          health.scrollTop = keepScroll[1];
+        }
+
+        // What a card's markup depends on; a kept card is redrawn only when
+        // this changes, so a slider mid-drag or a progress bar survives.
+        function cardSig(r) {
+          const busy = busyRec();
+          return JSON.stringify([
+            r.phase,
+            r.note && r.note.html,
+            r.mode,
+            !!busy && busy !== r,
+            opts.reopen,
+          ]);
+        }
+
+        function placeCard(r, parent, keep) {
+          let el = keep.get(r.id);
+          if (!el) {
+            el = document.createElement('article');
+            el.dataset.id = r.id;
+            cardEls.set(r.id, el);
+          }
+          parent.appendChild(el);
+          if (el.dataset.sig !== cardSig(r)) renderCard(r, el);
+        }
+
+        // ------------------------------------------------------------------
+        // Rendering: one card
+        // ------------------------------------------------------------------
+        function zipbarHtml(r, full) {
+          const inPct = full ? 100 : (r.inZip / r.images) * 100;
+          const missing = r.images - r.inZip;
+          const label = full
+            ? `The zip holds all ${fmt(r.images)} images and session.json.`
+            : `The zip holds ${fmt(r.inZip)} of ${fmt(r.images)} images and no session.json. Only this browser has about ${fmt(missing)} images and session.json.`;
+          return `<div class="zipbar ${full ? 'full' : ''}" role="img" aria-label="${esc(label)}">
+            <div class="zb-track"><div class="zb-in" style="width:${inPct}%"></div><div class="zb-out" style="flex:1"></div></div>
+            <div class="zb-json">session.json</div>
+          </div>`;
+        }
+
+        function noteHtml(note) {
+          if (!note) return '';
+          const icon = { info: 'ℹ️', warn: '⚠️', err: '❌', ok: '✅' }[
+            note.tone
+          ];
+          return `<div class="note ${note.tone}" role="${note.tone === 'err' ? 'alert' : 'status'}"><span class="ic" aria-hidden="true">${icon}</span><span>${note.html}</span></div>`;
+        }
+
+        function sliderHtml(key, label) {
+          return `<div class="slide" data-slider="${esc(key)}" role="slider" tabindex="0"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+              aria-label="${esc(label)}. Use the right arrow key repeatedly to confirm.">
+            <div class="slide-fill"></div>
+            <span class="slide-label">${esc(label)}</span>
+            <div class="slide-thumb" aria-hidden="true">››</div>
+          </div>`;
+        }
+
+        function actionsHtml(r) {
+          const busy = busyRec();
+          const dis = busy && busy !== r ? 'disabled' : '';
+          if (r.kind === 'unknown') {
+            return `<div class="c-actions">
+              <div class="row2" style="margin-top:0">
+                <button class="btn secondary" data-act="complete" ${dis}>Rewrite its zip</button>
+                <button class="btn secondary" data-act="copy" ${dis}>Save complete copy</button>
+              </div>
+              <div class="row3"><button class="btn loss" data-act="loss" ${dis}>Delete browser copy...</button></div>
+            </div>`;
+          }
+          const retry = r.phase === 'failed';
+          return `<div class="c-actions">
+            <button class="btn primary" data-act="complete" ${dis}>${retry && r.mode === 'complete' ? 'Try again: complete zip' : 'Complete zip'}</button>
+            <p class="pick-hint">${
+              opts.reopen === 'picker'
+                ? `Android opens the file picker: choose <code>${esc(r.file)}</code>.`
+                : `Android asks once whether the recorder may change <code>${esc(r.file)}</code>.`
+            }</p>
+            <div class="row2">
+              <button class="btn secondary" data-act="copy" ${dis}>${retry && r.mode === 'copy' ? 'Try copy again' : 'Save complete copy'}</button>
+              <button class="btn loss" data-act="loss" ${dis}>Accept loss...</button>
+            </div>
+          </div>`;
+        }
+
+        function cardBodyHtml(r) {
+          const unknown = r.kind === 'unknown';
+          const missing = unknown ? 0 : r.images - r.inZip;
+          const doneFull = r.phase === 'done';
+          let tag = unknown
+            ? '<span class="c-tag grey">Status unknown</span>'
+            : '<span class="c-tag">Zip incomplete</span>';
+          if (r.phase === 'done')
+            tag = '<span class="c-tag green">Complete</span>';
+          if (r.phase === 'lost')
+            tag = `<span class="c-tag grey">${unknown ? 'Deleted' : 'Loss accepted'}</span>`;
+          if (r.phase === 'failed')
+            tag = '<span class="c-tag red">Write failed</span>';
+
+          const head = `<div class="c-head">
+              <div><div class="c-name">${esc(r.name)}</div>
+              <div class="c-meta">${esc(r.when)} · ${esc(r.dur)} · ${fmt(r.images)} images</div></div>
+              ${tag}
+            </div>`;
+
+          let facts;
+          if (unknown) {
+            facts = `<div class="u-lines">
+              <div>In this browser: <b>${fmt(r.images)} images + session.json</b>, ${size(r.cacheMb)}</div>
+              <div>Zip on your phone: <code>${esc(r.file)}</code>, not checked</div>
+            </div>`;
+          } else {
+            facts = `${zipbarHtml(r, doneFull)}
+              <div class="legend">
+                ${
+                  doneFull
+                    ? `<div><i class="sw done"></i>In the zip: <b>all ${fmt(r.images)} images + session.json</b>, ${size(r.fullMb)}</div>`
+                    : `<div><i class="sw in"></i>In the zip on your phone: <b>${fmt(r.inZip)} images</b>, ${size(r.zipMb)}</div>
+                       <div class="out-line"><i class="sw out"></i>Only in this browser: <b>about ${fmt(missing)} images + session.json</b></div>`
+                }
+              </div>
+              <div class="c-file">File you picked at Start: <code>${esc(r.file)}</code>, last written ${esc(r.lastWrite)}</div>
+              ${
+                r.phase === 'idle' || r.phase === 'failed'
+                  ? `<details class="why"><summary>Why is it incomplete?</summary>${esc(r.reason)}</details>`
+                  : ''
+              }`;
+          }
+
+          let tail = '';
+          const target = r.mode === 'copy' ? r.copyName || copyName(r) : r.file;
+          switch (r.phase) {
+            case 'idle':
+            case 'failed':
+              tail = noteHtml(r.note) + actionsHtml(r);
+              break;
+            case 'picking':
+              tail = `<div class="waiting"><div class="spin"></div><span>${
+                r.mode === 'copy'
+                  ? 'Waiting for you to choose where to save the copy...'
+                  : opts.reopen === 'picker'
+                    ? `Waiting for the file picker. Choose <code>${esc(r.file)}</code>.`
+                    : 'Waiting for your answer to Android...'
+              }</span></div>`;
+              break;
+            case 'writing':
+              tail = `<div class="prog" role="group" aria-label="Writing progress">
+                <div class="prog-top"><span>${r.mode === 'copy' ? 'Saving copy' : 'Completing zip'}</span><span data-p="mb">0 / ${size(r.fullMb)}</span></div>
+                <div class="prog-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-p="bar"><div></div></div>
+                <div class="prog-stage" data-p="stage">Starting...</div>
+                <p class="pick-hint">Writing <code>${esc(target)}</code>. Keep the screen on. If you stop, the zip on your phone stays exactly as it was.</p>
+                <button class="btn ghost" data-act="stop">Stop writing</button>
+              </div>`;
+              break;
+            case 'confirm':
+              tail = unknown
+                ? `<div class="loss-panel">
+                    <p class="loss-title">Delete the browser copy of ${esc(r.name)} (${esc(r.when)})?</p>
+                    <ul><li>Only the zip on your phone is left. The recorder cannot tell whether it is complete.</li><li>${size(r.cacheMb)} of browser storage is freed. This cannot be undone after a few seconds.</li></ul>
+                    ${sliderHtml(r.id, `Slide to delete ${r.name}`)}
+                    <button class="btn ghost" data-act="keep">Keep it, go back</button>
+                  </div>`
+                : `<div class="loss-panel">
+                    <p class="loss-title">Accept the loss for ${esc(r.name)} (${esc(r.when)})?</p>
+                    <ul><li>The zip on your phone stays incomplete: about ${fmt(missing)} images and session.json stay missing for good.</li><li>The copy in this browser (${size(r.cacheMb)}) is deleted. This cannot be undone after a few seconds.</li></ul>
+                    ${sliderHtml(r.id, `Slide to accept loss of ${r.name}`)}
+                    <button class="btn ghost" data-act="keep">Keep it, go back</button>
+                  </div>`;
+              break;
+            case 'done':
+              tail = noteHtml(r.note);
+              break;
+            case 'lost':
+              tail = noteHtml({
+                tone: 'info',
+                html: unknown
+                  ? 'Browser copy deleted. The zip on your phone is unchanged.'
+                  : 'Loss accepted. The zip on your phone stays as it is.',
+              });
+              break;
+          }
+          return head + facts + tail;
+        }
+
+        function renderCard(r, el = cardEls.get(r.id)) {
+          if (!el) return;
+          el.className =
+            'card' +
+            (r.kind === 'unknown' ? ' unknown' : '') +
+            (r.phase === 'done' ? ' is-done' : '') +
+            (r.phase === 'lost' ? ' is-lost' : '') +
+            (r.phase === 'failed' ? ' is-failed' : '');
+          el.setAttribute('aria-label', r.name + ', ' + r.when);
+          el.innerHTML = cardBodyHtml(r);
+          el.dataset.sig = cardSig(r);
+          const sl = el.querySelector('[data-slider]');
+          if (sl) attachSlider(sl, () => confirmLoss(r));
+          if (r.phase === 'writing') updateProgress(r);
+        }
+
+        function revealPanel(card) {
+          const panel = card.querySelector('.loss-panel');
+          if (!panel) return;
+          panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          panel.querySelector('[data-slider]')?.focus({ preventScroll: true });
+        }
+
+        function copyName(r) {
+          return r.file.replace(/\.zip$/, '_complete.zip');
+        }
+
+        // ------------------------------------------------------------------
+        // Rendering: lock + footer
+        // ------------------------------------------------------------------
+        function renderLock() {
+          const n = openIncomplete().length;
+          const setup = $('setup');
+          const locked = n > 0;
+          setup.dataset.locked = String(locked);
+          $('s-inner').inert = locked;
+          $('lock-pill-text').textContent =
+            `Locked until ${n === 1 ? 'the incomplete zip is' : `all ${n} incomplete zips are`} resolved.`;
+          $('save-status').textContent = S.saveChosen
+            ? '✅ new-recording_2026-11-30_2015.zip'
+            : '';
+        }
+
+        let lastLocked = null;
+        function renderFooter() {
+          const n = openIncomplete().length;
+          const inner = $('cta-inner');
+          if (n > 0) {
+            inner.innerHTML = `<button class="btn locked" data-act="goto-first">🔒 Resolve ${n} incomplete ${plural(n, 'zip', 'zips')} first</button>
+              <p class="cta-hint muted">A new recording can start once each zip is completed or its loss is accepted.</p>`;
+          } else {
+            const minutes = Math.floor(S.freeMb / MB_PER_MIN);
+            const hint = !S.saveChosen
+              ? `<p class="cta-hint">Choose a save location for this recording</p>`
+              : isLow()
+                ? `<p class="cta-hint amber">⚠️ ${size(S.freeMb)} free: room for about ${minutes} minutes of recording.</p>`
+                : '';
+            inner.innerHTML = `${hint}<button class="btn enter ${lastLocked === true ? 'glow' : ''}" data-act="enter" ${S.saveChosen ? '' : 'disabled'}>Enter AR</button>`;
+          }
+          lastLocked = n > 0;
+        }
+
+        function renderAll() {
+          renderHealth();
+          renderLock();
+          renderFooter();
+        }
+
+        // ------------------------------------------------------------------
+        // Slide to confirm (pointer drag from the thumb, or arrow keys)
+        // ------------------------------------------------------------------
+        function attachSlider(el, onConfirm) {
+          const thumb = el.querySelector('.slide-thumb');
+          const fill = el.querySelector('.slide-fill');
+          let pos = 0;
+          let dragging = false;
+          let confirmed = false;
+          let startX = 0;
+          let startPos = 0;
+          const range = () => el.clientWidth - thumb.offsetWidth - 6;
+          const set = (p) => {
+            pos = Math.max(0, Math.min(1, p));
+            const px = pos * range();
+            thumb.style.transform = `translateX(${px}px)`;
+            fill.style.width = `${px + thumb.offsetWidth / 2 + 3}px`;
+            el.setAttribute('aria-valuenow', String(Math.round(pos * 100)));
+          };
+          const spring = () => {
+            el.classList.add('springing');
+            set(0);
+            setTimeout(() => el.classList.remove('springing'), 260);
+          };
+          const done = () => {
+            if (confirmed) return;
+            confirmed = true;
+            el.classList.add('springing');
+            set(1);
+            log('slide confirmed');
+            setTimeout(onConfirm, 180);
+          };
+          thumb.addEventListener('pointerdown', (e) => {
+            if (confirmed) return;
+            dragging = true;
+            startX = e.clientX;
+            startPos = pos;
+            thumb.setPointerCapture(e.pointerId);
+            el.classList.remove('springing');
+          });
+          thumb.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            set(startPos + (e.clientX - startX) / range());
+          });
+          const end = () => {
+            if (!dragging) return;
+            dragging = false;
+            if (pos > 0.92) done();
+            else spring();
+          };
+          thumb.addEventListener('pointerup', end);
+          thumb.addEventListener('pointercancel', () => {
+            dragging = false;
+            spring();
+          });
+          el.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              set(pos + 0.1);
+              if (pos >= 1) done();
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              set(pos - 0.1);
+            }
+          });
+          set(0);
+        }
+
+        // ------------------------------------------------------------------
+        // Flows: picker, permission, write
+        // ------------------------------------------------------------------
+        function startFlow(r, mode) {
+          const busy = busyRec();
+          if (busy && busy !== r) {
+            showToast(`One at a time: ${busy.name} is still being written.`);
+            return;
+          }
+          r.mode = mode;
+          r.note = null;
+          r.phase = 'picking';
+          renderAll();
+          log(`${r.id}: ${mode} (reopen=${opts.reopen})`);
+          if (mode === 'copy') showSavePicker(r);
+          else if (opts.reopen === 'prompt') showPermission(r);
+          else showOpenPicker(r);
+        }
+
+        function sysOpen(html, center) {
+          const sys = $('sys');
+          sys.innerHTML = html;
+          sys.classList.toggle('center', !!center);
+          sys.classList.add('open');
+          const first = sys.querySelector('[data-first]');
+          (first || sys.querySelector('button'))?.focus();
+        }
+        function sysClose() {
+          $('sys').classList.remove('open');
+          $('sys').innerHTML = '';
+        }
+
+        function allFiles() {
+          return [
+            ...S.recs.map((r) => ({
+              name: r.file,
+              mb:
+                r.kind === 'unknown'
+                  ? r.fullMb
+                  : r.phase === 'done'
+                    ? r.fullMb
+                    : r.zipMb,
+              when: r.when,
+            })),
+            {
+              name: 'default_2026-11-12_1730.zip',
+              mb: 214,
+              when: 'Wed 12 Nov, 17:30',
+            },
+          ];
+        }
+
+        function showOpenPicker(r) {
+          const files = allFiles();
+          sysOpen(`<div class="sys-sheet">
+            <span class="sys-tag">SIMULATED ANDROID FILE PICKER</span>
+            <p class="sys-title">Select a file</p>
+            <div class="sys-crumbs">Download › Recordings</div>
+            <ul class="sys-files">${files
+              .map(
+                (f) =>
+                  `<li><button data-file="${esc(f.name)}"><span class="fi">🗜️</span><span><span class="fn">${esc(f.name)}</span><br /><span class="fs">${size(f.mb)} · ${esc(f.when)}</span></span></button></li>`
+              )
+              .join('')}</ul>
+            <div class="sys-actions"><button class="sys-btn" data-sys="cancel" data-first>Cancel</button></div>
+          </div>`);
+          $('sys').onclick = (e) => {
+            const b = e.target.closest('button');
+            if (!b) {
+              if (e.target === $('sys')) cancelled(r);
+              return;
+            }
+            if (b.dataset.sys === 'cancel') return cancelled(r);
+            const f = b.dataset.file;
+            if (f && f !== r.file) {
+              sysClose();
+              r.phase = 'idle';
+              r.note = {
+                tone: 'warn',
+                html: `You picked <code>${esc(f)}</code>, which belongs to another recording. Nothing was written. Pick <code>${esc(r.file)}</code>.`,
+              };
+              log(`${r.id}: wrong file picked`);
+              stopQueue(r);
+              renderAll();
+              return;
+            }
+            if (f) showPermission(r);
+          };
+        }
+
+        function showPermission(r) {
+          sysOpen(
+            `<div class="sys-sheet">
+            <span class="sys-tag">SIMULATED CHROME PROMPT</span>
+            <p class="sys-title">Save changes to ${esc(r.file)}?</p>
+            <p class="sys-p">This site will be able to edit ${esc(r.file)} until you close all tabs for this site.</p>
+            <div class="sys-actions"><button class="sys-btn" data-sys="deny">Don't allow</button><button class="sys-btn fill" data-sys="allow" data-first>Allow</button></div>
+          </div>`,
+            true
+          );
+          $('sys').onclick = (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.sys === 'allow') beginWrite(r);
+            if (b.dataset.sys === 'deny') {
+              sysClose();
+              r.phase = 'idle';
+              r.note = {
+                tone: 'warn',
+                html: `Android did not allow the recorder to change <code>${esc(r.file)}</code>. Nothing was written and the recording is still on this list. Try again, or use <b>Save complete copy</b>.`,
+              };
+              log(`${r.id}: permission denied`);
+              stopQueue(r);
+              renderAll();
+            }
+          };
+        }
+
+        function showSavePicker(r) {
+          sysOpen(`<div class="sys-sheet">
+            <span class="sys-tag">SIMULATED ANDROID SAVE DIALOG</span>
+            <p class="sys-title">Save to</p>
+            <div class="sys-crumbs">Download › Recordings</div>
+            <input class="sys-field" id="sys-name" value="${esc(copyName(r))}" aria-label="File name" />
+            <div class="sys-actions"><button class="sys-btn" data-sys="cancel">Cancel</button><button class="sys-btn fill" data-sys="save" data-first>Save</button></div>
+          </div>`);
+          $('sys').onclick = (e) => {
+            const b = e.target.closest('button');
+            if (!b) {
+              if (e.target === $('sys')) cancelled(r);
+              return;
+            }
+            if (b.dataset.sys === 'cancel') return cancelled(r);
+            if (b.dataset.sys === 'save') {
+              let n = ($('sys-name').value || '').trim() || copyName(r);
+              if (!/\.zip$/i.test(n)) n += '.zip';
+              r.copyName = n;
+              beginWrite(r);
+            }
+          };
+        }
+
+        function cancelled(r) {
+          sysClose();
+          r.phase = 'idle';
+          r.note = {
+            tone: 'info',
+            html: `${r.mode === 'copy' ? 'Save dialog' : 'File picker'} closed. Nothing was written; ${esc(r.name)} stays on this list.`,
+          };
+          log(`${r.id}: picker cancelled`);
+          stopQueue(r);
+          renderAll();
+        }
+
+        function stopQueue(r) {
+          if (!S.queue.length && !S.queueTotal) return;
+          S.queue = [];
+          S.queueTotal = 0;
+          if (r.note) r.note.html += ' <b>Complete all</b> stopped here.';
+        }
+
+        function beginWrite(r, startAt = 0) {
+          sysClose();
+          r.phase = 'writing';
+          r.prog = startAt;
+          renderAll();
+          const dur = opts.speed === 'fast' ? 2500 : 9000;
+          const willFail = opts.result === 'fail';
+          const newFile = opts.result === 'newfile' && r.mode === 'complete';
+          log(`${r.id}: writing ${size(r.fullMb)} (${opts.result})`);
+          clearInterval(writeTimer);
+          writeTimer = setInterval(() => {
+            r.prog = Math.min(1, r.prog + 100 / dur);
+            if (willFail && r.prog >= 0.62) {
+              clearInterval(writeTimer);
+              r.phase = 'failed';
+              const at = Math.round(r.fullMb * 0.62);
+              r.note = {
+                tone: 'err',
+                html: isLow()
+                  ? `Writing stopped at ${size(at)} of ${size(r.fullMb)}: the phone ran out of space for the temporary copy Android writes first. <b>Nothing was lost:</b> the zip on your phone is unchanged and the full recording is still in this browser. Free some space, then try again.`
+                  : `Writing stopped at ${size(at)} of ${size(r.fullMb)}: Android could not save the file (it may have been moved, renamed or opened by another app). <b>Nothing was lost:</b> the zip on your phone is unchanged and the full recording is still in this browser. Try again or save a complete copy.`,
+              };
+              log(`${r.id}: write failed`);
+              announce(`Writing ${r.name} failed. Nothing was lost.`);
+              stopQueue(r);
+              renderAll();
+              return;
+            }
+            updateProgress(r);
+            if (r.prog >= 1) {
+              clearInterval(writeTimer);
+              finishWrite(r, newFile);
+            }
+          }, 100);
+        }
+
+        function updateProgress(r) {
+          const el = cardEls.get(r.id);
+          if (!el) return;
+          const mbEl = el.querySelector('[data-p="mb"]');
+          const bar = el.querySelector('[data-p="bar"]');
+          const stage = el.querySelector('[data-p="stage"]');
+          if (!mbEl || !bar || !stage) return;
+          const p = r.prog;
+          mbEl.textContent = `${size(r.fullMb * p)} / ${size(r.fullMb)}`;
+          bar.firstElementChild.style.width = `${(p * 100).toFixed(1)}%`;
+          bar.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+          const dur = opts.speed === 'fast' ? 2.5 : 9;
+          const left = Math.max(1, Math.ceil((1 - p) * dur));
+          if (p < 0.86) {
+            const img = Math.round((p / 0.86) * r.images);
+            stage.textContent = `Adding images: ${fmt(img)} of ${fmt(r.images)} · about ${left} s left`;
+          } else if (p < 0.92) {
+            stage.textContent = 'Adding session.json';
+          } else {
+            stage.textContent =
+              'Finishing: Android saves the file now. This can take a moment.';
+          }
+        }
+
+        function finishWrite(r, newFile) {
+          const unknown = r.kind === 'unknown';
+          r.phase = 'done';
+          let used;
+          if (r.mode === 'copy' || newFile) {
+            used = r.fullMb;
+            S.stats.copies++;
+          } else {
+            used = unknown ? 0 : r.fullMb - r.zipMb;
+            S.stats.completed++;
+          }
+          S.freeMb += r.cacheMb - used;
+          S.stats.freedMb += r.cacheMb;
+          r.cacheDeleted = true;
+          if (newFile) {
+            const n = r.file.replace(/\.zip$/, ' (1).zip');
+            r.note = {
+              tone: 'ok',
+              html: `Android saved the full recording as a new file: <code>${esc(n)}</code>. That file is complete. The old <code>${esc(r.file)}</code> next to it is still incomplete: delete it when you copy the zips off the phone. Browser copy deleted, ${size(r.cacheMb)} freed.`,
+            };
+          } else if (r.mode === 'copy') {
+            r.note = {
+              tone: 'ok',
+              html: `Complete copy saved: <code>${esc(r.copyName)}</code>, ${size(r.fullMb)}. ${unknown ? '' : `The old <code>${esc(r.file)}</code> is still incomplete: delete it when you copy the zips off the phone. `}Browser copy deleted, ${size(r.cacheMb)} freed.`,
+            };
+          } else {
+            r.note = {
+              tone: 'ok',
+              html: `Zip complete: all ${fmt(r.images)} images and session.json are in <code>${esc(r.file)}</code>. Browser copy deleted, ${size(r.cacheMb)} freed.`,
+            };
+          }
+          log(`${r.id}: done (${newFile ? 'new file' : r.mode})`);
+          announce(`${r.name}: zip complete.`);
+          renderAll();
+          later(() => leave(r), opts.speed === 'fast' ? 1600 : 2600);
+        }
+
+        function later(fn, ms) {
+          const t = setTimeout(() => {
+            leaveTimers.delete(t);
+            fn();
+          }, ms);
+          leaveTimers.add(t);
+        }
+
+        function leave(r) {
+          // An undo may have brought the card back before its leave timer.
+          if (r.phase !== 'done' && r.phase !== 'lost') return;
+          const el = cardEls.get(r.id);
+          r.removed = true;
+          if (!el || !el.isConnected) {
+            cardEls.delete(r.id);
+            afterLeave();
+            return;
+          }
+          el.style.height = el.offsetHeight + 'px';
+          void el.offsetHeight;
+          el.classList.add('leaving');
+          el.style.height = '0px';
+          later(() => {
+            el.remove();
+            if (cardEls.get(r.id) === el) cardEls.delete(r.id);
+            afterLeave();
+          }, 380);
+          renderFooter();
+          renderLock();
+        }
+
+        function afterLeave() {
+          renderAll();
+          if (S.queue.length) {
+            const next = byId(S.queue.shift());
+            if (next && !next.removed)
+              later(() => startFlow(next, 'complete'), 350);
+          } else if (S.queueTotal && !busyRec()) {
+            S.queueTotal = 0;
+            renderAll();
+          }
+          if (!openIncomplete().length && S.wasLocked && !S.unlockSeen) {
+            S.unlockSeen = true;
+            announce('Every zip is resolved. Setup unlocked.');
+            log('setup unlocked');
+          }
+        }
+
+        // ------------------------------------------------------------------
+        // Accept loss (with a short undo before the browser copy goes)
+        // ------------------------------------------------------------------
+        function confirmLoss(r) {
+          r.phase = 'lost';
+          renderCard(r);
+          const unknown = r.kind === 'unknown';
+          if (unknown) S.stats.deleted++;
+          else S.stats.lost++;
+          log(`${r.id}: ${unknown ? 'delete' : 'loss'} accepted`);
+          announce(
+            `${r.name}: ${unknown ? 'browser copy will be deleted' : 'loss accepted'}.`
+          );
+          const undo = scheduleDeletion([r]);
+          showToast(
+            `${unknown ? 'Deleting' : 'Loss accepted for'} ${r.name}. The browser copy is deleted in 6 s.`,
+            undo
+          );
+          later(() => leave(r), 900);
+        }
+
+        function confirmBulkLoss() {
+          const list = openIncomplete();
+          S.bulkLoss = false;
+          for (const r of list) {
+            r.phase = 'lost';
+            S.stats.lost++;
+            renderCard(r);
+          }
+          log(`bulk loss accepted (${list.length})`);
+          const undo = scheduleDeletion(list);
+          showToast(
+            `Loss accepted for ${list.length} recordings. Their browser copies are deleted in 6 s.`,
+            undo
+          );
+          renderHealth();
+          list.forEach((r, i) => later(() => leave(r), 700 + i * 180));
+        }
+
+        function scheduleDeletion(list) {
+          let undone = false;
+          const t = setTimeout(() => {
+            if (undone) return;
+            for (const r of list) {
+              if (r.cacheDeleted) continue;
+              r.cacheDeleted = true;
+              S.freeMb += r.cacheMb;
+              S.stats.freedMb += r.cacheMb;
+            }
+            log(`browser copies deleted (${list.map((r) => r.id).join(',')})`);
+            renderAll();
+          }, 6000);
+          return () => {
+            undone = true;
+            clearTimeout(t);
+            for (const r of list) {
+              r.removed = false;
+              r.phase = 'idle';
+              r.note = {
+                tone: 'info',
+                html: 'Undone. Nothing was deleted; the recording is back on this list.',
+              };
+              if (r.kind === 'unknown') S.stats.deleted--;
+              else S.stats.lost--;
+              const el = cardEls.get(r.id);
+              if (el) {
+                el.remove();
+                cardEls.delete(r.id);
+              }
+            }
+            S.unlockSeen = false;
+            S.bannerDismissed = false;
+            log('undo');
+            announce('Undone. Nothing was deleted.');
+            renderAll();
+          };
+        }
+
+        // ------------------------------------------------------------------
+        // Toast
+        // ------------------------------------------------------------------
+        function showToast(text, undo) {
+          const t = $('toast');
+          $('t-text').textContent = text;
+          t.querySelector('.t-btn')?.remove();
+          undoFn = undo || null;
+          if (undo) {
+            const b = document.createElement('button');
+            b.className = 't-btn';
+            b.textContent = 'Undo';
+            b.onclick = () => {
+              const fn = undoFn;
+              undoFn = null;
+              hideToast();
+              fn && fn();
+            };
+            t.appendChild(b);
+          }
+          t.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(hideToast, undo ? 6000 : 3200);
+        }
+        function hideToast() {
+          $('toast').classList.remove('show');
+          undoFn = null;
+        }
+
+        // ------------------------------------------------------------------
+        // Event delegation
+        // ------------------------------------------------------------------
+        document.body.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-act]');
+          if (!b || b.disabled) return;
+          const card = b.closest('.card');
+          const r = card ? byId(card.dataset.id) : null;
+          switch (b.dataset.act) {
+            case 'complete':
+              return startFlow(r, 'complete');
+            case 'copy':
+              return startFlow(r, 'copy');
+            case 'loss':
+              r.phase = 'confirm';
+              r.note = null;
+              renderCard(r);
+              revealPanel(card);
+              return;
+            case 'keep':
+              r.phase = 'idle';
+              renderCard(r);
+              return;
+            case 'stop':
+              clearInterval(writeTimer);
+              r.phase = 'idle';
+              r.note = {
+                tone: 'info',
+                html: `Stopped. ${r.mode === 'copy' ? 'No copy was saved.' : `<code>${esc(r.file)}</code> on your phone is unchanged (still incomplete).`} The recording stays on this list.`,
+              };
+              log(`${r.id}: write stopped`);
+              stopQueue(r);
+              renderAll();
+              return;
+            case 'complete-all': {
+              const list = openIncomplete();
+              S.queue = list.slice(1).map((x) => x.id);
+              S.queueTotal = list.length;
+              return startFlow(list[0], 'complete');
+            }
+            case 'loss-all':
+              S.bulkLoss = true;
+              renderHealth();
+              $('bulk-loss')?.querySelector('[data-slider]')?.focus();
+              return;
+            case 'bulk-keep':
+              S.bulkLoss = false;
+              renderHealth();
+              return;
+            case 'dismiss-banner':
+              S.bannerDismissed = true;
+              renderAll();
+              return;
+            case 'goto-first': {
+              const first = openIncomplete()[0];
+              const el = first && cardEls.get(first.id);
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.remove('flash');
+                void el.offsetWidth;
+                el.classList.add('flash');
+                el.querySelector('button')?.focus({ preventScroll: true });
+              }
+              return;
+            }
+            case 'enter':
+              showToast('Enter AR would start the recording here (prototype).');
+              log('enter AR');
+              return;
+          }
+        });
+        $('btn-choose-save').addEventListener('click', () => {
+          S.saveChosen = true;
+          log('save location chosen');
+          renderAll();
+        });
+
+        // ------------------------------------------------------------------
+        // States (?state=) and prototype controls
+        // ------------------------------------------------------------------
+        function resolveSilently(r, how) {
+          r.removed = true;
+          r.cacheDeleted = true;
+          r.phase = how === 'lost' ? 'lost' : 'done';
+          if (how === 'lost') S.stats.lost++;
+          else S.stats.completed++;
+          S.stats.freedMb += r.cacheMb;
+          S.freeMb +=
+            how === 'lost' ? r.cacheMb : r.cacheMb - (r.fullMb - r.zipMb);
+        }
+
+        function applyState(name) {
+          clearInterval(writeTimer);
+          for (const t of leaveTimers) clearTimeout(t);
+          leaveTimers.clear();
+          hideToast();
+          sysClose();
+          cardEls.clear();
+          lastLocked = null;
+          S = baseData();
+          const a = byId('a');
+          switch (name) {
+            case 'low-space':
+              S.freeMb = 620;
+              break;
+            case 'picker':
+              renderAll();
+              startFlow(a, 'complete');
+              break;
+            case 'progress':
+              renderAll();
+              a.mode = 'complete';
+              beginWrite(a, 0.45);
+              break;
+            case 'failed':
+              a.mode = 'complete';
+              a.phase = 'failed';
+              a.note = {
+                tone: 'err',
+                html: `Writing stopped at 248 MB of 400 MB: Android could not save the file (it may have been moved, renamed or opened by another app). <b>Nothing was lost:</b> the zip on your phone is unchanged and the full recording is still in this browser. Try again or save a complete copy.`,
+              };
+              break;
+            case 'cancelled':
+              a.mode = 'complete';
+              a.note = {
+                tone: 'info',
+                html: 'File picker closed. Nothing was written; Park path loop stays on this list.',
+              };
+              break;
+            case 'accept-loss':
+              a.phase = 'confirm';
+              break;
+            case 'one-left':
+              resolveSilently(a, 'done');
+              resolveSilently(byId('b'), 'lost');
+              break;
+            case 'unlocked':
+              S.wasLocked = true;
+              S.unlockSeen = true;
+              resolveSilently(a, 'done');
+              resolveSilently(byId('b'), 'lost');
+              resolveSilently(byId('c'), 'done');
+              S.saveChosen = true;
+              break;
+            case 'unknown-only':
+              for (const id of ['a', 'b', 'c']) byId(id).removed = true;
+              break;
+            case 'clean':
+              for (const r of S.recs) r.removed = true;
+              break;
+            default:
+              name = 'locked';
+          }
+          if (name === 'one-left') S.wasLocked = true;
+          if (name !== 'picker' && name !== 'progress') renderAll();
+          const u = new URL(location.href);
+          u.searchParams.set('state', name);
+          history.replaceState(null, '', u);
+          pressSeg('state', name);
+          log(`state: ${name}`);
+          $('cols').scrollTop = 0;
+          $('health').scrollTop = 0;
+          // Deep-linked states show their card's moving part, not the top.
+          const focusCard = {
+            'accept-loss': '.loss-panel',
+            progress: '.prog',
+            failed: '.note',
+            cancelled: '.note',
+          }[name];
+          setTimeout(() => {
+            const el = focusCard && cardEls.get('a')?.querySelector(focusCard);
+            if (el) el.scrollIntoView({ block: 'center' });
+          }, 60);
+        }
+
+        function pressSeg(key, v) {
+          document
+            .querySelectorAll(`.seg[data-key="${key}"] button`)
+            .forEach((b) =>
+              b.setAttribute('aria-pressed', String(b.dataset.v === v))
+            );
+        }
+
+        const params = new URLSearchParams(location.search);
+        for (const k of Object.keys(opts))
+          if (params.has(k)) opts[k] = params.get(k);
+        for (const k of Object.keys(opts)) pressSeg(k, opts[k]);
+
+        const protoEl = $('proto');
+        const setProtoOpen = (v) => {
+          protoEl.dataset.open = String(v);
+          $('proto-toggle').setAttribute('aria-expanded', String(v));
+        };
+        setProtoOpen(
+          params.get('controls') === 'open' ||
+            (params.get('controls') !== 'closed' && window.innerWidth >= 1100)
+        );
+        $('proto-toggle').addEventListener('click', () => setProtoOpen(true));
+        $('proto-hide').addEventListener('click', () => setProtoOpen(false));
+        document.querySelectorAll('.seg').forEach((seg) => {
+          seg.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            const key = seg.dataset.key;
+            if (key === 'state') return applyState(b.dataset.v);
+            opts[key] = b.dataset.v;
+            pressSeg(key, b.dataset.v);
+            log(`${key} = ${b.dataset.v}`);
+            // Card hints depend on the reopen mode.
+            for (const r of S.recs)
+              if (cardEls.has(r.id) && r.phase === 'idle') renderCard(r);
+          });
+        });
+
+        applyState(params.get('state') || 'locked');
+      })();
+    </script>
+  </body>
+</html>

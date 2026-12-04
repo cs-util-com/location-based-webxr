@@ -349,6 +349,19 @@ export function wireCreatorDraft(deps: {
    * stays rejected.
    */
   const claimedElsewhere = new WeakMap<DraftFileStore, Set<string>>();
+  /**
+   * Every claim by a namespace's own meta (`claimElsewhere`) gets the next
+   * number, and `claimedInNamespace` keeps, per namespace key, each claimed
+   * id's latest number. A meta write takes `claimCount` at its call and,
+   * once its store is no longer the open tour's, drops every id claimed in
+   * its namespace after that, through WHICHEVER store object: a claim made
+   * through an older store of the same namespace is a claim of the same
+   * files. Per store (`claimedElsewhere`) that claim was missed, and a
+   * write of a reopen that had closed again put the rejection back. A few
+   * ids per namespace for the page's life; never pruned.
+   */
+  let claimCount = 0;
+  const claimedInNamespace = new Map<string, Map<string, number>>();
 
   /**
    * The claims made by a namespace's own meta (`claimElsewhere`), one
@@ -358,7 +371,9 @@ export function wireCreatorDraft(deps: {
    * later rewrite put the other's entry back. Not `draftWrites`: a
    * `follow` holds all of its queues (`exclusive`) until the claiming
    * write ends, so a claim queued there would wait for the move while the
-   * move waits for it.
+   * move waits for it. The open tour's own meta writes (`recordMeta`) run
+   * here as well, inside their `draftWrites` turn: a task of this queue
+   * never waits for `draftWrites`, so that nesting cannot close a cycle.
    */
   const claims = createKeyedChain();
 
@@ -384,15 +399,35 @@ export function wireCreatorDraft(deps: {
       }
       claimed.add(id);
       const wrote = await writeMetaWithout(store, id);
+      // Numbered with the drop from the open lists below, in one step: a
+      // meta write called before it captured the id and is numbered below
+      // the claim; one called after it never captured the id.
+      const namespace = draftKeyForTour(tourUrl);
+      let numbered = claimedInNamespace.get(namespace);
+      if (numbered === undefined) {
+        numbered = new Map();
+        claimedInNamespace.set(namespace, numbered);
+      }
+      claimCount += 1;
+      numbered.set(id, claimCount);
       // The same tour reopened meanwhile, through a new store object: its
       // read may predate this claim, so its lists still reject the id, and
-      // its sweep (queued behind this write) would remove the edit and its
-      // next meta write reject the id again.
+      // its sweep (queued behind this write) would remove the edit, its
+      // next meta write reject the id again, and its next edit of the id
+      // claim it again (removing this edit's files, its photo among them).
+      // Its meta writes run in this same queue (`recordMeta`), so one
+      // issued before this claim either landed before it or runs after
+      // this filter and leaves the id out.
       if (
         draftTourUrl !== null &&
         draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
       ) {
         draftRejected = draftRejected.filter((rejected) => rejected !== id);
+        if (wrote) {
+          diskRejected = new Set(
+            [...diskRejected].filter((rejected) => rejected !== id),
+          );
+        }
       }
       return wrote;
     });
@@ -869,15 +904,32 @@ export function wireCreatorDraft(deps: {
     };
     // Values captured NOW, write ordered by call within this tour. The
     // chain keeps one refused write from breaking the queue behind it.
-    return draftWrites
-      .run(metaChainKey(tourUrl), () => writeDraftMeta(store, meta))
-      .then((wrote) => {
+    // The write itself runs in the namespace's claims queue too, so it
+    // never overlaps a claim's rewrite of the same meta (`claimElsewhere`:
+    // a claim by an earlier store object of this namespace, once the tour
+    // reopened). When it runs, the list drops what was claimed since the
+    // call: what this page has stopped rejecting while the store is still
+    // the open tour's, else what a claim in this namespace took after the
+    // call, through this store object or an older one of the same
+    // namespace (`claimedInNamespace`). It never gains an id, so no
+    // rejection is committed before its own write.
+    const namespace = draftKeyForTour(tourUrl);
+    const calledAt = claimCount;
+    return draftWrites.run(metaChainKey(tourUrl), () =>
+      claims.run(namespace, async () => {
+        const claimedSince = (id: string): boolean =>
+          (claimedInNamespace.get(namespace)?.get(id) ?? 0) > calledAt;
+        const rejected =
+          draftStore === store
+            ? meta.rejected.filter((id) => draftRejected.includes(id))
+            : meta.rejected.filter((id) => !claimedSince(id));
+        const wrote = await writeDraftMeta(store, { ...meta, rejected });
         // In call order (one chain per meta), so the last landed is the
         // disk's list.
-        if (wrote && draftStore === store)
-          diskRejected = new Set(meta.rejected);
+        if (wrote && draftStore === store) diskRejected = new Set(rejected);
         return wrote;
-      });
+      }),
+    );
   }
 
   async function follow(tourUrl: string): Promise<boolean> {
@@ -1473,7 +1525,15 @@ export function wireCreatorDraft(deps: {
         // reclaims those since `clear` lost its last caller.
         // Minus this page's visits (`notLive`); the edits made during the
         // awaits above waited, so none of them is in this list.
-        const sweep = notLive(stored.storedIds);
+        // Minus what a claim by an earlier store of this namespace took
+        // during the awaits above: it dropped the id from the open lists,
+        // and the file on disk is that claim's write now.
+        const claimedSince = new Set(
+          stored.rejectedIds.filter((id) => !draftRejected.includes(id)),
+        );
+        const sweep = notLive(stored.storedIds).filter(
+          (id) => !claimedSince.has(id),
+        );
         // A record the meta already rejects stays rejected: its file may
         // still be on disk.
         draftRejected = [

@@ -11,8 +11,8 @@
  *
  * PURE. The view feeds the recorder and supplies the device, settings and
  * readout; the report is built here, so it is pinned in node without a GPU.
- * The DOM half (the button, the device probe, the fallback) is
- * `perf-log-panel.ts`.
+ * The DOM half (the button, the fallback) is `perf-log-panel.ts`; the
+ * device probe is the framework's `utils/perf-device.ts`.
  *
  * PRIVATE BY CONSTRUCTION. Nothing here sees a location, a camera position,
  * a tile or a cell: the inputs are times, counts and device facts, and the
@@ -21,6 +21,7 @@
  * @see perf-log.ts.md
  */
 
+import type { PerfDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
 import { WOODS_GOVERNOR, type WoodsGovernorMode } from "osm-h3/three";
 
@@ -327,26 +328,6 @@ export function pickQueryKnobs(search: string): QueryKnobs {
   };
 }
 
-export interface Size {
-  readonly width: number;
-  readonly height: number;
-}
-
-/** What the page can learn about the device, null where it is hidden. */
-export interface PerfDevice {
-  readonly userAgent: string;
-  readonly devicePixelRatio: number;
-  readonly screenCss: Size | null;
-  readonly screenDevice: Size | null;
-  readonly canvasCss: Size | null;
-  readonly canvasDevice: Size | null;
-  readonly hardwareConcurrency: number | null;
-  readonly deviceMemoryGb: number | null;
-  readonly gpuRenderer: string | null;
-  readonly gpuVendor: string | null;
-  readonly pointer: "coarse" | "fine" | "none" | "unknown";
-}
-
 export interface PerfReportInput {
   /** When the report is taken, ms from page start. */
   readonly nowMs: number;
@@ -391,7 +372,7 @@ const ms = (value: number | undefined): string =>
 const line = (text: string | null): string =>
   text === null ? "-" : text.replace(/[\r\n\t]+/g, " ");
 
-const size = (value: Size | null): string =>
+const size = (value: PerfDevice["screenCss"]): string =>
   value === null ? "-" : `${value.width}x${value.height}`;
 
 const percent = (share: number): string => `${Math.round(share * 100)} %`;

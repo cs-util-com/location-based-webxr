@@ -2,7 +2,90 @@
 
 ## [Unreleased]
 
+### ⚠️ Breaking changes
+
+- **Replay no longer paces the RecorderApp's `refPoints/addRefPointEntry`
+  by itself.** `extractActionTimestamp` returns `null` for that action, so
+  a `ReplayEngine` or `startReplaySession` without a `timestampOf` replays
+  it with no pause around each mark. A consumer replaying RecorderApp
+  recordings must pass `timestampOf`: a reader that returns
+  `payloadEpochTimestamp(action)` for that action type and
+  `extractActionTimestamp(action)` for every other (the RecorderApp and
+  the PhysicsDemo do).
+
 ### Added
+
+- **One store for several recordings.** `resetSlamAppState()` returns a
+  `createSlamAppStore` store to a fresh store's state, except for the
+  slices its new `keepOnReset` option names (`gpsData` is refused). The
+  `qrDetected` slice answers it by clearing its markers and keeping
+  `maxHistory`. The new `readCompassOptions` getter option replaces the
+  six fixed compass options and is read each time the opt-ins are applied,
+  so a settings change reaches the next recording in the same store.
+- **Replay session hooks for an app's own layers.** `startReplaySession`
+  takes a `wireLayers(scene)` option that returns `ReplaySessionLayers`
+  (`markerParent`, `mapOverlay`, `dispose`); the session wires them
+  before its store bridge and releases them on dispose or a failed start.
+  Its `store` option now accepts any `SlamAppStore<ReducersMapObject>`,
+  so an app store with its own slices fits without a cast.
+- **`composition/replay-session`** and **`composition/store-subscribers`**:
+  the new deep paths of the replay session and the store bridge. The old
+  `state/replay-session` and `state/store-subscribers` paths stay as
+  re-exports.
+- **`utils/run-all-then-throw`**: `runAllThenThrow(steps)` runs every
+  teardown step and then rethrows the first error.
+
+- **Revisit correction** (experimental): corrects the drift of the raw
+  odometry when the camera comes back to a place seen earlier, from the
+  library's revisit worker. Four new deep entries:
+  - **`ar/revisit-correction-feed`**: `createRevisitCorrectionFeed`,
+    `startRevisitCorrectionFeed` (the worker client on one AR session; posts
+    corrections into the store as `revisitCorrectionReceived`, records every
+    check record as a `diagnostics/note` of kind `revisit-check`, and keeps
+    a bounded copyable log).
+  - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
+    (re-places registered scene objects from the store's correction; frozen
+    by a frame move), `selectRevisitCorrection`.
+  - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
+    worker file.
+  - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
+    `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
+    frame (relocalization, origin reset, tracking restart).
+- **`storage/repair-session-folder`**: `repairSessionFolder`,
+  `earlierTagOr`, `type SessionRepair`. Makes a killed recording's folder
+  whole before its zip: drops the empty action, image and `session.json`
+  files, then rebuilds `session.json` (when missing, or always). Shared by
+  the Recorder's unfinished-zip completion and the Tour Viewer's orphan save.
+- **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
+  app's `extraReducers.odometryFrame` now throws, as for the other built-in
+  slices.
+- **Needs `gps-plus-slam-js` 1.27.0 or later**, the release that ships
+  `gps-plus-slam-js/revisit-worker`: the dependency range is raised to
+  `^1.27.0`.
+
+- **`FailureTracker.getTotalFailureCount()`** (`utils/failure-tracker`):
+  every failure since creation or `reset()`; a success does not clear it.
+  A required member of the exported interface, so a hand-written
+  `FailureTracker` must add it.
+
+- **`utils/drop-empty-file`** (deep import): `dropEmptyFile(folder, name)`
+  removes a file a refused write left empty. Best effort: never rejects,
+  logs a failure as a warning.
+
+- **`visualization/occluder-mesh-worker-client`**: `flushOccluderMeshLogs()`
+  writes the open mesh-summary window of every live occluder now, so an app
+  can put the last window into a recording's log when the recording stops.
+
+- **`utils/frame-histogram`** (deep import): `createFrameHistogram` and
+  `FRAME_HITCH_THRESHOLDS_MS`, the fixed-bin frame-interval statistics
+  (p50, p95, max, hitch counts, dropped-frame estimate), now built as an
+  entry so the Recorder's perf samples use the same percentiles.
+
+- **`utils/perf-device`** (deep import): the device probe, `readPerfDevice(env)`
+  and `readBrowserDevice(canvas, gl)` return the user agent, pixel ratio,
+  screen and canvas sizes, cores, memory, GPU names and pointer kind, null
+  wherever the browser hides one. Moved from the OsmDemo perf log, so the
+  Recorder's diagnostics describe a device with the same fields.
 
 - **Camera-frame consumers beside QR** (`/ar`):
   `registerCameraFrameConsumer({ captureSize, onFrame, intervalMs?,
@@ -35,9 +118,37 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   light as an `update` that renders nothing would, and never renders, for
   a caller that already decided this map waits. Returns false before the
   first render.
+- **`ReplayEngine` options** (`state/replay-engine`): the option
+  `timestampOf` paces a replay by an app's own reader of each action's
+  time; `startReplaySession` forwards `timestampOf` to it.
+  `payloadEpochTimestamp` reads a positive finite `payload.timestamp`, for
+  such readers. Also on the `state` and root barrels, with the types
+  `ActionTimestampReader` and `ReplayEngineOptions`.
 
 ### Changed
 
+- **Moved modules, old paths kept:** the WebXR support probe moved to
+  `sensors/webxr-support-probe`, and `alignment-maturity` and
+  `position-precision` moved to `utils/`. The old deep paths
+  (`ar/webxr-support-probe`, `state/alignment-maturity`,
+  `state/position-precision`) re-export them unchanged.
+
+- **`writeSessionMetadata` (`storage/session-metadata-record`) resolves
+  `Promise<boolean>`**: `true` when written, `false` (after logging) when
+  the write failed. It still never rejects.
+- **`writeSessionMetadata` (`storage/opfs-storage`) leaves no empty
+  `session.json`** when its write is refused; it still rejects.
+- **Occluder mesh log** (`createOccluderMeshWorker`): one debug line per
+  10 s window while meshes arrive, instead of one per mesh (about 4.5 lines
+  a second on a phone, half of a recording's session log). The line counts
+  every mesh and gives the cell range, the modes, the average and longest
+  build time and how many meshes ran on the main thread
+  (`Meshes: <n> in <s> s, <min>-<max> cells (<modes>), ...`). A mesh 10 s
+  or more after a window opened starts the next one, so a long pause does
+  not stretch a window. The open window is written by `dispose` (AR exit)
+  or by the new `flushOccluderMeshLogs()`, which an app calls when a
+  recording stops so the last window lands in that recording's log. The
+  new export is additive; nothing else in the API changes.
 - **`SunShadow.release()`** also frees the VSM blur target and cancels a
   render still pending, so nothing reallocates the map before the next
   `update`. The light keeps casting; a caller that renders while released
@@ -58,6 +169,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   the only effect is one re-render.
 
 ### Fixed
+
+- **`normalizeBearingDeg` returns `+0` for `-0` and is exact for in-range
+  values** (`utils/bearing-degrees`), so it now equals the inline
+  `((x % 360) + 360) % 360` everywhere except that an in-range bearing comes
+  back unperturbed (12.3 stays 12.3).
 
 - **The robust plane fit samples every point count** (`ar/qr/qr-size-from-depth`,
   `fitPlaneRobust`). Its triple sampler overflowed double precision and

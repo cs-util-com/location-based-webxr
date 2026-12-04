@@ -62,6 +62,7 @@ async function chooseSiftOnly(page) {
   for (const box of [
     "#m-xfeat",
     "#m-aliked",
+    "#m-engine",
     'input[name="size"][value="480"]',
     'input[name="size"][value="640"]',
   ]) {
@@ -627,10 +628,10 @@ test("the feature matching cockpit walks the shots by itself and saves every rea
     all.click(),
   ]);
   expect(download.suggestedFilename()).toMatch(
-    /^feature-match-run-[0-9a-f]{8}\.zip$/,
+    /^\d{4}-\d{2}-\d{2}-\d{4}-feature-match-run-[0-9a-f]{8}\.zip$/,
   );
   await expect(page.locator("#c-status")).toHaveText(
-    /^Saved feature-match-run-.+\.zip \(.+\)\. Send this file\.$/,
+    /^Saved \d{4}-\d{2}-\d{2}-\d{4}-feature-match-run-.+\.zip \(.+\)\. Send this file\.$/,
   );
   const bytes = await readDownload(download);
   // Each shot once, then a frames JSON per ready pair naming its shots.
@@ -2176,7 +2177,9 @@ test("the guided photo test walks the shots from the intro to a saved zip", asyn
     /** @type {any} */ (window).__saveAnswer = "save";
   });
   await dl.click();
-  await expect(state).toHaveText(/^Saved feature-match-run-.+\.zip \(/);
+  await expect(state).toHaveText(
+    /^Saved \d{4}-\d{2}-\d{2}-\d{4}-feature-match-run-.+\.zip \(/,
+  );
   await expect(state).toHaveClass(/ok/);
   await expect(page.locator("#g-dl-label")).toHaveText("Download again");
   const zipName = /** @type {string} */ (
@@ -2184,7 +2187,9 @@ test("the guided photo test walks the shots from the intro to a saved zip", asyn
       () => Object.keys(/** @type {any} */ (window).__saved)[0],
     )
   );
-  expect(zipName).toMatch(/^feature-match-run-.+\.zip$/);
+  expect(zipName).toMatch(
+    /^\d{4}-\d{2}-\d{2}-\d{4}-feature-match-run-.+\.zip$/,
+  );
   const bytes = await savedBytes(page, zipName);
   expect(await zipFiles(bytes)).toEqual([
     shotPng("light-s1/L1"),
@@ -2259,7 +2264,9 @@ async function downloadAllBytes(page, measured = false) {
     page.waitForEvent("download"),
     page.locator("#g-download").click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^feature-match-run-.+\.zip$/);
+  expect(download.suggestedFilename()).toMatch(
+    /^\d{4}-\d{2}-\d{2}-\d{4}-feature-match-run-.+\.zip$/,
+  );
   await expect(page.locator("#g-download-state")).toHaveText(/^Saved /);
   return readDownload(download);
 }

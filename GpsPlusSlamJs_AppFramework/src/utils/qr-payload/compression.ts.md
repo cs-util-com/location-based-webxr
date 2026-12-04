@@ -6,8 +6,7 @@ Thin `CompressionStream`/`DecompressionStream` byte helpers for the QR
 payload codecs — after the P5 pruning consumed by the
 [codec-dictionary.ts](codec-dictionary.ts.md) A4+A2 chain, the
 benchmark's `/S/<BASE32>` path candidates, and
-[qr-launch-url.ts](qr-launch-url.ts.md)'s opt-in path form (benchmark
-plan §6 P3/P5).
+[qr-launch-url.ts](qr-launch-url.ts.md)'s opt-in path form.
 
 ## Public API
 
@@ -19,9 +18,9 @@ plan §6 P3/P5).
 ## Invariants & assumptions
 
 - Runtime floor: browsers Safari 16.4 / Chrome 103 (for `deflate-raw`) /
-  Firefox 113; Node ≥ 21.2 for `'deflate-raw'` — hence the package's
-  `engines: >=22` (benchmark decision D3). Older-Safari fallback is an open
-  P5 topic (plan §8).
+  Firefox 113; Node ≥ 21.2 for `'deflate-raw'`, which the package's
+  `engines` floor (Node 26) covers. An older-Safari fallback is an open
+  question.
 - Implementation routes through `Blob → stream → Response` so the same code
   runs in browsers and Node without `node:zlib`.
 

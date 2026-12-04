@@ -44,18 +44,18 @@ The photo test's protocol as plain data. A run is a list of scenes; each scene i
 - `lightOf(shot, photos)`: a light shot's check against its scene's L1 (L2 by the control rule `1a`, L3 by `1b`, L4 by `1c`), and L4 against L3 (`"not-darker-than-dimmed"` when L4 passes against L1 but is brighter than L3); null for any other shot or while a photo it needs is missing.
 - `needsRetake(shot, photos)`: its light check exists and is not `"ok"`.
 - `nextOpen(list, photos, from, skipped = empty)`: the first open shot (no photo, not in `skipped`) after `from`, else the first one before it; null when no other shot is open.
-- `runZipName(session)`: `feature-match-run-<session>.zip`.
-- `summaryText({ session, spots, extra, photos, retakes, results, device })`: the plain-text summary in the zip and on the end screen: session, shots taken of total and places, missing shot ids, pairs ready of total, every light check, retakes (`planRetakes`: the takes past the first), "Pairs measured on this phone: X, failed: Y, pending (to be measured on the PC): Z" over the ready pairs' current result keys, "Timings: N measured beside the camera, M idle, K with the page hidden", the methods line when `methods` is given ("Methods on this phone: SIFT, ALIKED + LightGlue (XFeat is not measured on this phone: it is for the PC)"), the file name, the phone, and a line that no location, time or names are included.
+- `runZipName(session, startedAt)`: `YYYY-MM-DD-HHMM-feature-match-run-<session>.zip`, the local date and time (the device's time zone, zero-padded) of `startedAt` (epoch ms, the run's start: `runStartedAt` in `run-plan.ts`) first, so runs saved into one folder are told apart and sort by when they were taken. Throws a `RangeError` for a time that is no date (NaN, infinite, past the `Date` range).
+- `summaryText({ session, file, spots, extra, photos, retakes, results, device })`: the plain-text summary in the zip and on the end screen: session, shots taken of total and places, missing shot ids, pairs ready of total, every light check, retakes (`planRetakes`: the takes past the first), "Pairs measured on this phone: X, failed: Y, pending (to be measured on the PC): Z" over the ready pairs' current result keys, "Timings: N measured beside the camera, M idle, K with the page hidden", the methods line when `methods` is given ("Methods on this phone: SIFT, ALIKED + LightGlue (XFeat is not measured on this phone: it is for the PC)"), the file name (`file`, the caller's `runZipName`, so the summary names the very file it is saved in), the phone, and a line that no location and no names are included and only the file name says when the run started.
 
 ## Invariants and assumptions
 
 - Ids are stable strings built from the scene id and the shot key or pair name; the stored plan keys photos by shot id.
 - Every pair's two shots are in the same scene; a pair is ready exactly when both have a photo.
-- Pure and deterministic: no DOM, no time, no randomness.
+- Pure and deterministic: no DOM, no clock read, no randomness (`runZipName` formats the time it is given in the device's time zone).
 
 ## The run zip
 
-Named `runZipName(session)`; its layout (each shot once under `shots/`, a frames JSON per ready pair under `pairs/<pair id>/`, the summary and the log) is in `run-zip.ts.md`.
+Named `runZipName(session, startedAt)`; its layout (each shot once under `shots/`, a frames JSON per ready pair under `pairs/<pair id>/`, the summary and the log) is in `run-zip.ts.md`.
 
 ## Example
 
@@ -63,10 +63,11 @@ Named `runZipName(session)`; its layout (each shot once under `shots/`, a frames
 const pairs = derivedPairs(1, 0);
 pairsUsing(pairs, "flat-s1/F1").length; // 7
 readyPairs(pairs, { "light-s1/L1": l1, "light-s1/L2": l2 }); // [L1-L2]
-runZipName("0a1b2c3d"); // "feature-match-run-0a1b2c3d.zip"
+runZipName("0a1b2c3d", new Date(2026, 0, 2, 3, 4).getTime());
+// "2026-01-02-0304-feature-match-run-0a1b2c3d.zip"
 ```
 
 ## Tests
 
-- `scenes.test.ts`: the scene and shot lists and their clamping, the pair table with its legacy keys and controls, the pairs a retake of F1 redoes, ready pairs, the light check of L2-L4 (L4 against L3), the next open shot with its wrap, the previous shot in a scene, the zip name, the summary text and its measured, failed and pending counts, the timings line and the methods line.
+- `scenes.test.ts`: the scene and shot lists and their clamping, the pair table with its legacy keys and controls, the pairs a retake of F1 redoes, ready pairs, the light check of L2-L4 (L4 against L3), the next open shot with its wrap, the previous shot in a scene, the zip name (zero-padded, local time checked under a +05:30 zone, a non-date refused), the summary text (naming the file it is given) and its measured, failed and pending counts, the timings line and the methods line.
 - `scenes.property.test.ts`: for any sizes (clamped ones included), the derived pairs name shots of the list only; a pair is ready exactly when both shots have a photo; a retake changes the result keys of exactly `pairsUsing`; the shot light checks equal the old pair checks on the same means; `nextOpen` finds an open shot inside the list, or none when all are taken.

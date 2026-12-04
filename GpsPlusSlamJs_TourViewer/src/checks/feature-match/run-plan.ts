@@ -73,14 +73,32 @@ export interface RunPlan {
    */
   readonly skipped: readonly string[];
   readonly settings: PlanSettings;
+  /**
+   * When the run started (epoch ms): its first accepted photo or skip
+   * (the action's `at`). It names the run zip. Absent before the first
+   * shot, after Start over, and in a plan stored before it was recorded
+   * (whose later shots do not stamp it: its zip keeps the save time).
+   */
+  readonly startedAt?: number;
 }
 
 export type PlanAction =
   | { readonly type: "size"; readonly spots: number; readonly extra: number }
   | { readonly type: "move"; readonly index: number }
-  | { readonly type: "photo"; readonly shot: string; readonly photo: PhotoMeta }
+  | {
+      readonly type: "photo";
+      readonly shot: string;
+      readonly photo: PhotoMeta;
+      /** When it was taken (epoch ms): the run's start if it is the first. */
+      readonly at?: number;
+    }
   | { readonly type: "lost"; readonly shot: string }
-  | { readonly type: "skip"; readonly shots: readonly string[] }
+  | {
+      readonly type: "skip";
+      readonly shots: readonly string[];
+      /** As a photo's `at`. */
+      readonly at?: number;
+    }
   | {
       readonly type: "settings";
       readonly settings: Readonly<Record<string, unknown>>;
@@ -108,6 +126,39 @@ export const planShots = (p: RunPlan): Shot[] => shotList(p.spots, p.extra);
 /** The photos by shot id, as the scene rules read them. */
 export const planPhotos = (p: RunPlan): ShotPhotos =>
   Object.fromEntries(Object.entries(p.shots).map(([id, r]) => [id, r.photo]));
+
+/** Nothing taken or skipped yet: the run has not started. */
+export const planUntouched = (p: RunPlan): boolean =>
+  Object.keys(p.shots).length === 0 && p.skipped.length === 0;
+
+/** A time a `Date` can hold, after the epoch (epoch ms). */
+const isTime = (t: unknown): t is number =>
+  typeof t === "number" && t > 0 && Number.isFinite(new Date(t).getTime());
+
+/**
+ * `next` with the run's start stamped at `at` when it is the first
+ * accepted shot or skip: `before` untouched and without a start. A plan
+ * stored before the start was recorded has shots, so it is never stamped.
+ */
+function stampStart(
+  before: RunPlan,
+  next: RunPlan | null,
+  at: number | undefined,
+): RunPlan | null {
+  return next !== null &&
+    before.startedAt === undefined &&
+    planUntouched(before) &&
+    isTime(at)
+    ? { ...next, startedAt: at }
+    : next;
+}
+
+/**
+ * The time that names the run zip: the stored start, else `savedAt` (a
+ * plan stored before the start was recorded; its photos carry no time).
+ */
+export const runStartedAt = (p: RunPlan, savedAt: number): number =>
+  p.startedAt ?? savedAt;
 
 /** The next open shot after `from` (no photo, not skipped); null when none. */
 export const planNextOpen = (p: RunPlan, from = p.current): number | null =>
@@ -212,9 +263,9 @@ function skip(p: RunPlan, a: PlanAction & { type: "skip" }): RunPlan | null {
 function apply(p: RunPlan, a: PlanAction): RunPlan | null {
   switch (a.type) {
     case "photo":
-      return photo(p, a);
+      return stampStart(p, photo(p, a), a.at);
     case "skip":
-      return skip(p, a);
+      return stampStart(p, skip(p, a), a.at);
     case "size": {
       const list = shotList(a.spots, a.extra);
       const ids = new Set(list.map((s) => s.id));
@@ -257,6 +308,7 @@ function apply(p: RunPlan, a: PlanAction): RunPlan | null {
       return { ...p, settings: s };
     }
     case "reset":
+      // The new run starts at its first shot, not at the reset.
       return { ...EMPTY_PLAN, settings: p.settings };
     default:
       return null;
@@ -347,5 +399,6 @@ export function parsePlan(text: string | null): RunPlan | undefined {
         ]
       : [],
     settings: settingsOver(DEFAULT_SETTINGS, settings) ?? DEFAULT_SETTINGS,
+    ...(isTime(raw.startedAt) ? { startedAt: raw.startedAt } : {}),
   };
 }

@@ -223,7 +223,24 @@ When recording stops, display a summary overlay with:
 
 4. **Actions:**
    - "View Full Logs" - Expands to scrollable detailed log view
-   - "New Recording" - Reloads the page to start fresh
+   - "New Recording" - Returns to a fresh setup screen without a reload (the folder permission is kept)
+
+### Incomplete Zips (SETUP State)
+
+A recording is written to the browser's own storage (OPFS) while it runs and into the zip file picked at Start. The recorder lists each recording until a read-back of the picked zip proves it complete; Stop takes it off the list only then. Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision (the hint says "Checking for incomplete zips…" until the list has been read):
+
+- **Zip incomplete:** recordings the list knows. "Complete zip" appends only missing entries in place into the same picked file when its central directory parses cleanly and every existing entry matches in size (falling back to a full rebuild with carry-over otherwise); "Save as a new file" writes a complete zip elsewhere (including `refPoints/` and COLMAP `sparse/` derived from the browser copy's actions) and carries the old zip's `qr/` and session log files over when the old file can still be read, or says to keep both.
+- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete; unmatched cards show a UTC filename hint derived from the 15 minutes before Start.
+- **Match zips on the phone:** "Pick zips folder" (`showDirectoryPicker({ mode: 'read' })`) and "Pick zip files" (`showOpenFilePicker({ multiple: true })`) scan the zips read-only, matching each recording by byte-equal `actions/000001.json` and comparing every session file's path and uncompressed size against the zip's central directory (with progress while indexing recordings, reading session files, and checking zips, plus Cancel while keeping the sheet usable). Matching sorts the cards:
+  - **Zip complete:** every file of the browser copy is in the matched zip with equal size, or only the bare highest-numbered `recording/endSession` marker is missing. Such a card needs no decision and is not listed: once a scan has finished (not cancelled), each complete copy is freed by itself, one at a time, with no button and no confirm, via `releaseUnfinished` with a `matched-zip` proof (subject to the same `grown`, `no-metadata`, `locked`, and `recording` refusals as a verified write; starting any write clears the match so a card can only be freed after a fresh match). The sheet shows "Freeing complete copies, N left…" meanwhile, with Stop, which ends the free at once (a release already started finishes; the rest wait for the next finished scan), then "N recordings were complete in their zip and were freed". No copy is freed while a scan runs (a running scan only upgrades matches, so a card may still show "complete" for a zip since replaced by an older copy), and a cancelled scan frees nothing: its complete copies wait for the next finished scan. A free held off by a zip being written or a copy being deleted runs once that ends and no "Complete all" guide is open, and a pick that resolves meanwhile starts no scan and says why. Stop also cuts short the zip read of the copy in progress, which then frees nothing and waits too. Each matched zip is read again just before its browser copy is deleted, so a zip since replaced by an older copy or deleted frees nothing: the card comes back into the list with the new result and asks for the zip to be picked again. That read gives up after 20 s without progress (a stalled file), counted for each card on its own, so a large recording read slowly is still freed and one stalled copy does not keep the others; a card whose read gave up, or whose release was refused, is listed under "Zip complete, copy kept" with the reason and is tried again after the next scan. A release that fails after the copy was marked for deletion counts as freed: part of the browser copy may be gone already, and the rest is removed the next time the recorder checks for incomplete zips.
+  - **Zip misses files:** shows the matched zip's real filename and how many images or files are missing. "Complete zip" writes through the per-file path (asking `requestPermission({ mode: 'readwrite' })` first when the zip came from "Pick zip files", and never writing through a picked directory).
+  - **No zip found:** only for recordings that were actually compared; keeps the card's existing actions and UTC name hint.
+  - **Could not compare:** recordings skipped from comparison because their folder could not be opened, their first action cannot be read, or more than one recording shares byte-equal first actions.
+- **"Accept loss"** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog; the card shows "Deleting…" until it is done.
+- **A delete that fails partway:** every release first marks the recording released in the list, then deletes its browser copy. A failure before that mark deletes nothing: the card stays with the reason and can be tried again. A failure after it may have removed part of the copy, so the card is decided (a completed zip says its zip is complete, an accepted loss stays accepted) and says that the rest is removed the next time the recorder checks for incomplete zips, which the load's repair does.
+- "Complete all" walks the open cards that still need rewriting one by one and stops at the first that is cancelled or fails, naming it.
+
+The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
 
 ### Permission Flow
 
@@ -766,6 +783,19 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles when you walk back to a place seen earlier. It runs only in the live AR session; a replay does not re-place anything yet. It needs `gps-plus-slam-js` 1.27.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
+  1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
+  2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
+  3. Open `http://localhost:5173` in Chrome on the phone.
+  4. In Settings:
+     - keep "Capture images during recording" on;
+     - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the frame tiles are what the correction re-places, so with them off nothing visibly moves;
+     - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
+     - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
+     - tick "Correct drift on revisits" and save.
+  5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
+  6. Walk a loop that comes back to its start. Watch the frame tiles placed on the first lap: when you come back, they move back onto their place. The ref-point spheres and the fused GPS markers do not move in this version, so they disagree with the tiles by the correction.
+  7. After the session, and before the next Enter AR (which starts a new log, or none with the setting off), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`.
 
 ### Tech Stack
 
@@ -793,7 +823,7 @@ GpsPlusSlamJs_RecorderApp/
     │                       # system-session-end, build-session-summary, image-quality worker
     ├── ref-points/         # ref-point-handlers — the mark/re-observe flow
     ├── replay/             # replay-mode + replay-handlers (framework replay engine, app UI)
-    ├── state/              # recorder-store, recording-options, store-ref, and the app-only
+    ├── state/              # recorder-store, recording-counter, recording-options, and the app-only
     │                       # slices: ref-points, routing, scenario
     ├── storage/            # OPFS/File-System-Access persistence: scenario + external file
     │                       # storage, recording discovery/loader/migration, sync-manager,

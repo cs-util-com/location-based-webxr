@@ -19,7 +19,7 @@ import {
   webxrToNUE,
   type LatLong,
 } from '../../core/index.js';
-import { deviceAccuracySeriesM } from '../../state/position-precision.js';
+import { deviceAccuracySeriesM } from '../../utils/position-precision.js';
 import { finitePositive, worse } from '../../utils/finite-positive.js';
 import {
   firstIndexAtOrAfter,

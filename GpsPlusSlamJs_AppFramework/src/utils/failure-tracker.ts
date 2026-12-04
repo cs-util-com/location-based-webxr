@@ -44,6 +44,13 @@ export interface FailureTracker {
   /** Current number of consecutive failures. */
   getFailureCount(): number;
 
+  /**
+   * Every failure since creation or the last `reset()`. A success does NOT
+   * clear it, so intermittent failures are not hidden by the success that
+   * followed them (the consecutive count is for the warning threshold only).
+   */
+  getTotalFailureCount(): number;
+
   /** Whether the warning has already been shown this session. */
   hasWarned(): boolean;
 
@@ -72,6 +79,7 @@ export function createFailureTracker(
   const log = createLogger(label);
 
   let consecutiveFailures = 0;
+  let totalFailures = 0;
   let warningShown = false;
 
   return {
@@ -82,6 +90,7 @@ export function createFailureTracker(
 
     recordFailure(error?: unknown): void {
       consecutiveFailures++;
+      totalFailures++;
 
       if (logLevel === 'error') {
         log.error(`${label} failure #${consecutiveFailures}:`, error);
@@ -99,12 +108,17 @@ export function createFailureTracker(
       return consecutiveFailures;
     },
 
+    getTotalFailureCount(): number {
+      return totalFailures;
+    },
+
     hasWarned(): boolean {
       return warningShown;
     },
 
     reset(): void {
       consecutiveFailures = 0;
+      totalFailures = 0;
       warningShown = false;
     },
   };

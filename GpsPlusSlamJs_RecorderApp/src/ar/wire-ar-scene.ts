@@ -25,6 +25,7 @@ import {
   getArWorldGroup,
   getDepthInfoFromFrame,
   getScene,
+  type CameraFrameCaptureConfig,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import type { QrLevelLookupState } from '../qr/qr-level-source';
 import {
@@ -40,18 +41,26 @@ import { createPerfStatsOverlay } from 'gps-plus-slam-app-framework/visualizatio
 
 import type { ArSessionScope } from '../utils/ar-session-scope';
 import type { ArSessionResources } from './ar-session-resources';
-import type { StoreRef } from '../state/store-ref';
 import type { RecorderStore } from '../state/recorder-store';
 import type { RecordingOptions } from '../state/recording-options';
 import { wireRefPointViews } from '../ui/ref-point-view-wiring';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
-import type { FrameBlobCache } from '../visualization/frame-blob-cache';
+import { FrameBlobCache } from '../visualization/frame-blob-cache';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireOccupancyStack } from '../visualization/occupancy-stack';
 import { setOccupancyGrid } from '../state/occupancy-grid-provider';
 import { wireQrRecording } from '../qr/wire-qr-recording';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
+import { wireRevisitCorrection } from './wire-revisit-correction';
 import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-extent-tracker';
+
+/**
+ * Byte cap of the live frame-blob cache. The tile wirer processes frames
+ * tail-first and never re-reads a blob once its tile is decoded, so evicting
+ * the oldest blobs is safe, and a multi-hour session does not keep every
+ * JPEG in memory.
+ */
+const LIVE_FRAME_BLOB_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
 export interface WireArSceneDeps {
   /** Alignment-following group; raw-WebXR content parents here. */
@@ -65,15 +74,17 @@ export interface WireArSceneDeps {
   readonly scope: ArSessionScope;
   /** Slots the blocks below fill and their disposers null out again. */
   readonly resources: ArSessionResources;
-  /** Store handle that follows per-recording store swaps. */
-  readonly storeRef: StoreRef<RecorderStore>;
-  /** In-memory blobs of captured frames, for the live frame tiles. */
-  readonly liveFrameBlobs: FrameBlobCache;
+  /** The live store, reset at each new recording. */
+  readonly store: RecorderStore;
   /** What a scanned code's level lookup did — routed to the HUD, so a code
    *  the session cannot use says so instead of being silent. */
   readonly onQrLevelState?: (text: string, state: QrLevelLookupState) => void;
   /** QR store state changed (once per animation frame at most) - HUD refresh. */
   readonly onQrStateChanged?: () => void;
+  /** Each QR camera capture's cost, for the perf samples. */
+  readonly onQrCaptureTiming?: NonNullable<
+    CameraFrameCaptureConfig['onCaptureTiming']
+  >;
 }
 
 export function wireArScene({
@@ -83,10 +94,10 @@ export function wireArScene({
   options,
   scope,
   resources,
-  storeRef,
-  liveFrameBlobs,
+  store,
   onQrLevelState,
   onQrStateChanged,
+  onQrCaptureTiming,
 }: WireArSceneDeps): void {
   // Issue 4: Create alignment lerper for smooth alignment transitions
   resources.alignmentLerper = createAlignmentLerper(arWorldGroup);
@@ -138,11 +149,37 @@ export function wireArScene({
   // debug objects through `onPlaced` (they keep their own basis nodes).
   const correction = wireArSpaceCorrection({
     arWorldGroup,
-    storeRef,
+    store,
     enabled: options.arSpaceCorrection.applyEnabled,
   });
   scope.add('AR-space correction', () => correction.dispose());
   const { arContent, onPlaced } = correction;
+
+  // Revisit correction (`revisitCorrection.enabled`, default off, read once
+  // here): a worker recognises revisited places in the captures and
+  // corrects the drift of the raw odometry; each correction is recorded and
+  // the frame tiles placed before it are re-placed. `main.ts` hands it the
+  // captures and depth samples through `resources.revisitCorrection`.
+  scope.wire('Revisit correction', options.revisitCorrection.enabled, () => {
+    resources.revisitCorrection = wireRevisitCorrection({
+      arWorldGroup,
+      store,
+      enabled: true,
+    });
+    return () => {
+      resources.revisitCorrection?.dispose();
+      resources.revisitCorrection = null;
+    };
+  });
+  const revisitPlaced = resources.revisitCorrection?.onPlaced;
+  // Both corrections see each tile; either may be off.
+  const tilePlaced =
+    onPlaced && revisitPlaced
+      ? (tile: THREE.Object3D, capturedAt: number | undefined) => {
+          onPlaced(tile, capturedAt);
+          revisitPlaced(tile, capturedAt);
+        }
+      : (onPlaced ?? revisitPlaced);
   if (arContent !== null) {
     gpsEventVisualizer.setSceneSource({
       getScene,
@@ -153,17 +190,16 @@ export function wireArScene({
     );
   }
 
-  // GPS+VIO alignment spheres — NOT skipped (their snapshot positions feed
-  // the session-summary map at stop), only hidden via the framework
-  // visibility API. Live only; replay keeps them visible because clearAll
-  // resets the shared singleton's visibility on each store swap.
+  // GPS+VIO alignment spheres: NOT skipped (their snapshot positions feed
+  // the session-summary map at stop); while off, the framework builds no
+  // sphere at all. Live only; replay keeps them visible because clearAll
+  // resets the shared singleton's visibility each time it clears.
   gpsEventVisualizer.setVisible(viz.gpsAlignmentMarkers);
 
-  // Ref-point views (3D spheres + live-map markers) — AR-scoped and
-  // store-swap-following via storeRef (round-3 feedback 2026-07-05:
-  // previously session-scoped, so imports finishing before the first
-  // recording filled the store with no view subscribed).
-  resources.refPointViews = wireRefPointViews(storeRef, {
+  // Ref-point views (3D spheres + live-map markers): AR-scoped and wired
+  // again at each new recording. Session-scoped views missed imports that
+  // finished before the first recording.
+  resources.refPointViews = wireRefPointViews(store, {
     visualizer: refPointVisualizer,
     getMap: () => resources.mapOverlay?.getLeafletMap() ?? null,
   });
@@ -173,22 +209,32 @@ export function wireArScene({
   });
 
   // F3.5d — frame tiles in the live AR scene, the same stack as replay
-  // (visualization/frame-tile-stack.ts). The live frame-blob cache is
-  // populated in handleImageCaptured, independent of this wiring, so
-  // skipping it never affects capture. maxTiles is the LIVE-ONLY FIFO cap
-  // (Step 4, 2026-07-03 fps plan); the divisor is read once at Enter-AR
-  // with the other viz settings (D7-resolution).
-  scope.wire('Frame tile visualizer', viz.frameTiles, () =>
-    wireFrameTileStack({
+  // (visualization/frame-tile-stack.ts). The frame-blob cache they read is
+  // created here and published in `resources.liveFrameBlobs`, which
+  // handleImageCaptured fills; skipping the tiles therefore skips the cache
+  // and never affects capture. maxTiles is the LIVE-ONLY FIFO cap; the
+  // divisor is read once at Enter-AR with the other viz settings.
+  scope.wire('Frame tile visualizer', viz.frameTiles, () => {
+    const blobs = new FrameBlobCache({
+      maxBytes: LIVE_FRAME_BLOB_CACHE_MAX_BYTES,
+    });
+    const unwire = wireFrameTileStack({
       arWorldGroup,
-      storeRef,
-      blobSource: (imageFile) =>
-        Promise.resolve(liveFrameBlobs.get(imageFile) ?? null),
+      store,
+      blobSource: (imageFile) => Promise.resolve(blobs.get(imageFile) ?? null),
       divisor: options.frameTileDisplay.divisor,
       maxTiles: options.frameTileDisplay.maxTiles,
-      ...(onPlaced ? { onPlaced } : {}),
-    })
-  );
+      ...(tilePlaced ? { onPlaced: tilePlaced } : {}),
+    });
+    resources.liveFrameBlobs = blobs;
+    return () => {
+      // Drop the cache first: a throwing teardown must not leave it in its
+      // slot, where later sessions with the tiles off would keep filling it.
+      blobs.clear();
+      resources.liveFrameBlobs = null;
+      unwire();
+    };
+  });
 
   // Occupancy stack (visualization/occupancy-stack.ts — the same stack as
   // replay). Always wired: the occupancyCubes toggle gates only the rendered
@@ -199,7 +245,7 @@ export function wireArScene({
   scope.wire('Occupancy grid', true, () => {
     const stack = wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: options.occupancy,
       depthIntervalMs: options.depth.intervalMs,
       showCubes: viz.occupancyCubes,
@@ -229,8 +275,8 @@ export function wireArScene({
     // arWorldGroup keeps it in the AR render pass alongside the content.
     arWorldGroup.add(occluder.getOcclusionMesh());
     const unregisterFrame = registerXrFrameUpdate(
-      ({ frame, referenceSpace }) => {
-        const pose = frame.getViewerPose(referenceSpace);
+      // The frame loop already read this frame's viewer pose; reuse it.
+      ({ frame, pose }) => {
         const depthInfo = getDepthInfoFromFrame(frame, pose);
         if (depthInfo) occluder.update(depthInfo);
       }
@@ -244,11 +290,11 @@ export function wireArScene({
   // Live QR RAW recording + WS-5 debug viz (opt-in). Gated on the operator
   // setting; the camera-frame callback was registered before initAR.
   scope.wire('QR recording', options.qr.enabled, () => {
-    // Incremental, and it starts over by itself when a store swap or a
+    // Incremental, and it starts over by itself when a new recording or a
     // tracking restart hands it a new GPS list.
     const gpsExtent = createGpsExtentTracker();
     const unsubscribeQrRecording = wireQrRecording({
-      storeRef,
+      store,
       getArWorldGroup,
       qr: options.qr,
       setProducer: (producer) => {
@@ -261,7 +307,7 @@ export function wireArScene({
       // that must not enter the action stream (decision D-A). No GPS
       // accuracy is supplied, so minted levels carry none.
       readAlignment: () => {
-        const state = storeRef.get().getState();
+        const state = store.getState();
         const gpsPositions = selectGpsPositions(state);
         return {
           alignmentMatrix: selectAlignmentMatrix(state),
@@ -282,6 +328,7 @@ export function wireArScene({
         resources.qrSightingFeeder = feeder;
       },
       ...(onPlaced ? { onDebugObjectPlaced: onPlaced } : {}),
+      ...(onQrCaptureTiming ? { onCaptureTiming: onQrCaptureTiming } : {}),
     });
     return () => {
       unsubscribeQrRecording();

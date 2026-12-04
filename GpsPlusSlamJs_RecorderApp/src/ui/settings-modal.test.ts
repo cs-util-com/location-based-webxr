@@ -1512,42 +1512,6 @@ describe('settings-modal', () => {
       });
     });
 
-    it('persists + populates the loop-closure capture toggle (experimental, default OFF)', () => {
-      // Why: the loop-closure detector wiring is opt-in per the 2026-07-06
-      // recorder wiring plan — the checkbox must default unchecked, persist an
-      // opt-in through save, and populate from a saved ON value.
-      initSettingsModal();
-      showSettingsModal();
-
-      const cb = document.getElementById(
-        'loop-closure-detector'
-      ) as HTMLInputElement | null;
-      expect(cb).not.toBeNull();
-      expect(cb!.checked).toBe(false);
-
-      cb!.checked = true;
-      cb!.dispatchEvent(new Event('change'));
-      document.getElementById('btn-settings-save')?.click();
-
-      expect(loadRecordingOptions().loopClosureDebug.detectorEnabled).toBe(
-        true
-      );
-    });
-
-    it('populates loop-closure-detector CHECKED from a saved ON value', () => {
-      localStorageMock.getItem.mockReturnValueOnce(
-        JSON.stringify({ loopClosureDebug: { detectorEnabled: true } })
-      );
-
-      initSettingsModal();
-      showSettingsModal();
-
-      const cb = document.getElementById(
-        'loop-closure-detector'
-      ) as HTMLInputElement | null;
-      expect(cb?.checked).toBe(true);
-    });
-
     it('the AR content correction toggle defaults ON, persists an opt-out and populates it', () => {
       // Why: the correction is on by default (it only moves scene content);
       // the operator must be able to switch it off for a session and see the
@@ -1577,6 +1541,37 @@ describe('settings-modal', () => {
           ) as HTMLInputElement
         ).checked
       ).toBe(false);
+    });
+
+    it('the revisit correction toggle defaults OFF, persists an opt-in and populates it', () => {
+      // Why: the revisit correction is experimental and runs a worker, so a
+      // fresh install must start with it off; an operator who switches it on
+      // must find it on again when the settings reopen.
+      initSettingsModal();
+      showSettingsModal();
+      const cb = document.getElementById(
+        'revisit-correction-enabled'
+      ) as HTMLInputElement | null;
+      expect(cb).not.toBeNull();
+      expect(cb!.checked).toBe(false);
+
+      cb!.checked = true;
+      cb!.dispatchEvent(new Event('change'));
+      document.getElementById('btn-settings-save')?.click();
+      expect(loadRecordingOptions().revisitCorrection.enabled).toBe(true);
+
+      localStorageMock.getItem.mockReturnValueOnce(
+        JSON.stringify({ revisitCorrection: { enabled: true } })
+      );
+      initSettingsModal();
+      showSettingsModal();
+      expect(
+        (
+          document.getElementById(
+            'revisit-correction-enabled'
+          ) as HTMLInputElement
+        ).checked
+      ).toBe(true);
     });
 
     it('populates compass-cold-start-override UNCHECKED from a saved OFF value (opt-out round-trip)', () => {

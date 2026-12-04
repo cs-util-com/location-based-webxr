@@ -1,35 +1,41 @@
 // @ts-check
 /**
- * The in-recording settings wheel (2026-09-02).
+ * The in-recording settings wheel, opened from the HUD menu.
  *
  * Why this spec matters: the wheel is gated by a query parameter and mounted
  * into the AR overlay by main.ts wiring that no unit test executes. The two
- * things only a browser can prove are (1) that an ordinary URL renders NO
- * gear at all - the flag is the sole surface change - and (2) that with the
- * flag the gear exists, opens its panel, and a preset picked there reaches
- * the wheel's values (the dispatch side is unit-tested; the hook reads what
- * the wheel holds). The RECORDING state is reached through the existing
- * `showRecordingControls` hook.
+ * things only a browser can prove are (1) that an ordinary URL shows NO
+ * debug entry in the HUD menu - the flag is the sole surface change - and
+ * (2) that with the flag the menu's entry opens the panel, and a preset
+ * picked there reaches the wheel's values (the dispatch side is unit-tested;
+ * the hook reads what the wheel holds). The RECORDING state is reached
+ * through the existing `showRecordingControls` hook.
  */
 import { test, expect } from '@playwright/test';
 import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
 
 test.describe('debug wheel', () => {
-  test('is absent without the flag - no gear, and the hook reports null @pr', async ({
+  test('is absent without the flag - the menu has no debug entry, and the hook reports null @pr', async ({
     page,
   }) => {
     await fakeWebXRSupport(page);
     await page.goto('/');
     await waitForTestHooks(page);
-    await page.evaluate(() => window.testHooks.showRecordingControls());
-    await expect(page.locator('#btn-debug-wheel')).toHaveCount(0);
+    await page.evaluate(() => {
+      window.testHooks.hideSetupModal();
+      window.testHooks.showRecordingControls();
+    });
+    await page.locator('#btn-hud-more').click();
+    await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+    await expect(page.locator('[data-item="alignment-debug"]')).toHaveCount(0);
+    await expect(page.locator('#debug-wheel-panel')).toHaveCount(0);
     const values = await page.evaluate(() =>
       window.testHooks.getDebugWheelValues()
     );
     expect(values).toBeNull();
   });
 
-  test('with ?debug=1 the gear opens a panel, a preset change reaches the wheel, and the sun check asks first @pr', async ({
+  test('with ?debug=1 the HUD menu opens the panel, a preset change reaches the wheel, and the sun check asks first @pr', async ({
     page,
   }) => {
     await fakeWebXRSupport(page);
@@ -43,14 +49,19 @@ test.describe('debug wheel', () => {
       window.testHooks.showRecordingControls();
     });
 
-    const gear = page.locator('#btn-debug-wheel');
-    await gear.waitFor({ state: 'visible' });
+    const more = page.locator('#btn-hud-more');
+    await more.waitFor({ state: 'visible' });
     const panel = page.locator('#debug-wheel-panel');
+    const openFromMenu = async () => {
+      await more.click();
+      await page.locator('[data-item="alignment-debug"]').click();
+    };
 
-    await test.step('the gear opens the panel', async () => {
+    await test.step('the menu entry opens the panel and closes the menu', async () => {
       await expect(panel).toBeHidden();
-      await gear.click();
+      await openFromMenu();
       await expect(panel).toBeVisible();
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
       await expect(panel.locator('#debug-wheel-readout')).toHaveText(
         'waiting for the first GPS fix'
       );
@@ -103,9 +114,11 @@ test.describe('debug wheel', () => {
       await expect(page.locator('#sun-check')).toHaveCount(0);
     });
 
-    await test.step('the gear is a real toggle, not a one-way open', async () => {
-      await gear.click();
+    await test.step('Done closes the panel, and the menu entry opens it again', async () => {
+      await panel.locator('#debug-wheel-close').click();
       await expect(panel).toBeHidden();
+      await openFromMenu();
+      await expect(panel).toBeVisible();
     });
   });
 });

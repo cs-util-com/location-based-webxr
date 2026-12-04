@@ -6,6 +6,8 @@
  * @see globe-target.ts.md
  */
 
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
+
 /** A WGS84 latitude and longitude, in degrees. */
 export interface LatLng {
   readonly lat: number;
@@ -83,7 +85,7 @@ export function parseViewText(text: string | null): GlobeView | undefined {
     return undefined;
   }
   if (!(altitudeKm > 0 && altitudeKm <= VIEW_MAX_ALTITUDE_KM)) return undefined;
-  const headingDeg = (((heading % 360) + 360) % 360) + 0;
+  const headingDeg = normalizeBearingDeg(heading);
   return { lat, lng, altitudeKm, headingDeg, pitchDeg };
 }
 
@@ -93,7 +95,7 @@ export function parseViewText(text: string | null): GlobeView | undefined {
  * back within that precision.
  */
 export function formatViewText(view: GlobeView): string {
-  const heading = ((view.headingDeg % 360) + 360) % 360;
+  const heading = normalizeBearingDeg(view.headingDeg);
   return [
     view.lat.toFixed(5),
     view.lng.toFixed(5),

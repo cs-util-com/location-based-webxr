@@ -11,6 +11,7 @@
  */
 import { buildMethods, type MethodSelection } from "./bench-methods";
 import type { LoadDeps } from "./bench-net";
+import { loadEngine } from "./engine-sift-arms";
 import { memoFetch } from "./fetch-memo";
 import type { MeasureAnswer } from "./measure-protocol";
 import { handleMeasure, type MeasureEnv } from "./measure-worker-core";
@@ -41,6 +42,8 @@ export function serveMeasureWorker(
     now: () => performance.now(),
     resources: () =>
       performance.getEntriesByType("resource") as PerformanceResourceTiming[],
+    // Large models are kept between page loads (absent in some contexts).
+    caches: typeof caches === "undefined" ? null : caches,
   };
 
   const env: MeasureEnv = {
@@ -49,6 +52,7 @@ export function serveMeasureWorker(
       () => (navigator as Navigator & { gpu?: GpuProbeLike }).gpu,
     ),
     build: (selection) => buildMethods(pick(selection), deps, "worker"),
+    loadEngine: (backend) => loadEngine(backend, deps),
     now: () => performance.now(),
     // The loaded methods (sift.js and at most one model method's sessions)
     // live as long as this worker; the page starts a new worker after a

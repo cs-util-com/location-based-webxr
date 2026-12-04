@@ -10,6 +10,7 @@ import {
   parsePendingExports,
   readPendingExportsFile,
   withPendingExport,
+  withReleasedExport,
   withoutPendingExport,
   type PendingExport,
 } from './pending-exports';
@@ -200,9 +201,58 @@ describe('withPendingExport / withoutPendingExport', () => {
     expect(warnings[0]).not.toContain('older');
   });
 
-  it('removes by session name and leaves the others', () => {
-    expect(withoutPendingExport([a, b], 'recording-1')).toEqual([b]);
-    expect(withoutPendingExport([a, b], 'nope')).toEqual([a, b]);
+  // Why: the picked file's name is what the completion card names, and
+  // Stop notes the recording again without it; losing it there would
+  // leave the card unable to say which file to complete.
+  it('keeps the picked file name across a note without one', () => {
+    const named = withPendingExport([], { ...a, fileName: 'walk (1).zip' });
+    expect(withPendingExport(named, { ...a, recordedAt: 9 })).toEqual([
+      { ...a, recordedAt: 9, fileName: 'walk (1).zip' },
+    ]);
+    expect(withPendingExport([], { ...a, fileName: 'x'.repeat(256) })).toEqual([
+      a,
+    ]);
+  });
+
+  // Why: `released` is the first step of a delete; a recording noted again
+  // is live and must lose it, and marking keeps the entry's fields (or
+  // adds one for a recording that had none, the legacy flat layout).
+  it('marks released and drops the mark on a new note', () => {
+    const marked = withReleasedExport([{ ...a, fileName: 'w.zip' }], {
+      ...a,
+      recordedAt: 1,
+    });
+    expect(marked).toEqual([{ ...a, fileName: 'w.zip', released: true }]);
+    expect(withPendingExport(marked, a)).toEqual([{ ...a, fileName: 'w.zip' }]);
+    const flat = { sessionName: 'old', scenarioName: '', recordedAt: 3 };
+    expect(withReleasedExport([], flat)).toEqual([{ ...flat, released: true }]);
+    expect(
+      parsePendingExports(JSON.stringify({ version: 1, entries: marked }))
+    ).toEqual(marked);
+  });
+
+  it('removes by recording and leaves the others', () => {
+    expect(withoutPendingExport([a, b], a)).toEqual([b]);
+    expect(withoutPendingExport([a, b], { ...a, sessionName: 'nope' })).toEqual(
+      [a, b]
+    );
+  });
+
+  // Why this test matters: two scenarios may each hold a session of the
+  // same name. Keyed by session name alone, noting, marking or removing
+  // one would overwrite or drop the other's entry, and its card with it.
+  it('keeps same-named sessions of two scenarios apart', () => {
+    const twin: PendingExport = { ...a, scenarioName: 'Park', recordedAt: 9 };
+    const both = withPendingExport([a], twin);
+    expect(both).toEqual([a, twin]);
+    expect(withReleasedExport(both, twin)).toEqual([
+      a,
+      { ...twin, released: true },
+    ]);
+    expect(withoutPendingExport(both, twin)).toEqual([a]);
+    expect(
+      parsePendingExports(JSON.stringify({ version: 1, entries: both }))
+    ).toEqual(both);
   });
 });
 
@@ -219,7 +269,7 @@ describe('createPendingExportStore', () => {
       a,
       b,
     ]);
-    expect(await store.remove('recording-1')).toEqual([b]);
+    expect(await store.remove(a)).toEqual([b]);
     expect(await store.list()).toEqual([b]);
   });
 
@@ -228,7 +278,11 @@ describe('createPendingExportStore', () => {
   it('serialises concurrent writes so none is lost', async () => {
     const fake = fakeDir();
     const store = createPendingExportStore(() => Promise.resolve(fake.dir));
-    await Promise.all([store.add(a), store.add(b), store.remove('nope')]);
+    await Promise.all([
+      store.add(a),
+      store.add(b),
+      store.remove({ ...a, sessionName: 'nope' }),
+    ]);
     expect(await store.list()).toEqual([a, b]);
   });
 

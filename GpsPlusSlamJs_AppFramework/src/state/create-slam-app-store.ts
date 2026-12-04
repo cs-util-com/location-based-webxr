@@ -18,6 +18,7 @@
  */
 
 import {
+  combineReducers,
   configureStore,
   type Middleware,
   type Reducer,
@@ -68,6 +69,11 @@ import {
   relocalizationObserved,
   type ArSpaceCorrectionState,
 } from './ar-space-correction-slice';
+import {
+  odometryFrameReducer,
+  type OdometryFrameState,
+} from './odometry-frame-slice';
+import { resetSlamAppState } from './slam-app-reset';
 
 /**
  * Slice prefixes the framework always persists, derived from the actual
@@ -131,6 +137,7 @@ export interface SlamAppRootState extends LibraryRootState {
   tracking: TrackingSliceState;
   trackingQuality: TrackingQualitySliceState;
   arSpaceCorrection: ArSpaceCorrectionState;
+  odometryFrame: OdometryFrameState;
 }
 
 /** A bare-minimum middleware signature compatible with RTK's middleware list. */
@@ -154,6 +161,20 @@ export function composeStateSanitizer(
   if (consumer === undefined) return framework;
   return <S>(state: S): S => framework(consumer(state));
 }
+
+/**
+ * The compass opt-ins of {@link SlamAppStoreOptions}, also the value its
+ * `readCompassOptions` getter returns.
+ */
+export type SlamAppCompassOptions = Pick<
+  SlamAppStoreOptions,
+  | 'enableCompassColdStartOverride'
+  | 'enableCompassRotationPrior'
+  | 'enableCompassWebXRConsistency'
+  | 'enableCompassExperiment'
+  | 'enableConsensusSolverComparison'
+  | 'compassVoteWeight'
+>;
 
 /**
  * Options for {@link createSlamAppStore}.
@@ -365,6 +386,23 @@ export interface SlamAppStoreOptions<
    * a rotation prior is active. The action persists into recordings.
    */
   compassVoteWeight?: number;
+
+  /**
+   * Read the compass opt-ins each time they are applied (when `gpsData`
+   * appears), instead of the six fixed fields above, which it replaces when
+   * given. For an app that records several sessions in one store: a setting
+   * changed between two recordings then reaches the second one, as a store
+   * built per recording would.
+   */
+  readCompassOptions?: () => SlamAppCompassOptions;
+
+  /**
+   * Slices that survive {@link resetSlamAppState}; every other slice goes
+   * back to its initial state on that action. Default: none. `gpsData` is
+   * refused: the compass opt-ins are applied again only when it goes back to
+   * `null`, so a kept `gpsData` would leave the next recording without them.
+   */
+  keepOnReset?: ReadonlyArray<keyof SlamAppRootState | keyof ExtraReducers>;
 }
 
 /**
@@ -407,6 +445,42 @@ export interface SlamAppStore<
 }
 
 /**
+ * The root reducer: the combined slices, plus {@link resetSlamAppState},
+ * which rebuilds the state from the `keep` slices only. The kept slices
+ * still see the action; every other slice is `undefined` to its reducer and
+ * so returns its initial state, as in a store built a moment ago.
+ */
+function withReset(
+  reducers: ReducersMapObject,
+  keep: readonly string[]
+): Reducer {
+  const unknown = keep.filter((key) => !Object.hasOwn(reducers, key));
+  if (unknown.length > 0) {
+    throw new Error(
+      `keepOnReset names slice(s) the store does not have: ${unknown.join(', ')}.`
+    );
+  }
+  if (keep.includes('gpsData')) {
+    throw new Error(
+      'keepOnReset must not keep gpsData: the compass opt-ins are applied ' +
+        'again only when gpsData goes back to null.'
+    );
+  }
+  const combined = combineReducers(reducers);
+  return (
+    state: Record<string, unknown> | undefined,
+    action: UnknownAction
+  ) => {
+    if (state === undefined || !resetSlamAppState.match(action)) {
+      return combined(state, action);
+    }
+    const kept: Record<string, unknown> = {};
+    for (const key of keep) kept[key] = state[key];
+    return combined(kept, action);
+  };
+}
+
+/**
  * Build a Redux store wired with library + recording slices, persistence
  * middleware, and any caller-supplied extras. See module docstring for the
  * design rationale.
@@ -425,15 +499,8 @@ export function createSlamAppStore<
     enableDevChecks = true,
     licenseKey = COMMUNITY_LICENSE_KEY,
     trackingQualityOptions,
-    // Stage 0 (cold-start compass override) ships ON by default; Stage C and the
-    // WebXR-consistency gate stay field-gated (default OFF).
-    enableCompassColdStartOverride = true,
-    enableCompassRotationPrior = false,
-    enableCompassWebXRConsistency = false,
-    // Field-test opt-ins (2026-07-19 enablement plan) — default OFF.
-    enableCompassExperiment = false,
-    enableConsensusSolverComparison = false,
-    compassVoteWeight,
+    readCompassOptions,
+    keepOnReset = [],
     serializableIgnoredActions,
     serializableIgnoredPaths,
     immutableIgnoredPaths,
@@ -454,6 +521,7 @@ export function createSlamAppStore<
     tracking: trackingReducer,
     trackingQuality: trackingQualityReducer,
     arSpaceCorrection: arSpaceCorrectionReducer,
+    odometryFrame: odometryFrameReducer,
   };
   // Reserved WITHOUT a reducer: `diagnostics` deliberately has none (see
   // `diagnostics-action.ts`), so it cannot sit in `builtins` — but its prefix
@@ -475,10 +543,11 @@ export function createSlamAppStore<
     }
   }
 
-  const reducer = {
+  const reducers = {
     ...builtins,
     ...(extraReducers ?? ({} as ExtraReducers)),
   };
+  const reducer = withReset(reducers, keepOnReset.map(String));
 
   const trackingQualityMiddleware = createTrackingQualityListenerMiddleware(
     trackingQualityOptions
@@ -509,122 +578,141 @@ export function createSlamAppStore<
   // "decided" (`!== undefined`) rule as the rows, and its action dispatches the
   // value. Anything added here does too — see `slam-app-store-listener.ts.md`
   // §Invariants for why a value-equality `isSet` is forbidden.
-  const booleanOptInRows: ReadonlyArray<{
-    enabled: boolean;
-    flag: BooleanCompassFlagField;
-    setFlag: (value: boolean) => UnknownAction;
-    /**
-     * Record the value even when it is `false`, instead of dispatching only on
-     * `true`. **Required for any flag whose LIBRARY default is not `false`**, and
-     * that is the whole rule: dispatching only on `true` leaves the flag
-     * `undefined`, which the library reads as "use `DefaultAlignmentConfig`", so
-     * "absent" only means "off" while the library agrees that it is off.
-     */
-    recordWhenFalse?: boolean;
-  }> = [
-    {
-      enabled: enableCompassColdStartOverride,
-      flag: 'coldStartOverrideEnabled',
-      setFlag: setColdStartOverrideEnabled,
-      // The library default is `true` since gps-plus-slam-js 1.16.0, so an
-      // absent action would mean ON and an explicit opt-OUT would be a silent
-      // no-op — which is exactly what happened, so a capture the operator had
-      // switched the override OFF for ran WITH it, and replay of such a session
-      // could not correct that either.
-      recordWhenFalse: true,
-    },
-    {
-      enabled: enableCompassRotationPrior,
-      flag: 'compassRotationPriorEnabled',
-      setFlag: setCompassRotationPriorEnabled,
-    },
-    {
-      enabled: enableCompassWebXRConsistency,
-      flag: 'compassWebXRConsistencyEnabled',
-      setFlag: setCompassWebXRConsistencyEnabled,
-    },
-    {
-      enabled: enableCompassExperiment,
-      flag: 'compassExperimentEnabled',
-      setFlag: setCompassExperimentEnabled,
-    },
-    {
-      enabled: enableConsensusSolverComparison,
-      flag: 'consensusSolverComparisonEnabled',
-      setFlag: setConsensusSolverComparisonEnabled,
-    },
-  ];
-  // A row is dispatched when it is enabled OR when it must be recorded even at
-  // `false` — and it then dispatches its ACTUAL value, not a hardcoded `true`.
-  //
-  // Until 2026-07-26 this was `.filter((row) => row.enabled)`, so an explicit
-  // opt-OUT dispatched nothing and left the `gpsData` flag `undefined`. The library
-  // reads `undefined` as "use `DefaultAlignmentConfig`", which made "absent" and
-  // "false" equivalent only while the library default was also `false`. When
-  // gps-plus-slam-js 1.16.0 flipped `useCompassColdStartOverride` to `true`,
-  // `enableCompassColdStartOverride: false` silently began meaning **ON** for every
-  // consumer that opted out — three of them in this repo, and the live recording
-  // case is the worst:
-  //  - **Recording (worse).** A calibration capture, whose whole point is to record
-  //    unmodified compass behaviour, would have run WITH the override active while
-  //    the operator had switched it off — and the recording carries no action
-  //    saying so either way. That is corrupt data, not a misreading of good data.
-  //  - **Replay.** `replay-mode.ts` passes the same `false` to stop a session
-  //    captured without the override from replaying with one; that stopped working,
-  //    so a correct recording was replayed wrongly.
-  //  - **`AnchorStarter`'s `?coldStartOverride=0`**, the documented no-rebuild
-  //    opt-out for field testers, also became inert. No recording there
-  //    (`NullStorageBackend`), so the effect was confined to the live session.
-  // `recordWhenFalse` fixes all three, since the live store dispatches the `false`
-  // too — the option reaches the library rather than only suppressing a dispatch.
-  // The tests missed it because the assertion was `toBeFalsy()`, which `undefined`
-  // satisfies.
-  //
-  // Why only the cold-start row carries `recordWhenFalse` rather than all five:
-  // recording every flag unconditionally would add four no-op actions to EVERY
-  // recording (measured: a minimal session went from 1 opt-in action to 5) to fix
-  // one flag. The other four are debug/experiment flags whose library default is
-  // `false`, so for them "absent ⇒ off" is a stable contract. The rule to apply
-  // when that changes is written on the `recordWhenFalse` field above: any flag
-  // whose library default stops being `false` needs it.
-  // `isSet` asks "has this flag been DECIDED yet?", not "does it equal my
-  // option?", and the distinction is the whole replay contract.
-  //
-  // The listener's predicate is edge-triggered on the `gpsData` OBJECT REFERENCE,
-  // and every library reducer mutation produces a fresh one. So an `isSet` of the
-  // form `flag === enabled` turns the listener into a value ENFORCER: a replayed
-  // `setColdStartOverrideEnabled(true)` re-arms the predicate, the effect sees
-  // `true !== false`, and it dispatches `false` straight over the recorded value.
-  // A session recorded WITH the override would then replay WITHOUT one — the same
-  // defect this whole change exists to fix, merely inverted.
-  //
-  // `!== undefined` gives the right semantics in one line: the framework supplies
-  // the INITIAL value, and anything the action stream (or any later explicit
-  // dispatch) decides wins. It also preserves the 2026-06-27 field-bug fix, since
-  // a recreated `gpsData` has the flag back at `undefined` and so gets re-applied.
-  const isDecided =
-    (flag: BooleanCompassFlagField) =>
-    (s: LibraryRootState): boolean =>
-      s.gpsData?.[flag] !== undefined;
-  const compassOptIns: CompassOptIn[] = booleanOptInRows
-    .filter((row) => row.enabled || row.recordWhenFalse)
-    .map(({ enabled, flag, setFlag }) => ({
-      isSet: isDecided(flag),
-      apply: (dispatch) => dispatch(setFlag(enabled)),
-    }));
-  if (compassVoteWeight !== undefined) {
-    compassOptIns.push({
-      // "decided", not `=== compassVoteWeight`, for the same reason as the rows
-      // above. Not an active bug today — `replay-mode.ts` never passes this
-      // option, so the opt-in is not registered on a replay store — but a session
-      // recorded with the rotation prior active DOES carry `setCompassVoteWeight`
-      // in its stream, so the old shape's safety rested entirely on replay never
-      // opting in. Making it uniform removes the contingency instead of
-      // documenting it.
-      isSet: (s) => s.gpsData?.compassVoteWeight !== undefined,
-      apply: (dispatch) => dispatch(setCompassVoteWeight(compassVoteWeight)),
-    });
-  }
+  const compassOptInsFor = (compass: SlamAppCompassOptions): CompassOptIn[] => {
+    const {
+      // Stage 0 (cold-start compass override) ships ON by default; Stage C and the
+      // WebXR-consistency gate stay field-gated (default OFF).
+      enableCompassColdStartOverride = true,
+      enableCompassRotationPrior = false,
+      enableCompassWebXRConsistency = false,
+      // Field-test opt-ins (2026-07-19 enablement plan): default OFF.
+      enableCompassExperiment = false,
+      enableConsensusSolverComparison = false,
+      compassVoteWeight,
+    } = compass;
+    const booleanOptInRows: ReadonlyArray<{
+      enabled: boolean;
+      flag: BooleanCompassFlagField;
+      setFlag: (value: boolean) => UnknownAction;
+      /**
+       * Record the value even when it is `false`, instead of dispatching only on
+       * `true`. **Required for any flag whose LIBRARY default is not `false`**, and
+       * that is the whole rule: dispatching only on `true` leaves the flag
+       * `undefined`, which the library reads as "use `DefaultAlignmentConfig`", so
+       * "absent" only means "off" while the library agrees that it is off.
+       */
+      recordWhenFalse?: boolean;
+    }> = [
+      {
+        enabled: enableCompassColdStartOverride,
+        flag: 'coldStartOverrideEnabled',
+        setFlag: setColdStartOverrideEnabled,
+        // The library default is `true` since gps-plus-slam-js 1.16.0, so an
+        // absent action would mean ON and an explicit opt-OUT would be a silent
+        // no-op, which is exactly what happened, so a capture the operator had
+        // switched the override OFF for ran WITH it, and replay of such a session
+        // could not correct that either.
+        recordWhenFalse: true,
+      },
+      {
+        enabled: enableCompassRotationPrior,
+        flag: 'compassRotationPriorEnabled',
+        setFlag: setCompassRotationPriorEnabled,
+      },
+      {
+        enabled: enableCompassWebXRConsistency,
+        flag: 'compassWebXRConsistencyEnabled',
+        setFlag: setCompassWebXRConsistencyEnabled,
+      },
+      {
+        enabled: enableCompassExperiment,
+        flag: 'compassExperimentEnabled',
+        setFlag: setCompassExperimentEnabled,
+      },
+      {
+        enabled: enableConsensusSolverComparison,
+        flag: 'consensusSolverComparisonEnabled',
+        setFlag: setConsensusSolverComparisonEnabled,
+      },
+    ];
+    // A row is dispatched when it is enabled OR when it must be recorded even at
+    // `false`, and it then dispatches its ACTUAL value, not a hardcoded `true`.
+    //
+    // Until 2026-07-26 this was `.filter((row) => row.enabled)`, so an explicit
+    // opt-OUT dispatched nothing and left the `gpsData` flag `undefined`. The library
+    // reads `undefined` as "use `DefaultAlignmentConfig`", which made "absent" and
+    // "false" equivalent only while the library default was also `false`. When
+    // gps-plus-slam-js 1.16.0 flipped `useCompassColdStartOverride` to `true`,
+    // `enableCompassColdStartOverride: false` silently began meaning **ON** for every
+    // consumer that opted out, three of them in this repo, and the live recording
+    // case is the worst:
+    //  - **Recording (worse).** A calibration capture, whose whole point is to record
+    //    unmodified compass behaviour, would have run WITH the override active while
+    //    the operator had switched it off, and the recording carries no action
+    //    saying so either way. That is corrupt data, not a misreading of good data.
+    //  - **Replay.** `replay-mode.ts` passes the same `false` to stop a session
+    //    captured without the override from replaying with one; that stopped working,
+    //    so a correct recording was replayed wrongly.
+    //  - **`AnchorStarter`'s `?coldStartOverride=0`**, the documented no-rebuild
+    //    opt-out for field testers, also became inert. No recording there
+    //    (`NullStorageBackend`), so the effect was confined to the live session.
+    // `recordWhenFalse` fixes all three, since the live store dispatches the `false`
+    // too, the option reaches the library rather than only suppressing a dispatch.
+    // The tests missed it because the assertion was `toBeFalsy()`, which `undefined`
+    // satisfies.
+    //
+    // Why only the cold-start row carries `recordWhenFalse` rather than all five:
+    // recording every flag unconditionally would add four no-op actions to EVERY
+    // recording (measured: a minimal session went from 1 opt-in action to 5) to fix
+    // one flag. The other four are debug/experiment flags whose library default is
+    // `false`, so for them "absent ⇒ off" is a stable contract. The rule to apply
+    // when that changes is written on the `recordWhenFalse` field above: any flag
+    // whose library default stops being `false` needs it.
+    // `isSet` asks "has this flag been DECIDED yet?", not "does it equal my
+    // option?", and the distinction is the whole replay contract.
+    //
+    // The listener's predicate is edge-triggered on the `gpsData` OBJECT REFERENCE,
+    // and every library reducer mutation produces a fresh one. So an `isSet` of the
+    // form `flag === enabled` turns the listener into a value ENFORCER: a replayed
+    // `setColdStartOverrideEnabled(true)` re-arms the predicate, the effect sees
+    // `true !== false`, and it dispatches `false` straight over the recorded value.
+    // A session recorded WITH the override would then replay WITHOUT one, the same
+    // defect this whole change exists to fix, merely inverted.
+    //
+    // `!== undefined` gives the right semantics in one line: the framework supplies
+    // the INITIAL value, and anything the action stream (or any later explicit
+    // dispatch) decides wins. It also preserves the 2026-06-27 field-bug fix, since
+    // a recreated `gpsData` has the flag back at `undefined` and so gets re-applied.
+    const isDecided =
+      (flag: BooleanCompassFlagField) =>
+      (s: LibraryRootState): boolean =>
+        s.gpsData?.[flag] !== undefined;
+    const compassOptIns: CompassOptIn[] = booleanOptInRows
+      .filter((row) => row.enabled || row.recordWhenFalse)
+      .map(({ enabled, flag, setFlag }) => ({
+        isSet: isDecided(flag),
+        apply: (dispatch) => dispatch(setFlag(enabled)),
+      }));
+    if (compassVoteWeight !== undefined) {
+      compassOptIns.push({
+        // "decided", not `=== compassVoteWeight`, for the same reason as the rows
+        // above. Not an active bug today, `replay-mode.ts` never passes this
+        // option, so the opt-in is not registered on a replay store, but a session
+        // recorded with the rotation prior active DOES carry `setCompassVoteWeight`
+        // in its stream, so the old shape's safety rested entirely on replay never
+        // opting in. Making it uniform removes the contingency instead of
+        // documenting it.
+        isSet: (s) => s.gpsData?.compassVoteWeight !== undefined,
+        apply: (dispatch) => dispatch(setCompassVoteWeight(compassVoteWeight)),
+      });
+    }
+    return compassOptIns;
+  };
+  // Fixed at build, or read when applied (`readCompassOptions`).
+  const fixedOptIns = compassOptInsFor(options);
+  const readOptIns = readCompassOptions
+    ? () => compassOptInsFor(readCompassOptions())
+    : () => fixedOptIns;
 
   // Listener middlewares are prepended (outermost) so their effects dispatch
   // OUTSIDE the trigger's `next()`. The guard below used to make the compass
@@ -634,10 +722,8 @@ export function createSlamAppStore<
   // is still the correct precondition (a `createSlamAppStoreListenerMiddleware([])`
   // would run a predicate per action to decide nothing), not because it can fire.
   const prependedListeners: SlamAppMiddleware[] = [trackingQualityMiddleware];
-  if (compassOptIns.length > 0) {
-    prependedListeners.push(
-      createSlamAppStoreListenerMiddleware(compassOptIns)
-    );
+  if (readCompassOptions !== undefined || fixedOptIns.length > 0) {
+    prependedListeners.push(createSlamAppStoreListenerMiddleware(readOptIns));
   }
 
   // Created outside configureStore so its `flushPendingWrites` drain hook

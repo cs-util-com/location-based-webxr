@@ -35,10 +35,9 @@ accumulator, alignmentFor }`.
   code of the closing segment at the alignment it ended with, then starts a
   new segment. **Call it BEFORE the frame change reaches the store**: a
   tracking restart's reducer wipes the alignment (`main.ts` `onRestarted`;
-  the loop-closure wrapper `segmentAwareStore` already calls it before
-  dispatching).
+  the relocalization feed calls it from its `beforeDispatch` hook).
 - `reset()` - discard every sighting and every kept alignment (the Start
-  Recording store swap).
+  Recording store reset).
 - `alignmentFor(text)` - the `QrMintAlignmentNow` the save-time mint places
   every sighting of `text` through:
   - its frozen snapshot: the first mature alignment at or after its last

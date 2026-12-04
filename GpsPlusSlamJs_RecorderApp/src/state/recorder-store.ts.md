@@ -7,7 +7,6 @@ Recorder-app composable Redux store. Wraps the framework's
 and supplies the recorder-only slices via `extraReducers`:
 
 - `refPoints` — local [ref-points-slice.ts](ref-points-slice.ts.md).
-- `phaseMarkers` - local [phase-markers-slice.ts](phase-markers-slice.ts.md) (test-protocol phase markers; annotation only).
 - `routing` — local [routing-slice.ts](routing-slice.ts.md).
 - `scenario` — local [scenario-slice.ts](scenario-slice.ts.md).
 - `qrDetected` — framework-owned QR slice, mounted here with a longer
@@ -34,29 +33,46 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
-- `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`.
+- `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `refPoints`, `phaseMarkers`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `pendingExports`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
+- `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
+  `scenario`, `routing`, `unfinishedSheet`, `qrDetected` (which
+  clears its own markers on the reset and keeps its history cap) and
+  `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md)).
+  `tracking` is not kept: it starts each recording at `initializing`, as a
+  new store did, so a tracking loss or origin reset from the last recording
+  never makes the next recording's first pose a restart.
 - `RECORDER_QR_MAX_HISTORY` — live QR history cap the recorder opts into.
 - `RootState`, `AppDispatch` — convenience type aliases.
 
 ## Invariants
+
+- One store records every session of a page. Between two recordings the
+  recorder dispatches `resetSlamAppState`: every slice outside
+  `RECORDER_KEEP_ON_RESET` goes back to its initial state, as in a fresh
+  store, and the next session's actions are numbered from 1 again.
 
 - `storageBackend` defaults to `ScenarioWrappingStorageBackend` (OPFS
   wrapped with scenario routing). Tests / replay must pass
   `NullStorageBackend`.
 - `licenseKey` defaults to the bundled community key via the framework
   factory; validation always runs and throws on invalid keys.
-- `refPoints`/`phaseMarkers`/`routing`/`scenario`/`qrDetected` are mounted as
+- `refPoints`/`routing`/`scenario`/`qrDetected` are mounted as
   `extraReducers` — the framework factory has no concept of them.
 - `sessionExport` (the stop step and the zip packaging) is NOT persisted: it
   describes this page's work.
-- `pendingExports` (the setup screen's mirror of the not-yet-packaged list)
-  is NOT persisted either: it would write other sessions' names into a
-  recording.
-- `refPoints/*`, `qrDetected/*` and `phaseMarkers/*` actions are whitelisted for
+- `unfinishedSheet` (the setup screen's sheet of recordings whose zip is
+  incomplete) is NOT persisted either: it would write other sessions' names
+  into a recording.
+- `refPoints/*` and `qrDetected/*` actions are whitelisted for
   persistence via `persistedExtraPrefixes`, derived from the slices' own
   action types (never string literals).
+- Older recordings may hold `phaseMarkers/phaseMarked` (a removed annotation
+  button). No reducer knows that type, so replaying such a recording through
+  this store ignores it; `gpsData/arLoopClosureDetected` from older
+  recordings still moves the QR slice's frame epoch. Pinned by the
+  "Replaying recordings made with removed recorder features" test.
 
 ## Examples
 
@@ -82,7 +98,14 @@ store.dispatch(navigateTo('ar'));
   through the framework. Locks in §2.2.1 of the
   [drop-direct-core-dep plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md).
 
+- [one-store-recordings.test.ts](one-store-recordings.test.ts): two
+  recordings in one store with resets save the same actions as a store per
+  recording, swept over three compass settings and two recording scripts.
+
 ## Related
+
+- [recording-counter.ts](recording-counter.ts.md): the kept counter the
+  views compare to start each recording empty.
 
 - [ref-points-slice.ts](ref-points-slice.ts.md) — local ref-points slice.
 - [routing-slice.ts](routing-slice.ts.md) — local routing slice.

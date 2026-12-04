@@ -170,3 +170,47 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
     expect(raf).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("BuildingView.setTerrain and the city shadows", () => {
+  // Why this test matters: the shadow fit needs the terrain's relief in its
+  // city box (a hill above the tallest building, a valley below the
+  // floor). The relief reaches the shadows only through this call, so a
+  // terrain load that skipped it would fit the far map to a flat city.
+  it("hands the shadows the new field's relief", () => {
+    const groundChanged = vi.fn();
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        ground: new THREE.Mesh(new THREE.PlaneGeometry(10, 10, 1, 1)),
+        groundUniforms: {
+          uHeightMap: { value: null },
+          uSide: { value: 0 },
+          uExtentM: { value: 0 },
+          uSpacingM: { value: 0 },
+        },
+        displacement: "cpu",
+        atmosphere: { setGroundRim: () => undefined },
+        groundDebug: false,
+        requestFrame: () => undefined,
+        cityShadows: { groundChanged },
+      },
+    );
+    const field = {
+      heights: Float32Array.from([40, 50, 75, 60]),
+      side: 2,
+      extentM: 5,
+      centreEnu: { x: 0, y: 0 },
+      datum: 50,
+      hasData: true,
+      missing: 0,
+      total: 4,
+      reliefM: 35,
+      nearReliefM: 35,
+      heightAt: () => 0,
+    };
+    BuildingView.prototype.setTerrain.call(view, field);
+    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: -10, highM: 25 });
+    BuildingView.prototype.setTerrain.call(view, undefined, { x: 0, y: 0 });
+    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: 0, highM: 0 });
+  });
+});

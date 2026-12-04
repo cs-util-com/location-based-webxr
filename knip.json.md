@@ -49,10 +49,13 @@ entirely after confirming they were only transitively pulled in.
   gate). There is intentionally **no** `src/ref-points/index.ts` entry —
   that module does not exist in this package; a stale entry produced a
   "no matches" configuration hint. The single-file entries
-  (`src/state/position-precision.ts`, `src/utils/format-distance.ts` and the
+  (`src/utils/position-precision.ts`, `src/utils/format-distance.ts` and the
   like) are deep-import public modules: apps import them through the
   package's `exports` map, which points at `dist/`, so knip never sees that
-  use and would report their public exports as unused. The version 4
+  use and would report their public exports as unused. A re-export kept at
+  a module's old path after a move (`src/ar/webxr-support-probe.ts`,
+  `src/state/alignment-maturity.ts`, `src/state/position-precision.ts`) is such an
+  entry too: nothing in the framework imports it any more. The version 4
   block and story readers (`src/ar/tour-blocks.ts`, `src/ar/tour-story.ts`)
   and the short text's look (`src/ar/tour-short-text.ts`) are such entries: their member types
   (`TourPictureBlock`, `TourStoryStep` and the like) are the public API a

@@ -17,7 +17,7 @@ it as the first add did.
   reject.
 - `indexedDbHandleStore(factory: IDBFactory | undefined): HandleStore | null`
   - database `tour-editor-scans`, object store `scans`, through
-    `indexedDbKeyValueStore` (`../key-value-db.ts`). Null without IndexedDB.
+    `indexedDbKeyValueStore` (the framework's `storage/key-value-db.ts`). Null without IndexedDB.
 - `createScanMemory(store: HandleStore | null): ScanMemory`
   - `remember(tourId, handle)` - stores the handle itself; reads nothing of
     the file.

@@ -51,8 +51,10 @@ const same = cache.get('frames/frame-000001.jpg'); // === blob
 
 ## Related
 
-- [main.ts](../main.ts) — constructs the cache (`liveFrameBlobs`,
-  64 MiB cap) and clears it on `resetMainState`.
+- [ar/wire-ar-scene.ts](../ar/wire-ar-scene.ts) builds the live cache (64 MiB
+  cap) only while the frame tiles are on and clears it when they are torn
+  down; [main.ts](../main.ts) fills it from the capture handler through
+  `resources.liveFrameBlobs`.
 - Step 7 of
   [2026-05-27-collapse-refpoint-and-frame-slices-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-27-collapse-refpoint-and-frame-slices-plan.md)
   and review §E of

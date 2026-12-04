@@ -38,6 +38,11 @@ import {
   extractElementById,
   loadFullIndexHtml,
 } from '../test-utils/html-fixtures.js';
+import {
+  setUnfinishedBlock,
+  UNFINISHED_CHECKING_HINT,
+  UNFINISHED_HINT,
+} from './hud-enter-ar-gate.js';
 
 /**
  * Creates a minimal DOM structure for testing.
@@ -51,7 +56,6 @@ function setupMinimalDOM(): void {
     <button id="btn-stop" class="hidden"></button>
     <button id="btn-ref-point" class="hidden"></button>
     <button id="btn-new-ref-point" class="hidden"></button>
-    <button id="btn-phase-mark" class="hidden"></button>
     <button id="btn-map"></button>
     <button id="btn-open-folder"></button>
     <button id="btn-choose-save"></button>
@@ -90,7 +94,6 @@ function createMockCallbacks(): UICallbacks {
     onStopRecording: vi.fn(),
     onMarkRefPoint: vi.fn(),
     onMarkNewRefPoint: vi.fn(),
-    onMarkPhase: vi.fn(),
     onToggleMap: vi.fn(),
     onMapZoomIn: vi.fn(),
     onMapZoomOut: vi.fn(),
@@ -164,7 +167,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -184,7 +186,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -231,7 +232,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -250,7 +250,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
 
@@ -271,7 +270,6 @@ describe('initUI', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
     `;
 
     expect(() => initUI(createMockCallbacks())).toThrow(
@@ -285,6 +283,20 @@ describe('validateEnterButton', () => {
     document.body.innerHTML = '';
     // Reset permissions state to default (false) for each test
     setPermissionsReady(false);
+    // These tests are about the other requirements; the sheet's own block
+    // (closed until its first load answers) is tested on its own.
+    setUnfinishedBlock(null);
+  });
+
+  /**
+   * Why this test matters:
+   * A page whose unfinished-zips sheet never loads (its roots missing, its
+   * storage hanging) must keep Enter AR closed, not open by default.
+   */
+  it('starts closed until the unfinished-zips check answers', async () => {
+    vi.resetModules();
+    const { hudState: fresh } = await import('./hud-state.js');
+    expect(fresh.unfinishedBlock).toBe('checking');
   });
 
   /**
@@ -354,6 +366,40 @@ describe('validateEnterButton', () => {
 
     validateEnterButton();
 
+    expect(btnEnterAR.disabled).toBe(false);
+  });
+
+  /**
+   * Why this test matters: a new recording must wait while a recording's
+   * zip on the phone still needs a decision, even when everything else is
+   * ready, and the button must come back once each one is decided.
+   */
+  it('keeps Enter AR disabled while an incomplete zip needs a decision', () => {
+    setupMinimalDOM();
+    initUI(createMockCallbacks());
+    setSaveLocationSelected(true);
+    setPermissionsReady(true);
+    const scenarioSelect = document.getElementById(
+      'scenario-select'
+    ) as HTMLSelectElement;
+    const option = document.createElement('option');
+    option.value = 'test-scenario';
+    scenarioSelect.appendChild(option);
+    scenarioSelect.value = 'test-scenario';
+    const btnEnterAR = document.getElementById(
+      'btn-enter-ar'
+    ) as HTMLButtonElement;
+    const hint = document.getElementById('enter-ar-hint') as HTMLElement;
+
+    setUnfinishedBlock('checking');
+    expect(btnEnterAR.disabled).toBe(true);
+    expect(hint.textContent).toBe(UNFINISHED_CHECKING_HINT);
+
+    setUnfinishedBlock('undecided');
+    expect(btnEnterAR.disabled).toBe(true);
+    expect(hint.textContent).toBe(UNFINISHED_HINT);
+
+    setUnfinishedBlock(null);
     expect(btnEnterAR.disabled).toBe(false);
   });
 
@@ -962,7 +1008,6 @@ describe('updateStatus', () => {
       <button id="btn-stop"></button>
       <button id="btn-ref-point"></button>
       <button id="btn-new-ref-point"></button>
-      <button id="btn-phase-mark"></button>
       <div id="recording-indicator"></div>
     `;
     initUI(createMockCallbacks());
@@ -1989,7 +2034,6 @@ describe('resetUIForNewRecording', () => {
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <div id="setup-modal" class="hidden"></div>
       <div id="new-scenario-section" class="hidden"></div>
       <input id="new-scenario-name" type="text" />
@@ -2028,7 +2072,6 @@ describe('resetUIForNewRecording', () => {
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <div id="setup-modal" class="hidden"></div>
       <div id="new-scenario-section" class="hidden"></div>
       <input id="new-scenario-name" type="text" />
@@ -2225,6 +2268,8 @@ describe('Enter AR error handling', () => {
 
     const btn = document.getElementById('btn-enter-ar') as HTMLButtonElement;
     btn.disabled = false; // simulate validated state
+    // The setup screen: Start is hidden until an AR session is ready.
+    document.getElementById('btn-start')!.classList.add('hidden');
     btn.click();
 
     await vi.waitFor(() => {
@@ -2236,6 +2281,10 @@ describe('Enter AR error handling', () => {
 
     const modal = document.getElementById('setup-modal')!;
     expect(modal.classList.contains('hidden')).toBe(false);
+    // No AR session: Start must not show (a refused start rejects too).
+    expect(
+      document.getElementById('btn-start')!.classList.contains('hidden')
+    ).toBe(true);
   });
 
   // Why: When AR succeeds, the modal should be hidden and AR controls shown.
@@ -2347,60 +2396,6 @@ describe('setNewRefPointButtonVisible', () => {
     expect(btn.classList.contains('hidden')).toBe(true);
   });
 
-  // Why: the phase button exists only while recording (a marker outside a
-  // recording would be refused), and a new recording must not start out
-  // showing the previous walk's last number.
-  it('shows the phase button only while recording, and resets its number for the next one', async () => {
-    vi.resetModules();
-    setupMinimalDOM();
-    const fresh = await import('./hud.js');
-    const cbs = createMockCallbacks();
-    fresh.initUI(cbs);
-    const btn = document.getElementById('btn-phase-mark')!;
-
-    fresh.showRecordingControls();
-    expect(btn.classList.contains('hidden')).toBe(false);
-    fresh.setPhaseMarkButtonLabel(3);
-    expect(btn.textContent).toBe('🏁 Phase 3');
-    btn.click();
-    expect(cbs.onMarkPhase).toHaveBeenCalledOnce();
-
-    fresh.hideRecordingControls();
-    expect(btn.classList.contains('hidden')).toBe(true);
-    expect(btn.textContent).toBe('🏁 Phase');
-
-    // "New recording" from the summary goes through resetUIForNewRecording,
-    // not hideRecordingControls; it must reset the label too.
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(4);
-    fresh.resetUIForNewRecording({ keepFolder: true });
-    expect(btn.classList.contains('hidden')).toBe(true);
-    expect(btn.textContent).toBe('🏁 Phase');
-  });
-
-  // Why: the button's aria-label overrides its text for screen readers, so
-  // a label that stayed "Mark phase" hid the count from them; it must move
-  // with the visible number and drop back to "Mark phase" on every reset.
-  it('keeps the phase button aria-label in step with its count', async () => {
-    vi.resetModules();
-    setupMinimalDOM();
-    const fresh = await import('./hud.js');
-    fresh.initUI(createMockCallbacks());
-    const btn = document.getElementById('btn-phase-mark')!;
-
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(3);
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase, 3 marked');
-
-    fresh.hideRecordingControls();
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase');
-
-    fresh.showRecordingControls();
-    fresh.setPhaseMarkButtonLabel(5);
-    fresh.resetUIForNewRecording({ keepFolder: true });
-    expect(btn.getAttribute('aria-label')).toBe('Mark phase');
-  });
-
   // Why: Clicking the + button should call onMarkNewRefPoint to trigger
   // handleMarkRefPoint({ forceNew: true }) via main.ts wiring.
   it('calls onMarkNewRefPoint when btn-new-ref-point is clicked', () => {
@@ -2430,7 +2425,6 @@ describe('updatePermissionStatus — Grant Permissions button visibility', () =>
       <button id="btn-stop" class="hidden"></button>
       <button id="btn-ref-point" class="hidden"></button>
       <button id="btn-new-ref-point" class="hidden"></button>
-      <button id="btn-phase-mark" class="hidden"></button>
       <button id="btn-map"></button>
       <button id="btn-open-folder"></button>
       <button id="btn-choose-save"></button>

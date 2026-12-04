@@ -6,17 +6,16 @@
  * Background: the framework's recording slice stores the newest depth sample in
  * `state.recording.latestDepthSample`. During desktop replay the
  * {@link ReplayEngine} re-dispatches the recorded `recordDepthSample` actions
- * into ONE store (no store-swap — unlike the RecorderApp's live/replay store
- * swap), so this subscriber only needs to observe that one store by reference,
+ * into ONE store, so this subscriber only needs to observe that one store by reference,
  * fold each new sample into the grid, and refresh the caller's visualizers on a
  * throttle (replay re-dispatches samples far faster than the ~2 Hz live cadence,
  * so an un-throttled refresh would rebuild the cubes/mesh on every action).
  *
  * This is deliberately a LEANER sibling of the RecorderApp's
- * `wire-occupancy-grid-subscribers.ts`: no `StoreRef`/store-swap, no
+ * `wire-occupancy-grid-subscribers.ts`: no clear per new recording, no
  * cells-over-time telemetry, no revision/camera-move skip guard — a fresh replay
  * consumer needs none of those. Unifying the two (promoting the recorder's
- * wirer + `store-ref` into the framework and generalizing the store type) is a
+ * wirer into the framework and generalizing the store type) is a
  * deliberate follow-up; see the 2026-07-15 replay-harness Part A follow-ups doc.
  *
  * @see occupancy-cubes-visualizer.ts (a `ViewerPose` consumer)

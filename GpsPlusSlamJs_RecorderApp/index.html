@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="/styles/tailwind.css" />
     <link rel="stylesheet" href="/styles/leaflet.css" />
     <link rel="stylesheet" href="/styles/app.css" />
+    <link rel="stylesheet" href="/styles/unfinished-sheet.css" />
   </head>
   <body class="bg-black text-white font-sans">
     <div id="app">
@@ -30,61 +31,71 @@
 
       <!-- HUD Overlay -->
       <div id="hud">
-        <div class="bg-black/60 rounded-lg p-3 inline-block">
-          <div id="status" class="text-sm" title="Tap to toggle log panel">
-            <span class="text-gray-400">📋 Status:</span>
-            <span id="status-text" class="text-yellow-400"
-              >Initializing...</span
-            >
-          </div>
-          <div id="gps-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">GPS:</span>
-            <span id="gps-accuracy" class="text-green-400">--</span>
-          </div>
-          <div id="ar-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">AR:</span>
-            <span id="ar-tracking" class="text-green-400">--</span>
-          </div>
-          <div id="sync-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">Sync:</span>
-            <span id="sync-status" class="text-green-400">--</span>
-          </div>
-          <div
-            id="abs-compass-info"
-            class="text-sm mt-1 hidden"
-            role="status"
-            aria-live="polite"
-          >
-            <span class="text-gray-400">🧭 AbsCompass:</span>
-            <span id="abs-compass-status" class="text-green-400">--</span>
-          </div>
-          <div
-            id="qr-info"
-            class="text-sm mt-1 hidden"
-            role="status"
-            aria-live="polite"
-          >
-            <span id="qr-status" class="text-green-400">--</span>
-          </div>
-          <div id="frame-count-info" class="text-sm mt-1 hidden">
-            <span class="text-gray-400">📷 Frames:</span>
-            <span id="frame-count" class="text-green-400">0</span>
-          </div>
-          <div id="tracking-quality" class="text-sm mt-1 hidden">
+        <!-- The status pill. ui/hud-overflow-menu.ts adds the three dots to
+             its first row and the menu drawer below the info rows. -->
+        <div id="hud-pill" class="hud-pill">
+          <div class="hud-pill-head">
             <div
-              id="tracking-quality-badge"
-              class="text-gray-400 cursor-pointer"
+              id="status"
+              class="hud-status text-sm"
+              title="Tap to toggle log panel"
             >
-              <span id="tq-state"></span>
-              <span id="tq-confidence"></span>
+              <span class="text-gray-400">📋 Status:</span>
+              <span id="status-text" class="text-yellow-400"
+                >Initializing...</span
+              >
             </div>
-            <div id="tracking-quality-details" class="hidden text-xs mt-1">
-              <div id="tq-convergence"></div>
-              <div id="tq-sum-rot"></div>
-              <div id="tq-sum-pos"></div>
-              <div id="tq-residual"></div>
-              <div id="tq-gps-accuracy"></div>
-              <div id="tq-coverage"></div>
+          </div>
+          <div id="hud-info" class="hud-info">
+            <div id="gps-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">GPS:</span>
+              <span id="gps-accuracy" class="text-green-400">--</span>
+            </div>
+            <div id="ar-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">AR:</span>
+              <span id="ar-tracking" class="text-green-400">--</span>
+            </div>
+            <div id="sync-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">Sync:</span>
+              <span id="sync-status" class="text-green-400">--</span>
+            </div>
+            <div
+              id="abs-compass-info"
+              class="text-sm mt-1 hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span class="text-gray-400">🧭 AbsCompass:</span>
+              <span id="abs-compass-status" class="text-green-400">--</span>
+            </div>
+            <div
+              id="qr-info"
+              class="text-sm mt-1 hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span id="qr-status" class="text-green-400">--</span>
+            </div>
+            <div id="frame-count-info" class="text-sm mt-1 hidden">
+              <span class="text-gray-400">📷 Frames:</span>
+              <span id="frame-count" class="text-green-400">0</span>
+            </div>
+            <div id="tracking-quality" class="text-sm mt-1 hidden">
+              <div
+                id="tracking-quality-badge"
+                class="text-gray-400 cursor-pointer"
+              >
+                <span id="tq-state"></span>
+                <span id="tq-confidence"></span>
+              </div>
+              <div id="tracking-quality-details" class="hidden text-xs mt-1">
+                <div id="tq-convergence"></div>
+                <div id="tq-sum-rot"></div>
+                <div id="tq-sum-pos"></div>
+                <div id="tq-residual"></div>
+                <div id="tq-gps-accuracy"></div>
+                <div id="tq-coverage"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -110,24 +121,6 @@
           role="status"
           class="hidden mx-auto mb-2 w-fit max-w-[90%] text-center text-sm text-white bg-black/70 rounded-lg py-1.5 px-3 shadow-lg"
         ></div>
-        <!-- Phase marker: one tap drops the next numbered marker into the   -->
-        <!-- recording (test-protocol phases). Its own row ABOVE the bottom  -->
-        <!-- row, so it never shifts or covers Stop, Mark Point or the map   -->
-        <!-- pill; w-fit keeps the row from catching taps across the width.  -->
-        <!-- Right-aligned, above Mark Point and the map pill: on the left   -->
-        <!-- it would cover the lower HUD rows in landscape, where the HUD   -->
-        <!-- reaches down to the controls. The margin sits on the button, so -->
-        <!-- the row adds no height while the button is hidden.              -->
-        <div id="phase-mark-row" class="ml-auto w-fit">
-          <button
-            id="btn-phase-mark"
-            class="mb-2 bg-amber-600 hover:bg-amber-700 focus:ring-2 focus:ring-amber-400 focus:outline-none text-white font-bold py-3 px-4 rounded-full shadow-lg transition-all hidden"
-            title="Mark the next test phase"
-            aria-label="Mark phase"
-          >
-            🏁 Phase
-          </button>
-        </div>
         <div class="flex justify-between items-end">
           <!-- Left side: Recording controls -->
           <div class="flex gap-2 items-center">
@@ -174,6 +167,7 @@
             </div>
             <!-- Map control pill: +, −, 🗺️ stacked vertically -->
             <div
+              id="map-pill"
               class="flex flex-col bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
             >
               <button
@@ -212,6 +206,7 @@
           <div class="flex gap-2 items-center">
             <!-- Play/pause + speed presets grouped in a single pill -->
             <div
+              id="replay-play-pill"
               class="flex items-center bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
             >
               <button
@@ -282,6 +277,7 @@
             </button>
             <!-- Map control pill: +, −, 🗺️ stacked vertically -->
             <div
+              id="replay-map-pill"
               class="flex flex-col bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
             >
               <button
@@ -335,10 +331,12 @@
       <!-- Session Summary Panel (shown after recording stops - TERMINAL state) -->
       <div
         id="session-summary-panel"
-        class="absolute inset-0 bg-black/90 flex items-center justify-center z-50 hidden"
+        class="absolute inset-0 bg-black/90 flex items-start justify-center z-50 hidden"
       >
+        <!-- Starts under the HUD pill (styles/app.css), which stays usable
+             over the summary. -->
         <div
-          class="bg-gray-800 rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+          class="bg-gray-800 rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-full overflow-y-auto"
         >
           <h1 class="text-2xl font-bold mb-4 text-center">
             📊 Recording Complete
@@ -382,16 +380,7 @@
               </div>
               <div class="text-xs text-gray-400">Images</div>
             </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-amber-400"
-                id="summary-phase-markers"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">Phase Markers</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
+            <div class="bg-gray-700/50 rounded-lg p-3 text-center col-span-2">
               <div
                 class="text-2xl font-bold text-cyan-400"
                 id="summary-depth-samples"
@@ -511,7 +500,8 @@
 No errors</pre>
           </div>
 
-          <!-- Actions -->
+          <!-- Actions: the session's next step, then the log tools. Two rows
+               keep every label on one line at 360 px. -->
           <div class="flex gap-2">
             <button
               id="btn-share-session"
@@ -520,18 +510,28 @@ No errors</pre>
               📤 Share Session
             </button>
             <button
-              id="btn-view-logs"
-              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 text-white rounded-lg font-medium transition-all"
-            >
-              📜 View Full Logs
-            </button>
-            <button
               id="btn-new-recording"
               class="flex-1 px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-all"
             >
               🔄 New Recording
             </button>
           </div>
+          <div class="flex gap-2 mt-2">
+            <button
+              id="btn-view-logs"
+              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 text-white rounded-lg font-medium transition-all"
+            >
+              📜 View Full Logs
+            </button>
+            <button
+              id="btn-copy-log"
+              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 disabled:opacity-60 disabled:cursor-wait text-white rounded-lg font-medium transition-all"
+            >
+              📋 Copy Log
+            </button>
+          </div>
+          <!-- Copy Log's manual-copy box, shown when the clipboard refuses. -->
+          <div id="summary-log-fallback" class="hidden"></div>
 
           <p
             id="summary-footnote"
@@ -603,28 +603,13 @@ No errors</pre>
               </p>
             </div>
 
-            <!-- Recordings whose zip never left the device (interrupted,    -->
-            <!-- closed while packaging, or never shared). Hidden while the  -->
-            <!-- list is empty; drawn by pending-exports-view.ts.            -->
-            <section
-              id="pending-exports"
-              aria-labelledby="pending-exports-title"
-              class="hidden mb-4 p-4 rounded-lg border border-amber-500 bg-amber-500/15 text-sm text-amber-100"
-            >
-              <h2
-                id="pending-exports-title"
-                class="font-semibold text-base mb-1"
-              >
-                Not shared yet
-              </h2>
-              <p class="mb-2">
-                These recordings are saved on this device, but their zip never
-                left it: the recording was interrupted, the page closed while it
-                was packaged, or the zip was not shared. Package and share them,
-                or remove them from this list (their files stay on the device).
-              </p>
-              <ul id="pending-exports-list" class="space-y-2"></ul>
-            </section>
+            <!-- Phone storage is short of a zip rewrite plus a recording:  -->
+            <!-- one line, drawn by unfinished-sheet.ts.                       -->
+            <p
+              id="setup-space-line"
+              class="hidden mb-4 text-sm text-amber-300"
+              role="status"
+            ></p>
 
             <!-- Collapsible Help Section (Issue 2 - User Feedback 2026-01-27) -->
             <details id="help-section" class="mb-4" open>
@@ -1736,30 +1721,13 @@ No errors</pre>
             </div>
           </div>
 
-          <!-- Loop-closure capture (experimental) -->
+          <!-- Relocalization: the AR content correction -->
           <div class="mb-6">
             <div class="flex items-center gap-2 mb-3">
               <span class="text-xl">🔁</span>
-              <span class="font-medium text-white">Loop closures (debug)</span>
+              <span class="font-medium text-white">Relocalization</span>
             </div>
             <div class="bg-gray-700/50 rounded-lg p-3 space-y-3">
-              <p class="text-[11px] text-gray-400">
-                Record AR relocalization jumps (&gt;1 m between frames) as
-                loop-closure events. Each closure also corrects the live
-                trajectory, changing the live alignment. Applies on the next
-                session. Needed to collect loop-closure field data.
-              </p>
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  id="loop-closure-detector"
-                  class="w-4 h-4 accent-blue-500"
-                />
-                <span class="text-sm text-gray-200"
-                  >Detect + record loop closures (experimental, off by
-                  default)</span
-                >
-              </label>
               <p class="text-[11px] text-gray-400">
                 Every relocalization is recorded. When this is on, GPS markers,
                 frame tiles and the QR cube placed before it move back onto
@@ -1775,6 +1743,24 @@ No errors</pre>
                   >Correct AR content after a relocalization</span
                 >
               </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="revisit-correction-enabled"
+                  class="w-4 h-4 accent-blue-500"
+                />
+                <span class="text-sm text-gray-200"
+                  >Correct drift on revisits (experimental, off by
+                  default)</span
+                >
+              </label>
+              <p class="text-[11px] text-gray-400">
+                Recognises places you walk past again in the captured images and
+                corrects the drift of the tracking; frame tiles placed before
+                move back onto their place. Needs image capture and depth
+                sampling. Applies on the next session. After a session, the HUD
+                menu copies its log (Copy revisit correction log).
+              </p>
             </div>
           </div>
 
@@ -1946,6 +1932,20 @@ No errors</pre>
         </div>
       </div>
     </div>
+
+    <!-- Recordings whose zip on the phone is incomplete: a blocking sheet -->
+    <!-- over the setup screen, and its dialogs (unfinished-sheet.ts).    -->
+    <div id="unfinished-sheet-backdrop" class="hidden"></div>
+    <section
+      id="unfinished-sheet"
+      class="uz hidden"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="uz-title"
+      aria-describedby="uz-intro"
+    ></section>
+    <div id="unfinished-scrim" class="hidden"></div>
+    <div id="unfinished-dialog" class="uz"></div>
 
     <!-- Entry point -->
     <script type="module" src="/src/main.ts"></script>

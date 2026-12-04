@@ -10,9 +10,10 @@
  * the injected grid, and refreshes the injected cube visualizer at a
  * throttled ~1 Hz (replay re-dispatches samples much faster than live).
  *
- * Following the F1 store-swap pattern, the wirer uses a {@link StoreRef}
- * so it re-attaches after the recorder swaps stores (Start Recording /
- * Replay); on every swap both the grid and the visualizer are cleared.
+ * The recorder records every session in one store and resets it between
+ * them; the wirer follows the recording counter (`followRecordings`), so
+ * each new recording clears the grid and the visualizer. A replay hands
+ * the wirer its own store.
  *
  * Best-effort: grid and visualizer calls are wrapped so a failure can
  * never break the AR session or the store subscription (errors surface
@@ -21,8 +22,7 @@
 
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
-import { followStore } from '../state/store-ref';
+import { followRecordings } from '../state/recording-counter';
 import type { ViewerPose } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
 
 /** Default minimum delay between two visualizer refreshes. */
@@ -57,7 +57,7 @@ export interface OccupancyGridSink {
 export interface WireOccupancyGridSubscribersOptions<
   TGrid extends OccupancyGridSink,
 > {
-  readonly storeRef: StoreRef<RecorderStore>;
+  readonly store: RecorderStore;
   readonly grid: TGrid;
   // NoInfer: TGrid must be inferred from `grid` alone — otherwise TS
   // widens it to the OccupancyGridSink constraint and rejects visualizers
@@ -74,7 +74,7 @@ export interface WireOccupancyGridSubscribersOptions<
    * Optional persistent depth-only occluder (the `OccupancyMesh` adapter),
    * refreshed on the **same** throttle as the cube visualizer. `refresh` gets
    * the live grid so the adapter can snapshot `getOccupiedCells(minConfidence)`;
-   * `clear` empties it on store swap. Absent unless the
+   * `clear` empties it at a new recording. Absent unless the
    * `occupancy.persistentOcclusion` setting is on (on by default).
    */
   readonly occluder?: {
@@ -111,13 +111,13 @@ export interface WireOccupancyGridSubscribersOptions<
 
 /**
  * Attach the wiring. Returns a dispose function that detaches the
- * per-store subscription, the swap listener and any pending refresh.
+ * store subscription, the recording-counter listener and any pending refresh.
  */
 export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   options: WireOccupancyGridSubscribersOptions<TGrid>
 ): () => void {
   const {
-    storeRef,
+    store,
     grid,
     visualizer,
     occluder,
@@ -144,15 +144,15 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   // t0 baseline of the cells-over-time curve.
   let lastGridSizeTime = -Infinity;
   // Occupied-set revision last actually rendered. `null` forces the next refresh
-  // (start / after a store swap). Lets a settled grid skip the O(cells) refresh.
+  // (start / at a new recording). Lets a settled grid skip the O(cells) refresh.
   let lastRenderedRevision: number | null = null;
   // Camera position at the last successful render — the second half of the
   // settled-skip guard when `refreshOnCameraMoveM` is set (Step 2).
   let lastRenderedPose: ViewerPose | null = null;
   let pendingRefresh: ReturnType<typeof setTimeout> | null = null;
   // The most recent depth sample's head pose (raw WebXR), forwarded to the
-  // visualizer so an over-cap refresh can pick the cells nearest the user
-  // (Issue B1). Null until the first sample, and reset on every store swap.
+  // visualizer so an over-cap refresh can pick the cells nearest the user.
+  // Null until the first sample, and reset on every new recording.
   let lastViewerPose: ViewerPose | null = null;
 
   const cancelPendingRefresh = (): void => {
@@ -276,15 +276,15 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     scheduleRefresh();
   };
 
-  const attach = (store: RecorderStore): (() => void) => {
-    let lastSample = store.getState().recording.latestDepthSample;
+  const attach = (recording: RecorderStore): (() => void) => {
+    let lastSample = recording.getState().recording.latestDepthSample;
     // Seed: a sample dispatched before wiring (or surviving in the
     // attached store) is folded in once.
     if (lastSample) {
       handleSample(lastSample);
     }
-    return store.subscribe(() => {
-      const next = store.getState().recording.latestDepthSample;
+    return recording.subscribe(() => {
+      const next = recording.getState().recording.latestDepthSample;
       if (next === lastSample || disposed) {
         return;
       }
@@ -296,7 +296,7 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   };
 
   /** Swap-only reset: the new session starts its grid/curve/pose from t0. */
-  const resetForNewStore = (): void => {
+  const resetForNewRecording = (): void => {
     cancelPendingRefresh();
     lastRefreshTime = -Infinity;
     // New session logs its cells-over-time curve from t0 again.
@@ -328,13 +328,13 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     }
   };
 
-  // Store-swap following via the shared helper (quality-review G-11).
-  // `firstAttach` keeps the reset swap-only — exactly the old semantics
-  // (the initial attachment must not clear a grid it did not populate).
+  // A new recording starts empty. `firstAttach` keeps the reset to the
+  // later recordings (the initial attachment must not clear a grid it did
+  // not populate).
   let firstAttach = true;
-  const stopFollowing = followStore(storeRef, (nextStore) => {
+  const stopFollowing = followRecordings(store, (nextStore) => {
     if (!firstAttach) {
-      resetForNewStore();
+      resetForNewRecording();
     }
     firstAttach = false;
     return attach(nextStore);

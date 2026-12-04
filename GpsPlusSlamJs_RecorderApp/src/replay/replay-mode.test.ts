@@ -19,6 +19,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type * as ReplaySessionModule from 'gps-plus-slam-app-framework/composition/replay-session';
 
 // Mock heavy dependencies that need DOM/WebGL
 vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
@@ -63,7 +64,7 @@ vi.mock('../ui/ref-point-map-markers', () => ({
   wireRefPointMapMarkers: mockWireRefPointMapMarkers,
 }));
 
-vi.mock('gps-plus-slam-app-framework/state/store-subscribers', () => ({
+vi.mock('gps-plus-slam-app-framework/composition/store-subscribers', () => ({
   wireStoreSubscribers: vi.fn(() => vi.fn()), // returns unsubscribe fn
 }));
 
@@ -186,6 +187,15 @@ vi.mock(
     }),
   })
 );
+// The framework's replay session runs for real; the spy only records how
+// replay mode calls it.
+vi.mock(
+  'gps-plus-slam-app-framework/composition/replay-session',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof ReplaySessionModule>();
+    return { ...actual, startReplaySession: vi.fn(actual.startReplaySession) };
+  }
+);
 vi.mock('../visualization/wire-occupancy-grid-subscribers', () => ({
   wireOccupancyGridSubscribers: vi.fn(() => vi.fn()),
 }));
@@ -194,7 +204,9 @@ import { startReplayMode } from './replay-mode.js';
 import { wireOccupancyGridSubscribers } from '../visualization/wire-occupancy-grid-subscribers';
 import { createPerfStatsOverlay } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 import { loadRecording } from '../storage/recording-loader';
-import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
+import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/composition/store-subscribers';
+import { startReplaySession } from 'gps-plus-slam-app-framework/composition/replay-session';
+import { recorderActionTimestamp } from './recorder-action-timestamp';
 import type { MapData } from 'gps-plus-slam-app-framework/visualization/map-data';
 import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import { createRecorderStore } from '../state/recorder-store';
@@ -205,6 +217,10 @@ import {
 } from 'gps-plus-slam-app-framework/ar/replay-scene';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
+import {
+  addRefPointEntry,
+  type RefPointEntry,
+} from '../state/ref-points-slice';
 
 // --- Helpers ---
 
@@ -381,12 +397,12 @@ describe('replay-mode', () => {
 
     const deps = mockWireArSpaceCorrection.mock.calls[0]![0] as {
       arWorldGroup: unknown;
-      storeRef: { get(): unknown };
+      store: unknown;
       enabled: boolean;
     };
     expect(deps.enabled).toBe(false);
     expect(deps.arWorldGroup).toEqual({ name: 'mock-arWorldGroup' });
-    expect(deps.storeRef.get()).toBe(controller.getStore());
+    expect(deps.store).toBe(controller.getStore());
     const gpsSource = vi.mocked(gpsEventVisualizer.setSceneSource).mock
       .calls[0]![0]!;
     expect(gpsSource.getArWorldGroup()).toBe(mockCorrection.arContent);
@@ -442,6 +458,40 @@ describe('replay-mode', () => {
   });
 
   // --- Store subscriber wiring (R6) ---
+
+  it('replays through the framework replay session with its store, the Recorder pacing reader and no framework occupancy', async () => {
+    // Why: replay mode is the framework's replay session plus the Recorder's
+    // own layers. The session must get the Recorder store, pace by the
+    // Recorder's reader (ref point marks), and leave occupancy to the
+    // Recorder's own stack so the cubes are not built twice.
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+
+    expect(startReplaySession).toHaveBeenCalledTimes(1);
+    const options = vi.mocked(startReplaySession).mock.calls[0]![0];
+    expect(options.store).toBe(controller.getStore());
+    expect(options.timestampOf).toBe(recorderActionTimestamp);
+    expect(options.occupancy).toEqual({ enabled: false });
+    expect(options.actions).toHaveLength(3);
+    expect(options.wireLayers).toBeInstanceOf(Function);
+    controller.dispose();
+  });
+
+  it('subscribes the Recorder layers before the shared bridge and the ref point map markers after it', async () => {
+    // Why: Redux calls listeners in subscription order. The frame tiles and
+    // the occupancy grid subscribe before the shared bridge and the ref point
+    // map markers after it, so each dispatch runs them in that order.
+    const { wireFrameTileSubscribers } =
+      await import('../visualization/wire-frame-tile-subscribers');
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+
+    const order = (fn: unknown) =>
+      vi.mocked(fn as () => unknown).mock.invocationCallOrder[0]!;
+    const bridge = order(wireStoreSubscribers);
+    expect(order(wireFrameTileSubscribers)).toBeLessThan(bridge);
+    expect(order(wireOccupancyGridSubscribers)).toBeLessThan(bridge);
+    expect(order(mockWireRefPointMapMarkers)).toBeGreaterThan(bridge);
+    controller.dispose();
+  });
 
   it('wires store subscribers with the same store used by the engine (R6)', async () => {
     // Why (R6): The store that wireStoreSubscribers receives MUST be the
@@ -513,7 +563,6 @@ describe('replay-mode', () => {
     expect(controller.setSpeed).toBeInstanceOf(Function);
     expect(controller.dispose).toBeInstanceOf(Function);
     expect(controller.getStore).toBeInstanceOf(Function);
-    expect(controller.getEngine).toBeInstanceOf(Function);
     expect(controller.getActionCount).toBeInstanceOf(Function);
   });
 
@@ -677,6 +726,55 @@ describe('replay-mode', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it('paces a replayed ref point entry by the time of its mark', async () => {
+    // Why: a ref point entry is the Recorder's own action, so the
+    // framework's engine cannot read its time; replay mode hands the
+    // engine the Recorder's reader. Without it the delays on both sides of
+    // every mark are 0 and the walk's real gap around it is skipped.
+    const t0 = 1708300000000;
+    const gps = (timestamp: number) => ({
+      type: 'gpsData/recordGpsEvent',
+      payload: { rawGpsPoint: { latitude: 50, longitude: 8, timestamp } },
+    });
+    const mark = addRefPointEntry({
+      id: '8a1fb46622dffff',
+      timestamp: t0 + 2000,
+      rawGpsPoint: { latitude: 50, longitude: 8, timestamp: t0 + 2000 },
+    } as unknown as RefPointEntry);
+    vi.mocked(loadRecording).mockResolvedValueOnce({
+      meta: null,
+      actions: [gps(t0), mark, gps(t0 + 5000)].map((action, i) => ({
+        index: i + 1,
+        filename: `actions/00000${i + 1}.json`,
+        action,
+      })),
+      refPoints: [],
+      capabilities: {
+        hasSidecarRefPoints: false,
+        hasFusedObservations: false,
+        hasSessionMeta: false,
+        migrationApplied: false,
+      },
+      getFinalState: vi.fn(),
+    });
+    const onProgress = vi.fn();
+    const controller = await startReplayMode(
+      fakeZipData,
+      makeConfig({ onProgress })
+    );
+
+    void controller.play(1);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(onProgress).toHaveBeenLastCalledWith(1, 3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onProgress).toHaveBeenLastCalledWith(2, 3);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(onProgress).toHaveBeenLastCalledWith(2, 3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onProgress).toHaveBeenLastCalledWith(3, 3);
+    controller.dispose();
+  });
+
   // --- Dispose lifecycle ---
 
   it('dispose cleans up scene, engine, and subscribers', async () => {
@@ -711,7 +809,7 @@ describe('replay-mode', () => {
     );
     expect(wireFrameTileSubscribers).toHaveBeenCalledTimes(1);
     const opts = vi.mocked(wireFrameTileSubscribers).mock.calls[0][0];
-    expect(opts.storeRef.get()).toBe(controller.getStore());
+    expect(opts.store).toBe(controller.getStore());
   });
 
   it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage, Step 4)', async () => {
@@ -739,6 +837,78 @@ describe('replay-mode', () => {
 
     expect(mockUnsubscribeFrameTiles).toHaveBeenCalledTimes(1);
     expect(mockFrameTileVisualizerDispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose still releases the later Recorder layers when the frame tiles fail to dispose', async () => {
+    // Why: a throw from one layer must not leave the stats rAF loop running,
+    // the ref point visualizer pointed into the disposed scene, or the
+    // correction wired; the first error still propagates.
+    mockReplayRecordingOptions.visualization.statsOverlay = true;
+    const refSpy = vi.spyOn(refPointVisualizer, 'setSceneSource');
+    const cancelSpy = vi.spyOn(globalThis, 'cancelAnimationFrame');
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+    mockFrameTileVisualizerDispose.mockImplementationOnce(() => {
+      throw new Error('tiles dispose failed');
+    });
+
+    expect(() => controller.dispose()).toThrow('tiles dispose failed');
+
+    expect(cancelSpy).toHaveBeenCalled();
+    const overlay = vi.mocked(createPerfStatsOverlay).mock.results[0]!
+      .value as ReturnType<typeof createPerfStatsOverlay>;
+    expect(overlay.dispose).toHaveBeenCalledTimes(1);
+    expect(refSpy).toHaveBeenLastCalledWith(null);
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose still disposes the session when the ref point map markers fail to unsubscribe', async () => {
+    // Why: the controller marks itself disposed first, so a throw before
+    // the session's dispose would leave the engine, the layers and the
+    // scene live with no way to release them.
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+    mockRefPointMapMarkerWirer.unsubscribe.mockImplementationOnce(() => {
+      throw new Error('markers unsubscribe failed');
+    });
+
+    expect(() => controller.dispose()).toThrow('markers unsubscribe failed');
+
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes the session when the ref point map markers fail to wire after it started', async () => {
+    // Why: once the session has started it owns the engine, the layers and
+    // the replay scene; a throw before the controller exists would leave
+    // them live with no handle to release them.
+    mockWireRefPointMapMarkers.mockImplementationOnce(() => {
+      throw new Error('markers wiring failed');
+    });
+
+    await expect(startReplayMode(fakeZipData, makeConfig())).rejects.toThrow(
+      'markers wiring failed'
+    );
+
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the Recorder layers already wired when a later layer step throws', async () => {
+    // Why: the session only tears the scene down when wireLayers throws, so
+    // the correction wired before the failing step must be released here.
+    const refSpy = vi
+      .spyOn(refPointVisualizer, 'setSceneSource')
+      .mockImplementationOnce(() => {
+        throw new Error('scene source failed');
+      });
+
+    await expect(startReplayMode(fakeZipData, makeConfig())).rejects.toThrow(
+      'scene source failed'
+    );
+
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(refSpy).toHaveBeenLastCalledWith(null);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
   });
 
   // --- Occupancy cube refresh cadence (Issue A) ---
@@ -836,11 +1006,10 @@ describe('replay-mode', () => {
     // Change speed before play — should not throw
     controller.setSpeed(10);
 
-    const engine = controller.getEngine();
     // Verify internal speed was updated by playing and checking timing
     void controller.play(10);
     await vi.runAllTimersAsync();
 
-    expect(engine.getState()).toBe('completed');
+    expect(controller.getState()).toBe('completed');
   });
 });

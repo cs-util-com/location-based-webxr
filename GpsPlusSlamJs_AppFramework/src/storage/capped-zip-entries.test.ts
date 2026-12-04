@@ -402,3 +402,214 @@ describe('a crafted end record declaring a huge central directory (K0 milestone 
     expect(crafted.largestRead()).toBeGreaterThanOrEqual(DECLARED);
   });
 });
+
+describe('the overlap check of a capped listing', () => {
+  /** Two 600 KiB records, with record b's local header offset (central
+   *  directory +42) rewritten to `offsetOfB(offsetOfA)`. */
+  async function craftedPair(
+    offsetOfB: (offsetOfA: number) => number
+  ): Promise<Uint8Array> {
+    const crafted = (
+      await deflatedZip({
+        a: new Uint8Array(600 * 1024),
+        b: new Uint8Array(600 * 1024),
+      })
+    ).slice();
+    const view = new DataView(crafted.buffer);
+    const central: number[] = [];
+    for (let i = 0; i + 4 <= crafted.length; i += 1) {
+      if (view.getUint32(i, true) === 0x02014b50) central.push(i);
+    }
+    const offsetOfA = view.getUint32(central[0]! + 42, true);
+    view.setUint32(central[1]! + 42, offsetOfB(offsetOfA), true);
+    return crafted;
+  }
+
+  async function listedFiles(zip: Uint8Array): Promise<FileEntry[]> {
+    const reader = new ZipReader(new Uint8ArrayReader(zip));
+    return (await listZipEntriesCapped(reader)).filter(
+      (e: Entry): e is FileEntry => !e.directory
+    );
+  }
+
+  function budget(): DecompressionBudget {
+    return new DecompressionBudget({
+      maxEntryBytes: MiB,
+      maxTotalBytes: 100 * MiB,
+    });
+  }
+
+  it('refuses every read of two listed records at one offset', async () => {
+    // Why: the budget keys on the offset, so two records at one offset
+    // would read one payload twice for the price of once. The listing
+    // finds them before any read, and neither is read: which one is the
+    // real record is not knowable from the archive.
+    const [a, b] = await listedFiles(await craftedPair((offset) => offset));
+    for (const entry of [a!, b!]) {
+      const err = await readZipEntryBlob(entry, budget(), '').catch(
+        (e: unknown) => e
+      );
+      expect((err as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    }
+  });
+
+  it('refuses a listed record whose header starts inside another record', async () => {
+    // Why: a record pointing into another record's data (the shared-kernel
+    // shape) overlaps it even at a different offset; the listing's own
+    // sizes show it, so it is refused as an overlap before any byte of it
+    // is read, not left to whatever zip.js finds at that offset.
+    const [a, b] = await listedFiles(
+      await craftedPair((offset) => offset + 40)
+    );
+    for (const entry of [a!, b!]) {
+      const err = await readZipEntryBlob(entry, budget(), '').catch(
+        (e: unknown) => e
+      );
+      expect((err as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    }
+  });
+
+  /** A stored zip whose two records share one payload only through a
+   *  local extra field: record b at 0 carries an extra field of
+   *  `extraLength` bytes that holds record a's whole local header, so both
+   *  data ranges start at byte 31 + extraLength. Record a sits at
+   *  `extraLength`, past b's 30 + size lower bound, so the listing's
+   *  check cannot see the overlap. */
+  function sharedPayloadViaExtraField(size: number): Uint8Array {
+    const data = new Uint8Array(size).fill(7);
+    let crc = 0xffffffff;
+    for (const byte of data) {
+      crc ^= byte;
+      for (let k = 0; k < 8; k += 1) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const extraLength = 30 + size + 64;
+    const dataStart = 31 + extraLength;
+    const centralStart = dataStart + size;
+    const out = new Uint8Array(centralStart + 2 * 47 + 22);
+    const view = new DataView(out.buffer);
+    const localHeader = (at: number, name: string, extra: number): void => {
+      view.setUint32(at, 0x04034b50, true);
+      view.setUint16(at + 4, 20, true);
+      view.setUint16(at + 12, 0x21, true);
+      view.setUint32(at + 14, crc, true);
+      view.setUint32(at + 18, size, true);
+      view.setUint32(at + 22, size, true);
+      view.setUint16(at + 26, 1, true);
+      view.setUint16(at + 28, extra, true);
+      out[at + 30] = name.charCodeAt(0);
+    };
+    localHeader(0, 'b', extraLength);
+    view.setUint16(31, 0xcafe, true); // an unknown extra field tag
+    view.setUint16(33, extraLength - 4, true);
+    localHeader(extraLength, 'a', 0); // ends where b's extra field ends
+    out.set(data, dataStart);
+    [
+      ['b', 0],
+      ['a', extraLength],
+    ].forEach(([name, offset], i) => {
+      const at = centralStart + i * 47;
+      view.setUint32(at, 0x02014b50, true);
+      view.setUint16(at + 4, 20, true);
+      view.setUint16(at + 6, 20, true);
+      view.setUint16(at + 14, 0x21, true);
+      view.setUint32(at + 16, crc, true);
+      view.setUint32(at + 20, size, true);
+      view.setUint32(at + 24, size, true);
+      view.setUint16(at + 28, 1, true);
+      view.setUint32(at + 42, offset as number, true);
+      out[at + 46] = (name as string).charCodeAt(0);
+    });
+    const end = centralStart + 2 * 47;
+    view.setUint32(end, 0x06054b50, true);
+    view.setUint16(end + 8, 2, true);
+    view.setUint16(end + 10, 2, true);
+    view.setUint32(end + 12, 2 * 47, true);
+    view.setUint32(end + 16, centralStart, true);
+    return out;
+  }
+
+  it('charges each read in full when two records share data only through an extra field', async () => {
+    // Why: the listing's check spans a record as its 30-byte header plus
+    // its compressed size, a lower bound. Two records whose long local
+    // extra fields put both data ranges at one byte overlap only beyond
+    // that bound, so the check lets them through. What still holds is the
+    // budget: each record has its own offset, so each read is charged in
+    // full, and the archive total bounds what such a layout can inflate.
+    // zip.js's own per-read check, on entries it listed itself, pins that
+    // the overlap is real: if the crafted offsets ever drift apart, this
+    // goes red instead of the test pinning two separate records.
+    const size = 4000;
+    const zip = sharedPayloadViaExtraField(size);
+    const [plainB, plainA] = (
+      await new ZipReader(new Uint8ArrayReader(zip)).getEntries()
+    ).filter((e: Entry): e is FileEntry => !e.directory);
+    await plainB!.getData(new Uint8ArrayWriter(), {
+      checkOverlappingEntry: true,
+    });
+    const seenByZipJs = await plainA!
+      .getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true })
+      .catch((e: unknown) => e);
+    expect((seenByZipJs as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+
+    const files = await listedFiles(zip);
+    expect(files.map((f) => f.filename)).toEqual(['b', 'a']);
+    const shared = budget();
+    const bytes: Uint8Array[] = [];
+    for (const entry of files) {
+      const blob = await readZipEntryBlob(entry, shared, '');
+      bytes.push(new Uint8Array(await blob.arrayBuffer()));
+    }
+    expect(bytes[0]).toEqual(bytes[1]);
+    expect(bytes[0]!.length).toBe(size);
+    expect(shared.totalBytes).toBe(2 * size);
+  });
+
+  it('reads a listed entry without zip.js scanning every earlier read', async () => {
+    // Why: zip.js's per-read check compares each read against every range
+    // read before on the same reader, n(n-1)/2 comparisons for n reads:
+    // reading 60 000 small stored entries took about 107 s with it and
+    // 17 s without it. A listing already checked once needs no per-read
+    // scan.
+    const [entry] = await listedFiles(
+      await deflatedZip({ a: '{"a":1}', b: '{"b":2}' })
+    );
+    const seen: unknown[] = [];
+    const getData = entry!.getData.bind(entry);
+    entry!.getData = ((writer: unknown, options?: unknown) => {
+      seen.push(options);
+      return getData(writer as never, options as never);
+    }) as typeof entry.getData;
+    expect(await readZipEntryText(entry!, budget())).toBe('{"a":1}');
+    expect(seen).toHaveLength(1);
+    expect(
+      (seen[0] as { checkOverlappingEntry?: boolean } | undefined)
+        ?.checkOverlappingEntry
+    ).toBe(false);
+  });
+
+  it('pins that zip.js skips its per-read scan when told to', async () => {
+    // Why: the test above pins the option the readers pass, not what zip.js
+    // does with it. The whole saving rests on `checkOverlappingEntry: false`
+    // turning zip.js's scan off; an upgrade that renames or ignores the
+    // option would bring the n(n-1)/2 scan back with every test above green.
+    // Two records at one offset, listed by zip.js itself (no verdict): the
+    // second read fails with the scan on and passes with it off.
+    const zip = await craftedPair((offset) => offset);
+    const reader = new ZipReader(new Uint8ArrayReader(zip));
+    const [a, b] = (await reader.getEntries()).filter(
+      (e: Entry): e is FileEntry => !e.directory
+    );
+    await a!.getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true });
+    const scanned = await b!
+      .getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true })
+      .catch((e: unknown) => e);
+    expect((scanned as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    const unscanned = await b!.getData(new Uint8ArrayWriter(), {
+      checkOverlappingEntry: false,
+    });
+    expect(unscanned.length).toBe(600 * 1024);
+  });
+});

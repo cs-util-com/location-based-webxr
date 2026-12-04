@@ -18,9 +18,12 @@ npm run test:e2e
 | `session-packaging.spec.js`       | The summary while the zip packages, and the setup screen list of recordings never packaged |
 | `enter-ar-flow.spec.js`           | Complete flow from setup to AR mode entry                                                  |
 | `button-states.spec.js`           | Button labels, HUD text and the controls layout                                            |
+| `hud-menu-layout.spec.js`         | The HUD menu at phone, landscape and desktop sizes: width kept, controls and map pill free |
+| `debug-wheel.spec.js`             | The debug panel behind `?debug=1`, opened from the HUD menu                                |
 | `settings-modal.spec.js`          | Settings modal interactions and persistence                                                |
 | `ref-point-picker.spec.js`        | Reference point picker modal interactions                                                  |
 | `test-hooks-verification.spec.js` | Keeps the hook list equal to the exposed testHooks                                         |
+| `revisit-log-copy.spec.js`        | HUD menu's revisit correction log copy: shown only with a log, success and refusal         |
 
 ## Testing Guidelines
 

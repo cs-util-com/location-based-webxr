@@ -260,7 +260,7 @@ export {
   WEBXR_SUPPORT_PROBE_TIMEOUT_MS,
   type ImmersiveArProbeOutcome,
   type XrSystemLike,
-} from './webxr-support-probe.js';
+} from '../sensors/webxr-support-probe.js';
 
 // --- tour-manifest / tour-archive (`tour.json`: placed content with exact
 // geo poses, and where it lives in a tour archive) ---

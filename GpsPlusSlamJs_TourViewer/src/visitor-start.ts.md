@@ -78,8 +78,10 @@ const start = wireVisitorStart({
   revokeObjectUrl: (url) => URL.revokeObjectURL(url),
   checkPicture: pictureProblem,
 });
-hooks.presentTourInfo = (tour) =>
-  tour === null ? start.clear() : start.present(tour.manifest, tour.loadImage);
+// One of the `ArchiveOpenCalls` that `wireTourEvents` (`tour-events.ts`)
+// builds, the visitor's (`page.visitorStart` is this start page):
+presentTourInfo: (tour) =>
+  tour === null ? start.clear() : start.present(tour.manifest, tour.loadImage),
 ```
 
 ## Tests

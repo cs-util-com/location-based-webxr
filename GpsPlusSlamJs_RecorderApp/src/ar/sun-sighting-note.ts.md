@@ -10,9 +10,9 @@ the heading error offline for any solver preset (M5).
 
 ## Public API
 
-- `createSunSightingRecorder({ getStore, isStopInProgress, isReplaying, nowEpochMs? })`
+- `createSunSightingRecorder({ store, isStopInProgress, isReplaying, nowEpochMs? })`
   returns a function to call at a Mark's PRESS. That function binds the
-  store current then and returns the Mark's recorder,
+  recording current then (its recording counter) and returns the Mark's recorder,
   `(sighting) => 'recorded' | 'not-recording'` (`SunSightingRecord`).
 - `SUN_SIGHTING_KIND` = `'sun-sighting'`.
 - `SunSighting`: the framework controller's record type, named through
@@ -35,21 +35,20 @@ the heading error offline for any solver preset (M5).
     export and ends the session only after it, so a note dispatched in
     between would pass the gate above and still miss the zip
     (`isStopInProgress` in `recording-session-handlers.ts`).
-  - No replay store is installed. A live Mark never goes into a replayed
-    recording.
+  - No replay runs. A live Mark never goes into a replayed recording.
   - Otherwise nothing is dispatched, and the caller says "not recorded".
-- **Bound at the press.** The store is read at the press and again at the
-  result, and never captured at creation, because the recorder swaps stores
-  per recording. If the store changed while the Mark ran, the answer is
-  `'not-recording'`: a sighting belongs to the recording it was measured in,
-  since it carries that recording's place and alignment.
+- **Bound at the press.** The recording counter is read at the press and
+  again at the result, never at creation, because the one store is reset at
+  each new recording. If a new recording started while the Mark ran, the
+  answer is `'not-recording'`: a sighting belongs to the recording it was
+  measured in, since it carries that recording's place and alignment.
 - Refused Marks are not logged (owner default Q4).
 
 ## Example
 
 ```ts
 const record = createSunSightingRecorder({
-  getStore: () => storeRef.get(),
+  store,
   isStopInProgress: recordingSessionHandlers.isStopInProgress,
   isReplaying: replayHandlers.getIsReplayMode,
 });
@@ -62,5 +61,6 @@ record(result.sighting); // 'recorded' | 'not-recording'
 
 - the note's exact action;
 - nothing dispatched outside a recording (both `isRecording` false and a
-  missing slice), during a stop, or into a replay store;
-- the store read at call time.
+  missing slice), during a stop, or during a replay;
+- nothing recorded when a new recording started between the press and the
+  result, and a recording started after creation recorded into.

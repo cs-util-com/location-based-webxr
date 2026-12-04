@@ -4,7 +4,7 @@
  * dispatch that landed in a dead store, or arrived before the store was
  * decided, would look exactly like "the setting does nothing" - the complaint
  * that motivated the whole feature. These pin the two traps the design routes
- * around (the store swap and the pre-`setZeroPos` no-op), the per-CONTROL
+ * around (the store reset at Start Recording and the pre-`setZeroPos` no-op), the per-CONTROL
  * contract (a preset tap must not rewrite the operator's compass config - PR
  * #405/#406 review), the seeding of untouched controls from the store, the
  * replay suspension, the readout's honesty before the first fix, and the
@@ -22,7 +22,6 @@ import {
   sameOverrides,
   type WheelControl,
 } from './hud-debug-wheel';
-import { createStoreRef } from '../state/store-ref';
 import {
   createRecorderStore,
   type RecorderStore,
@@ -38,16 +37,23 @@ beforeAll(() => {
 interface FakeStore extends RecorderStore {
   readonly dispatched: unknown[];
   decide(extra?: Record<string, unknown>): void;
+  /**
+   * The reset Start Recording dispatches: `gpsData` back to null, the
+   * recording counter moves, and `dispatched` starts over with the new
+   * recording's actions.
+   */
+  newRecording(): void;
 }
 
 /** A store whose `gpsData` is null until `decide()`; records every dispatch. */
 function fakeStore(): FakeStore {
   const listeners = new Set<() => void>();
   let gpsData: unknown = null;
+  let recordings = 0;
   const dispatched: unknown[] = [];
   const store = {
     dispatched,
-    getState: () => ({ gpsData }),
+    getState: () => ({ gpsData, recordingCounter: { value: recordings } }),
     dispatch: (action: unknown) => {
       dispatched.push(action);
       for (const l of listeners) l();
@@ -68,6 +74,12 @@ function fakeStore(): FakeStore {
         ...extra,
       };
       for (const l of listeners) l();
+    },
+    newRecording() {
+      gpsData = null;
+      recordings += 1;
+      dispatched.length = 0;
+      for (const l of [...listeners]) l();
     },
     writeFrame: vi.fn(),
     writeSessionMetadata: vi.fn(),
@@ -390,39 +402,36 @@ describe('seedWheelSettings - untouched controls show the session', () => {
 });
 
 describe('createDebugWheel', () => {
-  let controls: HTMLElement;
   let overlay: HTMLElement;
   beforeEach(() => {
     document.body.innerHTML = '<div id="controls"></div><div id="app"></div>';
-    controls = document.getElementById('controls')!;
     overlay = document.getElementById('app')!;
   });
   const mount = (store: RecorderStore) => {
-    const ref = createStoreRef<RecorderStore>(store);
     const wheel = createDebugWheel({
-      storeRef: ref,
-      controlsRoot: controls,
+      store,
       overlayRoot: overlay,
     });
     wheel.attach();
-    return { wheel, ref };
+    return { wheel };
   };
 
-  it('mounts a gear in the controls and a hidden panel in the overlay root, and toggles it', () => {
+  // Why: the HUD menu opens the panel through this API, and its Done button
+  // is the panel's own way out.
+  it('mounts a hidden panel in the overlay root, opens and closes it, and Done closes it', () => {
     const { wheel } = mount(fakeStore());
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
     const panel = overlay.querySelector('#debug-wheel-panel') as HTMLElement;
-    expect(gear).not.toBeNull();
+    expect(document.querySelector('#btn-debug-wheel')).toBeNull();
     expect(panel.hidden).toBe(true);
-    gear.click();
+    wheel.toggle();
     expect(panel.hidden).toBe(false);
-    expect(gear.getAttribute('aria-expanded')).toBe('true');
-    gear.click();
+    expect(wheel.isOpen()).toBe(true);
+    (overlay.querySelector('#debug-wheel-close') as HTMLButtonElement).click();
     expect(panel.hidden).toBe(true);
+    expect(wheel.isOpen()).toBe(false);
+    wheel.setOpen(true);
     wheel.dispose();
-    expect(controls.querySelector('#btn-debug-wheel')).toBeNull();
+    expect(wheel.isOpen()).toBe(false);
     expect(overlay.querySelector('#debug-wheel-panel')).toBeNull();
   });
 
@@ -498,10 +507,13 @@ describe('createDebugWheel', () => {
     ]);
   });
 
-  it('re-applies every touched control to a swapped-in store (Start Recording), once per store', async () => {
+  it('re-applies every touched control to a new recording (Start Recording), once per recording', async () => {
+    // Why this test matters: Start Recording resets the one store, which
+    // drops every setting the wheel dispatched. Without re-applying them a
+    // tester's A/B config would silently stop at the first recording.
     const first = fakeStore();
     first.decide();
-    const { wheel, ref } = mount(first);
+    const { wheel } = mount(first);
     wheel.set({ compassInfluence: 0.8 });
     wheel.set({ presetId: 'w90' });
     expect(types(first)).toEqual([
@@ -509,8 +521,8 @@ describe('createDebugWheel', () => {
       'gpsData/setAlignmentOverrides',
       'diagnostics/note',
     ]);
-    const second = fakeStore();
-    ref.set(second);
+    const second = first;
+    second.newRecording();
     await flush();
     expect(second.dispatched).toEqual([]); // undecided: waits for its first fix
     second.decide();
@@ -525,60 +537,6 @@ describe('createDebugWheel', () => {
     second.dispatch({ type: 'noise' });
     await flush();
     expect(second.dispatched).toHaveLength(10);
-  });
-
-  // Production order since PR #407 review: the recording handlers swap the
-  // store FIRST and call resume() after, so resume() lands on the new store
-  // and never on the outgoing replay one - the sequence below mirrors that.
-  it('does not drive a store while suspended (replay), and resumes onto the current store', async () => {
-    const recording = fakeStore();
-    recording.decide();
-    const { wheel, ref } = mount(recording);
-    wheel.set({ trustGateMode: 'latch' });
-    expect(types(recording)).toEqual(['gpsData/setCompassTrustGateMode']);
-    wheel.suspend();
-    const replay = fakeStore();
-    ref.set(replay);
-    replay.decide();
-    await flush();
-    expect(replay.dispatched).toEqual([]);
-    wheel.set({ presetId: 'w90' }); // held while suspended
-    expect(replay.dispatched).toEqual([]);
-    const next = fakeStore();
-    next.decide();
-    ref.set(next);
-    await flush();
-    expect(next.dispatched).toEqual([]); // still suspended
-    wheel.resume();
-    expect(types(next)).toEqual([
-      'gpsData/setAlignmentOverrides',
-      'diagnostics/note',
-      'gpsData/setCompassTrustGateMode',
-    ]);
-  });
-
-  // Why this test matters (PR #411 review): `applied` means "this store has
-  // everything the tester touched". A change held while suspended made that
-  // false for a store already marked applied, and resume() onto the SAME
-  // store would have skipped the held change. Unreachable from the UI today
-  // (every resume follows a fresh store), reachable through the e2e set() hook.
-  it('re-applies a change held while suspended even when resuming onto the same store', async () => {
-    const store = fakeStore();
-    store.decide();
-    const { wheel } = mount(store);
-    wheel.set({ trustGateMode: 'latch' });
-    expect(types(store)).toEqual(['gpsData/setCompassTrustGateMode']);
-    wheel.suspend();
-    wheel.set({ presetId: 'w90' }); // held: the store is suspended
-    expect(types(store)).toEqual(['gpsData/setCompassTrustGateMode']);
-    wheel.resume(); // same store, already marked applied before the hold
-    await flush();
-    expect(types(store)).toEqual([
-      'gpsData/setCompassTrustGateMode',
-      'gpsData/setAlignmentOverrides',
-      'diagnostics/note',
-      'gpsData/setCompassTrustGateMode',
-    ]);
   });
 
   it('dispatches the compass slider on RELEASE, not on every drag step', () => {
@@ -628,14 +586,11 @@ describe('createDebugWheel', () => {
 
   it('shows the readout when opened and keeps it live while open', () => {
     const store = fakeStore();
-    mount(store);
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
+    const { wheel } = mount(store);
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe('waiting for the first GPS fix');
     store.decide();
     expect(readout.textContent).toBe(
@@ -645,7 +600,7 @@ describe('createDebugWheel', () => {
 
   it('shows the yaw churn over the fixes it saw, sampled once per fix, even while closed', () => {
     const store = fakeStore();
-    mount(store);
+    const { wheel } = mount(store);
     const ev = (yaw: number, fixes: number) => ({
       gpsEvents: {
         alignmentRotationInDegree: [0, yaw, 0],
@@ -658,21 +613,20 @@ describe('createDebugWheel', () => {
     store.decide(ev(47.75, 4)); // step 0.5
     store.decide(ev(47.75, 4)); // same fix: no step
     store.decide(ev(48.75, 5)); // step 1.0
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe(
       'yaw 48.8° · churn 0.75°/fix (2) · compass 0.80 trusted · 5 fixes'
     );
   });
 
-  it('starts a fresh churn window for a swapped-in store', () => {
+  it('starts a fresh churn window for a new recording', () => {
+    // Why this test matters: the fix count restarts with each recording; a
+    // churn window carried over would compare yaw across two recordings.
     const first = fakeStore();
-    const { ref } = mount(first);
+    const { wheel } = mount(first);
     first.decide();
     first.decide({
       gpsEvents: {
@@ -682,16 +636,12 @@ describe('createDebugWheel', () => {
         compassTrust: { state: 'trusted' },
       },
     });
-    const second = fakeStore();
-    ref.set(second);
-    second.decide();
-    const gear = controls.querySelector(
-      '#btn-debug-wheel'
-    ) as HTMLButtonElement;
+    first.newRecording();
+    first.decide();
     const readout = overlay.querySelector(
       '#debug-wheel-readout'
     ) as HTMLElement;
-    gear.click();
+    wheel.toggle();
     expect(readout.textContent).toBe(
       'yaw 47.3° · churn – · compass 0.80 trusted · 3 fixes'
     );
@@ -750,8 +700,7 @@ describe('the sun check toggle (sun-overlay plan M3)', () => {
     document.body.innerHTML = '<div id="controls"></div><div id="app"></div>';
     const store = fakeStore();
     const wheel = createDebugWheel({
-      storeRef: createStoreRef<RecorderStore>(store),
-      controlsRoot: document.getElementById('controls')!,
+      store,
       overlayRoot: document.getElementById('app')!,
       ...(onSunCheckChange ? { onSunCheckChange } : {}),
     });

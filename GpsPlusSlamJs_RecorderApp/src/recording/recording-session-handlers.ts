@@ -17,6 +17,10 @@ import {
   updateDeviceOrientation,
 } from 'gps-plus-slam-app-framework/state/gps-event-coordinator';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
+import {
+  recordDiagnostic,
+  resetSlamAppState,
+} from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
@@ -67,8 +71,11 @@ import { shareSessionZip } from '../ui/session-summary';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import {
   noteRecordingNotDelivered,
-  releaseRecording,
+  recordingDelivered,
 } from './pending-export-marks';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { sessionLockKey } from '../storage/session-folders';
+import { requestPersistentStorage } from '../storage/storage-space';
 import {
   selectSessionExport,
   stopReset,
@@ -85,6 +92,9 @@ import {
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import type { PerfSampleWindow } from './perf-sample-window';
+import { createSessionLogCollector } from './session-log-collector';
 import type { LatLong, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { magneticHeadingFromEnuQuat } from 'gps-plus-slam-app-framework/core';
 import type { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
@@ -102,21 +112,8 @@ const ABS_COMPASS_HUD_INTERVAL_MS = 200;
 // ---------------------------------------------------------------------------
 
 export interface RecordingSessionDeps {
-  /** Access the current store instance (may change between recordings). */
+  /** The app's one live store, reset at the start of each recording. */
   getStore: () => RecorderStore;
-  /** Replace the module-level store in main.ts. */
-  setStore: (store: RecorderStore) => void;
-  /**
-   * Re-point the WebXR session at the new store so live AR frames keep
-   * dispatching `poseReceived` into the store that drives the current
-   * recording. Without this, the new store's `tracking.phase` stays at
-   * `'initializing'` and the tracking-quality phase gate keeps the HUD
-   * pinned to "AR LOST" for the entire recording (Finding #1,
-   * 2026-05-23 user feedback). Main injects the framework's
-   * `rebindTrackingStore` — the one runtime mutation that survived the
-   * fold of the pre-init setters into initAR's callbacks struct.
-   */
-  rebindTrackingStore: (store: RecorderStore) => void;
   /**
    * Swap the off-thread image-quality analyzer for the CURRENT recording
    * (or clear it with `null`). Recordings start/stop within one AR session,
@@ -126,8 +123,6 @@ export interface RecordingSessionDeps {
   setImageQualityAnalyzer: (
     analyzer: ImageQualityClient['analyze'] | null
   ) => void;
-  /** Create a fresh store instance. */
-  createNewStore: () => RecorderStore;
   /** Read the current recording options (owned by main.ts). */
   getRecordingOptions: () => RecordingOptions;
   /** Access the map overlay (may be null if AR not started). */
@@ -142,10 +137,10 @@ export interface RecordingSessionDeps {
   loadAndDisplayRefPoints: (
     handle: FileSystemDirectoryHandle
   ) => Promise<{ refPointCount: number; observationCount: number }>;
-  /** Collect error messages from a failure tracker and reset it. */
+  /** Push a failure tracker's summary line; reads, never clears. */
   collectTrackerErrors: (
-    tracker: { getFailureCount(): number; reset(): void } | null,
-    label: string,
+    tracker: { getTotalFailureCount(): number } | null,
+    describe: (count: number) => string,
     errors: string[]
   ) => void;
   /** Apply alignment matrix to AR scene (passed to store subscribers). */
@@ -157,13 +152,30 @@ export interface RecordingSessionDeps {
    * when none is running.
    */
   endArSession: () => Promise<void>;
+  /**
+   * Start this recording's perf samples, writing each note through
+   * `dispatchNote` into the recording's store. Main owns the window's
+   * sources (frames, renderer, scene counts); null starts none.
+   */
+  startPerfSamples: (
+    dispatchNote: (note: DiagnosticNote) => void
+  ) => PerfSampleWindow | null;
+  /**
+   * Write this recording's one `device-info` note through `dispatchNote`.
+   * Main reads the device, the XR session and the build.
+   */
+  recordDeviceInfo: (dispatchNote: (note: DiagnosticNote) => void) => void;
 }
 
 export interface RecordingSessionHandlers {
   /** Start a new recording session. */
   handleStartRecording(): Promise<void>;
-  /** Stop the current recording session. */
-  handleStopRecording(): Promise<void>;
+  /**
+   * Stop the current recording session. Resolves to the summary's errors
+   * (empty when nothing is missing); a call made while a Stop runs gets that
+   * Stop's promise.
+   */
+  handleStopRecording(): Promise<readonly string[]>;
   /** Handle back-button press during recording (confirmation dialog). */
   handleBackDuringRecording(): Promise<void>;
   /**
@@ -181,6 +193,17 @@ export interface RecordingSessionHandlers {
 
   /** Get the current session name. */
   getCurrentSessionName(): string;
+  /**
+   * The current or last recording's log as text, until the summary is left;
+   * null outside a recording. `maxChars` bounds it as the collector's
+   * `text(maxChars)` does.
+   */
+  getSessionLogText(maxChars?: number): string | null;
+  /**
+   * The current recording's perf samples, for the frame feed and the QR
+   * capture hook, which outlive single recordings; null between recordings.
+   */
+  getPerfSampleWindow(): PerfSampleWindow | null;
   /** Set the current session name. */
   setCurrentSessionName(name: string): void;
 
@@ -192,6 +215,14 @@ export interface RecordingSessionHandlers {
   recordCaptureSuccess(): void;
   /** Record a failed image capture (null-safe proxy to internal tracker). */
   recordCaptureFailure(): void;
+
+  /**
+   * Redraw and re-center the live map from the current recording's store,
+   * once. Main calls it after showing the map, because the trajectory is
+   * not redrawn on GPS ticks while the map is hidden. A no-op between
+   * recordings.
+   */
+  refreshMap(): void;
 
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
@@ -228,20 +259,25 @@ export function createRecordingSessionHandlers(
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
+    perfSamples: null,
+    logCollector: null,
   };
 
   /**
    * RE-ENTRANCY GUARDS, deliberately NOT in {@link SessionRuntime}.
    *
    * They guard a HANDLER against being entered twice, not a resource the
-   * recording owns — `stopInProgress` is false again before `handleStopRecording`
-   * returns, while everything in `runtime` outlives the call that created it.
+   * recording owns: `stopInFlight` is null again before `handleStopRecording`
+   * settles, while everything in `runtime` outlives the call that created it.
    * A guard also has to stay where its handler is: travelling with an extracted
    * stop flow is precisely what it must not do, or a second entry would find a
    * fresh copy and proceed.
    */
   let backDuringRecordingInProgress = false;
-  let stopInProgress = false;
+  /** A double tap on Start must not run a second start beside the first. */
+  let startInProgress = false;
+  /** The Stop running, if any; a second Stop gets its outcome. */
+  let stopInFlight: Promise<readonly string[]> | null = null;
   /**
    * The background packaging job in flight, if any. A guard like the two
    * above: a retry tap while it runs must not start a second job.
@@ -338,7 +374,24 @@ export function createRecordingSessionHandlers(
       showError('Failed to create session folder. Check folder permissions.');
       return false;
     }
-    await noteRecordingNotDelivered({ sessionName, scenarioName, recordedAt });
+    // Keep this origin's storage when the disk runs low: the browser copy
+    // is the recording until its zip is complete.
+    void requestPersistentStorage(globalThis.navigator?.storage);
+    const picked = getSaveFileHandle();
+    await noteRecordingNotDelivered({
+      sessionName,
+      scenarioName,
+      recordedAt,
+      ...(picked ? { fileName: picked.name } : {}),
+    });
+    // Not awaited: IndexedDB can stall, and the kept handle only saves a
+    // later pick (`remember` never rejects).
+    if (picked) {
+      void pickedZipHandles.remember(
+        sessionLockKey({ scenarioName, sessionName }),
+        picked
+      );
+    }
     return true;
   }
 
@@ -361,8 +414,42 @@ export function createRecordingSessionHandlers(
   }
 
   async function handleStartRecording(): Promise<void> {
+    if (startInProgress) {
+      log.info(
+        'Start recording already in progress, ignoring duplicate request'
+      );
+      return;
+    }
+    startInProgress = true;
+    // The session log opens first, so it holds the whole start.
+    runtime.logCollector?.close();
+    runtime.logCollector = createSessionLogCollector();
     log.info('Start recording');
+    let started = false;
+    try {
+      started = await startRecording();
+    } finally {
+      if (!started) abandonFailedStart();
+      startInProgress = false;
+    }
+  }
 
+  /**
+   * A start that failed (no folder, or a step that threw) leaves no session
+   * log and no perf timer behind: Copy log would offer a recording log for a
+   * recording that never started, and the timer would keep writing notes.
+   * The sensor watches are left as they are: main runs the GPS watch before
+   * any recording, as a warm-up.
+   */
+  function abandonFailedStart(): void {
+    runtime.perfSamples?.finish();
+    runtime.perfSamples = null;
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
+  }
+
+  /** The start after the session log opened; false when it stopped early. */
+  async function startRecording(): Promise<boolean> {
     resetCoordinatorState();
     gpsEventVisualizer.clearAll();
     // clearAll() resets the shared visualizer to its pristine VISIBLE state (so a
@@ -381,22 +468,16 @@ export function createRecordingSessionHandlers(
       runtime.unsubscribeStore = null;
     }
 
-    // Read scenario name from the CURRENT store BEFORE creating a new one.
-    // The dropdown dispatches setCurrentScenarioName on the current store;
-    // a fresh store would lose this selection (Issue #12).
+    // The new recording starts on a reset store: every slice outside the
+    // recorder's keep-list (`RECORDER_KEEP_ON_RESET`) goes back to its
+    // initial state, as in a fresh store, and the views attach again
+    // (`followRecordings`). The kept slices carry the dropdown's scenario
+    // and the screen. Tracking starts at `initializing`, as in a fresh
+    // store, and the WebXR session keeps feeding this same store.
+    const store = deps.getStore();
+    store.dispatch(resetSlamAppState());
     const scenarioName =
-      deps.getStore().getState().scenario.currentScenarioName ||
-      FALLBACK_SCENARIO;
-
-    // Create new store for this session
-    const store = deps.createNewStore();
-    deps.setStore(store);
-    // Finding #1 (2026-05-23 user feedback): the WebXR session captured a
-    // reference to the PREVIOUS store at app boot. If we do not re-point it
-    // now, every `poseReceived` dispatch flows into the orphaned store and
-    // the new store's `tracking.phase` never leaves `'initializing'`, which
-    // pins the tracking-quality HUD to "AR LOST" for the whole recording.
-    deps.rebindTrackingStore(store);
+      store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
 
     // Generate session name from timestamp
     const now = new Date();
@@ -410,7 +491,7 @@ export function createRecordingSessionHandlers(
         now.getTime()
       ))
     ) {
-      return;
+      return false;
     }
 
     // Subscribe to state updates AFTER storage is successfully initialized.
@@ -423,6 +504,11 @@ export function createRecordingSessionHandlers(
       render(data: MapData): void {
         deps.getMapOverlay()?.render(data);
       },
+      // No overlay yet, or a hidden one: the subscribers skip the map
+      // rebuild; main calls refreshMap() when it shows the map.
+      isVisible(): boolean {
+        return deps.getMapOverlay()?.isVisible() ?? false;
+      },
     };
     runtime.unsubscribeStore = wireStoreSubscribers(store, {
       applyAlignmentMatrix: deps.applyAlignmentMatrix,
@@ -430,10 +516,9 @@ export function createRecordingSessionHandlers(
       mapOverlay: mapOverlayProxy,
       onNewGpsLatLng: deps.onNewGpsLatLng,
     });
-    // NOTE: the ref-point VIEW subscribers (3D spheres + live-map markers)
-    // are no longer wired here. They are AR-scoped and follow store swaps
-    // via main's storeRef (ui/ref-point-view-wiring.ts, round-3 feedback
-    // 2026-07-05) — the setStore(store) call above triggers their re-wire.
+    // The ref-point VIEW subscribers (3D spheres + live-map markers) are
+    // not wired here: they are AR-scoped and attach again at each new
+    // recording (ui/ref-point-view-wiring.ts).
 
     // Initialize failure trackers
     runtime.writeFailureTracker = createWriteFailureTracker({
@@ -460,6 +545,25 @@ export function createRecordingSessionHandlers(
         recordingOptions,
       })
     );
+
+    // The diagnostics notes start with the session: the device-info note
+    // once, the perf samples' first window covering the first seconds. A
+    // failure costs that note or the samples only.
+    const dispatchNote = (note: DiagnosticNote): void => {
+      store.dispatch(recordDiagnostic(note));
+    };
+    try {
+      deps.recordDeviceInfo(dispatchNote);
+    } catch (err) {
+      log.warn('Device info unavailable for this recording:', err);
+    }
+    runtime.perfSamples?.finish();
+    try {
+      runtime.perfSamples = deps.startPerfSamples(dispatchNote);
+    } catch (err) {
+      runtime.perfSamples = null;
+      log.warn('Perf samples unavailable for this recording:', err);
+    }
 
     // Load and visualize prior reference points from this scenario
     loadPriorReferencePoints().catch((err) => {
@@ -505,10 +609,14 @@ export function createRecordingSessionHandlers(
           // previous recording's Worker can't leak, matching this block's
           // stated contract.
           runtime.imageQualityClient?.dispose();
-          runtime.imageQualityClient = createImageQualityAnalyzer(
-            imageConfig.qualityFilter
-          );
-          deps.setImageQualityAnalyzer(runtime.imageQualityClient.analyze);
+          const client = createImageQualityAnalyzer(imageConfig.qualityFilter);
+          runtime.imageQualityClient = client;
+          // Each verdict also counts into the perf sample's rejections.
+          deps.setImageQualityAnalyzer(async (frame) => {
+            const verdict = await client.analyze(frame);
+            runtime.perfSamples?.qualityVerdict(verdict);
+            return verdict;
+          });
           log.info('Image-quality gate enabled (off-thread blur/blackness)');
         } catch (err) {
           // The worker is constructed synchronously; on a locked-down
@@ -580,6 +688,7 @@ export function createRecordingSessionHandlers(
     // Update UI to RECORDING state
     showRecordingControls();
     updateStatus(`Recording: ${runtime.currentSessionName}`);
+    return true;
   }
 
   /**
@@ -590,23 +699,37 @@ export function createRecordingSessionHandlers(
    * the whole teardown concurrently and stopped + nulled the shared
    * `runtime.syncManager` out from under the first call, which then threw
    * "Cannot read properties of null (reading 'stop')" (Sentry issue
-   * 7319627943). The guard makes the second tap a no-op; `setStopButtonBusy`
+   * 7319627943). The guard makes the second call wait for the first and get
+   * its outcome (a system session end during a user Stop must not report
+   * "saved" before that Stop knows what is missing); `setStopButtonBusy`
    * additionally disables the button so the double-tap cannot be issued.
    */
-  async function handleStopRecording(): Promise<void> {
-    if (stopInProgress) {
-      log.info(
-        'Stop recording already in progress, ignoring duplicate request'
-      );
-      return;
+  function handleStopRecording(): Promise<readonly string[]> {
+    if (stopInFlight) {
+      log.info('Stop recording already in progress, joining it');
+      return stopInFlight;
     }
-    stopInProgress = true;
     setStopButtonBusy(true);
+    // The guard is in place before any of runStop runs: its synchronous
+    // start dispatches, and a listener re-entering Stop from there must
+    // join this one. Clear only our own guard: reset() may have dropped it
+    // and a newer Stop installed its own before this one settled.
+    const p: Promise<readonly string[]> = Promise.resolve()
+      .then(runStop)
+      .finally(() => {
+        if (stopInFlight === p) stopInFlight = null;
+      });
+    stopInFlight = p;
+    return p;
+  }
+
+  async function runStop(): Promise<readonly string[]> {
     try {
-      await performStop(runtime, deps);
+      const errors = await performStop(runtime, deps);
       // The summary is on screen; the zip packs in the background and
       // reports through the store.
       launchPackaging();
+      return errors;
     } catch (err) {
       // performStop guards its slow I/O (metadata write, final sync, ZIP export)
       // individually, but its tail (end-session dispatch, summary build/render)
@@ -617,8 +740,6 @@ export function createRecordingSessionHandlers(
       deps.getStore().dispatch(stopReset());
       setStopButtonBusy(false);
       throw err;
-    } finally {
-      stopInProgress = false;
     }
   }
 
@@ -663,10 +784,12 @@ export function createRecordingSessionHandlers(
     if (state.packaging !== 'ready') return;
     const kept = keptZipFor(state.sessionName);
     if (!kept) return;
-    // Only a zip that left the page releases the recording.
+    // A zip that left the page lifts the leave warning; the recording
+    // stays listed with its browser copy (a share proves nothing about the
+    // zip that arrived).
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
       deps.getStore().dispatch(zipDelivered(kept.sessionName));
-      releaseRecording(kept.sessionName);
+      recordingDelivered();
     }
   }
 
@@ -681,8 +804,8 @@ export function createRecordingSessionHandlers(
    *
    * It lifts the `beforeunload` warning: Stop leaves it on until the zip is
    * ready, so after a FAILED packaging it is still on here, and the user has
-   * just confirmed leaving. The recording itself stays in OPFS, and on the
-   * recovery list unless its zip was delivered (which released it then).
+   * just confirmed leaving. The recording itself stays in OPFS and on the
+   * recovery list unless a verified write to the picked file released it.
    */
   function cleanupForNewRecording(): void {
     // Teardown parity with performStop: this path must also stop the
@@ -712,6 +835,8 @@ export function createRecordingSessionHandlers(
     // a session with QR off writes no outcomes, so a stale list would be
     // shown as if it described the recording just finished.
     runtime.latestQrAnchorOutcomes = [];
+    runtime.logCollector?.close();
+    runtime.logCollector = null;
 
     runtime.currentSessionName = '';
   }
@@ -719,7 +844,7 @@ export function createRecordingSessionHandlers(
   function reset(): void {
     cleanupForNewRecording();
     backDuringRecordingInProgress = false;
-    stopInProgress = false;
+    stopInFlight = null;
     packagingJob = null;
   }
 
@@ -728,8 +853,11 @@ export function createRecordingSessionHandlers(
     handleStopRecording,
     handleBackDuringRecording,
     handleSharePressed,
-    isStopInProgress: () => stopInProgress,
+    isStopInProgress: () => stopInFlight !== null,
     getCurrentSessionName: () => runtime.currentSessionName,
+    getSessionLogText: (maxChars) =>
+      runtime.logCollector?.text(maxChars) ?? null,
+    getPerfSampleWindow: () => runtime.perfSamples,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;
     },
@@ -738,6 +866,7 @@ export function createRecordingSessionHandlers(
       runtime.writeFailureTracker?.recordFailure(err),
     recordCaptureSuccess: () => runtime.captureFailureTracker?.recordSuccess(),
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
+    refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
     cleanupForNewRecording,
     reset,
   };

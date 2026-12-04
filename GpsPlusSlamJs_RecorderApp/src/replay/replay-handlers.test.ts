@@ -37,7 +37,6 @@ const { mockStartReplayMode, mockReplayController, mockReplayStore } =
       resume: vi.fn().mockResolvedValue(undefined),
       setSpeed: vi.fn(),
       getState: vi.fn().mockReturnValue('idle' as const),
-      getEngine: vi.fn(),
       getStore: vi.fn().mockReturnValue(mockReplayStore),
       getActionCount: vi.fn().mockReturnValue(42),
       setMapOverlay: vi.fn(),
@@ -209,12 +208,10 @@ function createMockFolderHandle(
 
 describe('createReplayHandlers', () => {
   let handlers: ReplayHandlers;
-  let mockSetStore: ReturnType<typeof vi.fn<(store: RecorderStore) => void>>;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSetStore = vi.fn<(store: RecorderStore) => void>();
-    handlers = createReplayHandlers({ setStore: mockSetStore });
+    handlers = createReplayHandlers();
   });
 
   // Why: The factory must return an object with all required handler functions
@@ -253,7 +250,7 @@ describe('handleReplayScenarioChange', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    handlers = createReplayHandlers({ setStore: vi.fn() });
+    handlers = createReplayHandlers();
 
     mockFolderHandle = createMockFolderHandle();
     vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
@@ -408,7 +405,7 @@ describe('handleReplaySessionSelect', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    handlers = createReplayHandlers({ setStore: vi.fn() });
+    handlers = createReplayHandlers();
 
     // Create the preview map container that the handler looks up by ID
     previewMapContainer = document.createElement('div');
@@ -505,12 +502,10 @@ describe('handleReplaySessionSelect', () => {
 
 describe('handleStartReplay', () => {
   let handlers: ReplayHandlers;
-  let mockSetStore: ReturnType<typeof vi.fn<(store: RecorderStore) => void>>;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSetStore = vi.fn<(store: RecorderStore) => void>();
-    handlers = createReplayHandlers({ setStore: mockSetStore });
+    handlers = createReplayHandlers();
 
     // Create required DOM elements
     const app = document.createElement('div');
@@ -559,28 +554,6 @@ describe('handleStartReplay', () => {
         container: document.getElementById('app'),
       })
     );
-  });
-
-  // Why: R6 — the module-level store in main.ts must be replaced with the
-  // replay store. This is the critical coupling: we verify the setStore
-  // callback is called with the controller's store.
-  it('should call setStore with the replay controller store', async () => {
-    const session = createMockSessionEntry('test.zip');
-
-    // Populate entries directly via scenario change
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-
-    await handlers.handleStartReplay(1);
-
-    expect(mockSetStore).toHaveBeenCalledWith(mockReplayStore);
   });
 
   // Why: The setup modal must be hidden and replay controls shown.
@@ -650,12 +623,10 @@ describe('handleStartReplay', () => {
 
 describe('startReplayForEntry', () => {
   let handlers: ReplayHandlers;
-  let mockSetStore: ReturnType<typeof vi.fn<(store: RecorderStore) => void>>;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSetStore = vi.fn<(store: RecorderStore) => void>();
-    handlers = createReplayHandlers({ setStore: mockSetStore });
+    handlers = createReplayHandlers();
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -686,8 +657,6 @@ describe('startReplayForEntry', () => {
       expect.any(Uint8Array),
       expect.objectContaining({ container: document.getElementById('app') })
     );
-    // R6: the module store is swapped to the replay store.
-    expect(mockSetStore).toHaveBeenCalledWith(mockReplayStore);
   });
 
   // Why: speedFactor defaults to 1 so the map browser can call it with one arg.
@@ -707,7 +676,7 @@ describe('startReplayForEntry', () => {
 describe('handleReplayPlayPause', () => {
   // Why: When no controller exists, play/pause should be a no-op.
   it('should be a no-op when no replay controller exists', () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
     // Should not throw
     handlers.handleReplayPlayPause();
     expect(updatePlayPauseButton).not.toHaveBeenCalled();
@@ -715,7 +684,7 @@ describe('handleReplayPlayPause', () => {
 
   // Why: While playing, the handler must pause and update the button state.
   it('should pause when currently playing', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     // Start a replay to get a controller
     const session = createMockSessionEntry('test.zip');
@@ -754,7 +723,7 @@ describe('handleReplayPlayPause', () => {
 
   // Why: While paused, the handler must resume and update the button state.
   it('should resume when currently paused', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     const session = createMockSessionEntry('test.zip');
     const folderHandle = createMockFolderHandle();
@@ -800,7 +769,7 @@ describe('handleReplaySpeedChange', () => {
 
   // Why: Speed changes must delegate to the replay controller.
   it('should set speed on the replay controller', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     const session = createMockSessionEntry('test.zip');
     const folderHandle = createMockFolderHandle();
@@ -831,7 +800,7 @@ describe('handleReplaySpeedChange', () => {
 
   // Why: Without a controller, speed change should be a safe no-op.
   it('should be a no-op when no replay controller exists', () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
     // Should not throw, and should not call any UI functions
     handlers.handleReplaySpeedChange(2);
     expect(mockReplayController.setSpeed).not.toHaveBeenCalled();
@@ -845,7 +814,7 @@ describe('handleReplaySpeedChange', () => {
 describe('handleReplayCameraToggle', () => {
   // Why: Camera toggle must delegate to the replay scene and update the UI button.
   it('should toggle camera mode and update button', () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     vi.mocked(getCameraMode).mockReturnValue('fps');
 
@@ -866,7 +835,7 @@ describe('handleReplayMapToggle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     MockMapOverlayConstructor._constructorSpy.mockClear();
-    handlers = createReplayHandlers({ setStore: vi.fn() });
+    handlers = createReplayHandlers();
   });
 
   // Why: Without an active replay controller, map toggle should be a no-op
@@ -1095,7 +1064,7 @@ describe('replay handler state management', () => {
   // Why: isReplayMode must be settable and gettable (used by main.ts init
   // and handleOpenFolder).
   it('should get/set isReplayMode', () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     expect(handlers.getIsReplayMode()).toBe(false);
 
@@ -1106,7 +1075,7 @@ describe('replay handler state management', () => {
   // Why: The zip scenarios cache must be settable from handleOpenFolder
   // (which stays in main.ts) and readable by handleReplayScenarioChange.
   it('should accept and use replayZipScenariosCache', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     const session = createMockSessionEntry('cached.zip');
     const cache: ScenarioSessionMap = new Map([['CacheOnly', [session]]]);
@@ -1127,7 +1096,7 @@ describe('replay handler state management', () => {
 
   // Why: reset() must clear all replay state for test isolation or app reset.
   it('should reset all state', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     handlers.setIsReplayMode(true);
     handlers.setReplayZipScenariosCache(
@@ -1147,7 +1116,7 @@ describe('replay handler state management', () => {
   // (Leaflet DOM nodes, tile layers). Without dispose, repeated replays leak
   // GPU memory and can cause WebGL context loss on mobile.
   it('should dispose replayController on reset (Issue #1)', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     // Start a replay to set replayController
     document.body.innerHTML =
@@ -1179,7 +1148,7 @@ describe('replay handler state management', () => {
   // Why (Issue #1): mapOverlay holds Leaflet map DOM nodes and tile connections.
   // Without dispose on reset, these resources leak on each replay cycle.
   it('should dispose mapOverlay on reset (Issue #1)', async () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
 
     // Start a replay to set replayController
     document.body.innerHTML =
@@ -1223,7 +1192,7 @@ describe('replay handler state management', () => {
 describe('handleReplayMapZoomIn / handleReplayMapZoomOut', () => {
   // Why: Zoom buttons are safe no-ops when the overlay hasn't been created yet.
   it('should not throw when map overlay has not been created', () => {
-    const handlers = createReplayHandlers({ setStore: vi.fn() });
+    const handlers = createReplayHandlers();
     expect(() => handlers.handleReplayMapZoomIn()).not.toThrow();
     expect(() => handlers.handleReplayMapZoomOut()).not.toThrow();
   });

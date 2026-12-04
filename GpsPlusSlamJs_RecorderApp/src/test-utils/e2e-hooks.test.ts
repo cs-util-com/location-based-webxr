@@ -26,7 +26,18 @@ vi.mock('../ui/toast', () => ({ showToast: vi.fn() }));
 vi.mock('../ui/map-browser', () => ({ createMapBrowser: vi.fn() }));
 
 import { installE2eTestHooks } from './e2e-hooks';
-import type { RecorderStore } from '../state/recorder-store';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import { addRefPointEntry } from '../state/ref-points-slice';
+import { createRecorderStore } from '../state/recorder-store';
+
+/** The app's live store, and its mute switch as main.ts passes it. */
+function liveStore() {
+  const store = createRecorderStore({
+    storageBackend: new NullStorageBackend(),
+  });
+  const muteLiveWrites = vi.fn();
+  return { store, muteLiveWrites };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -35,14 +46,13 @@ afterEach(() => {
 
 describe('packageRecordingWithoutAr', () => {
   function install() {
-    let store: RecorderStore | null = null;
+    const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
       ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
-      getStore: () => store!,
-      setStore: (s) => {
-        store = s;
-      },
+      getStore: () => store,
+      muteLiveWrites,
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -50,7 +60,7 @@ describe('packageRecordingWithoutAr', () => {
       finishPackagingWithoutAr: (ok: boolean) => void;
     };
     hooks.startRecordingWithoutAr();
-    return { hooks, state: () => store!.getState().sessionExport };
+    return { hooks, state: () => store.getState().sessionExport };
   }
 
   // Why: the packaging spec reads the summary in each state; the hook must
@@ -75,20 +85,64 @@ describe('packageRecordingWithoutAr', () => {
   });
 });
 
+describe('startRecordingWithoutAr', () => {
+  // Why this test matters: the app has one store for every recording, so
+  // the hook records on that store, as a real start does. Its writes must
+  // be muted before startSession (Playwright has no recording folder, and
+  // each failed write would show in the summary the spec reads), and the
+  // recording must start reset, without what the page held before.
+  it('mutes the writes, resets the one store and starts a recording on it', () => {
+    const { store, muteLiveWrites } = liveStore();
+    store.dispatch(
+      addRefPointEntry({
+        id: '8a1fb46622dffff',
+        timestamp: 1,
+        rawGpsPoint: {
+          id: 'before',
+          latitude: 50,
+          longitude: 8,
+          latLongAccuracy: 4,
+          timestamp: 1,
+        },
+      })
+    );
+    let recordingAtMute: boolean | undefined;
+    muteLiveWrites.mockImplementation(() => {
+      recordingAtMute = store.getState().recording.isRecording;
+    });
+    installE2eTestHooks({
+      ensureMapBrowserRoot: () => document.body,
+      getDebugWheel: () => null,
+      getStore: () => store,
+      muteLiveWrites,
+      setRevisitLog: () => {},
+    });
+    (
+      window.testHooks as unknown as { startRecordingWithoutAr: () => void }
+    ).startRecordingWithoutAr();
+
+    expect(muteLiveWrites).toHaveBeenCalledOnce();
+    expect(recordingAtMute).toBe(false);
+    const state = store.getState();
+    expect(state.recording.isRecording).toBe(true);
+    expect(state.routing.currentScreen).toBe('recording');
+    expect(state.refPoints.entries).toEqual([]);
+  });
+});
+
 describe('stopRecordingWithoutAr', () => {
   // Why: a wall clock stepped backwards between start and stop (NTP, a
   // manual change) made Date.now() at stop earlier than the recorded start,
   // and the summary showed a negative duration. The end is clamped to the
   // start so the summary never reads below zero.
   it('never builds a summary whose end is before its start', () => {
-    let store: RecorderStore | null = null;
+    const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
       ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
-      getStore: () => store!,
-      setStore: (s) => {
-        store = s;
-      },
+      getStore: () => store,
+      muteLiveWrites,
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -110,14 +164,13 @@ describe('stopRecordingWithoutAr', () => {
 
   // Why: the normal case must keep the real stop time, not the start.
   it('keeps the stop time when the clock moved forward', () => {
-    let store: RecorderStore | null = null;
+    const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
       ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
-      getStore: () => store!,
-      setStore: (s) => {
-        store = s;
-      },
+      getStore: () => store,
+      muteLiveWrites,
+      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;

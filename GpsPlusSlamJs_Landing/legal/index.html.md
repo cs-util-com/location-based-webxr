@@ -103,7 +103,8 @@ reads device storage or follows visitors across sites needs consent first.
     Leaflet stylesheet in its `index.html`;
   - the tile host `osm-tiles.csutil.workers.dev` (map demo, unless
     `tiles=off`, and the Tour Editor's 3D map): the OSM package's
-    `source/static-tile-source.ts` (`OSM_TILES_BASE_URL`; read first, a
+    `source/static-tile-source.ts` (the host is `OSM_TILES_BASE_URL` of
+    `source/osm-tiles-routes.ts`; read first, a
     fill asked for a missing cell, the browser's own Overpass race when the
     host cannot help) and `GpsPlusSlamJs_OsmTiles/README.md` (one H3
     resolution-7 cell per file, filled once and then served to everyone

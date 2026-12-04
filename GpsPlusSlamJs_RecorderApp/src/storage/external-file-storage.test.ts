@@ -36,42 +36,25 @@ describe('external-file-storage', () => {
   // ============================================================================
 
   describe('isExternalStorageSupported', () => {
-    it('returns true when both showDirectoryPicker and showSaveFilePicker are available', async () => {
-      // Arrange
-      const mockShowDirectoryPicker = vi.fn();
-      const mockShowSaveFilePicker = vi.fn();
-      vi.stubGlobal('showDirectoryPicker', mockShowDirectoryPicker);
-      vi.stubGlobal('showSaveFilePicker', mockShowSaveFilePicker);
-
-      // Act & Assert
-      const { isExternalStorageSupported } =
-        await import('./external-file-storage');
-      expect(isExternalStorageSupported()).toBe(true);
-    });
-
-    it('returns false when showDirectoryPicker is not available', async () => {
-      // Arrange
-      vi.stubGlobal('showDirectoryPicker', undefined);
-      vi.stubGlobal('showSaveFilePicker', vi.fn());
-
-      // Act & Assert - need to reimport to get fresh module
-      vi.resetModules();
-      const { isExternalStorageSupported } =
-        await import('./external-file-storage');
-      expect(isExternalStorageSupported()).toBe(false);
-    });
-
-    it('returns false when showSaveFilePicker is not available', async () => {
-      // Arrange
-      vi.stubGlobal('showDirectoryPicker', vi.fn());
-      vi.stubGlobal('showSaveFilePicker', undefined);
-
-      // Act & Assert
-      vi.resetModules();
-      const { isExternalStorageSupported } =
-        await import('./external-file-storage');
-      expect(isExternalStorageSupported()).toBe(false);
-    });
+    // Why this test matters: each action needs only its own picker. A
+    // browser with the save picker and no directory picker must still let
+    // the user choose where the zip is saved, and the other way round.
+    it.each([
+      ['both pickers', vi.fn(), vi.fn(), true, true],
+      ['no directory picker', undefined, vi.fn(), false, true],
+      ['no save picker', vi.fn(), undefined, true, false],
+    ])(
+      'with %s: folder %s, save file %s',
+      async (_name, directoryPicker, savePicker, folder, saveFile) => {
+        vi.stubGlobal('showDirectoryPicker', directoryPicker);
+        vi.stubGlobal('showSaveFilePicker', savePicker);
+        vi.resetModules();
+        const { isExternalStorageSupported } =
+          await import('./external-file-storage');
+        expect(isExternalStorageSupported('folder')).toBe(folder);
+        expect(isExternalStorageSupported('save-file')).toBe(saveFile);
+      }
+    );
   });
 
   // ============================================================================

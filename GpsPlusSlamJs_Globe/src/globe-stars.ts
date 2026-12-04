@@ -13,6 +13,7 @@
  */
 import { mulberry32 } from "gps-plus-slam-app-framework/utils/mulberry32";
 import * as THREE from "three";
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 export const GLOBE_STARS = {
   /** The field's seed: one fixed sky. */
@@ -223,7 +224,7 @@ export function greenwichSiderealAngleRad(ms: number): number {
     360.98564736629 * d +
     0.000387933 * t * t -
     (t * t * t) / 38_710_000;
-  const wrapped = ((deg % 360) + 360) % 360;
+  const wrapped = normalizeBearingDeg(deg);
   return wrapped >= 360 ? 0 : wrapped * THREE.MathUtils.DEG2RAD;
 }
 

@@ -43,8 +43,11 @@ every gate changed them, and any merge put open pull requests into conflict.
   the repository:
   `gh run download <run id> --pattern 'test-timings-*'`.
   - A push to `main` runs the browser tier, and a tier run records no browser
-    stage. `gh workflow run ci.yml --ref main -f tier=full` gives those rows too;
-    in such a run the Playwright stages print the `list` reporter, so the log
+    stage. `gh workflow run ci.yml --ref main -f tier=full` gives those rows too,
+    and `nightly-full.yml` dispatches exactly that once a night, so the nightly
+    run's artifacts hold the full set's rows. An artifact from a run on `main`
+    thus holds tier or full numbers depending on its run: compare medians of
+    runs of one kind. In a full run the Playwright stages print the `list` reporter, so the log
     names every test, and the JSON that gives the counts is kept as the
     package's `test-results/results.json`, which the job uploads.
   - A newer push to `main` cancels the older push's run (`ci.yml`, `concurrency`),

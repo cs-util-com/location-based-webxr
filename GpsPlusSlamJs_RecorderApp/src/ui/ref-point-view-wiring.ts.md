@@ -12,12 +12,11 @@ appeared on the map or in 3D until the first recording.
 
 ## Public API
 
-- `wireRefPointViews(storeRef, {visualizer, getMap}): {refreshMapMarkers, unsubscribe}`
-  - Wires both view wirers against `storeRef.get()` immediately and
-    **re-wires them on every store swap** (`storeRef.subscribe`) — a
-    recording start swaps in a fresh store, and a captured-store subscriber
-    would silently freeze (see `state/store-ref.ts`, the app's canonical
-    swap-survival mechanism).
+- `wireRefPointViews(store, {visualizer, getMap}): {refreshMapMarkers, unsubscribe}`
+  - Wires both view wirers against the live store immediately and
+    **re-wires them at every new recording** (`followRecordings`, see
+    `state/recording-counter.ts`): a recording start resets the one store,
+    and both views start again from the reset state.
   - `getMap` is late-binding (the minimap is created lazily on the first map
     toggle); main's `handleToggleMap` calls `refreshMapMarkers()` right after
     `mapOverlay.toggle()` whenever the map ends up visible — NOT at overlay
@@ -25,10 +24,10 @@ appeared on the map or in 3D until the first recording.
     (2026-07-06 round-4 fix; re-shows refresh too, since store-event-free
     phases like AR_READY never trigger the wirer's subscriber).
   - The map wirer's `getStartTime` reads `sessionMetadata.startTime` from the
-    CURRENT store — before a session everything renders prior/green, a
+    store, before a session everything renders prior/green, a
     recording's captures render red (identical to the summary map). Marker
     size 20 px (F5-A AR readability) via the shared renderer option.
-  - `unsubscribe()` detaches the swap listener and tears down the active pair
+  - `unsubscribe()` detaches the recording-counter listener and tears down the active pair
     (the map wirer removes its drawn layers).
 
 ## Invariants & assumptions
@@ -36,18 +35,18 @@ appeared on the map or in 3D until the first recording.
 - **Lifecycle = AR session**: wired in `handleEnterAR` (dispose-first on
   re-entry), torn down in `resetMainState` — the same leak-guard pattern as
   the tracking-quality subscription and the other visual layers.
-- Exactly ONE pair is live at any time; a swap tears down the old pair before
+- Exactly ONE pair is live at any time; a new recording tears down the old pair before
   wiring the new one (no duplicate spheres/markers).
 - The 3D visualizer is zeroRef-gated internally — pre-recording (no GPS
   watch) it simply renders nothing until a zero reference exists.
-- Replay does NOT use this module: its store never swaps mid-replay, so
+- Replay does NOT use this module: it has its own store, and
   `replay-mode.ts` keeps its own controller-scoped wiring.
 
 ## Examples
 
 ```ts
 refPointViews?.unsubscribe();
-refPointViews = wireRefPointViews(storeRef, {
+refPointViews = wireRefPointViews(store, {
   visualizer: refPointVisualizer,
   getMap: () => mapOverlay?.getLeafletMap() ?? null,
 });
@@ -60,8 +59,8 @@ refPointViews.unsubscribe();
 ## Tests
 
 - [ref-point-view-wiring.test.ts](ref-point-view-wiring.test.ts) — immediate
-  wiring, re-wire + old-pair teardown on store swap, lazy `getStartTime`
-  through the current store, `refreshMapMarkers` delegation, unsubscribe
-  stops following swaps.
+  wiring, re-wire + old-pair teardown at a new recording and none on other
+  actions, lazy `getStartTime` through the store, `refreshMapMarkers`
+  delegation, unsubscribe stops following recordings.
 - `main.ar-follower-wiring.test.ts` — Enter-AR wiring, dispose-before-rewire
   on a second AR entry, disposal in `resetMainState`.
