@@ -359,7 +359,7 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
   // refreshes the marker at once.
   // The pose is the one the frame loop read once for the frame.
   const unregisterXr = registerXrFrameUpdate(({ pose }) => {
-    const now = pose !== null && pose !== undefined && !pose.emulatedPosition;
+    const now = pose !== null && !pose.emulatedPosition;
     if (now !== tracked) {
       tracked = now;
       refresh();

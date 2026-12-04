@@ -492,12 +492,13 @@ export function startRevisitCorrectionFeed(
     if (!takesFrames()) return;
     // The pose the frame loop read once for this frame.
     const viewer = ctx.pose;
+    if (viewer === null) return;
     const pose = rawCameraPose(viewer);
     if (pose !== null) {
       feed.renderPose(
         timeOrigin + ctx.elapsed * 1000,
         pose.position,
-        viewer?.views[0]?.projectionMatrix
+        viewer.views[0]?.projectionMatrix
       );
     }
   });
