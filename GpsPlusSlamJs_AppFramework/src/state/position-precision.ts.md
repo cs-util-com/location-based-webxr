@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keeps the published deep path `gps-plus-slam-app-framework/state/position-precision` working. The module itself lives in [`utils/position-precision.ts`](../utils/position-precision.ts.md): it is pure, with no store or slice, so it moved to the other pure helpers.
+Re-exports [`utils/position-precision.ts`](../utils/position-precision.ts.md), so the published deep path `gps-plus-slam-app-framework/state/position-precision` keeps working.
 
 ## Public API
 

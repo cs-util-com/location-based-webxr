@@ -1,8 +1,7 @@
 /**
- * The WebXR support probe moved to `sensors/webxr-support-probe.ts`, next to
- * its sensors consumer (the permission checker), so sensors no longer import
- * from ar. This re-export keeps the published
- * `gps-plus-slam-app-framework/ar/webxr-support-probe` path working.
+ * The WebXR support probe lives in `sensors/webxr-support-probe.ts`; it is
+ * re-exported here so the published
+ * `gps-plus-slam-app-framework/ar/webxr-support-probe` path keeps working.
  *
  * @see webxr-support-probe.ts.md
  */

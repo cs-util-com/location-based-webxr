@@ -14,8 +14,7 @@ lives in `utils/` because it is pure (no store, no slice). It is not on the
 `utils` barrel, the `state` barrel or the root barrel. It has no consumer in
 this package; apps adopt it (built per-file by `config/tsdown.config.ts`,
 and a knip entry, since knip sees no consumer of a file reached only
-through `dist`). The Tour Viewer's station guide is the first (M2 of
-`GpsPlusSlamJs_Docs/docs/2026-10-19-1345-shared-position-precision-plan.md`).
+through `dist`). The Tour Viewer's station guide is the first.
 
 ## Public API
 

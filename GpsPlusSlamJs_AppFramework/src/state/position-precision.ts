@@ -1,8 +1,7 @@
 /**
- * The position precision judgement moved to `utils/position-precision.ts`: pure
- * functions with no store or slice, so they belong with the other pure
- * helpers. This re-export keeps the published
- * `gps-plus-slam-app-framework/state/position-precision` path working.
+ * The position precision judgement lives in
+ * `utils/position-precision.ts`; it is re-exported here so the published
+ * `gps-plus-slam-app-framework/state/position-precision` path keeps working.
  *
  * @see position-precision.ts.md
  */

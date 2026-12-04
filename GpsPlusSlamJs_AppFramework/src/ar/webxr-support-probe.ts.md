@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keeps the published deep path `gps-plus-slam-app-framework/ar/webxr-support-probe` working. The probe itself lives in [`sensors/webxr-support-probe.ts`](../sensors/webxr-support-probe.ts.md): its sensors consumer (the permission checker) imported it from `ar/`, which made a sensors/ar folder cycle.
+Re-exports the WebXR support probe, which lives in [`sensors/webxr-support-probe.ts`](../sensors/webxr-support-probe.ts.md), so the published deep path `gps-plus-slam-app-framework/ar/webxr-support-probe` keeps working.
 
 ## Public API
 

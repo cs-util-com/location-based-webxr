@@ -159,7 +159,8 @@ const entryFiles = [
   'src/ar/nue-webxr-conversions.ts',
   'src/ar/webxr-nue-basis.ts',
   'src/ar/webxr-session.ts',
-  // Re-exports the probe from sensors/, kept for its published `./ar/*` path.
+  // Re-exports the probe from sensors/ (below), so the published
+  // `./ar/webxr-support-probe` path keeps working.
   'src/ar/webxr-support-probe.ts',
   'src/ar/xr-camera-texture.ts',
   'src/ar/xr-error-handler.ts',
@@ -245,9 +246,8 @@ const entryFiles = [
   'src/state/subscribe-to-selector.ts',
   // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',
-  // Re-exports of the alignment maturity and position precision modules,
-  // which moved to utils/ (below); kept for their published `./state/*`
-  // paths.
+  // Re-export the alignment maturity and position precision modules from
+  // utils/ (below), so their published `./state/*` paths keep working.
   'src/state/alignment-maturity.ts',
   'src/state/position-precision.ts',
 
@@ -358,8 +358,9 @@ const entryFiles = [
   // by the Tour Viewer's authoring settle.
   'src/utils/alignment-maturity.ts',
   // One judgement of position precision for every app ("code", GPS with a
-  // number, or none) and whether it can tell two targets apart; deep-
-  // imported by apps via the `./utils/*` wildcard.
+  // number, or none) and whether it can tell two targets apart. Apps reach
+  // it through `./utils/*`, or through `./state/*`, whose
+  // `state/position-precision.ts` re-exports it.
   'src/utils/position-precision.ts',
   // The build-stamp reader, deep-imported by the RecorderApp and the Tour
   // Viewer (moved from the RecorderApp 2026-09-28).

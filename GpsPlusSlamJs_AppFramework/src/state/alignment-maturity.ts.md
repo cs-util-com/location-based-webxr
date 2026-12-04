@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keeps the published deep path `gps-plus-slam-app-framework/state/alignment-maturity` working. The module itself lives in [`utils/alignment-maturity.ts`](../utils/alignment-maturity.ts.md): it is pure, with no store or slice, so it moved to the other pure helpers.
+Re-exports [`utils/alignment-maturity.ts`](../utils/alignment-maturity.ts.md), so the published deep path `gps-plus-slam-app-framework/state/alignment-maturity` keeps working.
 
 ## Public API
 
