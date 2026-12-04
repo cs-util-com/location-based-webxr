@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import { PROJECTS } from '../../scripts/test-timing/projects.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -45,6 +46,7 @@ const LANED = [
 const GATES = LANED.map((p) => p.gate);
 const testJob = workflow.jobs.test;
 const RESULT_JOB = 'ci-result';
+const SELECT_JOB = 'select';
 const resultJob = workflow.jobs[RESULT_JOB];
 /** @type {{ job: string, dir?: string, scripts: string, lane?: string, skip_browser?: string, browsers?: boolean, report?: string, timeout: number }[]} */
 const entries = testJob.strategy.matrix.include;
@@ -82,6 +84,14 @@ describe('the CI jobs run every root cascade stage exactly once', () => {
   it('gives every job a unique name', () => {
     const names = entries.map((e) => e.job);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  // Why: the CI selector (scripts/ci/affected.mjs) maps a change to these
+  // entries through scripts/ci/jobs.mjs, so a matrix edit that skips the
+  // module would have the selector print, and later run, a layout CI no
+  // longer has.
+  it('matches the job module the selector reads, entry for entry', () => {
+    expect(entries).toEqual(CI_JOBS);
   });
 });
 
@@ -169,8 +179,11 @@ describe('the workflow stays inside the free plan and never hangs', () => {
   // 3D lane: one run leaves 5 of the 20 slots, so a second run beside it
   // starts 5 jobs and queues 10 until the first run's short jobs end. More
   // jobs per run trade queue time for wall clock.
+  // The selector job is not counted either: it installs nothing and ends in
+  // well under a minute, while the others are still installing, so it holds
+  // a slot only at the start (its own test below keeps it that light).
   it('has between 8 and 15 jobs per run (20 concurrent jobs are shared by the organisation)', () => {
-    const count = entries.length + Object.keys(workflow.jobs).length - 2;
+    const count = entries.length + Object.keys(workflow.jobs).filter((id) => ![RESULT_JOB, SELECT_JOB].includes(id)).length - 1;
     expect(count).toBeGreaterThanOrEqual(8);
     expect(count).toBeLessThanOrEqual(15);
   });
@@ -489,5 +502,55 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
   it("keeps the design system's measurement specs out of every run", () => {
     // DS_E2E_TIER=full adds hours of SwiftShader sweeps; they run by hand.
     expect(raw).not.toContain('DS_E2E_TIER');
+  });
+});
+
+// Why: the selector job prints what a change-based selection would run, as
+// the evidence for turning that selection on. It must see the whole diff of
+// every run, write where a reader looks, stay light enough not to count
+// against the job slots, and change no other job: every job still runs.
+describe('the selector job prints what a change would run, and runs nothing else', () => {
+  const select = workflow.jobs[SELECT_JOB];
+  const steps = select?.steps ?? [];
+  const run = steps.map((s) => s.run ?? '').join('\n');
+
+  // A diff shorter than the change selects too little, the unsafe side: the
+  // base is the one the tier step uses (a pull request's base, a dispatch's
+  // input, else a dispatch's merge base with main), then a push's previous
+  // tip, and the parent commit only when none of those exists.
+  it('checks out the head and its parent, and diffs against the base the tier uses', () => {
+    const checkout = steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with?.['fetch-depth']).toBe(2);
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    expect(step?.env?.BASE).toBe('${{ github.event.pull_request.base.sha || inputs.base }}');
+    expect(step?.env?.BASE).toBe(workflow.jobs.test.env.E2E_TIER_BASE);
+    expect(step?.env?.BEFORE).toBe('${{ github.event.before }}');
+    expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    // A dispatch whose merge base the API does not answer gets a base git
+    // cannot read, which prints the whole set, not the parent's short diff.
+    expect(run).toContain(
+      'gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"'
+    );
+    expect(run).toContain('0000000000000000000000000000000000000000');
+    expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE"');
+    expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
+    expect(run).toContain('BASE=$(git rev-parse HEAD^)');
+    expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary');
+  });
+
+  it('installs nothing and ends within minutes', () => {
+    expect(select['timeout-minutes']).toBeGreaterThan(0);
+    expect(select['timeout-minutes']).toBeLessThanOrEqual(5);
+    expect(run).not.toMatch(/\binstall\b/);
+    expect(steps.some((s) => String(s.uses ?? '').startsWith('pnpm/'))).toBe(false);
+    expect(select.strategy).toBeUndefined();
+  });
+
+  it('is needed by no job but the result, so every job still runs', () => {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (id === RESULT_JOB) continue;
+      expect([job.needs ?? []].flat(), id).not.toContain(SELECT_JOB);
+    }
   });
 });
