@@ -94,7 +94,7 @@ gpsEventVisualizer.clearAll();
 ### Integration with Store
 
 ```typescript
-// Via wireStoreSubscribers() from src/state/store-subscribers.ts
+// Via wireStoreSubscribers() from src/composition/store-subscribers.ts
 unsubscribeStore = wireStoreSubscribers(store, {
   applyAlignmentMatrix,
   gpsEventVisualizer,

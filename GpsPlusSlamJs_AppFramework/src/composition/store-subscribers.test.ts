@@ -18,7 +18,7 @@
 import '../test-setup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { LatLong, Matrix4, Vector3, Quaternion } from 'gps-plus-slam-js';
-import type { CombinedRootState } from './combined-root-state';
+import type { CombinedRootState } from '../state/combined-root-state';
 import {
   wireStoreSubscribers,
   type StoreSubscriberDeps,

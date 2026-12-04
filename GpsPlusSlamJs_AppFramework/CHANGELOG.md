@@ -15,6 +15,19 @@
 
 ### Added
 
+- **Replay session hooks for an app's own layers.** `startReplaySession`
+  takes a `wireLayers(scene)` option that returns `ReplaySessionLayers`
+  (`markerParent`, `mapOverlay`, `dispose`); the session wires them
+  before its store bridge and releases them on dispose or a failed start.
+  Its `store` option now accepts any `SlamAppStore<ReducersMapObject>`,
+  so an app store with its own slices fits without a cast.
+- **`composition/replay-session`** and **`composition/store-subscribers`**:
+  the new deep paths of the replay session and the store bridge. The old
+  `state/replay-session` and `state/store-subscribers` paths stay as
+  re-exports.
+- **`utils/run-all-then-throw`**: `runAllThenThrow(steps)` runs every
+  teardown step and then rethrows the first error.
+
 - **Revisit correction** (experimental): corrects the drift of the raw
   odometry when the camera comes back to a place seen earlier, from the
   library's revisit worker. Four new deep entries:

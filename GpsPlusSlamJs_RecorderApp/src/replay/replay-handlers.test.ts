@@ -37,7 +37,6 @@ const { mockStartReplayMode, mockReplayController, mockReplayStore } =
       resume: vi.fn().mockResolvedValue(undefined),
       setSpeed: vi.fn(),
       getState: vi.fn().mockReturnValue('idle' as const),
-      getEngine: vi.fn(),
       getStore: vi.fn().mockReturnValue(mockReplayStore),
       getActionCount: vi.fn().mockReturnValue(42),
       setMapOverlay: vi.fn(),

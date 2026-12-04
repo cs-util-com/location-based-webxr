@@ -243,6 +243,11 @@ const entryFiles = [
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
+  // state/replay-session and state/store-subscribers are re-export shims: the
+  // real modules live in composition/ (they import visualization/), and both
+  // paths are published so existing deep imports keep working.
+  'src/composition/replay-session.ts',
+  'src/composition/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',
   // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',
@@ -366,6 +371,9 @@ const entryFiles = [
   // Viewer (moved from the RecorderApp 2026-09-28).
   'src/utils/build-info.ts',
   'src/utils/concurrency.ts',
+  // The teardown helper that runs every dispose step, deep-imported by the
+  // RecorderApp's replay layers.
+  'src/utils/run-all-then-throw.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer (QR near-frontal pose plan §67 #3).
   'src/utils/debug-flag.ts',
