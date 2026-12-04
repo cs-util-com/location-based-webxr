@@ -323,7 +323,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `applyChromiumProjectionLayerWorkaround` — Chromium camera-access tab-crash workaround. Always deletes projection-layer hooks (forces `XRWebGLLayer`; required on every affected build incl. Chrome 150) and additionally persists `baseLayer` only on the affected Chrome window (148.0.7778.12 up to 149.0.7821).
   - `validateArCrashIsolationOptions` / `DEFAULT_AR_CRASH_ISOLATION` — XR session-negotiation diagnostic flags.
 - **Frame loops**
-  - `registerXrFrameUpdate(cb)` — Per-frame access to the live `XRFrame` + reference space + session (valid only synchronously inside the callback). Enables app-side hit-test / other WebXR features.
+  - `registerXrFrameUpdate(cb)` — Per-frame access to the live `XRFrame` + reference space + session (valid only synchronously inside the callback), plus `pose`: the viewer pose the loop already read for the frame (`null` when there is none), so a callback never calls `getViewerPose` again. Enables app-side hit-test / other WebXR features.
   - `registerFrameUpdate(cb)` — Renderer-tick callback without XR specifics.
   - `startHitTestReticle(args)` — Turnkey hit-test reticle driver.
 - **Camera & image capture**
@@ -396,7 +396,7 @@ Everything needed to turn a printed QR code into a high-precision position obser
 - **Store factory**
   - `createSlamAppStore(options)` — Composable store factory (see the options list above).
   - `createPersistenceMiddleware(options)` — Middleware factory used internally by `createSlamAppStore`.
-  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates.
+  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates. A map overlay that passes `isVisible()` is not redrawn or re-centred while hidden; the returned unsubscribe function carries `refreshMap()`, which the caller runs once when the map is shown again.
   - `subscribeToSelector(store, selector, cb)` — Selector-scoped store subscription.
 - **Recording**
   - `recordingReducer` — Recording lifecycle slice (built into the factory).
@@ -476,7 +476,7 @@ H3-based proximity matching for GPS-anchored points.
   - `OcclusionMesh` — Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)` — Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
-  - `GpsEventVisualizer` — Three.js spheres for GPS event positions.
+  - `GpsEventVisualizer` — Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes that arrive then are not built later; their alignment-snapshot positions are still kept.
   - `createGpsCompassCubes()` — Cardinal direction indicator cubes.
   - `createTextSprite(options)` — Canvas-backed text sprite.
   - `createCss3dRendererManager()` — CSS3D renderer for HTML-in-3D overlays.

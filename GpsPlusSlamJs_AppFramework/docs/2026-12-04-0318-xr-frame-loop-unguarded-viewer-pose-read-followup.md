@@ -1,8 +1,8 @@
 # XR frame loop: the one viewer pose read is not guarded - followup
 
-Status: open. Filed 2026-12-04 from the review of the change that has the XR
-frame loop read the viewer pose once per frame and hand it to every
-`registerXrFrameUpdate` callback (`XrFrameContext.pose`).
+Status: open. The XR frame loop reads the viewer pose once per frame and
+hands it to every `registerXrFrameUpdate` callback (`XrFrameContext.pose`);
+that one read has no guard.
 
 ## What is there
 
@@ -10,11 +10,9 @@ frame loop read the viewer pose once per frame and hand it to every
   `frame.getViewerPose(referenceSpace)` with no `try`.
   - If that call throws, the whole frame throws before any frame callback or
     render runs.
-  - Not a regression: the loop has read the pose this way since before the
-    change. The relocalization feed, the revisit-correction feed and the sun
-    check each had their own `try` around a second read, but that read came
-    after the loop's own read, so those guards could never fire in the app.
-    The change removed them with their second read.
+  - The frame callbacks (relocalization feed, revisit-correction feed, sun
+    check) take `XrFrameContext.pose` and have no guard of their own, so this
+    read is the only place a throwing `getViewerPose` could be caught.
 - The WebXR spec lets `getViewerPose` throw `InvalidStateError` only for a
   frame that is not active or not animating. Inside the frame's own callback
   that should not happen, so this is a robustness question, not a known fault.
