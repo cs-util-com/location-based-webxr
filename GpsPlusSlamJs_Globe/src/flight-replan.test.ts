@@ -777,6 +777,90 @@ describe("a replan of the same course in a flight's last fraction of a milliseco
   });
 });
 
+describe("a replan back to a place just behind the camera, its short path raised to the least duration (seed 1961166047)", () => {
+  // Why: fast-check found this against the property "starts exactly where
+  // the camera was, with no jump in its velocity". A flight from (0, 0) to
+  // its antipode crosses the pole and settles 2.8 km above the target, and
+  // a replan at 86 % of it names a place 0.12 degrees north, back behind
+  // the camera. The new path is short, so its duration was raised to
+  // `minDurationMs`, which slows its cruise by 26 %; but the ramp to that
+  // cruise had been sized for the cruise before the raise (0.02 % off the
+  // camera's speed), so it lasted 0.15 ms and the camera braked by 24 %
+  // within it: a jump at any frame rate, which the join's 1 ms differences
+  // averaged away.
+  const pose = orbitPose(WGS84_ELLIPSOID, {
+    lat: 1.6605708696528221e-103,
+    lng: 2.3396456114358007e-82,
+  });
+  const cam = obliqueCamera(
+    WGS84_ELLIPSOID,
+    pose,
+    18_525.622057953315 * KM,
+    90,
+  );
+  const first = startFlight(
+    WGS84_ELLIPSOID,
+    { pose, distanceM: cam.position.length(), quaternion: cam.quaternion },
+    orbitPose(WGS84_ELLIPSOID, {
+      lat: 2.1793520009439389e-42,
+      lng: 179.99999999999977,
+    }),
+    { landingM: 1_290.0677341709179, durationMs: 15_000 },
+    0,
+  );
+  const atMs = 0.86305 * first.endsAtMs;
+  const second = retargetFlight(
+    first,
+    atMs,
+    orbitPose(WGS84_ELLIPSOID, {
+      lat: 2.1793520009439389e-42 + 0.11862201387429881,
+      lng: 179.99999999999977,
+    }),
+    { landingM: 8_160.3342873813444 },
+  );
+  const p = flightCameraAt(first, atMs).position;
+  /** The velocity jump across the replan over one-sided steps of `h` ms, relative. */
+  const jumpOver = (h: number) => {
+    const before = p
+      .clone()
+      .sub(flightCameraAt(first, atMs - h).position)
+      .divideScalar(h);
+    const after = flightCameraAt(second, atMs + h)
+      .position.sub(p)
+      .divideScalar(h);
+    return after.sub(before).length() / before.length();
+  };
+
+  it("is the case the property found: a cruise slowed by the least duration", () => {
+    expect(second.path.durationMs).toBe(FLIGHT_REPLAN.minDurationMs);
+    expect(second.path.cruiseSpeed).toBeLessThan(0.8 * first.path.cruiseSpeed);
+  });
+
+  it("has no jump in its velocity, measured as the property measures it", () => {
+    expect(jumpOver(0.25)).toBeLessThan(0.05);
+  });
+
+  it("has no jump in its velocity at any step down to 2 microseconds", () => {
+    for (const h of [1, 0.25, 0.05, 0.01, 0.002]) {
+      expect(jumpOver(h), `over ${h} ms`).toBeLessThan(0.02);
+    }
+  });
+
+  it("ramps to the slower cruise over a ramp sized for that gap", () => {
+    // The gap's share of the full ramp, as for any replan to a new cruise.
+    const gap =
+      Math.abs(second.path.cruiseSpeed - first.path.cruiseSpeed) /
+      second.path.cruiseSpeed;
+    expect(second.path.cruise?.fromMs).toBeCloseTo(
+      Math.min(
+        FLIGHT_PATH.rampMs * Math.min(1, gap),
+        second.path.durationMs / 4,
+      ),
+      0,
+    );
+  });
+});
+
 describe("clearedLandingM", () => {
   const bern = orbitPose(WGS84_ELLIPSOID, BERN).direction;
   /**

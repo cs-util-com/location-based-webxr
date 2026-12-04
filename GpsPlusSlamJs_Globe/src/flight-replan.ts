@@ -398,7 +398,8 @@ export function retargetFlight(
  *   `FLIGHT_PATH.rampMs` (none when the speeds already match).
  * - Clamped to `maxDurationMs`; at least `minDurationMs` only when cruising
  *   (a short braking keeps its own length, or the start speed's cap would
- *   cut it, finding 6).
+ *   cut it, finding 6); a clamped cruise gets its ramp sized again for
+ *   the cruise the clamp gives (`clampedTiming`).
  */
 function replanTiming(
   flight: Flight,
@@ -458,13 +459,52 @@ function replanTiming(
     (length + settle - speed * ramp.rampMs * (1 - c)) / v +
     ramp.rampMs * (1 - c);
   return {
-    durationMs: Math.min(
-      FLIGHT_REPLAN.maxDurationMs,
-      Math.max(FLIGHT_REPLAN.minDurationMs, d),
-    ),
-    ...ramp,
+    ...clampedTiming(length + settle, d, speed, ramp),
     ...(sameDestination ? { settleLength: settle } : {}),
   };
+}
+
+/** Rounds of `clampedTiming`'s fixed point between the cruise and the ramp. */
+const CLAMPED_RAMP_ROUNDS = 4;
+
+/**
+ * A cruising replan's duration `d` (`replanTiming`) clamped to
+ * `minDurationMs`-`maxDurationMs`, with its ramp. A clamp changes the
+ * cruise the clock flies over the duration (`flightClock`'s v), so the
+ * ramp is then sized again for THAT cruise's gap to the camera's speed
+ * `s0`. Sized for the cruise before the clamp, a short path raised to
+ * `minDurationMs` ramped to a cruise 26 % slower in 0.15 ms (a property
+ * counterexample, a replan back behind the camera). The cruise depends on
+ * the ramp (v = (`total` - s0 x ramp (1 - c)) / (D - ramp (1 - c))) and
+ * the ramp on the cruise's gap; a ramp of at most `rampMs` moves the
+ * cruise of a flight of at least `minDurationMs` little, so a few rounds
+ * settle it.
+ */
+function clampedTiming(
+  total: number,
+  d: number,
+  s0: number,
+  ramp: { rampMs: number; rampFromShare: number },
+): { durationMs: number; rampMs: number; rampFromShare: number } {
+  const durationMs = Math.min(
+    FLIGHT_REPLAN.maxDurationMs,
+    Math.max(FLIGHT_REPLAN.minDurationMs, d),
+  );
+  if (durationMs === d) return { durationMs, ...ramp };
+  let next = ramp;
+  for (let round = 0; round < CLAMPED_RAMP_ROUNDS; round++) {
+    // As `flightClock` flies it: the ramp at most a quarter of the flight.
+    const rampMs = Math.min(next.rampMs, durationMs / 4);
+    const c = rampCruiseShare(next.rampFromShare);
+    const cruise =
+      (total - s0 * rampMs * (1 - c)) / (durationMs - rampMs * (1 - c));
+    if (!(cruise > 0)) break;
+    next = {
+      rampMs: FLIGHT_PATH.rampMs * Math.min(1, Math.abs(cruise - s0) / cruise),
+      rampFromShare: 0,
+    };
+  }
+  return { durationMs, ...next };
 }
 
 /**

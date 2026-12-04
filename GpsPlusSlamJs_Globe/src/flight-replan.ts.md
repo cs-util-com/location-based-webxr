@@ -112,7 +112,16 @@ Implemented in `replanTiming` (CF2 review finding 1):
   - while the old flight is still ramping to the same cruise, it continues
     exactly the old ramp's tail (`rampMs`, `rampFromShare`);
   - otherwise it lasts the speed gap's share of `FLIGHT_PATH.rampMs`, and
-    is none when the speeds already match.
+    is none when the speeds already match;
+  - when the duration is clamped (below), the clamp changes the cruise
+    the clock flies, so the ramp is sized again, as the gap's share, for
+    that cruise (`clampedTiming`, a short fixed point: the cruise depends on
+    the ramp). Sized for the cruise before the clamp, a short path back
+    behind the camera, raised to `minDurationMs`, ramped to a cruise 26 %
+    slower in 0.15 ms: a 24 % jump in the camera's speed (a property
+    counterexample, pinned in `flight-replan.test.ts`).
+- **The duration** is clamped to `minDurationMs`-`maxDurationMs` when
+  cruising.
 - **The same destination** (the old target within one landing; a new
   landing at most) keeps the old settle's length (`settleLength`), so the
   settle starts where the old one would have (CF3 review finding 3: a
@@ -237,7 +246,10 @@ new link mid-flight. The design's own fix comes during the hold.
 
 ## Tests
 
-- `flight-replan.test.ts`
+- `flight-replan.test.ts`, with the property counterexamples pinned as
+  their own cases (seed 100066: a replan in the last fraction of a
+  millisecond; seed 1961166047: a short path whose duration was raised,
+  with its ramp sized for the cruise it flies).
 - `flight-replan.property.test.ts`
 
 ## The target's ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
