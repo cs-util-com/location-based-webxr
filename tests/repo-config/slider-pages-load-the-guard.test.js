@@ -278,20 +278,31 @@ function buildsSliderAtRuntime(entries, read) {
   return reachableModules(entries, read).some(({ code }) => RANGE_AT_RUNTIME.test(code));
 }
 
-const FRAMEWORK = /gps-plus-slam-app-framework/;
+/** The framework package, or a root-absolute `/src/` module of the app. */
+const WIRED = /gps-plus-slam-app-framework|["']\/src\//;
 
 /**
- * True when a prototype page is wired to app code: its HTML or an inline
- * module names the framework package or loads a module from the package's
- * `/src/`, or a module it reaches through local imports names the framework
- * or lies outside every `prototypes/` folder (the app's own source).
+ * True when a prototype page is wired to app code: its HTML names the
+ * framework package or loads a module from the package's `/src/`, or a
+ * module it reaches through local imports (from a module script with a file
+ * or from an inline one) does so or lies outside every `prototypes/` folder
+ * (the app's own source).
  */
 function wiredPrototype(page, html, read) {
-  const markup = html.replace(HTML_COMMENT, '');
-  if (FRAMEWORK.test(markup) || /\bsrc\s*=\s*["']\/src\//.test(markup)) return true;
-  const entries = entryModules(page, html, read);
+  if (WIRED.test(html.replace(HTML_COMMENT, ''))) return true;
+  const pageFile = resolve(repoRoot, page);
+  // An inline module has no file of its own: its imports resolve against the
+  // page, and without this seeding the sibling it loads is never read.
+  const entries = entryModules(page, html, read).flatMap((entry) =>
+    entry.file
+      ? [entry]
+      : [...scanJs(entry.source).code.matchAll(LOCAL_IMPORT)]
+          .map((m) => resolveModule(pageFile, m[1]))
+          .filter((file) => file !== null)
+          .map((file) => ({ file }))
+  );
   return reachableModules(entries, read).some(
-    ({ file, code }) => FRAMEWORK.test(code) || !PROTOTYPE.test(file.replaceAll('\\', '/'))
+    ({ file, code }) => WIRED.test(code) || !PROTOTYPE.test(file.replaceAll('\\', '/'))
   );
 }
 
@@ -383,6 +394,16 @@ describe('every page with a slider installs the page-wide slider guard', () => {
     const page = 'GpsPlusSlamJs_TourViewer/public/prototypes/editor-approach-1-quiet-camera/index.html';
     const wired = wiredPrototype(page, readRepo(page), (file) =>
       file.endsWith('approach.js') ? 'import "gps-plus-slam-app-framework/utils/x.js";' : ''
+    );
+    expect(wired).toBe(true);
+  });
+
+  // Most prototype pages load their siblings from an inline module script:
+  // its imports must be followed too.
+  it('flags a prototype whose inline module loads a sibling that imports app source', () => {
+    const page = 'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-11-light-pillars/index.html';
+    const wired = wiredPrototype(page, readRepo(page), (file) =>
+      file.endsWith('stage.js') ? 'import { store } from "/src/store.ts";' : ''
     );
     expect(wired).toBe(true);
   });
