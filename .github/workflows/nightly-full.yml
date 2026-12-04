@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # gh prints the URL of the run it created; the copy feeds the summary.
+      # gh asks the dispatch for the created run's details and prints its
+      # URL (an older gh prints none); the copy feeds the summary.
       # `shell: bash` sets pipefail, so a failed dispatch still fails here.
       - name: Dispatch ci.yml with the full set
         id: dispatch
@@ -39,10 +40,10 @@ jobs:
         shell: bash
         run: |
           url=$(grep -oE 'https://[^[:space:]]+/actions/runs/[0-9]+' "$RUNNER_TEMP/dispatch.txt" 2>/dev/null | head -n 1 || true)
-          if [ -n "$url" ]; then
-            echo "Nightly full run on main: $url" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "${{ steps.dispatch.outcome }}" = "failure" ]; then
+          if [ "${{ steps.dispatch.outcome }}" = "failure" ]; then
             echo "The dispatch failed, so no full run was started; see the log above." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "$url" ]; then
+            echo "Nightly full run on main: $url" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "gh named no run; the dispatched runs on main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=event%3Aworkflow_dispatch+branch%3Amain" >> "$GITHUB_STEP_SUMMARY"
+            echo "Nightly full run on main, among the dispatched runs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=event%3Aworkflow_dispatch+branch%3Amain" >> "$GITHUB_STEP_SUMMARY"
           fi

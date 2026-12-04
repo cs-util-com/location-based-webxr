@@ -394,6 +394,8 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     // The command up to where its output is redirected for the summary.
     const dispatches = (run.match(/gh workflow run [^\n]*/g) ?? []).map((line) => line.split(/\s+(?:2>&1|\|)/)[0]);
     expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
+    // One dispatch only: the cut above would hide a second one on the same line.
+    expect(run.match(/gh workflow run/g)).toHaveLength(1);
     // The job has no checkout, so `gh` needs the token and the repo from the
     // step's env; without them the dispatch fails and the night runs nothing.
     const step = nightly.jobs.dispatch.steps.find((s) =>
@@ -434,6 +436,12 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(summary.run).toContain('actions/runs/');
     expect(summary.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
     expect(summary.run).not.toMatch(/\bsleep\b|gh run (watch|view|list)/);
+    // A failed dispatch is reported as one even when its output holds a run
+    // URL, so the outcome is read before the URL.
+    const failed = summary.run.indexOf('steps.dispatch.outcome');
+    const named = summary.run.indexOf('[ -n "$url" ]');
+    expect(failed).toBeGreaterThan(-1);
+    expect(named).toBeGreaterThan(failed);
   });
 
   it("keeps the design system's measurement specs out of every run", () => {
