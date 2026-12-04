@@ -159,6 +159,7 @@ const entryFiles = [
   'src/ar/nue-webxr-conversions.ts',
   'src/ar/webxr-nue-basis.ts',
   'src/ar/webxr-session.ts',
+  // Re-exports the probe from sensors/, kept for its published `./ar/*` path.
   'src/ar/webxr-support-probe.ts',
   'src/ar/xr-camera-texture.ts',
   'src/ar/xr-error-handler.ts',
@@ -208,6 +209,8 @@ const entryFiles = [
   // pin; built so the typed Globe package can import it through `./sensors/*`.
   'src/sensors/permission-state.ts',
   'src/sensors/absolute-orientation.ts',
+  // The timeout-guarded immersive-ar probe, deep-imported by the demos.
+  'src/sensors/webxr-support-probe.ts',
 
   // state/
   'src/state/index.ts',

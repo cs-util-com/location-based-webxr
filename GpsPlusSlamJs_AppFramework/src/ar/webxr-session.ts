@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { createLogger } from '../utils/logger';
 import { applyChromiumProjectionLayerWorkaround } from './chromium-camera-access-workaround';
-import { probeImmersiveArSupport } from './webxr-support-probe';
+import { probeImmersiveArSupport } from '../sensors/webxr-support-probe';
 import { createSceneHierarchy } from './ar-scene-hierarchy';
 import {
   ImageCaptureManager,
