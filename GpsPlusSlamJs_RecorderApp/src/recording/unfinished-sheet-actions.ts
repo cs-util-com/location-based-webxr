@@ -256,6 +256,20 @@ const REFUSAL_TEXT: Record<string, string> = {
   'storage-failed': 'the browser storage refused',
 };
 
+/** What a release cut short after its mark leaves: the repair at the next
+ *  load (`loadUnfinished`) deletes the rest of the browser copy. */
+const REST_REMOVED_LATER =
+  'Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.';
+
+/** The notice of a complete zip whose release was cut short after its
+ *  mark. */
+function partlyReleasedNotice(fileName: string): CardNotice {
+  return {
+    kind: 'warn',
+    text: `The zip is complete in ${fileName}. ${REST_REMOVED_LATER}`,
+  };
+}
+
 /** The notice of a complete zip whose browser copy the release kept;
  *  `retry` says how to try again. */
 function keptText(
@@ -1046,12 +1060,17 @@ export function createUnfinishedSheetActions(
       );
       return;
     }
+    // A release cut short after its mark is committed: the card counts as
+    // freed and offers no action on a browser copy that is partly gone.
     deps.getStore().dispatch(
-      released.kind === 'released'
+      released.kind !== 'refused'
         ? cardSettled({
             key: card.key,
             phase: 'done',
-            notice: { kind: 'ok', text: freedMatchNotice(outcome) },
+            notice:
+              released.kind === 'released'
+                ? { kind: 'ok', text: freedMatchNotice(outcome) }
+                : partlyReleasedNotice(outcome.fileName),
           })
         : cardSettled({
             key: card.key,
@@ -1150,7 +1169,26 @@ export function createUnfinishedSheetActions(
       );
       return;
     }
-    const released = await deps.release(refOf(card), proofOf(outcome));
+    let released: ReleaseOutcome;
+    try {
+      released = await deps.release(refOf(card), proofOf(outcome));
+    } catch (err) {
+      // `releaseUnfinished` never rejects: this guards a release dep that
+      // breaks that contract. The zip is written and verified, so the
+      // write's "unchanged" failure line would be false.
+      log.error(`Freeing the browser copy of ${card.key} failed:`, err);
+      store.dispatch(
+        cardSettled({
+          key: card.key,
+          phase: 'open',
+          notice: {
+            kind: 'warn',
+            text: `The zip is complete in ${outcome.fileName}: keep it. Freeing the browser copy failed, so it may be partly removed; use Accept loss to delete the rest.`,
+          },
+        })
+      );
+      return;
+    }
     if (released.kind === 'refused') {
       store.dispatch(
         cardSettled({
@@ -1164,14 +1202,16 @@ export function createUnfinishedSheetActions(
       );
       return;
     }
+    // A release cut short after its mark is committed: the card is decided
+    // and offers no action on a browser copy that is partly gone.
     store.dispatch(
       cardSettled({
         key: card.key,
         phase: 'done',
-        notice: {
-          kind: 'ok',
-          text: completedText(card, outcome, target),
-        },
+        notice:
+          released.kind === 'released'
+            ? { kind: 'ok', text: completedText(card, outcome, target) }
+            : partlyReleasedNotice(outcome.fileName),
       })
     );
     continueQueue();
@@ -1311,6 +1351,62 @@ export function createUnfinishedSheetActions(
     deps.getStore().dispatch(dialogOpened({ kind: 'loss', keys: chosen }));
   }
 
+  /** How a confirmed loss of `card` ended. `releaseUnfinished` never
+   *  rejects: the catch guards a release dep that breaks that contract, so
+   *  the card opens again instead of staying `deleting` with every button
+   *  off. */
+  async function lossSettled(
+    card: UnfinishedCard
+  ): Promise<Parameters<typeof cardSettled>[0]> {
+    const key = card.key;
+    const asItWas = `as it was${card.listed ? ', incomplete' : ''}`;
+    let released: ReleaseOutcome;
+    try {
+      released = await deps.release(refOf(card), {
+        kind: 'accepted-loss',
+        confirmed: true,
+      });
+    } catch (err) {
+      log.error(`Deleting the browser copy of ${key} failed:`, err);
+      return {
+        key,
+        phase: 'open',
+        notice: {
+          kind: 'err',
+          text: 'Deleting the browser copy failed, so it may be partly removed. Try again.',
+        },
+      };
+    }
+    if (released.kind === 'released') {
+      return {
+        key,
+        phase: 'lost',
+        notice: {
+          kind: 'gone',
+          text: `Loss accepted. The browser copy is deleted; the zip on your phone stays ${asItWas}.`,
+        },
+      };
+    }
+    if (released.kind === 'interrupted') {
+      return {
+        key,
+        phase: 'lost',
+        notice: {
+          kind: 'gone',
+          text: `Loss accepted. ${REST_REMOVED_LATER} The zip on your phone stays ${asItWas}.`,
+        },
+      };
+    }
+    return {
+      key,
+      phase: 'open',
+      notice: {
+        kind: 'err',
+        text: `The browser copy could not be deleted: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Nothing was lost; try again.`,
+      },
+    };
+  }
+
   async function confirmLoss(): Promise<void> {
     const dialog = state().dialog;
     if (dialog?.kind !== 'loss') return;
@@ -1323,29 +1419,7 @@ export function createUnfinishedSheetActions(
     for (const key of dialog.keys) {
       const card = cardOf(key);
       if (card === undefined || card.phase !== 'deleting') continue;
-      const released = await deps.release(refOf(card), {
-        kind: 'accepted-loss',
-        confirmed: true,
-      });
-      store.dispatch(
-        released.kind === 'released'
-          ? cardSettled({
-              key,
-              phase: 'lost',
-              notice: {
-                kind: 'gone',
-                text: `Loss accepted. The browser copy is deleted; the zip on your phone stays as it was${card.listed ? ', incomplete' : ''}.`,
-              },
-            })
-          : cardSettled({
-              key,
-              phase: 'open',
-              notice: {
-                kind: 'err',
-                text: `The browser copy could not be deleted: ${REFUSAL_TEXT[released.reason] ?? released.reason}. Nothing was lost; try again.`,
-              },
-            })
-      );
+      store.dispatch(cardSettled(await lossSettled(card)));
     }
     await checkSpace();
     await freeIfDeferred();
