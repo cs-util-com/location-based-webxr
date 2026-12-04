@@ -692,6 +692,61 @@ describe('GpsEventVisualizer', () => {
     });
   });
 
+  describe('markers switched off (setVisible(false))', () => {
+    // Why these tests matter: the recorder can switch these debug markers
+    // off, and a recording adds three spheres per GPS fix. While they are off
+    // no mesh may be allocated, yet the alignment-snapshot positions must
+    // still reach the session-summary map, and switching the markers on must
+    // show everything recorded so far.
+    const markerNames = (root: THREE.Object3D) => {
+      const names: string[] = [];
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) names.push(o.name);
+      });
+      return names;
+    };
+
+    beforeEach(() => {
+      visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });
+      visualizer.setVisible(false);
+      visualizer.addGpsEvent([10, 5, 20], [1, 2, 3]);
+      visualizer.addGpsEvent([15, 6, 25], [4, 5, 6]);
+      visualizer.addAlignmentSnapshot([7, 8, 9]);
+    });
+
+    it('allocates no mesh while off', () => {
+      expect(markerNames(mockScene)).toEqual([]);
+      expect(visualizer.getCounts()).toEqual({ raw: 0, fused: 0, snapshots: 0 });
+    });
+
+    it('still reports the alignment-snapshot positions while off', () => {
+      expect(visualizer.getAlignmentSnapshotPositions()).toEqual([[7, 8, 9]]);
+    });
+
+    it('creates every marker recorded so far on first show, where it would have been', () => {
+      visualizer.setVisible(true);
+
+      expect(visualizer.getCounts()).toEqual({ raw: 2, fused: 2, snapshots: 1 });
+      expect(mockArWorldGroup.children.map((c) => c.name)).toEqual([
+        'fused-0',
+        'fused-1',
+      ]);
+      const raw = mockScene.getObjectByName('raw-gps-1') as THREE.Mesh;
+      expect(raw.parent).toBe(mockScene);
+      expect(raw.visible).toBe(true);
+      expect(raw.position.toArray()).toEqual([15, 6, 25]);
+      expect(visualizer.getAlignmentSnapshotPositions()).toEqual([[7, 8, 9]]);
+    });
+
+    it('clearAll drops the markers that were never shown', () => {
+      visualizer.clearAll();
+      visualizer.setVisible(true);
+
+      expect(markerNames(mockScene)).toEqual([]);
+      expect(visualizer.getAlignmentSnapshotPositions()).toEqual([]);
+    });
+  });
+
   describe('getRawMarkerWorldSizes (§3c bbox diagnostic)', () => {
     /**
      * Why these tests matter: a test of accuracy-ellipsoid scaling
@@ -879,18 +934,19 @@ describe('GpsEventVisualizer', () => {
       }
     });
 
-    it('markers added AFTER setVisible(false) inherit the hidden state', () => {
-      // The live store-subscriber keeps adding events during recording — a
+    it('markers added AFTER setVisible(false) do not pop into view', () => {
+      // The live store-subscriber keeps adding events during recording; a
       // marker spawned after the operator opted out must NOT pop into view.
+      // It gets no mesh at all until the markers are shown.
       visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });
       visualizer.setVisible(false);
 
       visualizer.addGpsEvent([10, 5, 20], [1, 2, 3]);
       visualizer.addAlignmentSnapshot([10, 0, 5]);
 
-      expect(findRaw()[0].visible).toBe(false);
-      expect(findFused()[0].visible).toBe(false);
-      expect(findSnapshots()[0].visible).toBe(false);
+      expect(findRaw()).toEqual([]);
+      expect(findFused()).toEqual([]);
+      expect(findSnapshots()).toEqual([]);
     });
 
     it('markers added AFTER setVisible(true) are visible again', () => {
