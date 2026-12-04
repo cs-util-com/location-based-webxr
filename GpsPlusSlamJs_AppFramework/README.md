@@ -184,6 +184,8 @@ const store = createSlamAppStore({
 - `onWriteFailure` — Invoked when the persistence middleware fails to durably write an action.
 - `enableDevChecks` — Toggle RTK's expensive dev-only Serializable / Immutable checks. Default `true`; set `false` for high-throughput replay.
 - `licenseKey` — Override the bundled community key with a paid license. Validation always runs.
+- `keepOnReset`: Slice keys that survive `resetSlamAppState()`. Every other slice goes back to its initial state, as in a new store; `gpsData` cannot be kept. Use it to record several sessions on one store.
+- `readCompassOptions`: A getter for the compass opt-ins (`SlamAppCompassOptions`), read each time they are applied, so a settings change reaches the next session of the same store. Given, it replaces the fixed compass fields.
 
 ## Recording & Replay
 
@@ -312,7 +314,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
 - **Session lifecycle**
   - `initAR(container, isolationOptions?, features?, callbacks?)` — Start a WebXR AR session with Three.js rendering. `features.requestHitTest` opts the session into the WebXR `hit-test` feature. `callbacks` (`ArSessionCallbacks`) carries ALL per-session host callbacks — `imageCapture`, `tracking` (store + callbacks together), `depth`, `cameraFrame`, `onFrame`, `onSessionEnd`; re-pass it with each session (cleared at session end).
   - `endARSession()` — End the active XR session.
-  - `rebindTrackingStore(store)` — The one mid-session need: swapping the tracking store per recording.
+  - `rebindTrackingStore(store)`: Points the session's tracking at another store. An app that records every session on one store and resets it with `resetSlamAppState()` does not need it.
   - `createEnableGpsArController()` — Headless "Enable GPS AR" orchestration (support check + permission bundling + sensor watches + `initAR`) with observable state; the app renders its own button over it.
   - `getScene()` / `getArWorldGroup()` / `getCamera()` / `getCurrentArPose()` — Access the live scene graph and pose (see [Scene-Graph Convention](#scene-graph-convention)).
   - `SCENE_NODE` — Canonical scene-node names.
@@ -396,6 +398,8 @@ Everything needed to turn a printed QR code into a high-precision position obser
 - **Store factory**
   - `createSlamAppStore(options)` — Composable store factory (see the options list above).
   - `createPersistenceMiddleware(options)` — Middleware factory used internally by `createSlamAppStore`.
+  - `resetSlamAppState()`: Action that returns every slice not named in `keepOnReset` to its initial state, for the next session on the same store. Its type is outside every persisted prefix, so it is never saved.
+  - `SlamAppCompassOptions`: The compass opt-ins a `readCompassOptions` getter returns.
   - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates (lives in `composition/`, re-exported here). A map overlay that passes `isVisible()` is not redrawn or re-centred while hidden; the returned unsubscribe function carries `refreshMap()`, which the caller runs once when the map is shown again.
   - `subscribeToSelector(store, selector, cb)` — Selector-scoped store subscription.
 - **Recording**
