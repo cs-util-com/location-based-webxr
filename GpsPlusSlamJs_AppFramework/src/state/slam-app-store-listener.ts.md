@@ -34,8 +34,9 @@ See the full analysis and plan:
 
 ## Public API
 
-- `createSlamAppStoreListenerMiddleware(optIns: readonly CompassOptIn[]): Middleware`
-  — returns the RTK listener middleware. Register it via `.prepend(...)` in the
+- `createSlamAppStoreListenerMiddleware(optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])): Middleware`
+  — returns the RTK listener middleware. A getter is read each time the
+  listener decides what to apply (the factory's `readCompassOptions`). Register it via `.prepend(...)` in the
   store factory (prepend is required so the effect dispatches **outside** the
   trigger's `next()`).
 - `CompassOptIn` — `{ isSet, apply }`:

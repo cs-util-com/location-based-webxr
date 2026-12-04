@@ -15,6 +15,13 @@
 
 ### Added
 
+- **One store for several recordings.** `resetSlamAppState()` returns a
+  `createSlamAppStore` store to a fresh store's state, except for the
+  slices its new `keepOnReset` option names (`gpsData` is refused). The
+  `qrDetected` slice answers it by clearing its markers and keeping
+  `maxHistory`. The new `readCompassOptions` getter option replaces the
+  six fixed compass options and is read each time the opt-ins are applied,
+  so a settings change reaches the next recording in the same store.
 - **Replay session hooks for an app's own layers.** `startReplaySession`
   takes a `wireLayers(scene)` option that returns `ReplaySessionLayers`
   (`markerParent`, `mapOverlay`, `dispose`); the session wires them
