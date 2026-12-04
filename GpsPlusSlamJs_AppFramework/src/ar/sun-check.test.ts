@@ -478,7 +478,7 @@ describe('tracking, sampling order, clock and window edge cases', () => {
     );
   });
 
-  // PR #489 review: only the two ELEVATION rules may be negative. A negative
+  // Only the two ELEVATION rules may be negative. A negative
   // spread or range bound would refuse every Mark as 'moved', silently.
   it('refuses a negative bound, and takes a negative elevation', () => {
     for (const key of ['maxSpreadDeg', 'maxYawRangeDeg', 'highSunDeg']) {

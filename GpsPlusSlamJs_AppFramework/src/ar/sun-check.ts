@@ -69,7 +69,7 @@ export const SUN_CHECK = {
    * distance of the alignment-free ray from its median direction (four
    * frames in five within it). Not the median distance: a two-cluster shake
    * puts the median direction inside the larger cluster and reads 0. Stricter
-   * than the plan's first "median absolute deviation" at the same bound.
+   * than a median absolute deviation at the same bound.
    */
   maxSpreadDeg: 0.3,
   spreadPercentile: 0.8,
