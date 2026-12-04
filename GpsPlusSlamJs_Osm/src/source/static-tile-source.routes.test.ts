@@ -3,6 +3,7 @@ import { latLngToCell } from "h3-js";
 import type { OsmDataSource, OsmTileResult } from "./osm-data-source.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import { StaticTileSource } from "./static-tile-source.js";
+import type * as Routes from "./osm-tiles-routes.js";
 
 // Why this test matters: the client and the `osm-tiles` Worker must ask for
 // and serve the same paths, or every tile silently goes to the Overpass race
@@ -11,7 +12,7 @@ import { StaticTileSource } from "./static-tile-source.js";
 // that each request of the client follows, so a path written into the
 // client again fails here. `vi.mock` is hoisted above the imports.
 vi.mock("./osm-tiles-routes.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./osm-tiles-routes.js")>()),
+  ...(await importOriginal<typeof Routes>()),
   TILE_PREFIX: "tiles-moved/v9/",
   FILL_PREFIX: "fill-moved/v9/",
   REPORT_PREFIX: "report-moved/v9/",
