@@ -40,8 +40,10 @@ listed: the zip never left the device.
 - A failed list write is logged and shown as an error toast (visible over
   the summary and the recording controls, unlike the HUD status line), and
   never stops Start or Stop: the recording's files are written either way.
-- A refused or failed release is only logged: the recording stays listed,
-  and its folder stays.
+- A refused release is only logged: the recording stays listed, and its
+  folder stays. A release that fails after its mark (`interrupted`) is
+  only logged too: part of the folder may be gone, and the next load
+  deletes the rest and the entry.
 - The warning is lifted before the release is attempted, so a broken list
   never leaves a written recording guarded.
 
@@ -56,7 +58,8 @@ if (await shareSessionZip(blob, filename)) recordingDelivered();
 
 - `pending-export-marks.test.ts`: forwarding, the failure toast, a share
   releasing nothing, a write releasing with its proof, a refusal only
-  logged.
+  logged, a release cut short after its mark logged as finished by the
+  next load.
 - `pending-export-marks.property.test.ts`: for any entry and any store
   outcome, listing resolves and toasts exactly on failure; a delivery or a
   write always lifts the warning, and only a write releases.
