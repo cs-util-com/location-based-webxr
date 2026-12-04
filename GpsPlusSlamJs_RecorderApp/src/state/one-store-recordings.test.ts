@@ -21,6 +21,7 @@ import {
   endSession,
   startSession,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
+import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import {
   originReset,
   poseLost,
@@ -210,6 +211,18 @@ async function record(
       capturedAt: startTime + 700,
     })
   );
+  // One relocalization: the AR-space correction a replay re-derives from
+  // the recorded observations.
+  store.dispatch(
+    relocalizationObserved({
+      t: startTime + 600,
+      tLast: startTime + 567,
+      lastPose: { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] },
+      tPrev: null,
+      prevPose: null,
+      newPose: { position: [2, 1.5, -3], rotation: [0, 0, 0, 1] },
+    })
+  );
   store.dispatch(
     recordDepthSample({
       timestamp: startTime + 800,
@@ -299,6 +312,9 @@ async function recordWithOneStore(
   });
   enterAr(store);
   await record(store, script.first, T0);
+  // The first recording filled the AR-space correction; the reset must
+  // clear it (the check below), or the second would start from it.
+  expect(store.getState().arSpaceCorrection?.observations).toHaveLength(1);
   store.dispatch(resetSlamAppState());
   store.dispatch(setImportedRefPointEntries(imported));
   store.dispatch(resetSlamAppState());
@@ -318,8 +334,8 @@ describe('one store for every recording', () => {
   it.each(cases)(
     'saves the same actions as a store per recording ($compass.name; $script.name)',
     async ({ compass, script }) => {
-      // Why this test matters: the store swap was replaced by a reset. A
-      // recording is only worth what its saved actions replay to, so the
+      // Why this test matters: the recorder resets its one store where it
+      // built a new one. A recording is only worth what its saved actions replay to, so the
       // second recording must save exactly what it saved with its own
       // store: the same actions and payloads, the compass opt-ins included,
       // numbered from 1 again.

@@ -682,16 +682,16 @@ describe('Screen Navigation (Phase 2)', () => {
     });
   });
 
-  describe('Bug 9 regression: navigation must follow store replacement', () => {
+  describe('navigation reads the store through its getter', () => {
     // Why: navigation.ts stored a direct store reference from initNavigation.
-    // When main.ts replaced the store on soft reset (store = createNewStore()),
-    // navigation kept dispatching to the OLD store, causing routing state to
-    // diverge. The fix is to accept a getter function so navigation always
-    // reads/writes the current store.
+    // When main.ts built a new store at each recording, navigation kept
+    // dispatching to the OLD store, and the routing state diverged. main.ts
+    // now keeps one store and resets it, but the getter stays the seam:
+    // navigation reads and writes whichever store it returns now.
 
     it('should dispatch to the current store when initialized with a getter', () => {
-      // Why: after a soft reset, the store is replaced. Navigation must dispatch
-      // to the new store, not the original one.
+      // Why: navigation must dispatch to the store the getter returns now,
+      // not the one it returned at init.
       let currentStore = createTestStore();
       const storeGetter = () => currentStore;
 
@@ -708,7 +708,7 @@ describe('Screen Navigation (Phase 2)', () => {
       pushScreenState('ar');
       expect(currentStore.getState().routing.currentScreen).toBe('ar');
 
-      // Simulate soft reset: replace the store
+      // The getter now returns another store
       const storeA = currentStore;
       currentStore = createTestStore();
       expect(currentStore.getState().routing.currentScreen).toBe('setup');
@@ -740,7 +740,7 @@ describe('Screen Navigation (Phase 2)', () => {
       pushScreenState('recording');
       expect(getCurrentScreen()).toBe('recording');
 
-      // Replace the store — simulates soft reset
+      // The getter now returns another store
       currentStore = createTestStore();
       // New store defaults to 'setup'
       expect(getCurrentScreen()).toBe('setup');

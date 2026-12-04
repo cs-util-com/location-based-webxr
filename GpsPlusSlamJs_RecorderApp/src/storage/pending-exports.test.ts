@@ -125,7 +125,7 @@ describe('parsePendingExports', () => {
     expect(parsePendingExports(text)).toEqual([b, later]);
   });
 
-  // Why: the file is read on every store swap; a file that grew huge (by a
+  // Why: the file is read at every new recording; a file that grew huge (by a
   // bug or by hand) must read in linear time, not stall the setup screen
   // with a per-entry rescan, and must still come out capped.
   it('reads a very large file quickly and caps it', () => {
