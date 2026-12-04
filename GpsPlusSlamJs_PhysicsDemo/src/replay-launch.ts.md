@@ -19,7 +19,7 @@ DOM or WebGL.
   injectable seams so the flow runs without WebGL in tests.
 - **`ReplayLaunchSink`** — `onLoading()`, `onReady(controller, actionCount)`,
   `onError(message)`. The in-progress signal always precedes the durable one.
-- **`recordingActionTimestamp(action): number | null`** — the pacing time of
+- **`recordingActionTimestamp(action): number | null`**: the pacing time of
   an action of a Recorder recording: a `refPoints/addRefPointEntry`'s
   `payload.timestamp` when it is a positive finite epoch ms (the framework's
   `payloadEpochTimestamp`), every other action by the framework's

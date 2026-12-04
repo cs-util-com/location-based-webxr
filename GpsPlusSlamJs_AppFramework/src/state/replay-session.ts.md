@@ -22,7 +22,7 @@ app) builds its desktop-replay harness on (2026-07-15 replay-as-dev-harness Part
     Inject only to add app slices; it MUST carry the framework recording slice.
   - `options.occupancy?: ReplayOccupancyConfig` — `{ enabled=true, cellSizeM=0.15,
 minObservations=1, showCubes=true, showOcclusionMesh=true, refreshIntervalMs=250 }`.
-  - `options.timestampOf?: ActionTimestampReader` — how each action's pacing
+  - `options.timestampOf?: ActionTimestampReader`: how each action's pacing
     time is read, forwarded to the `ReplayEngine`; default
     `extractActionTimestamp`, which knows the framework's actions only. A
     consumer replaying recordings with timed app actions passes a reader (the
