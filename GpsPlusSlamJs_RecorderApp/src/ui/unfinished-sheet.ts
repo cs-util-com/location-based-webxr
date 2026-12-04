@@ -597,7 +597,8 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
     note.setAttribute('role', 'status');
     parts.push(note);
   }
-  if (shown.length > 0) parts.push(footRow(state, shown));
+  const row = footRow(state, shown);
+  if (row !== null) parts.push(row);
   const lock = el('p', 'foot-lock');
   lock.append(
     icon('lock'),
@@ -607,11 +608,13 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   return parts;
 }
 
-/** The foot's buttons over a list that is not empty. */
+/** The foot's buttons, or null when none applies (an empty list, or one
+ *  of decided cards only while hidden copies are freed): an empty row
+ *  would still take its gap in the foot. */
 function footRow(
   state: UnfinishedSheetState,
   shown: readonly UnfinishedCard[]
-): HTMLElement {
+): HTMLElement | null {
   const open = shown.filter((c) => c.phase === 'open').length;
   const openComplete = shown.filter(
     (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
@@ -619,6 +622,8 @@ function footRow(
   const openToComplete = open - openComplete;
   const busy = state.cards.some(isBusy);
   const shownBusy = shown.some(isBusy);
+  // Each button below needs a listed busy card or a listed open one.
+  if (!shownBusy && open === 0) return null;
   const off = busy || open === 0;
   const row = el('div', 'foot-row');
   if (shownBusy || openToComplete > 0) {

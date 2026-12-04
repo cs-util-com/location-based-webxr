@@ -1379,6 +1379,26 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     expect(t.r.sheet.querySelector('.foot-row')).toBeNull();
   });
 
+  // Why this test matters: a listed card can be decided while the copies
+  // still being freed are hidden; then no foot button applies either, and
+  // an empty button row would add the same stray gap under the count.
+  it('shows no button row while only decided cards are listed and copies are freed', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    matchComplete(t, keyB);
+    t.store.dispatch(autoFreeStarted([keyB]));
+    expect(text(t.r.sheet)).toContain('1 of 1 decided');
+    expect(t.r.sheet.querySelector('.foot-row')).toBeNull();
+  });
+
   // Why this test matters: the stop note counts what the user must still
   // decide; a complete copy that only waits to be freed is not one of them.
   it('counts only cards to decide in the "Complete all" stop note', () => {
