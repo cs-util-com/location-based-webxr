@@ -50,7 +50,7 @@ Returns an unsubscribe function that removes all listeners from the store.
 - `onNewOdomPose` is optional — not provided in live recording mode (arpose stays at identity). In replay mode, the caller passes a callback that writes recorded odom position/rotation to the `arpose` Object3D. Skipped defensively if `odometryRotations[i]` is missing.
 - `onAlignmentSnapshot` is optional — not provided in live recording mode. In replay mode, the caller passes a callback that routes the snapshot NUE position to `updateOrbitTarget()` in `replay-scene.ts`, centering the orbit camera on alignment-snapshot points (Issue #3).
 - The `applyAlignmentMatrix` function and `gpsEventVisualizer`/`mapOverlay` methods are called synchronously during the store notification. No async operations.
-- **A throwing `mapOverlay.render` is contained** (PR #168 review): `rebuildMap()` wraps the consumer-supplied `render` in a try/catch (warn-logged) and still returns the built `MapData`, so `setGpsPosition` centering proceeds and the exception cannot escape the store listener — an uncaught subscriber throw would break the whole dispatch chain for that action, recurring on every GPS tick.
+- **A throwing `mapOverlay.render` is contained:** `rebuildMap()` wraps the consumer-supplied `render` in a try/catch (warn-logged) and still returns the built `MapData`, so `setGpsPosition` centering proceeds and the exception cannot escape the store listener — an uncaught subscriber throw would break the whole dispatch chain for that action, recurring on every GPS tick.
 - The `LatLong` type is `{ lat: number; lon: number }` from `gps-plus-slam-js`.
 
 ## Examples
