@@ -836,7 +836,7 @@ describe("a replan back to a place just behind the camera, its short path raised
     expect(second.path.cruiseSpeed).toBeLessThan(0.8 * first.path.cruiseSpeed);
   });
 
-  it("has no jump in its velocity, measured as the property measures it", () => {
+  it("has no jump in its velocity over the property's 0.25 ms step", () => {
     expect(jumpOver(0.25)).toBeLessThan(0.05);
   });
 

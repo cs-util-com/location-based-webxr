@@ -110,7 +110,8 @@ Implemented in `replanTiming` (CF2 review finding 1):
     about a minute from 8,500 km.
 - **The ramp** to that cruise:
   - while the old flight is still ramping to the same cruise, it continues
-    exactly the old ramp's tail (`rampMs`, `rampFromShare`);
+    exactly the old ramp's tail (`rampMs`, `rampFromShare`), unless the
+    duration is clamped;
   - otherwise it lasts the speed gap's share of `FLIGHT_PATH.rampMs`, and
     is none when the speeds already match;
   - when the duration is clamped (below), the clamp changes the cruise

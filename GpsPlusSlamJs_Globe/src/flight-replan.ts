@@ -393,8 +393,8 @@ export function retargetFlight(
  *   s0, as a constant braking would: it re-accelerated and settled again,
  *   and dipped up to 7.6 m under a 1 km landing (measured).
  * - The ramp to that cruise: the old flight's own remaining ramp when it is
- *   still ramping to the same cruise (so a replan in the press's ramp
- *   changes nothing), else a ramp as long as the speed gap's share of
+ *   still ramping to the same cruise and the duration is not clamped (so a
+ *   replan in the press's ramp changes nothing), else a ramp as long as the speed gap's share of
  *   `FLIGHT_PATH.rampMs` (none when the speeds already match).
  * - Clamped to `maxDurationMs`; at least `minDurationMs` only when cruising
  *   (a short braking keeps its own length, or the start speed's cap would
