@@ -17,6 +17,7 @@
 import type { ReducersMapObject } from '@reduxjs/toolkit';
 import type { SlamAppStore } from './create-slam-app-store';
 import { recordedGpsEventPayloads } from '../utils/gps-event-actions';
+import { finitePositive } from '../utils/finite-positive.js';
 import { recordDepthSample } from './recording-slice';
 
 /** Minimal store contract used by the replay engine: dispatches plain actions. */
@@ -78,12 +79,7 @@ export interface ReplayEngineOptions {
 export function payloadEpochTimestamp(action: ReplayAction): number | null {
   const payload = action.payload;
   if (!payload || typeof payload !== 'object') return null;
-  const timestamp = (payload as Record<string, unknown>).timestamp;
-  return typeof timestamp === 'number' &&
-    Number.isFinite(timestamp) &&
-    timestamp > 0
-    ? timestamp
-    : null;
+  return finitePositive((payload as Record<string, unknown>).timestamp);
 }
 
 /** A GPS event payload's time: `rawGpsPoint.timestamp` (new format) or

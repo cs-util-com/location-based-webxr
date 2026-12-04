@@ -40,5 +40,6 @@ const accuracyM = worse(median, own);
   either or both inputs null.
 - `finite-positive.property.test.ts`: the input comes back unchanged or as
   null; `worse` is symmetric and never below an input.
-- Users: `utils/position-precision.ts`, `ar/targets/nearby-targets.ts`,
+- Users: `utils/position-precision.ts`, `state/replay-engine.ts`
+  (`payloadEpochTimestamp`), `ar/targets/nearby-targets.ts`,
   `ar/targets/nearby-position.ts`, the Tour Viewer's `visitor-position.ts`.

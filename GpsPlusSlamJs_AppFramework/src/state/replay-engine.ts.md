@@ -28,7 +28,7 @@ It knows the framework's own actions only. An app whose recordings carry timed a
 
 ### `payloadEpochTimestamp(action: ReplayAction): number | null`
 
-The action's `payload.timestamp` when it is a positive finite number (epoch ms), else `null`; a missing or non-object payload gives `null`. A recorded `0` means "unknown" (a legacy migration may write it): pacing on it, or on a negative value, would turn the delay after the action into the max clamp. The phase marker case uses it, and so do the apps' readers, so the rule has one implementation.
+The action's `payload.timestamp` when it is a positive finite number (epoch ms, read by `utils/finite-positive.ts`), else `null`; a missing or non-object payload gives `null`. A recorded `0` means "unknown" (a legacy migration may write it): pacing on it, or on a negative value, would turn the delay after the action into the max clamp. The phase marker case uses it, and so do the apps' readers, so the rule has one implementation.
 
 ### `type ActionTimestampReader` and `interface ReplayEngineOptions`
 
