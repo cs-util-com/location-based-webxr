@@ -27,8 +27,7 @@ Builds the frame-tile stack — a `FrameTileVisualizer` under the alignment-ridi
 const dispose = wireFrameTileStack({
   arWorldGroup,
   storeRef,
-  blobSource: (imageFile) =>
-    Promise.resolve(blobs.get(imageFile) ?? null),
+  blobSource: (imageFile) => Promise.resolve(blobs.get(imageFile) ?? null),
   divisor: options.frameTileDisplay.divisor,
   maxTiles: options.frameTileDisplay.maxTiles, // live only
 });

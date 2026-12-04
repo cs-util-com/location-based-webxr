@@ -224,8 +224,7 @@ export function wireArScene({
     const unwire = wireFrameTileStack({
       arWorldGroup,
       storeRef,
-      blobSource: (imageFile) =>
-        Promise.resolve(blobs.get(imageFile) ?? null),
+      blobSource: (imageFile) => Promise.resolve(blobs.get(imageFile) ?? null),
       divisor: options.frameTileDisplay.divisor,
       maxTiles: options.frameTileDisplay.maxTiles,
       ...(tilePlaced ? { onPlaced: tilePlaced } : {}),

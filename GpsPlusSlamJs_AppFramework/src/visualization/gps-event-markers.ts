@@ -275,11 +275,7 @@ export class GpsEventVisualizer {
         'fused',
         eventId
       );
-      fusedMesh.position.set(
-        odomPosition[0],
-        odomPosition[1],
-        odomPosition[2]
-      );
+      fusedMesh.position.set(odomPosition[0], odomPosition[1], odomPosition[2]);
       arWorldGroup.add(fusedMesh);
       this.fusedMarkers.push(fusedMesh);
     });
@@ -302,7 +298,11 @@ export class GpsEventVisualizer {
     }
 
     const id = this.snapshotCounter++;
-    this.snapshotPositions.push([nuePosition[0], nuePosition[1], nuePosition[2]]);
+    this.snapshotPositions.push([
+      nuePosition[0],
+      nuePosition[1],
+      nuePosition[2],
+    ]);
     this.place(() => {
       const mesh = this.createMarkerMesh(
         VIS_COLORS.ALIGNMENT_SNAPSHOT.hex,

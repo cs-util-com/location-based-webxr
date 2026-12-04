@@ -716,7 +716,11 @@ describe('GpsEventVisualizer', () => {
 
     it('allocates no mesh while off', () => {
       expect(markerNames(mockScene)).toEqual([]);
-      expect(visualizer.getCounts()).toEqual({ raw: 0, fused: 0, snapshots: 0 });
+      expect(visualizer.getCounts()).toEqual({
+        raw: 0,
+        fused: 0,
+        snapshots: 0,
+      });
     });
 
     it('still reports the alignment-snapshot positions while off', () => {
@@ -726,7 +730,11 @@ describe('GpsEventVisualizer', () => {
     it('creates every marker recorded so far on first show, where it would have been', () => {
       visualizer.setVisible(true);
 
-      expect(visualizer.getCounts()).toEqual({ raw: 2, fused: 2, snapshots: 1 });
+      expect(visualizer.getCounts()).toEqual({
+        raw: 2,
+        fused: 2,
+        snapshots: 1,
+      });
       expect(mockArWorldGroup.children.map((c) => c.name)).toEqual([
         'fused-0',
         'fused-1',

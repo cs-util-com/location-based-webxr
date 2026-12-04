@@ -203,7 +203,9 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
 // The real action creator needs a licensed store; the capture path only
 // needs a dispatchable value here.
 vi.mock('gps-plus-slam-app-framework/state', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('gps-plus-slam-app-framework/state')>()),
+  ...(await importOriginal<
+    typeof import('gps-plus-slam-app-framework/state')
+  >()),
   add2dImage: vi.fn(),
 }));
 vi.mock('gps-plus-slam-js', () => ({
