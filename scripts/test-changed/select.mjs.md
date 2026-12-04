@@ -130,6 +130,14 @@ a changed package, in full.
 An edge whose second package is not a workspace package adds nothing.
 Tested in `select.test.mjs` ("the served-by edge").
 
+`SERVED_BY` is exported for the CI selector
+([../ci/affected.mjs](../ci/affected.mjs.md)), which starts from this
+selection, adds the served edges this gate leaves out and the reverse
+dependency closure, sends `.github/workflows/**` and every path under
+`scripts/` to the whole set, and maps the result to CI's jobs
+([../ci/jobs.mjs](../ci/jobs.mjs.md)). This gate's own rules stay as they
+are.
+
 ## Narrowed changes: what a change can skip
 
 A path whose every reader is known needs those readers, not the whole

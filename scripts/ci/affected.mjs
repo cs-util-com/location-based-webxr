@@ -1,0 +1,306 @@
+// What a change-based CI run would run: the changed packages, every package
+// that depends on them, every package that serves them, and the CI matrix
+// entries (scripts/ci/jobs.mjs) that hold their root stages. A pure core plus
+// a thin CLI; the `select` job in ci.yml prints its result on every run while
+// every job still runs, so the printed sets can be checked against real reds
+// before CI trusts them.
+//
+// It starts from the local gate's selection (scripts/test-changed/select.mjs)
+// and changes one rule for CI: `.github/workflows/**` and every path under
+// `scripts/` run the whole set. Locally `.github/**` and root markdown are
+// narrowed, which is right for a gate that runs on a developer's machine;
+// on CI a workflow or script change changes the run itself. The overlay
+// lives here so the local rule stays as it is.
+//
+// Every module this imports uses Node built-ins only, so the job needs a
+// checkout and Node, not `pnpm install`.
+
+import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { SERVED_BY, docOnlyDirs, isPackageDocMarkdown, selectPackages } from '../test-changed/select.mjs';
+import { workspacePackages } from '../test-changed/workspace-tree.mjs';
+import { PROJECTS } from '../test-timing/projects.mjs';
+import { CI_JOBS } from './jobs.mjs';
+
+const DESIGN_SYSTEM = 'GpsPlusSlamJs_DesignSystem';
+
+/** The job that always runs beside the matrix, and the matrix script that always runs. */
+const DEADCODE = Object.freeze({ job: 'deadcode', scripts: Object.freeze(['check:deadcode']) });
+const ALWAYS_SCRIPT = 'test:repo-config';
+
+/**
+ * Served edges on CI: a package whose source another package's pages load
+ * by path, mapped to that package. The local gate's edges, plus every
+ * package folder the design system's dev server serves
+ * (`GpsPlusSlamJs_DesignSystem/serve-routes.mjs`): the local gate leaves the
+ * framework, Osm and OsmDemo out to keep the design system's browser suite
+ * off every framework commit, but on CI that suite is one more stage in a
+ * parallel job, and a served source it does not run is a page nobody checks.
+ */
+export const CI_SERVED_BY = Object.freeze({
+  ...SERVED_BY,
+  GpsPlusSlamJs_AppFramework: DESIGN_SYSTEM,
+  GpsPlusSlamJs_Osm: DESIGN_SYSTEM,
+  GpsPlusSlamJs_OsmDemo: DESIGN_SYSTEM,
+});
+
+/**
+ * Package folders the design system serves that are deliberately NOT a CI
+ * served edge, each with its reason. `tests/repo-config/ci-affected.test.js`
+ * fails on a served folder that is in neither map.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SERVED_EXEMPT = Object.freeze({});
+
+/**
+ * @typedef {{
+ *   mode: 'all' | 'packages',
+ *   reason: string | null,
+ *   changed: string[],
+ *   docsOnly: string[],
+ *   rootFiles: string[],
+ *   packages: string[],
+ *   jobs: { job: string, scripts: string[] }[],
+ * }} Affected
+ * `reason`: the first path that forced the whole set (null otherwise);
+ * `changed`: package dirs with a changed file that is not doc markdown;
+ * `docsOnly`: package dirs whose only change is doc markdown and that are
+ * not selected otherwise; `rootFiles`: narrowed root paths; `packages`: the
+ * changed packages with their dependents and servers (every package on the
+ * whole set); `jobs`: `deadcode` first, then the matrix entries in matrix
+ * order, each with the scripts it would run.
+ */
+
+/** @param {string} p */
+const normalize = (p) => p.replaceAll('\\', '/');
+
+/** @param {{ scripts: string }} entry */
+const scriptList = (entry) => entry.scripts.trim().split(/\s+/);
+
+/**
+ * Whether CI runs the whole set for this path whatever the local gate says.
+ *
+ * @param {string} p - repo-relative path, either slash style
+ * @returns {boolean}
+ */
+export function ciForcesWholeSet(p) {
+  const path_ = normalize(p);
+  return path_.startsWith('.github/workflows/') || path_.startsWith('scripts/');
+}
+
+/**
+ * Each package's root cascade stage: the root stage that runs
+ * `pnpm --filter <name> test`.
+ *
+ * @param {readonly { dir: string, stages: readonly { name: string, command: string }[] }[]} projects - PROJECTS of projects.mjs
+ * @param {readonly { dir: string, name: string }[]} packages
+ * @returns {Record<string, string>} package dir -> stage name; a package without one is absent
+ */
+export function packageStages(projects, packages) {
+  const root = projects.find((p) => p.dir === '.');
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const pkg of packages) {
+    const stage = root?.stages.find((s) => s.command === `pnpm --filter ${pkg.name} test`);
+    if (stage) out[pkg.dir] = stage.name;
+  }
+  return out;
+}
+
+/**
+ * The seed packages with every package that depends on one of them (any
+ * dependency field) and every package that serves one, to a fixed point.
+ *
+ * @param {Iterable<string>} seed - package dirs
+ * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} packages
+ * @returns {Set<string>}
+ */
+function closure(seed, packages) {
+  const dirOf = new Map(packages.map((p) => [p.name, p.dir]));
+  const dirs = new Set(packages.map((p) => p.dir));
+  const set = new Set(seed);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const pkg of packages) {
+      if (!set.has(pkg.dir) && pkg.deps.some((name) => set.has(dirOf.get(name) ?? ''))) {
+        set.add(pkg.dir);
+        grew = true;
+      }
+    }
+    for (const [served, server] of Object.entries(CI_SERVED_BY)) {
+      if (set.has(served) && dirs.has(server) && !set.has(server)) {
+        set.add(server);
+        grew = true;
+      }
+    }
+  }
+  return set;
+}
+
+/**
+ * @param {readonly import('./jobs.mjs').CiJob[]} jobs
+ * @returns {{ job: string, scripts: string[] }[]}
+ */
+const everyJob = (jobs) => [{ ...DEADCODE, scripts: [...DEADCODE.scripts] }, ...jobs.map((e) => ({ job: e.job, scripts: scriptList(e) }))];
+
+/**
+ * @param {object} input
+ * @param {readonly string[]} input.changed - repo-relative changed paths
+ * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} input.packages - workspacePackages()
+ * @param {Readonly<Record<string, string>>} input.stageOf - packageStages()
+ * @param {readonly import('./jobs.mjs').CiJob[]} input.jobs - CI_JOBS
+ * @returns {Affected}
+ */
+export function affected({ changed, packages, stageOf, jobs }) {
+  const dirs = packages.map((p) => p.dir);
+  const paths = changed.map(normalize).filter((p) => p !== '');
+  /** @param {string} reason @returns {Affected} */
+  const whole = (reason) => ({
+    mode: 'all',
+    reason,
+    changed: [],
+    docsOnly: [],
+    rootFiles: [],
+    packages: [...dirs].sort(),
+    jobs: everyJob(jobs),
+  });
+
+  for (const p of paths) {
+    if (ciForcesWholeSet(p)) return whole(p);
+    if (selectPackages({ trackedChanges: [p], untracked: [], packageDirs: dirs }).mode === 'all') return whole(p);
+  }
+  const selection = selectPackages({ trackedChanges: paths, untracked: [], packageDirs: dirs });
+  if (selection.mode === 'all') return whole(selection.reason);
+
+  const direct = selection.packages.filter((d) => paths.some((p) => p.startsWith(`${d}/`) && !isPackageDocMarkdown(p)));
+  const selected = closure(selection.packages, packages);
+  const docsOnly = docOnlyDirs(selection.docsOnly ?? []).filter((d) => !selected.has(d));
+
+  // A package CI cannot map to a stage would run nothing: run everything.
+  const laned = new Set(jobs.flatMap((e) => (e.dir ? [e.dir] : [])));
+  for (const d of [...selected, ...docsOnly].sort()) {
+    if (!stageOf[d] && !laned.has(d)) return whole(`${d} (no CI stage)`);
+  }
+
+  const stages = new Set([...selected, ...docsOnly].map((d) => stageOf[d]));
+  /** @type {{ job: string, scripts: string[] }[]} */
+  const picked = [{ ...DEADCODE, scripts: [...DEADCODE.scripts] }];
+  for (const entry of jobs) {
+    const scripts = scriptList(entry);
+    if (entry.dir) {
+      if (selected.has(entry.dir)) picked.push({ job: entry.job, scripts });
+      continue;
+    }
+    const kept = scripts.filter((s) => s === ALWAYS_SCRIPT || stages.has(s));
+    if (kept.length > 0) picked.push({ job: entry.job, scripts: kept });
+  }
+  return {
+    mode: 'packages',
+    reason: null,
+    changed: direct,
+    docsOnly,
+    rootFiles: selection.rootFiles ?? [],
+    packages: [...selected].sort(),
+    jobs: picked,
+  };
+}
+
+/**
+ * One line in the shape of the local gate's `describeRun`: what changed and
+ * what would run.
+ *
+ * @param {Affected} result
+ * @param {string} base
+ * @param {readonly import('./jobs.mjs').CiJob[]} [jobs]
+ * @returns {string}
+ */
+export function describeAffected(result, base, jobs = CI_JOBS) {
+  const total = jobs.length + 1;
+  if (result.mode === 'all') {
+    return `ci-affected: vs ${base} - ${result.reason} forces the whole set => would run ${result.jobs.length} of ${total} jobs`;
+  }
+  /** @type {string[]} */
+  const seen = [];
+  if (result.changed.length > 0) seen.push(`changed ${result.changed.join(', ')}`);
+  if (result.packages.length > 0) seen.push(`with dependents and served packages ${result.packages.join(', ')}`);
+  if (result.rootFiles.length > 0) {
+    const shown = result.rootFiles.slice(0, 3).join(', ');
+    seen.push(`root files (${result.rootFiles.length}): ${shown}${result.rootFiles.length > 3 ? ', ...' : ''}`);
+  }
+  if (result.docsOnly.length > 0) seen.push(`doc-only markdown in ${result.docsOnly.join(', ')}`);
+  const multi = new Set(jobs.filter((e) => scriptList(e).length > 1).map((e) => e.job));
+  const runs = result.jobs.map((j) => (multi.has(j.job) ? `${j.job} (${j.scripts.join(', ')})` : j.job));
+  return `ci-affected: vs ${base} - ${seen.length > 0 ? seen.join('; ') : 'no package changes'} => would run ${result.jobs.length} of ${total} jobs: ${runs.join(', ')}`;
+}
+
+/**
+ * The Markdown the `select` job appends to the run's step summary.
+ *
+ * @param {Affected} result
+ * @param {string} base
+ * @returns {string}
+ */
+export function stepSummary(result, base) {
+  return [
+    '### CI selector (shadow: every job still runs)',
+    '',
+    describeAffected(result, base),
+    '',
+    '```json',
+    JSON.stringify({ base, ...result }),
+    '```',
+    '',
+  ].join('\n');
+}
+
+/**
+ * `git` arguments listing the paths changed between `base` and HEAD. Renames
+ * are listed as a delete and an add, so a file moved out of a package still
+ * selects it.
+ *
+ * @param {string} base
+ * @returns {string[]}
+ */
+export function changedPathsArgs(base) {
+  return ['diff', '--name-only', '--no-renames', base, 'HEAD'];
+}
+
+const USAGE = 'usage: node scripts/ci/affected.mjs [--base <commit>] [--step-summary]';
+
+/** @param {string[]} argv */
+function main(argv) {
+  let base = 'HEAD^';
+  let summary = false;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--base' && argv[i + 1]) base = argv[++i];
+    else if (argv[i] === '--step-summary') summary = true;
+    else {
+      console.error(USAGE);
+      return 2;
+    }
+  }
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const changed = execFileSync('git', changedPathsArgs(base), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 })
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+  const packages = workspacePackages(root);
+  const result = affected({ changed, packages, stageOf: packageStages(PROJECTS, packages), jobs: CI_JOBS });
+  console.log(describeAffected(result, base));
+  console.log(JSON.stringify({ base, ...result }));
+  if (summary) {
+    const file = process.env.GITHUB_STEP_SUMMARY;
+    if (file) appendFileSync(file, stepSummary(result, base));
+    else console.error('ci-affected: --step-summary given but GITHUB_STEP_SUMMARY is not set; printed only');
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = main(process.argv.slice(2));
+}
