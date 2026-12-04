@@ -31,6 +31,8 @@
 
 import type { CompassTrustGateMode } from 'gps-plus-slam-js';
 
+import { clamp01 } from './clamp01.js';
+
 /**
  * The experimental compass options an app exposes alongside the slider. Every
  * one is a library setting that ships OFF or at a different value; they are
@@ -102,7 +104,7 @@ export function compassSettingsFor(
   experiments: CompassExperiments
 ): CompassSettings {
   if (!Number.isFinite(influence)) return silentCompassSettings(experiments);
-  const weight = Math.min(1, Math.max(0, influence));
+  const weight = clamp01(influence);
   if (weight === 0) return silentCompassSettings(experiments);
   return {
     rotationPriorEnabled: experiments.rotationPriorEnabled,
