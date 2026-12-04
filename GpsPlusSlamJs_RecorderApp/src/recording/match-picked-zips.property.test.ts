@@ -17,6 +17,7 @@ import {
   MockOPFSDirectoryHandle,
   MockOPFSFileHandle,
 } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import { recordingCounterReducer } from '../state/recording-counter';
 import { unfinishedSheetReducer } from '../state/unfinished-sheet-slice';
 import { createPendingExportStore } from '../storage/pending-exports';
 import { createUnfinishedSheetActions } from './unfinished-sheet-actions';
@@ -308,7 +309,10 @@ async function checkScenario(
   }
 
   const store = configureStore({
-    reducer: { unfinishedSheet: unfinishedSheetReducer },
+    reducer: {
+      unfinishedSheet: unfinishedSheetReducer,
+      recordingCounter: recordingCounterReducer,
+    },
   });
   const actions = createUnfinishedSheetActions({
     getStore: () => store,

@@ -1,6 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
+import { recordingCounterReducer } from '../state/recording-counter';
 import {
   cardStatsFound,
   isBusy,
@@ -9,6 +11,7 @@ import {
   selectBusyPickNotice,
   selectShownCards,
   selectSpaceShortfall,
+  selectStartBlock,
   selectUnfinishedSheet,
   unfinishedSheetReducer,
 } from '../state/unfinished-sheet-slice';
@@ -58,9 +61,18 @@ function written(over: Partial<CompleteOutcome> = {}): CompleteOutcome {
   } as CompleteOutcome;
 }
 
+/** The two ends of a load the test answers by hand. */
+interface Settle {
+  resolve: (found: Awaited<ReturnType<UnfinishedSheetDeps['load']>>) => void;
+  reject: (err: unknown) => void;
+}
+
 function setup(over: Partial<UnfinishedSheetDeps> = {}) {
   const store = configureStore({
-    reducer: { unfinishedSheet: unfinishedSheetReducer },
+    reducer: {
+      unfinishedSheet: unfinishedSheetReducer,
+      recordingCounter: recordingCounterReducer,
+    },
   });
   const deps: UnfinishedSheetDeps = {
     getStore: () => store,
@@ -437,6 +449,73 @@ describe('unfinished sheet actions', () => {
       await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
       await done;
       expect(t.sheet()).toMatchObject({ loadFailed: true, checking: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why this test matters: the store reset at a new recording makes the
+  // list unknown, because that recording may leave an incomplete zip. A
+  // load started before the reset (browser Back on the summary shows the
+  // setup screen first) can answer after it; its answer was read before the
+  // reset, so it must not lift the Start block, nor set the retry state.
+  // The load started after the reset decides. Swept over a load that
+  // answers with a list and one that fails.
+  it.each([
+    {
+      ends: 'with a list',
+      settle: (answer: Settle) => answer.resolve({ entries: [], unlisted: [] }),
+    },
+    {
+      ends: 'with an error',
+      settle: (answer: Settle) => answer.reject(new Error('opfs')),
+    },
+  ])(
+    'keeps Start blocked when a load from before the reset ends $ends after it',
+    async ({ settle }) => {
+      let answer!: Settle;
+      const t = setup({
+        load: vi.fn(
+          () =>
+            new Promise<Awaited<ReturnType<UnfinishedSheetDeps['load']>>>(
+              (resolve, reject) => {
+                answer = { resolve, reject };
+              }
+            )
+        ),
+      });
+      const before = t.actions.refresh();
+      t.store.dispatch(resetSlamAppState());
+      settle(answer);
+      await before;
+
+      expect(selectStartBlock(t.sheet())).toBe('checking');
+      expect(t.sheet().loadFailed).toBe(false);
+      expect(t.sheet().cards).toEqual([]);
+      expect(t.deps.countFolder).not.toHaveBeenCalled();
+
+      vi.mocked(t.deps.load).mockResolvedValueOnce({
+        entries: [],
+        unlisted: [],
+      });
+      await t.actions.refresh();
+      expect(selectStartBlock(t.sheet())).toBeNull();
+    }
+  );
+
+  // Why this test matters: a load from before the reset that runs into its
+  // time limit after it says nothing about the list since the reset, so it
+  // must not set the retry state either.
+  it('drops a load from before the reset that times out after it', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ load: vi.fn(() => new Promise<never>(() => {})) });
+      const before = t.actions.refresh();
+      t.store.dispatch(resetSlamAppState());
+      await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+      await before;
+      expect(t.sheet().loadFailed).toBe(false);
+      expect(selectStartBlock(t.sheet())).toBe('checking');
     } finally {
       vi.useRealTimers();
     }
@@ -2196,9 +2275,8 @@ describe('the free of complete copies can be stopped and is never left waiting',
   // long, with a reload the only way out. Stop must end it at once (a
   // release already started finishes), release no further card and give
   // the buttons back; the cards it never reached wait, hidden, for the
-  // next finished scan. The
-  // cases sweep the card Stop is tapped on: the first, a middle and the
-  // last one (where nothing is left to stop).
+  // next finished scan. The cases sweep the card Stop is tapped on: the
+  // first, a middle and the last one (where nothing is left to stop).
   it.each([0, 1, 4])(
     'stops a long free at once, lets a started release finish and gives the buttons back (Stop on card %i)',
     async (stopAt) => {
@@ -2647,7 +2725,8 @@ const PARTLY_RELEASED =
  *  the real `loadUnfinished` and `releaseUnfinished`; its zip write is
  *  verified. `list` changes the list store the release uses. */
 async function realStorageFixture(
-  list: (store: PendingExportStore) => PendingExportStore = (store) => store
+  list: (store: PendingExportStore) => PendingExportStore = (store) => store,
+  over: Partial<UnfinishedSheetDeps> = {}
 ) {
   const { MockOPFSDirectoryHandle } =
     await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
@@ -2684,6 +2763,7 @@ async function realStorageFixture(
     release: (r, proof) => releaseUnfinished(r, proof, storage),
     openRecording: vi.fn(() => Promise.resolve({ session, scenario })),
     complete: vi.fn(() => Promise.resolve(written({ filesInZip: 2 }))),
+    ...over,
   });
   await t.actions.refresh();
   const key = `scenarios/park/${ref.sessionName}`;
@@ -2809,6 +2889,53 @@ describe('a release that fails says what really happened', () => {
     });
   });
 
+  // Why this test matters: the same free over the real list store and
+  // release: a delete that fails partway after the mark still counts the
+  // card as freed (it leaves the list), and the next check really removes
+  // the rest of the browser copy.
+  it('frees a card whose real release is cut short after the mark, and the next check removes the rest', async () => {
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { MockOPFSDirectoryHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const w = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
+    await w.add('session.json', new TextReader('{"contextTag":"park"}'));
+    await w.add('actions/000001.json', new TextReader('{"n":1}'));
+    const zips = new MockOPFSDirectoryHandle('Download');
+    zips.setStoredContent(
+      'a.zip',
+      new Uint8Array(await (await w.close()).arrayBuffer()).slice().buffer
+    );
+    const t = await realStorageFixture(undefined, {
+      win: { showDirectoryPicker: vi.fn(() => Promise.resolve(zips)) },
+    });
+    const removeEntry = vi
+      .spyOn(t.scenario, 'removeEntry')
+      .mockImplementationOnce(async () => {
+        await t.session.removeEntry('session.json');
+        throw new Error('storage failed halfway');
+      });
+
+    await t.actions.matchFolder();
+
+    expect(t.card(t.key)).toMatchObject({
+      phase: 'done',
+      notice: { kind: 'warn', text: PARTLY_RELEASED },
+    });
+    expect(selectShownCards(t.sheet())).toEqual([]);
+    expect(selectAutoFree(t.sheet())).toEqual({
+      left: 0,
+      freed: 1,
+      waiting: 0,
+    });
+    expect(await t.folderGone()).toBe(false);
+
+    removeEntry.mockRestore();
+    await t.actions.refresh();
+    expect(await t.folderGone()).toBe(true);
+    expect(await t.store.list()).toEqual([]);
+  });
+
   // Why this test matters: a confirmed loss cut short after the mark is
   // still a loss the next check finishes; "Nothing was lost; try again"
   // would be false, and "the browser copy is deleted" not yet true.
@@ -2833,6 +2960,10 @@ describe('a release that fails says what really happened', () => {
   });
 });
 
+/** The warning a written card adds when its release dep rejects. */
+const RELEASE_REJECTED =
+  'Freeing the browser copy failed, so it may be partly removed: keep a.zip, and use Accept loss to delete the rest.';
+
 describe('a release dep that rejects (a broken contract)', () => {
   // Why this test matters: `releaseUnfinished` never rejects, but a dep
   // that does must not end in the write's failure line: the zip was
@@ -2849,11 +2980,50 @@ describe('a release dep that rejects (a broken contract)', () => {
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.notice).toEqual({
       kind: 'warn',
-      text: 'The zip is complete in a.zip: keep it. Freeing the browser copy failed, so it may be partly removed; use Accept loss to delete the rest.',
+      text: `Zip complete: a.zip, with all 3 images. ${RELEASE_REJECTED}`,
     });
     expect(t.card(keyA)?.notice?.text).not.toContain(ZIP_UNCHANGED);
     expect(t.sheet().cards.some(isBusy)).toBe(false);
   });
+
+  // Why this test matters: the advice about the zips on the phone does not
+  // depend on how the release ended. A new file written without the old
+  // zip's QR, point and log files must still say to keep both (or that the
+  // old zip was overwritten) when the release then rejects, or a user who
+  // deletes the old zip loses those files for good.
+  it.each([
+    {
+      fileName: 'a (1).zip',
+      advice:
+        'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks.',
+    },
+    {
+      fileName: 'a.zip',
+      advice:
+        'Complete zip saved as a.zip, over the old a.zip: its QR, point and log files are gone.',
+    },
+  ])(
+    'keeps the zip advice of a new file when its release rejects ($fileName)',
+    async ({ fileName, advice }) => {
+      const t = setup({
+        complete: vi.fn(() =>
+          Promise.resolve(written({ fileName, carriedOver: false }))
+        ),
+        release: vi.fn(() => Promise.reject(new Error('broken dep'))),
+      });
+      await t.actions.refresh();
+
+      await t.actions.complete(keyA, 'new-file');
+
+      expect(t.card(keyA)).toMatchObject({
+        phase: 'open',
+        notice: {
+          kind: 'warn',
+          text: `${advice} Freeing the browser copy failed, so it may be partly removed: keep ${fileName}, and use Accept loss to delete the rest.`,
+        },
+      });
+    }
+  );
 
   // Why this test matters: a confirmed loss whose release rejects must not
   // reject the action or leave a card `deleting`, which turns every button

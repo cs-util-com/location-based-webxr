@@ -57,6 +57,7 @@ import {
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
+import { selectRecordingCounter } from '../state/recording-counter';
 import type { SessionFolderRef } from '../storage/session-folders';
 import type {
   CompleteOutcome,
@@ -1108,6 +1109,22 @@ export function createUnfinishedSheetActions(
 
   async function refresh(): Promise<void> {
     const store = deps.getStore();
+    const resets = (): number =>
+      selectRecordingCounter(
+        store.getState() as Parameters<typeof selectRecordingCounter>[0]
+      );
+    // The reset at a new recording makes the list unknown again (that
+    // recording may leave an incomplete zip). An answer read before it says
+    // nothing about the list since, so it counts for nothing: the load
+    // started after the reset decides.
+    const before = resets();
+    const stale = (): boolean => {
+      if (resets() === before) return false;
+      log.info(
+        'Dropped a load of the unfinished recordings from before a reset'
+      );
+      return true;
+    };
     store.dispatch(unfinishedLoadStarted());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<'timeout'>((resolve) => {
@@ -1115,6 +1132,7 @@ export function createUnfinishedSheetActions(
     });
     try {
       const found = await Promise.race([deps.load(), timeout]);
+      if (stale()) return;
       if (found === 'timeout') {
         log.warn(
           `Loading the unfinished recordings took over ${LOAD_TIMEOUT_MS} ms`
@@ -1129,6 +1147,7 @@ export function createUnfinishedSheetActions(
         );
       }
     } catch (err) {
+      if (stale()) return;
       log.warn('Could not load the unfinished recordings:', err);
       store.dispatch(unfinishedLoadFailed());
       return;
@@ -1170,7 +1189,9 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       // `releaseUnfinished` never rejects: this guards a release dep that
       // breaks that contract. The zip is written and verified, so the
-      // write's "unchanged" failure line would be false.
+      // write's "unchanged" failure line would be false; the advice about
+      // the zips on the phone ("Keep both", "saved over the old zip") holds
+      // however the release ended.
       log.error(`Freeing the browser copy of ${card.key} failed:`, err);
       store.dispatch(
         cardSettled({
@@ -1178,7 +1199,7 @@ export function createUnfinishedSheetActions(
           phase: 'open',
           notice: {
             kind: 'warn',
-            text: `The zip is complete in ${outcome.fileName}: keep it. Freeing the browser copy failed, so it may be partly removed; use Accept loss to delete the rest.`,
+            text: `${writtenZipText(card, outcome, target)} Freeing the browser copy failed, so it may be partly removed: keep ${outcome.fileName}, and use Accept loss to delete the rest.`,
           },
         })
       );

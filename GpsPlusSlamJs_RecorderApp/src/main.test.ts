@@ -223,6 +223,15 @@ vi.mock('./ui/toast', () => ({
   TOAST_DURATION_ERROR: 8000,
 }));
 
+// The list of incomplete zips the Start guard reloads; the start block
+// tests set its answer.
+vi.mock('./recording/unfinished-recordings-app', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('./recording/unfinished-recordings-app')
+  >()),
+  loadUnfinishedRecordings: vi.fn(),
+}));
+
 // Mock external-file-storage for sync manager integration tests
 vi.mock('./storage/external-file-storage', () => ({
   isExternalStorageSupported: vi.fn().mockReturnValue(true),
@@ -256,7 +265,11 @@ vi.mock('./storage/scenario-zip-export', () => ({
 }));
 
 // The durable not-yet-packaged list touches OPFS, absent here.
-vi.mock('./storage/pending-exports', () => ({
+vi.mock('./storage/pending-exports', async (importOriginal) => ({
+  // The sheet slice's reducer checks the entries with the real guard.
+  isPendingExport: (
+    await importOriginal<typeof import('./storage/pending-exports')>()
+  ).isPendingExport,
   pendingExportStore: {
     list: vi.fn().mockResolvedValue([]),
     add: vi.fn().mockResolvedValue([]),
@@ -3370,60 +3383,175 @@ describe('Revisit correction log', () => {
 });
 
 describe('Enter AR start block', () => {
-  beforeEach(() => {
+  let dispatchSpy: { mockRestore: () => void } | null = null;
+
+  beforeEach(async () => {
     resetMainState();
     vi.clearAllMocks();
     document.body.innerHTML = '<div id="app"></div>';
+    // The guard's reload runs the real sheet actions: the sheet slice and
+    // the reset counter answer like the real store's.
+    const { unfinishedSheetReducer } =
+      await import('./state/unfinished-sheet-slice');
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
+    vi.mocked(loadUnfinishedRecordings).mockResolvedValue({
+      entries: [],
+      unlisted: [],
+    });
+    const state = mockState as Record<string, unknown>;
+    state.recordingCounter = { value: 0 };
+    const dispatch = mockStore.dispatch.bind(mockStore);
+    dispatchSpy = vi
+      .spyOn(mockStore, 'dispatch')
+      .mockImplementation((action) => {
+        if (action?.type?.startsWith('unfinishedSheet/')) {
+          mockState.unfinishedSheet = unfinishedSheetReducer(
+            mockState.unfinishedSheet as never,
+            action as never
+          ) as unknown as Record<string, unknown>;
+          return;
+        }
+        dispatch(action);
+      });
   });
 
   afterEach(() => {
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    dispatchSpy?.mockRestore();
+    mockState.unfinishedSheet = {
+      ...mockState.unfinishedSheet,
+      loaded: true,
+      loadFailed: false,
+      checking: false,
+    };
     resetMainState();
   });
 
   /**
    * Why this test matters: the block before a new recording rested only on
    * a disabled button and the sheet's backdrop. Any other way to call Enter
-   * AR (a stale handler, a test hook) must still be refused while the list
-   * of incomplete zips is not known or not decided.
+   * AR (a stale handler, a test hook) must still be refused while an
+   * incomplete zip waits for a decision.
    */
-  it('refuses to enter AR while the start is blocked', async () => {
+  it('refuses to enter AR while an incomplete zip waits for a decision', async () => {
     const { initAR } =
       await import('gps-plus-slam-app-framework/ar/webxr-session');
     const { showError } = await import('./ui/hud');
     const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
     const { handleEnterARForTesting } = await import('./main');
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    mockState.unfinishedSheet = {
+      ...mockState.unfinishedSheet,
+      loadFailed: true,
+    };
 
     // It rejects, so the HUD keeps the setup screen and hides Start (the
     // HUD's own test pins that), and says why.
     await expect(handleEnterARForTesting()).rejects.toThrow(UNFINISHED_HINT);
     expect(initAR).not.toHaveBeenCalled();
     expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
+    expect(loadUnfinishedRecordings).not.toHaveBeenCalled();
 
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    mockState.unfinishedSheet = {
+      ...mockState.unfinishedSheet,
+      loadFailed: false,
+    };
+    await handleEnterARForTesting();
+    expect(initAR).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Why this test matters: a start that failed after its reset leaves the
+   * list unknown with no load running (the reset made it unknown, and the
+   * setup screen's load ran before it). "Decide about the incomplete zips
+   * first" would be false there and nothing would ever lift the block: the
+   * guard says the list is being checked, loads it, and says when Enter AR
+   * may be tapped again. The block itself stays until that load answers.
+   */
+  it('says the list is being checked and reloads it when Enter AR is refused while checking', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { showError } = await import('./ui/hud');
+    const { UNFINISHED_CHECKING_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
+    const { handleEnterARForTesting } = await import('./main');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+
+    await expect(handleEnterARForTesting()).rejects.toThrow(
+      UNFINISHED_CHECKING_HINT
+    );
+    expect(initAR).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_CHECKING_HINT);
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'The check for incomplete zips is done: tap Enter AR again.',
+        { severity: 'info' }
+      )
+    );
     await handleEnterARForTesting();
     expect(initAR).toHaveBeenCalledTimes(1);
   });
 
   /**
    * Why this test matters: Start is a tap of its own. A Start button left
-   * on screen (a stale AR screen, a store swap) must not begin a recording
-   * while an incomplete zip waits for a decision.
+   * on screen (a stale AR screen, a new recording's reset) must not begin
+   * a recording while an incomplete zip waits for a decision.
    */
-  it('refuses the Start tap while the start is blocked', async () => {
+  it('refuses the Start tap while an incomplete zip waits for a decision', async () => {
     const { showRecordingControls, showError } = await import('./ui/hud');
     const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
     const { handleStartTapForTesting } = await import('./main');
     setCurrentScenarioName('TestScenario');
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    mockState.unfinishedSheet = {
+      ...mockState.unfinishedSheet,
+      loadFailed: true,
+    };
 
     await handleStartTapForTesting();
     expect(showRecordingControls).not.toHaveBeenCalled();
     expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
 
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: true };
+    mockState.unfinishedSheet = {
+      ...mockState.unfinishedSheet,
+      loadFailed: false,
+    };
     await handleStartTapForTesting();
     expect(showRecordingControls).toHaveBeenCalled();
+  });
+
+  /**
+   * Why this test matters: a retry of Start after a failed start meets the
+   * unknown list. It stays refused (the failed start may have left an
+   * incomplete zip), shows the checking hint, and the reload decides: a
+   * zip found by it brings the decision hint, not a "tap again".
+   */
+  it('reloads the list on a Start refused while checking, and asks for a decision when the reload finds one', async () => {
+    const { showRecordingControls, showError } = await import('./ui/hud');
+    const { UNFINISHED_CHECKING_HINT, UNFINISHED_HINT } =
+      await import('./ui/hud-enter-ar-gate');
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
+    const { handleStartTapForTesting } = await import('./main');
+    setCurrentScenarioName('TestScenario');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    vi.mocked(loadUnfinishedRecordings).mockRejectedValueOnce(
+      new Error('storage failed')
+    );
+
+    await handleStartTapForTesting();
+    expect(showRecordingControls).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(UNFINISHED_CHECKING_HINT);
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+
+    await vi.waitFor(() =>
+      expect(showError).toHaveBeenLastCalledWith(UNFINISHED_HINT)
+    );
+    expect(showToast).not.toHaveBeenCalled();
+    await handleStartTapForTesting();
+    expect(showRecordingControls).not.toHaveBeenCalled();
   });
 });
