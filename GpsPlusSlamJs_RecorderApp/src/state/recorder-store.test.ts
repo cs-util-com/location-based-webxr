@@ -13,7 +13,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createRecorderStore, type RecorderStore } from './recorder-store';
+import {
+  createRecorderStore,
+  RECORDER_QR_MAX_HISTORY,
+  type RecorderStore,
+} from './recorder-store';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
+import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
+import { dialogOpened } from './unfinished-sheet-slice';
+import { packagingStarted } from './session-export-slice';
 import {
   startSession,
   endSession,
@@ -1357,5 +1365,92 @@ describe('Replaying recordings made with removed recorder features', () => {
     expect(state).not.toHaveProperty('phaseMarkers');
     expect(state.gpsData).not.toBeNull();
     expect(state.qrDetected.frameEpoch).toBe(1);
+  });
+});
+
+describe('one store for every recording: the reset', () => {
+  it('keeps the app state that outlives a recording and clears the rest', () => {
+    // Why this test matters: the recorder resets its one store where it
+    // used to build a new one. The screen, the scenario, the unfinished
+    // sheet and live AR tracking must survive it; everything a recording
+    // fills must start empty, as in a new store.
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    const fresh = store.getState();
+    store.dispatch(navigateTo('recording'));
+    store.dispatch(setCurrentScenarioName('park'));
+    store.dispatch(dialogOpened({ kind: 'guide' } as never));
+    store.dispatch(
+      poseReceived({
+        pose: {
+          position: { x: 1, y: 0, z: 0 },
+          orientation: { x: 0, y: 0, z: 0, w: 1 },
+        },
+        sensorOrientation: null,
+      })
+    );
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    store.dispatch(
+      addRefPointEntry({
+        id: '8a1fb46622dffff',
+        timestamp: 1_700_000_000_000,
+        rawGpsPoint: {
+          id: 'gps-1',
+          latitude: 50.123,
+          longitude: 6.789,
+          latLongAccuracy: 4,
+          timestamp: 1_700_000_000_000,
+        },
+      })
+    );
+    store.dispatch(
+      packagingStarted({ sessionName: 's', zipFilename: 's.zip' })
+    );
+    const before = store.getState();
+
+    store.dispatch(resetSlamAppState());
+
+    const after = store.getState();
+    expect(after.routing).toBe(before.routing);
+    expect(after.scenario).toBe(before.scenario);
+    expect(after.unfinishedSheet).toBe(before.unfinishedSheet);
+    expect(after.tracking).toBe(before.tracking);
+    expect(after.gpsData).toBeNull();
+    expect(after.refPoints).toEqual(fresh.refPoints);
+    expect(after.sessionExport).toEqual(fresh.sessionExport);
+    expect(after.recording).toEqual(fresh.recording);
+  });
+
+  it('keeps the QR history cap at 100 after a reset', () => {
+    // Why this test matters: the cap is set once, when the store is built.
+    // A reset back to the framework default would cut the live QR debug
+    // trail to 32 from the second recording on.
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    store.dispatch(resetSlamAppState());
+    expect(store.getState().qrDetected.maxHistory).toBe(
+      RECORDER_QR_MAX_HISTORY
+    );
+  });
+
+  it('reads the compass options through the getter when they are applied', async () => {
+    // Why this test matters: main hands the store a getter over the
+    // settings, so the second recording records the settings of its own
+    // start, as a store built for it would have.
+    let coldStart = true;
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+      readCompassOptions: () => ({ enableCompassColdStartOverride: coldStart }),
+    });
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    await Promise.resolve();
+    expect(store.getState().gpsData?.coldStartOverrideEnabled).toBe(true);
+    coldStart = false;
+    store.dispatch(resetSlamAppState());
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    await Promise.resolve();
+    expect(store.getState().gpsData?.coldStartOverrideEnabled).toBe(false);
   });
 });

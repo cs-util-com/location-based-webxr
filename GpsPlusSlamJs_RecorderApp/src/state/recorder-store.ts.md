@@ -33,13 +33,22 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
-- `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`.
+- `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
+- `RECORDER_KEEP_ON_RESET` — the slices a `resetSlamAppState` keeps:
+  `scenario`, `routing`, `unfinishedSheet`, `tracking`, `qrDetected` (which
+  clears its own markers on the reset and keeps its history cap) and
+  `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md)).
 - `RECORDER_QR_MAX_HISTORY` — live QR history cap the recorder opts into.
 - `RootState`, `AppDispatch` — convenience type aliases.
 
 ## Invariants
+
+- One store records every session of a page. Between two recordings the
+  recorder dispatches `resetSlamAppState`: every slice outside
+  `RECORDER_KEEP_ON_RESET` goes back to its initial state, as in a fresh
+  store, and the next session's actions are numbered from 1 again.
 
 - `storageBackend` defaults to `ScenarioWrappingStorageBackend` (OPFS
   wrapped with scenario routing). Tests / replay must pass
@@ -86,7 +95,14 @@ store.dispatch(navigateTo('ar'));
   through the framework. Locks in §2.2.1 of the
   [drop-direct-core-dep plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md).
 
+- [one-store-recordings.test.ts](one-store-recordings.test.ts) — two
+  recordings in one store with resets save the same actions as a store per
+  recording, swept over three compass settings and two recording scripts.
+
 ## Related
+
+- [recording-counter.ts](recording-counter.ts.md) — the kept counter the
+  views compare to start each recording empty.
 
 - [ref-points-slice.ts](ref-points-slice.ts.md) — local ref-points slice.
 - [routing-slice.ts](routing-slice.ts.md) — local routing slice.
