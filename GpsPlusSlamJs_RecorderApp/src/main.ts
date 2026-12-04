@@ -1780,6 +1780,8 @@ function handleToggleMap(): void {
     // re-show too: phases without store events (e.g. AR_READY has no GPS
     // watch) would otherwise never trigger the wirer's subscriber.
     arSessionResources.refPointViews?.refreshMapMarkers();
+    // The trajectory is not redrawn while the map is hidden; catch it up.
+    recordingSessionHandlers.refreshMap();
   }
   log.info(
     `Map overlay ${arSessionResources.mapOverlay.isVisible() ? 'shown' : 'hidden'}`

@@ -245,6 +245,7 @@ export {
 export {
   type SubscribableStore,
   type StoreSubscriberDeps,
+  type StoreSubscriptions,
   wireStoreSubscribers,
 } from './store-subscribers.js';
 

@@ -792,6 +792,46 @@ describe('handleStartRecording', () => {
     expect(mockOverlay.render).toHaveBeenCalledWith(sampleMapData);
   });
 
+  it('reports the late-bound map as hidden until it exists and is shown', async () => {
+    // Why: the subscribers skip the per-GPS-tick map rebuild while the map is
+    // hidden. The proxy must answer for the overlay as it is NOW: no overlay
+    // yet or a hidden one means "hidden", so no work is done for it.
+    const mockOverlay = {
+      setGpsPosition: vi.fn(),
+      render: vi.fn<(data: MapData) => void>(),
+      isVisible: vi.fn().mockReturnValue(false),
+    };
+    const getMapOverlay = vi.fn().mockReturnValue(null);
+    deps = createMockDeps({ getMapOverlay });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const subscriberDeps = mockWireStoreSubscribers.mock
+      .calls[0]![1] as StoreSubscriberDeps;
+    const isVisible = subscriberDeps.mapOverlay!.isVisible!;
+
+    expect(isVisible()).toBe(false);
+    getMapOverlay.mockReturnValue(mockOverlay);
+    expect(isVisible()).toBe(false);
+    mockOverlay.isVisible.mockReturnValue(true);
+    expect(isVisible()).toBe(true);
+  });
+
+  it('refreshMap brings the map of the current recording up to date, and is safe without one', async () => {
+    // Why: a map shown again after being hidden missed every GPS tick in
+    // between; main asks the handlers to redraw it once, and that must reach
+    // this recording's subscriptions (and be a no-op between recordings).
+    expect(() => handlers.refreshMap()).not.toThrow();
+    const refreshMap = vi.fn();
+    mockWireStoreSubscribers.mockReturnValueOnce(
+      Object.assign(vi.fn(), { refreshMap })
+    );
+    await handlers.handleStartRecording();
+
+    handlers.refreshMap();
+
+    expect(refreshMap).toHaveBeenCalledTimes(1);
+  });
+
   it('should create write and capture failure trackers', async () => {
     // Why: Trackers monitor for write/capture failures during recording
     await handlers.handleStartRecording();
