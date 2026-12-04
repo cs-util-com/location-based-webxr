@@ -57,3 +57,15 @@
   by 0.6): three's is darker in the shadows, and the real globe's radiance
   is not the prototype's either. At 0.47 the real clouds came out grey at
   60 km. Compare a look on the real globe, never by copying the number.
+- **The measurement step decides whether a speed jump is seen.** A
+  one-sided difference over h reads the mean velocity over h, so a jump
+  shorter than h is averaged away and an acceleration reads as a jump of
+  a x h. A replan 0.1 ms before the end of a replanned flight's ramp jumped
+  by 6.8 % over a 2 us step and 0.7 % over the property's 0.25 ms step; a
+  replan early in a ramp from rest read as a 1290 % jump over 0.25 ms and
+  1.8 % over 2 us, where nothing jumped. The code had the same blind spot:
+  the join matched velocities as means over 1 ms and carried half a step of
+  the acceleration (2.2 %). A velocity check names its step, sweeps it
+  down to microseconds, and keeps it small against the time each flight
+  has had and has left; a velocity the code matches is a second-order
+  difference.
