@@ -464,19 +464,19 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(raw).not.toContain('labeled');
   });
 
-  it('dispatches the full set nightly on the newest rNNN branch whose ci.yml can be dispatched', () => {
+  // Why this test matters: `main` deploys to production on every merge, so
+  // the nightly full set must test `main`. A run on another branch (an old
+  // plain rNNN branch, say) stays green while `main` is never tested in full,
+  // and a regression that only the full set shows reaches production unseen.
+  it('dispatches the full set nightly on main, the state that deploys', () => {
     expect(nightly.on.schedule).toHaveLength(1);
     expect(nightly.permissions.actions).toBe('write');
-    const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
-    expect(run).toContain('gh workflow run ci.yml --ref "$branch" -f tier=full');
     expect(nightly.jobs.dispatch['timeout-minutes']).toBeGreaterThan(0);
-    // A branch older than the workflow_dispatch trigger refuses the dispatch
-    // (HTTP 422) and the night would run nothing: each candidate's ci.yml is
-    // read first, newest first, then main; finding none is an error.
-    expect(run).toContain('contents/.github/workflows/ci.yml?ref=');
-    expect(run).toContain('workflow_dispatch');
-    expect(run).toMatch(/for branch in [^\n]* main/);
-    expect(run).toContain('::error::');
+    const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
+    const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
+    expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
+    // No branch is picked from the remote's list: main is the only target.
+    expect(run).not.toContain('ls-remote');
   });
 
   it("keeps the design system's measurement specs out of every run", () => {
