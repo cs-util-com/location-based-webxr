@@ -87,8 +87,25 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   light as an `update` that renders nothing would, and never renders, for
   a caller that already decided this map waits. Returns false before the
   first render.
+- **`ReplayEngine` options** (`state/replay-engine`): the option
+  `timestampOf` paces a replay by an app's own reader of each action's
+  time; `startReplaySession` forwards `timestampOf` to it.
+  `payloadEpochTimestamp` reads a positive finite `payload.timestamp`, for
+  such readers. Also on the `state` and root barrels, with the types
+  `ActionTimestampReader` and `ReplayEngineOptions`.
 
 ### Changed
+
+- **The replay engine no longer knows the RecorderApp's
+  `refPoints/addRefPointEntry`.** Its default reader,
+  `extractActionTimestamp`, returns `null` for that action now; an app
+  that replays recordings carrying it passes a `timestampOf` that reads
+  it (the RecorderApp and the PhysicsDemo do).
+- **Moved modules, old paths kept:** the WebXR support probe moved to
+  `sensors/webxr-support-probe`, and `alignment-maturity` and
+  `position-precision` moved to `utils/`. The old deep paths
+  (`ar/webxr-support-probe`, `state/alignment-maturity`,
+  `state/position-precision`) re-export them unchanged.
 
 - **`writeSessionMetadata` (`storage/session-metadata-record`) resolves
   `Promise<boolean>`**: `true` when written, `false` (after logging) when
