@@ -884,6 +884,262 @@ describe("a replan back to a place just behind the camera, its short path raised
   });
 });
 
+/**
+ * The relative jump in the camera's velocity across a replan at `atMs`,
+ * over one-sided steps of `h` ms: before it on the flight in force then
+ * (`pick`: a replanned flight keeps no history), after it on `next`.
+ */
+function velocityJump(
+  flights: Flight[],
+  next: Flight,
+  atMs: number,
+  h: number,
+): number {
+  const p = flightCameraAt(next, atMs).position;
+  const before = p
+    .clone()
+    .sub(flightCameraAt(pick(...flights)(atMs - h), atMs - h).position)
+    .divideScalar(h);
+  const after = flightCameraAt(next, atMs + h)
+    .position.sub(p)
+    .divideScalar(h);
+  return after.sub(before).length() / before.length();
+}
+
+/** The steps every pinned replan below is measured over, ms. */
+const STEPS_MS = [1, 0.25, 0.05, 0.01, 0.002];
+
+describe("two replans at the same moment (a fix and its landing in one frame)", () => {
+  // Why: two replans can come in one frame, or a fraction of a millisecond
+  // apart, and the second must start at the camera's speed. A replanned
+  // flight keeps no history, so a backward difference from its own start
+  // read the flight before that start, where it answers its first frame
+  // at rest: the second replan started from a speed of 0, and the camera
+  // stopped dead (a relative jump of 1, found by the chained-replan
+  // property).
+  const first = flyFrom(NEW_YORK, BERN);
+  const atMs = 5_000;
+  const fix = retargetFlight(first, atMs, orbitPose(WGS84_ELLIPSOID, ZURICH), {
+    landingM: 2 * KM,
+  });
+
+  for (const laterMs of [0, 1e-5, 1e-3]) {
+    it(`keeps the camera's velocity with the second ${laterMs} ms after the first`, () => {
+      const at = atMs + laterMs;
+      const landing = retargetFlight(
+        fix,
+        at,
+        orbitPose(WGS84_ELLIPSOID, ZURICH),
+        { landingM: 2.5 * KM },
+      );
+      for (const h of STEPS_MS) {
+        expect(
+          velocityJump([first, fix], landing, at, h),
+          `over ${h} ms`,
+        ).toBeLessThan(0.02);
+      }
+    });
+  }
+});
+
+describe("a replan during a climb from below both landings", () => {
+  // Why: a flight from a landed camera to a higher landing climbs from
+  // below both its landings, and a replan there (the next landing raised
+  // again) must join without a jump. The join's floor was the lower of
+  // the two landings, so with the camera under it the floor held the
+  // camera at the new path's own altitude and removed the join's whole
+  // radial correction: the camera's velocity jumped by 12 % at the
+  // replan (found by the chained-replan property, up to 31 % there).
+  const low = flyFrom(ZURICH, BERN, KM);
+  // A place 28 km on, a landing 200 m higher: a slow climb from 1 km.
+  const climb = retargetFlight(
+    low,
+    low.endsAtMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.25, lng: BERN.lng }),
+    { landingM: 1.2 * KM },
+  );
+  // In its ramp, a place 1.5 km further and a landing at 9.7 km: a steep
+  // climb, so the join must take a large radial difference back.
+  const atMs = low.endsAtMs + 700;
+  const higher = retargetFlight(
+    climb,
+    atMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.263, lng: BERN.lng }),
+    { landingM: 9.7 * KM },
+  );
+
+  it("is the case: the camera under both landings at the replan", () => {
+    expect(flightFrameAt(climb, atMs).altitudeM).toBeLessThan(
+      Math.min(climb.path.landingM, higher.path.landingM),
+    );
+  });
+
+  it("keeps the camera's velocity at any step down to 2 microseconds", () => {
+    for (const h of STEPS_MS) {
+      expect(
+        velocityJump([low, climb], higher, atMs, h),
+        `over ${h} ms`,
+      ).toBeLessThan(0.02);
+    }
+  });
+
+  it("never takes the camera below the climb's start", () => {
+    for (let t = atMs; t <= higher.endsAtMs; t += 5) {
+      expect(flightFrameAt(higher, t).altitudeM).toBeGreaterThanOrEqual(
+        KM * (1 - 1e-12),
+      );
+    }
+  });
+});
+
+describe("a replan in the join of a raised landing, the camera still descending", () => {
+  // Why: a landing raised late in the descent leaves the camera under the
+  // new landing, its join still carrying the old descent down towards the
+  // old landing. A second replan there (a new place, or the landing raised
+  // again) must carry that descent on. Its floor was the lower of its two
+  // landings, both over the camera, so it held the camera at the new
+  // path's own altitude: the descent stopped dead at the replan (found by
+  // the chained-replan property, up to 70 %).
+  const first = flyFrom(ZURICH, BERN, 5.8 * KM);
+  const raiseMs = 0.9375 * first.endsAtMs;
+  const raised = retargetFlight(
+    first,
+    raiseMs,
+    orbitPose(WGS84_ELLIPSOID, BERN),
+    { landingM: 7.6 * KM },
+  );
+  const atMs = raiseMs + 100;
+  const again = retargetFlight(
+    raised,
+    atMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.0127, lng: BERN.lng }),
+    { landingM: 6.5 * KM },
+  );
+
+  it("is the case: the camera descending under both landings at the replan", () => {
+    expect(flightFrameAt(raised, atMs).altitudeM).toBeLessThan(6.5 * KM);
+    expect(flightFrameAt(raised, atMs).altitudeM).toBeLessThan(
+      flightFrameAt(raised, atMs - 1).altitudeM,
+    );
+  });
+
+  it("keeps the camera's velocity at any step down to 2 microseconds", () => {
+    for (const h of STEPS_MS) {
+      expect(
+        velocityJump([first, raised], again, atMs, h),
+        `over ${h} ms`,
+      ).toBeLessThan(0.02);
+    }
+  });
+
+  it("never takes the camera below the first landing", () => {
+    for (let t = atMs; t <= again.endsAtMs; t += 5) {
+      expect(flightFrameAt(again, t).altitudeM).toBeGreaterThanOrEqual(
+        5.8 * KM * (1 - 1e-12),
+      );
+    }
+  });
+});
+
+describe("a replan at the end of a replanned flight's ramp", () => {
+  // Why: a replan still ramping to the same cruise flies on the old
+  // ramp's tail, sized for the old path's own speed. In a replanned
+  // flight's join the camera's speed carries the join's correction too,
+  // so the tail's last microseconds ramped a gap of several percent: the
+  // camera's velocity jumped by up to 6.8 % over the finest steps (found
+  // by sweeping the chained-replan property's step down to 2 us).
+  const first = startFlight(
+    WGS84_ELLIPSOID,
+    orbitStart({ lat: 0, lng: 0 }, 6_424 * KM),
+    orbitPose(WGS84_ELLIPSOID, { lat: 0, lng: 0 }),
+    { landingM: 3.2 * KM, durationMs: 40_000 },
+    0,
+  );
+  const place = orbitPose(WGS84_ELLIPSOID, { lat: 2, lng: 0 });
+  const prev = retargetFlight(first, 0.55 * first.endsAtMs, place, {
+    landingM: KM,
+  });
+  const rampMs = prev.path.cruise?.fromMs ?? 0;
+
+  it("is the case: a long ramp, still in the join", () => {
+    expect(rampMs).toBeGreaterThan(100);
+    expect(rampMs).toBeLessThan(FLIGHT_REPLAN.joinMs);
+  });
+
+  for (const beforeEndMs of [1, 0.1, 0.01, 0.005]) {
+    it(`keeps the camera's velocity ${beforeEndMs} ms before the ramp's end`, () => {
+      const atMs = prev.startedAtMs + rampMs - beforeEndMs;
+      const next = retargetFlight(prev, atMs, place, { landingM: KM });
+      for (const h of STEPS_MS) {
+        expect(
+          velocityJump([first, prev], next, atMs, h),
+          `over ${h} ms`,
+        ).toBeLessThan(0.02);
+      }
+    });
+  }
+});
+
+describe("a replan early in a ramp from rest", () => {
+  // Why: early in a ramp from rest the camera's speed grows by several
+  // percent per millisecond. The join matched the velocities by plain
+  // differences over 1 ms, each the mean over its step, so the join
+  // carried half a step of that growth: the camera's velocity jumped by
+  // 2.2 % at a replan 44 ms into such a ramp (found by sweeping the
+  // chained-replan property's step), more earlier in the ramp.
+  const landed = flyFrom(ZURICH, BERN, 13.7 * KM);
+  const descent = retargetFlight(
+    landed,
+    landed.endsAtMs,
+    orbitPose(WGS84_ELLIPSOID, BERN),
+    { landingM: 1.4 * KM },
+  );
+
+  for (const sinceMs of [20, 44]) {
+    it(`keeps the camera's velocity at a replan ${sinceMs} ms in`, () => {
+      const atMs = descent.startedAtMs + sinceMs;
+      expect(atMs).toBeLessThan(
+        descent.startedAtMs + (descent.path.cruise?.fromMs ?? 0),
+      );
+      const back = retargetFlight(
+        descent,
+        atMs,
+        orbitPose(WGS84_ELLIPSOID, BERN),
+        { landingM: 11.9 * KM },
+      );
+      // Steps small against that growth: a one-sided difference over h
+      // reads the mean over it, so before and after differ by the growth
+      // over h (5 % over 1 ms at 20 ms in) even where nothing jumps.
+      for (const h of [0.01, 0.002]) {
+        expect(
+          velocityJump([landed, descent], back, atMs, h),
+          `over ${h} ms`,
+        ).toBeLessThan(0.005);
+      }
+    });
+  }
+});
+
+describe("a replan's duration", () => {
+  // Why: a replan's duration follows from the camera's speed (its cruise
+  // matches it, or it brakes from it over 2L / s0), and its ramp is sized
+  // for the cruise that duration flies. A caller's own duration flew a
+  // cruise the ramp was not sized for (a speed jump inside the ramp), and
+  // a braking replan cannot keep one at all without starting slower than
+  // the camera. So the replan takes none.
+  it("takes no duration from its caller", () => {
+    const flight = flyFrom(NEW_YORK, BERN);
+    const target = orbitPose(WGS84_ELLIPSOID, BERN);
+    const own = retargetFlight(flight, 7_000, target, { landingM: 2 * KM });
+    const asked = retargetFlight(flight, 7_000, target, {
+      landingM: 2 * KM,
+      // @ts-expect-error a replan's duration is its own
+      durationMs: 4_000,
+    });
+    expect(asked.path.durationMs).toBe(own.path.durationMs);
+  });
+});
+
 describe("clearedLandingM", () => {
   const bern = orbitPose(WGS84_ELLIPSOID, BERN).direction;
   /**

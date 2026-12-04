@@ -42,8 +42,12 @@ spanMs, lnAltitudePerMs, floorM, axis, radiansPerMs }`.
   replanned at `atMs`.
   - It starts from the camera as it is: its direction, its heading (towards
     its view's centre), its distance, pitch and tilt.
-  - It starts at the camera's speed, measured by a backward difference.
-  - Its timing is described under "How it works".
+  - It starts at the camera's speed, measured by a difference over
+    `differenceWindow` (see "Velocities" below).
+  - Its timing is described under "How it works". Its options are a
+    flight's without a duration (`ReplanOptions`): the duration follows
+    from the camera's speed. A caller's own duration flew a cruise its ramp
+    was not sized for (4 s where the replan's own was 8 s).
   - From rest (after the landing) it takes the default duration and has no
     join.
   - RangeError for a time that is not finite, or one before the flight
@@ -77,8 +81,18 @@ The join moves the CAMERA, not the view:
 - The ground part of dv is a rotation about an axis through the Earth's
   centre.
 - The radial part is a rate of change of the altitude's logarithm.
-- The radial part never takes the camera below `floorM`, the lower of the
-  old and the new landing (unless the path itself is lower there). A
+- The radial part never takes the camera below `floorM` (unless the path
+  itself is lower there): the new landing, or the lowest the old flight
+  could reach from the replan on, whichever is lower (`joinFloorM`). That
+  reach is the old landing, the old path's start (a climb from a landed
+  camera starts below both landings) and, while the old join lasts, its
+  own floor (a landing raised late in the descent leaves the camera under
+  the new landing, its join still carrying the old descent). Each is
+  measured over the new path's surface. With the camera under the two
+  landings alone, the floor held it at the new path's own altitude and
+  removed the join's whole radial correction: the camera's velocity
+  jumped by 12 % in a climb and stopped a descent dead (up to 70 % over
+  the chained-replan property). A
   replan in the last few percent of a flight (shares 0.97-0.995), to a
   place 100 m to 10 km away, carried the old descent into a nearly level
   path and went up to 0.65 m under a 1 km landing and 1.8 m under a 5 km
@@ -109,9 +123,13 @@ Implemented in `replanTiming` (CF2 review finding 1):
     Copying the instant speed instead crawled at 0.16 e-folds per second,
     about a minute from 8,500 km.
 - **The ramp** to that cruise:
-  - while the old flight is still ramping to the same cruise, it continues
-    exactly the old ramp's tail (`rampMs`, `rampFromShare`), unless the
-    duration is clamped;
+  - while the old flight is still ramping to the same cruise, out of its
+    join, it continues exactly the old ramp's tail (`rampMs`,
+    `rampFromShare`), unless the duration is clamped. In a join the
+    camera's speed carries the join's correction too, a gap the tail is
+    not sized for: a replan in a ramp's last millisecond ramped a gap of
+    several percent in what was left of it, and the camera's velocity
+    jumped by up to 6.8 % over a 2 us step;
   - otherwise it lasts the speed gap's share of `FLIGHT_PATH.rampMs`, and
     is none when the speeds already match;
   - when the duration is clamped (below), the clamp changes the cruise
@@ -135,9 +153,22 @@ Implemented in `replanTiming` (CF2 review finding 1):
   review finding 2: braking crawled for up to 60 s).
   - A cruise there re-accelerated and settled a second time.
   - Its join could outlive the flight and dip up to 1.6 % below the landing.
-- **Velocities** come from backward or forward differences with a step that
-  is small against the time each flight has left. A 1 ms difference misread
-  the hard braking of a replan in a flight's last milliseconds by about 5 %.
+- **Velocities** come from differences with a step that is small against
+  the time each flight has left. A 1 ms difference misread the hard
+  braking of a replan in a flight's last milliseconds by about 5 %.
+  - On the old flight the difference looks back (`differenceWindow`),
+    except at a replanned flight's own start: it keeps no history, so
+    before its start it answers its first frame at rest, and two replans
+    in one frame read a speed of 0 and stopped the camera dead. There it
+    looks forward. A flight from rest (no join) looks back.
+  - The join's two velocities are second-order one-sided differences
+    (`velocityAtEnd`, over the step's ends and its middle). A plain
+    difference reads the mean velocity over its step, off by half the step
+    times the acceleration, and the join carried that error over: 2.2 %
+    at a replan 44 ms into a ramp from rest, 4.8 % at 20 ms.
+  - The camera's speed (`speedAt`, the new path's start speed) is still
+    a plain difference: an error there changes the join's size, not the
+    velocity's continuity, since the join takes up the difference.
 
 ### The clearance
 
@@ -203,6 +234,22 @@ Each one is tested.
     against a bound of 0.0038). And a replan exactly at the landing (from
     rest, a step of 1e-6 ms) can start 5-8 float64 units from the landed
     camera against the check's 4. Neither is decided yet.
+- The velocity is also continuous across chains of two or three replans
+  (a fix and then its landing, a landing raised twice), each at a random
+  moment of the flight before it, of its join or of its ramp, after a
+  first flight of 4, 15 or 40 s (the chained-replan property).
+  - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
+    the single replan's step, also kept small against the time since the
+    previous flight began (a flight from all but rest gathers its speed
+    from nothing), and over each of 0.05, 0.01 and 0.002 ms below it
+    (`FINER_STEPS_MS`): a ramp's last microseconds and a velocity matched
+    as a mean over 1 ms showed only there.
+  - Measured over 1,000 chains for each first duration (about 1,370
+    replans each, those above the float64 resolution): at most 1.3 % over
+    the property's step (a 4 s first flight; 0.46 % for 15 and 40 s) and
+    at most 0.45 % over 0.05-0.002 ms. Before the fixes above: up to 176 %
+    at the same moment, 115 % under a raised landing, 6.8 % at a ramp's
+    end, 2.2 % in a ramp from rest.
 - The view keeps turning across a replan (its turn rate within 20 %): the
   pitch blends the start's offset from the law, not the law itself (CF3
   review finding 5: every replan froze the turn).
@@ -250,7 +297,12 @@ new link mid-flight. The design's own fix comes during the hold.
 - `flight-replan.test.ts`, with the property counterexamples pinned as
   their own cases (seed 100066: a replan in the last fraction of a
   millisecond; seed 1961166047: a short path whose duration was raised,
-  with its ramp sized for the cruise it flies).
+  with its ramp sized for the cruise it flies), and the chained replans
+  the chained-replan property and its step sweep found, each measured over
+  steps from 1 ms down to 2 us: two replans at the same moment, a replan
+  during a climb from below both landings, one in the join of a raised
+  landing, one at the end of a replanned flight's ramp, one early in a
+  ramp from rest; and a replan takes no duration from its caller.
 - `flight-replan.property.test.ts`
 
 ## The target's ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
@@ -263,8 +315,8 @@ new link mid-flight. The design's own fix comes during the hold.
   one (`keptByReplan`, with the beta and the landing angle): a landing
   raise keeps the ground; a revised ground (`pinGround`) or a new target
   names its own.
-- The join's floor is the lower of the new landing and the OLD landing
-  measured over the new surface (`old.landingM + old.groundM -
+- The join's floor measures the old flight's altitudes (its landing, its
+  start, its join's floor) over the new surface (plus `old.groundM -
 new.groundM`): a revised ground moves the surface the altitudes are
   measured from.
 - `clearedLandingM` compares the ground (over the caller's ellipsoid) with
