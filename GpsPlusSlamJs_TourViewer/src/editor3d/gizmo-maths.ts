@@ -25,7 +25,7 @@ import type { LinearRing } from "../placement/placement-rows.js";
  * camera: 2 tan(fov / 2). Over a view's height in px it gives the metres a
  * pixel covers at 1 m (a sprite's scale per px); a view's height over it
  * gives the focal length in px. The one copy of the lens arithmetic for the
- * 3D editor (PR bot finding 14).
+ * 3D editor.
  */
 export function viewHeightAtOneM(fovDeg: number): number {
   return 2 * Math.tan((fovDeg * Math.PI) / 360);
@@ -277,7 +277,11 @@ export function norm360(deg: number): number {
   return normalizeBearingDeg(deg);
 }
 
-/** The signed turn from bearing `a` to bearing `b`, in (-180, 180]. */
+/**
+ * The signed turn from bearing `a` to bearing `b`, in [-180, 180): a
+ * half turn reads as -180, which the knob callers treat alike either way
+ * (a heading wraps it, a bend is clamped well inside it).
+ */
 export function angleDiffDeg(a: number, b: number): number {
   return ((((b - a + 540) % 360) + 360) % 360) - 180;
 }
