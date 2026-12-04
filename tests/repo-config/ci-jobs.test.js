@@ -401,7 +401,9 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
     const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
     expect(dispatches.filter(isMainFullDispatch)).toHaveLength(1);
-    // One dispatch only: the cut above would hide a second one on the same line.
+    // One dispatch only: a second one on the same line already fails the
+    // check above, but one on another line is a match of its own that the
+    // filter drops, so this count is what catches it.
     expect(run.match(/gh workflow run/g)).toHaveLength(1);
     // The job has no checkout, so `gh` needs the token and the repo from the
     // step's env; without them the dispatch fails and the night runs nothing.

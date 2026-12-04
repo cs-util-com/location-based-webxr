@@ -1,12 +1,12 @@
 /**
- * The AR sun check's controller (plan 2026-09-24-0100, M2, §3.4 and §8.2).
+ * The AR sun check's controller.
  *
  * WHY THESE TESTS MATTER. The controller turns rendered frames into a
- * measured heading error, and the plan's review found the two ways that
- * goes quietly wrong: reading a pose one frame older than the one drawn
- * (the recorder's sampler ran before its alignment lerper), and confusing
- * an alignment update mid-Mark with hand shake. So the samples are taken in
- * the marker's onBeforeRender, and the tests drive the REAL scene hierarchy
+ * measured heading error, and it can go quietly wrong in two ways: reading
+ * a pose one frame older than the one drawn (the recorder's sampler ran
+ * before its alignment lerper), and confusing an alignment update mid-Mark
+ * with hand shake. So the samples are taken in the marker's
+ * onBeforeRender, and the tests drive the REAL scene hierarchy
  * (`createSceneHierarchy`: arWorldGroup → the WebXR→NUE basis node → arpose
  * → camera) with a camera aimed at the true sun through an alignment with a
  * known yaw error, and require that error back. The clock is injected, so
@@ -161,7 +161,7 @@ describe('the marker follows the real sun', () => {
     expect(r.check.status().hiddenBecause).toBe('sun-down');
   });
 
-  // Refraction wiring (plan §8.1, moved to M2): the marker shows the
+  // Refraction wiring: the marker shows the
   // APPARENT sun. At a 3° geometric sun the two differ by ~0.23°.
   it('points at the apparent (refracted) sun', () => {
     const r = rig();
@@ -199,7 +199,7 @@ describe('a Mark measures the heading error', () => {
     expect(result.sighting.frames).toBeGreaterThanOrEqual(SUN_CHECK.minFrames);
     // The pre-press window: no sample after the press is used.
     expect(result.sighting.atMs).toBeLessThanOrEqual(r.getNow());
-    // The clock offset (review finding 1) is logged, not assumed.
+    // The clock offset is logged, not assumed.
     expect(result.sighting.clockOffsetMs).toBe(1234);
   });
 
@@ -210,14 +210,14 @@ describe('a Mark measures the heading error', () => {
     for (let i = 0; i < 45; i++) {
       r.frame(33, i % 2 === 0 ? 1.5 : -1.5);
     }
-    // A moved pre-press second falls through to the second after the tap
-    // (M2b); still shaking there, the Mark is refused.
+    // A moved pre-press second falls through to the second after the tap;
+    // still shaking there, the Mark is refused.
     const pending = r.check.mark();
     for (let i = 0; i < 60; i++) r.frame(33, i % 2 === 0 ? 1.5 : -1.5);
     expect(await pending).toMatchObject({ ok: false, reason: 'moved' });
   });
 
-  // The spread is measured on the ALIGNMENT-FREE ray (review finding 4): an
+  // The spread is measured on the ALIGNMENT-FREE ray: an
   // alignment update mid-window moves the drawn ray without the phone
   // moving, and must be flagged, not refused as shake.
   it('flags an alignment change inside the window instead of calling it shake', async () => {
@@ -240,8 +240,8 @@ describe('a Mark measures the heading error', () => {
   });
 
   // No samples before the press (the check was just switched on): the
-  // window starts 300 ms AFTER the press, past the tap's jolt (review
-  // finding 5), and the Mark resolves once it is full.
+  // window starts 300 ms AFTER the press, past the tap's jolt, and the
+  // Mark resolves once it is full.
   it('waits past the tap when the second before it is missing', async () => {
     const r = rig({ yawErrorDeg: -1.2 });
     r.frame();
@@ -319,8 +319,8 @@ describe('the session lifecycle', () => {
   });
 });
 
-describe('M2b: the review of the marker and the controller', () => {
-  // Finding 1: while tracking is lost, three draws the LAST view again; the
+describe('tracking, sampling order, clock and window edge cases', () => {
+  // While tracking is lost, three draws the LAST view again; the
   // ray is frozen, the spread reads 0, and a Mark would measure where the
   // phone pointed when tracking dropped. Untracked frames are not samples.
   it('refuses to measure while tracking is lost, and hides the marker', async () => {
@@ -333,7 +333,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(await r.check.mark()).toEqual({ ok: false, reason: 'not-tracking' });
   });
 
-  // Finding 6: SAMPLED WHERE IT IS DRAWN. An alignment written by a frame
+  // SAMPLED WHERE IT IS DRAWN. An alignment written by a frame
   // update registered AFTER the check (the lerper's place) must be the one
   // the sample sees: a sampler running in the check's own frame update would
   // read the previous frame's value on every frame.
@@ -357,7 +357,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(result.warnings).toContain('alignment-moving');
   });
 
-  // Finding 6: a clean Mark has no warnings (a constant true would pass
+  // A clean Mark has no warnings (a constant true would pass
   // every other test).
   it('warns about nothing on a clean Mark', async () => {
     const r = rig({ yawErrorDeg: 1 });
@@ -366,8 +366,8 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(result.ok && result.warnings).toEqual([]);
   });
 
-  // Finding 6: the spread bound is the bound, from both sides, and the
-  // refusal carries its numbers (finding 4). A two-cluster wobble of ±w reads
+  // The spread bound is the bound, from both sides, and the refusal
+  // carries its numbers. A two-cluster wobble of ±w reads
   // a spread of w (balanced clusters, median direction between them) to 2w
   // (unbalanced, median inside the larger one): ±0.1° passes (≤ 0.2°), ±0.4°
   // is refused (≥ 0.4°).
@@ -390,7 +390,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(result.frames!).toBeGreaterThanOrEqual(SUN_CHECK.minFrames);
   });
 
-  // Finding 5: a jolt in the last 150 ms before the press is outside the
+  // A jolt in the last 150 ms before the press is outside the
   // window, and a Mark whose pre-press second moved tries the second after
   // the tap instead of refusing.
   it('leaves the tap out of the window, and falls through when the phone moved before it', async () => {
@@ -410,7 +410,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(result.sighting.headingErrDeg).toBeCloseTo(1, 3);
   });
 
-  // Finding 8: a window crossing north must not read as a 360° range or a
+  // A window crossing north must not read as a 360° range or a
   // median of 180°.
   it('unwraps the drawn yaw across north', async () => {
     const r = rig({ yawErrorDeg: 359.98 });
@@ -430,7 +430,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(Math.min(d, 360 - d)).toBeLessThan(0.1);
   });
 
-  // Finding 9: a wall clock set BACK must still refresh the sun.
+  // A wall clock set BACK must still refresh the sun.
   it('refreshes the sun after the clock jumps back', () => {
     const r = rig();
     r.frame(300);
@@ -441,7 +441,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(u.sunAzimuthDeg!.value).not.toBeCloseTo(before, 1);
   });
 
-  // Finding 10: app callbacks that throw neither break the render loop nor
+  // App callbacks that throw neither break the render loop nor
   // make mark() throw.
   it('survives throwing app callbacks', async () => {
     const r = rig({
@@ -468,7 +468,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect((await t.check.mark()).ok).toBe(true);
   });
 
-  // Finding 4: the rules are overridable (the field sweep, plan §8.4).
+  // The rules are overridable (the field sweep).
   it('takes rule overrides', async () => {
     const r = rig({ yawErrorDeg: 1, deps: { rules: { maxSpreadDeg: 5 } } });
     for (let i = 0; i < 45; i++) r.frame(33, i % 2 === 0 ? 1.5 : -1.5);
@@ -478,7 +478,7 @@ describe('M2b: the review of the marker and the controller', () => {
     );
   });
 
-  // PR #489 review: only the two ELEVATION rules may be negative. A negative
+  // Only the two ELEVATION rules may be negative. A negative
   // spread or range bound would refuse every Mark as 'moved', silently.
   it('refuses a negative bound, and takes a negative elevation', () => {
     for (const key of ['maxSpreadDeg', 'maxYawRangeDeg', 'highSunDeg']) {
@@ -491,7 +491,7 @@ describe('M2b: the review of the marker and the controller', () => {
     ).not.toThrow();
   });
 
-  // Finding 14: a Mark waiting for frames while the marker is hidden says why.
+  // A Mark waiting for frames while the marker is hidden says why.
   it('reports the hidden reason, not "no-frames", when the marker hides mid-Mark', async () => {
     vi.useFakeTimers();
     const r = rig({ yawErrorDeg: 1 });
@@ -505,7 +505,7 @@ describe('M2b: the review of the marker and the controller', () => {
     expect(await pending).toEqual({ ok: false, reason: 'not-tracking' });
   });
 
-  // Finding 13: the record carries the reticle mode, the air, and the sun
+  // The record carries the reticle mode, the air, and the sun
   // at the middle frame.
   it("records the mode, the air and the middle frame's sun", async () => {
     const r = rig({ yawErrorDeg: 1 });

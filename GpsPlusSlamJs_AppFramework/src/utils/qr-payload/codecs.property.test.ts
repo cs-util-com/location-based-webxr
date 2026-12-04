@@ -8,7 +8,7 @@ import {
 } from './codec-dictionary';
 
 /**
- * P3 property tests (benchmark plan §6 P3): every codec must round-trip its
+ * Property tests: every codec must round-trip its
  * domain and decode totally — a printed QR code delivers whatever it
  * delivers, forever, so `decode` may never throw.
  */
