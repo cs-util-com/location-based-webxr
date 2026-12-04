@@ -11,10 +11,10 @@ faster than the ~2 Hz live cadence, so an un-throttled refresh would rebuild the
 cubes/mesh on every action).
 
 Deliberately a **leaner sibling** of the RecorderApp's
-`visualization/wire-occupancy-grid-subscribers.ts`: no `StoreRef`/store-swap, no
+`visualization/wire-occupancy-grid-subscribers.ts`: no clear per new recording, no
 cells-over-time telemetry, no revision/camera-move skip guard — a fresh replay
-consumer needs none of those. Unifying the two (promoting the recorder's wirer +
-`store-ref` into the framework and generalizing the store type) is a deliberate
+consumer needs none of those. Unifying the two (promoting the recorder's wirer
+into the framework and generalizing the store type) is a deliberate
 Part A follow-up.
 
 ## Public API
@@ -44,8 +44,8 @@ Part A follow-up.
   even if intermediate samples were throttled.
 - **Defensive:** a throwing `addSample` or `onRefresh` is routed to `onError` and
   never breaks the store subscription; a throwing `onError` is swallowed.
-- **Single store only** — it does not follow store swaps (the replay session owns
-  exactly one store). Wall-clock throttle via `Date.now`.
+- **Single store only** — it does not follow new recordings (the replay session
+  owns exactly one store). Wall-clock throttle via `Date.now`.
 
 ## Examples
 

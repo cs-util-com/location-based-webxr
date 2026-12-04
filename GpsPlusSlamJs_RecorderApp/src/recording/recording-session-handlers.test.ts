@@ -12,8 +12,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
-import { navigateTo } from '../state/routing-slice';
-import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import {
+  resetSlamAppState,
+  type DiagnosticNote,
+} from 'gps-plus-slam-app-framework/state';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   DEFAULT_RECORDING_OPTIONS,
@@ -545,8 +547,6 @@ function createMockDeps(
   const mockStore = createMockStore();
   return {
     getStore: () => mockStore,
-    setStore: vi.fn(),
-    createNewStore: vi.fn().mockReturnValue(createMockStore()),
     getRecordingOptions: () => defaultOptions,
     getMapOverlay: () => null,
     getQrSightingFeeder: () => null,
@@ -557,7 +557,6 @@ function createMockDeps(
       .mockResolvedValue({ refPointCount: 0, observationCount: 0 }),
     collectTrackerErrors: vi.fn(),
     applyAlignmentMatrix: vi.fn(),
-    rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
     startPerfSamples: () => null,
     recordDeviceInfo: () => {},
@@ -672,55 +671,21 @@ describe('handleStartRecording', () => {
     );
   });
 
-  it('should create a new store via deps', async () => {
-    // Why: Each recording gets a fresh Redux store
-    await handlers.handleStartRecording();
-    expect(deps.createNewStore).toHaveBeenCalled();
-  });
-
-  it('should call setStore with the new store', async () => {
-    // Why: main.ts module-level store must be replaced
-    await handlers.handleStartRecording();
-    expect(deps.setStore).toHaveBeenCalled();
-  });
-
-  it('hands over a new store on the screen the old one shows', async () => {
-    // Why: a fresh store starts on 'setup'. Handed over like that, the
-    // unfinished-zips sheet takes the swap for the setup screen and counts
-    // every recording folder while the recording starts.
-    const newStore = createMockStore();
-    const localDeps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(newStore),
-    });
-    let screenAtSwap: unknown = null;
-    vi.mocked(localDeps.setStore).mockImplementation(() => {
-      screenAtSwap = vi
-        .mocked(newStore.dispatch)
-        .mock.calls.find(([a]) => a.type === navigateTo.type)?.[0];
-    });
-    await createRecordingSessionHandlers(localDeps).handleStartRecording();
-    expect(localDeps.setStore).toHaveBeenCalledWith(newStore);
-    expect(screenAtSwap).toEqual(navigateTo('ar'));
-  });
-
-  it('should re-point the AR session at the new store via rebindTrackingStore', async () => {
-    // Why (Finding #1, 2026-05-23 user feedback): when a recording starts a
-    // fresh Redux store, the WebXR session must be re-pointed at the new
-    // store. Otherwise `poseReceived` keeps flowing into the orphaned old
-    // store, the new store's `tracking.phase` stays 'initializing', and the
-    // tracking-quality phase gate keeps the HUD on "AR LOST" forever — the
-    // exact symptom reported in the field test. Since the setter fold this
-    // goes through the framework's narrow `rebindTrackingStore` (the one
-    // runtime mutation that survived the move to initAR callbacks).
-    const newStore = createMockStore();
-    const rebindTrackingStoreMock = vi.fn();
-    const localDeps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(newStore),
-      rebindTrackingStore: rebindTrackingStoreMock,
-    });
-    const localHandlers = createRecordingSessionHandlers(localDeps);
-    await localHandlers.handleStartRecording();
-    expect(rebindTrackingStoreMock).toHaveBeenCalledWith(newStore);
+  it('resets the one store before the recording starts', async () => {
+    // Why this test matters: each recording starts on a reset store, so it
+    // saves what it saved with a store of its own: every slice outside the
+    // keep-list starts empty, and startSession numbers its actions from 1.
+    // A reset after startSession would wipe the recording it just started.
+    const store = createMockStore();
+    deps = createMockDeps({ getStore: () => store });
+    await createRecordingSessionHandlers(deps).handleStartRecording();
+    const types = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(types.filter((t) => t === resetSlamAppState.type)).toHaveLength(1);
+    expect(types.indexOf(resetSlamAppState.type)).toBeLessThan(
+      types.indexOf('recording/startSession')
+    );
   });
 
   it('should generate a session name from timestamp', async () => {
@@ -841,12 +806,8 @@ describe('handleStartRecording', () => {
 
   it('should dispatch startSession action', async () => {
     // Why: Store must record session metadata
-    // Note: handleStartRecording creates a NEW store via createNewStore(),
-    // so we check the mock that createNewStore returns.
     const newStore = createMockStore();
-    deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(newStore),
-    });
+    deps = createMockDeps({ getStore: () => newStore });
     handlers = createRecordingSessionHandlers(deps);
     await handlers.handleStartRecording();
     expect(newStore.dispatch).toHaveBeenCalled();
@@ -1038,7 +999,7 @@ describe('handleStartRecording', () => {
       (_dispatchNote: (note: DiagnosticNote) => void) => perf
     );
     deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(store),
+      getStore: () => store,
       startPerfSamples,
     });
     handlers = createRecordingSessionHandlers(deps);
@@ -1083,7 +1044,7 @@ describe('handleStartRecording', () => {
         dispatchNote({ kind: 'device-info', atMs: 2, detail: { model: null } })
     );
     deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(store),
+      getStore: () => store,
       recordDeviceInfo,
     });
     handlers = createRecordingSessionHandlers(deps);
@@ -1503,39 +1464,20 @@ describe('handleStartRecording', () => {
     expect(mockStartStorageSession).toHaveBeenCalledWith('Default Scenario');
   });
 
-  it('should preserve scenario name from old store when creating new store (Issue #12)', async () => {
-    // Why: The dropdown dispatches setCurrentScenarioName on the CURRENT store.
-    // handleStartRecording creates a NEW store (which has no scenario name).
-    // The scenario name must be read from the OLD store BEFORE replacement,
-    // otherwise every recording is filed under 'Default Scenario' regardless
-    // of the user's dropdown selection.
-    const oldStore = createMockStore();
-    vi.mocked(oldStore.getState).mockReturnValue({
-      ...oldStore.getState(),
+  it('files the recording under the scenario the store holds (Issue #12)', async () => {
+    // Why: the dropdown dispatches setCurrentScenarioName on the store, and
+    // the reset at Start keeps the scenario slice. The scenario is read
+    // after the reset, so a recording is filed under the dropdown's choice,
+    // never under 'Default Scenario'.
+    const store = createMockStore();
+    vi.mocked(store.getState).mockReturnValue({
+      ...store.getState(),
       scenario: {
-        ...oldStore.getState().scenario,
+        ...store.getState().scenario,
         currentScenarioName: 'Paris',
       },
     });
-
-    // New store has no scenario name (fresh state)
-    const newStore = createMockStore();
-    vi.mocked(newStore.getState).mockReturnValue({
-      ...newStore.getState(),
-      scenario: {
-        ...newStore.getState().scenario,
-        currentScenarioName: '',
-      },
-    });
-
-    let currentStore = oldStore;
-    deps = createMockDeps({
-      getStore: () => currentStore,
-      setStore: (s: RecorderStore) => {
-        currentStore = s;
-      },
-      createNewStore: vi.fn().mockReturnValue(newStore),
-    });
+    deps = createMockDeps({ getStore: () => store });
     handlers = createRecordingSessionHandlers(deps);
 
     await handlers.handleStartRecording();
@@ -1558,8 +1500,6 @@ describe('handleStopRecording', () => {
     mockStore = createMockStore();
     deps = createMockDeps({
       getStore: () => mockStore,
-      setStore: vi.fn(),
-      createNewStore: vi.fn().mockReturnValue(mockStore),
     });
     handlers = createRecordingSessionHandlers(deps);
     // Start a recording first so there's state to clean up
@@ -1576,7 +1516,6 @@ describe('handleStopRecording', () => {
     const perf = fakePerfSamples();
     deps = createMockDeps({
       getStore: () => mockStore,
-      createNewStore: vi.fn().mockReturnValue(mockStore),
       startPerfSamples: () => perf,
     });
     handlers = createRecordingSessionHandlers(deps);

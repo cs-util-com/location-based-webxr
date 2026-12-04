@@ -92,9 +92,9 @@ const check = startSunCheck({
   scene,
   arWorldGroup,
   // The library's LatLong spells longitude `lon`; map it (the RecorderApp's
-  // recorder-sun-check.ts reads it from the current store this way).
+  // recorder-sun-check.ts reads it from its store this way).
   getZeroReference: () => {
-    const z = selectZeroReference(storeRef.get().getState());
+    const z = selectZeroReference(store.getState());
     return z ? { lat: z.lat, lng: z.lon } : null;
   },
   nowEpochMs: Date.now,

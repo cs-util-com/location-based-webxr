@@ -56,10 +56,10 @@ null again when its Stop settles (it clears only itself, so a Stop that
 with an extracted flow would let a second entry find a fresh copy and proceed.
 
 The ref-point **view** subscribers (3D spheres + live-map markers) are NOT wired
-here — they are AR-scoped and store-swap-following via main's `storeRef`
-([ui/ref-point-view-wiring.ts](../ui/ref-point-view-wiring.ts.md), round-3 feedback
-2026-07-05). The `deps.setStore(newStore)` call in `handleStartRecording` is
-what triggers their re-wire.
+here — they are AR-scoped and follow each recording through the store's
+recording counter ([ui/ref-point-view-wiring.ts](../ui/ref-point-view-wiring.ts.md)).
+The `resetSlamAppState()` dispatch in `handleStartRecording` is what triggers
+their re-wire.
 
 ## What lives elsewhere (2026-09-22)
 
@@ -99,7 +99,7 @@ The file went from 939 lines to 682.
 - **Build metadata is best-effort**: `handleStopRecording()` logs and omits the optional `build` field if metadata lookup fails. The rest of `session.json` must still be written.
 - **Back-button guard**: `backDuringRecordingInProgress` prevents concurrent back-button presses during the async stop flow.
 - **Stop re-entrancy guard (Sentry issue 7319627943)**: `handleStopRecording()` is a thin guard around the real teardown (`performStop()`). A `stopInFlight` promise makes a second Stop during the multi-second final sync join the first: it runs nothing and resolves to the first Stop's summary errors (so the system-session-end toast never claims "saved" while a user Stop is still finding out what is missing). Without it, the second invocation stopped + nulled the shared `syncManager` while the first was still awaiting `syncManager.syncNow()`, so the first then threw `Cannot read properties of null (reading 'stop')`. Defense in depth: `performStop()` also captures the manager into a local (`const sm = syncManager; syncManager = null;`) **before** the `await`, so any concurrent teardown (a second stop, or `cleanupForNewRecording`) sees `null` and no-ops instead of double-stopping. As feedback (and to remove the double-tap trigger), `handleStopRecording()` calls `setStopButtonBusy(true)` immediately: the Stop button is disabled + relabelled "Stopping…" for the duration; `showRecordingControls()` resets it to idle for the next recording. **Error-path symmetry**: `performStop()` guards its slow I/O (metadata write, final sync, ZIP export) individually, but its tail (end-session dispatch, summary build/render) is unguarded and runs _before_ `hideRecordingControls()`. If that tail throws, `handleStopRecording()` catches, calls `setStopButtonBusy(false)` to restore the button (otherwise it would stay stuck disabled + "Stopping…" with the recording controls still on screen: a bricked UI), then **re-throws** so the failure is still reported.
-- **Tracking store re-wire on new recording (Finding #1, 2026-05-23 user feedback)**: `handleStartRecording` must call `deps.rebindTrackingStore(newStore)` after `deps.setStore(newStore)`. The WebXR session caches the store reference passed at Enter-AR (initAR `callbacks.tracking.store`); without re-pointing it, every `poseReceived` flows into the orphaned old store and the new store's `tracking.phase` never leaves `'initializing'`, which keeps the tracking-quality HUD pinned to "AR LOST" for the entire recording. Main injects the framework's `rebindTrackingStore` — the one runtime mutation that survived the setter fold.
+- **One store across recordings**: `handleStartRecording` dispatches `resetSlamAppState()` on `deps.getStore()` before it reads the scenario name and starts the session. The reset keeps the recorder's keep-list (scenario, routing, unfinished sheet, tracking, QR markers cleared by their own reset, recording counter) and returns every other slice to its initial state, so the recording saves what a fresh store saved. The WebXR session keeps the store it got at Enter-AR, which is this same store, so `poseReceived` keeps reaching the recording's `tracking` slice.
 - **Summary derivation is delegated to a pure helper**: `performStop` gathers all summary inputs (end time, counts, tracker errors, store slices, `gpsEventVisualizer.getAlignmentSnapshotPositions()`, final sync result, resolved ZIP filename) and passes them to `buildSessionSummary` in the sibling `build-session-summary.ts` — a pure function (no I/O, no store access) that returns the `SessionSummaryData` handed to `showSessionSummary`. The math/field-mapping behavior is pinned by that module's own tests; the handler tests keep covering the wiring. See `build-session-summary.ts.md`.
 - **Prior ref points load BEFORE the zeroRef wait (A3, 2026-07-06 round-4)**: `loadPriorReferencePoints` calls `deps.loadAndDisplayRefPoints` (OPFS read + store dispatch) first and only then awaits `deps.waitForZeroReference(30000)`. The entries are local and the 2D map needs only lat/lon from the store; only the 3D sphere placement needs GPS (the visualizer is zeroRef-gated internally). On zeroRef timeout the error toast still fires (3D/AR placement is genuinely degraded) but the status reflects both durable facts: `… | GPS unavailable | N ref points (M observations) loaded`.
 
@@ -110,14 +110,9 @@ import { createRecordingSessionHandlers } from './recording-session-handlers';
 
 const handlers = createRecordingSessionHandlers({
   getStore: () => store,
-  setStore: (s) => {
-    store = s;
-  },
-  rebindTrackingStore, // re-point WebXR at the new store (Finding #1)
   setImageQualityAnalyzer: (a) => {
     activeImageQualityAnalyzer = a; // read by the initAR qualityAnalyzer wrapper
   },
-  createNewStore: () => createRecorderStore(),
   getRecordingOptions: () => recordingOptions,
   getMapOverlay: () => mapOverlay,
   // (5.7a-3 Option C) clearRefPointUsage dep dropped; per-session usage tracking removed.

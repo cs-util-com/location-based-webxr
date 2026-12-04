@@ -88,7 +88,6 @@ import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
 import {
   initAR,
   endARSession,
-  rebindTrackingStore,
   getScene,
   getCamera,
   getArWorldGroup,
@@ -164,7 +163,12 @@ import {
   getCurrentScreen,
 } from './ui/navigation';
 import { createRecorderStore } from './state/recorder-store';
-import { add2dImage } from 'gps-plus-slam-app-framework/state';
+import { createMutableStorageBackend } from './storage/mutable-storage-backend';
+import { ScenarioWrappingStorageBackend } from './storage/scenario-storage';
+import {
+  add2dImage,
+  resetSlamAppState,
+} from 'gps-plus-slam-app-framework/state';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import {
   startGpsWatch,
@@ -179,7 +183,6 @@ import {
 
 import type { LatLong } from 'gps-plus-slam-app-framework/core';
 import { odometryTrackingRestarted } from 'gps-plus-slam-app-framework/core';
-import { createStoreRef } from './state/store-ref';
 import { debugUiEnabledFromSearch } from 'gps-plus-slam-app-framework/utils/debug-flag';
 import { createDebugWheel, type DebugWheel } from './ui/hud-debug-wheel';
 import {
@@ -233,41 +236,35 @@ function handleWriteFailure(error: Error): void {
   });
 }
 
-/**
- * Factory function for creating the recorder store with standard configuration.
- * Centralizes store creation to ensure consistent options (DRY principle).
- */
-function createNewStore() {
-  // Compass alignment debug opt-ins from the persisted recording settings, so a
-  // new store (boot or per-session swap) picks up the operator's toggles.
-  // Mapping (incl. the forward-the-weight-only-with-a-prior rule) lives in
-  // `compassStoreOptions`, where it is unit-tested.
-  return createRecorderStore({
-    onWriteFailure: handleWriteFailure,
-    ...compassStoreOptions(recordingOptions?.compassDebug),
-  });
-}
-
-// Global store instance with write failure callback.
-//
-// `storeRef` mirrors the same value but emits to subscribers on every swap.
-// Long-lived subscribers (e.g. the HUD tracking-quality subscriber, F1 fix
-// from 2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md)
-// must observe `storeRef` instead of capturing `store` in a closure, or they
-// silently freeze against the boot store after `Start Recording` / replay.
-// Recording options loaded at module init so the boot store — and every
-// `createNewStore` swap — can read `compassDebug` for the alignment opt-ins.
-// `main()` reloads it (harmless) before the rest of init.
+// Recording options loaded at module init so the store can read
+// `compassDebug` for the alignment opt-ins. `main()` reloads it (harmless)
+// before the rest of init.
 let recordingOptions: RecordingOptions = loadRecordingOptions();
 
-let store = createNewStore();
-const storeRef = createStoreRef(store);
+/** The store's storage; the e2e harness mutes it (a recording without AR). */
+const liveStorage = createMutableStorageBackend(
+  new ScenarioWrappingStorageBackend()
+);
+
+// The one live store, for every recording of this page. A new recording
+// resets it (`resetSlamAppState`, keep-list in state/recorder-store.ts) and
+// the views attach again on its recording counter (`followRecordings`).
+// Replay runs on a store of its own and never touches this one.
+const store = createRecorderStore({
+  onWriteFailure: handleWriteFailure,
+  storageBackend: liveStorage,
+  // The compass opt-ins are read when a recording applies them, so a
+  // settings change reaches the next recording. The mapping (incl. the
+  // forward-the-weight-only-with-a-prior rule) lives in
+  // `compassStoreOptions`, where it is unit-tested.
+  readCompassOptions: () => compassStoreOptions(recordingOptions.compassDebug),
+});
 // A release never deletes the folder this page is recording into.
-bindRecordingActive(() => isRecordingActive(storeRef.get().getState(), false));
+bindRecordingActive(() => isRecordingActive(store.getState(), false));
 
 // The in-recording settings wheel (2026-09-02, `?debug=1` only). Mounted once
-// at init; it follows `storeRef` itself, so every store swap re-applies what
-// the tester touched. `null` for every ordinary user - the flag is the only
+// at init; it follows the recordings itself, so each new recording
+// re-applies what the tester touched. `null` for every ordinary user - the flag is the only
 // surface change (see ui/hud-debug-wheel.ts.md).
 let debugWheel: DebugWheel | null = null;
 // The HUD's overflow menu, mounted once at init (its open state is
@@ -357,30 +354,12 @@ let uaChPrefetch: UaChPrefetch = { read: () => null };
 
 // Replay mode handlers — encapsulates all replay state and event handlers
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
-const replayHandlers = createReplayHandlers({
-  setStore: (newStore) => {
-    // A replay store must not be driven by the debug wheel (a recording made
-    // without it would replay against the tester's live config); suspend
-    // BEFORE the swap so the wheel's store-follower sees a suspended wheel.
-    debugWheel?.suspend();
-    store = newStore;
-    storeRef.set(newStore);
-  },
-});
+const replayHandlers = createReplayHandlers();
 
 // Recording session handlers — encapsulates start/stop recording lifecycle
 // (Finding #7 decomposition Step 3: extracted from main.ts to recording/recording-session-handlers.ts)
 const recordingSessionHandlers = createRecordingSessionHandlers({
   getStore: () => store,
-  setStore: (newStore) => {
-    store = newStore;
-    storeRef.set(newStore);
-    // A recording store: the wheel drives it again (see the replay swap
-    // above). AFTER the swap, so `resume()` applies to the new store and
-    // never to the outgoing, possibly replay, one (PR #407 review).
-    debugWheel?.resume();
-  },
-  rebindTrackingStore,
   // The per-recording quality-gate Worker analyzer: stored in main's
   // `activeImageQualityAnalyzer` ref, which the stable wrapper passed to
   // initAR (`imageCapture.qualityAnalyzer`) delegates to.
@@ -403,7 +382,6 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
       nowEpochMs: () => Date.now(),
       sources: RECORDER_PERF_SOURCES,
     }),
-  createNewStore,
   getRecordingOptions: () => recordingOptions,
   getMapOverlay: () => arSessionResources.mapOverlay,
   getQrSightingFeeder: () => arSessionResources.qrSightingFeeder,
@@ -726,7 +704,7 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
  *   initAR() throws on a live session, so a preserved session would make the
  *   first Enter AR after the reset fail; see
  *   GpsPlusSlamJs_Docs docs/2026-07-04-2319-soft-reset-end-ar-session-plan.md)
- * - Store (fresh Redux store for new session)
+ * - Store (reset for the new session; the keep-list survives)
  * - Session/scenario names
  * - Sync manager, trackers, map overlay
  * - OPFS session-level handles (actions/frames dirs)
@@ -762,20 +740,15 @@ export async function resetForNewRecording(): Promise<void> {
   // Reset recording-level counters
   gpsEventVisualizer.clearAll();
 
-  // The fresh store starts with no ref points: keep the imported ones to
+  // The reset store starts with no ref points: keep the imported ones to
   // carry over while the read folder stays granted. The finished session's
-  // own marks stay behind with it.
+  // own marks go with the reset.
   const importedEntries = selectImportedRefPointEntries(
     store.getState().refPoints
   );
 
-  // Fresh store for next session. The debug wheel follows storeRef; a wheel
-  // suspended by a replay swap must be resumed onto the new live store or it
-  // would silently hold every change (PR #409 review) - same order as the
-  // recording swap above: store first, resume after.
-  store = createNewStore();
-  storeRef.set(store);
-  debugWheel?.resume();
+  // The store as a fresh one for the next session; the views attach again.
+  store.dispatch(resetSlamAppState());
 
   // --- Reset storage (preserve OPFS root, clear session handles) ---
   resetForNewSession();
@@ -792,7 +765,7 @@ export async function resetForNewRecording(): Promise<void> {
   replaceScreenState('setup');
 
   // If folder permission is still valid, carry the imported ref points into
-  // the new store and show their count
+  // the reset store and show their count
   if (folderStillGranted) {
     store.dispatch(setImportedRefPointEntries([...importedEntries]));
     // Defensive: getReadFolderHandle() should be non-null when folderStillGranted
@@ -937,7 +910,7 @@ function mountHudMenu(): HudOverflowMenu | null {
       getDebugPanel: () => debugWheel,
       getRevisitLog: () => revisitLog?.() ?? null,
     }),
-    isRecording: () => storeRef.get().getState().recording.isRecording,
+    isRecording: () => store.getState().recording.isRecording,
     keepOut: () =>
       HUD_MENU_KEEP_OUT_IDS.flatMap((id) => {
         const el = document.getElementById(id);
@@ -972,7 +945,7 @@ function wireUnfinishedRecordingsSheet(): void {
   const roots = unfinishedSheetRoots();
   if (roots === null) return;
   const actions = createUnfinishedSheetActions({
-    getStore: () => storeRef.get(),
+    getStore: () => store,
     load: loadUnfinishedRecordings,
     release: releaseRecordingFolder,
     complete: completeZip,
@@ -1007,7 +980,7 @@ function wireUnfinishedRecordingsSheet(): void {
     win: window,
   });
   wireUnfinishedSheet(
-    storeRef,
+    store,
     roots,
     actions,
     setUnfinishedBlock,
@@ -1083,8 +1056,7 @@ async function main(): Promise<void> {
         void recordingSessionHandlers.handleBackDuringRecording();
       },
     },
-    // Bug 9 fix: pass a getter so navigation always resolves the current store
-    // (store is replaced on each soft reset via createNewStore())
+    // A getter, as navigation takes it; the store is the one live store.
     () => store
   );
 
@@ -1118,13 +1090,13 @@ async function main(): Promise<void> {
 
   // The in-recording settings wheel (2026-09-02, `?debug=1` only): mounted
   // here at init, not on AR entry, so it exists in every HUD state and in
-  // the e2e harness, which never enters a real AR session. It follows
-  // `storeRef` itself and dispatches nothing until touched.
+  // the e2e harness, which never enters a real AR session. It follows the
+  // recordings itself and dispatches nothing until touched.
   if (debugUiEnabledFromSearch(window.location.search) && !debugWheel) {
     const overlayRoot = document.getElementById('app');
     if (overlayRoot) {
       sunCheckUi = createRecorderSunCheck({
-        storeRef,
+        store,
         appContainer: overlayRoot,
         getScene,
         getArWorldGroup,
@@ -1137,7 +1109,7 @@ async function main(): Promise<void> {
       });
       const sunCheck = sunCheckUi;
       debugWheel = createDebugWheel({
-        storeRef,
+        store,
         overlayRoot,
         onSunCheckChange: (on) => sunCheck.setEnabled(on),
       });
@@ -1167,8 +1139,8 @@ async function main(): Promise<void> {
   });
 
   // The Stop button's step label and the summary's zip controls follow the
-  // store's sessionExport slice (and every store swap).
-  wireSessionExportView(storeRef, {
+  // store's sessionExport slice.
+  wireSessionExportView(store, {
     renderSummary: renderSessionExport,
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
@@ -1176,7 +1148,7 @@ async function main(): Promise<void> {
   // The setup screen's blocking sheet: recordings whose zip on the phone
   // is incomplete. Each one is completed (into the picked file, or a new
   // one) or its loss accepted before the next recording; until then Enter
-  // AR stays disabled. Each store swap loads the list again.
+  // AR stays disabled. Each new recording loads the list again.
   wireUnfinishedRecordingsSheet();
   // Ask the browser to keep this origin's storage when the disk runs low;
   // the answer is only logged (storage-space.ts logs a refusal).
@@ -1328,7 +1300,7 @@ async function handleRequestPermissions(): Promise<void> {
  * logged and shown, when `what` is refused.
  */
 function refuseBlockedStart(what: string): boolean {
-  if (!selectStartBlocked(selectUnfinishedSheet(storeRef.get().getState()))) {
+  if (!selectStartBlocked(selectUnfinishedSheet(store.getState()))) {
     return false;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
@@ -1443,9 +1415,9 @@ async function enterAr(): Promise<void> {
       // slice and the XRReferenceSpace reset event listener. When tracking
       // resumes after an origin reset (Case 2), the store's
       // odometryTrackingRestarted reducer clears stale data and accumulates
-      // offsets so alignment continues correctly across resets. Recordings
-      // swap the store mid-session via rebindTrackingStore (see
-      // recording-session-handlers).
+      // offsets so alignment continues correctly across resets. The store
+      // is the one live store; a new recording resets it and keeps its
+      // tracking slice.
       tracking: {
         store,
         onRestarted: (payload) => {
@@ -1555,7 +1527,7 @@ async function enterAr(): Promise<void> {
         options: recordingOptions,
         scope: arSessionScope,
         resources: arSessionResources,
-        storeRef,
+        store,
         onQrLevelState: (text, state) => {
           qrHud.noteLevelState(text, state);
           refreshQrStatus();
@@ -1587,11 +1559,9 @@ async function enterAr(): Promise<void> {
     updateStatus('AR active - Tap Start to record');
 
     // Subscribe to tracking quality changes so the HUD reflects alignment
-    // health. Goes through `storeRef` so the subscription follows every
-    // store swap (Start Recording / replay) — see F1 in
-    // `docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md`.
+    // health, attached again at each new recording.
     const unsubscribeTrackingQuality = subscribeHudToTrackingQuality({
-      storeRef,
+      store,
       updateHud: updateTrackingQuality,
     });
     arSessionScope.add(
@@ -1944,10 +1914,7 @@ if (
       ensureMapBrowserRoot,
       getDebugWheel: () => debugWheel,
       getStore: () => store,
-      setStore: (newStore) => {
-        store = newStore;
-        storeRef.set(newStore);
-      },
+      muteLiveWrites: () => liveStorage.mute(),
       setRevisitLog: (text) => {
         revisitLog = text === null ? null : () => text;
       },

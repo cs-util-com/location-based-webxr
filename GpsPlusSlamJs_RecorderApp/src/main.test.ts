@@ -114,7 +114,15 @@ const {
             typeof mockState.refPoints
           >['entries'],
         };
-      } else if (action?.type === 'refPoints/resetRefPoints') {
+      } else if (
+        action?.type === 'refPoints/resetRefPoints' ||
+        action?.type === 'slamApp/resetState'
+      ) {
+        // A reset (a new recording) also drops the packaging slice, as the
+        // real store's reset does, so a test sees what a reset drops.
+        if (action.type === 'slamApp/resetState') {
+          delete (mockState as Record<string, unknown>).sessionExport;
+        }
         mockState.refPoints = { entries: [] };
       } else if (action?.type?.startsWith('sessionExport/')) {
         // The packaging job reads its own start back, so the slice runs its
@@ -184,8 +192,8 @@ vi.mock('./state/recorder-store', async () => {
   );
   return {
     ...actual,
-    // A new store starts with a fresh packaging slice and no ref points,
-    // like the real one, so a test sees what a store swap drops.
+    // The store starts with a fresh packaging slice and no ref points, like
+    // the real one.
     createRecorderStore: () => {
       delete (mockState as Record<string, unknown>).sessionExport;
       mockState.refPoints = { entries: [] };
@@ -196,6 +204,8 @@ vi.mock('./state/recorder-store', async () => {
 
 // Mock dependencies that handleScenarioChange uses
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   setCurrentScenario: vi.fn().mockResolvedValue(null),
   getCurrentScenarioHandle: vi.fn().mockReturnValue(null),
   initStorage: vi.fn().mockResolvedValue([]),
@@ -492,7 +502,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopImageCapture: vi.fn(),
   startDepthCapture: vi.fn(),
   stopDepthCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   getScene: vi.fn().mockReturnValue(null),
   getCamera: vi.fn().mockReturnValue(null),
   getArWorldGroup: vi.fn().mockReturnValue(null),

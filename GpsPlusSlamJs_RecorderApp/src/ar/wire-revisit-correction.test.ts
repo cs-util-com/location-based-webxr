@@ -4,7 +4,7 @@
  * the library's worker would post. The exact re-placement is the
  * registry's own test; here the wiring is pinned: off means nothing runs,
  * captures and depth reach the worker, a correction is recorded with the
- * session and moves the tiles placed before it, a store swap and the
+ * session and moves the tiles placed before it, a new recording and the
  * session end are followed.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

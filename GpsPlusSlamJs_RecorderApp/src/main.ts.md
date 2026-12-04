@@ -32,9 +32,8 @@ This module is the entry point that runs on page load. It also exports the follo
    `onFrame` tick, `onSessionEnd`) and passes it as `initAR()`'s 4th argument
    (the framework's pre-init setters were folded into `initAR` — surface
    reduction step 1). The closures read module-level `let`s at fire time, so
-   resources created after init (and per-recording swaps) are picked up.
-   Mid-session mutations go through two narrow seams: the framework's
-   `rebindTrackingStore` (store swap per recording) and main's
+   resources created after init (and per recording) are picked up.
+   Mid-session mutations go through one narrow seam: main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
    null). The current recording's perf samples live in the

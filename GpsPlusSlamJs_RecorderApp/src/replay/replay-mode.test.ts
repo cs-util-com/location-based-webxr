@@ -397,12 +397,12 @@ describe('replay-mode', () => {
 
     const deps = mockWireArSpaceCorrection.mock.calls[0]![0] as {
       arWorldGroup: unknown;
-      storeRef: { get(): unknown };
+      store: unknown;
       enabled: boolean;
     };
     expect(deps.enabled).toBe(false);
     expect(deps.arWorldGroup).toEqual({ name: 'mock-arWorldGroup' });
-    expect(deps.storeRef.get()).toBe(controller.getStore());
+    expect(deps.store).toBe(controller.getStore());
     const gpsSource = vi.mocked(gpsEventVisualizer.setSceneSource).mock
       .calls[0]![0]!;
     expect(gpsSource.getArWorldGroup()).toBe(mockCorrection.arContent);
@@ -809,7 +809,7 @@ describe('replay-mode', () => {
     );
     expect(wireFrameTileSubscribers).toHaveBeenCalledTimes(1);
     const opts = vi.mocked(wireFrameTileSubscribers).mock.calls[0][0];
-    expect(opts.storeRef.get()).toBe(controller.getStore());
+    expect(opts.store).toBe(controller.getStore());
   });
 
   it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage, Step 4)', async () => {
