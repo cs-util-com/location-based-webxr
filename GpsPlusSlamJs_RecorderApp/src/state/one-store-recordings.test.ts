@@ -139,9 +139,15 @@ const imported: RefPointEntry[] = [
   },
 ];
 
-/** The AR session before the first recording: tracking and imported marks. */
+/**
+ * The AR session before the first recording: tracking, lost once with an
+ * origin reset and found again, and imported marks.
+ */
 function enterAr(store: RecorderStore): void {
   for (let i = 0; i < 5; i++) store.dispatch(pose(i));
+  store.dispatch(poseLost());
+  store.dispatch(originReset(null));
+  for (let i = 5; i < 8; i++) store.dispatch(pose(i));
   store.dispatch(setImportedRefPointEntries(imported));
 }
 
@@ -251,6 +257,36 @@ async function recordWithStorePerRecording(
   return sessions(written);
 }
 
+/**
+ * Every slice outside the designed keep-list is as a new store's after the
+ * reset, so a slice added to the keep-list by mistake (one a recording
+ * fills but never saves, which the saved actions would not show) fails here.
+ */
+function expectFreshOutsideKeepList(
+  store: RecorderStore,
+  debug: CompassDebugOptions | undefined
+): void {
+  const fresh = createRecorderStore({
+    storageBackend: new NullStorageBackend(),
+    readCompassOptions: () => compassStoreOptions(debug),
+  }).getState() as unknown as Record<string, unknown>;
+  const state = store.getState() as unknown as Record<string, unknown>;
+  // Spelled out here, not read from RECORDER_KEEP_ON_RESET: a slice added
+  // to that list must fail this check, not widen it.
+  const kept = [
+    'scenario',
+    'routing',
+    'unfinishedSheet',
+    'qrDetected',
+    'recordingCounter',
+  ];
+  const cleared = Object.keys(state).filter((key) => !kept.includes(key));
+  expect(Object.keys(state).sort()).toEqual(Object.keys(fresh).sort());
+  for (const key of cleared) {
+    expect({ key, value: state[key] }).toEqual({ key, value: fresh[key] });
+  }
+}
+
 /** The new design: one store, reset at both of those points. */
 async function recordWithOneStore(
   debug: CompassDebugOptions | undefined,
@@ -266,6 +302,7 @@ async function recordWithOneStore(
   store.dispatch(resetSlamAppState());
   store.dispatch(setImportedRefPointEntries(imported));
   store.dispatch(resetSlamAppState());
+  expectFreshOutsideKeepList(store, debug);
   await record(store, script.second, T0 + 600_000);
   return { sessions: sessions(written), store };
 }
