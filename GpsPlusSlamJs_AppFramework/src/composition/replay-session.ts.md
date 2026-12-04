@@ -18,9 +18,12 @@ build on it; an app adds its own layers through `wireLayers`. It lives in
     `loadActionsFromZip` (storage/zip-reader). The framework does **not** migrate
     old-era recordings (dependency direction — see the 2026-05-19 loader doc).
   - `options.container: HTMLElement` — receives the desktop replay canvas.
-  - `options.store?: SlamAppStore` — defaults to a fresh framework store with
-    `NullStorageBackend` and `enableDevChecks:false` (high-throughput replay).
-    Inject only to add app slices; it MUST carry the framework recording slice.
+  - `options.store?: SlamAppStore<ReducersMapObject>`: defaults to a fresh
+    framework store with `NullStorageBackend` and `enableDevChecks:false`
+    (high-throughput replay). Inject only to add app slices; it MUST carry the
+    framework recording slice. Typed like the store `ReplayEngine.play` takes,
+    so an app store whose root state is its own interface (the RecorderApp's
+    `RecorderStore`) fits; `getStore()` still returns the framework view.
   - `options.occupancy?: ReplayOccupancyConfig` — `{ enabled=true, cellSizeM=0.15,
 minObservations=1, showCubes=true, showOcclusionMesh=true, refreshIntervalMs=250 }`.
   - `options.timestampOf?: ActionTimestampReader`: how each action's pacing

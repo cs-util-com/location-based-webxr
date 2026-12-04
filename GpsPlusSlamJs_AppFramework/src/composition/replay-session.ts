@@ -28,6 +28,7 @@
  */
 
 import * as THREE from 'three';
+import type { ReducersMapObject } from '@reduxjs/toolkit';
 import {
   createSlamAppStore,
   type SlamAppStore,
@@ -90,9 +91,11 @@ export interface StartReplaySessionOptions {
   /**
    * Store to replay into. Defaults to a fresh framework store with no
    * persistence (`NullStorageBackend`). Inject one only to add app-specific
-   * slices; it MUST carry the framework recording slice.
+   * slices; it MUST carry the framework recording slice. Typed as the store
+   * the engine dispatches into, so an app store whose state type has no
+   * index signature (an app's own root state interface) fits too.
    */
-  readonly store?: SlamAppStore;
+  readonly store?: SlamAppStore<ReducersMapObject>;
   /** Occupancy reconstruction config (see {@link ReplayOccupancyConfig}). */
   readonly occupancy?: ReplayOccupancyConfig;
   /**
@@ -181,7 +184,7 @@ export function startReplaySession(
   const occupancyConfig = options.occupancy ?? {};
   const occupancyEnabled = occupancyConfig.enabled ?? true;
 
-  const store =
+  const store: SlamAppStore<ReducersMapObject> =
     options.store ??
     createSlamAppStore({
       storageBackend: new NullStorageBackend(),

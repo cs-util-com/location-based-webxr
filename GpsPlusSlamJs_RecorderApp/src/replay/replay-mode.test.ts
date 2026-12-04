@@ -19,6 +19,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type * as ReplaySessionModule from 'gps-plus-slam-app-framework/composition/replay-session';
 
 // Mock heavy dependencies that need DOM/WebGL
 vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
@@ -63,7 +64,7 @@ vi.mock('../ui/ref-point-map-markers', () => ({
   wireRefPointMapMarkers: mockWireRefPointMapMarkers,
 }));
 
-vi.mock('gps-plus-slam-app-framework/state/store-subscribers', () => ({
+vi.mock('gps-plus-slam-app-framework/composition/store-subscribers', () => ({
   wireStoreSubscribers: vi.fn(() => vi.fn()), // returns unsubscribe fn
 }));
 
@@ -186,6 +187,15 @@ vi.mock(
     }),
   })
 );
+// The framework's replay session runs for real; the spy only records how
+// replay mode calls it.
+vi.mock(
+  'gps-plus-slam-app-framework/composition/replay-session',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof ReplaySessionModule>();
+    return { ...actual, startReplaySession: vi.fn(actual.startReplaySession) };
+  }
+);
 vi.mock('../visualization/wire-occupancy-grid-subscribers', () => ({
   wireOccupancyGridSubscribers: vi.fn(() => vi.fn()),
 }));
@@ -194,7 +204,9 @@ import { startReplayMode } from './replay-mode.js';
 import { wireOccupancyGridSubscribers } from '../visualization/wire-occupancy-grid-subscribers';
 import { createPerfStatsOverlay } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 import { loadRecording } from '../storage/recording-loader';
-import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
+import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/composition/store-subscribers';
+import { startReplaySession } from 'gps-plus-slam-app-framework/composition/replay-session';
+import { recorderActionTimestamp } from './recorder-action-timestamp';
 import type { MapData } from 'gps-plus-slam-app-framework/visualization/map-data';
 import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import { createRecorderStore } from '../state/recorder-store';
@@ -447,6 +459,41 @@ describe('replay-mode', () => {
 
   // --- Store subscriber wiring (R6) ---
 
+  it('replays through the framework replay session with its store, the Recorder pacing reader and no framework occupancy', async () => {
+    // Why: replay mode is the framework's replay session plus the Recorder's
+    // own layers. The session must get the Recorder store, pace by the
+    // Recorder's reader (ref point marks), and leave occupancy to the
+    // Recorder's own stack so the cubes are not built twice.
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+
+    expect(startReplaySession).toHaveBeenCalledTimes(1);
+    const options = vi.mocked(startReplaySession).mock.calls[0]![0];
+    expect(options.store).toBe(controller.getStore());
+    expect(options.timestampOf).toBe(recorderActionTimestamp);
+    expect(options.occupancy).toEqual({ enabled: false });
+    expect(options.actions).toHaveLength(3);
+    expect(options.wireLayers).toBeInstanceOf(Function);
+    controller.dispose();
+  });
+
+  it('subscribes the Recorder layers before the shared bridge and the ref point map markers after it', async () => {
+    // Why: Redux calls listeners in subscription order. Before replay mode
+    // ran on the framework session, the frame tiles and the occupancy grid
+    // subscribed before the shared bridge and the ref point map markers
+    // after it; the move must keep that order on every dispatch.
+    const { wireFrameTileSubscribers } =
+      await import('../visualization/wire-frame-tile-subscribers');
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+
+    const order = (fn: unknown) =>
+      vi.mocked(fn as () => unknown).mock.invocationCallOrder[0]!;
+    const bridge = order(wireStoreSubscribers);
+    expect(order(wireFrameTileSubscribers)).toBeLessThan(bridge);
+    expect(order(wireOccupancyGridSubscribers)).toBeLessThan(bridge);
+    expect(order(mockWireRefPointMapMarkers)).toBeGreaterThan(bridge);
+    controller.dispose();
+  });
+
   it('wires store subscribers with the same store used by the engine (R6)', async () => {
     // Why (R6): The store that wireStoreSubscribers receives MUST be the
     // same instance the ReplayEngine dispatches to. If they're different,
@@ -517,7 +564,6 @@ describe('replay-mode', () => {
     expect(controller.setSpeed).toBeInstanceOf(Function);
     expect(controller.dispose).toBeInstanceOf(Function);
     expect(controller.getStore).toBeInstanceOf(Function);
-    expect(controller.getEngine).toBeInstanceOf(Function);
     expect(controller.getActionCount).toBeInstanceOf(Function);
   });
 
@@ -889,11 +935,10 @@ describe('replay-mode', () => {
     // Change speed before play — should not throw
     controller.setSpeed(10);
 
-    const engine = controller.getEngine();
     // Verify internal speed was updated by playing and checking timing
     void controller.play(10);
     await vi.runAllTimersAsync();
 
-    expect(engine.getState()).toBe('completed');
+    expect(controller.getState()).toBe('completed');
   });
 });

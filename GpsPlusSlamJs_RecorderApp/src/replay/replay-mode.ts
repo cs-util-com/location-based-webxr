@@ -1,13 +1,16 @@
 ﻿/**
  * Replay Mode Orchestrator
  *
- * Wires together all replay building blocks from Iterations 1-5 into
- * a single entry point. Creates the store, scene, subscribers, and
- * engine, then returns a controller for UI integration.
+ * Runs a recording on the framework's replay session
+ * (`startReplaySession`): the session owns the scene, the shared
+ * store-to-visuals bridge and the engine; this module creates the Recorder
+ * store, adds the Recorder's own layers through the session's `wireLayers`
+ * hook and returns a controller for UI integration.
  *
  * Key risks addressed:
- * - R6: Store identity — the same store is passed to wireStoreSubscribers
- *   and the ReplayEngine so dispatched actions trigger visualization updates.
+ * - R6: Store identity: the session hands the same store to its
+ *   subscribers and its engine so dispatched actions trigger visualization
+ *   updates.
  * - R7: Error handling — onError callback is wired from config to the engine.
  * - R8: Data flow — zip bytes → loadActionsFromZip → actions → engine.
  *
@@ -19,28 +22,20 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
-import {
-  ReplayEngine,
-  type ReplayAction,
-  type ReplayState,
+import type {
+  ReplayAction,
+  ReplayState,
 } from 'gps-plus-slam-app-framework/state/replay-engine';
 import {
-  initReplayScene,
-  disposeReplayScene,
-  updateOrbitTarget,
-  applyReplayAlignment,
-} from 'gps-plus-slam-app-framework/ar/replay-scene';
-import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
+  startReplaySession,
+  type ReplaySceneHandles,
+  type ReplaySessionLayers,
+} from 'gps-plus-slam-app-framework/composition/replay-session';
 import type { MapData } from 'gps-plus-slam-app-framework/visualization/map-data';
 import { wireRefPointSubscribers } from '../state/ref-point-subscribers';
 import { wireRefPointMapMarkers } from '../ui/ref-point-map-markers';
 import type { Map as LeafletMap } from 'leaflet';
-import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
-import {
-  nueToWebXR,
-  nueQuaternionToWebXR,
-} from 'gps-plus-slam-app-framework/ar/nue-webxr-conversions';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { loadRecording } from '../storage/recording-loader.js';
 import { createStoreRef } from '../state/store-ref';
@@ -57,7 +52,6 @@ import {
   createPerfStatsOverlay,
   type PerfStatsOverlayHandle,
 } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
-import * as THREE from 'three';
 
 const log = createLogger('ReplayMode');
 
@@ -100,8 +94,6 @@ export interface ReplayModeController {
   setSpeed(factor: number): void;
   /** Get the current engine state */
   getState(): ReplayState;
-  /** Get the underlying ReplayEngine */
-  getEngine(): ReplayEngine;
   /** Get the replay store (R6: same instance used by subscribers) */
   getStore(): RecorderStore;
   /** Get the total number of loaded actions */
@@ -163,105 +155,20 @@ export async function startReplayMode(
     enableCompassWebXRConsistency: false,
   });
 
-  // Initialize Three.js replay scene (no WebXR)
-  const replaySceneState = initReplayScene(config.container);
-  log.info('Replay scene initialized');
-
-  // AR-space content correction, the same wiring as live: the recorded
-  // relocalization observations move the fused markers and the frame tiles
-  // of the old frame back onto their place, as they did in the session.
-  // The setting is re-read per replay. Best-effort: a wiring failure is
-  // logged inside and replay goes on uncorrected.
-  const correction = wireArSpaceCorrection({
-    arWorldGroup: replaySceneState.arWorldGroup,
-    storeRef: createStoreRef(store),
-    enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
-  });
-  const { arContent, onPlaced: onContentPlaced } = correction;
-
-  // The replay scene OWNS its scene graph (surface-reduction step 2 — the
-  // old webxr-session setScene/setArWorldGroup injection is gone), so the
-  // scene-reading singleton visualizers wired below must be pointed at the
-  // replay references explicitly. dispose() restores the live-session
-  // defaults so a later AR session parents markers correctly again.
-  gpsEventVisualizer.setSceneSource({
-    getScene: () => replaySceneState.scene,
-    getArWorldGroup: () => arContent ?? replaySceneState.arWorldGroup,
-  });
-  refPointVisualizer.setSceneSource(() => replaySceneState.scene);
-
-  // F3.5 — frame tiles for add2dImage actions, so the 2D camera frames
-  // recorded during the original session reappear as textured planes in the
-  // replay scene (visualization/frame-tile-stack.ts — the same stack as
-  // live). Failure here (e.g. zip lacks a frames/ subdir) must not crash
-  // replay, so the wire-up is best-effort. No tile cap in replay (full-path
-  // coverage, Step 4); the display divisor is re-read per replay so an old
-  // recording renders at the current setting (D7-resolution).
-  let disposeFrameTiles: (() => void) | null = null;
+  // Frame tile bytes come from the zip's frames/ entries. Read before the
+  // session starts, because the session wires the layers synchronously. A
+  // zip without frames must not stop replay, so a failure here only drops
+  // the frame tiles.
+  let frameBlobSource: Awaited<
+    ReturnType<typeof createZipFrameBlobSource>
+  > | null = null;
   try {
-    disposeFrameTiles = wireFrameTileStack({
-      arWorldGroup: replaySceneState.arWorldGroup,
-      storeRef: createStoreRef(store),
-      blobSource: await createZipFrameBlobSource(zipData),
-      divisor: loadRecordingOptions().frameTileDisplay.divisor,
-      ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
-    });
+    frameBlobSource = await createZipFrameBlobSource(zipData);
   } catch (err) {
     log.warn(
       'Frame tile visualizer wiring skipped; replay continues without frame tiles',
       err
     );
-  }
-
-  // Occupancy stack — recordDepthSample actions re-dispatched during replay
-  // rebuild the voxel grid in the replay scene (port plan Iter 5), through
-  // the same stack as live (visualization/occupancy-stack.ts), at the user's
-  // CURRENT settings: re-quantizable per replay without re-capturing
-  // (2026-06-13 occupancy-grid-settings review, item 1; the depth cadence
-  // likewise, 2026-06-22 plan §2). Recordings made before intrinsics capture
-  // carry no projectionMatrix, so their samples are skipped and the grid
-  // simply stays empty. Live occlusion is live-AR-only (replay has no depth
-  // stream); the stack honours only the persistent flag. Best-effort like the
-  // frame tiles above — `loadRecordingOptions` is self-defending (validated
-  // default on any storage error).
-  let occupancyStack: OccupancyStackHandle | null = null;
-  try {
-    const replayOptions = loadRecordingOptions();
-    occupancyStack = wireOccupancyStack({
-      arWorldGroup: replaySceneState.arWorldGroup,
-      storeRef: createStoreRef(store),
-      occupancy: replayOptions.occupancy,
-      depthIntervalMs: replayOptions.depth.intervalMs,
-      showCubes: true,
-      logContext: 'during replay',
-    });
-  } catch (err) {
-    log.warn(
-      'Occupancy grid wiring skipped; replay continues without depth cubes',
-      err
-    );
-  }
-
-  // Perf stats overlay (visualization.statsOverlay — Step 0 of the 2026-07-03
-  // long-session fps plan; the one visualization toggle that ALSO applies to
-  // replay, since replay frame time matters for the same investigation). The
-  // replay scene's render loop is module-private in the framework, so the
-  // panels are advanced by their own rAF loop — rAF fires once per browser
-  // frame, so the measured cadence equals the replay render cadence.
-  // Best-effort like the visualizers above.
-  let statsOverlay: PerfStatsOverlayHandle | null = null;
-  let statsRafId: number | null = null;
-  try {
-    if (loadRecordingOptions().visualization.statsOverlay) {
-      statsOverlay = createPerfStatsOverlay(config.container);
-      const statsTick = (): void => {
-        statsOverlay?.update();
-        statsRafId = requestAnimationFrame(statsTick);
-      };
-      statsRafId = requestAnimationFrame(statsTick);
-    }
-  } catch (err) {
-    log.warn('Stats overlay skipped; replay continues without it', err);
   }
 
   // Map overlay proxy — delegates to a late-bound real overlay so the
@@ -276,46 +183,34 @@ export async function startReplayMode(
     },
   };
 
-  // R6: Wire store subscribers with THE SAME store the engine will dispatch to.
-  // This ensures dispatched replay actions trigger visualization updates.
-  //
-  // NOTE: onNewGpsPosition is intentionally omitted. The onNewOdomPose
-  // callback updates arpose with the recorded trajectory pose, but it no
-  // longer drives the orbit target. Instead, onAlignmentSnapshot (Issue #3)
-  // updates the orbit target only when alignment snapshots are created,
-  // centering the orbit camera on the system's best-estimate GPS position.
-  const unsubscribe = wireStoreSubscribers(store, {
-    // Each alignment lands exactly, in the frame it arrives (no smoothing).
-    applyAlignmentMatrix: applyReplayAlignment,
-    gpsEventVisualizer,
-    mapOverlay: mapOverlayProxy, // Proxy delegates to real overlay once set via setMapOverlay()
-    // 6.2: Update arpose Object3D with recorded odom pose during replay.
-    // The arpose node sits between arWorldGroup and camera; writing the
-    // recorded pose here makes the camera follow the recorded trajectory
-    // while user controls only affect the camera's local offset. The node is
-    // the replay scene's OWN arpose (initReplayScene return) — webxr-session's
-    // getArPose was deleted with the rest of the replay injection surface.
-    onNewOdomPose: (odomPosition, odomRotation) => {
-      const arpose = replaySceneState.arpose;
-      // Convert NUE→WebXR so (alignment × W2N) × WebXR_pos = alignment × NUE_pos
-      const webxrPos = nueToWebXR(odomPosition);
-      arpose.position.fromArray(webxrPos);
-      // Rotation is now NUE in state — convert back to WebXR for arpose
-      // (arpose sits below basisChangeNode in WebXR-local space)
-      const webxrRot = nueQuaternionToWebXR(odomRotation);
-      arpose.quaternion.fromArray(webxrRot);
-    },
-    // Issue #3: Update orbit target when alignment snapshots are created.
-    // The snapshot NUE position is in scene-root space (A_k × p_k), so it
-    // can be passed directly to updateOrbitTarget.
-    onAlignmentSnapshot: (() => {
-      const snapshotPos = new THREE.Vector3();
-      return (nuePosition: readonly number[]) => {
-        snapshotPos.fromArray(nuePosition);
-        updateOrbitTarget(snapshotPos);
-      };
-    })(),
+  // The framework's replay session builds the desktop scene, the shared
+  // store-to-visuals bridge (exact alignment, GPS event markers, the
+  // recorded trajectory driving arpose, orbit target on alignment
+  // snapshots) and the engine (R6: one store for subscribers and engine).
+  // The Recorder adds its own layers on that scene through wireLayers, and
+  // keeps its own occupancy stack, so the framework's is off. The engine is
+  // paced by the Recorder's reader: it reads the ref point entries' mark
+  // times, which the framework does not know.
+  const session = startReplaySession({
+    actions,
+    container: config.container,
+    store,
+    occupancy: { enabled: false },
+    timestampOf: recorderActionTimestamp,
+    wireLayers: (scene) =>
+      wireRecorderLayers(scene, {
+        store,
+        container: config.container,
+        frameBlobSource,
+        mapOverlay: mapOverlayProxy,
+      }),
+    onProgress: config.onProgress,
+    onComplete: config.onComplete,
+    onError: config.onError,
   });
+
+  // Subscribed after the session's bridge, as before the move to the
+  // framework session, so the subscriber order on each dispatch is unchanged.
   const unsubscribeRefPoints = wireRefPointSubscribers(
     store,
     refPointVisualizer
@@ -334,14 +229,6 @@ export async function startReplayMode(
     dotSizePx: 20,
   });
 
-  // Create and configure the replay engine
-  // Paced by the Recorder's reader: it reads the ref point entries'
-  // mark times, which the framework's engine does not know.
-  const engine = new ReplayEngine({ timestampOf: recorderActionTimestamp });
-  engine.onProgress(config.onProgress);
-  engine.onComplete(config.onComplete);
-  engine.onError(config.onError);
-
   let disposed = false;
 
   const controller: ReplayModeController = {
@@ -349,27 +236,23 @@ export async function startReplayMode(
       if (disposed) {
         return Promise.resolve();
       }
-      return engine.play(actions, store, speedFactor);
+      return session.play(speedFactor);
     },
 
     pause(): void {
-      engine.pause();
+      session.pause();
     },
 
     resume(): Promise<void> {
-      return engine.resume();
+      return session.resume();
     },
 
     setSpeed(factor: number): void {
-      engine.setSpeed(factor);
+      session.setSpeed(factor);
     },
 
     getState(): ReplayState {
-      return engine.getState();
-    },
-
-    getEngine(): ReplayEngine {
-      return engine;
+      return session.getState();
     },
 
     getStore(): RecorderStore {
@@ -393,28 +276,166 @@ export async function startReplayMode(
       }
       disposed = true;
 
-      engine.dispose();
-      unsubscribe();
       unsubscribeRefPoints();
       refPointMapMarkers.unsubscribe();
-      disposeFrameTiles?.();
-      occupancyStack?.dispose();
-      occupancyStack = null;
-      if (statsRafId !== null) {
-        cancelAnimationFrame(statsRafId);
-        statsRafId = null;
-      }
-      statsOverlay?.dispose();
-      // Restore the live-session scene sources BEFORE the replay scene is
-      // torn down so no visualizer can parent a marker into a disposed scene,
-      // and a later live AR session gets the default wiring back.
-      gpsEventVisualizer.setSceneSource(null);
-      refPointVisualizer.setSceneSource(null);
-      correction.dispose();
-      disposeReplayScene();
+      // The session stops the engine, detaches its bridge, restores the
+      // GPS marker scene source, releases the Recorder layers (see
+      // wireRecorderLayers) and tears the replay scene down last.
+      session.dispose();
       log.info('Replay mode disposed');
     },
   };
 
   return controller;
+}
+
+// ---------------------------------------------------------------------------
+// Recorder layers on the replay scene
+// ---------------------------------------------------------------------------
+
+interface RecorderLayerDeps {
+  readonly store: RecorderStore;
+  readonly container: HTMLElement;
+  readonly frameBlobSource: Awaited<
+    ReturnType<typeof createZipFrameBlobSource>
+  > | null;
+  readonly mapOverlay: NonNullable<ReplaySessionLayers['mapOverlay']>;
+}
+
+/**
+ * The Recorder's own layers on the framework replay scene: the AR-space
+ * content correction, the ref point scene source, the frame tiles, the
+ * occupancy stack and the stats overlay. Each optional layer is
+ * best-effort: a failure is logged and replay goes on without it.
+ */
+function wireRecorderLayers(
+  scene: ReplaySceneHandles,
+  deps: RecorderLayerDeps
+): ReplaySessionLayers {
+  const { store } = deps;
+
+  // AR-space content correction, the same wiring as live: the recorded
+  // relocalization observations move the fused markers and the frame tiles
+  // of the old frame back onto their place, as they did in the session.
+  // The setting is re-read per replay. Best-effort: a wiring failure is
+  // logged inside and replay goes on uncorrected.
+  const correction = wireArSpaceCorrection({
+    arWorldGroup: scene.arWorldGroup,
+    storeRef: createStoreRef(store),
+    enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
+  });
+  const { arContent, onPlaced: onContentPlaced } = correction;
+
+  // The replay scene OWNS its scene graph, so the scene-reading singleton
+  // visualizers must be pointed at the replay references explicitly (the
+  // session does this for the GPS event markers, parented under
+  // markerParent). dispose() restores the live-session default so a later
+  // AR session parents markers correctly again.
+  refPointVisualizer.setSceneSource(() => scene.scene);
+
+  // F3.5: frame tiles for add2dImage actions, so the 2D camera frames
+  // recorded during the original session reappear as textured planes in the
+  // replay scene (visualization/frame-tile-stack.ts, the same stack as
+  // live). No tile cap in replay (full-path coverage, Step 4); the display
+  // divisor is re-read per replay so an old recording renders at the
+  // current setting (D7-resolution).
+  let disposeFrameTiles: (() => void) | null = null;
+  if (deps.frameBlobSource) {
+    try {
+      disposeFrameTiles = wireFrameTileStack({
+        arWorldGroup: scene.arWorldGroup,
+        storeRef: createStoreRef(store),
+        blobSource: deps.frameBlobSource,
+        divisor: loadRecordingOptions().frameTileDisplay.divisor,
+        ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
+      });
+    } catch (err) {
+      log.warn(
+        'Frame tile visualizer wiring skipped; replay continues without frame tiles',
+        err
+      );
+    }
+  }
+
+  // Occupancy stack: recordDepthSample actions re-dispatched during replay
+  // rebuild the voxel grid in the replay scene (port plan Iter 5), through
+  // the same stack as live (visualization/occupancy-stack.ts), at the user's
+  // CURRENT settings: re-quantizable per replay without re-capturing
+  // (2026-06-13 occupancy-grid-settings review, item 1; the depth cadence
+  // likewise, 2026-06-22 plan §2). Recordings made before intrinsics capture
+  // carry no projectionMatrix, so their samples are skipped and the grid
+  // simply stays empty. Live occlusion is live-AR-only (replay has no depth
+  // stream); the stack honours only the persistent flag. Best-effort like the
+  // frame tiles above; `loadRecordingOptions` is self-defending (validated
+  // default on any storage error).
+  let occupancyStack: OccupancyStackHandle | null = null;
+  try {
+    const replayOptions = loadRecordingOptions();
+    occupancyStack = wireOccupancyStack({
+      arWorldGroup: scene.arWorldGroup,
+      storeRef: createStoreRef(store),
+      occupancy: replayOptions.occupancy,
+      depthIntervalMs: replayOptions.depth.intervalMs,
+      showCubes: true,
+      logContext: 'during replay',
+    });
+  } catch (err) {
+    log.warn(
+      'Occupancy grid wiring skipped; replay continues without depth cubes',
+      err
+    );
+  }
+
+  const stats = mountStatsOverlay(deps.container);
+
+  return {
+    markerParent: arContent,
+    mapOverlay: deps.mapOverlay,
+    dispose(): void {
+      disposeFrameTiles?.();
+      occupancyStack?.dispose();
+      occupancyStack = null;
+      stats.dispose();
+      // Restore the live-session scene source BEFORE the replay scene is
+      // torn down so no visualizer can parent a marker into a disposed
+      // scene, and a later live AR session gets the default wiring back.
+      refPointVisualizer.setSceneSource(null);
+      correction.dispose();
+    },
+  };
+}
+
+/**
+ * Perf stats overlay (visualization.statsOverlay, Step 0 of the 2026-07-03
+ * long-session fps plan; the one visualization toggle that ALSO applies to
+ * replay, since replay frame time matters for the same investigation). The
+ * replay scene's render loop is module-private in the framework, so the
+ * panels are advanced by their own rAF loop; rAF fires once per browser
+ * frame, so the measured cadence equals the replay render cadence.
+ * Best-effort like the other layers.
+ */
+function mountStatsOverlay(container: HTMLElement): { dispose(): void } {
+  let statsOverlay: PerfStatsOverlayHandle | null = null;
+  let statsRafId: number | null = null;
+  try {
+    if (loadRecordingOptions().visualization.statsOverlay) {
+      statsOverlay = createPerfStatsOverlay(container);
+      const statsTick = (): void => {
+        statsOverlay?.update();
+        statsRafId = requestAnimationFrame(statsTick);
+      };
+      statsRafId = requestAnimationFrame(statsTick);
+    }
+  } catch (err) {
+    log.warn('Stats overlay skipped; replay continues without it', err);
+  }
+  return {
+    dispose(): void {
+      if (statsRafId !== null) {
+        cancelAnimationFrame(statsRafId);
+        statsRafId = null;
+      }
+      statsOverlay?.dispose();
+    },
+  };
 }
