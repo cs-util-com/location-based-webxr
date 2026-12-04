@@ -48,316 +48,26 @@ import { describe, expect, it } from 'vitest';
 import { readTracked, repoRoot, trackedFiles } from './tracked-tree.js';
 
 /**
- * Pages that keep sliders without the guard, each with its reason.
- * - The design-system catalog is a specimen sheet that is not deployed
- *   (`build-lookdev.mjs` ships only `3d/` and `labs/`), opened over file://
- *   by `shoot.mjs`, where the `/fw/` route does not exist. Its sliders set
- *   no app state: the compass specimen only updates its own label, so a
- *   swipe that moves one changes a number on a sheet no phone user opens.
- * - The design prototypes in the Tour Viewer's inspiration gallery (root
- *   CLAUDE.md "Throwaway UX prototypes": kept, linked from nothing) are
- *   standalone drafts wired to nothing: their sliders (a landing draft's
- *   size, the 3D editor drafts' station radius, the editor panel drafts'
- *   radius and size, the one-slot HUD draft's then-and-now divider, the
- *   creator-decides quiz draft's six thresholds, the round 4 quiz drafts'
- *   flight and charge timings) change only the draft's
- *   own labels and stations, and nothing outside the draft is touched.
- * - The OSM demo's HUD prototypes ARE opened on a phone: their gallery asks
- *   for each to be judged there. So the swipe this guard exists for can
- *   happen in them, and the exemption rests on what it costs instead: their
- *   sliders (the sun time, the render distance, the light levers) move only
- *   the draft's own readouts, nothing is stored or sent, and a swipe that
- *   moved one is undone by moving it back. They stay standalone pages by
- *   the prototype rule rather than import the framework module.
- * - The recorder's HUD menu prototypes are standalone drafts linked from
- *   nothing: their slider (a mock debug panel's compass weight) moves only
- *   the draft's own readout, and nothing is stored or sent.
+ * Pages under a `prototypes/` folder are not checked. They are standalone
+ * drafts by the prototype rule, importing no framework module, and their
+ * sliders (a draft's radius, timings, sun time, mock debug weights) move only
+ * the draft's own readouts: nothing is stored or sent, and a swipe that moved
+ * one is undone by moving it back. Some are opened on a phone to be judged,
+ * so the swipe this guard exists for can happen there; the skip rests on what
+ * it costs, not on it never happening.
+ */
+const PROTOTYPE = /(?:^|\/)prototypes\//;
+
+/**
+ * Other pages that keep sliders without the guard, each with its reason.
+ * The design-system catalog is a specimen sheet that is not deployed
+ * (`build-lookdev.mjs` ships only `3d/` and `labs/`), opened over file://
+ * by `shoot.mjs`, where the `/fw/` route does not exist. Its sliders set no
+ * app state: the compass specimen only updates its own label, so a swipe
+ * that moves one changes a number on a sheet no phone user opens.
  */
 const EXEMPT = new Map([
-  [
-    'GpsPlusSlamJs_RecorderApp/public/prototypes/hud-overflow-menu-1-corner/index.html',
-    'HUD menu prototype, linked from nothing; its slider moves only its own readout',
-  ],
-  [
-    'GpsPlusSlamJs_RecorderApp/public/prototypes/hud-overflow-menu-3-pill/index.html',
-    'HUD menu prototype, linked from nothing; its slider moves only its own readout',
-  ],
   ['GpsPlusSlamJs_DesignSystem/index.html', 'undeployed specimen sheet over file://'],
-  [
-    'GpsPlusSlamJs_OsmDemo/public/prototypes/a-command-bar/index.html',
-    'HUD prototype opened on a phone; its sliders move only its own readouts',
-  ],
-  [
-    'GpsPlusSlamJs_OsmDemo/public/prototypes/b-icon-rail/index.html',
-    'HUD prototype opened on a phone; its sliders move only its own readouts',
-  ],
-  [
-    'GpsPlusSlamJs_OsmDemo/public/prototypes/c-sheet-tabs/index.html',
-    'HUD prototype opened on a phone; its sliders move only its own readouts',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/landing-5-map-path/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/landing-r2-1-l5-extended/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor3d-2-walk-it/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor3d-3-storyboard/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panel-1-explorer/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panel-2-content-gallery/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panel-3-tabs-toolbar/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panels-1-clear-area/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panels-2-floating/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-panels-3-one-column/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-docking-1-dockview/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor3d-4-map-tilt/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor3d-4-map-tilt-r2/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor3d-4-map-r3/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-import-2-tour-library/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/world-items-3-tap-a-card/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/model-lod-1/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-1-narrated-text/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2-short-text/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2a-ground-road-marking/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2b-ground-light-trail/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2c-ground-chevron-ribbon/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2d-ground-medallion/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2e-ground-spotlight/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2f-ground-stepping-cards/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2g-ground-laid-ribbon/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2h-ground-chevron-vanes/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2i-ground-chevron-track/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2j-ground-footprints/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2k-ground-guide-lights/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2l-ground-floor-arrow/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2m-ground-stakes/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2n-ground-runner/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2o-ground-arc/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2p-ground-styles-bend-knob/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-2q-ground-styles-bend-drag/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-3-pictures/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-4-video/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-5-models/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-6-primitives/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-7-character/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/station-blocks-8-audio/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/editor-approach-3-work-while-flying/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-visitor-2-guide-asks/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  // The quiz-world pages get their sliders from the shared stage's edit panel, built at runtime
-  // from each kind's fields and reached through an inline module script, which this check does
-  // not follow. They are listed so the exemption is a decision rather than a blind spot.
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-1-fan/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-2-on-the-things/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-3-walk-to-it/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-4-card-unfolds/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-5-creator-places/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-7-answer-scenes/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  // Their cards also build sliders of their own (found radius, hint delay, position error, and on
-  // page 8 the choosing reach, on page 9 the ring, the dwell and the take-back, on page 10 the dwell
-  // and the take-back window, on page 11 the dwell and grace): test aids that change only the
-  // draft's own feel.
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-6-find-first/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-8-find-then-return/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-9-ground-dwell/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-10-object-charges/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-world-11-light-pillars/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/character-library-1/maker.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/hud-agg-1-one-slot/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-player-3-creator-decides/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r4-1-one-by-one/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r4-2-tethered/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r4-3-character-throws/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r5-1-warmer/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r5-2-pillar/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
-  [
-    'GpsPlusSlamJs_TourViewer/public/prototypes/quiz-r5-3-character-guides/index.html',
-    'design prototype in the inspiration gallery, wired to nothing',
-  ],
 ]);
 
 const RANGE_IN_HTML = /<input\b[^>]*\btype\s*=\s*["']?range\b/is;
@@ -562,7 +272,7 @@ function buildsSliderAtRuntime(entries, read) {
 function unguardedPages(pages, readPage, read) {
   const problems = [];
   for (const page of pages) {
-    if (EXEMPT.has(page)) continue;
+    if (EXEMPT.has(page) || PROTOTYPE.test(page)) continue;
     const html = readPage(page);
     const entries = entryModules(page, html, read);
     const hasSlider =
@@ -613,6 +323,19 @@ describe('every page with a slider installs the page-wide slider guard', () => {
       readAbs
     );
     expect(problems.join('\n')).toContain('__planted__.html');
+  });
+
+  // Why: prototype pages are standalone drafts that import no framework
+  // module, so they are skipped by folder rather than listed one by one; the
+  // skip must not reach a page that merely has "prototypes" in its name.
+  it('skips a page under a prototypes/ folder, and only there', () => {
+    const page = () => '<input type="range"><script type="module">console.log(1)</script>';
+    expect(
+      unguardedPages(['GpsPlusSlamJs_TourViewer/public/prototypes/x/index.html'], page, readAbs)
+    ).toEqual([]);
+    expect(
+      unguardedPages(['GpsPlusSlamJs_TourViewer/public/prototypes-x/index.html'], page, readAbs)
+    ).toHaveLength(1);
   });
 
   it('flags a page whose module builds a slider at runtime', () => {
