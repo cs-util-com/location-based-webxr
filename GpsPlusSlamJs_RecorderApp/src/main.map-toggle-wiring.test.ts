@@ -256,11 +256,13 @@ vi.mock('./ref-points/ref-point-handlers', () => ({
     reset: vi.fn(),
   }),
 }));
+const mockRefreshMap = vi.hoisted(() => vi.fn());
 vi.mock('./recording/recording-session-handlers', () => ({
   createRecordingSessionHandlers: vi.fn().mockReturnValue({
     handleStartRecording: vi.fn(),
     handleStopRecording: vi.fn(),
     recordCaptureFailure: vi.fn(),
+    refreshMap: mockRefreshMap,
     reset: vi.fn(),
   }),
 }));
@@ -357,6 +359,30 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     expect(refPointViews.refreshMapMarkers).toHaveBeenCalledTimes(2);
     // Still the same overlay instance — the map persists across hide/show.
     expect(mockLeafletOverlayInstances).toHaveLength(1);
+  });
+
+  /**
+   * Why this test matters:
+   * The trajectory is not redrawn on GPS ticks while the map is hidden, so a
+   * map shown again would show a stale path until the next tick. Every show
+   * must ask for one redraw, after toggle() made the map visible; a hide
+   * must not.
+   */
+  it('each show redraws the trajectory once after the toggle; hiding does not', async () => {
+    await handleEnterARForTesting();
+
+    handleToggleMapForTesting(); // show
+    expect(mockRefreshMap).toHaveBeenCalledTimes(1);
+    const overlay = mockLeafletOverlayInstances[0]!;
+    expect(mockRefreshMap.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      overlay.toggle.mock.invocationCallOrder[0]!
+    );
+
+    handleToggleMapForTesting(); // hide
+    expect(mockRefreshMap).toHaveBeenCalledTimes(1);
+
+    handleToggleMapForTesting(); // re-show
+    expect(mockRefreshMap).toHaveBeenCalledTimes(2);
   });
 
   /**

@@ -121,12 +121,12 @@ This module is the entry point that runs on page load. It also exports the follo
   applies on the next Enter-AR; replay is never gated). Each uses the mechanism
   that fits its consumer:
   - **frameTiles** / **compassCubes** — skipped entirely when off (no
-    non-visual consumer; the frame-blob cache is filled in
-    `handleImageCaptured`, independent of the tile wiring). The frame-tile
+    non-visual consumer; the frame-blob cache exists only while the tiles are
+    wired, so `handleImageCaptured` keeps no JPEG when they are off). The frame-tile
     teardown still runs unconditionally so turning it off cleanly removes a
     prior cycle's tiles.
   - **gpsAlignmentMarkers** — NOT skipped; `gpsEventVisualizer.setVisible(flag)`
-    only hides the spheres, because their alignment-snapshot positions feed the
+    builds no spheres while off (and does not build them later), because their alignment-snapshot positions still feed the
     session-summary map at stop.
   - **occupancyCubes** — gates only the rendered cube `InstancedMesh`. The
     `OccupancyGrid` is **always** built, published via `setOccupancyGrid`, and
@@ -147,6 +147,7 @@ This module is the entry point that runs on page load. It also exports the follo
 
 - **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR, `main.ts` keeps the session's `logText` in `revisitLog`, or null when the session runs without the correction (so the menu never offers an earlier session's log as this one's), for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)); `getRevisitLogForTesting()` reads it in tests. That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
 
+- **The live map is caught up on show.** `handleToggleMap` creates the overlay lazily, toggles it, and when it ends visible refreshes the ref-point map markers and calls `recordingSessionHandlers.refreshMap()`, because the store subscribers skip the trajectory rebuild and re-centering on GPS ticks while the map is hidden. `main.map-toggle-wiring.test.ts` pins both refreshes after the toggle, and none on hide.
 - **Map-centric recording browser (Step 4C) lives in
   [ui/map-browser-launcher.ts](ui/map-browser-launcher.ts.md)** (extracted from
   main.ts 2026-07-11): main.ts only wires `launchMapBrowser` into the

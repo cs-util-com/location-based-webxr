@@ -30,6 +30,7 @@ Encapsulates recording-session lifecycle state and event handlers, extracted fro
 - `recordWriteFailure(err)`: Null-safe proxy to write-failure tracker
 - `recordCaptureSuccess()`: Null-safe proxy to capture-failure tracker
 - `recordCaptureFailure()`: Null-safe proxy to capture-failure tracker
+- `refreshMap()`: redraws and re-centers the live map once from the current recording's store (the store subscriptions' `refreshMap()`); a no-op between recordings. `main.ts` calls it after showing the map. The late-binding map proxy handed to the store subscribers reports `isVisible()` from the overlay as it is now (false while there is none), so no trajectory rebuild or re-centering runs on GPS ticks while the map is hidden.
 - `cleanupForNewRecording()`: Soft reset with **teardown parity to `performStop`**: first stops the live feeds via the shared `stopLiveFeeds()` (captures, sensor watches, quality-analyzer worker, HUD readouts), then tears down sync manager, store subscribers, failure trackers. **Reached only from the summary screen**, via `main.ts`'s `resetForNewRecording()` ("New recording" / Back from summary), so `performStop()` has always run first, and lifts the `beforeunload` warning. It never takes the recording off the recovery list: only a verified write to the picked file released it at Stop, and a shared, failed or never-shared one stays listed for the setup screen.
 - `reset()`: Full reset of all internal state
 

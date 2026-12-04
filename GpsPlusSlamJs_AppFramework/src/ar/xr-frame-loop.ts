@@ -34,6 +34,12 @@ export interface XrFrameContext {
   readonly referenceSpace: XRReferenceSpace;
   /** The active `XRSession` (e.g. to call `requestHitTestSource` once). */
   readonly session: XRSession;
+  /**
+   * The viewer pose of `frame` in `referenceSpace`, as the frame loop already
+   * read it (`null` while tracking is lost). Use it instead of calling
+   * `frame.getViewerPose(referenceSpace)` again.
+   */
+  readonly pose: XRViewerPose | null;
   /** Seconds since the previous frame (0 on the first frame after a reset). */
   readonly dt: number;
   /**

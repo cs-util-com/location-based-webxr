@@ -248,6 +248,7 @@ export {
 export {
   type SubscribableStore,
   type StoreSubscriberDeps,
+  type StoreSubscriptions,
   wireStoreSubscribers,
 } from '../composition/store-subscribers.js';
 

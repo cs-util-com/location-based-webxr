@@ -78,10 +78,17 @@ export interface StoreSubscriberDeps {
    * `addRawGpsPoint` / `addFusedPoint` / `addAlignmentSnapshot` API is gone:
    * the fused path now recomputes from the latest matrix on every rebuild
    * (D2), so the live polyline "snaps" as alignment improves.
+   *
+   * `isVisible`, when given, gates both calls: while it returns `false` no
+   * snapshot is rebuilt and the map is not re-centered, so a hidden map costs
+   * nothing per GPS tick. The caller brings the map up to date once with
+   * {@link StoreSubscriptions.refreshMap} when it shows it again. Without
+   * `isVisible` the map is treated as always visible.
    */
   mapOverlay?: {
     setGpsPosition: (lat: number, lon: number) => void;
     render?: (data: MapData) => void;
+    isVisible?: () => boolean;
   } | null;
 
   /**
@@ -134,6 +141,17 @@ export interface StoreSubscriberDeps {
 // ---------------------------------------------------------------------------
 
 /**
+ * What {@link wireStoreSubscribers} returns: call it to remove every
+ * listener, or call `refreshMap()` to redraw and re-center the map overlay
+ * from the current store state (one rebuild; nothing while the overlay
+ * reports itself hidden).
+ */
+export interface StoreSubscriptions {
+  (): void;
+  refreshMap(): void;
+}
+
+/**
  * Wire store state-change subscriptions to visualization dependencies.
  *
  * Uses subscribeToSelector to decompose the monolithic subscriber into
@@ -150,12 +168,13 @@ export interface StoreSubscriberDeps {
  *
  * @param store — any object satisfying SubscribableStore (RecorderStore, replay store, mock)
  * @param deps  — visualization dependencies (real singletons or test mocks)
- * @returns An unsubscribe function that removes all listeners from the store.
+ * @returns An unsubscribe function that removes all listeners from the store,
+ *   carrying `refreshMap()` (see {@link StoreSubscriptions}).
  */
 export function wireStoreSubscribers(
   store: SubscribableStore,
   deps: StoreSubscriberDeps
-): () => void {
+): StoreSubscriptions {
   // Pre-allocate gl-matrix scratch vectors for alignment snapshot computation.
   const _odomVec = vec3.create();
   const _alignedVec = vec3.create();
@@ -191,6 +210,11 @@ export function wireStoreSubscribers(
   let lastZeroRef: unknown = null;
   let lastSnapshotCount = -1;
   let lastMapData: MapData | null = null;
+
+  /** A hidden overlay skips the rebuild and the centering entirely. */
+  function mapHidden(): boolean {
+    return deps.mapOverlay?.isVisible?.() === false;
+  }
 
   function rebuildMap(): MapData | null {
     if (!deps.mapOverlay?.render) return null;
@@ -271,7 +295,7 @@ export function wireStoreSubscribers(
       }
 
       // Matrix changed → fused path snaps; redraw the whole map snapshot.
-      rebuildMap();
+      if (!mapHidden()) rebuildMap();
     })
   );
 
@@ -345,31 +369,50 @@ export function wireStoreSubscribers(
         // nothing (decision 6). Alignment-change redraws (subscription 1)
         // intentionally do NOT re-center: centering stays a GPS-event-rate
         // concern.
-        const mapData = rebuildMap();
-        if (deps.mapOverlay && gpsPositions.length > 0) {
-          if (mapData?.userPosition) {
-            deps.mapOverlay.setGpsPosition(
-              mapData.userPosition.lat,
-              mapData.userPosition.lng
-            );
-          } else {
-            const lastGpsPoint = gpsPositions[gpsPositions.length - 1]!;
-            deps.mapOverlay.setGpsPosition(
-              lastGpsPoint.latitude,
-              lastGpsPoint.longitude
-            );
-          }
-        }
+        if (!mapHidden()) drawAndCenter(gpsPositions);
       }
     )
   );
+
+  /** Redraw the snapshot, then center on the coordinate the dot shows. */
+  function drawAndCenter(
+    gpsPositions: ReturnType<typeof selectGpsPositions>
+  ): void {
+    const mapData = rebuildMap();
+    if (deps.mapOverlay && gpsPositions.length > 0) {
+      if (mapData?.userPosition) {
+        deps.mapOverlay.setGpsPosition(
+          mapData.userPosition.lat,
+          mapData.userPosition.lng
+        );
+      } else {
+        const lastGpsPoint = gpsPositions[gpsPositions.length - 1]!;
+        deps.mapOverlay.setGpsPosition(
+          lastGpsPoint.latitude,
+          lastGpsPoint.longitude
+        );
+      }
+    }
+  }
+
+  /**
+   * Bring a just-shown map up to date: the memo is dropped first, because
+   * what it holds may never have reached this overlay (it can have been
+   * created, or hidden, after the last rebuild).
+   */
+  function refreshMap(): void {
+    if (mapHidden()) return;
+    lastSnapshotCount = -1;
+    drawAndCenter(selectGpsPositions(store.getState()));
+  }
 
   // 3. Reference points — the recorder app owns the ref-points slice and
   // wires its own visualizer + map-overlay subscription on top of this
   // function (see RecorderApp's wireRefPointSubscribers). Framework remains
   // agnostic of ref points after Iter 4 of the boundary migration.
 
-  return () => {
+  const unsubscribe = (): void => {
     for (const unsub of unsubs) unsub();
   };
+  return Object.assign(unsubscribe, { refreshMap });
 }
