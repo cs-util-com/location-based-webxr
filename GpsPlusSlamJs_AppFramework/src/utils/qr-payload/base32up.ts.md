@@ -3,7 +3,7 @@
 ## Purpose
 
 Unpadded uppercase base32 (RFC 4648 §6) — the benchmark's **URL-safe**
-QR-alphanumeric transport (plan §4 A6, hypothesis H3), carrier of the
+QR-alphanumeric transport, carrier of the
 winning `/S/<BASE32>` path form. Alphabet `A–Z 2–7` sits in the
 intersection of the QR alphanumeric charset (5.5 bits/char) and the
 URL-unreserved set. base45 (RFC 9285, 1.5 chars/byte vs base32's 1.6) was

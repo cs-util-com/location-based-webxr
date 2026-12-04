@@ -1,5 +1,5 @@
 /**
- * Codec A4 of the QR payload-compression benchmark (plan §4): a VERSIONED
+ * Codec A4 of the QR payload-compression benchmark: a VERSIONED
  * static substitution dictionary — known long substrings (URL prefixes,
  * JSON envelope keys) collapse to single reserved bytes (0x01–0x1F) before
  * transport encoding. Hypothesis H2: on short URL pointers this beats

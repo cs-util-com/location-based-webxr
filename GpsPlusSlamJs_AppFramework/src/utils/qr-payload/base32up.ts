@@ -1,7 +1,7 @@
 /**
  * Unpadded uppercase base32 (RFC 4648 §6) over the shared bit-alphabet
- * codec — the benchmark's URL-safe QR-alphanumeric transport (plan §4 A6,
- * hypothesis H3): its alphabet A–Z 2–7 lies in BOTH the QR alphanumeric
+ * codec — the benchmark's URL-safe QR-alphanumeric transport:
+ * its alphabet A–Z 2–7 lies in BOTH the QR alphanumeric
  * charset (5.5 bits/char instead of 8) and the URL-unreserved set, unlike
  * base45 whose ' ', '%' and '+' need escaping inside a URL.
  */

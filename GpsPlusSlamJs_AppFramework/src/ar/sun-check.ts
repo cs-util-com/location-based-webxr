@@ -1,29 +1,27 @@
 /**
- * The AR sun check's controller (plan 2026-09-24-0100, M2 and M2b, §3.4):
- * keeps the sun marker on the real (apparent) sun, and turns "aim the
- * reticle at the sun, press Mark" into a measured heading error.
+ * The AR sun check's controller: keeps the sun marker on the real
+ * (apparent) sun, and turns "aim the reticle at the sun, press Mark" into a
+ * measured heading error.
  *
  * SAMPLED WHERE IT IS DRAWN. Each sample is taken in the marker's
  * `onBeforeRender`, with the camera three renders it with: the ray the user
  * SEES and the alignment-free ray come from the same frame by construction,
- * whatever order the app's frame callbacks run in (the recorder's sampler
- * ran before its alignment lerper; plan review finding 3). ONLY TRACKED
- * FRAMES count: when the viewer pose is null (tracking lost) three renders
- * the last view again, which would read as a perfectly steady phone
- * (M2 review finding 1).
+ * whatever order the app's frame callbacks run in (a sampler in a frame
+ * callback can run before the alignment lerper). ONLY TRACKED FRAMES count:
+ * when the viewer pose is null (tracking lost) three renders the last view
+ * again, which would read as a perfectly steady phone.
  *
  * THE MARK. The window is the `holdMs` ending `preGuardMs` BEFORE the press
- * (a click fires at touch-up, after the finger has pushed the phone; plan
- * review finding 5, M2 review finding 5); when that second is missing or
- * the phone moved in it, the `holdMs` starting `joltMs` AFTER the press. The
- * result is the median heading and elevation error; the spread is measured
- * on the ALIGNMENT-FREE ray, so an alignment update mid-window is flagged,
- * not refused as hand shake (review finding 4). A Mark always resolves, as a
- * sighting or a refusal: never hangs, never throws.
+ * (a click fires at touch-up, after the finger has pushed the phone); when
+ * that second is missing or the phone moved in it, the `holdMs` starting
+ * `joltMs` AFTER the press. The result is the median heading and elevation
+ * error; the spread is measured on the ALIGNMENT-FREE ray, so an alignment
+ * update mid-window is flagged, not refused as hand shake. A Mark always
+ * resolves, as a sighting or a refusal: never hangs, never throws.
  *
  * THE CLOCK is injected (`nowEpochMs`; production passes `Date.now`, never
- * the XR clock, which stalls while the phone sleeps; review finding 1), and
- * each sighting logs its offset from the monotonic clock.
+ * the XR clock, which stalls while the phone sleeps), and each sighting logs
+ * its offset from the monotonic clock.
  *
  * @see sun-check.ts.md
  */
@@ -71,7 +69,7 @@ export const SUN_CHECK = {
    * distance of the alignment-free ray from its median direction (four
    * frames in five within it). Not the median distance: a two-cluster shake
    * puts the median direction inside the larger cluster and reads 0. Stricter
-   * than the plan's first "median absolute deviation" at the same bound.
+   * than a median absolute deviation at the same bound.
    */
   maxSpreadDeg: 0.3,
   spreadPercentile: 0.8,
@@ -83,7 +81,7 @@ export const SUN_CHECK = {
   hideBelowDeg: -1,
   /** A Mark is refused below this apparent elevation. */
   minMarkElevationDeg: 0,
-  /** Above this, heading resolution degrades (plan §5.1): a warning. */
+  /** Above this, heading resolution degrades: a warning. */
   highSunDeg: 35,
   /** How often the sun is recomputed. */
   sunUpdateMs: 250,
@@ -105,7 +103,7 @@ type SunMarkRefusal =
 /** What a Mark warns about. */
 type SunMarkWarning = 'high-sun' | 'target-changed' | 'alignment-moving';
 
-/** One accepted Mark: the raw record the recorder logs (plan §6.3), flat. */
+/** One accepted Mark: the raw record the recorder logs, flat. */
 interface SunSighting {
   readonly schema: 1;
   /** How the ray was aimed: the screen-centre reticle. */
@@ -154,7 +152,7 @@ interface SunSighting {
   readonly temperatureC: number;
   /** `nowEpochMs − monotonicEpochMs` at the Mark. */
   readonly clockOffsetMs: number;
-  /** Derived, for convenience: the median errors (plan §3.4 sign). */
+  /** Derived, for convenience: the median errors (signed as `sightingErrorDeg`). */
   readonly headingErrDeg: number;
   readonly elevationErrDeg: number;
   readonly separationDeg: number;
@@ -187,7 +185,7 @@ export interface SunCheckDeps {
   readonly scene: THREE.Object3D;
   /** The group that carries the alignment (an ancestor of the camera). */
   readonly arWorldGroup: THREE.Object3D;
-  /** The place the sun is computed for (plan §3.1: the zero reference). */
+  /** The place the sun is computed for (the zero reference). */
   readonly getZeroReference: () => {
     readonly lat: number;
     readonly lng: number;
@@ -199,7 +197,7 @@ export interface SunCheckDeps {
   /** The monotonic clock as epoch ms (default `timeOrigin + now()`). */
   readonly monotonicEpochMs?: () => number;
   readonly refraction?: RefractionConditions;
-  /** Overrides of `SUN_CHECK` (the field sweep, plan §8.4). */
+  /** Overrides of `SUN_CHECK` (the field sweep). */
   readonly rules?: Partial<SunCheckRules>;
 }
 
@@ -349,14 +347,14 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
   };
 
   // A jump of the wall clock in EITHER direction refreshes (a clock set
-  // back would otherwise freeze the marker; M2 review finding 9).
+  // back would otherwise freeze the marker).
   const unregisterFrame = registerFrameUpdate(() => {
     if (Math.abs(deps.nowEpochMs() - lastSunMs) >= rules.sunUpdateMs) refresh();
   });
 
   // Tracking, per XR frame: a null or emulated viewer pose means three will
-  // draw the LAST view again (M2 review finding 1). A change either way
-  // refreshes the marker at once.
+  // draw the LAST view again, which would read as a steady phone. A change
+  // either way refreshes the marker at once.
   // The pose is the one the frame loop read once for the frame.
   const unregisterXr = registerXrFrameUpdate(({ pose }) => {
     const now = pose !== null && !pose.emulatedPosition;
@@ -372,7 +370,7 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
   marker.object.onBeforeRender = (renderer, _scene, camera) => {
     if (disposed || sun === null || !tracked) return;
     // One view per frame: a stereo session renders twice, and the second
-    // eye's centre ray would read as shake (M2 review finding 11).
+    // eye's centre ray would read as shake.
     const xr = (renderer as THREE.WebGLRenderer | null)?.xr;
     if (xr?.isPresenting === true) {
       const views = xr.getCamera().cameras;
@@ -437,7 +435,7 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
     const errors = window.map((s) => sightingErrorDeg(s.rGps, s.sun.dir));
     const middle = window[window.length >> 1]!;
     // Unwrapped around the first yaw, so a window crossing north does not
-    // read as a 360° range or a median of 180° (M2 review finding 8).
+    // read as a 360° range or a median of 180°.
     const first = window[0]!.yaw;
     const yaws = window.map((s) => first + bearingDeltaDeg(s.yaw, first));
     const yawMin = Math.min(...yaws);
@@ -530,7 +528,7 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
     if (covered) {
       const result = aggregate(start, end);
       // Moved before the press ("swing onto the sun, press at once"): try
-      // the second after the tap instead of refusing (M2 review finding 5).
+      // the second after the tap instead of refusing.
       if (result.ok || result.reason !== 'moved')
         return Promise.resolve(result);
     }

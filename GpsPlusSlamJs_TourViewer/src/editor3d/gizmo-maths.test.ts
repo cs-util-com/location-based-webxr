@@ -717,6 +717,14 @@ describe("the drag maths", () => {
     expect(compassDeg(o, { x: -1, z: 0 })).toBeCloseTo(-90, 9);
     expect(angleDiffDeg(350, 10)).toBeCloseTo(20, 9);
     expect(angleDiffDeg(10, 350)).toBeCloseTo(-20, 9);
+    // Why: the documented range is [-180, 180); a half turn either way
+    // reads as -180, never +180. The framework's `bearingDeltaDeg` gives
+    // +180 for the same quantity, so swapping this helper for it (see the
+    // follow-up note in docs/) flips the boundary: pinned here so that
+    // shows up as a red test rather than a silent change.
+    expect(angleDiffDeg(0, 180)).toBe(-180);
+    expect(angleDiffDeg(180, 0)).toBe(-180);
+    expect(angleDiffDeg(0, 179)).toBe(179);
   });
 
   it("turns by the knob's sweep to whole degrees, or 15 with Shift", () => {
@@ -867,8 +875,8 @@ describe("the scene's keys", () => {
 });
 
 // Why: the lens arithmetic (the view's height at 1 m, 2 tan(fov / 2)) was
-// written out in three 3D-editor modules (PR bot finding 14: one
-// rule, one implementation); the gizmo's sprites, the billboards and a
+// written out in three 3D-editor modules (one rule, one
+// implementation); the gizmo's sprites, the billboards and a
 // code's size on screen must agree on it.
 describe("viewHeightAtOneM", () => {
   it("is 2 tan(fov / 2): 2 m at 90 degrees, about 0.9326 m at 50", () => {
