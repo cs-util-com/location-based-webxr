@@ -24,8 +24,10 @@ import {
 import { recordDepthSample } from '../state/recording-slice';
 
 /** The one action type this codec packs: the recording slice's own, read
- *  from its action creator so a rename of the action cannot leave the
- *  codec matching a type nobody dispatches any more. */
+ *  from its action creator so the codec and the replay engine share one
+ *  spelling. It is also a file format: every recording on disk carries
+ *  `recording/recordDepthSample`, so a test pins the creator's type to that
+ *  string and a rename of the action fails there. */
 export const DEPTH_SAMPLE_ACTION_TYPE = recordDepthSample.type;
 
 /** The largest grid side either side accepts: the largest any app

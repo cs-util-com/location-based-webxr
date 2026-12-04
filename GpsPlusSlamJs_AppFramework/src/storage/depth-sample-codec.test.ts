@@ -69,12 +69,14 @@ function roundTrip(action: unknown): unknown {
 const f32 = (i: number) => Math.fround(0.25 + i * 0.0173);
 
 describe('the depth sample action type', () => {
-  // Why: the codec recognises a depth sample by its action type. A second
-  // spelling of that type would still typecheck after the slice's action
-  // was renamed, and every sample would then be written unpacked, with no
-  // error anywhere; these hold the codec to the action the apps dispatch.
-  it('is the type of the recording slice action', () => {
-    expect(DEPTH_SAMPLE_ACTION_TYPE).toBe(recordDepthSample.type);
+  // Why: the codec recognises a depth sample by its action type, both when
+  // the apps dispatch one and when a recording is read back from disk. The
+  // recordings already written spell the type as below and cannot follow a
+  // rename of the slice action: after one, every existing recording would
+  // read as unpacked depth samples with no points, and no error anywhere.
+  it('is the type every recording on disk spells', () => {
+    expect(recordDepthSample.type).toBe('recording/recordDepthSample');
+    expect(DEPTH_SAMPLE_ACTION_TYPE).toBe('recording/recordDepthSample');
   });
 
   it('packs the action the recording slice creates, and reads it back', () => {

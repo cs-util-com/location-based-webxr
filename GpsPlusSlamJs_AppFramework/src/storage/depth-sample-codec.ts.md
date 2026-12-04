@@ -66,13 +66,19 @@ the JSON form, and read back to exactly the points the JSON form gave.
   which is total and refuses non-canonical text.
 - **One spelling of the action type.** `DEPTH_SAMPLE_ACTION_TYPE` is read
   from the `recordDepthSample` action creator (`state/recording-slice.ts`),
-  as is the replay engine's case for it: a rename of the action moves both,
-  where a second string literal would typecheck and silently stop packing.
+  as is the replay engine's case for it, so the two cannot drift apart.
+- **The action type is a file format.** Every recording already written
+  spells it `recording/recordDepthSample`, and the reader recognises a
+  depth sample parsed off disk by it. Those bytes cannot follow a rename of
+  the action, so a test pins `recordDepthSample.type` to that string: a
+  rename fails the test instead of leaving every existing recording read as
+  unpacked samples with no points. (The RecorderApp's recording migration
+  names the same string for the same reason.)
   The cost is the codec's one import from `state/`: loading the codec loads
   the recording slice and Redux Toolkit's `createSlice`, also in a page that
   needs only the pack and unpack functions (the Tour Viewer's splat reader).
-  Chosen on purpose: a literal kept in step by a test alone still allows a
-  second, hand-typed copy elsewhere; reading the creator's `type` does not.
+  Chosen on purpose: the live wiring reads the creator, and the test holds
+  the creator to the format.
 
 ## Examples
 
@@ -89,8 +95,9 @@ if (!read.ok) log.warn(`Skipping "${filename}": ${read.reason}`);
 
 - `depth-sample-codec.test.ts` - the two app shapes (16 x 16 without
   colour, 24 x 24 with), a one-point grid, every fallback, a frozen action,
-  hostile payloads, -0, and every refusal of a damaged grid; the action
-  type is the slice's, and the action its creator makes is packed.
+  hostile payloads, -0, and every refusal of a damaged grid; the slice's
+  action type is the one recordings on disk spell, and the action its
+  creator makes is packed.
 - `depth-sample-codec.property.test.ts` - any sampler grid and any point
   list read back as their JSON form; every finite sampler grid is packed.
 - `zip-reader.test.ts`, `opfs-storage.test.ts` - the codec in the shared
