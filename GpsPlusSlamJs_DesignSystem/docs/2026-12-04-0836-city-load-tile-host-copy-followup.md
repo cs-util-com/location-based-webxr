@@ -31,13 +31,15 @@
   - Cost: the same build-output need as above, plus a lockfile change, and
     the dependency edge puts this package into the dependents of every Osm
     change: the local gate (`scripts/test-changed/select.mjs`, which reads
-    every dependency field) would then run this package's gate, browser suite
-    included, on every Osm commit. The local gate leaves the Osm package out
-    of this package's served edges on purpose for that reason. On CI nothing
-    changes: the CI selector already counts the Osm package as served by this
-    one.
+    every dependency field) would then run this package's gate on every Osm
+    commit, as a dependent, so without its browser stages (only a served-by
+    edge selects its browser suite): its static checks and unit tests, a
+    small cost but one paid on every Osm commit for a script no gate runs.
+    On CI nothing changes: the CI selector already counts the Osm package as
+    served by this one.
 
 ## Suggested choice
 
-- The path import: it costs no gate time, and the build it needs is one the
-  script already asks for. The repo-config test then goes in the same change.
+- The path import: it adds no gate stage to any Osm commit and no lockfile
+  change, and the build it needs is one the script already asks for. The
+  repo-config test then goes in the same change.
