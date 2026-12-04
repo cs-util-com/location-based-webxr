@@ -1518,7 +1518,11 @@ interface BoxFrame {
  * The centre is the middle of a box around the bones' balls taken along the
  * axes of `frame` (the anchor's or the merge root's), not the world's:
  * that frame turns with the subtree, so a rigid move of everything above it
- * picks the same centre and the same sphere. A box along the world axes
+ * picks the same centre and the same sphere, for an anchor chain without
+ * non-uniform scale or shear (the property's chain is rigid). With one,
+ * `inverseStretch` (a Gershgorin bound, exact only for a similarity) changes
+ * as the chain turns, and the centre and radius with it; the bound stays
+ * conservative, it only moves. A box along the world axes
  * turned with the world and gave a sphere up to a fifth larger or smaller
  * (measured over random scenes). Any centre bounds, as the radius is
  * measured from it.

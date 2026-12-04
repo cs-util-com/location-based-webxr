@@ -886,7 +886,8 @@ function answersAroundRigidMove(
 /**
  * Rounds each skinned vertex's second weight to a multiple of 2^-16 and sets
  * the first to one minus it, both exact in float32, so every weight sum is
- * exactly one (the generator weights only the first two bones).
+ * exactly one. The generator weights only the first two bones; the check
+ * on the other two fails if it ever weights more.
  */
 function weightsSummingToOne(root: THREE.Object3D): void {
   root.traverse((object) => {
@@ -894,6 +895,7 @@ function weightsSummingToOne(root: THREE.Object3D): void {
     if (!mesh.isSkinnedMesh) return;
     const weights = mesh.geometry.getAttribute('skinWeight');
     for (let i = 0; i < weights.count; i += 1) {
+      expect([weights.getZ(i), weights.getW(i)]).toEqual([0, 0]);
       const f = Math.round(weights.getY(i) * 65536) / 65536;
       weights.setXY(i, 1 - f, f);
     }

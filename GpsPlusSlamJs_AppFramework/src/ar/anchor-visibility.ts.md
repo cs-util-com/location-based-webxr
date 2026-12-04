@@ -86,7 +86,10 @@ through the `ar` barrel.
   frustum is built from `inv(parent.matrixWorld) * worldFromView`, and the
   subtree's spheres are placed by the anchor's local matrix (or `atLocal`). A
   rigid move of everything above the parent, camera included, cannot change the
-  answer (a property test) for skin weights that sum to one. three.js skins
+  answer (a property test) for skin weights that sum to one and an anchor chain
+  without non-uniform scale or shear (the property's chain is rigid): the
+  inverse frame's stretch bound is exact only for a similarity, so with such a
+  chain a skinned part's sphere still bounds but changes as the chain turns. three.js skins
   about the world origin, so a vertex whose weights sum to s draws (s - 1) * t
   away from where a move by t carries it: a part with other weight sums really
   moves, and its sphere with it. The "never a false out" properties keep the
@@ -162,7 +165,8 @@ through the `ar` barrel.
     i plus `morphScale_i * sum_k |influence_k| * morphReach_ik`, centred on the
     middle of a box around the balls taken along the axes of the anchor (or
     merge root), which turn with the subtree, so a rigid move above it keeps
-    the sphere (a box along the world axes turned with the world); weight sums in
+    the sphere for an anchor chain without non-uniform scale or shear (a box
+    along the world axes turned with the world); weight sums in
     `[min, max]` scale it about the origin of `matrixWorld * bindMatrixInverse`,
     which is then applied. Assumes non-negative weights (as glTF requires); a
     negative weight is clamped to 0. A weight on a bone index outside the
