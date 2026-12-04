@@ -2638,7 +2638,8 @@ describe('Cancel settles a scan at once', () => {
   });
 });
 
-/** The text a card shows once its release was cut short after the mark. */
+/** The text a card of the free shows once its release was cut short
+ *  after the mark. */
 const PARTLY_RELEASED =
   'The zip is complete in a.zip. Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.';
 
@@ -2715,7 +2716,7 @@ describe('a release that fails says what really happened', () => {
     expect(t.card(t.key)?.phase).toBe('done');
     expect(t.card(t.key)?.notice).toEqual({
       kind: 'warn',
-      text: PARTLY_RELEASED,
+      text: 'Zip complete: a.zip, with all 3 images. Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.',
     });
     expect(t.card(t.key)?.notice?.text).not.toContain('was kept');
     expect(t.card(t.key)?.notice?.text).not.toContain(ZIP_UNCHANGED);
@@ -2726,6 +2727,47 @@ describe('a release that fails says what really happened', () => {
     expect(await t.folderGone()).toBe(true);
     expect(await t.store.list()).toEqual([]);
   });
+
+  // Why this test matters: the advice about the zips on the phone does not
+  // depend on whether the browser copy's delete finished. A new file
+  // written without the old zip's QR, point and log files must still say
+  // to keep both (or that the old zip was overwritten), or a user who then
+  // deletes the old zip loses those files for good.
+  it.each([
+    {
+      fileName: 'a (1).zip',
+      advice:
+        'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks.',
+    },
+    {
+      fileName: 'a.zip',
+      advice:
+        'Complete zip saved as a.zip, over the old a.zip: its QR, point and log files are gone.',
+    },
+  ])(
+    'keeps the zip advice of a new file when its release is cut short after the mark ($fileName)',
+    async ({ fileName, advice }) => {
+      const t = setup({
+        complete: vi.fn(() =>
+          Promise.resolve(written({ fileName, carriedOver: false }))
+        ),
+        release: vi.fn((): Promise<ReleaseOutcome> =>
+          Promise.resolve({ kind: 'interrupted' })
+        ),
+      });
+      await t.actions.refresh();
+
+      await t.actions.complete(keyA, 'new-file');
+
+      expect(t.card(keyA)).toMatchObject({
+        phase: 'done',
+        notice: {
+          kind: 'warn',
+          text: `${advice} Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.`,
+        },
+      });
+    }
+  );
 
   // Why this test matters: a failure before the mark deletes nothing, so
   // the copy really was kept and trying again is right: that text stays.

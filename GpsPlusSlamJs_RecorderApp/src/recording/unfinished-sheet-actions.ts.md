@@ -36,7 +36,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - A verified write is released with its proof `{ bytes, sizeReadBack, filesInZip }`. Then:
       - when released, the card is `done`;
       - when refused, the card stays open with the reason;
-      - when `interrupted` (cut short after the mark), the card is `done` with a warning: the zip is complete, part of the browser copy may already be removed, and the rest is removed the next time the recorder checks for incomplete zips. The release is committed, so the card offers no action on a copy that is partly gone, and never says the copy "was kept";
+      - when `interrupted` (cut short after the mark), the card is `done` with a warning: the write's own text about the zips on the phone (which to keep, also "Keep both" and "saved over the old zip"), then that part of the browser copy may already be removed and the rest is removed the next time the recorder checks for incomplete zips. The release is committed, so the card offers no action on a copy that is partly gone, and never says the copy "was kept";
       - when the release dep rejects, the card stays open with a warning that the zip is complete, the copy may be partly removed, and Accept loss deletes the rest; never `ZIP_UNCHANGED`, since the zip was written and verified. `releaseUnfinished` never rejects, so this catch guards a dep that breaks that contract.
     - A recording that can no longer be opened (most often released by Stop a moment ago) is reported, and the list is loaded again, which drops its card.
     - Every other outcome keeps the card open with a notice that ends in `ZIP_UNCHANGED`. `unknown-identity` sets `noRetry: true` so the card points to saving a new file or accepting the loss. A write that did not read back says that the recording is still in browser storage.
@@ -99,7 +99,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - load and count, and failing closed;
 - the space check over the undecided cards only;
 - the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
-- a release that fails, over the real `loadUnfinished` and `releaseUnfinished` on a fake browser storage: a delete that fails partway after the mark settles the card `done` with the true text (never "was kept"), and the next load removes the rest; a failed mark keeps the "was kept" text and the folder; a free and a loss cut short after the mark settle as freed and as lost with the true text;
+- a release that fails, over the real `loadUnfinished` and `releaseUnfinished` on a fake browser storage: a delete that fails partway after the mark settles the card `done` with the true text (never "was kept"), and the next load removes the rest; a failed mark keeps the "was kept" text and the folder; a new file's advice on which zips to keep stays in that text; a free and a loss cut short after the mark settle as freed and as lost with the true text;
 - a release dep that rejects: after a verified write the card says the zip is complete (no `ZIP_UNCHANGED`); during a loss the card opens again, the next card is released, and the action resolves;
 - each outcome that writes nothing, an unverified write and a thrown error;
 - a new file: its suggested name, the keep-both notices, and the notice when it was saved over the old zip;

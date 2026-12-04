@@ -261,15 +261,6 @@ const REFUSAL_TEXT: Record<string, string> = {
 const REST_REMOVED_LATER =
   'Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.';
 
-/** The notice of a complete zip whose release was cut short after its
- *  mark. */
-function partlyReleasedNotice(fileName: string): CardNotice {
-  return {
-    kind: 'warn',
-    text: `The zip is complete in ${fileName}. ${REST_REMOVED_LATER}`,
-  };
-}
-
 /** The notice of a complete zip whose browser copy the release kept;
  *  `retry` says how to try again. */
 function keptText(
@@ -330,8 +321,9 @@ function nothingWritten(
   }
 }
 
-/** The card's notice once its zip is complete and its browser copy gone. */
-function completedText(
+/** What a verified write left on the phone, and which zips to keep. It
+ *  does not depend on whether the browser copy's delete finished. */
+function writtenZipText(
   card: UnfinishedCard,
   outcome: Extract<CompleteOutcome, { kind: 'written' }>,
   target: CompleteTarget
@@ -339,12 +331,12 @@ function completedText(
   const { fileName } = outcome;
   if (target === 'same-file' && fileName === card.fileName) {
     const images = card.stats ? `, with all ${card.stats.images} images` : '';
-    return `Zip complete: ${fileName}${images}. Browser copy deleted.`;
+    return `Zip complete: ${fileName}${images}.`;
   }
   if (!outcome.carriedOver && fileName === card.fileName) {
     // The new file was saved over the old zip: the write truncated it
     // before anything could be carried, so there is nothing to keep.
-    return `Complete zip saved as ${fileName}, over the old ${fileName}: its QR, point and log files are gone. Browser copy deleted.`;
+    return `Complete zip saved as ${fileName}, over the old ${fileName}: its QR, point and log files are gone.`;
   }
   if (!outcome.carriedOver) {
     // Written from the browser copy alone: the QR images, the point
@@ -352,14 +344,14 @@ function completedText(
     // Without a known name there may be no old zip at all (a status-unknown
     // recording), so the advice is conditional.
     return card.fileName === null
-      ? `Complete zip saved as ${fileName}. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks. Browser copy deleted.`
-      : `Complete zip saved as ${fileName}. Keep both: the old ${card.fileName} also holds the QR, point and log files the new one lacks. Browser copy deleted.`;
+      ? `Complete zip saved as ${fileName}. If you still have the old zip, keep it too: it holds the QR, point and log files the new one lacks.`
+      : `Complete zip saved as ${fileName}. Keep both: the old ${card.fileName} also holds the QR, point and log files the new one lacks.`;
   }
   const beside =
     card.fileName !== null && card.fileName !== fileName
       ? ` The incomplete ${card.fileName} is still next to it: copy the new one off the phone.`
       : '';
-  return `Complete zip saved as ${fileName}.${beside} Browser copy deleted.`;
+  return `Complete zip saved as ${fileName}.${beside}`;
 }
 
 function freedMatchNotice(match: {
@@ -1070,7 +1062,10 @@ export function createUnfinishedSheetActions(
             notice:
               released.kind === 'released'
                 ? { kind: 'ok', text: freedMatchNotice(outcome) }
-                : partlyReleasedNotice(outcome.fileName),
+                : {
+                    kind: 'warn',
+                    text: `The zip is complete in ${outcome.fileName}. ${REST_REMOVED_LATER}`,
+                  },
           })
         : cardSettled({
             key: card.key,
@@ -1204,14 +1199,15 @@ export function createUnfinishedSheetActions(
     }
     // A release cut short after its mark is committed: the card is decided
     // and offers no action on a browser copy that is partly gone.
+    const zipText = writtenZipText(card, outcome, target);
     store.dispatch(
       cardSettled({
         key: card.key,
         phase: 'done',
         notice:
           released.kind === 'released'
-            ? { kind: 'ok', text: completedText(card, outcome, target) }
-            : partlyReleasedNotice(outcome.fileName),
+            ? { kind: 'ok', text: `${zipText} Browser copy deleted.` }
+            : { kind: 'warn', text: `${zipText} ${REST_REMOVED_LATER}` },
       })
     );
     continueQueue();
