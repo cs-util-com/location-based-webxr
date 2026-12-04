@@ -24,7 +24,7 @@ appeared on the map or in 3D until the first recording.
     (2026-07-06 round-4 fix; re-shows refresh too, since store-event-free
     phases like AR_READY never trigger the wirer's subscriber).
   - The map wirer's `getStartTime` reads `sessionMetadata.startTime` from the
-    store — before a session everything renders prior/green, a
+    store, before a session everything renders prior/green, a
     recording's captures render red (identical to the summary map). Marker
     size 20 px (F5-A AR readability) via the shared renderer option.
   - `unsubscribe()` detaches the recording-counter listener and tears down the active pair

@@ -398,7 +398,7 @@ describe('Issue 8: CameraFollower wiring in live AR', () => {
  * `subscribeHudToTrackingQuality` returns a dispose function that detaches both
  * the store subscription and the recording counter watcher. `handleEnterAR` can
  * run multiple times per page load (back to setup → Enter AR again). If the
- * dispose handle is ignored, every cycle appends another store subscriber that is never cleaned up — leaking memory and firing redundant HUD
+ * dispose handle is ignored, every cycle appends another store subscriber that is never cleaned up, leaking memory and firing redundant HUD
  * updates. These tests pin the dispose-before-resubscribe and reset behavior.
  */
 describe('Tracking-quality HUD subscription cleanup', () => {

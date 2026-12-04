@@ -151,8 +151,8 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   let lastRenderedPose: ViewerPose | null = null;
   let pendingRefresh: ReturnType<typeof setTimeout> | null = null;
   // The most recent depth sample's head pose (raw WebXR), forwarded to the
-  // visualizer so an over-cap refresh can pick the cells nearest the user
-  // (Issue B1). Null until the first sample, and reset on every new recording.
+  // visualizer so an over-cap refresh can pick the cells nearest the user.
+  // Null until the first sample, and reset on every new recording.
   let lastViewerPose: ViewerPose | null = null;
 
   const cancelPendingRefresh = (): void => {

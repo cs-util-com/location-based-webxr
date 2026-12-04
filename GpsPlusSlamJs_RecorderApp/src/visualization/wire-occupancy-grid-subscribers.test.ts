@@ -365,7 +365,7 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
-  it('does not leak the old recording pose into the next recording (Issue B1)', () => {
+  it('does not leak the old recording pose into the next recording', () => {
     // Why this matters: the old recording's head pose is meaningless for the
     // next one. The reset clears the remembered pose to null (defensive: a
     // refresh is always preceded by a sample that overwrites it), and the

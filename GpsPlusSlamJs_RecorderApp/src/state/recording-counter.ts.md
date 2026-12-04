@@ -11,11 +11,11 @@ recording empty by comparing this counter.
 
 ## Public API
 
-- `recordingCounterReducer` — mounted as `recordingCounter` in
+- `recordingCounterReducer`: mounted as `recordingCounter` in
   [recorder-store.ts](recorder-store.ts.md); state `{ value }`, starting at 0.
-- `selectRecordingCounter(state)` — the current value.
-- `CountedStore` — the store shape `followRecordings` needs.
-- `followRecordings(store, attach)` — calls `attach(scopedStore)` now and
+- `selectRecordingCounter(state)`: the current value.
+- `CountedStore`: the store shape `followRecordings` needs.
+- `followRecordings(store, attach)`: calls `attach(scopedStore)` now and
   again after each counter change, detaching the previous attachment first;
   returns the disposer.
 
@@ -34,6 +34,6 @@ recording empty by comparing this counter.
 
 ## Tests
 
-- [recording-counter.test.ts](recording-counter.test.ts) — the counter moves
+- [recording-counter.test.ts](recording-counter.test.ts): the counter moves
   on a reset; views attach now and per recording, not on other actions; a
   detached view's listener is not called in the reset dispatch.

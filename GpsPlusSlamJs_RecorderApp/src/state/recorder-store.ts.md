@@ -33,10 +33,10 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
-- `RecorderStoreOptions` — `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
+- `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
   `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
-- `RECORDER_KEEP_ON_RESET` — the slices a `resetSlamAppState` keeps:
+- `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
   `scenario`, `routing`, `unfinishedSheet`, `tracking`, `qrDetected` (which
   clears its own markers on the reset and keeps its history cap) and
   `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md)).
@@ -95,13 +95,13 @@ store.dispatch(navigateTo('ar'));
   through the framework. Locks in §2.2.1 of the
   [drop-direct-core-dep plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md).
 
-- [one-store-recordings.test.ts](one-store-recordings.test.ts) — two
+- [one-store-recordings.test.ts](one-store-recordings.test.ts): two
   recordings in one store with resets save the same actions as a store per
   recording, swept over three compass settings and two recording scripts.
 
 ## Related
 
-- [recording-counter.ts](recording-counter.ts.md) — the kept counter the
+- [recording-counter.ts](recording-counter.ts.md): the kept counter the
   views compare to start each recording empty.
 
 - [ref-points-slice.ts](ref-points-slice.ts.md) — local ref-points slice.

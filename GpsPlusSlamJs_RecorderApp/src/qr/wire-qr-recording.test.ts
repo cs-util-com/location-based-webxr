@@ -1046,7 +1046,7 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
   });
 });
 
-describe('wireQrRecording — the sighting fold and the Start Recording reset', () => {
+describe('wireQrRecording: the sighting fold and the Start Recording reset', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedDebugDeps.current = null;

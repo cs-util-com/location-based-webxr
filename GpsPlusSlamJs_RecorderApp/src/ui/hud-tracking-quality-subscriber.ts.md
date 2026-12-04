@@ -10,7 +10,7 @@ happens on `Start Recording`. F1 fix from
 ## Public API
 
 - `subscribeHudToTrackingQuality({ store, updateHud }) → dispose`
-  - `store: RecorderStore` — the live store; the subscriber follows its
+  - `store: RecorderStore`: the live store; the subscriber follows its
     recording counter (`followRecordings`, see `state/recording-counter.ts`).
   - `updateHud(report)` — called with each non-redundant
     `TrackingQualityReport`. The same report reference is never delivered

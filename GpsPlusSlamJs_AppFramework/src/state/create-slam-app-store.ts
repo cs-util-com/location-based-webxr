@@ -609,7 +609,7 @@ export function createSlamAppStore<
         setFlag: setColdStartOverrideEnabled,
         // The library default is `true` since gps-plus-slam-js 1.16.0, so an
         // absent action would mean ON and an explicit opt-OUT would be a silent
-        // no-op — which is exactly what happened, so a capture the operator had
+        // no-op, which is exactly what happened, so a capture the operator had
         // switched the override OFF for ran WITH it, and replay of such a session
         // could not correct that either.
         recordWhenFalse: true,
@@ -636,7 +636,7 @@ export function createSlamAppStore<
       },
     ];
     // A row is dispatched when it is enabled OR when it must be recorded even at
-    // `false` — and it then dispatches its ACTUAL value, not a hardcoded `true`.
+    // `false`, and it then dispatches its ACTUAL value, not a hardcoded `true`.
     //
     // Until 2026-07-26 this was `.filter((row) => row.enabled)`, so an explicit
     // opt-OUT dispatched nothing and left the `gpsData` flag `undefined`. The library
@@ -644,11 +644,11 @@ export function createSlamAppStore<
     // "false" equivalent only while the library default was also `false`. When
     // gps-plus-slam-js 1.16.0 flipped `useCompassColdStartOverride` to `true`,
     // `enableCompassColdStartOverride: false` silently began meaning **ON** for every
-    // consumer that opted out — three of them in this repo, and the live recording
+    // consumer that opted out, three of them in this repo, and the live recording
     // case is the worst:
     //  - **Recording (worse).** A calibration capture, whose whole point is to record
     //    unmodified compass behaviour, would have run WITH the override active while
-    //    the operator had switched it off — and the recording carries no action
+    //    the operator had switched it off, and the recording carries no action
     //    saying so either way. That is corrupt data, not a misreading of good data.
     //  - **Replay.** `replay-mode.ts` passes the same `false` to stop a session
     //    captured without the override from replaying with one; that stopped working,
@@ -657,7 +657,7 @@ export function createSlamAppStore<
     //    opt-out for field testers, also became inert. No recording there
     //    (`NullStorageBackend`), so the effect was confined to the live session.
     // `recordWhenFalse` fixes all three, since the live store dispatches the `false`
-    // too — the option reaches the library rather than only suppressing a dispatch.
+    // too, the option reaches the library rather than only suppressing a dispatch.
     // The tests missed it because the assertion was `toBeFalsy()`, which `undefined`
     // satisfies.
     //
@@ -676,7 +676,7 @@ export function createSlamAppStore<
     // form `flag === enabled` turns the listener into a value ENFORCER: a replayed
     // `setColdStartOverrideEnabled(true)` re-arms the predicate, the effect sees
     // `true !== false`, and it dispatches `false` straight over the recorded value.
-    // A session recorded WITH the override would then replay WITHOUT one — the same
+    // A session recorded WITH the override would then replay WITHOUT one, the same
     // defect this whole change exists to fix, merely inverted.
     //
     // `!== undefined` gives the right semantics in one line: the framework supplies
@@ -696,8 +696,8 @@ export function createSlamAppStore<
     if (compassVoteWeight !== undefined) {
       compassOptIns.push({
         // "decided", not `=== compassVoteWeight`, for the same reason as the rows
-        // above. Not an active bug today — `replay-mode.ts` never passes this
-        // option, so the opt-in is not registered on a replay store — but a session
+        // above. Not an active bug today, `replay-mode.ts` never passes this
+        // option, so the opt-in is not registered on a replay store, but a session
         // recorded with the rotation prior active DOES carry `setCompassVoteWeight`
         // in its stream, so the old shape's safety rested entirely on replay never
         // opting in. Making it uniform removes the contingency instead of

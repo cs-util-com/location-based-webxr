@@ -55,6 +55,6 @@ if (debugUiEnabledFromSearch(location.search)) {
 
 ## Related
 
-- `main.ts` — mounts the wheel after the HUD is initialised when the flag is set, and hands the instance to the e2e hooks.
+- `main.ts`: mounts the wheel after the HUD is initialised when the flag is set, and hands the instance to the e2e hooks.
 - `yaw-churn.ts.md` — the churn tracker behind the readout's calm number.
 - `../state/recording-counter.ts.md`, `confirm-dialog.ts` (overlay mount pattern), the OSM demo's `ar-experiment-panel.ts` (the panel pattern this follows).

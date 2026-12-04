@@ -10,7 +10,7 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
 ## Public API
 
 - `wireQrRecording(options) → dispose()`
-  - `options.store` — the live store (the viz and the fold start each recording empty by its recording counter).
+  - `options.store`: the live store (the viz and the fold start each recording empty by its recording counter).
   - `options.getArWorldGroup()` — parent for the debug objects.
   - `options.qr` — `{ enabled, intervalMs, captureSize }` (caller gates on `enabled`).
   - `options.setProducer(producer | null)` — receives the producer so the

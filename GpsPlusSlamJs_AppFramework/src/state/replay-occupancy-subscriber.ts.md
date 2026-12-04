@@ -44,7 +44,7 @@ Part A follow-up.
   even if intermediate samples were throttled.
 - **Defensive:** a throwing `addSample` or `onRefresh` is routed to `onError` and
   never breaks the store subscription; a throwing `onError` is swallowed.
-- **Single store only** — it does not follow new recordings (the replay session
+- **Single store only**: it does not follow new recordings (the replay session
   owns exactly one store). Wall-clock throttle via `Date.now`.
 
 ## Examples

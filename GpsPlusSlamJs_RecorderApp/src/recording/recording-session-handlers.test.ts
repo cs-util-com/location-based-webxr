@@ -1464,7 +1464,7 @@ describe('handleStartRecording', () => {
     expect(mockStartStorageSession).toHaveBeenCalledWith('Default Scenario');
   });
 
-  it('files the recording under the scenario the store holds (Issue #12)', async () => {
+  it('files the recording under the scenario the store holds', async () => {
     // Why: the dropdown dispatches setCurrentScenarioName on the store, and
     // the reset at Start keeps the scenario slice. The scenario is read
     // after the reset, so a recording is filed under the dropdown's choice,

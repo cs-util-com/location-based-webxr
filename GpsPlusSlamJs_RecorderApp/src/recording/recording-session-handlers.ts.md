@@ -56,7 +56,7 @@ null again when its Stop settles (it clears only itself, so a Stop that
 with an extracted flow would let a second entry find a fresh copy and proceed.
 
 The ref-point **view** subscribers (3D spheres + live-map markers) are NOT wired
-here — they are AR-scoped and follow each recording through the store's
+here, they are AR-scoped and follow each recording through the store's
 recording counter ([ui/ref-point-view-wiring.ts](../ui/ref-point-view-wiring.ts.md)).
 The `resetSlamAppState()` dispatch in `handleStartRecording` is what triggers
 their re-wire.
