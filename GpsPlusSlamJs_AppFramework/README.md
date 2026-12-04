@@ -494,7 +494,7 @@ H3-based proximity matching for GPS-anchored points.
 Modules that connect the store to the scene and the maps, kept out of `state/` because they import `visualization/` and `ar/`. Each is deep-imported (no barrel); the old `…/state/<name>` paths re-export them unchanged.
 
 - `wireStoreSubscribers(store, deps)` (`…/composition/store-subscribers`) — The store-to-visuals bridge shared by the live and replay paths.
-- `startReplaySession(options)` (`…/composition/replay-session`) — Desktop replay of a recorded action list: store, replay scene, the bridge above, occupancy reconstruction and a `ReplayEngine` behind one controller.
+- `startReplaySession(options)` (`…/composition/replay-session`) — Desktop replay of a recorded action list: store, replay scene, the bridge above, occupancy reconstruction and a `ReplayEngine` behind one controller; `wireLayers` adds an app's own layers on its scene (the RecorderApp's replay mode is built this way).
 
 ### `core/` — Curated Re-Exports of the Alignment Core
 

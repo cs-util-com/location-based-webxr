@@ -18,10 +18,10 @@
  * current-era zip, `loadActionsFromZip` (storage/zip-reader) turns it into the
  * action list with zero recorder-side code.
  *
- * Recorder-specific visualizers (frame tiles, ref-point spheres/markers, stats
- * overlay) are NOT wired here — the RecorderApp injects those into its own
- * orchestrator. This composer ships only the generally-useful defaults every
- * replay consumer wants.
+ * App-specific layers (the RecorderApp's frame tiles, ref point markers,
+ * content correction and stats overlay) are NOT built here: an app adds them
+ * on the session's scene through `wireLayers`. This composer ships only the
+ * generally-useful defaults every replay consumer wants.
  *
  * @see replay-session.ts.md for the full API and examples.
  * @see 2026-07-15 replay-as-dev-harness Part A design.
@@ -45,7 +45,10 @@ import {
   updateOrbitTarget,
   applyReplayAlignment,
 } from '../ar/replay-scene.js';
-import { wireStoreSubscribers } from './store-subscribers.js';
+import {
+  wireStoreSubscribers,
+  type StoreSubscriberDeps,
+} from './store-subscribers.js';
 import { gpsEventVisualizer } from '../visualization/gps-event-markers.js';
 import { OccupancyGrid } from '../ar/occupancy-grid.js';
 import { OccupancyCubesVisualizer } from '../visualization/occupancy-cubes-visualizer.js';
@@ -98,12 +101,37 @@ export interface StartReplaySessionOptions {
    * only; pass a reader when the recording carries timed app actions.
    */
   readonly timestampOf?: ActionTimestampReader;
+  /**
+   * Adds an app's own layers on the replay scene. Called once, right after
+   * the scene is created and before the session's own store subscribers, so
+   * the layers' subscribers run first on every dispatch. A throw here tears
+   * the scene down again and is rethrown.
+   */
+  readonly wireLayers?: (scene: ReplaySceneHandles) => ReplaySessionLayers;
   /** Called after each action dispatch: (current, total). */
   readonly onProgress?: (current: number, total: number) => void;
   /** Called when all actions have been dispatched. */
   readonly onComplete?: () => void;
   /** Called when a dispatch throws: (actionIndex, error). */
   readonly onError?: (actionIndex: number, error: Error) => void;
+}
+
+/** What an app's {@link StartReplaySessionOptions.wireLayers} adds to a session. */
+export interface ReplaySessionLayers {
+  /**
+   * Node the GPS event markers are parented under instead of
+   * `arWorldGroup` (for example a group that corrects content after a
+   * relocalization). `null` or absent keeps `arWorldGroup`.
+   */
+  readonly markerParent?: THREE.Group | null;
+  /** Map overlay the store-to-visuals bridge feeds (see `StoreSubscriberDeps`). */
+  readonly mapOverlay?: StoreSubscriberDeps['mapOverlay'];
+  /**
+   * Releases the layers. Called once from the session's `dispose`, after the
+   * engine stops, the session's subscribers detach and the marker scene
+   * source is restored, and before the scene is torn down.
+   */
+  dispose(): void;
 }
 
 /** Handles to the replay scene graph (for adding consumer content). */
@@ -164,12 +192,14 @@ export function startReplaySession(
   const scene = initReplayScene(container);
   log.info('Replay scene initialized');
 
+  const layers = wireConsumerLayers(options.wireLayers, scene);
+
   // Point the framework's GPS-event marker singleton at the replay scene (it is
   // scene-source-driven, like the RecorderApp's replay path); dispose() restores
   // the live default so a later AR session parents markers correctly again.
   gpsEventVisualizer.setSceneSource({
     getScene: () => scene.scene,
-    getArWorldGroup: () => scene.arWorldGroup,
+    getArWorldGroup: () => layers.markerParent,
   });
 
   // Shared state→visuals bridge. Each alignment lands exactly, in the frame it
@@ -180,6 +210,7 @@ export function startReplaySession(
   const unsubscribeStore = wireStoreSubscribers(store, {
     applyAlignmentMatrix: applyReplayAlignment,
     gpsEventVisualizer,
+    mapOverlay: layers.mapOverlay,
     onNewOdomPose: (odomPosition, odomRotation) => {
       const webxrPos = nueToWebXR(odomPosition);
       scene.arpose.position.fromArray(webxrPos);
@@ -252,9 +283,46 @@ export function startReplaySession(
       // Restore the live-session scene source BEFORE tearing the scene down so a
       // later AR session gets the default marker wiring back.
       gpsEventVisualizer.setSceneSource(null);
-      disposeReplayScene();
+      try {
+        layers.dispose();
+      } finally {
+        disposeReplayScene();
+      }
       log.info('Replay session disposed');
     },
+  };
+}
+
+/** An app's layers with their defaults filled in. */
+interface WiredLayers {
+  readonly markerParent: THREE.Group;
+  readonly mapOverlay: NonNullable<StoreSubscriberDeps['mapOverlay']> | null;
+  dispose(): void;
+}
+
+/**
+ * Run an app's layer wiring on the fresh scene and fill in the defaults
+ * (markers under `arWorldGroup`, no map). The scene is a module-wide
+ * singleton, so a throw tears it down before it propagates.
+ */
+function wireConsumerLayers(
+  wireLayers: StartReplaySessionOptions['wireLayers'],
+  scene: ReplaySceneHandles
+): WiredLayers {
+  if (!wireLayers) {
+    return { markerParent: scene.arWorldGroup, mapOverlay: null, dispose() {} };
+  }
+  let layers: ReplaySessionLayers;
+  try {
+    layers = wireLayers(scene);
+  } catch (err) {
+    disposeReplayScene();
+    throw err;
+  }
+  return {
+    markerParent: layers.markerParent ?? scene.arWorldGroup,
+    mapOverlay: layers.mapOverlay ?? null,
+    dispose: () => layers.dispose(),
   };
 }
 

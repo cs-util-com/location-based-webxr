@@ -4,9 +4,10 @@
 
 Framework-level composer that lets any consumer app replay a recorded session on
 the desktop (no phone, no WebXR) with live mesh reconstruction, in a handful of
-lines — instead of copying the RecorderApp's `replay/replay-mode.ts` orchestrator.
-It is the entry point the `GpsPlusSlamJs_PhysicsDemo` (and any future physics/AR
-app) builds its desktop-replay harness on (2026-07-15 replay-as-dev-harness Part A).
+lines. The RecorderApp's replay mode and the `GpsPlusSlamJs_PhysicsDemo` both
+build on it; an app adds its own layers through `wireLayers`. It lives in
+`composition/` because it imports `visualization/` and `ar/`; the published
+`state/replay-session` path re-exports it.
 
 ## Public API
 
@@ -27,7 +28,19 @@ minObservations=1, showCubes=true, showOcclusionMesh=true, refreshIntervalMs=250
     `extractActionTimestamp`, which knows the framework's actions only. A
     consumer replaying recordings with timed app actions passes a reader (the
     PhysicsDemo's `recordingActionTimestamp`).
+  - `options.wireLayers?: (scene: ReplaySceneHandles) => ReplaySessionLayers`:
+    adds an app's own layers on the replay scene. Called once, right after
+    the scene is created and before the session's own store subscribers (so
+    the layers' subscribers run first on each dispatch). A throw tears the
+    scene down again and is rethrown.
   - `options.onProgress?/onComplete?/onError?` — forwarded to the `ReplayEngine`.
+- **`ReplaySessionLayers`**: what `wireLayers` returns.
+  - `markerParent?: THREE.Group | null`: node the GPS event markers are
+    parented under instead of `arWorldGroup`; `null` or absent keeps
+    `arWorldGroup`.
+  - `mapOverlay?`: the map overlay the store-to-visuals bridge feeds
+    (`StoreSubscriberDeps['mapOverlay']`); absent means no map.
+  - `dispose()`: called once from the session's `dispose`.
 - **`ReplaySessionController`** — `play(speedFactor=1)`, `pause()`, `resume()`,
   `setSpeed(factor)`, `getState()`, `getStore()`, `getScene()` (→ `{scene,
 arWorldGroup, arpose, camera, renderer}`), `getOccupancyGrid()` (or `null`),
@@ -50,8 +63,14 @@ arWorldGroup, arpose, camera, renderer}`), `getOccupancyGrid()` (or `null`),
 - **Coordinate frames:** cubes/occlusion mesh carry `WEBXR_TO_NUE` under
   `arWorldGroup` (raw-WebXR cells in an NUE-aligned node); `onNewOdomPose`
   converts the recorded NUE pose back to WebXR for `arpose`.
-- **Not wired here:** recorder-specific frame tiles, ref-point spheres/markers,
-  and the stats overlay — those the RecorderApp injects into its own orchestrator.
+- **App layers:** recorder-specific frame tiles, ref point markers, content
+  correction and the stats overlay are not built here; the RecorderApp adds
+  them through `wireLayers` and passes `occupancy: { enabled: false }`, since
+  it builds its occupancy stack from the user's settings.
+- **Dispose order:** engine, the session's store subscribers, its occupancy
+  layer, the marker scene source (back to `null`), the app's layers, then the
+  scene. The scene is torn down even when the layers' `dispose` throws (the
+  error still propagates); a second `dispose` does nothing.
 - **Occupancy refresh** is throttled (`subscribeReplayOccupancy`); the occlusion
   mesh is meshed synchronously on the main thread via `OcclusionMesh.update` (no
   worker) — adequate for desktop replay.
@@ -76,7 +95,11 @@ session.dispose();
 
 - `replay-session.test.ts` — controller surface; a replayed `recordDepthSample`
   folds into the grid and refreshes the cubes (with the sample's head pose);
-  a given `timestampOf` paces the replay;
+  a given `timestampOf` paces the replay; `wireLayers` gets the scene before
+  the bridge is wired, its marker parent (or `arWorldGroup` when it gives
+  none) and map overlay reach the session, its `dispose` runs once between
+  the marker source restore and the scene teardown, and a failing layer
+  still tears the scene down;
   occupancy-disabled builds no grid; dispose tears down the scene, restores the
   GPS-marker scene source, and detaches the occupancy subscriber. The WebGL scene
   (`initReplayScene`) and the NUE↔WebXR converters are mocked (jsdom has no GL).

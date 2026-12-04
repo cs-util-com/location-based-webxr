@@ -183,6 +183,106 @@ describe('startReplaySession', () => {
     }
   });
 
+  it("wires a consumer's layers on the replay scene; their marker parent and map overlay reach the session", () => {
+    // Why: an app adds layers of its own on the session's scene (frame
+    // tiles, a group that corrects content, a 2D map). The GPS markers must
+    // land under the layer's parent and the bridge must feed the layer's map,
+    // or the app has to rebuild this composition itself. The layers are wired
+    // before the bridge, so their store subscribers run first on a dispatch.
+    const markerParent = new THREE.Group();
+    const mapOverlay = { setGpsPosition: vi.fn() };
+    const wireLayers = vi.fn(() => ({
+      markerParent,
+      mapOverlay,
+      dispose: vi.fn(),
+    }));
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+
+    const session = startReplaySession({ actions: [], container, wireLayers });
+
+    expect(wireLayers).toHaveBeenCalledTimes(1);
+    expect(wireLayers).toHaveBeenCalledWith(session.getScene());
+    expect(wireLayers.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(wireStoreSubscribers).mock.invocationCallOrder[0]!
+    );
+    const source = setSceneSourceSpy.mock.calls[0]![0]!;
+    expect(source.getScene()).toBe(session.getScene().scene);
+    expect(source.getArWorldGroup()).toBe(markerParent);
+    const deps = vi.mocked(wireStoreSubscribers).mock.calls[0]![1];
+    expect(deps.mapOverlay).toBe(mapOverlay);
+    session.dispose();
+  });
+
+  it('parents the GPS markers under arWorldGroup when the layers give no marker parent', () => {
+    // Why: a layer that corrects content may be switched off and give no
+    // group; the markers must then fall back to the aligned world group.
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({ markerParent: null, dispose: vi.fn() }),
+    });
+    const source = setSceneSourceSpy.mock.calls[0]![0]!;
+    expect(source.getArWorldGroup()).toBe(session.getScene().arWorldGroup);
+    session.dispose();
+  });
+
+  it("disposes the consumer's layers once, after restoring the marker scene source and before the scene is torn down", () => {
+    // Why: a layer released after the scene would touch a disposed scene
+    // graph, and one released while the markers still point into it could
+    // leave a marker parented in a dead group.
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const layerDispose = vi.fn();
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({ dispose: layerDispose }),
+    });
+
+    session.dispose();
+    session.dispose();
+
+    expect(layerDispose).toHaveBeenCalledTimes(1);
+    const restoreOrder = setSceneSourceSpy.mock.invocationCallOrder.at(-1)!;
+    expect(setSceneSourceSpy).toHaveBeenLastCalledWith(null);
+    expect(restoreOrder).toBeLessThan(
+      layerDispose.mock.invocationCallOrder[0]!
+    );
+    expect(layerDispose.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(disposeReplayScene).mock.invocationCallOrder[0]!
+    );
+  });
+
+  it('tears the scene down when a layer fails, at start or on dispose', () => {
+    // Why: the scene is a module-wide singleton; a start that throws after
+    // creating it, or a dispose that stops at a failing layer, would leave
+    // it behind for the next replay or AR session.
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    expect(() =>
+      startReplaySession({
+        actions: [],
+        container,
+        wireLayers: () => {
+          throw new Error('layer failed');
+        },
+      })
+    ).toThrow('layer failed');
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+    expect(setSceneSourceSpy).not.toHaveBeenCalled();
+
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({
+        dispose: () => {
+          throw new Error('layer dispose failed');
+        },
+      }),
+    });
+    expect(() => session.dispose()).toThrow('layer dispose failed');
+    expect(disposeReplayScene).toHaveBeenCalledTimes(2);
+  });
+
   it('builds no occupancy grid when occupancy is disabled', () => {
     const session = startReplaySession({
       actions: [],
