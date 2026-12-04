@@ -243,8 +243,9 @@ const entryFiles = [
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
-  // The two modules above live in composition/ (they import visualization/);
-  // the state/ files re-export them so their published paths keep working.
+  // state/replay-session and state/store-subscribers are re-export shims: the
+  // real modules live in composition/ (they import visualization/), and both
+  // paths are published so existing deep imports keep working.
   'src/composition/replay-session.ts',
   'src/composition/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',

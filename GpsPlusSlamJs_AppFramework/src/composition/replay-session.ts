@@ -24,7 +24,6 @@
  * generally-useful defaults every replay consumer wants.
  *
  * @see replay-session.ts.md for the full API and examples.
- * @see 2026-07-15 replay-as-dev-harness Part A design.
  */
 
 import * as THREE from 'three';
@@ -181,8 +180,6 @@ export function startReplaySession(
   options: StartReplaySessionOptions
 ): ReplaySessionController {
   const { actions, container } = options;
-  const occupancyConfig = options.occupancy ?? {};
-  const occupancyEnabled = occupancyConfig.enabled ?? true;
 
   const store: SlamAppStore<ReducersMapObject> =
     options.store ??
@@ -197,47 +194,23 @@ export function startReplaySession(
 
   const layers = wireConsumerLayers(options.wireLayers, scene);
 
-  // Point the framework's GPS-event marker singleton at the replay scene (it is
-  // scene-source-driven, like the RecorderApp's replay path); dispose() restores
-  // the live default so a later AR session parents markers correctly again.
-  gpsEventVisualizer.setSceneSource({
-    getScene: () => scene.scene,
-    getArWorldGroup: () => layers.markerParent,
-  });
-
-  // Shared state→visuals bridge. Each alignment lands exactly, in the frame it
-  // arrives (no smoothing); the recorded odom
-  // pose drives `arpose` so the orbit camera follows the recorded trajectory;
-  // alignment snapshots recentre the orbit target.
-  const snapshotPos = new THREE.Vector3();
-  const unsubscribeStore = wireStoreSubscribers(store, {
-    applyAlignmentMatrix: applyReplayAlignment,
-    gpsEventVisualizer,
-    mapOverlay: layers.mapOverlay,
-    onNewOdomPose: (odomPosition, odomRotation) => {
-      const webxrPos = nueToWebXR(odomPosition);
-      scene.arpose.position.fromArray(webxrPos);
-      const webxrRot = nueQuaternionToWebXR(odomRotation);
-      scene.arpose.quaternion.fromArray(webxrRot);
-    },
-    onAlignmentSnapshot: (nuePosition) => {
-      snapshotPos.fromArray(nuePosition);
-      updateOrbitTarget(snapshotPos);
-    },
-  });
-
-  // Occupancy reconstruction (grid → cubes + occlusion mesh) is a self-contained
-  // unit so this composer stays flat; see setupOccupancyReconstruction below.
-  const occupancy = occupancyEnabled
-    ? setupOccupancyReconstruction(store, scene.arWorldGroup, occupancyConfig)
-    : null;
-
-  const engine = new ReplayEngine(
-    options.timestampOf ? { timestampOf: options.timestampOf } : {}
-  );
-  if (options.onProgress) engine.onProgress(options.onProgress);
-  if (options.onComplete) engine.onComplete(options.onComplete);
-  if (options.onError) engine.onError(options.onError);
+  // A throw past this point would leave the module-wide scene, the marker
+  // source and the app's layers behind, so the start releases them first.
+  let core: SessionCore;
+  try {
+    core = wireSessionCore(store, scene, layers, options);
+  } catch (err) {
+    try {
+      runAllThenThrow(releaseSteps(layers));
+    } catch (releaseErr) {
+      log.warn(
+        'Replay session release after a failed start failed',
+        releaseErr
+      );
+    }
+    throw err;
+  }
+  const { engine, unsubscribeStore, occupancy } = core;
 
   let disposed = false;
 
@@ -280,20 +253,122 @@ export function startReplaySession(
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      engine.dispose();
-      unsubscribeStore();
-      occupancy?.dispose();
-      // Restore the live-session scene source BEFORE tearing the scene down so a
-      // later AR session gets the default marker wiring back.
-      gpsEventVisualizer.setSceneSource(null);
-      try {
-        layers.dispose();
-      } finally {
-        disposeReplayScene();
-      }
+      // Every step runs even when an earlier one throws; the first error
+      // propagates after the scene is torn down.
+      runAllThenThrow([
+        () => engine.dispose(),
+        unsubscribeStore,
+        () => occupancy?.dispose(),
+        ...releaseSteps(layers),
+      ]);
       log.info('Replay session disposed');
     },
   };
+}
+
+/** What the session wires on the scene after the app's layers. */
+interface SessionCore {
+  readonly engine: ReplayEngine;
+  readonly unsubscribeStore: () => void;
+  readonly occupancy: OccupancyReconstruction | null;
+}
+
+/**
+ * Point the GPS markers at the replay scene, wire the shared bridge and the
+ * occupancy reconstruction, and build the engine. On a throw it detaches
+ * what it wired itself; the caller releases the marker source, the layers
+ * and the scene.
+ */
+function wireSessionCore(
+  store: SlamAppStore<ReducersMapObject>,
+  scene: ReplaySceneHandles,
+  layers: WiredLayers,
+  options: StartReplaySessionOptions
+): SessionCore {
+  // Point the framework's GPS-event marker singleton at the replay scene (it is
+  // scene-source-driven, like the RecorderApp's replay path); dispose() restores
+  // the live default so a later AR session parents markers correctly again.
+  gpsEventVisualizer.setSceneSource({
+    getScene: () => scene.scene,
+    getArWorldGroup: () => layers.markerParent,
+  });
+
+  // Shared state→visuals bridge. Each alignment lands exactly, in the frame it
+  // arrives (no smoothing); the recorded odom
+  // pose drives `arpose` so the orbit camera follows the recorded trajectory;
+  // alignment snapshots recentre the orbit target.
+  const snapshotPos = new THREE.Vector3();
+  const unsubscribeStore = wireStoreSubscribers(store, {
+    applyAlignmentMatrix: applyReplayAlignment,
+    gpsEventVisualizer,
+    mapOverlay: layers.mapOverlay,
+    onNewOdomPose: (odomPosition, odomRotation) => {
+      const webxrPos = nueToWebXR(odomPosition);
+      scene.arpose.position.fromArray(webxrPos);
+      const webxrRot = nueQuaternionToWebXR(odomRotation);
+      scene.arpose.quaternion.fromArray(webxrRot);
+    },
+    onAlignmentSnapshot: (nuePosition) => {
+      snapshotPos.fromArray(nuePosition);
+      updateOrbitTarget(snapshotPos);
+    },
+  });
+
+  let occupancy: OccupancyReconstruction | null = null;
+  try {
+    // Occupancy reconstruction (grid → cubes + occlusion mesh) is a
+    // self-contained unit; see setupOccupancyReconstruction below.
+    const occupancyConfig = options.occupancy ?? {};
+    occupancy =
+      (occupancyConfig.enabled ?? true)
+        ? setupOccupancyReconstruction(
+            store,
+            scene.arWorldGroup,
+            occupancyConfig
+          )
+        : null;
+    return { engine: createEngine(options), unsubscribeStore, occupancy };
+  } catch (err) {
+    runAllThenThrow([() => occupancy?.dispose(), unsubscribeStore]);
+    throw err;
+  }
+}
+
+/** The engine with the caller's pacing reader and callbacks. */
+function createEngine(options: StartReplaySessionOptions): ReplayEngine {
+  const engine = new ReplayEngine(
+    options.timestampOf ? { timestampOf: options.timestampOf } : {}
+  );
+  if (options.onProgress) engine.onProgress(options.onProgress);
+  if (options.onComplete) engine.onComplete(options.onComplete);
+  if (options.onError) engine.onError(options.onError);
+  return engine;
+}
+
+/**
+ * The last teardown steps: restore the live-session marker source BEFORE
+ * tearing the scene down (so a later AR session gets the default marker
+ * wiring back), release the app's layers, then the scene.
+ */
+function releaseSteps(layers: WiredLayers): Array<() => void> {
+  return [
+    () => gpsEventVisualizer.setSceneSource(null),
+    () => layers.dispose(),
+    disposeReplayScene,
+  ];
+}
+
+/** Run every step even when one throws, then rethrow the first error. */
+function runAllThenThrow(steps: ReadonlyArray<() => void>): void {
+  let failure: { readonly error: unknown } | null = null;
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  if (failure) throw failure.error;
 }
 
 /** An app's layers with their defaults filled in. */

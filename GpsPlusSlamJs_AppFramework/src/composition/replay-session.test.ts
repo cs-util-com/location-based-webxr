@@ -10,8 +10,9 @@
  * "replay reconstructs the live mesh" promise), expose the pieces a physics
  * consumer needs (store, scene, grid, occlusion mesh), and tear everything down
  * on dispose — including restoring the GPS-marker singleton's scene source so a
- * later AR session is unaffected. The WebGL scene and the NUE↔WebXR converters
- * are mocked (jsdom has no GL); everything else is the real composition.
+ * later AR session is unaffected. The WebGL scene (`initReplayScene`) and
+ * `webxr-session` are mocked (jsdom has no GL); everything else is the real
+ * composition.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -281,6 +282,55 @@ describe('startReplaySession', () => {
     });
     expect(() => session.dispose()).toThrow('layer dispose failed');
     expect(disposeReplayScene).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the layers, the marker source and the scene when a later start step fails', () => {
+    // Why: the teardown guarantee must hold for the whole start, not only
+    // for the layers' hook. The cubes visualizer adds its mesh to
+    // arWorldGroup, so a failing add makes the occupancy setup throw after
+    // the layers, the marker source and the bridge are wired.
+    const refs = makeSceneRefs();
+    vi.spyOn(refs.arWorldGroup, 'add').mockImplementation(() => {
+      throw new Error('occupancy failed');
+    });
+    vi.mocked(initReplayScene).mockReturnValue(refs);
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const layersDispose = vi.fn();
+
+    expect(() =>
+      startReplaySession({
+        actions: [],
+        container,
+        wireLayers: () => ({ dispose: layersDispose }),
+      })
+    ).toThrow('occupancy failed');
+
+    expect(layersDispose).toHaveBeenCalledTimes(1);
+    expect(setSceneSourceSpy).toHaveBeenLastCalledWith(null);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('still releases the layers and the scene when the occupancy layer fails on dispose', () => {
+    // Why: a throw early in dispose must not leave the module-wide scene
+    // and the app's layers behind; the first error still propagates.
+    vi.spyOn(OccupancyCubesVisualizer.prototype, 'dispose').mockImplementation(
+      () => {
+        throw new Error('cubes dispose failed');
+      }
+    );
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const layersDispose = vi.fn();
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({ dispose: layersDispose }),
+    });
+
+    expect(() => session.dispose()).toThrow('cubes dispose failed');
+
+    expect(setSceneSourceSpy).toHaveBeenLastCalledWith(null);
+    expect(layersDispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
   });
 
   it('builds no occupancy grid when occupancy is disabled', () => {

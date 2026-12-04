@@ -11,10 +11,8 @@
  * - R6: Store identity: the session hands the same store to its
  *   subscribers and its engine so dispatched actions trigger visualization
  *   updates.
- * - R7: Error handling — onError callback is wired from config to the engine.
- * - R8: Data flow — zip bytes → loadActionsFromZip → actions → engine.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-02-19-replay-mode.md Iteration 6
+ * - R7: Error handling: onError is wired from config to the engine.
+ * - R8: Data flow: zip bytes → loadRecording → actions → engine.
  */
 
 import {
@@ -166,7 +164,7 @@ export async function startReplayMode(
     frameBlobSource = await createZipFrameBlobSource(zipData);
   } catch (err) {
     log.warn(
-      'Frame tile visualizer wiring skipped; replay continues without frame tiles',
+      'Frame bytes could not be read from the zip; replay continues without frame tiles',
       err
     );
   }
@@ -215,9 +213,8 @@ export async function startReplayMode(
     store,
     refPointVisualizer
   );
-  // 2026-07-05 live-map feedback: replay's minimap renders the refPoints
-  // state through the SAME shared renderer as the live and summary maps.
-  // Late binding — the overlay attaches via setMapOverlay (which refreshes);
+  // Replay's minimap renders the refPoints state through the SAME shared
+  // renderer as the live and summary maps. Late binding: the overlay attaches via setMapOverlay (which refreshes);
   // the replayed startSession action carries the ORIGINAL session's start
   // time, so its captures render red and imported sidecar points green.
   const refPointMapMarkers = wireRefPointMapMarkers(store, {
@@ -225,7 +222,7 @@ export async function startReplayMode(
     getStartTime: () =>
       store.getState().recording.sessionMetadata?.startTime ??
       Number.MAX_SAFE_INTEGER,
-    // F5-A (2026-06-05): in-AR map markers are enlarged for readability.
+    // In-AR map markers are enlarged for readability.
     dotSizePx: 20,
   });
 
@@ -333,12 +330,12 @@ function wireRecorderLayers(
   // AR session parents markers correctly again.
   refPointVisualizer.setSceneSource(() => scene.scene);
 
-  // F3.5: frame tiles for add2dImage actions, so the 2D camera frames
-  // recorded during the original session reappear as textured planes in the
-  // replay scene (visualization/frame-tile-stack.ts, the same stack as
-  // live). No tile cap in replay (full-path coverage, Step 4); the display
-  // divisor is re-read per replay so an old recording renders at the
-  // current setting (D7-resolution).
+  // Frame tiles for add2dImage actions, so the 2D camera frames recorded
+  // during the original session reappear as textured planes in the replay
+  // scene (visualization/frame-tile-stack.ts, the same stack as live). No
+  // tile cap in replay, so the whole path is covered; the display divisor
+  // is re-read per replay so an old recording renders at the current
+  // setting.
   let disposeFrameTiles: (() => void) | null = null;
   if (deps.frameBlobSource) {
     try {
@@ -358,11 +355,10 @@ function wireRecorderLayers(
   }
 
   // Occupancy stack: recordDepthSample actions re-dispatched during replay
-  // rebuild the voxel grid in the replay scene (port plan Iter 5), through
-  // the same stack as live (visualization/occupancy-stack.ts), at the user's
-  // CURRENT settings: re-quantizable per replay without re-capturing
-  // (2026-06-13 occupancy-grid-settings review, item 1; the depth cadence
-  // likewise, 2026-06-22 plan §2). Recordings made before intrinsics capture
+  // rebuild the voxel grid in the replay scene, through the same stack as
+  // live (visualization/occupancy-stack.ts), at the user's CURRENT
+  // settings: re-quantizable per replay without re-capturing (the depth
+  // cadence likewise). Recordings made before intrinsics capture
   // carry no projectionMatrix, so their samples are skipped and the grid
   // simply stays empty. Live occlusion is live-AR-only (replay has no depth
   // stream); the stack honours only the persistent flag. Best-effort like the
@@ -406,9 +402,9 @@ function wireRecorderLayers(
 }
 
 /**
- * Perf stats overlay (visualization.statsOverlay, Step 0 of the 2026-07-03
- * long-session fps plan; the one visualization toggle that ALSO applies to
- * replay, since replay frame time matters for the same investigation). The
+ * Perf stats overlay (visualization.statsOverlay): the one visualization
+ * toggle that ALSO applies to replay, since replay frame time matters for
+ * the same investigation as live frame time. The
  * replay scene's render loop is module-private in the framework, so the
  * panels are advanced by their own rAF loop; rAF fires once per browser
  * frame, so the measured cadence equals the replay render cadence.

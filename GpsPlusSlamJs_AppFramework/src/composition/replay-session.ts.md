@@ -72,8 +72,13 @@ arWorldGroup, arpose, camera, renderer}`), `getOccupancyGrid()` (or `null`),
   it builds its occupancy stack from the user's settings.
 - **Dispose order:** engine, the session's store subscribers, its occupancy
   layer, the marker scene source (back to `null`), the app's layers, then the
-  scene. The scene is torn down even when the layers' `dispose` throws (the
-  error still propagates); a second `dispose` does nothing.
+  scene. Every step runs even when an earlier one throws, and the first error
+  propagates after the scene is torn down; a second `dispose` does nothing.
+- **A failed start releases what it built:** a throw from `wireLayers` tears
+  the scene down; a throw after it (marker source, bridge, occupancy
+  reconstruction, engine) detaches the bridge and the occupancy layer, restores
+  the marker source and releases the app's layers and the scene, then
+  rethrows.
 - **Occupancy refresh** is throttled (`subscribeReplayOccupancy`); the occlusion
   mesh is meshed synchronously on the main thread via `OcclusionMesh.update` (no
   worker) — adequate for desktop replay.
@@ -102,7 +107,9 @@ session.dispose();
   the bridge is wired, its marker parent (or `arWorldGroup` when it gives
   none) and map overlay reach the session, its `dispose` runs once between
   the marker source restore and the scene teardown, and a failing layer
-  still tears the scene down;
+  still tears the scene down; a start that fails after the layers (a failing
+  occupancy setup) releases the layers, the marker source and the scene, and a
+  dispose whose occupancy layer throws still releases the layers and the scene;
   occupancy-disabled builds no grid; dispose tears down the scene, restores the
   GPS-marker scene source, and detaches the occupancy subscriber. The WebGL scene
-  (`initReplayScene`) and the NUE↔WebXR converters are mocked (jsdom has no GL).
+  (`initReplayScene`) and `webxr-session` are mocked (jsdom has no GL).
