@@ -2,9 +2,10 @@
  * The AR sun check's controller.
  *
  * WHY THESE TESTS MATTER. The controller turns rendered frames into a
- * measured heading error, and it can go quietly wrong in two ways: reading a pose one frame older than the one drawn
- * (the recorder's sampler ran before its alignment lerper), and confusing
- * an alignment update mid-Mark with hand shake. So the samples are taken in
+ * measured heading error, and it can go quietly wrong in two ways: reading
+ * a pose one frame older than the one drawn (the recorder's sampler ran
+ * before its alignment lerper), and confusing an alignment update mid-Mark
+ * with hand shake. So the samples are taken in
  * the marker's onBeforeRender, and the tests drive the REAL scene hierarchy
  * (`createSceneHierarchy`: arWorldGroup → the WebXR→NUE basis node → arpose
  * → camera) with a camera aimed at the true sun through an alignment with a
