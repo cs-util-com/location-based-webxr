@@ -1352,6 +1352,22 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     expect(title()).toBe('Freeing complete copies');
   });
 
+  // Why this test matters: while only complete copies are left (waiting or
+  // being freed) the list is empty; a "0 of 0 decided" count over it says
+  // nothing, as "All 0 decided" did once the copies were freed.
+  it('shows no decided count over an empty list while copies wait or are freed', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    matchComplete(t, keyB);
+    expect(t.r.sheet.querySelectorAll('article')).toHaveLength(0);
+    expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
+    expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+    t.store.dispatch(autoFreeStarted([keyA, keyB]));
+    expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
+    expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+  });
+
   // Why this test matters: the stop note counts what the user must still
   // decide; a complete copy that only waits to be freed is not one of them.
   it('counts only cards to decide in the "Complete all" stop note', () => {

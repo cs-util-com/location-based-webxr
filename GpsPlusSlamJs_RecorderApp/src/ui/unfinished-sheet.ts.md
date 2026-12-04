@@ -66,7 +66,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
   - the foot loss link's label by the open cards left;
   - the loss tick;
   - unblocking;
-  - Stop next to the free's line, usable while the picks are disabled, the stopping text, and the buttons back after; the waiting line of a held-off free naming a busy card or "Complete all"; the title of copies that only wait; the stop note counting only cards to decide; "Nothing left to decide" over an empty list; a pick refused during the free shown only while it runs, without a second live region;
+  - Stop next to the free's line, usable while the picks are disabled, the stopping text, and the buttons back after; the waiting line of a held-off free naming a busy card or "Complete all"; the title of copies that only wait; the stop note counting only cards to decide; "Nothing left to decide" and no decided count over an empty list, also while copies wait or are freed; a pick refused during the free shown only while it runs, without a second live region;
   - the space line, and its wording once no zip is left to complete;
   - the retry, "Checking…" and "Checking failed again".
 - `playwright-tests/session-packaging.spec.js` covers it in the browser.

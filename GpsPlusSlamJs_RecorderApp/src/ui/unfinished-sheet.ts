@@ -590,7 +590,9 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   const decided = shown.filter((c) => !isUndecided(c)).length;
   const meta = el('div', 'foot-meta');
   meta.append(dotsOf(state), el('span', '', `${decided} of ${total} decided`));
-  const parts: HTMLElement[] = [meta];
+  // While only complete copies are left (waiting or being freed) the list
+  // is empty, and a count over it says nothing.
+  const parts: HTMLElement[] = total === 0 ? [] : [meta];
   const stopNote = queueStopText(state);
   if (stopNote !== null) {
     const note = el('p', 'foot-note', stopNote);

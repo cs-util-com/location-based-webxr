@@ -33,6 +33,11 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 - A picker opened before a card turned busy can still resolve while it is. That is not a window for the free: the pick starts no scan and says why until no card is busy.
 - The free after a scan can be stopped: a release already started finishes, the read of the card in progress is cut short (it frees nothing), and the cards it did not reach wait for the next finished scan, as after a cancelled scan.
 
+## A read Stop broke off keeps its place
+
+- A card whose read Stop cut short gets no cut-off mark (a tap is no evidence of a stall), so the next free meets it in its old place. A user who tapped Stop because the free sat on a stalling copy waits out its 20 s once more before the other copies are reached.
+- Possible improvement: remember the card Stop was tapped on and read it last next time, with no notice and no cut-off claim.
+
 ## A thrown release during the free says "Matching zips failed"
 
 - When `deps.release` throws inside the free after a scan, the error reaches the scan's catch, which shows "Matching zips failed. No files were changed." That can be untrue: the scan itself finished, and a release may have deleted part of a browser copy before it threw.
