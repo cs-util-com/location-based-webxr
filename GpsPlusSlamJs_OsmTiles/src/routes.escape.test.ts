@@ -74,6 +74,8 @@ describe("route patterns take the shared constants literally", () => {
       );
       expect(lookalike.status, method).toBe(404);
     }
+    // The tile route never queues, escaped or not: this pins the answer's
+    // other half, while the 404s above are what the escaping decides.
     expect(queue.sent).toEqual([]);
   });
 
