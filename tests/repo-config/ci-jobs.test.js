@@ -404,6 +404,15 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(run).not.toContain('ls-remote');
   });
 
+  // Why this test matters: a change to the nightly workflow is otherwise
+  // first tried at 01:30, by nobody watching. A hand start must stay a bare
+  // trigger: an input could carry a branch or tier into the dispatch, and the
+  // one dispatch above must remain the full set on main.
+  it('can be started by hand, with no input that could change what it dispatches', () => {
+    expect(Object.keys(nightly.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    expect(nightly.on.workflow_dispatch).toBeNull();
+  });
+
   it("keeps the design system's measurement specs out of every run", () => {
     // DS_E2E_TIER=full adds hours of SwiftShader sweeps; they run by hand.
     expect(raw).not.toContain('DS_E2E_TIER');
