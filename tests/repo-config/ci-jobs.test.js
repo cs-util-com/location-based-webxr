@@ -314,6 +314,14 @@ describe('a hung browser run ends before its job does', () => {
 // only while something still runs it. Each trigger below is one of those
 // somethings, and each fails silently when it goes: CI stays green while
 // testing less. The tier itself is chosen by E2E_TIER (scripts/e2e/tier.mjs).
+/**
+ * Whether a dispatch line runs the full set on main and nothing else: the
+ * command whole, with only the copy of its output for the summary after it.
+ * @param {string} line
+ */
+const isMainFullDispatch = (line) =>
+  line.trim().replace(/ 2>&1 \| tee "\$RUNNER_TEMP\/dispatch\.txt"$/, '') === 'gh workflow run ci.yml --ref main -f tier=full';
+
 describe('the browser tier: the tagged tests per pull request, the full set on schedule and on demand', () => {
   const tierExpr = String(testJob.env.E2E_TIER);
   const raw = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
@@ -391,9 +399,8 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(nightly.permissions.actions).toBe('write');
     expect(nightly.jobs.dispatch['timeout-minutes']).toBeGreaterThan(0);
     const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
-    // The command up to where its output is redirected for the summary.
-    const dispatches = (run.match(/gh workflow run [^\n]*/g) ?? []).map((line) => line.split(/\s+(?:2>&1|\|)/)[0]);
-    expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
+    const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
+    expect(dispatches.filter(isMainFullDispatch)).toHaveLength(1);
     // One dispatch only: the cut above would hide a second one on the same line.
     expect(run.match(/gh workflow run/g)).toHaveLength(1);
     // The job has no checkout, so `gh` needs the token and the repo from the
@@ -405,6 +412,18 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(step?.env?.GH_REPO).toBe('${{ github.repository }}');
     // No branch is picked from the remote's list: main is the only target.
     expect(run).not.toContain('ls-remote');
+  });
+
+  // Why this test matters: the dispatch line also carries the copy of its
+  // output, so a check that cut it at the redirect would let arguments
+  // placed after the redirect change the branch or the tier unseen.
+  it.each([
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', true],
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 --ref some-branch -f tier=pr | tee "$RUNNER_TEMP/dispatch.txt"', false],
+    ['gh workflow run ci.yml --ref main -f tier=full | tee x --ref some-branch', false],
+    ['gh workflow run ci.yml --ref some-branch -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', false],
+  ])('accepts only the full set on main as the dispatch: %s', (line, ok) => {
+    expect(isMainFullDispatch(line)).toBe(ok);
   });
 
   // Why this test matters: a change to the nightly workflow is otherwise
