@@ -193,7 +193,7 @@ export function wireArScene({
 
   // GPS+VIO alignment spheres: NOT skipped (their snapshot positions feed
   // the session-summary map at stop); while off, the framework builds no
-  // sphere and keeps them pending until a show. Live only; replay keeps them
+  // sphere at all. Live only; replay keeps them
   // visible because clearAll resets the shared singleton's visibility on
   // each store swap.
   gpsEventVisualizer.setVisible(viz.gpsAlignmentMarkers);

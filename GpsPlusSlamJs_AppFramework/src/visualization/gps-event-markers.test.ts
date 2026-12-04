@@ -696,8 +696,8 @@ describe('GpsEventVisualizer', () => {
     // Why these tests matter: the recorder can switch these debug markers
     // off, and a recording adds three spheres per GPS fix. While they are off
     // no mesh may be allocated, yet the alignment-snapshot positions must
-    // still reach the session-summary map, and switching the markers on must
-    // show everything recorded so far.
+    // still reach the session-summary map. The perf readout (getCounts)
+    // counts meshes, so it reads 0 while the markers are off.
     const markerNames = (root: THREE.Object3D) => {
       const names: string[] = [];
       root.traverse((o) => {
@@ -727,26 +727,26 @@ describe('GpsEventVisualizer', () => {
       expect(visualizer.getAlignmentSnapshotPositions()).toEqual([[7, 8, 9]]);
     });
 
-    it('creates every marker recorded so far on first show, where it would have been', () => {
+    it('keeps nothing to build later: a show builds only the markers added after it', () => {
+      // The recorder sets the visibility once, before the first marker, so
+      // markers recorded while off are never shown; keeping builds for them
+      // would only hold memory.
       visualizer.setVisible(true);
+      expect(markerNames(mockScene)).toEqual([]);
 
+      visualizer.addGpsEvent([1, 2, 3], [4, 5, 6]);
       expect(visualizer.getCounts()).toEqual({
-        raw: 2,
-        fused: 2,
-        snapshots: 1,
+        raw: 1,
+        fused: 1,
+        snapshots: 0,
       });
-      expect(mockArWorldGroup.children.map((c) => c.name)).toEqual([
-        'fused-0',
-        'fused-1',
-      ]);
-      const raw = mockScene.getObjectByName('raw-gps-1') as THREE.Mesh;
-      expect(raw.parent).toBe(mockScene);
+      const raw = mockScene.getObjectByName('raw-gps-2') as THREE.Mesh;
       expect(raw.visible).toBe(true);
-      expect(raw.position.toArray()).toEqual([15, 6, 25]);
+      expect(raw.position.toArray()).toEqual([1, 2, 3]);
       expect(visualizer.getAlignmentSnapshotPositions()).toEqual([[7, 8, 9]]);
     });
 
-    it('clearAll drops the markers that were never shown', () => {
+    it('clearAll forgets the snapshot positions recorded while off', () => {
       visualizer.clearAll();
       visualizer.setVisible(true);
 

@@ -140,26 +140,16 @@ export class GpsEventVisualizer {
   private snapshotCounter = 0;
   /**
    * Whether the debug markers are drawn. Toggled by {@link setVisible} for the
-   * recorder's `visualization.gpsAlignmentMarkers` opt-out (Finding B). Applied
-   * to every marker at creation so events spawned later by the live
-   * store-subscriber inherit the current state instead of popping into view.
-   * Default `true` — the markers render exactly as before until opted out.
+   * recorder's `visualization.gpsAlignmentMarkers` opt-out. While it is false
+   * no marker mesh is built, so markers recorded later never pop into view.
+   * Default `true`: the markers render as before until opted out.
    */
   private markersVisible = true;
 
   /**
-   * Markers recorded while {@link markersVisible} is false, not yet built:
-   * each entry creates its mesh and adds it to the parent resolved when the
-   * marker was recorded. Run, in order, by the first `setVisible(true)`;
-   * dropped by {@link clearAll}. A session with the markers off therefore
-   * allocates no mesh at all.
-   */
-  private pendingMarkers: Array<() => void> = [];
-
-  /**
-   * NUE position of every alignment snapshot, built or pending, in order.
-   * Kept apart from the meshes so the session-summary map gets them while
-   * the markers are off.
+   * NUE position of every alignment snapshot, in order, with or without a
+   * mesh. Kept apart from the meshes so the session-summary map gets them
+   * while the markers are off.
    */
   private snapshotPositions: Vector3[] = [];
 
@@ -327,10 +317,13 @@ export class GpsEventVisualizer {
     return this.snapshotPositions.map((p) => [p[0], p[1], p[2]] as Vector3);
   }
 
-  /** Build a marker now, or keep it for the first show while they are off. */
+  /**
+   * Build a marker only while the markers are shown. One recorded while
+   * they are off never gets a mesh: the recorder sets the visibility once,
+   * before the first marker, so nothing would ever show it.
+   */
   private place(build: () => void): void {
     if (this.markersVisible) build();
-    else this.pendingMarkers.push(build);
   }
 
   /**
@@ -352,9 +345,6 @@ export class GpsEventVisualizer {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `${namePrefix}-${eventId}`;
-    // Inherit the current visibility so markers spawned while the operator has
-    // the overlay toggled off (Finding B) do not pop into view.
-    mesh.visible = this.markersVisible;
     return mesh;
   }
 
@@ -364,20 +354,15 @@ export class GpsEventVisualizer {
    * inherit it. Used by the recorder's `visualization.gpsAlignmentMarkers`
    * opt-out, read once at Enter-AR (live only; replay keeps markers visible).
    *
-   * Markers recorded while they are off get no mesh; the first
-   * `setVisible(true)` builds them all. Capture, GPS-event recording and the
-   * snapshot positions read back at session end are unaffected.
+   * Markers recorded while they are off get no mesh, and a later
+   * `setVisible(true)` does not build them. Capture, GPS-event recording and
+   * the snapshot positions read back at session end are unaffected.
    */
   setVisible(visible: boolean): void {
     this.markersVisible = visible;
     for (const mesh of this.rawGpsMarkers) mesh.visible = visible;
     for (const mesh of this.fusedMarkers) mesh.visible = visible;
     for (const mesh of this.snapshotMarkers) mesh.visible = visible;
-    if (visible && this.pendingMarkers.length > 0) {
-      const pending = this.pendingMarkers;
-      this.pendingMarkers = [];
-      for (const build of pending) build();
-    }
   }
 
   /**
@@ -394,7 +379,6 @@ export class GpsEventVisualizer {
     for (const marker of this.fusedMarkers) marker.removeFromParent();
     disposeMeshArray(this.fusedMarkers, null);
     disposeMeshArray(this.snapshotMarkers, scene);
-    this.pendingMarkers = [];
     this.snapshotPositions = [];
 
     // Reset state
@@ -411,7 +395,7 @@ export class GpsEventVisualizer {
 
   /**
    * Count the marker meshes in the scene (markers recorded while they are
-   * off have none until they are shown).
+   * off have none, so the recorder's perf readout reads 0 for them).
    */
   getCounts(): { raw: number; fused: number; snapshots: number } {
     return {

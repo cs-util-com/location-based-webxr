@@ -126,8 +126,7 @@ This module is the entry point that runs on page load. It also exports the follo
     teardown still runs unconditionally so turning it off cleanly removes a
     prior cycle's tiles.
   - **gpsAlignmentMarkers** — NOT skipped; `gpsEventVisualizer.setVisible(flag)`
-    builds no spheres while off (the framework keeps them pending until a
-    show), because their alignment-snapshot positions still feed the
+    builds no spheres while off (and does not build them later), because their alignment-snapshot positions still feed the
     session-summary map at stop.
   - **occupancyCubes** — gates only the rendered cube `InstancedMesh`. The
     `OccupancyGrid` is **always** built, published via `setOccupancyGrid`, and
