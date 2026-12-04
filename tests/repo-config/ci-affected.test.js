@@ -10,7 +10,7 @@
 // - a folder the design system serves by path is no manifest dependency;
 // - a config file or Playwright spec reaching into `../GpsPlusSlamJs_<X>`
 //   reads a package it may not declare;
-// - a change to the workflows or to scripts/ changes the run itself;
+// - a change to the workflows, a local action or scripts/ changes the run itself;
 // - a job no single package reaches would never run once selection is on.
 
 import { describe, expect, it } from 'vitest';
