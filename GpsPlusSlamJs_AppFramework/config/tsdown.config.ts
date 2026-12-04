@@ -243,7 +243,7 @@ const entryFiles = [
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',
-  // The session GPS extent the Recorder's QR mint reads (D28 revised).
+  // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',
   // Re-exports of the alignment maturity and position precision modules,
   // which moved to utils/ (below); kept for their published `./state/*`

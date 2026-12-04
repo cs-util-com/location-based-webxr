@@ -68,6 +68,11 @@ the JSON form, and read back to exactly the points the JSON form gave.
   from the `recordDepthSample` action creator (`state/recording-slice.ts`),
   as is the replay engine's case for it: a rename of the action moves both,
   where a second string literal would typecheck and silently stop packing.
+  The cost is the codec's one import from `state/`: loading the codec loads
+  the recording slice and Redux Toolkit's `createSlice`, also in a page that
+  needs only the pack and unpack functions (the Tour Viewer's splat reader).
+  Chosen on purpose: a literal kept in step by a test alone still allows a
+  second, hand-typed copy elsewhere; reading the creator's `type` does not.
 
 ## Examples
 
