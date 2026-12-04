@@ -27,19 +27,18 @@ import type {
 import { OSM_ATTRIBUTION, elapsedMs } from "./osm-data-source.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
+import {
+  FILL_PREFIX,
+  REPORT_PREFIX,
+  TILE_FILE_SUFFIX,
+  TILE_PREFIX,
+} from "./osm-tiles-routes.js";
 import { abortError, sleep } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   partialOverpassRemark,
 } from "./overpass-source.js";
-
-/**
- * The project's own tile host (the `osm-tiles` Worker). Nothing uses it
- * unless a consumer passes it as `staticTiles.baseUrl`; it lives here so an
- * app and its test fixtures name the same host.
- */
-export const OSM_TILES_BASE_URL = "https://osm-tiles.csutil.workers.dev";
 
 export interface StaticTileSourceOptions {
   /** The host's origin, e.g. `https://osm-tiles.example.workers.dev`. */
@@ -379,15 +378,15 @@ export class StaticTileSource implements OsmDataSource {
   }
 
   private tileUrl(tile: string): string {
-    return `${this.origin}/osm/v${OVERPASS_SCHEMA_VERSION}/${tile}.json.gz`;
+    return `${this.origin}/${TILE_PREFIX}${tile}${TILE_FILE_SUFFIX}`;
   }
 
   private fillUrl(tile: string): string {
-    return `${this.origin}/fill/v${OVERPASS_SCHEMA_VERSION}/${tile}`;
+    return `${this.origin}/${FILL_PREFIX}${tile}`;
   }
 
   private reportUrl(tile: string, etag: string): string {
-    return `${this.origin}/report/v${OVERPASS_SCHEMA_VERSION}/${tile}?etag=${encodeURIComponent(etag)}`;
+    return `${this.origin}/${REPORT_PREFIX}${tile}?etag=${encodeURIComponent(etag)}`;
   }
 
   /**
