@@ -3,6 +3,8 @@ import {
   autoFreeEnded,
   autoFreeStarted,
   autoFreeStopped,
+  busyPickRefused,
+  selectBusyPickNotice,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
@@ -1020,5 +1022,45 @@ describe('complete copies are freed, not listed', () => {
     // The complete card is gone from the keys (dropped by a load), while
     // the write still runs.
     expect(reduce(s, autoFreeStarted([])).autoFreeStatus).toBeNull();
+  });
+
+  // Why this test matters: a pick refused while a card is busy says why;
+  // the sentence must stay true while it shows (no "tap Stop" once Stop was
+  // tapped) and go once nothing is busy, instead of claiming copies are
+  // still being freed after the free ended.
+  it('words a pick refused while busy by what runs now, and drops it once nothing is busy', () => {
+    const matched = reduce(
+      reduce(loaded(), cardZipMatched({ key: keyA, match: completeMatch })),
+      cardZipMatched({ key: keyB, match: completeMatch })
+    );
+    // Nothing busy: nothing to refuse.
+    expect(selectBusyPickNotice(reduce(matched, busyPickRefused()))).toBeNull();
+
+    let s = reduce(matched, autoFreeStarted([keyA, keyB]));
+    s = reduce(s, busyPickRefused());
+    expect(selectBusyPickNotice(s)).toBe(
+      'Complete copies are still being freed, so no scan was started. Pick again once that is done, or tap Stop.'
+    );
+    s = reduce(s, autoFreeStopped());
+    expect(selectBusyPickNotice(s)).toBe(
+      'Complete copies are still being freed, so no scan was started. Pick again once that is done.'
+    );
+    s = reduce(s, cardSettled({ key: keyA, phase: 'done', notice: ok }));
+    expect(selectBusyPickNotice(s)).not.toBeNull();
+    s = reduce(s, autoFreeEnded());
+    expect(selectBusyPickNotice(s)).toBeNull();
+
+    let w = reduce(loaded(), writeStarted(keyC));
+    w = reduce(w, busyPickRefused());
+    expect(selectBusyPickNotice(w)).toBe(
+      'A zip is still being written or a browser copy deleted, so no scan was started. Pick again once that is done.'
+    );
+    w = reduce(w, cardSettled({ key: keyC, phase: 'done', notice: ok }));
+    expect(selectBusyPickNotice(w)).toBeNull();
+    // A later write, with no pick refused during it, says nothing.
+    w = reduce(w, writeStarted(keyA));
+    expect(selectBusyPickNotice(w)).toBeNull();
+    s = reduce(s, writeStarted(keyB));
+    expect(selectBusyPickNotice(s)).toBeNull();
   });
 });

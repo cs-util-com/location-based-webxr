@@ -145,6 +145,9 @@ export interface UnfinishedSheetState {
    *  tapped (it ends after the card in progress), 'deferred' when a busy
    *  card held a free off (it runs once that card settles), else null. */
   readonly autoFreeStatus: 'stopping' | 'deferred' | null;
+  /** A zip pick resolved while a card was busy and started no scan; shown
+   *  until no card is busy, so its sentence never outlives what held it. */
+  readonly pickRefusedBusy: boolean;
 }
 
 const initialState: UnfinishedSheetState = {
@@ -159,6 +162,7 @@ const initialState: UnfinishedSheetState = {
   freeBytes: null,
   matchScan: null,
   autoFreeStatus: null,
+  pickRefusedBusy: false,
 };
 
 /** A recording folder found without a list entry. */
@@ -604,6 +608,11 @@ const unfinishedSheetSlice = createSlice({
         c.notice = null;
       }
       if (state.autoFreeStatus === 'stopping') state.autoFreeStatus = null;
+      if (!state.cards.some(isBusy)) state.pickRefusedBusy = false;
+    },
+    /** A zip pick resolved while a card was busy: no scan was started. */
+    busyPickRefused(state) {
+      if (state.cards.some(isBusy)) state.pickRefusedBusy = true;
     },
     /** Read-only matching of picked zips started. */
     matchScanStarted(state, action: PayloadAction<number>) {
@@ -751,6 +760,7 @@ const unfinishedSheetSlice = createSlice({
       c.phase = phase;
       c.notice = notice;
       c.progress = null;
+      if (!state.cards.some(isBusy)) state.pickRefusedBusy = false;
       if (state.queue === null) return;
       const rest = state.queue.filter((k) => k !== key);
       if (phase === 'open') state.queueStop = { at: c.key };
@@ -791,6 +801,7 @@ const unfinishedSheetSlice = createSlice({
       state.queueStop = null;
       state.matchScan = null;
       state.autoFreeStatus = null;
+      state.pickRefusedBusy = false;
     },
   },
 });
@@ -805,6 +816,7 @@ export const {
   autoFreeStarted,
   autoFreeStopped,
   autoFreeEnded,
+  busyPickRefused,
   matchScanStarted,
   matchScanProgressed,
   cardZipMatched,
@@ -861,6 +873,20 @@ export function selectCardsToDecide(
   state: UnfinishedSheetState
 ): readonly UnfinishedCard[] {
   return selectShownCards(state).filter(isUndecided);
+}
+
+/** Why a zip pick started no scan, worded by what runs now (no "tap Stop"
+ *  once Stop was tapped), or null when no pick was refused or nothing is
+ *  busy any more. */
+export function selectBusyPickNotice(
+  state: UnfinishedSheetState
+): string | null {
+  if (!state.pickRefusedBusy || !state.cards.some(isBusy)) return null;
+  if (selectAutoFree(state).left === 0) {
+    return 'A zip is still being written or a browser copy deleted, so no scan was started. Pick again once that is done.';
+  }
+  const stop = state.autoFreeStatus === 'stopping' ? '' : ', or tap Stop';
+  return `Complete copies are still being freed, so no scan was started. Pick again once that is done${stop}.`;
 }
 
 /** The automatic free of complete copies: how many are still being freed,

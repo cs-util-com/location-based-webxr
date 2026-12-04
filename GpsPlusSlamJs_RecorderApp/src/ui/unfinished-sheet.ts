@@ -17,6 +17,7 @@ import {
   isBusy,
   isUndecided,
   selectAutoFree,
+  selectBusyPickNotice,
   selectCardsToDecide,
   selectShownCards,
   selectSpaceShortfall,
@@ -673,10 +674,12 @@ function matchSection(
   busy: boolean
 ): HTMLElement[] {
   const hasOpen = state.cards.some((c) => c.phase === 'open');
-  const freeLine = autoFreeLine(state);
-  if (!hasOpen && state.matchScan === null) {
-    return freeLine === null ? [] : [freeLine];
-  }
+  // The free's line, then why a pick started no scan (only while a card
+  // is busy, so the sentence stays true).
+  const freeLines = [autoFreeLine(state), busyPickLine(state)].filter(
+    (line): line is HTMLElement => line !== null
+  );
+  if (!hasOpen && state.matchScan === null) return freeLines;
   const parts: HTMLElement[] = [];
   if (hasOpen) {
     const row = el('div', 'actions match-actions');
@@ -698,9 +701,19 @@ function matchSection(
     );
     parts.push(row);
   }
-  parts.push(...scanLines(state.matchScan));
-  if (freeLine !== null) parts.push(freeLine);
+  parts.push(...scanLines(state.matchScan), ...freeLines);
   return parts;
+}
+
+/** Why a pick started no scan while a card is busy. The sheet is redrawn
+ *  as each card settles: only the free's line announces meanwhile, so the
+ *  sentence is visible but not repeated by a screen reader. */
+function busyPickLine(state: UnfinishedSheetState): HTMLElement | null {
+  const refused = selectBusyPickNotice(state);
+  if (refused === null) return null;
+  const line = notice('info', refused);
+  line.removeAttribute('role');
+  return line;
 }
 
 /** The running scan's progress with Cancel, and its notice. */

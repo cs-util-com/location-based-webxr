@@ -31,6 +31,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 - `handleSheetClick` is the delegated click.
 - `spaceLine` is the one-line space warning, shown on the sheet and in `#setup-space-line`. It reads `selectSpaceShortfall(state)` so the needed figure and the sentence (whether a zip rewrite is included) come from the same state.
 - The title counts only the listed recordings the list knows to be incomplete; with only status-unknown ones it says "N recordings need a decision"; complete copies being freed or waiting are never counted, and while only those block the next recording it says "Freeing complete copies" while they are freed, else "Complete copies wait to be freed". The "Complete all" stop note counts only the cards to decide. Over an empty list (every copy freed by itself) the intro says "Nothing left to decide" and the foot shows only "Continue to setup", with no count. The intro fits each case: incomplete only, a mix, or status unknown only (without the "Why can this happen?" note).
+- `busyPickLine` shows why a pick started no scan (`selectBusyPickNotice`) under the free's line, without a live-region role, so the redraw as each card settles does not announce it again.
 
 ## Roots (`index.html`)
 
@@ -65,6 +66,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
   - the foot loss link's label by the open cards left;
   - the loss tick;
   - unblocking;
+  - Stop next to the free's line, usable while the picks are disabled, the stopping text, and the buttons back after; the waiting line of a held-off free naming a busy card or "Complete all"; the title of copies that only wait; the stop note counting only cards to decide; "Nothing left to decide" over an empty list; a pick refused during the free shown only while it runs, without a second live region;
   - the space line, and its wording once no zip is left to complete;
   - the retry, "Checking…" and "Checking failed again".
 - `playwright-tests/session-packaging.spec.js` covers it in the browser.

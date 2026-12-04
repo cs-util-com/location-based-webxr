@@ -8,6 +8,7 @@ import {
   autoFreeEnded,
   autoFreeStarted,
   autoFreeStopped,
+  busyPickRefused,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
@@ -1252,6 +1253,32 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     t.store.dispatch(autoFreeEnded());
     expect(text(t.r.sheet)).not.toContain('Stopping after');
     expect(pickButton(t)?.disabled).toBe(false);
+  });
+
+  // Why this test matters: a pick refused during the free says why next to
+  // the free's line; once the free ended the sentence would be false
+  // ("still being freed"), so it must go with it.
+  it('shows a pick refused during the free only while the free runs', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(autoFreeStarted([keyA]));
+    t.store.dispatch(busyPickRefused());
+    expect(text(t.r.sheet)).toContain(
+      'Complete copies are still being freed, so no scan was started. Pick again once that is done, or tap Stop.'
+    );
+    // Only the free's line is a live region: the sheet is redrawn as each
+    // card settles, and the sentence must not be announced each time.
+    expect(t.r.sheet.querySelectorAll('[role="status"]')).toHaveLength(1);
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    t.store.dispatch(autoFreeEnded());
+    expect(text(t.r.sheet)).not.toContain('no scan was started');
   });
 
   // Why this test matters: a free held off by a write does not wait for a

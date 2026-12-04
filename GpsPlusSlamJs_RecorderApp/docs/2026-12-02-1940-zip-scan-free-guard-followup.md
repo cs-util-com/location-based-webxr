@@ -23,11 +23,17 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 ## Timings not measured on a phone
 
 - The per-file read time and the release time (folder walk and recursive delete) of a real recording on a phone are not measured. The tests sweep them on a fake clock (up to 900 ms per file, a release up to 30 s, 96 copies of 2000 files at 15 ms per file with a 3 s release); the speed on a phone is the open number.
-- A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies hold the sheet for about half an hour with every button off. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
+- A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies would hold the free for about half an hour; Stop ends it at once, also during a stalled read, and gives the buttons back. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
 
 ## Where a busy card meets the free
 
 - Card buttons stay usable while a scan runs, but `complete` and `confirmLoss` cancel the scan first, and the pick buttons are disabled while a card is busy. So a card is busy when a free starts only in two windows:
   - a write or loss started during the `checkSpace` await between a finished scan and its free: the slice holds the free off and marks it deferred, and it runs once that card settles (the end of `complete` or `confirmLoss`, or leaving the guide), so the copies no longer wait for another scan;
-  - a picker opened before a card turned busy and resolving while it is: the pick starts no scan and says why, naming Stop when copies are being freed.
-- The free after a scan can be stopped after the card in progress; the cards it did not reach wait for the next finished scan, as after a cancelled scan.
+  - the free also waits while a "Complete all" guide is open, and runs once it is left.
+- A picker opened before a card turned busy can still resolve while it is. That is not a window for the free: the pick starts no scan and says why until no card is busy.
+- The free after a scan can be stopped: a release already started finishes, the read of the card in progress is cut short (it frees nothing), and the cards it did not reach wait for the next finished scan, as after a cancelled scan.
+
+## A thrown release during the free says "Matching zips failed"
+
+- When `deps.release` throws inside the free after a scan, the error reaches the scan's catch, which shows "Matching zips failed. No files were changed." That can be untrue: the scan itself finished, and a release may have deleted part of a browser copy before it threw.
+- Open item: catch a thrown release per card in the free, keep that card with its own reason, and leave the scan's summary as it was.

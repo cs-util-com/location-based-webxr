@@ -4,7 +4,9 @@ import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/sav
 import {
   cardStatsFound,
   isBusy,
+  queueStarted,
   selectAutoFree,
+  selectBusyPickNotice,
   selectShownCards,
   selectSpaceShortfall,
   selectUnfinishedSheet,
@@ -2234,7 +2236,7 @@ describe('the free of complete copies can be stopped and is never left waiting',
       await t.actions[pick]();
 
       expect(t.sheet().matchScan?.running).toBe(false);
-      expect(t.sheet().matchScan?.notice).toContain(
+      expect(selectBusyPickNotice(t.sheet())).toContain(
         'Complete copies are still being freed, so no scan was started.'
       );
       expect(vi.mocked(t.deps.openRecording).mock.calls.length).toBe(opens);
@@ -2244,6 +2246,8 @@ describe('the free of complete copies can be stopped and is never left waiting',
       expect(t.deps.release).toHaveBeenCalledTimes(2);
       expect(t.card(keyA)?.phase).toBe('done');
       expect(t.card(keyB)?.phase).toBe('done');
+      // The free ended: the refusal no longer holds, so it is gone.
+      expect(selectBusyPickNotice(t.sheet())).toBeNull();
     }
   );
 
@@ -2284,6 +2288,160 @@ describe('the free of complete copies can be stopped and is never left waiting',
     });
     expect(t.card(keyB)?.phase).toBe('done');
     expect(t.sheet().autoFreeStatus).toBeNull();
+  });
+
+  // Why this test matters: a loss confirmed while the free space is read
+  // between a scan and its free holds the free off like a write does; the
+  // complete copy must be freed once the loss settles, not after a scan
+  // the user may never start.
+  it('frees the complete copies once a loss that held the free off settles', async () => {
+    const t = await freeFixture();
+    const held = heldRelease();
+    vi.mocked(t.deps.release).mockImplementationOnce(held.release);
+    let losing: Promise<void> = Promise.resolve();
+
+    await t.scan(() => {
+      t.actions.askLoss([keyA]);
+      losing = t.actions.confirmLoss();
+    });
+    await held.started;
+    expect(t.card(keyA)?.phase).toBe('deleting');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.sheet().autoFreeStatus).toBe('deferred');
+
+    held.finish();
+    await losing;
+
+    expect(t.card(keyA)?.phase).toBe('lost');
+    expect(t.deps.release).toHaveBeenLastCalledWith(
+      B,
+      expect.objectContaining({ kind: 'matched-zip' })
+    );
+    expect(t.card(keyB)?.phase).toBe('done');
+  });
+
+  // Why this test matters: while "Complete all" still has a card to do its
+  // guide is open, and a free beside it would disable the pick the guide
+  // asks for. The held-off free waits until the guide is left, and then
+  // runs: neither earlier, nor never.
+  it('runs a held-off free only once the "Complete all" guide is left', async () => {
+    const t = await freeFixture();
+    let finishWrite = (): void => undefined;
+    vi.mocked(t.deps.complete).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(written());
+        })
+    );
+    let writing: Promise<void> = Promise.resolve();
+    // "Complete all" has B still to do once A is written.
+    await t.scan(() => {
+      t.store.dispatch(queueStarted([keyA, keyB]));
+      writing = t.actions.complete(keyA, 'same-file');
+    });
+    await vi.waitFor(() => expect(t.deps.complete).toHaveBeenCalled());
+    expect(t.sheet().autoFreeStatus).toBe('deferred');
+
+    finishWrite();
+    await writing;
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.sheet().queue).not.toBeNull();
+    expect(t.sheet().dialog?.kind).toBe('guide');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+
+    t.actions.closeGuide();
+    await vi.waitFor(() => expect(t.card(keyB)?.phase).toBe('done'));
+    expect(t.deps.release).toHaveBeenLastCalledWith(
+      B,
+      expect.objectContaining({ kind: 'matched-zip' })
+    );
+  });
+
+  // Why this test matters: a picker opened before a write started can
+  // resolve while it runs; a scan then would read zips beside the write.
+  // The pick starts no scan and says that a write runs (not a free), and
+  // the sentence goes once the write ends.
+  it('starts no scan from a pick that resolves during a write', async () => {
+    const t = await freeFixture();
+    let finishWrite = (): void => undefined;
+    vi.mocked(t.deps.complete).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(written());
+        })
+    );
+    const writing = t.actions.complete(keyA, 'same-file');
+    await vi.waitFor(() => expect(t.deps.complete).toHaveBeenCalled());
+    const opens = vi.mocked(t.deps.openRecording).mock.calls.length;
+
+    await t.actions.matchFolder();
+
+    expect(t.sheet().matchScan).toBeNull();
+    expect(vi.mocked(t.deps.openRecording).mock.calls.length).toBe(opens);
+    expect(selectBusyPickNotice(t.sheet())).toBe(
+      'A zip is still being written or a browser copy deleted, so no scan was started. Pick again once that is done.'
+    );
+    finishWrite();
+    await writing;
+    expect(selectBusyPickNotice(t.sheet())).toBeNull();
+  });
+
+  // Why this test matters: Stop is there for a free stuck on a slow or
+  // stalled read. Waiting out that read's deadline first would make Stop
+  // look broken; the read is read-only, so cutting it short loses nothing,
+  // and a card whose read Stop broke off is freed by no one: it waits for
+  // the next free like the cards not reached, without a "not read in time"
+  // notice it did not earn.
+  it('cuts the read of the card in progress short on Stop, releasing nothing', async () => {
+    const t = await freeFixture();
+    const open = vi.mocked(t.deps.openRecording);
+    const answer = open.getMockImplementation()!;
+    let reading = (): void => undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const freeing = t
+        .scan(() =>
+          open.mockImplementation((ref) => {
+            if (
+              t.card(`scenarios/park/${ref.sessionName}`)?.phase !== 'deleting'
+            ) {
+              return answer(ref);
+            }
+            reading();
+            return new Promise(() => {});
+          })
+        )
+        .finally(() => {
+          settled = true;
+        });
+      await readStarted;
+      t.actions.stopFree();
+      // Far less than the read deadline.
+      await vi.advanceTimersByTimeAsync(10);
+      expect(settled).toBe(true);
+      await freeing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect([t.card(keyA)?.phase, t.card(keyB)?.phase]).toEqual([
+      'open',
+      'open',
+    ]);
+    expect(t.card(keyA)?.notice).toBeNull();
+    expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+    expect(t.sheet().autoFreeStatus).toBeNull();
+    expect(selectAutoFree(t.sheet())).toEqual({
+      left: 0,
+      freed: 0,
+      waiting: 2,
+    });
   });
 });
 
