@@ -423,13 +423,13 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
   }
 
   /**
-   * Resolve which scenario the user is currently working in: the session
-   * metadata's `contextTag` while a recording runs, else the dropdown
-   * selection in the store's `scenario` slice. Reading just the scenario
-   * slice made the post-indexing refresh silently no-op when a recording
-   * started mid-pass, back when each recording had a fresh store with an
-   * empty scenario slice ("Recovered N" toast fired but no points ever
-   * appeared).
+   * Resolve which scenario the user is currently working in: the dropdown
+   * selection in the store's `scenario` slice, falling back to the session
+   * metadata's `contextTag`. Reading just the scenario slice made the
+   * post-indexing refresh silently no-op when a recording started mid-pass,
+   * back when each recording had a fresh store with an empty scenario slice
+   * ("Recovered N" toast fired but no points ever appeared); the reset now
+   * keeps the slice, so the fallback matters only when it is empty.
    */
   function resolveActiveScenarioName(): string {
     const state = deps.getStore().getState();

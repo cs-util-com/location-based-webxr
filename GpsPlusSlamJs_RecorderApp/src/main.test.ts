@@ -2079,12 +2079,11 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(resetExternalForNewRecording).toHaveBeenCalled();
   });
 
-  // Why this test matters: Bug 7 (SPA audit) — clearSessionRefPointUsage
-  // was dispatched to the old store before createNewStore() replaced it,
-  // making the dispatch a no-op. The new store starts with clean state by
-  // default, so the dispatch was redundant. This test documents that the
-  // redundant call was removed.
-  it('does not dispatch clearSessionRefPointUsage to old store', async () => {
+  // Why this test matters: Bug 7 (SPA audit): clearSessionRefPointUsage
+  // was dispatched right before the store was replaced, so it did
+  // nothing. The reset now clears that state, so the dispatch stays
+  // redundant. This test documents that the redundant call was removed.
+  it('does not dispatch clearSessionRefPointUsage before the reset', async () => {
     // Get the mock store and spy on dispatch
     const { createRecorderStore } = await import('./state/recorder-store');
     const store = createRecorderStore();
@@ -2138,12 +2137,12 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(getImportedRefPoints()).toHaveLength(1);
   });
 
-  // Why this test matters: the soft reset swaps in a fresh store, which starts
-  // with no ref points. The folder status must show the imported points the
+  // Why this test matters: the soft reset resets the store, which clears its
+  // ref points. The folder status must show the imported points the
   // user still has, and the store the app uses afterwards must still hold
   // them (the proximity check and the picker read it), while the finished
   // session's own marks stay behind with that session.
-  it('keeps the imported ref points and shows their count after the store swap', async () => {
+  it('keeps the imported ref points and shows their count after the reset', async () => {
     vi.mocked(hasReadFolderPermission).mockResolvedValue(true);
     vi.mocked(getReadFolderHandle).mockReturnValue({
       name: 'TestFolder',
