@@ -121,8 +121,8 @@ This module is the entry point that runs on page load. It also exports the follo
   applies on the next Enter-AR; replay is never gated). Each uses the mechanism
   that fits its consumer:
   - **frameTiles** / **compassCubes** — skipped entirely when off (no
-    non-visual consumer; the frame-blob cache is filled in
-    `handleImageCaptured`, independent of the tile wiring). The frame-tile
+    non-visual consumer; the frame-blob cache exists only while the tiles are
+    wired, so `handleImageCaptured` keeps no JPEG when they are off). The frame-tile
     teardown still runs unconditionally so turning it off cleanly removes a
     prior cycle's tiles.
   - **gpsAlignmentMarkers** — NOT skipped; `gpsEventVisualizer.setVisible(flag)`

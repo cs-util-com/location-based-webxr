@@ -23,7 +23,6 @@ session negotiation and the user-facing status/error paths.
   - `scope: ArSessionScope` — teardown registry.
   - `resources: ArSessionResources` — slots this function fills.
   - `storeRef: StoreRef<RecorderStore>` — follows per-recording store swaps.
-  - `liveFrameBlobs: FrameBlobCache` — blob source for the live frame tiles.
   - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
     `wireQrRecording` as `onCaptureTiming`, for the perf samples.
 
@@ -67,6 +66,11 @@ camera follower) construct directly and will propagate a throw to
 - **Parenting rule:** anything whose coordinates are raw-WebXR must hang off
   `arWorldGroup`, not the scene root, so it rides the alignment matrix like
   the camera does. Only the camera follower is deliberately at scene root.
+- **Captured frames are kept only while the frame tiles are wired.** The
+  frame-tile block builds the live `FrameBlobCache` (64 MiB cap), publishes it
+  in `resources.liveFrameBlobs` for `main.ts`'s capture handler to fill, and
+  its disposer clears the cache and nulls the slot. With the tiles off no
+  captured JPEG is held in memory.
 - **Data-only deps.** There are no UI callbacks in `WireArSceneDeps`; anything
   that talks to the user belongs on the `main.ts` side of the seam. Keep it
   that way — a `showError` dep here would re-merge the two halves.
@@ -88,7 +92,6 @@ if (arWorldGroup && arScene) {
     scope: arSessionScope,
     resources: arSessionResources,
     storeRef,
-    liveFrameBlobs,
     onQrLevelState: (text, state) => qrHud.noteLevelState(text, state),
     onQrStateChanged: refreshQrStatus, // QR row follows the store, not only frames
   });

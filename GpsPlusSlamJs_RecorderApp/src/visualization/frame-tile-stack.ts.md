@@ -28,7 +28,7 @@ const dispose = wireFrameTileStack({
   arWorldGroup,
   storeRef,
   blobSource: (imageFile) =>
-    Promise.resolve(liveFrameBlobs.get(imageFile) ?? null),
+    Promise.resolve(blobs.get(imageFile) ?? null),
   divisor: options.frameTileDisplay.divisor,
   maxTiles: options.frameTileDisplay.maxTiles, // live only
 });

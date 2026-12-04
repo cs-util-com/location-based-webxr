@@ -46,7 +46,7 @@ import type { RecorderStore } from '../state/recorder-store';
 import type { RecordingOptions } from '../state/recording-options';
 import { wireRefPointViews } from '../ui/ref-point-view-wiring';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
-import type { FrameBlobCache } from '../visualization/frame-blob-cache';
+import { FrameBlobCache } from '../visualization/frame-blob-cache';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireOccupancyStack } from '../visualization/occupancy-stack';
 import { setOccupancyGrid } from '../state/occupancy-grid-provider';
@@ -54,6 +54,14 @@ import { wireQrRecording } from '../qr/wire-qr-recording';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
 import { wireRevisitCorrection } from './wire-revisit-correction';
 import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-extent-tracker';
+
+/**
+ * Byte cap of the live frame-blob cache. The tile wirer processes frames
+ * tail-first and never re-reads a blob once its tile is decoded, so evicting
+ * the oldest blobs is safe, and a multi-hour session does not keep every
+ * JPEG in memory.
+ */
+const LIVE_FRAME_BLOB_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
 export interface WireArSceneDeps {
   /** Alignment-following group; raw-WebXR content parents here. */
@@ -69,8 +77,6 @@ export interface WireArSceneDeps {
   readonly resources: ArSessionResources;
   /** Store handle that follows per-recording store swaps. */
   readonly storeRef: StoreRef<RecorderStore>;
-  /** In-memory blobs of captured frames, for the live frame tiles. */
-  readonly liveFrameBlobs: FrameBlobCache;
   /** What a scanned code's level lookup did — routed to the HUD, so a code
    *  the session cannot use says so instead of being silent. */
   readonly onQrLevelState?: (text: string, state: QrLevelLookupState) => void;
@@ -90,7 +96,6 @@ export function wireArScene({
   scope,
   resources,
   storeRef,
-  liveFrameBlobs,
   onQrLevelState,
   onQrStateChanged,
   onQrCaptureTiming,
@@ -206,22 +211,31 @@ export function wireArScene({
   });
 
   // F3.5d — frame tiles in the live AR scene, the same stack as replay
-  // (visualization/frame-tile-stack.ts). The live frame-blob cache is
-  // populated in handleImageCaptured, independent of this wiring, so
-  // skipping it never affects capture. maxTiles is the LIVE-ONLY FIFO cap
-  // (Step 4, 2026-07-03 fps plan); the divisor is read once at Enter-AR
-  // with the other viz settings (D7-resolution).
-  scope.wire('Frame tile visualizer', viz.frameTiles, () =>
-    wireFrameTileStack({
+  // (visualization/frame-tile-stack.ts). The frame-blob cache they read is
+  // created here and published in `resources.liveFrameBlobs`, which
+  // handleImageCaptured fills; skipping the tiles therefore skips the cache
+  // and never affects capture. maxTiles is the LIVE-ONLY FIFO cap; the
+  // divisor is read once at Enter-AR with the other viz settings.
+  scope.wire('Frame tile visualizer', viz.frameTiles, () => {
+    const blobs = new FrameBlobCache({
+      maxBytes: LIVE_FRAME_BLOB_CACHE_MAX_BYTES,
+    });
+    const unwire = wireFrameTileStack({
       arWorldGroup,
       storeRef,
       blobSource: (imageFile) =>
-        Promise.resolve(liveFrameBlobs.get(imageFile) ?? null),
+        Promise.resolve(blobs.get(imageFile) ?? null),
       divisor: options.frameTileDisplay.divisor,
       maxTiles: options.frameTileDisplay.maxTiles,
       ...(tilePlaced ? { onPlaced: tilePlaced } : {}),
-    })
-  );
+    });
+    resources.liveFrameBlobs = blobs;
+    return () => {
+      unwire();
+      blobs.clear();
+      resources.liveFrameBlobs = null;
+    };
+  });
 
   // Occupancy stack (visualization/occupancy-stack.ts — the same stack as
   // replay). Always wired: the occupancyCubes toggle gates only the rendered
