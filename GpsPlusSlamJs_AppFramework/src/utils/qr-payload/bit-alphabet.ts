@@ -1,7 +1,7 @@
 /**
  * Shared power-of-two alphabet codec backing `base64url.ts` (6 bits/char)
- * and `base32up.ts` (5 bits/char) of the QR payload-compression benchmark
- * (plan §6 P2). Encodes without padding; decoding is TOTAL and strictly
+ * and `base32up.ts` (5 bits/char) of the QR payload-compression benchmark.
+ * Encodes without padding; decoding is TOTAL and strictly
  * canonical: foreign characters, impossible lengths (a whole character of
  * slack) and non-zero trailing bits all yield `null`, never a throw —
  * printed QR codes deliver malformed input forever, so two spellings of the

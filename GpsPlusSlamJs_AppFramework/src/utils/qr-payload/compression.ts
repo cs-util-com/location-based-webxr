@@ -1,6 +1,6 @@
 /**
  * Thin `CompressionStream`/`DecompressionStream` helpers for the QR payload
- * codecs (benchmark plan §6 P3). Runtime floor: browsers since Safari 16.4 /
+ * codecs. Runtime floor: browsers since Safari 16.4 /
  * Chrome 103 / Firefox 113; Node ≥ 21.2 for `'deflate-raw'` — hence the
  * package's `engines: >=22` (decision D3).
  *

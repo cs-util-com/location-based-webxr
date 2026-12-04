@@ -5,7 +5,7 @@ import { decodeBase32Up, encodeBase32Up } from './base32up';
 import { QR_ALPHANUMERIC_CHARSET } from './qr-size-estimator';
 
 /**
- * P2 property tests (benchmark plan §6 P2): every transport encoder must
+ * Property tests: every transport encoder must
  * round-trip arbitrary bytes, emit only its promised charset (that promise
  * is what the whole QR-mode analysis of §3 rests on), and decode totally.
  * base45 was benchmarked too but pruned in P5 (not URL-safe, only ~5 %

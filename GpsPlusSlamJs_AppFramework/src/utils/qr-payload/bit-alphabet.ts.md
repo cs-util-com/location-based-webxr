@@ -4,7 +4,7 @@
 
 Shared power-of-two alphabet codec backing [base64url.ts](base64url.ts.md)
 (6 bits/char) and [base32up.ts](base32up.ts.md) (5 bits/char) in the QR
-payload-compression benchmark (plan §6 P2). One bit-accumulator
+payload-compression benchmark. One bit-accumulator
 implementation instead of two near-identical copies.
 
 ## Public API
