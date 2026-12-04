@@ -231,9 +231,11 @@ export function wireArScene({
     });
     resources.liveFrameBlobs = blobs;
     return () => {
-      unwire();
+      // Drop the cache first: a throwing teardown must not leave it in its
+      // slot, where later sessions with the tiles off would keep filling it.
       blobs.clear();
       resources.liveFrameBlobs = null;
+      unwire();
     };
   });
 

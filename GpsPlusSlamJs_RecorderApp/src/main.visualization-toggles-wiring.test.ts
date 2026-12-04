@@ -525,6 +525,24 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
         await expect(blobSource('images/frame-000001.jpg')).resolves.toBeNull();
         expect(getLiveFrameBlobCountForTesting()).toBe(0);
       });
+
+      it('drops the cached frames even when the tile teardown throws', async () => {
+        // A throwing teardown must not leave the cache in its slot, where
+        // later sessions with the tiles off would keep filling it.
+        mockWireFrameTileSubscribers.mockImplementationOnce(() => () => {
+          throw new Error('tile teardown failed');
+        });
+        await handleEnterARForTesting();
+        captureFrame(1, new Blob(['jpeg-1']));
+        const blobSource = lastBlobSource();
+
+        mockRecordingOptions.visualization.frameTiles = false;
+        await handleEnterARForTesting().catch(() => {});
+        captureFrame(2, new Blob(['jpeg-2']));
+
+        await expect(blobSource('images/frame-000001.jpg')).resolves.toBeNull();
+        expect(getLiveFrameBlobCountForTesting()).toBe(0);
+      });
     });
   });
 
