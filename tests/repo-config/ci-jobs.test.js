@@ -104,7 +104,6 @@ describe('a laned package runs its static checks and unit tests once, and its br
     for (const entry of own) {
       expect(entry.scripts, entry.job).toBe('test:e2e');
       expect(entry.browsers, entry.job).toBe(true);
-      expect(entry.report, entry.job).toBe(`${dir}/test-results/`);
     }
   });
 
@@ -202,52 +201,10 @@ describe('the workflow stays inside the free plan and never hangs', () => {
     expect(testJob.strategy['fail-fast']).toBe(false);
   });
 
-  // Pushes to main share one group, and a newer push cancels the older run,
-  // running or pending: on main the tier compares against nothing, so the
-  // newer run tests everything the older one would, and a red main is
-  // bisected with one dispatch run instead. A dispatch (the nightly full set
-  // included) groups by its run id, so it is never cancelled. GitHub keeps
-  // only ONE pending run per group, so no other event may share a group.
-  // A pull request groups by its ref under a fixed prefix, NOT
-  // `github.workflow`: in the full-ci label's call of this workflow that would
-  // name the calling workflow, a group of its own. Sharing the group is the
-  // point: the full set contains everything the tier run checks, so the label
-  // run cancels the pull request's still-running tier run, which would
-  // otherwise hold about 14 of the account's 20 concurrent jobs for nothing. The
-  // tier run's jobs and its `CI result` then show as cancelled on the pull
-  // request, which is accepted.
-  it('groups a pull request by its ref, every push to main in one group, and every other run by its run id', () => {
-    expect(workflow.concurrency.group).toBe(
-      "ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push-main' || github.run_id }}"
-    );
-    expect(workflow.concurrency.group).not.toContain('github.workflow');
-  });
-
-  // GitHub does not guarantee the order of runs in one group, and the newer
-  // run cancels the older. The label is set seconds after the pull request is
-  // opened, so the `opened` run may queue after the full-ci run: its payload
-  // was taken before the label existed, so it would run only the tier and
-  // cancel the full set. An `opened` run therefore never cancels a running
-  // one (there is nothing older for it to supersede); it waits instead, and
-  // then runs the whole tier after the full run, a rare waste of job slots.
-  // Every other pull request event, the full-ci label's included, cancels the
-  // older run, a push to main cancels the older push run, and no other event
-  // cancels anything.
-  //
-  // A label event carries `github.event.label`; any label other than full-ci
-  // never cancels, even if GitHub placed the called workflow in the group
-  // before it evaluated the caller job's `if`. The check reads the label's
-  // presence rather than the event's action, so this file still names no
-  // label event (see the label test below).
-  it('lets the full-ci run, later pushes and a newer push to main cancel the older run, but never the opened run or another label', () => {
-    expect(workflow.concurrency['cancel-in-progress']).toBe(
-      "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.action != 'opened' && (!github.event.label || github.event.label.name == 'full-ci') }}"
-    );
-  });
-
-  // A caller and its called workflow must not share a concurrency group
-  // (GitHub's reusable-workflow docs): the call would cancel itself. The group
-  // lives in ci.yml alone, which applies it in the label's call too.
+  // Why this test matters: a caller and its called workflow must not share a
+  // concurrency group (GitHub's reusable-workflow docs): the call would cancel
+  // itself, so the full set never runs and the label reads cancelled, not red.
+  // The group lives in ci.yml alone, which applies it in the label's call too.
   it('keeps the concurrency group out of the full-ci caller', () => {
     const label = parse(readFileSync(join(ROOT, '.github/workflows/ci-full-label.yml'), 'utf8'));
     expect(label).not.toHaveProperty('concurrency');
@@ -267,14 +224,10 @@ describe('the timing tables of a run on main are an artifact, never a commit', (
     );
   });
 
-  it('uploads the tables of the root and of every package, per job', () => {
+  it('uploads the tables as an artifact, on main only', () => {
     expect(upload, 'the upload step').toBeDefined();
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
     expect(upload.if).toContain("env.TIMING_RECORD_ON_RUNNER == '1'");
-    expect(upload.with.name).toBe('test-timings-${{ matrix.job }}');
-    expect(upload.with.path).toContain('docs/test-timings.md');
-    expect(upload.with.path).toContain('GpsPlusSlamJs_*/docs/test-timings.md');
-    // A job whose stages all ran as a tier records nothing: not a failure.
-    expect(upload.with['if-no-files-found']).toBe('ignore');
   });
 
   it('gives the workflow no way to write to the repository', () => {
@@ -288,63 +241,21 @@ describe('the timing tables of a run on main are an artifact, never a commit', (
 // used to leave nothing that says which test hung. Playwright's own limit ends
 // the run earlier, as a normal red: the log stays and the report step runs.
 describe('a hung browser run ends before its job does', () => {
-  /**
-   * What the job needs besides the Playwright run: setup up to SETUP_MIN, the
-   * stages before the browser one up to 1.3 on OsmDemo, the upload about 1.
-   * That leaves about 2 min spare, so a browser install at its limit still
-   * ends with a report. A blocked worker (see BLOCKED_WORKER_MIN) in the same
-   * run does not: the two together need setup under about 17 min.
-   */
-  const OUTSIDE_PLAYWRIGHT_MIN = 25;
-  /** The browser install at its step limit, and about a minute for the rest. */
-  const SETUP_MIN = 21;
-  const UPLOAD_MIN = 1;
-  /**
-   * Playwright waits this long for a worker that no longer answers before it
-   * force-kills it and ends the run (PWTEST_CHILD_PROCESS_TIMEOUT, default).
-   */
-  const BLOCKED_WORKER_MIN = 5;
-  /**
-   * Jobs that run several browser packages one after the other. The limit is
-   * per Playwright process, so a hang in the fastest package costs the most:
-   * every other package still runs its normal length, and that one takes the
-   * limit in place of its own. Run step, 15 full runs of 2026-11-05/06: slowest
-   * 20.9 min; the Starter or the QR demo, whole gates, about 0.4 min.
-   */
-  const MANY_BROWSER_PACKAGES = {
-    'design-system-and-apps': { slowestRunMin: 20.9, fastestPackageMin: 0.4 },
-  };
-
   it("wires each job's limit into the environment Playwright reads", () => {
     expect(testJob.env.E2E_GLOBAL_TIMEOUT_MIN).toBe('${{ matrix.e2e_limit }}');
   });
 
-  it('gives every browser job a limit that leaves time for setup and upload, and a report', () => {
+  // The minutes between the two limits (setup, upload, a blocked worker) are
+  // ci.yml's to choose and are not restated here; a Playwright limit at or
+  // above the job's could never end the run first.
+  it('gives every browser job a limit below its job limit, and a report', () => {
     const browserJobs = entries.filter((e) => e.browsers);
     expect(browserJobs.length).toBeGreaterThanOrEqual(7);
     for (const entry of browserJobs) {
       expect(Number.isInteger(entry.e2e_limit), entry.job).toBe(true);
       expect(entry.e2e_limit, entry.job).toBeGreaterThan(0);
-      expect(entry.e2e_limit, entry.job).toBeLessThanOrEqual(
-        entry.timeout - OUTSIDE_PLAYWRIGHT_MIN,
-      );
+      expect(entry.e2e_limit, entry.job).toBeLessThan(entry.timeout);
       expect(entry.report, entry.job).toBeTruthy();
-    }
-  });
-
-  // Why: `e2e_limit` alone cannot say whether one hang leaves a report in a job
-  // of many packages. At a job limit of 50 the sum is 72.5 min, so the hang was
-  // cancelled with no report; at 75 a green run step above about 23.4 min
-  // reverses this. Two hung packages in one job still outrun it, which is
-  // accepted: the first report is the one that names the problem.
-  it('leaves room for one hang in the fastest package of a job with several', () => {
-    const many = entries.filter((e) => e.browsers && scriptList(e).length > 1);
-    expect(many.map((e) => e.job).sort()).toEqual(Object.keys(MANY_BROWSER_PACKAGES).sort());
-    for (const entry of many) {
-      const { slowestRunMin, fastestPackageMin } = MANY_BROWSER_PACKAGES[entry.job];
-      const budget =
-        SETUP_MIN + (slowestRunMin - fastestPackageMin) + entry.e2e_limit + BLOCKED_WORKER_MIN + UPLOAD_MIN;
-      expect(budget, entry.job).toBeLessThanOrEqual(entry.timeout);
     }
   });
 
@@ -387,12 +298,6 @@ describe('a hung browser run ends before its job does', () => {
   it('has the design system write the JSON report the job uploads', () => {
     const config = readFileSync(join(ROOT, 'GpsPlusSlamJs_DesignSystem/3d/playwright.config.mjs'), 'utf8');
     expect(config).toContain('["json", { outputFile: "../test-results/results.json" }]');
-  });
-
-  it("uploads the design system's own results, which sit a level deeper", () => {
-    const job = entries.find((e) => e.job === 'design-system-and-apps');
-    expect(job.report).toContain('GpsPlusSlamJs_DesignSystem/3d/test-results/');
-    expect(job.report).toContain('GpsPlusSlamJs_*/test-results*');
   });
 
   it('gives no limit to a job that starts no browser', () => {

@@ -501,8 +501,8 @@ coding agent to build that one. The verdicts are in the polish-round plan
 (private docs).
 
 **What goes with them:** the `public/prototypes/` lines in the package's
-`.prettierignore` and `.stylelintignore`, and the `landing-5-map-path`,
-`landing-r2-1-l5-extended`, `editor3d-*` and `station-blocks-*` entries of `tests/repo-config/slider-pages-load-the-guard.test.js` (`EXEMPT`).
+`.prettierignore` and `.stylelintignore`. Pages under `prototypes/` are skipped by folder in
+`tests/repo-config/slider-pages-load-the-guard.test.js`, so removing one needs no edit there.
 The drafts are not held to the app's lint and format rules.
 
 **Rule applied after the build:** the three HUD drafts first blocked
