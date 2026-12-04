@@ -103,10 +103,11 @@ Cap values, each checked over a range rather than at one value:
 - The directory caps of a recording's zip: `RECORDING_DIRECTORY_LIMITS`
   (`zip-reader.ts`), the in-place append's 200 000 entries and 32 MiB
   directory, not the downloaded-tour default of 20 000 and 16 MiB. A
-  recording holds one entry per action and per image: about 20 000 an hour
-  at the shipped defaults, about 68 000 at the fastest settings and about
-  1 100 at the slowest, so the default would refuse an hour-long recording
-  the append still extends. Every reader in `zip-reader.ts`, the coverage
+  recording holds one entry per action and per image (a captured image
+  writes two: the image and its action): about 25 000 an hour at the
+  shipped defaults, about 68 000 at the fastest settings and about 5 000
+  at the slowest, so the default would refuse an hour-long recording the
+  append still extends. Every reader in `zip-reader.ts`, the coverage
   embed and the Recorder's readers pass it; the Tour Viewer's splat trainer
   reads recordings at the tour defaults.
 

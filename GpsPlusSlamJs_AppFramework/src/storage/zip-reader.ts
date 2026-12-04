@@ -137,7 +137,7 @@ async function byteSourceOf(data: Blob | ZipSource): Promise<ByteSource> {
 
 /**
  * Directory caps for a recording's zip. A recording holds one entry per
- * action and per image (about 20 000 an hour at the shipped defaults), so
+ * action and per image (about 25 000 an hour at the shipped defaults), so
  * it is listed under the in-place append's caps, not the downloaded-tour
  * default of `DEFAULT_ARCHIVE_LIMITS`: every reader here accepts the
  * files the append extends. Inflated bytes keep the default caps.
