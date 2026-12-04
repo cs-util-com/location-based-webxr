@@ -33,12 +33,14 @@ the library default is off.
     this limit alone.
 - `fetchTile(tile, { signal?, speculative? })` - `OsmDataSource`.
 - `sourceId` - `static:<host>`; `attribution` - the OSM attribution.
-- The host's paths (`osm/v{schema}/`, `fill/v{schema}/`,
-  `report/v{schema}/`, `.json.gz`) and the project's own host
-  `OSM_TILES_BASE_URL` come from `osm-tiles-routes.ts`, which the
-  `osm-tiles` Worker imports too, so the two never spell a path apart.
 
 ## Behaviour
+
+The host's paths (`osm/v{schema}/`, `fill/v{schema}/`,
+`report/v{schema}/`, `.json.gz`) and the project's own host
+`OSM_TILES_BASE_URL` come from `osm-tiles-routes.ts` (this module does not
+export them), which the `osm-tiles` Worker imports too, so the two never
+spell a path apart.
 
 1. `GET {origin}/osm/v{schema}/{tile}.json.gz`.
    - 200: the body is the Overpass answer (the host sends `Content-Encoding`,

@@ -38,42 +38,63 @@ class FallbackStub implements OsmDataSource {
   }
 }
 
+/**
+ * A source whose host answers each request through `answer` and records
+ * it as "METHOD url". The sleep resolves at once, so a fill wait (should one
+ * start) never runs on the real 4 s poll interval.
+ */
+function recordingSource(answer: (url: string, method: string) => Response) {
+  const calls: string[] = [];
+  const fetchImpl = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    const method = init?.method ?? "GET";
+    calls.push(`${method} ${url}`);
+    return Promise.resolve(answer(url, method));
+  }) as typeof fetch;
+  const source = new StaticTileSource({
+    baseUrl: BASE,
+    fallback: new FallbackStub(),
+    fetchImpl,
+    now: () => 1_000_000,
+    sleepImpl: () => Promise.resolve(),
+  });
+  return { source, calls };
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("StaticTileSource paths", () => {
-  it("builds the tile, fill and report URLs from the shared routes", async () => {
+  it("reads a tile and reports a bad one under the shared routes", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const calls: string[] = [];
-    const fetchImpl = ((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : input.toString();
-      calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (url.endsWith(`${BAD}.moved.gz`)) {
-        // Not a complete answer: read once more, then reported.
-        return Promise.resolve(
-          new Response("not json", { status: 200, headers: { etag: '"e1"' } }),
-        );
-      }
-      if (url.endsWith(`${MISSING}.moved.gz`)) {
-        return Promise.resolve(new Response("", { status: 404 }));
-      }
-      return Promise.resolve(new Response("", { status: 403 }));
-    }) as typeof fetch;
-    const source = new StaticTileSource({
-      baseUrl: BASE,
-      fallback: new FallbackStub(),
-      fetchImpl,
-      now: () => 1_000_000,
-    });
+    const { source, calls } = recordingSource((url, method) =>
+      method === "GET"
+        ? // Not a complete answer: read once more, then reported.
+          new Response("not json", { status: 200, headers: { etag: '"e1"' } })
+        : new Response("", { status: 202 }),
+    );
 
     await source.fetchTile(BAD);
-    await source.fetchTile(MISSING);
 
     expect(calls).toEqual([
       `GET ${BASE}/tiles-moved/v9/${BAD}.moved.gz`,
       `GET ${BASE}/tiles-moved/v9/${BAD}.moved.gz`,
       `POST ${BASE}/report-moved/v9/${BAD}?etag=${encodeURIComponent('"e1"')}`,
+    ]);
+  });
+
+  it("asks for a missing tile under the shared fill route", async () => {
+    // The host refuses the fill (403), so the client goes to the race
+    // without a fill wait; the path of the ask is what this test checks.
+    const { source, calls } = recordingSource(
+      (_url, method) =>
+        new Response("", { status: method === "GET" ? 404 : 403 }),
+    );
+
+    await source.fetchTile(MISSING);
+
+    expect(calls).toEqual([
       `GET ${BASE}/tiles-moved/v9/${MISSING}.moved.gz`,
       `POST ${BASE}/fill-moved/v9/${MISSING}`,
     ]);
