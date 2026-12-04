@@ -18,7 +18,7 @@
   every test. This holds for the milestone browser run
   (`test:changed --ref <milestone base>`) and for a package's own
   `pnpm test`; CI runs the same tier on every PR and the full set nightly
-  (on the newest rNNN branch), on dispatch and on a `full-ci` label. A
+  (on `main`), on dispatch and on a `full-ci` label. A
   green browser run therefore says nothing about an untagged test of an
   unchanged spec. Tier runs record no timing row.
 

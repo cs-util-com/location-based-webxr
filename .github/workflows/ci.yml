@@ -3,7 +3,7 @@ name: CI
 # Two browser tiers (E2E_TIER, scripts/e2e/tier.mjs): a pull request runs the
 # per-PR tier, the tests tagged `@pr` plus every test of a spec file it adds or
 # changes, and so does a push to `main`. The full set runs when dispatched (by
-# hand, or nightly on the newest rNNN branch by nightly-full.yml) and on a pull
+# hand, or nightly on `main` by nightly-full.yml) and on a pull
 # request that carries the `full-ci` label, which is how a branch gets its full
 # run before a merge. Adding that label runs this workflow through
 # ci-full-label.yml (`workflow_call`); this file listens to no label itself, so
