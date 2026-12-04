@@ -391,7 +391,8 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(nightly.permissions.actions).toBe('write');
     expect(nightly.jobs.dispatch['timeout-minutes']).toBeGreaterThan(0);
     const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
-    const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
+    // The command up to where its output is redirected for the summary.
+    const dispatches = (run.match(/gh workflow run [^\n]*/g) ?? []).map((line) => line.split(/\s+(?:2>&1|\|)/)[0]);
     expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
     // The job has no checkout, so `gh` needs the token and the repo from the
     // step's env; without them the dispatch fails and the night runs nothing.
@@ -411,6 +412,28 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
   it('can be started by hand, with no input that could change what it dispatches', () => {
     expect(Object.keys(nightly.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
     expect(nightly.on.workflow_dispatch).toBeNull();
+  });
+
+  // Why this test matters: the dispatched run's actor is the Actions bot, so
+  // a red nightly run notifies nobody, and the dispatch job itself only says
+  // that a run was asked for. Its summary is where a reader finds the run.
+  // The step waits for nothing: the full set takes about an hour, and a job
+  // that waited would hold a runner slot for all of it. It runs after a
+  // failed dispatch too, so the summary says that nothing was started.
+  it('names the dispatched run in the summary, without waiting for it', () => {
+    const steps = nightly.jobs.dispatch.steps;
+    const dispatch = steps.find((s) => String(s.run ?? '').includes('gh workflow run'));
+    // A pipe into tee hides gh's failure unless the shell sets pipefail,
+    // which GitHub's `shell: bash` does and its default shell does not.
+    expect(dispatch.shell).toBe('bash');
+    expect(dispatch.run).toContain('| tee "$RUNNER_TEMP/dispatch.txt"');
+    const summary = steps.at(-1);
+    expect(summary).not.toBe(dispatch);
+    expect(summary.if).toBe('${{ !cancelled() }}');
+    expect(summary.run).toContain('"$RUNNER_TEMP/dispatch.txt"');
+    expect(summary.run).toContain('actions/runs/');
+    expect(summary.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(summary.run).not.toMatch(/\bsleep\b|gh run (watch|view|list)/);
   });
 
   it("keeps the design system's measurement specs out of every run", () => {
