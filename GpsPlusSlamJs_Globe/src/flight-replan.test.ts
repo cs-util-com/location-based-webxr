@@ -846,11 +846,30 @@ describe("a replan back to a place just behind the camera, its short path raised
     }
   });
 
+  /**
+   * The camera's speed on the path just before the replan, in the path's
+   * units (e-folds of altitude and ground over altitude, per ms), by a
+   * backward difference over `h` ms.
+   */
+  const pathSpeedBefore = (h: number) => {
+    const a = flightCameraAt(first, atMs - h);
+    const b = flightCameraAt(first, atMs);
+    const da = a.position.clone().normalize();
+    const db = b.position.clone().normalize();
+    const ground =
+      2 * Math.asin(Math.min(1, da.distanceTo(db) / 2)) * FLIGHT_PATH.radiusM;
+    const altitude = (a.altitudeM + b.altitudeM) / 2;
+    return (
+      Math.hypot(Math.log(b.altitudeM / a.altitudeM), ground / altitude) / h
+    );
+  };
+
   it("ramps to the slower cruise over a ramp sized for that gap", () => {
-    // The gap's share of the full ramp, as for any replan to a new cruise.
+    // The gap between the camera's speed and the cruise the clamped
+    // duration flies, as a share of the full ramp.
+    const s0 = pathSpeedBefore(0.25);
     const gap =
-      Math.abs(second.path.cruiseSpeed - first.path.cruiseSpeed) /
-      second.path.cruiseSpeed;
+      Math.abs(second.path.cruiseSpeed - s0) / second.path.cruiseSpeed;
     expect(second.path.cruise?.fromMs).toBeCloseTo(
       Math.min(
         FLIGHT_PATH.rampMs * Math.min(1, gap),

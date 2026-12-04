@@ -398,8 +398,8 @@ export function retargetFlight(
  *   `FLIGHT_PATH.rampMs` (none when the speeds already match).
  * - Clamped to `maxDurationMs`; at least `minDurationMs` only when cruising
  *   (a short braking keeps its own length, or the start speed's cap would
- *   cut it, finding 6); a clamped cruise gets its ramp sized again for
- *   the cruise the clamp gives (`clampedTiming`).
+ *   cut it); a clamped cruise gets its ramp sized again for the cruise the
+ *   clamp gives (`clampedTiming`).
  */
 function replanTiming(
   flight: Flight,
