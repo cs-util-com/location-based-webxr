@@ -45,7 +45,6 @@ Plan: `GpsPlusSlamJs_Docs/docs/2026-06-11-2134-depth-occupancy-grid-port-plan.md
 ```ts
 const grid = new OccupancyGrid();
 let last: DepthSample | null = null;
-const store = storeRef.get();
 store.subscribe(() => {
   const sample = selectLatestDepthSample(store.getState());
   if (sample && sample !== last) {

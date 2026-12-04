@@ -3,6 +3,8 @@
  * check (plan 2026-09-23 §5 step 3). Pure. See corner-compare.ts.md.
  */
 
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
+
 export interface Point {
   x: number;
   y: number;
@@ -47,7 +49,7 @@ export function maxCornerDistance(
 
 /** An in-image rotation in degrees, rounded to 0 / 90 / 180 / 270. */
 export function rollBin(rotationDeg: number): 0 | 90 | 180 | 270 {
-  const wrapped = ((rotationDeg % 360) + 360) % 360;
+  const wrapped = normalizeBearingDeg(rotationDeg);
   return ((Math.round(wrapped / 90) * 90) % 360) as 0 | 90 | 180 | 270;
 }
 

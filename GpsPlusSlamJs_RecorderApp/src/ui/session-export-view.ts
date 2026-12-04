@@ -5,8 +5,8 @@
  * The derivation is pure ({@link describeSessionExport}, {@link stopStepLabel},
  * {@link summaryExitDecision}); the DOM writes stay in `hud.ts` and
  * `session-summary.ts`, which own those elements. {@link wireSessionExportView}
- * follows the store ref, so the view re-attaches when a new recording swaps
- * the store.
+ * subscribes to the one live store; the reset for a new recording clears the
+ * slice, which renders like any other change.
  *
  * @see session-export-view.ts.md
  */
@@ -17,7 +17,6 @@ import {
   type SessionExportState,
   type StopStep,
 } from '../state/session-export-slice';
-import { followStore, type StoreRef } from '../state/store-ref';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 
 export const SHARE_LABEL = '📤 Share Session';
@@ -157,27 +156,25 @@ export interface SessionExportRenderers {
 }
 
 /**
- * Render the slice now and on every change, following store swaps.
- * Returns the disposer.
+ * Render the slice now and on every change (the reset for a new recording
+ * included). Returns the disposer.
  */
-export function wireSessionExportView<T extends ExportViewStore>(
-  storeRef: StoreRef<T>,
+export function wireSessionExportView(
+  store: ExportViewStore,
   renderers: SessionExportRenderers
 ): () => void {
-  return followStore(storeRef, (store) => {
-    let last: SessionExportState | null = null;
-    const render = (): void => {
-      const s = selectSessionExport(store.getState());
-      if (s === last) return;
-      const previous = last;
-      last = s;
-      if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
-        const label = stopStepLabel(s.stopStep);
-        if (label !== null) renderers.renderStopStep(label);
-      }
-      renderers.renderSummary(describeSessionExport(s));
-    };
-    render();
-    return store.subscribe(render);
-  });
+  let last: SessionExportState | null = null;
+  const render = (): void => {
+    const s = selectSessionExport(store.getState());
+    if (s === last) return;
+    const previous = last;
+    last = s;
+    if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
+      const label = stopStepLabel(s.stopStep);
+      if (label !== null) renderers.renderStopStep(label);
+    }
+    renderers.renderSummary(describeSessionExport(s));
+  };
+  render();
+  return store.subscribe(render);
 }

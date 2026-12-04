@@ -14,10 +14,10 @@
  * `state.gpsData.odometryPath.points`, not the legacy `framesInScene`
  * slice (which is a dead mirror to be removed in Step 5).
  *
- * Following the F1 store-swap pattern, the wirer uses a {@link StoreRef}
- * so it can re-attach to the new store after the recorder swaps stores
- * (Start Recording / Replay). On every swap the visualizer is cleared
- * and the processed-set is reset.
+ * The recorder records every session in one store and resets it between
+ * them; the wirer follows the recording counter (`followRecordings`), so
+ * each new recording clears the visualizer and the processed-set. A
+ * replay hands the wirer its own store.
  *
  * Texture decoding is injected (not hard-coded) so unit tests can run
  * in jsdom without `createImageBitmap`. Production callers
@@ -30,8 +30,10 @@ import type * as THREE from 'three';
 import { selectFrameTilesInWebXR } from 'gps-plus-slam-app-framework/state';
 import type { ArImageCapture } from 'gps-plus-slam-app-framework/core';
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
-import { followStore } from '../state/store-ref';
+import {
+  followRecordings,
+  selectRecordingCounter,
+} from '../state/recording-counter';
 
 /**
  * Default minimum byte threshold below which a frame blob is treated
@@ -50,7 +52,7 @@ interface FrameTileVisualizerLike {
 }
 
 export interface WireFrameTileSubscribersOptions {
-  readonly storeRef: StoreRef<RecorderStore>;
+  readonly store: RecorderStore;
   readonly visualizer: FrameTileVisualizerLike;
   readonly blobSource: (imageFile: string) => Promise<Blob | null>;
   readonly decodeTexture: (blob: Blob) => Promise<THREE.Texture | null>;
@@ -61,13 +63,13 @@ export interface WireFrameTileSubscribersOptions {
 
 /**
  * Attach the wiring. Returns a dispose function that detaches both the
- * per-store subscription and the swap listener.
+ * store subscription and the recording-counter listener.
  */
 export function wireFrameTileSubscribers(
   options: WireFrameTileSubscribersOptions
 ): () => void {
   const {
-    storeRef,
+    store: liveStore,
     visualizer,
     blobSource,
     decodeTexture,
@@ -78,10 +80,12 @@ export function wireFrameTileSubscribers(
   let disposed = false;
 
   const attach = (store: RecorderStore): (() => void) => {
-    // Swap reset at attach start (followStore contract, quality-review
-    // G-11): a no-op on the initial attachment, and exactly the old
-    // detach → clear → re-attach order on every store swap.
+    // A new recording starts empty: a no-op on the initial attachment,
+    // and detach, clear, re-attach on every reset of the store.
     visualizer.clear();
+    const counter = selectRecordingCounter(store.getState());
+    const stale = (): boolean =>
+      selectRecordingCounter(store.getState()) !== counter;
     const processed = new Set<string>();
     let lastFrames: readonly FrameTile[] = selectFrameTilesInWebXR(
       store.getState()
@@ -95,25 +99,19 @@ export function wireFrameTileSubscribers(
       void (async () => {
         try {
           const blob = await blobSource(frame.imageFile);
-          // `storeRef.get() !== store` means this attachment's store was
-          // swapped out (Start Recording / Replay) while the fetch was
-          // in flight; skip before paying for a decode we'd only discard.
-          if (
-            disposed ||
-            storeRef.get() !== store ||
-            !blob ||
-            blob.size < minFrameBytes
-          )
-            return;
+          // `stale()` means a new recording started (the store was reset)
+          // while the fetch was in flight; skip before paying for a
+          // decode we'd only discard.
+          if (disposed || stale() || !blob || blob.size < minFrameBytes) return;
           const texture = await decodeTexture(blob);
           if (!texture) return;
-          // If the subscriber was disposed — or the store was swapped
-          // (which already triggered `visualizer.clear()`) — while
+          // If the subscriber was disposed, or a new recording started
+          // (which already triggered `visualizer.clear()`), while
           // decodeTexture was awaiting, the texture never reaches the
           // visualizer (which owns disposal of the textures it holds),
           // so dispose it here to avoid leaking GPU memory and adding a
-          // stale tile to the new store's scene.
-          if (disposed || storeRef.get() !== store) {
+          // stale tile to the new recording's scene.
+          if (disposed || stale()) {
             texture.dispose();
             return;
           }
@@ -144,8 +142,7 @@ export function wireFrameTileSubscribers(
     });
   };
 
-  // Store-swap following via the shared helper (quality-review G-11).
-  const stopFollowing = followStore(storeRef, attach);
+  const stopFollowing = followRecordings(liveStore, attach);
 
   return () => {
     disposed = true;

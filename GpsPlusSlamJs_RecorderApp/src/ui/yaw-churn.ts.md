@@ -16,7 +16,7 @@ The live "calm" number of the debug wheel's readout: the median absolute yaw ste
 
 - The window holds the last `window` STEPS, so `steps ≤ window` and the first fix contributes no step.
 - Every step is `|bearingDeltaDeg(yaw, lastYaw)|` (the framework's `utils/bearing-degrees.ts`, so 359° → 1° is a 2° step, not 358°), hence in [0, 180]; the median is the framework's `interpolatingMedian` (`utils/median.ts`): the middle value, the mean of the two middle values for an even count. Both helpers were private copies here until 2026-09-04.
-- One tracker per store: the recorder's fix count restarts with every store swap, so the wheel creates a tracker per attached store (`hud-debug-wheel.ts`), never one for the wheel's lifetime.
+- One tracker per recording: the recorder's fix count restarts with every recording (the store reset at Start Recording), so the wheel creates a tracker per attachment (`hud-debug-wheel.ts`), never one for the wheel's lifetime.
 - Pure and allocation-light: the sorted copy is made only in `summary()` (inside `interpolatingMedian`), which runs on readout refresh, not per store update.
 
 ## Example

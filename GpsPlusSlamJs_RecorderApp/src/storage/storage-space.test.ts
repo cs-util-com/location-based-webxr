@@ -3,6 +3,7 @@ import {
   PLANNED_RECORDING_MINUTES,
   RECORDING_BYTES_PER_MINUTE,
   ZIP_REWRITE_FACTOR,
+  bytesToAppend,
   bytesToRewrite,
   requestPersistentStorage,
   spaceBeforeStart,
@@ -35,13 +36,38 @@ describe('spaceForCompletion', () => {
     expect(spaceForCompletion({ quota: GB }, GB)).toBeNull();
   });
 
+  // Why this test matters: without an old-zip size, the fallback factor must
+  // cover the browser copy (S), the swap file (S) and an old zip as large as
+  // the new one (S) plus zip/carry-over overhead.
+  it('covers an old zip as large as the new one when its size is unknown', () => {
+    expect(ZIP_REWRITE_FACTOR).toBeGreaterThanOrEqual(3);
+    const zip = 500 * MB;
+    expect(bytesToRewrite(zip)).toBeGreaterThanOrEqual(3 * zip);
+  });
+
+  // Why this test matters: when the picked file's size is known, the disk
+  // peak during a rewrite is browser copy + new zip + old zip size; warning
+  // one byte below and staying silent at the boundary keeps the check exact.
+  it('uses browser copy + new zip + old zip size when old zip size is known', () => {
+    const zip = 500 * MB;
+    for (const oldZip of [0, 100 * MB, 450 * MB, 500 * MB, 600 * MB]) {
+      const needed = zip + zip + oldZip;
+      expect(bytesToRewrite(zip, oldZip)).toBe(needed);
+      expect(spaceForCompletion(free(needed), zip, oldZip)).toBeNull();
+      expect(spaceForCompletion(free(needed - 1), zip, oldZip)).toEqual({
+        freeBytes: needed - 1,
+        neededBytes: needed,
+      });
+    }
+  });
+
   // Why this test matters: the verdict rests on the zip size; across the
   // sizes a walk produces (50 MB to 3 GB) against a phone with 2 GB free,
-  // it flips exactly where 2.2 x size passes 2 GB (about 931 MB).
+  // it flips exactly where the rewrite factor times size passes 2 GB (640 MB).
   it('flips at free / factor across zip sizes', () => {
     const freeBytes = 2 * GB;
     const flip = freeBytes / ZIP_REWRITE_FACTOR;
-    for (const sizeMb of [50, 200, 500, 900, 931, 932, 1000, 1500, 3000]) {
+    for (const sizeMb of [50, 200, 500, 639, 640, 641, 1000, 1500, 3000]) {
       const zip = sizeMb * MB;
       expect(spaceForCompletion(free(freeBytes), zip) !== null).toBe(
         zip > flip
@@ -52,7 +78,9 @@ describe('spaceForCompletion', () => {
 
 describe('spaceBeforeStart', () => {
   // Why this test matters: Start warns when the next walk plus the largest
-  // pending rewrite does not fit; the next walk alone is 600 MB.
+  // pending rewrite does not fit; the next walk alone is 600 MB, and entries
+  // with a known old zip size use browser + new + old instead of the fallback
+  // factor.
   it('needs the planned walk plus the largest pending rewrite', () => {
     const walk = RECORDING_BYTES_PER_MINUTE * PLANNED_RECORDING_MINUTES;
     expect(walk).toBe(600 * MB);
@@ -63,6 +91,39 @@ describe('spaceBeforeStart', () => {
     expect(spaceBeforeStart(free(needed - 1), [300 * MB, 100 * MB])).toEqual({
       freeBytes: needed - 1,
       neededBytes: needed,
+    });
+
+    const knownNeed = walk + bytesToRewrite(300 * MB, 250 * MB);
+    expect(
+      spaceBeforeStart(free(knownNeed), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB },
+        { browserBytes: 100 * MB },
+      ])
+    ).toBeNull();
+    expect(
+      spaceBeforeStart(free(knownNeed - 1), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB },
+      ])
+    ).toEqual({
+      freeBytes: knownNeed - 1,
+      neededBytes: knownNeed,
+    });
+
+    // In-place append uses ~2x the old zip size plus the missing tail.
+    const appendNeed = walk + bytesToAppend(300 * MB, 250 * MB);
+    expect(bytesToAppend(300 * MB, 250 * MB)).toBe(250 * MB * 2 + 50 * MB);
+    expect(
+      spaceBeforeStart(free(appendNeed), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB, mode: 'append' },
+      ])
+    ).toBeNull();
+    expect(
+      spaceBeforeStart(free(appendNeed - 1), [
+        { browserBytes: 300 * MB, oldZipBytes: 250 * MB, mode: 'append' },
+      ])
+    ).toEqual({
+      freeBytes: appendNeed - 1,
+      neededBytes: appendNeed,
     });
   });
 

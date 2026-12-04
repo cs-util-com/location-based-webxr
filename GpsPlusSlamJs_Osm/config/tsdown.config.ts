@@ -39,6 +39,8 @@ const entryFiles = [
   "src/source/overpass-status.ts",
   "src/source/slot-budget.ts",
   "src/source/area-loader.ts",
+  // The tile host and its paths, imported by the osm-tiles Worker too.
+  "src/source/osm-tiles-routes.ts",
 
   // spatial/ — H3 indexing (named `spatial/`, not the plan's `index/`, to avoid
   // colliding with the `src/index.ts` barrel — see the plan's deviation log)

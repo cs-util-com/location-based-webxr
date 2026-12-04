@@ -19,7 +19,9 @@
     `"lat,lng,altitudeKm,headingDeg,pitchDeg"` token, the Debug export's
     `link`. Parsing follows `parseLatLngText` (any malformed part reads as
     `undefined`), with the altitude above 0 and at most 50,000 km, the
-    pitch in ±90 and the heading wrapped into [0, 360). Writing keeps 5
+    pitch in ±90 and the heading wrapped into [0, 360) by the framework's
+    `normalizeBearingDeg`, so an in-range heading comes back exactly as
+    written (12.3 stays 12.3). Writing keeps 5
     decimals of the place, the metre of the altitude and 0.1 degree of the
     angles; a written view reads back within that (property-tested).
   - `chooseGlobeTarget({ url, fix, fallback, fixWaitExpired })` →
@@ -31,6 +33,6 @@
 - Shared-helper rule: OsmDemo's `?lat=&lng=` parser (`start-position.ts`) reads a
   different input form. If phase 5 wants `?at=` in OsmDemo, it reuses this
   parser rather than adding a third.
-- Tests: `globe-target.test.ts` (examples, the absent cases, a round-trip
-  and a never-out-of-range property, the precedence table, and a property
+- Tests: `globe-target.test.ts` (examples, the absent cases, an in-range
+  heading read exactly, a round-trip and a never-out-of-range property, the precedence table, and a property
   over all inputs).

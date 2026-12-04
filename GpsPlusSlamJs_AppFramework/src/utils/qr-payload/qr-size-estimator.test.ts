@@ -127,8 +127,8 @@ describe('estimateQrSize — hand-derived spec values', () => {
     expect(estimateQrSize('a'.repeat(600), 'H')).toBeNull();
   });
 
-  // Why this test matters: defensive-boundary rule — invalid EC levels are a
-  // caller bug but must degrade to null, matching the totality convention.
+  // Why this test matters: an invalid EC level is a caller bug but must
+  // degrade to null, matching the totality convention.
   it('returns null for an invalid EC level', () => {
     expect(estimateQrSize('abc', 'X' as QrEcLevel)).toBeNull();
   });

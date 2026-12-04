@@ -14,6 +14,28 @@ import {
   startReplaySession,
   type ReplaySessionController,
 } from "gps-plus-slam-app-framework/state/replay-session";
+import {
+  extractActionTimestamp,
+  payloadEpochTimestamp,
+  type ReplayAction,
+} from "gps-plus-slam-app-framework/state/replay-engine";
+
+/** The Recorder's ref point entry as its recordings persist it, with the
+ *  epoch ms of the mark. Part of the recording format this demo replays
+ *  (the Recorder's tests pin the same type), not code it imports. */
+const REF_POINT_ENTRY_ACTION_TYPE = "refPoints/addRefPointEntry";
+
+/**
+ * Epoch ms an action of a Recorder recording is paced by on replay, or
+ * null for none: a ref point entry's positive finite mark time, every
+ * other action as the framework's `extractActionTimestamp` reads it. The
+ * same pacing the Recorder's own replay uses.
+ */
+export function recordingActionTimestamp(action: ReplayAction): number | null {
+  return action.type === REF_POINT_ENTRY_ACTION_TYPE
+    ? payloadEpochTimestamp(action)
+    : extractActionTimestamp(action);
+}
 
 /** Load a current-era recording zip into its recorded action list. */
 export async function loadRecordingActions(
@@ -49,7 +71,12 @@ const defaultDeps: ReplayLaunchDeps = {
   // view (one occluder used for occlusion AND physics, with a live mesh-mode +
   // shader) so both modes share the same building block.
   startSession: (actions, container) =>
-    startReplaySession({ actions, container, occupancy: { enabled: false } }),
+    startReplaySession({
+      actions,
+      container,
+      occupancy: { enabled: false },
+      timestampOf: recordingActionTimestamp,
+    }),
 };
 
 /**

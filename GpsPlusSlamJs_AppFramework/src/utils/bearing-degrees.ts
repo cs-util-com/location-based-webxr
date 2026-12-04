@@ -1,13 +1,10 @@
 /**
  * The framework's one bearing normalizer.
  *
- * WHY IT EXISTS AS A MODULE. `((deg % 360) + 360) % 360` was written six
- * times in this package, never named — `ar/qr/qr-geo-pose-minting.ts`,
- * `ar/qr/qr-level.ts`, `utils/qr-payload/codec-binary-anchor.ts`,
- * `utils/user-heading.ts`, `visualization/heading-up-rotation.ts` and
- * `visualization/lerp-utils.ts`. No guard in this repo could see any of
- * them: `duplicate-helpers.test.js` matches DECLARATIONS, and `check:dup`
- * runs jscpd at a 50-token floor.
+ * WHY IT EXISTS AS A MODULE. `((deg % 360) + 360) % 360` was written inline,
+ * never named, in this package and in the packages that depend on it. No
+ * guard in this repo can see such a copy: `duplicate-helpers.test.js`
+ * matches DECLARATIONS, and `check:dup` runs jscpd at a 50-token floor.
  *
  * **The early return is a correctness fix, not a micro-optimisation**, and
  * it is the reason this is a shared contract rather than a convenience. The
@@ -35,11 +32,13 @@
  * **Exactly idempotent**: an input already in range is returned unchanged,
  * which is what avoids both the full-turn snap at `360 − ε` and the
  * round-trip precision loss described above. Non-finite input propagates
- * (`NaN` in, `NaN` out) — callers that must not leak a `NaN` guard before
- * calling, as `user-heading.ts` does.
+ * (`NaN` in, `NaN` out): callers that must not leak a `NaN` guard before
+ * calling, as `user-heading.ts` does. `-0` comes back as `+0`, as from the
+ * bare form, so a call site that swaps the bare form for this sees no sign
+ * flip (`deg + 0` is exact for every other value).
  */
 export function normalizeBearingDeg(deg: number): number {
-  if (deg >= 0 && deg < 360) return deg;
+  if (deg >= 0 && deg < 360) return deg + 0;
   return ((deg % 360) + 360) % 360;
 }
 

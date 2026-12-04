@@ -31,6 +31,14 @@ community PR #321's packer test.
   - Added so a test can assert what an archive CARRIES rather than what
     was handed to the writer.
 
+- `directoryOnlyZip(names: readonly string[]): Uint8Array<ArrayBuffer>` -
+  a zip that is ONLY a central directory: one record per name (stored,
+  empty, local offset 0) and the end record. It lets a test show a
+  directory cap accepting or refusing a large entry count without
+  writing the entries (20 001 names are about 1.3 MB). Reading an entry's
+  data from it is undefined. Past 65 535 names the end record's 16-bit
+  counts wrap, as no ZIP64 record is written.
+
 ## Invariants & assumptions
 
 - Little-endian offsets per the ZIP specification (APPNOTE 4.3.7 and

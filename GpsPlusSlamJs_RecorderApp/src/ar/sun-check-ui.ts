@@ -284,7 +284,7 @@ export function createSunCheckUi(deps: SunCheckUiDeps): SunCheckUi {
     button.setAttribute('aria-busy', 'true');
     button.textContent = 'Hold still… 1 s';
     try {
-      // Bound NOW: a store swapped while the Mark runs is another recording.
+      // Bound NOW: a recording started while the Mark runs is another one.
       let record: SunSightingRecord | null = null;
       let bindError: unknown = null;
       try {

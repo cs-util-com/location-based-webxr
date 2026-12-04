@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { loadSite } from "../../test-utils/load-fixtures.js";
+import { uniqueObstacles } from "../../test-utils/obstacle-index.js";
 import { parseOverpassJson } from "../../model/overpass-parser.js";
 import { buildObstacleIndex } from "../../nav/obstacles.js";
 
@@ -84,16 +85,12 @@ for (const id of MEASURED_SITES) {
   const started = performance.now();
   const index = buildObstacleIndex(features);
   const buildMs = performance.now() - started;
-  // Counted by IDENTITY across the whole index: one obstacle is filed under
-  // every cell it covers, so a naive sum would report the coverage again rather
-  // than the population producing it — which is the ratio the last test is about.
-  const seen = new Set<unknown>();
-  for (const cell of index.cells) {
-    for (const obstacle of index.obstaclesIn(cell)) seen.add(obstacle);
-  }
+  // Distinct obstacles (deduplicated by identity in `uniqueObstacles`), so the
+  // count is the obstacle population rather than its cell coverage - which is
+  // the ratio the last test is about.
   measured.set(id, {
     cells: index.cells.size,
-    obstacles: seen.size,
+    obstacles: uniqueObstacles(index).size,
     buildMs,
   });
 }

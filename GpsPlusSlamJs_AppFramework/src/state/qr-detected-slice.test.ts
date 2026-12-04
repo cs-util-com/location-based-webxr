@@ -35,6 +35,7 @@ import {
   type QrDetectionEntry,
 } from './qr-detected-slice';
 import { PlanarPnpSquare } from '../ar/qr/planar-pnp';
+import { resetSlamAppState } from './slam-app-reset';
 import { combineReducers } from '@reduxjs/toolkit';
 import { trackingReducer, clearLastRestartedPayload } from './tracking-slice';
 
@@ -757,5 +758,23 @@ describe('selectQrFusedEntries (M3b b3)', () => {
       })
     );
     expect(selectQrFusedEntries({ qrDetected: s }, 'A')).toBe(a);
+  });
+});
+
+describe('reset (resetSlamAppState)', () => {
+  it('clears the markers and the frame epoch and keeps maxHistory', () => {
+    // Why this test matters: an app that records several sessions in one
+    // store sets its history cap once, at build (the recorder's 100). A
+    // reset that brought back the framework default would shorten the live
+    // debug trail to 32 from the second recording on.
+    let state = qrDetectedReducer(undefined, setQrMaxHistory(100));
+    state = qrDetectedReducer(state, recordQrDetection(entry('A', 1)));
+    state = qrDetectedReducer(state, qrFrameChanged());
+
+    state = qrDetectedReducer(state, resetSlamAppState());
+
+    expect(state.maxHistory).toBe(100);
+    expect(state.markers).toEqual({});
+    expect(state.frameEpoch).toBe(0);
   });
 });

@@ -22,7 +22,7 @@ It catches copies, not paraphrases: a sentence reworded or with one word changed
 ## Normalisation
 
 - Line endings become `\n`; text is NFC-normalised and a typographic apostrophe becomes a plain one, before anything is masked or counted, so line numbers stay right after decomposed letters.
-- **Front matter** (a `---` block at the very start): the delimiters and keys go; the values of `description` and `when_to_use` (with their indented continuation lines) stay as prose in region `front-matter`; `name` gives `skillName`; every other key is dropped.
+- **Front matter** (a `---` block at the very start): the delimiters and keys go; the values of `description`, `when_to_use` and `when-to-use` (with their indented continuation lines) stay as prose in region `front-matter`; `name` gives `skillName`; every other key is dropped.
 - **Code is one token:** each line of a fenced code block, and each code span (which may wrap, but not across a blank line), becomes a single token, its inner whitespace collapsed and its case kept. A quoted command shared by two files therefore weighs one word, so it cannot by itself make a run.
 - HTML tags and link reference definitions go; a link or image keeps only its text, also when the text wraps across lines.
 - Words are runs of letters and digits, joined by an inner `'`, `.`, `_`, `/` or `-` (`test:unit` is two words, `re-run` one); everything else (emphasis marks, list markers, `#`, table pipes, punctuation) is dropped, and words are lower-cased. So emphasis, links, line wrapping and capitals cannot hide a copy.
@@ -40,7 +40,7 @@ It catches copies, not paraphrases: a sentence reworded or with one word changed
 Only two, both structural, neither a list of sentences:
 
 - `heading`: a run that lies wholly inside a heading on both sides. Titles repeat by design; a heading restated as body text elsewhere is a copy and is reported.
-- `skill trigger`: a run whose one side lies wholly in a skill's front matter (`description` or `when_to_use`) and whose other side is in another file, on lines that name the skill (its front-matter `name`, as a whole word: `prod-code` does not name `prod`). A trigger is meant to be stated where the skill is listed too. The skill's own body restating its trigger is NOT allowed: that is a second copy.
+- `skill trigger`: a run whose one side lies wholly in a skill's front matter (`description`, `when_to_use` or `when-to-use`) and whose other side is in another file, on lines that name the skill (its front-matter `name`, as a whole word: `prod-code` does not name `prod`). A trigger is meant to be stated where the skill is listed too. The skill's own body restating its trigger is NOT allowed: that is a second copy.
 
 ## The recall sweep, and why N is 8
 
@@ -85,6 +85,6 @@ if (runs.length > 0) throw new Error(formatRuns(runs));
 
 ## Tests
 
-- `duplicate-prose.test.js`: tokenisation (emphasis, links across lines, code spans and fenced lines as one token, front matter, line numbers after a wrapped code span and after decomposed letters, HTML and reference definitions), a copy found with both locations, found through restyling, a repeat inside one file without self-overlap, a run under the limit not reported, a shared command not making a run, one run per pair, input validation, both allowances and their limits (a heading copied into body text is reported; a skill name must match as a whole word).
+- `duplicate-prose.test.js`: tokenisation (emphasis, links across lines, code spans and fenced lines as one token, `#` lines inside fenced code blocks staying in `body`, front matter including both `when_to_use` and `when-to-use`, line numbers after a wrapped code span and after decomposed letters, HTML and reference definitions), a copy found with both locations, found through restyling, a repeat inside one file without self-overlap, a run under the limit not reported, a shared command not making a run, one run per pair, input validation, both allowances and their limits (a heading copied into body text is reported; `#` lines inside fenced code blocks are not allowed as headings; a skill name must match as a whole word).
 - `duplicate-prose.property.test.js`: a run of `minTokens` or more words copied and restyled (emphasis, a link, capitals, line breaks) into another file is always found; two files sharing fewer than `minTokens` consecutive words give no run between them (a filler repeated inside one file may give a self-run, which this property leaves aside); any code span is exactly one token.
 - `agent-rules.test.js` runs the detector at the default run length over the rule files of this repository (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the review guidelines, every skill file, nested `AGENTS.md` and `CLAUDE.md`, and any `.claude/agents/` or `.claude/rules/` file).

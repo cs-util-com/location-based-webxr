@@ -54,6 +54,14 @@ describe("a pose's heading", () => {
     expect(headingOfGeo({ ...AT, rotation: [0, s, 0, c] })).toBeCloseTo(90, 9);
     expect(headingOfGeo({ ...AT, rotation: [0, 0, 0, 1] })).toBeCloseTo(0, 9);
   });
+
+  it("reads and turns a stored heading exactly, as written", () => {
+    // Why this test matters: a heading-only pose stores the number the
+    // author typed; reading it, or turning it to an in-range sum, must give
+    // that number back, not 12.300000000000011 from a wrap through `x + 360`.
+    expect(headingOfGeo({ ...AT, headingDeg: 12.3 })).toBe(12.3);
+    expect(turnedGeo({ ...AT, headingDeg: 10 }, 2.3).headingDeg).toBe(12.3);
+  });
 });
 
 describe("a turn", () => {

@@ -18,7 +18,8 @@ a cell and then served to everyone from R2.
   nothing.
 
 `v3` is the query schema version (`OVERPASS_SCHEMA_VERSION`); every path
-follows it.
+follows it. The host and the paths have one home, the Osm package's
+`source/osm-tiles-routes.ts`, which the Worker and the client both import.
 
 The client side is the `StaticTileSource` of `GpsPlusSlamJs_Osm`, an opt-in
 of `createCityTileSource`; on any refusal or delay it falls back to the
@@ -42,7 +43,7 @@ an unknown place takes a probe per cell.
   reported tile; `src/fill-state.ts` - daily caps, failure backoff, pending
   markers, verified memos; `src/overpass-body-check.ts` - completeness
   without parsing; `src/body-window.ts` - bounded head and tail reads of a
-  (gzip) body; `src/tile-cell.ts` - cell validation, keys and paths;
+  (gzip) body; `src/tile-cell.ts` - cell validation and keys;
   `src/bindings.ts` - binding shapes.
 
 ## Develop, test, deploy
@@ -86,7 +87,7 @@ until the site is deployed.
 
 The Worker is served on `osm-tiles.<account>.workers.dev`. A custom domain
 is a configuration change: a `routes` entry here and the client's base URL
-(`OSM_TILES_BASE_URL` in the Osm package's `static-tile-source.ts`). It goes
+(`OSM_TILES_BASE_URL` in the Osm package's `source/osm-tiles-routes.ts`). It goes
 on the Worker only, never on the R2 bucket. The main reason: a bucket
 domain serves every object in it, and the bucket also holds the Worker's
 own `state/` objects (fill failures, the daily counters, the verify memos

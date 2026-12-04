@@ -207,7 +207,7 @@ export class FrameTileVisualizer {
   /**
    * Remove every tile and dispose its per-tile texture + material,
    * keeping the basis node so the visualizer can be reused after a
-   * store-swap (the wirer calls `clear()` then keeps adding tiles). The
+   * new recording (the wirer calls `clear()` then keeps adding tiles). The
    * shared geometry is *not* disposed: it lives for the lifetime of the
    * module (matching the resource model in `syncGpsAnchoredMeshes`).
    */

@@ -17,9 +17,11 @@ import {
   updateDeviceOrientation,
 } from 'gps-plus-slam-app-framework/state/gps-event-coordinator';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { recordDiagnostic } from 'gps-plus-slam-app-framework/state';
+import {
+  recordDiagnostic,
+  resetSlamAppState,
+} from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
-import { navigateTo } from '../state/routing-slice';
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/state/store-subscribers';
 import type { RecordingOptions } from '../state/recording-options';
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
@@ -110,21 +112,8 @@ const ABS_COMPASS_HUD_INTERVAL_MS = 200;
 // ---------------------------------------------------------------------------
 
 export interface RecordingSessionDeps {
-  /** Access the current store instance (may change between recordings). */
+  /** The app's one live store, reset at the start of each recording. */
   getStore: () => RecorderStore;
-  /** Replace the module-level store in main.ts. */
-  setStore: (store: RecorderStore) => void;
-  /**
-   * Re-point the WebXR session at the new store so live AR frames keep
-   * dispatching `poseReceived` into the store that drives the current
-   * recording. Without this, the new store's `tracking.phase` stays at
-   * `'initializing'` and the tracking-quality phase gate keeps the HUD
-   * pinned to "AR LOST" for the entire recording (Finding #1,
-   * 2026-05-23 user feedback). Main injects the framework's
-   * `rebindTrackingStore` — the one runtime mutation that survived the
-   * fold of the pre-init setters into initAR's callbacks struct.
-   */
-  rebindTrackingStore: (store: RecorderStore) => void;
   /**
    * Swap the off-thread image-quality analyzer for the CURRENT recording
    * (or clear it with `null`). Recordings start/stop within one AR session,
@@ -134,8 +123,6 @@ export interface RecordingSessionDeps {
   setImageQualityAnalyzer: (
     analyzer: ImageQualityClient['analyze'] | null
   ) => void;
-  /** Create a fresh store instance. */
-  createNewStore: () => RecorderStore;
   /** Read the current recording options (owned by main.ts). */
   getRecordingOptions: () => RecordingOptions;
   /** Access the map overlay (may be null if AR not started). */
@@ -228,6 +215,14 @@ export interface RecordingSessionHandlers {
   recordCaptureSuccess(): void;
   /** Record a failed image capture (null-safe proxy to internal tracker). */
   recordCaptureFailure(): void;
+
+  /**
+   * Redraw and re-center the live map from the current recording's store,
+   * once. Main calls it after showing the map, because the trajectory is
+   * not redrawn on GPS ticks while the map is hidden. A no-op between
+   * recordings.
+   */
+  refreshMap(): void;
 
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
@@ -473,29 +468,16 @@ export function createRecordingSessionHandlers(
       runtime.unsubscribeStore = null;
     }
 
-    // Read scenario name from the CURRENT store BEFORE creating a new one.
-    // The dropdown dispatches setCurrentScenarioName on the current store;
-    // a fresh store would lose this selection (Issue #12).
+    // The new recording starts on a reset store: every slice outside the
+    // recorder's keep-list (`RECORDER_KEEP_ON_RESET`) goes back to its
+    // initial state, as in a fresh store, and the views attach again
+    // (`followRecordings`). The kept slices carry the dropdown's scenario
+    // and the screen. Tracking starts at `initializing`, as in a fresh
+    // store, and the WebXR session keeps feeding this same store.
+    const store = deps.getStore();
+    store.dispatch(resetSlamAppState());
     const scenarioName =
-      deps.getStore().getState().scenario.currentScenarioName ||
-      FALLBACK_SCENARIO;
-
-    // Create new store for this session
-    const store = deps.createNewStore();
-    // The screen does not change with the store: a fresh store starts on
-    // 'setup', and every view that follows the store would take it for the
-    // setup screen (the unfinished-zips sheet would count every recording
-    // folder) until the recording screen is pushed.
-    store.dispatch(
-      navigateTo(deps.getStore().getState().routing.currentScreen)
-    );
-    deps.setStore(store);
-    // Finding #1 (2026-05-23 user feedback): the WebXR session captured a
-    // reference to the PREVIOUS store at app boot. If we do not re-point it
-    // now, every `poseReceived` dispatch flows into the orphaned store and
-    // the new store's `tracking.phase` never leaves `'initializing'`, which
-    // pins the tracking-quality HUD to "AR LOST" for the whole recording.
-    deps.rebindTrackingStore(store);
+      store.getState().scenario.currentScenarioName || FALLBACK_SCENARIO;
 
     // Generate session name from timestamp
     const now = new Date();
@@ -522,6 +504,11 @@ export function createRecordingSessionHandlers(
       render(data: MapData): void {
         deps.getMapOverlay()?.render(data);
       },
+      // No overlay yet, or a hidden one: the subscribers skip the map
+      // rebuild; main calls refreshMap() when it shows the map.
+      isVisible(): boolean {
+        return deps.getMapOverlay()?.isVisible() ?? false;
+      },
     };
     runtime.unsubscribeStore = wireStoreSubscribers(store, {
       applyAlignmentMatrix: deps.applyAlignmentMatrix,
@@ -529,10 +516,9 @@ export function createRecordingSessionHandlers(
       mapOverlay: mapOverlayProxy,
       onNewGpsLatLng: deps.onNewGpsLatLng,
     });
-    // NOTE: the ref-point VIEW subscribers (3D spheres + live-map markers)
-    // are no longer wired here. They are AR-scoped and follow store swaps
-    // via main's storeRef (ui/ref-point-view-wiring.ts, round-3 feedback
-    // 2026-07-05) — the setStore(store) call above triggers their re-wire.
+    // The ref-point VIEW subscribers (3D spheres + live-map markers) are
+    // not wired here: they are AR-scoped and attach again at each new
+    // recording (ui/ref-point-view-wiring.ts).
 
     // Initialize failure trackers
     runtime.writeFailureTracker = createWriteFailureTracker({
@@ -880,6 +866,7 @@ export function createRecordingSessionHandlers(
       runtime.writeFailureTracker?.recordFailure(err),
     recordCaptureSuccess: () => runtime.captureFailureTracker?.recordSuccess(),
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
+    refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
     cleanupForNewRecording,
     reset,
   };

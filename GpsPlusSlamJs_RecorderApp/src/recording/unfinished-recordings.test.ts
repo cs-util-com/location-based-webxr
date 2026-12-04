@@ -195,7 +195,8 @@ describe('releaseUnfinished', () => {
 
   // Why this test matters: a crash between the delete and the entry's
   // removal must leave neither a dead card nor the folder listed as an
-  // unknown recording; the next load finishes the release.
+  // unknown recording; the next load finishes the release. The outcome
+  // says the release was cut after its mark, not that it was refused.
   it('finishes a release a crash cut between delete and entry removal', async () => {
     const { scenario, list, deps } = await world();
     await addSession(scenario, S1);
@@ -206,13 +207,35 @@ describe('releaseUnfinished', () => {
     };
 
     expect(await releaseUnfinished(ref1, verified, crashing)).toEqual({
-      kind: 'refused',
-      reason: 'storage-failed',
+      kind: 'interrupted',
     });
     expect((await list.list())[0]?.released).toBe(true);
 
     expect(await loadUnfinished(deps)).toEqual({ entries: [], unlisted: [] });
     expect(await list.list()).toEqual([]);
+  });
+
+  // Why this test matters: a failure before the mark deletes nothing, so
+  // it is a refusal and the folder and its entry stay as they were; only a
+  // failure after the mark may have removed part of the folder.
+  it('refuses with storage-failed when the mark fails, deleting nothing', async () => {
+    const { scenario, list, deps } = await world();
+    await addSession(scenario, S1);
+    await list.add({ ...ref1, recordedAt: 5 });
+    const failing = {
+      ...deps,
+      list: {
+        ...list,
+        markReleased: () => Promise.reject(new Error('not saved')),
+      },
+    };
+
+    expect(await releaseUnfinished(ref1, verified, failing)).toEqual({
+      kind: 'refused',
+      reason: 'storage-failed',
+    });
+    expect(await list.list()).toEqual([{ ...ref1, recordedAt: 5 }]);
+    await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
   });
 
   // Why this test matters: a crash after the mark but before the delete
@@ -245,8 +268,7 @@ describe('releaseUnfinished', () => {
     vi.spyOn(scenario, 'removeEntry').mockRejectedValueOnce(new Error('crash'));
 
     expect(await releaseUnfinished(ref1, verified, crashing)).toEqual({
-      kind: 'refused',
-      reason: 'storage-failed',
+      kind: 'interrupted',
     });
     expect(await list.list()).toEqual([
       { ...ref2, recordedAt: 6 },
@@ -320,6 +342,172 @@ describe('releaseUnfinished', () => {
       await releaseUnfinished(ref1, { ...verified, filesInZip: 1 }, deps)
     ).toEqual({ kind: 'refused', reason: 'no-metadata' });
     await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
+  });
+
+  // Why this test matters: matched-zip releases delete browser copies without
+  // rewriting a zip; proven() must accept only identity 'same' with equal,
+  // positive file counts, and all standard refusals (grown, no-metadata,
+  // locked, recording) must apply just as they do to a verified write.
+  it('enforces matched-zip proof and all refusals before deleting', async () => {
+    const { scenario, held, deps } = await world();
+    const session = await addSession(scenario, S1);
+    const good = {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 2,
+      filesFound: 2,
+    } as const;
+
+    expect(
+      await releaseUnfinished(ref1, { ...good, identity: 'other' }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(ref1, { ...good, identity: 'unknown' }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(ref1, { ...good, filesFound: 1 }, deps)
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 0, filesFound: 0 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 1, filesFound: 1 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'grown' });
+
+    held.add(`scenarios/park/${S1}`);
+    expect(await releaseUnfinished(ref1, good, deps)).toEqual({
+      kind: 'refused',
+      reason: 'locked',
+    });
+    held.delete(`scenarios/park/${S1}`);
+
+    expect(
+      await releaseUnfinished(ref1, good, {
+        ...deps,
+        isCurrentSession: () => true,
+        isRecordingActive: () => true,
+      })
+    ).toEqual({ kind: 'refused', reason: 'recording' });
+
+    await session.removeEntry('session.json');
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { ...good, filesChecked: 1, filesFound: 1 },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'no-metadata' });
+
+    session.setStoredContent('session.json', '{"contextTag":"park"}');
+    expect(await releaseUnfinished(ref1, good, deps)).toEqual({
+      kind: 'released',
+    });
+    await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
+  });
+
+  // Why this test matters: endMarkerOnly permits releasing when filesFound is
+  // filesChecked - 1 ONLY if the folder's highest-numbered action is the bare
+  // recording/endSession marker; it must never excuse missing two files,
+  // missing endMarkerOnly, or a folder whose last action is any other file.
+  it('accepts matched-zip with endMarkerOnly only when the highest action is a bare endSession marker', async () => {
+    const { scenario, deps } = await world();
+    const session = await dir(scenario, S1);
+    session.setStoredContent('session.json', '{"contextTag":"park"}');
+    const actions = await dir(session, 'actions');
+    actions.setStoredContent(
+      '000001.json',
+      '{"type":"recording/startSession"}'
+    );
+    actions.setStoredContent('000002.json', '{"type":"gps/recordGpsEvent"}');
+
+    // Without endMarkerOnly, filesFound === filesChecked - 1 is refused.
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'matched-zip',
+          identity: 'same',
+          filesChecked: 3,
+          filesFound: 2,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+
+    // With endMarkerOnly: true, a non-endSession last action is still refused.
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'matched-zip',
+          identity: 'same',
+          filesChecked: 3,
+          filesFound: 2,
+          endMarkerOnly: true,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+
+    // Even with a bare endSession last action, missing 2 files is refused.
+    actions.setStoredContent('000003.json', '{"type":"recording/endSession"}');
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'matched-zip',
+          identity: 'same',
+          filesChecked: 4,
+          filesFound: 2,
+          endMarkerOnly: true,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+
+    // Missing an endSession with extra keys is refused.
+    actions.setStoredContent(
+      '000003.json',
+      '{"type":"recording/endSession","extra":1}'
+    );
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'matched-zip',
+          identity: 'same',
+          filesChecked: 4,
+          filesFound: 3,
+          endMarkerOnly: true,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'unproven' });
+
+    // With a bare endSession as the highest action and 1 file missing: released.
+    actions.setStoredContent('000003.json', '{"type":"recording/endSession"}');
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'matched-zip',
+          identity: 'same',
+          filesChecked: 4,
+          filesFound: 3,
+          endMarkerOnly: true,
+        },
+        deps
+      )
+    ).toEqual({ kind: 'released' });
+    await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
   });
 });
 

@@ -11,7 +11,7 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
 
 - `viewHeightAtOneM(fovDeg)` - how tall (m) the view of a vertical lens
   is at 1 m from the camera, 2 tan(fov / 2): the one copy of the 3D
-  editor's lens arithmetic (PR bot finding 14), read by the
+  editor's lens arithmetic, read by the
   gizmo's sprite scale (`editor3d-editing.ts`), the billboards'
   `resizeBillboard` (`editor3d-marks.ts`) and `focalPxOf`
   (`editor3d-stations.ts`).
@@ -24,7 +24,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
   and at least 34 px, its move disc 26 px at the pivot.
 - `KEY_STEPS` - nudge 0.1 m (Shift 1 m), turn 5 degrees (Shift 15), lift
   0.1 m (Shift 1 m).
-- `norm360(deg)`, `angleDiffDeg(a, b)` (signed, in (-180, 180]),
+- `norm360(deg)` (the framework's `normalizeBearingDeg`: [0, 360), an
+  in-range value exactly), `angleDiffDeg(a, b)` (signed, in [-180, 180):
+  a half turn is -180, where the framework's `bearingDeltaDeg` gives +180),
   `compassDeg(from, to)` (a bearing in degrees clockwise from north; world
   x east, z south).
 - `gizmoLayout(subject, metresPerPx)` -> `GizmoLayout`. The subject is a
@@ -118,7 +120,8 @@ sceneKey({
 
 ## Tests
 
-`gizmo-maths.test.ts`: `viewHeightAtOneM` at 50, 60 and 90 degrees; the layout for a station, a turning item, a model and a facing pin (no knob, no stalk); the
+`gizmo-maths.test.ts`: `norm360` returns an in-range heading exactly
+and wraps the rest; `viewHeightAtOneM` at 50, 60 and 90 degrees; the layout for a station, a turning item, a model and a facing pin (no knob, no stalk); the
 minimum sizes, and the move disc's touch size swept over camera
 distances of 5-300 m; the hit order, one case per thing under a press
 (the body, the disc, the disc under the body, the knob, a dot, another

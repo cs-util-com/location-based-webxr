@@ -41,9 +41,9 @@ The coding standards (test-first development, sidecar docs, the Redux store for 
 
 1. **Fork** the repository and create a feature branch from `main`.
 2. **Follow [`AGENTS.md`](AGENTS.md)**: tests first, sidecar docs updated.
-3. **Run the tests** at the root before pushing: `pnpm run test:changed` for your change, or `pnpm test` for everything.
+3. **Run the tests** at the root before pushing: see [the commit gate](AGENTS.md#the-commit-gate) for the per-change command, or run `pnpm test` for everything.
 4. **Open a PR** into `main` with a clear description of what and why.
-5. **CI runs automatically** and must pass: the root test cascade, with a subset of the browser tests on every PR; adding the `full-ci` label runs all of them.
+5. **CI runs automatically** and must pass: each push runs the jobs the change affects, with a subset of the browser tests; adding the `full-ci` label runs the whole root test cascade and all of them.
 6. **Address review feedback**: maintainers may request changes.
 7. **Merge**: PRs are merged with a normal merge commit, never squashed, so each commit of the branch stays in the history.
 
@@ -70,13 +70,11 @@ The **core library** (`gps-plus-slam-js`) is closed-source and installed from np
 
 ### Key Directories
 
-| Directory                                     | Contents                                                   |
-| --------------------------------------------- | ---------------------------------------------------------- |
-| `GpsPlusSlamJs_AppFramework/src/`             | Framework source (AR, sensors, state, visualization, etc.) |
-| `GpsPlusSlamJs_RecorderApp/src/`              | Recorder app source (UI components, screens, app logic)    |
-| `GpsPlusSlamJs_AppFramework/src/**/*.test.ts` | Framework unit tests                                       |
-| `GpsPlusSlamJs_RecorderApp/src/**/*.test.ts`  | Recorder unit tests                                        |
-| `GpsPlusSlamJs_RecorderApp/playwright-tests/` | Recorder E2E tests                                         |
+- `GpsPlusSlamJs_AppFramework/src/`: Framework source (AR, sensors, state, visualization, etc.)
+- `GpsPlusSlamJs_RecorderApp/src/`: Recorder app source (UI components, screens, app logic)
+- `GpsPlusSlamJs_AppFramework/src/**/*.test.ts`: Framework unit tests
+- `GpsPlusSlamJs_RecorderApp/src/**/*.test.ts`: Recorder unit tests
+- `GpsPlusSlamJs_RecorderApp/playwright-tests/`: Recorder E2E tests
 
 ## Contributor License Agreement (CLA)
 

@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 import { readTracked } from './tracked-tree.js';
 
-const LIBRARY = 'GpsPlusSlamJs_Osm/src/source/static-tile-source.ts';
+const LIBRARY = 'GpsPlusSlamJs_Osm/src/source/osm-tiles-routes.ts';
 const SCRIPT = 'GpsPlusSlamJs_DesignSystem/measure-city-load.mjs';
 
 describe('the tile host name in the city-load script', () => {

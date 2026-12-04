@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 // By its page path, resolved through the dev server's route table
 // (`test-route-loader.mjs`, which the Playwright config imports): the Osm
 // library's own constant, so a moved tile host stays intercepted.
-import { OSM_TILES_BASE_URL } from "/osm-lib/source/static-tile-source.js";
+import { OSM_TILES_BASE_URL } from "/osm-lib/source/osm-tiles-routes.js";
 
 /**
  * Opens the lab at `hash`, waits until it is ready without an error and

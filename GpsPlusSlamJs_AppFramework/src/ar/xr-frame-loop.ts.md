@@ -7,7 +7,8 @@ run standard per-frame WebXR work — hit-test, light estimation, depth, the Web
 Anchors API — as ordinary three.js, while the framework keeps ownership of the
 single `renderer.setAnimationLoop(onXRFrame)` hook. Parallels `frame-loop.ts`
 (`registerFrameUpdate`, which passes only `dt`/`elapsed`) but additionally hands
-the callback the live `frame`, `referenceSpace`, and `session`.
+the callback the live `frame`, `referenceSpace`, and `session`, plus the
+viewer `pose` the frame loop already read for that frame.
 
 ## Public API
 
@@ -20,7 +21,10 @@ the callback the live `frame`, `referenceSpace`, and `session`.
   deferred to the next frame.
 - `clearXrFrameUpdates(): void` — drop all registrations (called from
   `resetWebXRState()`).
-- `XrFrameContext` — `{ frame, referenceSpace, session, dt, elapsed }`.
+- `XrFrameContext`: `{ frame, referenceSpace, session, pose, dt, elapsed }`.
+  `pose` is `frame.getViewerPose(referenceSpace)` as `onXRFrame` read it
+  (`null` while tracking is lost, also when the browser returns `undefined`); a callback uses it instead of reading the
+  pose a second time.
 - `XrFrameUpdate` — `(ctx: XrFrameContext) => void`.
 
 ## Invariants & assumptions

@@ -142,16 +142,19 @@ import { MAX_VOTED_LOCKS_PER_CODE } from 'gps-plus-slam-app-framework/ar/qr/qr-v
 // activation path, and it is what production does at boot.
 createSlamAppStore({ storageBackend: new NullStorageBackend() });
 
-// --- A fake store + storeRef ------------------------------------------------
+// --- A fake store with a recording counter ---------------------------------
 
 interface FakeStore {
   getState: () => {
     recording: { latestDepthSample: unknown };
     qrDetected: { maxHistory: number; markers: Record<string, unknown> };
+    recordingCounter: { value: number };
   };
   dispatch: ReturnType<typeof vi.fn>;
   subscribe: (listener: () => void) => () => void;
   emit: () => void;
+  /** The reset Start Recording dispatches: the counter moves. */
+  newRecording: () => void;
 }
 
 function makeStore(
@@ -159,37 +162,26 @@ function makeStore(
   zero: { lat: number; lon: number } | null = null
 ): FakeStore {
   const listeners = new Set<() => void>();
+  let recordings = 0;
+  const emit = (): void => {
+    for (const l of [...listeners]) l();
+  };
   return {
     getState: () => ({
       recording: { latestDepthSample },
       qrDetected: { maxHistory: 100, markers: {} },
       gpsData: zero === null ? null : { zero },
+      recordingCounter: { value: recordings },
     }),
     dispatch: vi.fn(),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    emit: () => {
-      for (const l of [...listeners]) l();
-    },
-  };
-}
-
-function makeStoreRef(store: FakeStore) {
-  const swapListeners = new Set<(s: FakeStore) => void>();
-  let current = store;
-  return {
-    ref: {
-      get: () => current,
-      set: (s: FakeStore) => {
-        current = s;
-        for (const l of [...swapListeners]) l(s);
-      },
-      subscribe: (l: (s: FakeStore) => void) => {
-        swapListeners.add(l);
-        return () => swapListeners.delete(l);
-      },
+    emit,
+    newRecording: () => {
+      recordings += 1;
+      emit();
     },
   };
 }
@@ -246,9 +238,9 @@ describe('wireQrRecording', () => {
     // session that really did have enough real fixes at the
     // MIN_ALIGNMENT_SAMPLES gate. The budget must not be charged either.
     const store = makeStore(null, null); // no zero yet
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -273,9 +265,9 @@ describe('wireQrRecording', () => {
     // The TourViewer capped this in its own M4 review; the recorder wired the
     // same controller with no cap at all.
     const store = makeStore(null, { lat: 50.1, lon: 8.2 });
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -301,9 +293,9 @@ describe('wireQrRecording', () => {
     // no reason.
     const answer = (zero: { lat: number; lon: number } | null) => {
       const store = makeStore(null, zero);
-      const { ref } = makeStoreRef(store);
+      const ref = store;
       wireQrRecording({
-        storeRef: ref as never,
+        store: ref as never,
         getArWorldGroup: () => null,
         qr: { ...qr, useLevels: true },
         setProducer: vi.fn(),
@@ -343,9 +335,9 @@ describe('wireQrRecording', () => {
     // as-of size join keys on. A clock override on the producer would only
     // drive its scheduler, which never throttles at minIntervalMs 0, so none is
     // passed (M4 review finding 7).
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -357,9 +349,9 @@ describe('wireQrRecording', () => {
   });
 
   it('starts camera-frame capture with the configured cadence + capture size', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -378,9 +370,9 @@ describe('wireQrRecording', () => {
    * and dropped. The capture veto must follow the producer's busy state.
    */
   it('vetoes captures while the RAW producer is busy', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -398,9 +390,9 @@ describe('wireQrRecording', () => {
 
   it('hands the created producer to setProducer (for the pre-initAR frame callback)', () => {
     const setProducer = vi.fn();
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer,
@@ -423,9 +415,9 @@ describe('wireQrRecording', () => {
       points: [],
       projectionMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
     };
-    const { ref } = makeStoreRef(makeStore(sample));
+    const ref = makeStore(sample);
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -440,9 +432,9 @@ describe('wireQrRecording', () => {
 
   it('dispatches RAW recordQrDetection into the CURRENT store', () => {
     const store = makeStore();
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -457,11 +449,11 @@ describe('wireQrRecording', () => {
     });
   });
 
-  it('coalesces per-action updates to one per frame (F3) and re-attaches across a swap', () => {
+  it('coalesces per-action updates to one per frame (F3) and re-attaches at a new recording', () => {
     const store = makeStore();
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -482,13 +474,13 @@ describe('wireQrRecording', () => {
     flushRaf();
     expect(mockDebugController.update).toHaveBeenCalledTimes(3);
 
-    // A store swap (Start Recording / replay) reflects immediately (synchronous).
-    const store2 = makeStore();
-    ref.set(store2);
+    // A new recording (the reset at Start Recording) reflects immediately
+    // (synchronous).
+    store.newRecording();
     expect(mockDebugController.update).toHaveBeenCalledTimes(4);
 
-    // The new store's changes drive the controller too (coalesced).
-    store2.emit();
+    // The new recording's changes drive the controller too (coalesced).
+    store.emit();
     flushRaf();
     expect(mockDebugController.update).toHaveBeenCalledTimes(5);
   });
@@ -502,10 +494,10 @@ describe('wireQrRecording', () => {
    */
   it('refreshes the QR state on store changes, once per animation frame', () => {
     const store = makeStore();
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     const onQrStateChanged = vi.fn();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -533,9 +525,9 @@ describe('wireQrRecording', () => {
       alignmentFor: (text: string) => { alignmentSampleCount: number };
     } | null = null;
     const store = makeStore();
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -573,9 +565,9 @@ describe('wireQrRecording', () => {
 
   it('dispose() stops capture, disposes the producer, clears it, and disposes the viz', () => {
     const setProducer = vi.fn();
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     const dispose = wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer,
@@ -606,9 +598,9 @@ describe('wireQrRecording — level-consuming mode', () => {
   it('keeps the thin RAW producer when the switch is off', () => {
     // The default, and what every corpus recording uses: detections recorded,
     // nothing fetched, no synthetic GPS added to the session.
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -622,9 +614,9 @@ describe('wireQrRecording — level-consuming mode', () => {
     // TWICE on the AR frame path. The tracking controller's detection event
     // carries the raw corners and camera pose precisely so one decode can
     // feed both the vote path and the raw record.
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -634,9 +626,9 @@ describe('wireQrRecording — level-consuming mode', () => {
   });
 
   it('still starts exactly one camera-frame source in either mode', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -646,9 +638,9 @@ describe('wireQrRecording — level-consuming mode', () => {
   });
 
   it('vetoes captures while the level-consuming controller is busy (incl. its level fetch)', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -671,10 +663,10 @@ describe('wireQrRecording — level-consuming mode', () => {
   it.each([false, true])(
     'passes the capture-timing hook to the frame source (levels: %s)',
     (useLevels) => {
-      const { ref } = makeStoreRef(makeStore());
+      const ref = makeStore();
       const onCaptureTiming = vi.fn();
       wireQrRecording({
-        storeRef: ref as never,
+        store: ref as never,
         getArWorldGroup: () => null,
         qr: { ...qr, useLevels },
         setProducer: vi.fn(),
@@ -707,9 +699,9 @@ describe('wireQrRecording — the level-consuming callbacks', () => {
     // A session zero, because `recordGpsEvent` no-ops without one and the
     // vote gate refuses to spend the budget on dropped votes (PR #385).
     const store = makeStore(latestDepthSample, { lat: 50.1, lon: 8.2 });
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     const dispose = wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -840,9 +832,9 @@ describe('wireQrRecording — level mode seams', () => {
   });
 
   it('solves a pose through the pure-JS PnP backend', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -868,9 +860,9 @@ describe('wireQrRecording — level mode seams', () => {
   });
 
   it('routes level lookups through the guarded source', async () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -887,9 +879,9 @@ describe('wireQrRecording — level mode seams', () => {
   });
 
   it('gives the level-consuming controller no pose reader either (the frame carries it)', () => {
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -902,9 +894,9 @@ describe('wireQrRecording — level mode seams', () => {
     // The level source holds abortable network work; a session that ended
     // must not leave it running into the next one.
     const setProducer = vi.fn();
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     const dispose = wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer,
@@ -937,9 +929,9 @@ describe('wireQrRecording — the delegations that make the level path work', ()
     // (qr-tracking-controller.ts:242,247), and the source's answer is
     // identity-based, so a hand-built look-alike would test a contract that
     // does not exist.
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -969,9 +961,9 @@ describe('wireQrRecording — the delegations that make the level path work', ()
     // and the zip mints nothing at all — the failure only surfaces at save
     // time, on a walk that cannot be repeated.
     let feeder: { accumulator: { codes: () => string[] } } | null = null;
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -1019,9 +1011,9 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
     // AR session ended. reset() cannot stop it - the pending decode sets its
     // lock state again afterwards; dispose() can (QR near-frontal pose plan
     // §61). stopCameraFrameCapture() stops new frames only.
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     const dispose = wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -1039,9 +1031,9 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
   it('still disposes the thin producer when levels are off', () => {
     // Why this test matters: the fix must not trade one mode's teardown for
     // the other's. Both modes own a frame sink; both must dispose it.
-    const { ref } = makeStoreRef(makeStore());
+    const ref = makeStore();
     const dispose = wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -1054,7 +1046,7 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
   });
 });
 
-describe('wireQrRecording — the sighting fold and the Start Recording swap', () => {
+describe('wireQrRecording: the sighting fold and the Start Recording reset', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedDebugDeps.current = null;
@@ -1062,9 +1054,9 @@ describe('wireQrRecording — the sighting fold and the Start Recording swap', (
 
   function wireWithFeeder(store = makeStore()) {
     let feeder: { accumulator: { codes: () => string[] } } | null = null;
-    const { ref } = makeStoreRef(store);
+    const ref = store;
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr,
       setProducer: vi.fn(),
@@ -1096,7 +1088,7 @@ describe('wireQrRecording — the sighting fold and the Start Recording swap', (
 
   it('drops sightings folded before Start Recording', () => {
     // Why this test matters: the accumulator lives for the whole AR session,
-    // but the recorded action stream only begins at the store swap. A sighting
+    // but the recorded action stream only begins at the store reset. A sighting
     // folded while the user was lining up is real evidence the phone saw - and
     // it is NOT in the zip. Minting from it writes a position into
     // qr/<id>.json that replaying actions/ cannot reproduce, which is exactly
@@ -1106,18 +1098,18 @@ describe('wireQrRecording — the sighting fold and the Start Recording swap', (
     w.fold('https://gps.csutil.com/?qr=x', 1000);
     expect(w.feeder.accumulator.codes()).toHaveLength(1);
 
-    w.ref.set(makeStore()); // Start Recording
+    w.ref.newRecording(); // Start Recording
 
     expect(w.feeder.accumulator.codes()).toHaveLength(0);
   });
 
-  it('keeps sightings folded after the swap', () => {
-    // Why this test matters: the reset must fire on the swap, not on every
-    // attach. `followStore` calls its callback once immediately and again per
-    // swap, so a naive reset would wipe the fold continuously and no anchor
-    // would ever be minted.
+  it('keeps sightings folded after the reset', () => {
+    // Why this test matters: the fold must be dropped at a new recording,
+    // not on every attach. `followRecordings` calls its callback once
+    // immediately and again per recording, so a naive reset would wipe the
+    // fold continuously and no anchor would ever be minted.
     const w = wireWithFeeder();
-    w.ref.set(makeStore());
+    w.ref.newRecording();
     w.fold('https://gps.csutil.com/?qr=x', 2000);
 
     expect(w.feeder.accumulator.codes()).toEqual([
@@ -1127,7 +1119,7 @@ describe('wireQrRecording — the sighting fold and the Start Recording swap', (
 
   it('does not reset on the initial attach', () => {
     // Why this test matters: the same guard, from the other side - a sighting
-    // folded before any swap must survive until one happens.
+    // folded before any new recording must survive until one starts.
     const w = wireWithFeeder();
     w.fold('https://gps.csutil.com/?qr=x', 500);
 
@@ -1157,9 +1149,9 @@ describe('wireQrRecording — synthetic votes must not count as GPS support', ()
         ) => { alignmentSampleCount: number }[];
       };
     } | null = null;
-    const { ref } = makeStoreRef(makeStore(null, { lat: 50.1, lon: 8.2 }));
+    const ref = makeStore(null, { lat: 50.1, lon: 8.2 });
     wireQrRecording({
-      storeRef: ref as never,
+      store: ref as never,
       getArWorldGroup: () => null,
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
@@ -1217,7 +1209,7 @@ describe('wireQrRecording — synthetic votes must not count as GPS support', ()
   });
 
   it('never reports a negative count', () => {
-    // Why this test matters: the store's own list is emptied on a swap while
+    // Why this test matters: the store's own list is emptied on a reset while
     // a session-long counter is not, so the subtraction can legitimately go
     // past zero. A negative sample count would sail through a `< MIN` gate as
     // "not enough" but is nonsense to write into a file.
@@ -1232,15 +1224,15 @@ describe('wireQrRecording — synthetic votes must not count as GPS support', ()
     ).toBe(0);
   });
 
-  it('forgets the vote count when the store swaps', () => {
-    // Why this test matters: the new store restarts its GPS list from
+  it('forgets the vote count when a new recording starts', () => {
+    // Why this test matters: the new recording restarts its GPS list from
     // scratch, so votes dispatched into the previous one must stop being
     // subtracted or every count after Start Recording reads too low.
     const w = wireCounting(10);
     const dispatchVotes = w.config.dispatchVotes as (v: unknown[]) => void;
     dispatchVotes([{ a: 1 }, { a: 2 }, { a: 3 }, { a: 4 }]);
 
-    w.ref.set(makeStore());
+    w.ref.newRecording();
     w.fold(TEXT, 2000);
 
     expect(

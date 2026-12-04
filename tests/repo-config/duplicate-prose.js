@@ -14,7 +14,7 @@
 export const DEFAULT_MIN_TOKENS = 8;
 
 /** Front-matter keys whose values are prose an agent reads. */
-const PROSE_KEYS = new Set(['description', 'when_to_use']);
+const PROSE_KEYS = new Set(['description', 'when_to_use', 'when-to-use']);
 
 const TOKEN = /\u0000(\d+)\u0000|[\p{L}\p{N}]+(?:['._/-][\p{L}\p{N}]+)*/gu;
 const HEADING = /^ {0,3}#{1,6}(\s|$)/;
@@ -110,15 +110,17 @@ export function tokenizeMarkdown(text) {
       lineRegion.push('front-matter');
       continue;
     }
-    lineRegion.push(HEADING.test(line) ? 'heading' : 'body');
     const fenceMark = FENCE.exec(line);
     if (fence) {
       if (fenceMark && fenceMark[1][0] === fence[0] && fenceMark[1].length >= fence.length) fence = null;
       masked.push(fence && line.trim() ? hold(line) : '');
+      lineRegion.push('body');
     } else if (fenceMark) {
       fence = fenceMark[1];
       masked.push('');
+      lineRegion.push('body');
     } else {
+      lineRegion.push(HEADING.test(line) ? 'heading' : 'body');
       masked.push(/^ {0,3}\[[^\]]+\]:\s+\S/.test(line) ? '' : line);
     }
   }

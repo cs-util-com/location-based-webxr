@@ -13,10 +13,23 @@
  *  - points come from the occupancy grid with the SAME world frame as cameras.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
-import { createColmapZipContributor } from './colmap-zip-contributor';
+import {
+  add2dImage,
+  recordDepthSample,
+  setZeroPos,
+  startSession,
+} from 'gps-plus-slam-app-framework/state';
+import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import { packDepthAction } from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
+import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
+import {
+  createColmapZipContributor,
+  createColmapZipContributorFromSessionFolder,
+} from './colmap-zip-contributor';
 import { webxrToColmapWorldPoint } from './colmap-conversions';
 
 // A symmetric perspective matrix (column-major): fx=0.5·W·m00, etc.
@@ -36,6 +49,48 @@ function frame(overrides: Partial<ArImageCapture> = {}): ArImageCapture {
     height: 960,
     ...overrides,
   };
+}
+
+/** An OPFS session folder with a start, a zero position, one image and one depth sample. */
+async function sessionWithActions(): Promise<MockOPFSDirectoryHandle> {
+  createSlamAppStore({ storageBackend: new NullStorageBackend() });
+  const session = new MockOPFSDirectoryHandle(
+    'recording-2026-01-02_10-00-00utc'
+  );
+  const actions = (await session.getDirectoryHandle('actions', {
+    create: true,
+  })) as MockOPFSDirectoryHandle;
+  actions.setStoredContent(
+    '000001.json',
+    JSON.stringify(
+      startSession({
+        contextTag: 'park',
+        sessionName: 'recording-2026-01-02_10-00-00utc',
+        startTime: 1000,
+      })
+    )
+  );
+  actions.setStoredContent(
+    '000002.json',
+    JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+  );
+  actions.setStoredContent(
+    '000003.json',
+    JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+  );
+  actions.setStoredContent(
+    '000004.json',
+    JSON.stringify(
+      recordDepthSample({
+        timestamp: 1500,
+        cameraPos: [0, 0, 0],
+        cameraRot: [0, 0, 0, 1],
+        projectionMatrix: PROJECTION,
+        points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+      })
+    )
+  );
+  return session;
 }
 
 /** Collect the files a contributor writes into a path→text map. */
@@ -276,5 +331,281 @@ describe('createColmapZipContributor', () => {
       .split('\n')
       .find((l) => /^\d+ /.test(l))!;
     expect(pointLine).toMatch(/ 128 128 128 /); // fallback gray
+  });
+
+  // Why this test matters: "Save as a new file" on the unfinished sheet writes
+  // without a live recording store; deriving sparse/0/{cameras,images,points3D}.txt
+  // directly from the session folder's persisted actions ensures the new file
+  // carries the COLMAP model instead of losing it.
+  it('derives sparse/0/ from an OPFS session folder actions directory', async () => {
+    const session = await sessionWithActions();
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    const count = await contributor.contribute(async (relativePath, blob) => {
+      files.set(`${contributor.subdir}/${relativePath}`, await blob.text());
+    });
+
+    expect(count).toBe(3);
+    expect([...files.keys()].sort()).toEqual([
+      'sparse/0/cameras.txt',
+      'sparse/0/images.txt',
+      'sparse/0/points3D.txt',
+    ]);
+    expect(files.get('sparse/0/images.txt')).toContain('frame-000001.jpg');
+    expect(
+      files
+        .get('sparse/0/points3D.txt')!
+        .split('\n')
+        .filter((l) => l && !l.startsWith('#'))
+    ).toHaveLength(1);
+  });
+
+  // Why this test matters: a packed depth sample whose grid is damaged
+  // cannot be read; like malformed JSON it must be skipped with a warning
+  // that names it, never fed to the store as a sample without points.
+  it('skips a damaged packed depth sample with a warning', async () => {
+    const session = await sessionWithActions();
+    const actions = await session.getDirectoryHandle('actions');
+    const packed = packDepthAction(
+      recordDepthSample({
+        timestamp: 1600,
+        cameraPos: [0, 0, 0],
+        cameraRot: [0, 0, 0, 1],
+        projectionMatrix: PROJECTION,
+        points: [{ screenX: 0.5, screenY: 0.5, depthM: 3 }],
+      })
+    ) as { payload: { grid: { depthF32: string } } };
+    expect(packed.payload.grid.depthF32.length).toBeGreaterThan(1);
+    packed.payload.grid.depthF32 = packed.payload.grid.depthF32.slice(1);
+    (actions as MockOPFSDirectoryHandle).setStoredContent(
+      '000005.json',
+      JSON.stringify(packed)
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    const count = await contributor.contribute(async (relativePath, blob) => {
+      files.set(relativePath, await blob.text());
+    });
+
+    expect(count).toBe(3);
+    expect(
+      warn.mock.calls.some((args) =>
+        args.some((arg) => String(arg).includes('000005.json'))
+      )
+    ).toBe(true);
+    warn.mockRestore();
+  });
+
+  // Why this test matters: "Complete zip" asks the contributor for its files
+  // once to size the append and again when it falls back to a rebuild; the
+  // action log must be replayed once, not twice, on an hour-long recording.
+  it('replays the session folder once when contribute is called twice', async () => {
+    const session = await sessionWithActions();
+    const opened = vi.spyOn(session, 'getDirectoryHandle');
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const run = async () => {
+      const files = new Map<string, string>();
+      const count = await contributor.contribute(async (path, blob) => {
+        files.set(path, await blob.text());
+      });
+      return { count, files };
+    };
+
+    const first = await run();
+    const second = await run();
+
+    expect(second).toEqual(first);
+    expect(first.count).toBe(3);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: a recording's options are read back from files
+  // on disk, and the occupancy grid only refuses a cell size of zero or
+  // less. A tiny recorded cell size would make every depth ray walk millions
+  // of cells; the replay must clamp to the recorder's own range, as the live
+  // grid does, so a value outside it builds the model of the range's bound.
+  it('clamps a recorded occupancy setting outside the recorder range', async () => {
+    const pointsFor = async (
+      occupancy: Record<string, number>,
+      depths = [2.0, 2.04, 2.08, 2.3, 2.5]
+    ) => {
+      const session = new MockOPFSDirectoryHandle('recording-clamp');
+      const actions = (await session.getDirectoryHandle('actions', {
+        create: true,
+      })) as MockOPFSDirectoryHandle;
+      actions.setStoredContent(
+        '000001.json',
+        JSON.stringify(
+          startSession({
+            contextTag: 'park',
+            sessionName: 'recording-clamp',
+            startTime: 1000,
+            recordingOptions: { occupancy },
+          })
+        )
+      );
+      actions.setStoredContent(
+        '000002.json',
+        JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+      );
+      actions.setStoredContent(
+        '000003.json',
+        JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+      );
+      depths.forEach((depthM, i) => {
+        actions.setStoredContent(
+          `${String(i + 4).padStart(6, '0')}.json`,
+          JSON.stringify(
+            recordDepthSample({
+              timestamp: 1500 + i * 100,
+              cameraPos: [0, 0, 0],
+              cameraRot: [0, 0, 0, 1],
+              projectionMatrix: PROJECTION,
+              points: [{ screenX: 0.5, screenY: 0.5, depthM }],
+            })
+          )
+        );
+      });
+      const contributor = createColmapZipContributorFromSessionFolder(session);
+      let points = '';
+      await contributor.contribute(async (relativePath, blob) => {
+        if (relativePath === '0/points3D.txt') points = await blob.text();
+      });
+      return points;
+    };
+    createSlamAppStore({ storageBackend: new NullStorageBackend() });
+
+    const results = {
+      above: await pointsFor({ cellSizeM: 0.5, minConfidence: 1 }),
+      max: await pointsFor({ cellSizeM: 0.2, minConfidence: 1 }),
+      below: await pointsFor({ cellSizeM: 0.001, minConfidence: 1 }),
+      min: await pointsFor({ cellSizeM: 0.01, minConfidence: 1 }),
+      // Twelve hits on one cell: kept at the 10 bound, dropped at a raw 50.
+      overConfident: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 50 },
+        Array<number>(12).fill(2.0)
+      ),
+      maxConfident: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 10 },
+        Array<number>(12).fill(2.0)
+      ),
+      // Nine hits on one cell: dropped at 10, kept at 1. A fractional value
+      // rounds like the live recorder's, so 9.6 acts as 10.
+      fractional: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 9.6 },
+        Array<number>(9).fill(2.0)
+      ),
+      nineAtTen: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 10 },
+        Array<number>(9).fill(2.0)
+      ),
+      nineAtOne: await pointsFor(
+        { cellSizeM: 0.2, minConfidence: 1 },
+        Array<number>(9).fill(2.0)
+      ),
+    };
+
+    expect(results.nineAtTen).not.toBe(results.nineAtOne);
+    expect(results.fractional).toBe(results.nineAtTen);
+    expect(results.max).not.toBe('');
+    expect(results.above).toBe(results.max);
+    expect(results.below).toBe(results.min);
+    expect(results.maxConfident).toMatch(/^[^#]/m);
+    expect(results.overConfident).toBe(results.maxConfident);
+  });
+
+  // Why this test matters: the derived sparse/ model must match the live
+  // occupancy grid's cellSizeM and carveConfidenceThreshold from the
+  // recording's startSession options, not OccupancyGrid's 0.15 m / unguarded
+  // defaults.
+  it('builds the replay grid with the recorded cellSizeM and carve confidence threshold', async () => {
+    createSlamAppStore({ storageBackend: new NullStorageBackend() });
+    const session = new MockOPFSDirectoryHandle(
+      'recording-2026-01-02_10-00-00utc'
+    );
+    const actions = (await session.getDirectoryHandle('actions', {
+      create: true,
+    })) as MockOPFSDirectoryHandle;
+    actions.setStoredContent(
+      '000001.json',
+      JSON.stringify(
+        startSession({
+          contextTag: 'park',
+          sessionName: 'recording-2026-01-02_10-00-00utc',
+          startTime: 1000,
+          recordingOptions: {
+            occupancy: { cellSizeM: 0.2, minConfidence: 2 },
+          },
+        })
+      )
+    );
+    actions.setStoredContent(
+      '000002.json',
+      JSON.stringify(setZeroPos({ lat: 50, lon: 8 }))
+    );
+    actions.setStoredContent(
+      '000003.json',
+      JSON.stringify(add2dImage(frame({ capturedAt: 1500 })))
+    );
+    // Three samples at depths 2.0, 2.1, 2.05 m share one 0.2 m cell (count 3),
+    // whereas at the 0.15 m default 2.0 and 2.1 land in different cells.
+    // A single deeper ray at 4.0 m then decays a guarded cell from 3 to 2
+    // (surviving minConfidence=2), while unguarded carving would delete it.
+    const depths = [2.0, 2.1, 2.05, 4.0];
+    depths.forEach((depthM, i) => {
+      actions.setStoredContent(
+        `00000${i + 4}.json`,
+        JSON.stringify(
+          recordDepthSample({
+            timestamp: 1500 + i * 100,
+            cameraPos: [0, 0, 0],
+            cameraRot: [0, 0, 0, 1],
+            projectionMatrix: PROJECTION,
+            points: [{ screenX: 0.5, screenY: 0.5, depthM }],
+          })
+        )
+      );
+    });
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, string>();
+    await contributor.contribute(async (relativePath, blob) => {
+      files.set(`${contributor.subdir}/${relativePath}`, await blob.text());
+    });
+
+    const pointLines = files
+      .get('sparse/0/points3D.txt')!
+      .split('\n')
+      .filter((l) => l && !l.startsWith('#'));
+    expect(pointLines).toHaveLength(1);
+  });
+
+  // Why this test matters: deriving sparse/ is best-effort; if listing
+  // actions/ or building the model throws, the contributor must log and emit
+  // 0 files instead of rejecting and failing the entire zip completion.
+  it('catches errors during sparse/ derivation and contributes 0 files', async () => {
+    const brokenActions = {
+      entries: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new Error('I/O error listing actions')),
+        }),
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+    const session = {
+      getDirectoryHandle: vi.fn(() => Promise.resolve(brokenActions)),
+    } as unknown as FileSystemDirectoryHandle;
+
+    const contributor = createColmapZipContributorFromSessionFolder(session);
+    const files = new Map<string, Blob>();
+    const count = await contributor.contribute((path, blob) => {
+      files.set(path, blob);
+      return Promise.resolve();
+    });
+
+    expect(count).toBe(0);
+    expect(files.size).toBe(0);
   });
 });

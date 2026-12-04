@@ -17,8 +17,6 @@
 import {
   ZipReader,
   Uint8ArrayReader,
-  BlobReader,
-  TextWriter,
   type Entry,
   type FileEntry,
   type Reader,
@@ -26,7 +24,12 @@ import {
 import { GPS_POINT_SOURCE_DEVICE, gpsPointSourceOf } from 'gps-plus-slam-js';
 import { recordedGpsEventPayloads } from '../utils/gps-event-actions';
 import { createLogger } from '../utils/logger';
-import { DEFAULT_ARCHIVE_LIMITS, type ArchiveLimits } from './archive-limits';
+import {
+  ArchiveLimitError,
+  DEFAULT_ARCHIVE_LIMITS,
+  type ArchiveLimits,
+} from './archive-limits';
+import type { ByteSource } from './byte-source';
 import {
   DecompressionBudget,
   listZipEntriesCapped,
@@ -34,6 +37,7 @@ import {
 } from './capped-zip-entries';
 import { unpackDepthAction } from './depth-sample-codec';
 import { LocalCacheByteSource } from './local-cache-byte-source';
+import { ZIP_APPEND_DIRECTORY_LIMITS } from './zip-append';
 import { ByteSourceReader } from './zip-byte-source-reader';
 
 const log = createLogger('ZipReader');
@@ -102,18 +106,58 @@ export interface ZipActionEntry {
 }
 
 /**
- * Open a zip Blob (a File, or one a page built) as untrusted input and
- * hand its entries to `use`: the directory is read in one piece, so no
- * single read may pass `limits.maxDirectoryBytes`, and the walk stops past
- * `limits.maxEntries`. The reader is closed once `use` settles, so the
- * entries are read inside `use` only (under the caller's own
- * `DecompressionBudget`).
+ * The bytes of a zip Blob, a Uint8Array or a zip.js Reader as a
+ * {@link ByteSource}, so every open below reads through `ByteSourceReader`
+ * and its single-read cap. A Reader is initialised first: its size may be
+ * known only then. Each read returns a copy, as zip.js's own readers do.
+ */
+async function byteSourceOf(data: Blob | ZipSource): Promise<ByteSource> {
+  if (data instanceof Blob) return new LocalCacheByteSource(data);
+  if (data instanceof Uint8Array) {
+    return {
+      size: data.length,
+      read: (offset, length) =>
+        Promise.resolve(data.slice(offset, offset + length)),
+    };
+  }
+  await data.init?.();
+  // A Reader handed in untyped may still report no size; every clamp of the
+  // capped reader would then be NaN, so refuse it before any read. A size
+  // of 0 is left to zip.js, which reports it as no zip.
+  if (!Number.isSafeInteger(data.size) || data.size < 0) {
+    throw new Error(
+      `zip Reader reported an unusable size: ${String(data.size)}`
+    );
+  }
+  return {
+    size: data.size,
+    read: (offset, length) => data.readUint8Array(offset, length),
+  };
+}
+
+/**
+ * Directory caps for a recording's zip. A recording holds one entry per
+ * action and per image (about 25 000 an hour at the shipped defaults), so
+ * it is listed under the in-place append's caps, not the downloaded-tour
+ * default of `DEFAULT_ARCHIVE_LIMITS`: every reader here accepts the
+ * files the append extends. Inflated bytes keep the default caps.
+ */
+export const RECORDING_DIRECTORY_LIMITS = ZIP_APPEND_DIRECTORY_LIMITS;
+
+/**
+ * Open a zip (a Blob or File, the bytes, or a zip.js Reader) as untrusted
+ * input and hand its entries to `use`: the directory is read in one piece,
+ * so no single read may pass `limits.maxDirectoryBytes`, and the walk stops
+ * past `limits.maxEntries`. The reader is closed once `use` settles, so the
+ * entries are read inside `use` (under the caller's own
+ * `DecompressionBudget`), or after it only for bytes or a Reader the caller
+ * still holds.
  *
  * @throws ArchiveLimitError at either cap; zip.js's error for bytes that
  *   are no zip (`use` is then never called); and `use`'s own rejection.
  */
 export async function withCappedZipEntries<T>(
-  blob: Blob,
+  data: Blob | ZipSource,
   use: (entries: Entry[]) => Promise<T>,
   limits: Pick<
     ArchiveLimits,
@@ -121,10 +165,7 @@ export async function withCappedZipEntries<T>(
   > = DEFAULT_ARCHIVE_LIMITS
 ): Promise<T> {
   const reader = new ZipReader(
-    new ByteSourceReader(
-      new LocalCacheByteSource(blob),
-      limits.maxDirectoryBytes
-    )
+    new ByteSourceReader(await byteSourceOf(data), limits.maxDirectoryBytes)
   );
   try {
     return await use(await listZipEntriesCapped(reader, limits.maxEntries));
@@ -134,18 +175,20 @@ export async function withCappedZipEntries<T>(
 }
 
 /**
- * Read all entries from a zip file.
+ * Read all entries from a recording's zip file, under the directory and
+ * entry caps of {@link withCappedZipEntries} at {@link RECORDING_DIRECTORY_LIMITS}.
  *
  * @param data - The zip content as a Uint8Array, or a zip.js Reader for lazy access
  * @returns Array of zip entries (directories and files)
+ * @throws ArchiveLimitError past `RECORDING_DIRECTORY_LIMITS.maxDirectoryBytes`
+ *   or `maxEntries`
  */
 export async function readZipEntries(data: ZipSource): Promise<Entry[]> {
-  const reader = toZipReader(data);
-  try {
-    return await reader.getEntries();
-  } finally {
-    await reader.close();
-  }
+  return withCappedZipEntries(
+    data,
+    (entries) => Promise.resolve(entries),
+    RECORDING_DIRECTORY_LIMITS
+  );
 }
 
 /**
@@ -217,23 +260,18 @@ function extractActionIndex(filename: string): number {
 
 /**
  * The caller's decompression budget, or one for the whole archive read
- * through `data`.
- * Called after the entries were listed, so a lazy Reader knows its size;
- * one that still reports none gets the absolute ceiling rather than the
- * small-archive floor, which would refuse a real long recording.
+ * through `data`. Called after the entries were listed, and
+ * `byteSourceOf` refuses a Reader with no usable size before that, so
+ * `size` here is a safe integer.
  */
 function budgetFor(
   data: ZipSource,
   given: DecompressionBudget | undefined
 ): DecompressionBudget {
   if (given !== undefined) return given;
-  const size = data instanceof Uint8Array ? data.length : data.size;
-  return Number.isSafeInteger(size) && size > 0
-    ? DecompressionBudget.forArchive(size)
-    : new DecompressionBudget({
-        maxEntryBytes: DEFAULT_ARCHIVE_LIMITS.maxEntryBytes,
-        maxTotalBytes: DEFAULT_ARCHIVE_LIMITS.maxTotalBytes,
-      });
+  return DecompressionBudget.forArchive(
+    data instanceof Uint8Array ? data.length : data.size
+  );
 }
 
 /**
@@ -367,49 +405,43 @@ export async function loadActionsFromEntries(
 // ---------------------------------------------------------------------------
 
 /**
- * Extract session metadata from an already-constructed ZipReader.
+ * Extract session metadata from a zip's entries, read under
+ * {@link withCappedZipEntries}.
  *
  * Finds the `session.json` entry, validates its size, extracts and parses it.
- * The reader is always closed in `finally`, so callers must not reuse it.
  *
- * @param reader - An open ZipReader (Uint8ArrayReader or BlobReader based)
+ * @param entries - The archive's entries, listed under the caps
  * @param maxFileSize - Maximum allowed uncompressed size for session.json
  * @returns Parsed metadata object, or null if session.json is absent
  */
-async function extractSessionMetadataFromReader(
-  reader: ZipReader<unknown>,
+async function sessionMetadataFromEntries(
+  entries: readonly Entry[],
   maxFileSize: number
 ): Promise<Record<string, unknown> | null> {
-  try {
-    const entries = await reader.getEntries();
+  const sessionEntry = entries.find(
+    (e): e is FileEntry => !e.directory && isSessionJsonEntryName(e.filename)
+  );
 
-    const sessionEntry = entries.find(
-      (e): e is FileEntry => !e.directory && isSessionJsonEntryName(e.filename)
-    );
-
-    if (!sessionEntry) {
-      return null;
-    }
-
-    if (sessionEntry.uncompressedSize > maxFileSize) {
-      throw new Error(
-        `Session file "${sessionEntry.filename}" (${sessionEntry.uncompressedSize} bytes) ` +
-          `exceeds maximum allowed size of ${maxFileSize} bytes`
-      );
-    }
-
-    // Counted while inflating too: the check above reads the DECLARED size.
-    const text = await readZipEntryText(
-      sessionEntry,
-      new DecompressionBudget({
-        maxEntryBytes: maxFileSize,
-        maxTotalBytes: maxFileSize,
-      })
-    );
-    return JSON.parse(text) as Record<string, unknown>;
-  } finally {
-    await reader.close();
+  if (!sessionEntry) {
+    return null;
   }
+
+  if (sessionEntry.uncompressedSize > maxFileSize) {
+    throw new Error(
+      `Session file "${sessionEntry.filename}" (${sessionEntry.uncompressedSize} bytes) ` +
+        `exceeds maximum allowed size of ${maxFileSize} bytes`
+    );
+  }
+
+  // Counted while inflating too: the check above reads the DECLARED size.
+  const text = await readZipEntryText(
+    sessionEntry,
+    new DecompressionBudget({
+      maxEntryBytes: maxFileSize,
+      maxTotalBytes: maxFileSize,
+    })
+  );
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 /**
@@ -421,21 +453,26 @@ async function extractSessionMetadataFromReader(
  * @param data - The zip content as a Uint8Array, or a zip.js Reader for lazy access
  * @param maxFileSize - Maximum allowed uncompressed size per entry (defaults to MAX_ACTION_FILE_SIZE)
  * @returns Parsed session metadata, or null if not found
+ * @throws ArchiveLimitError past a directory, entry-count or inflated cap
  */
 export async function loadSessionMetadata(
   data: ZipSource,
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<Record<string, unknown> | null> {
-  return extractSessionMetadataFromReader(toZipReader(data), maxFileSize);
+  return withCappedZipEntries(
+    data,
+    (entries) => sessionMetadataFromEntries(entries, maxFileSize),
+    RECORDING_DIRECTORY_LIMITS
+  );
 }
 
 /**
  * Load session metadata from session.json in a zip file provided as a Blob.
  *
- * Unlike `loadSessionMetadata(Uint8Array)`, this variant uses zip.js's
- * BlobReader which reads only the central directory and the target entry
- * from the Blob — not the entire file contents. This is critical for
- * memory-efficient scanning of many large recording zips (e.g., during
+ * Unlike `loadSessionMetadata(Uint8Array)`, this variant reads only the
+ * central directory and the target entry from the Blob (slices of it), not
+ * the entire file contents. This is critical for memory-efficient scanning
+ * of many large recording zips (e.g., during
  * `discoverScenariosFromZipMetadata`).
  *
  * Since `File` extends `Blob`, this works directly with file handles:
@@ -445,14 +482,16 @@ export async function loadSessionMetadata(
  * @param blob - A Blob or File containing the zip data
  * @param maxFileSize - Maximum allowed uncompressed size per entry (defaults to MAX_ACTION_FILE_SIZE)
  * @returns Parsed session metadata, or null if session.json is not found
+ * @throws ArchiveLimitError past a directory, entry-count or inflated cap
  */
 export async function loadSessionMetadataFromBlob(
   blob: Blob,
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<Record<string, unknown> | null> {
-  return extractSessionMetadataFromReader(
-    new ZipReader(new BlobReader(blob)),
-    maxFileSize
+  return withCappedZipEntries(
+    blob,
+    (entries) => sessionMetadataFromEntries(entries, maxFileSize),
+    RECORDING_DIRECTORY_LIMITS
   );
 }
 
@@ -519,13 +558,17 @@ function gpsPathCoordOf(event: unknown): GpsPathCoord | null {
 /**
  * Extract GPS coordinates from a recording zip provided as a Blob.
  *
- * Uses BlobReader for memory-efficient reading. Reads all action JSON files,
- * identifies the GPS actions (`gpsData/recordGpsEvent`, and every event of a
- * `gpsData/recordGpsEventBatch`), and returns only the lightweight
- * `{ lat, lng }` pairs — all other action data is discarded immediately.
+ * Reads slices of the Blob, never the whole file, under the archive caps:
+ * the directory through {@link withCappedZipEntries}, each action under
+ * `maxFileSize` and the archive's `DecompressionBudget`. Reads all action
+ * JSON files, identifies the GPS actions (`gpsData/recordGpsEvent`, and
+ * every event of a `gpsData/recordGpsEventBatch`), and returns only the
+ * lightweight `{ lat, lng }` pairs; all other action data is discarded
+ * immediately.
  *
  * Returns coordinates in chronological order (sorted by action filename).
- * Returns an empty array if the zip is invalid or contains no GPS actions.
+ * Returns an empty array if the zip is invalid, contains no GPS actions or
+ * passes a cap (the refusal is logged as a warning).
  *
  * @param blob - A Blob or File containing the zip data
  * @param maxFileSize - Maximum allowed uncompressed size per action entry
@@ -535,49 +578,50 @@ export async function loadGpsPathFromBlob(
   blob: Blob,
   maxFileSize: number = MAX_ACTION_FILE_SIZE
 ): Promise<GpsPathCoord[]> {
-  const reader = new ZipReader(new BlobReader(blob));
   try {
-    const entries = await reader.getEntries();
+    return await withCappedZipEntries(
+      blob,
+      async (entries) => {
+        const budget = DecompressionBudget.forArchive(blob.size);
+        const actionEntries = entries
+          .filter(
+            (e): e is FileEntry => !e.directory && isActionEntryName(e.filename)
+          )
+          .sort((a, b) => a.filename.localeCompare(b.filename));
 
-    const actionEntries = entries
-      .filter(
-        (e): e is FileEntry => !e.directory && isActionEntryName(e.filename)
-      )
-      .sort((a, b) => a.filename.localeCompare(b.filename));
+        const coords: GpsPathCoord[] = [];
 
-    const coords: GpsPathCoord[] = [];
+        for (const entry of actionEntries) {
+          if (entry.uncompressedSize > maxFileSize) {
+            continue;
+          }
 
-    for (const entry of actionEntries) {
-      if (entry.uncompressedSize > maxFileSize) {
-        continue;
-      }
+          const text = await readZipEntryText(entry, budget, maxFileSize);
+          let action: unknown;
+          try {
+            action = JSON.parse(text);
+          } catch {
+            continue;
+          }
 
-      const text = await entry.getData(new TextWriter());
-      let action: unknown;
-      try {
-        action = JSON.parse(text);
-      } catch {
-        continue;
-      }
+          // One fix per `recordGpsEvent`, every fix of a `recordGpsEventBatch`
+          // (core 1.26; the Tour Viewer's device fix with its ring), each read
+          // the same way.
+          for (const event of recordedGpsEventPayloads(action)) {
+            const coord = gpsPathCoordOf(event);
+            if (coord !== null) coords.push(coord);
+          }
+        }
 
-      // One fix per `recordGpsEvent`, every fix of a `recordGpsEventBatch`
-      // (core 1.26; the Tour Viewer's device fix with its ring), each read
-      // the same way.
-      for (const event of recordedGpsEventPayloads(action)) {
-        const coord = gpsPathCoordOf(event);
-        if (coord !== null) coords.push(coord);
-      }
+        return coords;
+      },
+      RECORDING_DIRECTORY_LIMITS
+    );
+  } catch (err) {
+    if (err instanceof ArchiveLimitError) {
+      log.warn(`GPS path not read: ${err.message}`);
     }
-
-    return coords;
-  } catch {
     return [];
-  } finally {
-    try {
-      await reader.close();
-    } catch {
-      // Swallow close errors (e.g., for corrupted zips)
-    }
   }
 }
 
@@ -629,6 +673,7 @@ export async function loadEntriesFromSubdir(
 
   const prefix = `${subdir}/`;
   const entries = await readZipEntries(data);
+  const budget = budgetFor(data, undefined);
 
   const matching = entries
     .filter(
@@ -641,6 +686,7 @@ export async function loadEntriesFromSubdir(
     relativePath: entry.filename.slice(prefix.length),
     fullPath: entry.filename,
     uncompressedSize: entry.uncompressedSize,
-    getText: () => entry.getData(new TextWriter()),
+    getText: () =>
+      readZipEntryText(entry, budget, DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes),
   }));
 }

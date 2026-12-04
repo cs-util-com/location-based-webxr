@@ -27,6 +27,7 @@ import {
   createSlamAppStore,
 } from './create-slam-app-store';
 import { startSession, endSession } from './recording-slice';
+import { resetSlamAppState } from './slam-app-reset';
 import type { StorageBackend } from '../storage/storage-backend';
 import { NullStorageBackend } from '../storage/null-storage-backend';
 
@@ -761,5 +762,180 @@ describe('the devtools sanitizer is actually WIRED, not just composable', () => 
     expect(source).toMatch(
       /stateSanitizer:\s*composeStateSanitizer\(\s*devToolsStateSanitizer,\s*sanitizeForDevTools,?\s*\)/
     );
+  });
+});
+
+/** A backend that keeps every written action, to read what a recording saved. */
+function capturingBackend(): {
+  backend: StorageBackend;
+  written: Array<{ index: number; type: string; payload: unknown }>;
+} {
+  const written: Array<{ index: number; type: string; payload: unknown }> = [];
+  const backend: StorageBackend = {
+    createSession: vi.fn().mockResolvedValue({ sessionName: 's' }),
+    listSessions: vi.fn().mockResolvedValue([]),
+    writeAction: (action: unknown, index: number) => {
+      const { type, payload } = action as { type: string; payload?: unknown };
+      written.push({ index, type, payload });
+      return Promise.resolve();
+    },
+    writeFrame: vi.fn().mockResolvedValue(undefined),
+    writeSessionMetadata: vi.fn().mockResolvedValue(undefined),
+  };
+  return { backend, written };
+}
+
+describe('resetSlamAppState', () => {
+  // A counter slice the reset must leave alone when kept, and that sees the
+  // reset action like any other.
+  const counter = createSlice({
+    name: 'counter',
+    initialState: { value: 0, resets: 0 },
+    reducers: {
+      bump: (s) => {
+        s.value += 1;
+      },
+    },
+    extraReducers: (b) => {
+      b.addCase(resetSlamAppState, (s) => {
+        s.resets += 1;
+      });
+    },
+  });
+  const other = createSlice({
+    name: 'other',
+    initialState: { value: 0 },
+    reducers: {
+      bumpOther: (s) => {
+        s.value += 1;
+      },
+    },
+  });
+
+  /** One recording: a session, a first fix, the opt-in effects, the end. */
+  async function record(
+    store: ReturnType<typeof createSlamAppStore>,
+    startTime: number
+  ): Promise<void> {
+    store.dispatch(
+      startSession({ contextTag: 't', sessionName: `s${startTime}`, startTime })
+    );
+    store.dispatch(setZeroPos({ lat: 0, lon: 0 }));
+    await Promise.resolve();
+    store.dispatch(endSession());
+    await store.flushPendingActionWrites();
+  }
+
+  it('keeps the listed slices and returns every other slice to its initial state', () => {
+    // Why this test matters: one store recording session after session must
+    // start each one like a fresh store, except for the app state that
+    // outlives a recording (the screen, the scenario, live AR tracking).
+    const store = createSlamAppStore({
+      storageBackend: makeBackend(),
+      extraReducers: { counter: counter.reducer, other: other.reducer },
+      keepOnReset: ['counter'],
+    });
+    const fresh = store.getState();
+    store.dispatch(counter.actions.bump());
+    store.dispatch(other.actions.bumpOther());
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    store.dispatch(
+      startSession({ contextTag: 't', sessionName: 's', startTime: 1 })
+    );
+
+    store.dispatch(resetSlamAppState());
+
+    const state = store.getState();
+    expect(state.counter).toEqual({ value: 1, resets: 1 });
+    expect(state.other).toEqual(fresh.other);
+    expect(state.gpsData).toBeNull();
+    expect(state.recording).toEqual(fresh.recording);
+    expect(state.trackingQuality).toEqual(fresh.trackingQuality);
+  });
+
+  it('refuses to keep gpsData, and names an unknown key', () => {
+    // Why this test matters: the compass opt-ins are applied again only when
+    // gpsData goes back to null. A kept gpsData makes the next recording
+    // carry no opt-in action, so its replay silently runs on the library
+    // defaults; the store refuses that keep-list at build instead.
+    expect(() =>
+      createSlamAppStore({
+        storageBackend: makeBackend(),
+        keepOnReset: ['gpsData'],
+      })
+    ).toThrow(/gpsData/);
+    expect(() =>
+      createSlamAppStore({
+        storageBackend: makeBackend(),
+        keepOnReset: ['nope'],
+      })
+    ).toThrow(/nope/);
+  });
+
+  it('refuses an inherited name such as toString in the keep-list', () => {
+    // Why this test matters: a name every object inherits is not a slice.
+    // Kept, it would copy no state and still pass as known, so a typo that
+    // happens to hit an Object method must be refused like any unknown key.
+    expect(() =>
+      createSlamAppStore({
+        storageBackend: makeBackend(),
+        keepOnReset: ['toString'] as never,
+      })
+    ).toThrow(/toString/);
+  });
+
+  it('records the compass opt-ins again in the recording after a reset', async () => {
+    // Why this test matters: a replay applies the compass settings from the
+    // recording's own opt-in actions. A second recording in the same store
+    // that saved none would replay with whatever the library defaults to.
+    const { backend, written } = capturingBackend();
+    const store = createSlamAppStore({
+      storageBackend: backend,
+      enableCompassRotationPrior: true,
+    });
+    await record(store, 1);
+    const first = written.splice(0);
+    store.dispatch(resetSlamAppState());
+    await record(store, 2);
+
+    expect(written.map((w) => [w.index, w.type])).toEqual(
+      first.map((w) => [w.index, w.type])
+    );
+    expect(written.map((w) => w.type)).toContain(
+      setColdStartOverrideEnabled.type
+    );
+  });
+
+  it('reads the compass options when it applies them, so a change reaches the next recording', async () => {
+    // Why this test matters: the operator changes the compass settings
+    // between two recordings. A store that read them once at build would
+    // record the old settings into the second recording.
+    const { backend, written } = capturingBackend();
+    let coldStart = true;
+    const store = createSlamAppStore({
+      storageBackend: backend,
+      readCompassOptions: () => ({
+        enableCompassColdStartOverride: coldStart,
+        enableCompassRotationPrior: coldStart,
+      }),
+    });
+    await record(store, 1);
+    const optIns = (): Array<[string, unknown]> =>
+      written
+        .filter(
+          (w) => w.type.startsWith('gpsData/set') && w.type !== setZeroPos.type
+        )
+        .map((w) => [w.type, w.payload]);
+    expect(optIns()).toEqual([
+      [setColdStartOverrideEnabled.type, true],
+      ['gpsData/setCompassRotationPriorEnabled', true],
+    ]);
+    written.splice(0);
+
+    coldStart = false;
+    store.dispatch(resetSlamAppState());
+    await record(store, 2);
+
+    expect(optIns()).toEqual([[setColdStartOverrideEnabled.type, false]]);
   });
 });

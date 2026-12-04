@@ -81,8 +81,12 @@ export interface CompassOptIn {
  *    re-entrancy idempotent — a flag is dispatched only while still unset.
  */
 export function createSlamAppStoreListenerMiddleware(
-  optIns: readonly CompassOptIn[]
+  optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])
 ): Middleware {
+  // A getter is read each time the listener decides what to apply, so an
+  // app whose settings change between two recordings in one store records
+  // the new ones (`createSlamAppStore`'s `readCompassOptions`).
+  const readOptIns = typeof optIns === 'function' ? optIns : () => optIns;
   const listenerMiddleware = createListenerMiddleware();
   // The gpsData reference the opt-ins were last applied against. Guards the
   // predicate from re-firing for the same gpsData (see module doc) while still
@@ -94,14 +98,14 @@ export function createSlamAppStoreListenerMiddleware(
       return (
         s.gpsData !== null &&
         s.gpsData !== lastApplied &&
-        optIns.some((optIn) => !optIn.isSet(s))
+        readOptIns().some((optIn) => !optIn.isSet(s))
       );
     },
     effect: (_action, api): void => {
       const entry = api.getState() as LibraryRootState;
       if (entry.gpsData === null) return; // flags live on gpsData; nothing to set yet
       lastApplied = entry.gpsData;
-      for (const optIn of optIns) {
+      for (const optIn of readOptIns()) {
         const s = api.getState() as LibraryRootState;
         if (s.gpsData === null) return;
         if (!optIn.isSet(s)) {

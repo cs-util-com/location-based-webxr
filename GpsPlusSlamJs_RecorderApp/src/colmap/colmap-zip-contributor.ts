@@ -27,13 +27,22 @@
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
+import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
+import { selectFrameTilesInWebXR } from 'gps-plus-slam-app-framework/state';
+import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import {
+  DEPTH_SAMPLE_ACTION_TYPE,
+  unpackDepthAction,
+} from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
 import type {
   ZipExportContributor,
   ZipContributorAddFile,
 } from 'gps-plus-slam-app-framework/storage/zip-export';
-import type { ArImageCapture, Matrix4 } from 'gps-plus-slam-app-framework/core';
-import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
+import type { DepthSample } from 'gps-plus-slam-app-framework/types';
 import { pinholeFromProjection } from 'gps-plus-slam-app-framework/utils/pinhole-from-projection';
+import { validateOccupancyOptions } from '../state/recording-options';
 import {
   webxrToColmapPose,
   webxrToColmapWorldPoint,
@@ -196,4 +205,185 @@ function textBlob(text: string): Blob {
 
 function isPositive(v: number | undefined): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
+const ACTION_JSON = /\.json$/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function positiveFinite(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
+function recordedOccupancyOptions(
+  recordingOptions: Record<string, unknown> | undefined
+): { cellSizeM?: number; minConfidence?: number } {
+  const occupancy = recordingOptions?.occupancy;
+  if (!isRecord(occupancy)) return {};
+  // The recorded values come from files on disk; clamp them to the range the
+  // live recorder accepts, so a tiny cell size cannot make every depth ray
+  // walk millions of cells. A fractional confidence rounds as it does there.
+  const clamped = validateOccupancyOptions({
+    cellSizeM: occupancy.cellSizeM as number,
+    minConfidence: occupancy.minConfidence as number,
+  });
+  const cellSizeM =
+    positiveFinite(occupancy.cellSizeM) === undefined
+      ? undefined
+      : clamped.cellSizeM;
+  const minConfidence =
+    positiveFinite(occupancy.minConfidence) === undefined
+      ? undefined
+      : clamped.minConfidence;
+  return {
+    ...(cellSizeM !== undefined ? { cellSizeM } : {}),
+    ...(minConfidence !== undefined ? { minConfidence } : {}),
+  };
+}
+
+function createReplayGrid(
+  recordingOptions: Record<string, unknown> | undefined
+): OccupancyGrid {
+  const { cellSizeM, minConfidence } =
+    recordedOccupancyOptions(recordingOptions);
+  return new OccupancyGrid({
+    ...(cellSizeM !== undefined ? { cellSizeM } : {}),
+    ...(minConfidence !== undefined
+      ? { carveConfidenceThreshold: minConfidence }
+      : {}),
+  });
+}
+
+/** Names of `actions/*.json` files in `actionsDir`, in numeric order. */
+async function listActionNames(
+  actionsDir: FileSystemDirectoryHandle
+): Promise<string[]> {
+  const names: string[] = [];
+  for await (const [name, handle] of actionsDir.entries()) {
+    if (handle.kind === 'file' && ACTION_JSON.test(name)) names.push(name);
+  }
+  return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** One persisted action, unpacked when it is a packed depth sample; null
+ *  for an empty file or a value without a string `type`. Throws on a packed
+ *  depth sample whose grid cannot be unpacked, so the replay skips it with
+ *  a warning instead of feeding a sample without points. */
+async function readReplayAction(
+  actionsDir: FileSystemDirectoryHandle,
+  name: string
+): Promise<(Record<string, unknown> & { type: string }) | null> {
+  const file = await (await actionsDir.getFileHandle(name)).getFile();
+  if (file.size === 0) return null;
+  const raw: unknown = JSON.parse(await file.text());
+  const unpacked = unpackDepthAction(raw);
+  if (!unpacked.ok) throw new Error(unpacked.reason);
+  const action = unpacked.action;
+  if (!isRecord(action) || typeof action.type !== 'string') return null;
+  return action as Record<string, unknown> & { type: string };
+}
+
+/** Replay `names` into a fresh in-memory store and occupancy grid; an
+ *  unreadable action is logged and skipped. */
+async function replayActions(
+  actionsDir: FileSystemDirectoryHandle,
+  names: readonly string[]
+): Promise<{
+  readonly state: ReturnType<ReturnType<typeof createSlamAppStore>['getState']>;
+  readonly grid: OccupancyGrid | null;
+}> {
+  const store = createSlamAppStore({
+    storageBackend: new NullStorageBackend(),
+  });
+  let grid: OccupancyGrid | null = null;
+  for (const name of names) {
+    try {
+      const action = await readReplayAction(actionsDir, name);
+      if (action === null) continue;
+      store.dispatch(action);
+      if (
+        action.type === DEPTH_SAMPLE_ACTION_TYPE &&
+        isRecord(action.payload)
+      ) {
+        grid ??= createReplayGrid(
+          store.getState().recording.sessionMetadata?.recordingOptions
+        );
+        grid.addSample(action.payload as unknown as DepthSample);
+      }
+    } catch (err) {
+      log.warn(`Skipping unreadable action ${name} for COLMAP export:`, err);
+    }
+  }
+  return { state: store.getState(), grid };
+}
+
+/**
+ * Build a COLMAP `sparse/` contributor by replaying persisted `actions/*.json`
+ * from an OPFS session folder into an in-memory store and occupancy grid.
+ * Used by unfinished-sheet writes where no live recording store exists.
+ */
+export function createColmapZipContributorFromSessionFolder(
+  sessionHandle: FileSystemDirectoryHandle,
+  getFallbackMinConfidence?: () => number
+): ZipExportContributor {
+  // "Complete zip" asks once to size the append and again if it falls back
+  // to a rebuild; the replay runs once and both calls get the same files.
+  let model: Promise<readonly ContributedFile[]> | null = null;
+  return {
+    subdir: 'sparse',
+    async contribute(addFile: ZipContributorAddFile): Promise<number> {
+      model ??= deriveSparseFiles(
+        sessionHandle,
+        getFallbackMinConfidence
+      ).catch((err) => {
+        log.warn(
+          'Could not derive COLMAP sparse/ from session folder; skipping:',
+          err
+        );
+        return [];
+      });
+      const files = await model;
+      for (const file of files) await addFile(file.path, file.blob);
+      return files.length;
+    },
+  };
+}
+
+interface ContributedFile {
+  readonly path: string;
+  readonly blob: Blob;
+}
+
+/** Replay the folder's actions and collect the `sparse/` files they yield. */
+async function deriveSparseFiles(
+  sessionHandle: FileSystemDirectoryHandle,
+  getFallbackMinConfidence?: () => number
+): Promise<ContributedFile[]> {
+  let actionsDir: FileSystemDirectoryHandle;
+  try {
+    actionsDir = await sessionHandle.getDirectoryHandle('actions');
+  } catch {
+    return [];
+  }
+  const names = await listActionNames(actionsDir);
+  if (names.length === 0) return [];
+  const { state, grid } = await replayActions(actionsDir, names);
+  const { minConfidence: recordedFloor } = recordedOccupancyOptions(
+    state.recording.sessionMetadata?.recordingOptions
+  );
+  const inner = createColmapZipContributor({
+    getFrames: () => selectFrameTilesInWebXR(state),
+    getProjectionMatrix: () =>
+      state.recording.latestDepthSample?.projectionMatrix,
+    getOccupancyGrid: () => grid,
+    getMinConfidence: () => recordedFloor ?? getFallbackMinConfidence?.() ?? 1,
+  });
+  const files: ContributedFile[] = [];
+  await inner.contribute((path, blob) => {
+    files.push({ path, blob });
+    return Promise.resolve();
+  });
+  return files;
 }
