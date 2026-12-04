@@ -6,7 +6,7 @@
  */
 
 import { getResolution, isValidCell } from "h3-js";
-import { OVERPASS_SCHEMA_VERSION } from "osm-h3/source/overpass-query";
+import { TILE_FILE_SUFFIX, TILE_PREFIX } from "osm-h3/source/osm-tiles-routes";
 
 /** The fetch resolution every client asks for (res 7, the library's). */
 export const TILE_RESOLUTION = 7;
@@ -26,19 +26,10 @@ export function parseTileCell(raw: string): string | undefined {
   return raw;
 }
 
-/** The query schema the stored tiles and every host path are versioned by. */
-export const TILE_SCHEMA_VERSION = OVERPASS_SCHEMA_VERSION;
-
-/** The path segment and R2 key prefix of this schema's tiles. */
-export const TILE_PREFIX = `osm/v${TILE_SCHEMA_VERSION}/`;
-
-/** The path prefix of this schema's fill requests. */
-export const FILL_PREFIX = `fill/v${TILE_SCHEMA_VERSION}/`;
-
-/** The path prefix of this schema's bad-tile reports. */
-export const REPORT_PREFIX = `report/v${TILE_SCHEMA_VERSION}/`;
-
-/** R2 key (and URL path without the leading slash) of a validated cell. */
+/**
+ * R2 key (and URL path without the leading slash) of a validated cell, from
+ * the paths the client shares (`osm-h3/source/osm-tiles-routes`).
+ */
 export function tileObjectKey(cell: string): string {
-  return `${TILE_PREFIX}${cell}.json.gz`;
+  return `${TILE_PREFIX}${cell}${TILE_FILE_SUFFIX}`;
 }

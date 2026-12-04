@@ -30,11 +30,11 @@ import {
 import { defaultReplaceCap, REFRESH_AGE_MS } from "./fill-tile";
 import {
   FILL_PREFIX,
-  parseTileCell,
   REPORT_PREFIX,
+  TILE_FILE_SUFFIX,
   TILE_PREFIX,
-  tileObjectKey,
-} from "./tile-cell";
+} from "osm-h3/source/osm-tiles-routes";
+import { parseTileCell, tileObjectKey } from "./tile-cell";
 import { strongEtag } from "./verify-tile";
 
 export interface RouteDeps {
@@ -86,15 +86,26 @@ const BUSY_RETRY_AFTER_S = 60;
  */
 const MAX_OPEN_VERIFIES = 8;
 
-const TILE_PATH = new RegExp(`^/${TILE_PREFIX}([^/]+)\\.json\\.gz$`);
-const FILL_PATH = new RegExp(`^/${FILL_PREFIX}([^/]+)$`);
-const REPORT_PATH = new RegExp(`^/${REPORT_PREFIX}([^/]+)$`);
+/**
+ * The text as a pattern that matches only itself. The route constants live
+ * in `osm-h3`, where nobody reads these patterns, so every one of them is
+ * escaped, not only those that hold a metacharacter today.
+ */
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const TILE_PATH = new RegExp(
+  `^/${literal(TILE_PREFIX)}([^/]+)${literal(TILE_FILE_SUFFIX)}$`,
+);
+const FILL_PATH = new RegExp(`^/${literal(FILL_PREFIX)}([^/]+)$`);
+const REPORT_PATH = new RegExp(`^/${literal(REPORT_PREFIX)}([^/]+)$`);
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.csutil\.workers\.dev$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
 const SERVICE_TEXT = `osm-tiles: OpenStreetMap data as static files, one per H3 resolution-7 cell.
 
-GET  /${TILE_PREFIX}<cell>.json.gz  the Overpass "out geom" JSON of that cell
+GET  /${TILE_PREFIX}<cell>${TILE_FILE_SUFFIX}  the Overpass "out geom" JSON of that cell
 POST /${FILL_PREFIX}<cell>         ask for a missing cell to be filled (app origins only)
 POST /${REPORT_PREFIX}<cell>?etag=  report a stored cell as broken; the service
                                 checks the stored file itself (app origins only)
