@@ -2,8 +2,7 @@
  * The AR sun check's controller.
  *
  * WHY THESE TESTS MATTER. The controller turns rendered frames into a
- * measured heading error, and the plan's review found the two ways that
- * goes quietly wrong: reading a pose one frame older than the one drawn
+ * measured heading error, and it can go quietly wrong in two ways: reading a pose one frame older than the one drawn
  * (the recorder's sampler ran before its alignment lerper), and confusing
  * an alignment update mid-Mark with hand shake. So the samples are taken in
  * the marker's onBeforeRender, and the tests drive the REAL scene hierarchy
@@ -210,8 +209,8 @@ describe('a Mark measures the heading error', () => {
     for (let i = 0; i < 45; i++) {
       r.frame(33, i % 2 === 0 ? 1.5 : -1.5);
     }
-    // A moved pre-press second falls through to the second after the tap
-    // (M2b); still shaking there, the Mark is refused.
+    // A moved pre-press second falls through to the second after the tap;
+    // still shaking there, the Mark is refused.
     const pending = r.check.mark();
     for (let i = 0; i < 60; i++) r.frame(33, i % 2 === 0 ? 1.5 : -1.5);
     expect(await pending).toMatchObject({ ok: false, reason: 'moved' });
@@ -319,7 +318,7 @@ describe('the session lifecycle', () => {
   });
 });
 
-describe('M2b: the review of the marker and the controller', () => {
+describe('tracking, sampling order, clock and window edge cases', () => {
   // While tracking is lost, three draws the LAST view again; the
   // ray is frozen, the spread reads 0, and a Mark would measure where the
   // phone pointed when tracking dropped. Untracked frames are not samples.

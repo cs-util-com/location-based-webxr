@@ -1,28 +1,27 @@
 /**
- * The AR sun check's controller:
- * keeps the sun marker on the real (apparent) sun, and turns "aim the
- * reticle at the sun, press Mark" into a measured heading error.
+ * The AR sun check's controller: keeps the sun marker on the real
+ * (apparent) sun, and turns "aim the reticle at the sun, press Mark" into a
+ * measured heading error.
  *
  * SAMPLED WHERE IT IS DRAWN. Each sample is taken in the marker's
  * `onBeforeRender`, with the camera three renders it with: the ray the user
  * SEES and the alignment-free ray come from the same frame by construction,
  * whatever order the app's frame callbacks run in (a sampler in a frame
- * callback can run before the alignment lerper). ONLY TRACKED
- * FRAMES count: when the viewer pose is null (tracking lost) three renders
- * the last view again, which would read as a perfectly steady phone.
+ * callback can run before the alignment lerper). ONLY TRACKED FRAMES count:
+ * when the viewer pose is null (tracking lost) three renders the last view
+ * again, which would read as a perfectly steady phone.
  *
  * THE MARK. The window is the `holdMs` ending `preGuardMs` BEFORE the press
  * (a click fires at touch-up, after the finger has pushed the phone); when
- * that second is missing or
- * the phone moved in it, the `holdMs` starting `joltMs` AFTER the press. The
- * result is the median heading and elevation error; the spread is measured
- * on the ALIGNMENT-FREE ray, so an alignment update mid-window is flagged,
- * not refused as hand shake. A Mark always resolves, as a
- * sighting or a refusal: never hangs, never throws.
+ * that second is missing or the phone moved in it, the `holdMs` starting
+ * `joltMs` AFTER the press. The result is the median heading and elevation
+ * error; the spread is measured on the ALIGNMENT-FREE ray, so an alignment
+ * update mid-window is flagged, not refused as hand shake. A Mark always
+ * resolves, as a sighting or a refusal: never hangs, never throws.
  *
  * THE CLOCK is injected (`nowEpochMs`; production passes `Date.now`, never
- * the XR clock, which stalls while the phone sleeps), and
- * each sighting logs its offset from the monotonic clock.
+ * the XR clock, which stalls while the phone sleeps), and each sighting logs
+ * its offset from the monotonic clock.
  *
  * @see sun-check.ts.md
  */

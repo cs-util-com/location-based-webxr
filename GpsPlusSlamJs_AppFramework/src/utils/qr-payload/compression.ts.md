@@ -18,8 +18,9 @@ benchmark's `/S/<BASE32>` path candidates, and
 ## Invariants & assumptions
 
 - Runtime floor: browsers Safari 16.4 / Chrome 103 (for `deflate-raw`) /
-  Firefox 113; Node ≥ 21.2 for `'deflate-raw'` — hence the package's
-  `engines: >=22`. An older-Safari fallback is an open question.
+  Firefox 113; Node ≥ 21.2 for `'deflate-raw'`, which the package's
+  `engines` floor (Node 26) covers. An older-Safari fallback is an open
+  question.
 - Implementation routes through `Blob → stream → Response` so the same code
   runs in browsers and Node without `node:zlib`.
 

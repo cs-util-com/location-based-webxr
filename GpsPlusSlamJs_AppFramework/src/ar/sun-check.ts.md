@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The AR sun check's controller: keeps the sun marker (`ar/sun-marker.ts`) on the real, apparent
-sun, and turns "aim the centre at the sun, press Mark" into a measured
-heading error for an app to show or log.
+The AR sun check's controller: keeps the sun marker (`ar/sun-marker.ts`) on
+the real, apparent sun, and turns "aim the centre at the sun, press Mark"
+into a measured heading error for an app to show or log.
 
 ## Public API
 
@@ -48,18 +48,19 @@ heading error for an app to show or log.
 - **Sampled where it is drawn**: in the marker's `onBeforeRender`, with the
   camera three renders it with, so the drawn ray and the alignment-free ray
   come from one frame whatever order the app's frame callbacks run in (a
-  test moves the alignment in a frame update registered
-  AFTER the check and the sample follows it). Only drawn, TRACKED frames
-  count: a hidden marker samples nothing, and a null or emulated viewer pose
-  (three then redraws the last view) hides the marker as `not-tracking`. One view per frame in a stereo session.
+  test moves the alignment in a frame update registered AFTER the check and
+  the sample follows it). Only drawn, TRACKED frames count: a hidden marker
+  samples nothing, and a null or emulated viewer pose (three then redraws
+  the last view) hides the marker as `not-tracking`. One view per frame in a
+  stereo session.
 - **Each sample carries the sun at its own instant** (the marker's sun is up
   to 250 ms old; the sun moves up to ~0.004°/s).
 - **The window is the second ending 150 ms BEFORE the press** when frames
   cover it (a click fires at touch-up, after the finger pushed the phone);
   otherwise, or when the phone moved in it, the second starting 300 ms
   after the press.
-- **The spread is measured on the alignment-free ray**,
-  as the 80th-percentile distance from the median direction: an alignment
+- **The spread is measured on the alignment-free ray**, as the
+  80th-percentile distance from the median direction: an alignment
   update mid-window is flagged, not refused, and a two-cluster shake cannot
   hide behind a median (a test showed the median distance reading 0 for
   16 frames one way and 15 the other).
@@ -71,8 +72,8 @@ heading error for an app to show or log.
   the first alignment (the group still the identity), and with the sun
   down** (below −1° hidden, below 0° no Mark).
 - The clock is injected; production passes `Date.now`, never the XR clock,
-  which stalls while the phone sleeps. Each sighting
-  logs `nowEpochMs − monotonicEpochMs`.
+  which stalls while the phone sleeps. Each sighting logs
+  `nowEpochMs − monotonicEpochMs`.
 - Nothing throws into the render loop or out of `mark()`: app callbacks
   and the maths are guarded (a throwing `getZeroReference` reads as no
   position). A wall clock jumping either way refreshes the sun.
