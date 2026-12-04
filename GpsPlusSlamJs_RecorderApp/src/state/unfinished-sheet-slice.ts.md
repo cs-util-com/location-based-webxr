@@ -7,7 +7,7 @@ is not known to be complete. It holds one card per recording, what happened
 to each card in this page, the "Complete all" queue, the open dialog and the
 space warning. It is mounted as `unfinishedSheet` in the recorder store and
 never persisted: the list file and the OPFS folders are the source, loaded
-again into each store.
+again after each store reset.
 
 ## Public API
 
@@ -39,6 +39,7 @@ again into each store.
     - a decided, writing or deleting card the load no longer finds stays; an open one goes;
     - sets `loaded` and clears `loadFailed`, `checking` and `failedAgain`.
   - `unfinishedLoadStarted()`: sets `checking`.
+  - `resetSlamAppState()` (the framework's store reset; the slice is on the recorder's keep-list): keeps the cards and clears `loaded`, so `selectStartBlock` is `'checking'` again until the next `unfinishedLoaded`, as in a new store. A recording since the last load may have left an unfinished zip.
   - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
   - `cardStatsFound({ key, images, bytes })`.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.
@@ -60,7 +61,7 @@ again into each store.
   - `spaceChecked(freeBytes | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
 - `selectUnfinishedSheet(state)`: the slice, or its initial state.
-- `selectStartBlock(sheet)`: why the next recording waits: `checking` until the first load answers, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
+- `selectStartBlock(sheet)`: why the next recording waits: `checking` until a load answers after the store is built or reset, `undecided` while the last load failed or a card is undecided, null when it may start. `selectStartBlocked(sheet)` is whether it waits at all.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.
 - Internally, `isMatchScanRunning(sheet)` (whether a zip scan runs) guards the free: none starts meanwhile.

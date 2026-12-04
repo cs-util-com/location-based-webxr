@@ -20,7 +20,11 @@ import {
 } from './recorder-store';
 import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
-import { dialogOpened } from './unfinished-sheet-slice';
+import {
+  dialogOpened,
+  selectStartBlock,
+  unfinishedLoaded,
+} from './unfinished-sheet-slice';
 import { packagingStarted } from './session-export-slice';
 import {
   startSession,
@@ -1420,6 +1424,27 @@ describe('one store for every recording: the reset', () => {
     expect(after.refPoints).toEqual(fresh.refPoints);
     expect(after.sessionExport).toEqual(fresh.sessionExport);
     expect(after.recording).toEqual(fresh.recording);
+  });
+
+  it('blocks Start again after a reset until the unfinished list is reloaded', () => {
+    // Why this test matters: Start Recording stays blocked while the list
+    // of unfinished zips is unknown, so a recording whose zip never left
+    // the phone is decided before the next one starts. A store built for
+    // the next recording began with the list unknown. The reset keeps the
+    // sheet's cards, but it must also make the list unknown again, or the
+    // start-over after such a recording leaves Start open until the
+    // reload answers.
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+    expect(selectStartBlock(store.getState().unfinishedSheet)).toBeNull();
+
+    store.dispatch(resetSlamAppState());
+    expect(selectStartBlock(store.getState().unfinishedSheet)).toBe('checking');
+
+    store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+    expect(selectStartBlock(store.getState().unfinishedSheet)).toBeNull();
   });
 
   it('keeps the QR history cap at 100 after a reset', () => {
