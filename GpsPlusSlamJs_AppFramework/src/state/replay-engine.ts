@@ -48,9 +48,43 @@ export interface ReplayAction {
   payload?: unknown;
 }
 
+/**
+ * Reads the epoch-ms time a replayed action is paced by, or null for an
+ * action replayed without a delay on either side. The engine's default is
+ * {@link extractActionTimestamp}; an app whose recordings carry timed
+ * actions of its own passes a reader that handles them and hands every
+ * other action to the default.
+ */
+export type ActionTimestampReader = (action: ReplayAction) => number | null;
+
+/** Options of a {@link ReplayEngine}. */
+export interface ReplayEngineOptions {
+  /** How each action's pacing time is read. Default
+   *  {@link extractActionTimestamp}. */
+  readonly timestampOf?: ActionTimestampReader;
+}
+
 // ---------------------------------------------------------------------------
 // extractActionTimestamp
 // ---------------------------------------------------------------------------
+
+/**
+ * The action's `payload.timestamp` when it is a positive finite epoch ms,
+ * else null. A recorded time of 0 means "unknown" (a legacy migration may
+ * write it), and pacing on 0 or a negative value would turn the delay
+ * after the action into the max clamp. The one rule for an action timed
+ * by `payload.timestamp`, for the framework's cases and an app's reader.
+ */
+export function payloadEpochTimestamp(action: ReplayAction): number | null {
+  const payload = action.payload;
+  if (!payload || typeof payload !== 'object') return null;
+  const timestamp = (payload as Record<string, unknown>).timestamp;
+  return typeof timestamp === 'number' &&
+    Number.isFinite(timestamp) &&
+    timestamp > 0
+    ? timestamp
+    : null;
+}
 
 /** A GPS event payload's time: `rawGpsPoint.timestamp` (new format) or
  *  `gpsPoint.timestamp` (old recordings); null when neither is a number. */
@@ -159,20 +193,7 @@ export function extractActionTimestamp(action: ReplayAction): number | null {
       // above, a null here zeroed the delay on both sides of every marker.
       // Recorded markers may carry 0, and pacing on 0 would make the delay
       // after it the max clamp, so only a positive finite epoch counts.
-      return Number.isFinite(payload.timestamp) &&
-        (payload.timestamp as number) > 0
-        ? (payload.timestamp as number)
-        : null;
-
-    case 'refPoints/addRefPointEntry':
-      // payload.timestamp - epoch ms of the mark. The legacy-recording
-      // migration writes 0 when the old mark had no time; pacing on that
-      // would make the delay after it the max clamp, so only a positive
-      // finite epoch counts.
-      return Number.isFinite(payload.timestamp) &&
-        (payload.timestamp as number) > 0
-        ? (payload.timestamp as number)
-        : null;
+      return payloadEpochTimestamp(action);
 
     case 'recording/endSession':
       // No timestamp in payload
@@ -237,6 +258,11 @@ export class ReplayEngine {
   private completeCallbacks: CompleteCallback[] = [];
   private errorCallbacks: ErrorCallback[] = [];
   private currentPlayPromise: Promise<void> | null = null;
+  private readonly timestampOf: ActionTimestampReader;
+
+  constructor(options: ReplayEngineOptions = {}) {
+    this.timestampOf = options.timestampOf ?? extractActionTimestamp;
+  }
 
   /** Get the current engine state */
   getState(): ReplayState {
@@ -402,8 +428,8 @@ export class ReplayEngine {
       }
 
       // Compute delay to next action
-      const currentTs = extractActionTimestamp(action);
-      const nextTs = extractActionTimestamp(actions[this.currentIndex]!);
+      const currentTs = this.timestampOf(action);
+      const nextTs = this.timestampOf(actions[this.currentIndex]!);
       const delay = computeInterActionDelay(
         currentTs,
         nextTs,

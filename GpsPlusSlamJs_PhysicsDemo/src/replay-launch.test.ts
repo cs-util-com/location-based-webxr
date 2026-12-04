@@ -15,11 +15,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("gps-plus-slam-app-framework/storage/zip-reader", () => ({
   loadActionsFromZip: vi.fn(),
 }));
+vi.mock("gps-plus-slam-app-framework/state/replay-session", () => ({
+  startReplaySession: vi.fn(),
+}));
 
 import { loadActionsFromZip } from "gps-plus-slam-app-framework/storage/zip-reader";
+import { startReplaySession } from "gps-plus-slam-app-framework/state/replay-session";
 import {
   loadRecordingActions,
   loadAndStartReplay,
+  recordingActionTimestamp,
   type ReplayLaunchSink,
   type ReplayLaunchDeps,
 } from "./replay-launch";
@@ -117,5 +122,52 @@ describe("loadAndStartReplay", () => {
     expect(result).toBeNull();
     expect(sink.calls).toEqual(["loading", "error"]);
     expect(d.startSession).not.toHaveBeenCalled();
+  });
+
+  it("starts the session paced by the recording's timestamp reader", async () => {
+    // Why: the framework's engine knows only the framework's actions; the
+    // demo replays Recorder recordings, whose ref point entries carry the
+    // mark's time. Without the reader the real gap around every mark is
+    // skipped on replay.
+    vi.mocked(loadActionsFromZip).mockResolvedValue([
+      { action: { type: "a" } },
+    ] as never);
+    vi.mocked(startReplaySession).mockReturnValue(controller);
+
+    await loadAndStartReplay(fakeFile, {} as HTMLElement, makeSink());
+
+    expect(startReplaySession).toHaveBeenCalledWith(
+      expect.objectContaining({ timestampOf: recordingActionTimestamp }),
+    );
+  });
+});
+
+describe("recordingActionTimestamp", () => {
+  // Why: the pacing a Recorder recording replays with in the Recorder
+  // itself; this demo replays the same files and must wait the same gaps.
+  const entry = (timestamp: unknown) => ({
+    type: "refPoints/addRefPointEntry",
+    payload: { id: "8a1fb46622dffff", timestamp },
+  });
+
+  it("reads a ref point entry's mark time", () => {
+    expect(recordingActionTimestamp(entry(1708300009000))).toBe(1708300009000);
+  });
+
+  it("reads an unknown or malformed mark time as none", () => {
+    for (const timestamp of [0, -5, Number.NaN, null]) {
+      expect(recordingActionTimestamp(entry(timestamp))).toBeNull();
+    }
+  });
+
+  it("reads every other action as the framework's engine does", () => {
+    const ts = 1708300001000;
+    expect(
+      recordingActionTimestamp({
+        type: "gpsData/recordGpsEvent",
+        payload: { rawGpsPoint: { timestamp: ts } },
+      }),
+    ).toBe(ts);
+    expect(recordingActionTimestamp({ type: "other", payload: {} })).toBeNull();
   });
 });

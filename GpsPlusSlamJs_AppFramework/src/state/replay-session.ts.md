@@ -22,6 +22,11 @@ app) builds its desktop-replay harness on (2026-07-15 replay-as-dev-harness Part
     Inject only to add app slices; it MUST carry the framework recording slice.
   - `options.occupancy?: ReplayOccupancyConfig` — `{ enabled=true, cellSizeM=0.15,
 minObservations=1, showCubes=true, showOcclusionMesh=true, refreshIntervalMs=250 }`.
+  - `options.timestampOf?: ActionTimestampReader` — how each action's pacing
+    time is read, forwarded to the `ReplayEngine`; default
+    `extractActionTimestamp`, which knows the framework's actions only. A
+    consumer replaying recordings with timed app actions passes a reader (the
+    PhysicsDemo's `recordingActionTimestamp`).
   - `options.onProgress?/onComplete?/onError?` — forwarded to the `ReplayEngine`.
 - **`ReplaySessionController`** — `play(speedFactor=1)`, `pause()`, `resume()`,
   `setSpeed(factor)`, `getState()`, `getStore()`, `getScene()` (→ `{scene,
@@ -71,6 +76,7 @@ session.dispose();
 
 - `replay-session.test.ts` — controller surface; a replayed `recordDepthSample`
   folds into the grid and refreshes the cubes (with the sample's head pose);
+  a given `timestampOf` paces the replay;
   occupancy-disabled builds no grid; dispose tears down the scene, restores the
   GPS-marker scene source, and detaches the occupancy subscriber. The WebGL scene
   (`initReplayScene`) and the NUE↔WebXR converters are mocked (jsdom has no GL).
