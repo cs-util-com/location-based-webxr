@@ -203,9 +203,7 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
 // The real action creator needs a licensed store; the capture path only
 // needs a dispatchable value here.
 vi.mock('gps-plus-slam-app-framework/state', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('gps-plus-slam-app-framework/state')
-  >()),
+  ...(await importOriginal<Record<string, unknown>>()),
   add2dImage: vi.fn(),
 }));
 vi.mock('gps-plus-slam-js', () => ({
@@ -392,10 +390,7 @@ import {
   handleEnterARForTesting,
   resetMainState,
 } from './main';
-import {
-  initAR,
-  type CapturedImage,
-} from 'gps-plus-slam-app-framework/ar/webxr-session';
+import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { getOccupancyGrid } from './state/occupancy-grid-provider';
 
 describe('Visualization overlay toggles in live AR (Finding B)', () => {
@@ -486,7 +481,7 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
           timestamp: 1000 + frameIndex,
           width: 4,
           height: 3,
-        } as unknown as CapturedImage);
+        });
       }
 
       function lastBlobSource(): (imageFile: string) => Promise<Blob | null> {
