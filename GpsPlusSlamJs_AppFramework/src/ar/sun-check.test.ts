@@ -99,12 +99,17 @@ function rig(
     now += advanceMs;
     if (wobbleYawDeg !== null) aimAtTrueSun(wobbleYawDeg);
     runXrFrameUpdates({
+      // The loop hands over the pose it read; a second read is wasted work.
       frame: {
-        getViewerPose: () => (tracking.on ? { emulatedPosition: false } : null),
+        getViewerPose: () => {
+          throw new Error('the viewer pose was read a second time');
+        },
       } as unknown as XRFrame,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
-      pose: null,
+      pose: (tracking.on
+        ? { emulatedPosition: false }
+        : null) as unknown as XRViewerPose | null,
       dt: advanceMs / 1000,
       elapsed: now / 1000,
     });

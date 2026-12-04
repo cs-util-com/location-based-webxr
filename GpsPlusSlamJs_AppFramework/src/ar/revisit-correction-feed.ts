@@ -227,7 +227,6 @@ interface FeedParts {
   readonly feed: RevisitCorrectionFeed;
   /** Whether a render frame is still wanted; cheap enough for every frame. */
   readonly takesFrames: () => boolean;
-  readonly note: (text: string) => void;
 }
 
 export function createRevisitCorrectionFeed(
@@ -469,7 +468,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
       client?.dispose();
     },
   };
-  return { feed, takesFrames, note };
+  return { feed, takesFrames };
 }
 
 /**
@@ -485,37 +484,23 @@ export function startRevisitCorrectionFeed(
     readonly timeOriginMs?: number;
   }
 ): RevisitCorrectionFeed {
-  const { feed, takesFrames, note } = createFeed(options);
+  const { feed, takesFrames } = createFeed(options);
   if (!feed.isEnabled()) return feed;
   const timeOrigin = options.timeOriginMs ?? performance.timeOrigin;
-  // One log line per run of unreadable frames, not one per frame.
-  let unreadable = false;
-  const unregister = registerXrFrameUpdate(
-    ({ frame, referenceSpace, elapsed }) => {
-      // A stopped feed reads no pose: the frame would be thrown away.
-      if (!takesFrames()) return;
-      let pose;
-      let projection: ArrayLike<number> | undefined;
-      try {
-        const viewer = frame.getViewerPose(referenceSpace) ?? null;
-        pose = rawCameraPose(viewer);
-        projection = viewer?.views[0]?.projectionMatrix;
-        unreadable = false;
-      } catch (error) {
-        // An unreadable frame is skipped; the client judges the gap.
-        if (!unreadable) {
-          unreadable = true;
-          note(
-            `frames skipped: the viewer pose is unreadable (${String(error)})`
-          );
-        }
-        return;
-      }
-      if (pose !== null) {
-        feed.renderPose(timeOrigin + elapsed * 1000, pose.position, projection);
-      }
+  const unregister = registerXrFrameUpdate((ctx) => {
+    // A stopped feed takes no pose: the frame would be thrown away.
+    if (!takesFrames()) return;
+    // The pose the frame loop read once for this frame.
+    const viewer = ctx.pose;
+    const pose = rawCameraPose(viewer);
+    if (pose !== null) {
+      feed.renderPose(
+        timeOrigin + ctx.elapsed * 1000,
+        pose.position,
+        viewer?.views[0]?.projectionMatrix
+      );
     }
-  );
+  });
   return {
     ...feed,
     dispose() {

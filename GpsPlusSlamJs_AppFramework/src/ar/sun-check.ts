@@ -357,8 +357,8 @@ export function startSunCheck(deps: SunCheckDeps): SunCheck {
   // Tracking, per XR frame: a null or emulated viewer pose means three will
   // draw the LAST view again (M2 review finding 1). A change either way
   // refreshes the marker at once.
-  const unregisterXr = registerXrFrameUpdate(({ frame, referenceSpace }) => {
-    const pose = guarded(() => frame.getViewerPose(referenceSpace), null);
+  // The pose is the one the frame loop read once for the frame.
+  const unregisterXr = registerXrFrameUpdate(({ pose }) => {
     const now = pose !== null && pose !== undefined && !pose.emulatedPosition;
     if (now !== tracked) {
       tracked = now;

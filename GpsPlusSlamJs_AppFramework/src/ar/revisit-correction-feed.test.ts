@@ -573,9 +573,17 @@ describe('createRevisitCorrectionFeed', () => {
 });
 
 describe('startRevisitCorrectionFeed (XR frames)', () => {
+  // The frame loop reads the viewer pose once and hands it over: a second
+  // read would be wasted work on the recording hot path.
+  const frameReadOnce = {
+    getViewerPose: () => {
+      throw new Error('the viewer pose was read a second time');
+    },
+  } as unknown as XRFrame;
+
   // Why: every render frame's raw position must reach the client on the
   // capture clock, so the client can see a platform jump.
-  it('feeds each XR frame on the capture clock', () => {
+  it('feeds each XR frame, with the pose the loop read, on the capture clock', () => {
     const worker = fakeWorker();
     const feed = startRevisitCorrectionFeed({
       createWorker: () => worker,
@@ -585,22 +593,20 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     });
     const tick = (elapsedS: number, x: number) =>
       runXrFrameUpdates({
-        frame: {
-          getViewerPose: () => ({
-            views: [
-              {
-                transform: {
-                  position: { x, y: 1.5, z: 0 },
-                  orientation: { x: 0, y: 0, z: 0, w: 1 },
-                },
-                projectionMatrix: new Float32Array(PROJECTION),
-              },
-            ],
-          }),
-        } as unknown as XRFrame,
+        frame: frameReadOnce,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
-        pose: null,
+        pose: {
+          views: [
+            {
+              transform: {
+                position: { x, y: 1.5, z: 0 },
+                orientation: { x: 0, y: 0, z: 0, w: 1 },
+              },
+              projectionMatrix: new Float32Array(PROJECTION),
+            },
+          ],
+        } as unknown as XRViewerPose,
         dt: 0.033,
         elapsed: elapsedS,
       });
@@ -618,13 +624,15 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     expect(worker.terminated).toBe(true);
   });
 
-  /** One XR frame whose viewer pose comes from `read`. */
+  /** One XR frame whose handed-over viewer pose comes from `read`. */
   const frameWith = (read: () => unknown) =>
     runXrFrameUpdates({
-      frame: { getViewerPose: read } as unknown as XRFrame,
+      frame: frameReadOnce,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
-      pose: null,
+      get pose() {
+        return read() as XRViewerPose | null;
+      },
       dt: 0.033,
       elapsed: 1,
     });
@@ -641,8 +649,8 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
   };
 
   // Why: once the client stopped (a license refusal), every frame's pose
-  // would be read only to be thrown away, 60 times a second for the rest
-  // of the session.
+  // would be taken and converted only to be thrown away, 60 times a second
+  // for the rest of the session.
   it('reads no viewer pose once the feed stopped', () => {
     const worker = fakeWorker();
     const feed = startRevisitCorrectionFeed({
@@ -661,30 +669,6 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     frameWith(read);
     frameWith(read);
     expect(reads).toBe(1);
-    feed.dispose();
-  });
-
-  // Why: an unreadable pose usually lasts many frames; one line per frame
-  // would push every useful line out of the bounded log.
-  it('logs one line per run of unreadable frames', () => {
-    const feed = startRevisitCorrectionFeed({
-      createWorker: () => fakeWorker(),
-      licenseKey: 'k',
-      now: () => 0,
-    });
-    const broken = () => {
-      throw new Error('InvalidStateError');
-    };
-    frameWith(broken);
-    frameWith(broken);
-    frameWith(broken);
-    const unreadable = () =>
-      eventLines(feed.logText()).filter((l) => l.includes('unreadable'));
-    expect(unreadable()).toHaveLength(1);
-    expect(unreadable()[0]).toMatch(/InvalidStateError/);
-    frameWith(() => POSE);
-    frameWith(broken);
-    expect(unreadable()).toHaveLength(2);
     feed.dispose();
   });
 });

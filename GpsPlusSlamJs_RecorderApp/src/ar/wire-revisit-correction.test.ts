@@ -108,22 +108,21 @@ function wire(
 /** One XR frame at capture-clock time `t` (ms), camera at x. */
 function tick(t: number, x = 0) {
   runXrFrameUpdates({
-    frame: {
-      getViewerPose: () => ({
-        views: [
-          {
-            transform: {
-              position: { x, y: 1.5, z: 0 },
-              orientation: { x: 0, y: 0, z: 0, w: 1 },
-            },
-            projectionMatrix: new Float32Array(PROJECTION),
-          },
-        ],
-      }),
-    } as unknown as XRFrame,
+    // The frame loop reads the viewer pose once and hands it over.
+    frame: {} as XRFrame,
     referenceSpace: {} as XRReferenceSpace,
     session: {} as XRSession,
-    pose: null,
+    pose: {
+      views: [
+        {
+          transform: {
+            position: { x, y: 1.5, z: 0 },
+            orientation: { x: 0, y: 0, z: 0, w: 1 },
+          },
+          projectionMatrix: new Float32Array(PROJECTION),
+        },
+      ],
+    } as unknown as XRViewerPose,
     dt: 0.033,
     elapsed: (t - performance.timeOrigin) / 1000,
   });

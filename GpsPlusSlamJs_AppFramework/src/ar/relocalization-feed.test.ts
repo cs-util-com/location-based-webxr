@@ -356,18 +356,25 @@ describe('startRelocalizationFeed (XR frames)', () => {
       },
     ],
   });
+  // The frame loop reads the viewer pose once and hands it over: a second
+  // read would be wasted work on the recording hot path.
+  const frameReadOnce = {
+    getViewerPose: () => {
+      throw new Error('the viewer pose was read a second time');
+    },
+  } as unknown as XRFrame;
   function tick(elapsedS: number, pose: ReturnType<typeof viewer> | null) {
     runXrFrameUpdates({
-      frame: { getViewerPose: () => pose } as unknown as XRFrame,
+      frame: frameReadOnce,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
-      pose: null,
+      pose: pose as unknown as XRViewerPose | null,
       dt: 0.033,
       elapsed: elapsedS,
     });
   }
 
-  it('reads the viewer pose of each frame, stamped timeOrigin + XR time, and ignores emulated poses', () => {
+  it('takes the viewer pose the frame loop read, stamped timeOrigin + XR time, and ignores emulated poses', () => {
     // Why this test matters: the observation time must be on the clock of
     // the captures' capturedAt, or tiles land in the wrong epoch.
     const store = newStore();
@@ -388,59 +395,17 @@ describe('startRelocalizationFeed (XR frames)', () => {
     expect(observationsOf(store)).toHaveLength(1);
   });
 
-  it('a viewer pose that throws forgets the earlier pose and warns once per run of failures', () => {
+  it('a frame with no viewer pose forgets the earlier pose', () => {
     // Why this test matters: a jump must never be judged across a frame
-    // whose pose is unknown, and a browser stuck failing every frame must
-    // not flood the 100-entry copy-log buffer.
+    // whose pose is unknown (the loop hands over null on a tracking loss).
     const store = newStore();
     startRelocalizationFeed({ getStore: () => store, timeOriginMs: 0 });
-    const broken = () =>
-      runXrFrameUpdates({
-        frame: {
-          getViewerPose: () => {
-            throw new Error('no pose');
-          },
-        } as unknown as XRFrame,
-        referenceSpace: {} as XRReferenceSpace,
-        session: {} as XRSession,
-        pose: null,
-        dt: 0.033,
-        elapsed: 1.033,
-      });
-    const warnings: string[] = [];
-    const off = subscribeToLogs((e) => {
-      if (e.level === LogLevel.WARN) warnings.push(e.message);
-    });
     tick(1, viewer(0));
-    broken();
-    broken();
-    tick(1.1, viewer(3));
-    broken();
-    off();
+    tick(1.033, viewer(0));
+    tick(1.066, viewer(0));
+    tick(1.099, null);
+    tick(1.132, viewer(9));
     expect(observationsOf(store)).toEqual([]);
-    expect(
-      warnings.filter((m) => /viewer pose unreadable/.test(m))
-    ).toHaveLength(2);
-  });
-
-  it('a viewer pose that throws is a skipped frame', () => {
-    // Why this test matters: a browser quirk must not stop the frame loop.
-    const store = newStore();
-    startRelocalizationFeed({ getStore: () => store, timeOriginMs: 0 });
-    expect(() =>
-      runXrFrameUpdates({
-        frame: {
-          getViewerPose: () => {
-            throw new Error('no pose');
-          },
-        } as unknown as XRFrame,
-        referenceSpace: {} as XRReferenceSpace,
-        session: {} as XRSession,
-        pose: null,
-        dt: 0,
-        elapsed: 1,
-      })
-    ).not.toThrow();
   });
 
   it('rawCameraPose: null for no pose, an emulated pose or no view', () => {
