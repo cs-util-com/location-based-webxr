@@ -23,7 +23,7 @@
  * @see nearby-targets.ts.md
  */
 
-import { POSITION_PRECISION_CEILING_M } from '../../state/position-precision.js';
+import { POSITION_PRECISION_CEILING_M } from '../../utils/position-precision.js';
 import { finitePositive } from '../../utils/finite-positive.js';
 
 /** The kinds of trackable target. */

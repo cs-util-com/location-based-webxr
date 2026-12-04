@@ -2,7 +2,7 @@
  * The GPS anchor's `'mature-alignment'` start-up (owner decision D33,
  * 2026-10-03): an object placed live gets its GPS point fixed through the
  * fused alignment once the session's GPS extent reaches the maturity floor
- * (`state/alignment-maturity.ts`, 40 m) at or after the placement - or, when
+ * (`utils/alignment-maturity.ts`, 40 m) at or after the placement - or, when
  * the session ends first, through the alignment the caller settles it on.
  *
  * Why these tests matter: the default start-up medians seven 1 Hz samples of
@@ -23,7 +23,7 @@ import { createGpsAnchor, type GpsAnchorOptions } from './gps-anchor.js';
 import { worldNueToGps } from './frame-conversions.js';
 import { clearFrameUpdates } from '../ar/frame-loop.js';
 import { makeNonTrivialAlignment } from '../test-utils/non-trivial-alignment.js';
-import { MATURE_GPS_EXTENT_M } from '../state/alignment-maturity.js';
+import { MATURE_GPS_EXTENT_M } from '../utils/alignment-maturity.js';
 import type { LatLong } from '../core/index.js';
 
 afterEach(() => {

@@ -245,12 +245,10 @@ const entryFiles = [
   'src/state/subscribe-to-selector.ts',
   // The session GPS extent the Recorder's QR mint reads (D28 revised).
   'src/state/gps-extent-tracker.ts',
-  // The maturity floor and the first-mature-alignment pick (D28 revised,
-  // D33), deep-imported by the Tour Viewer's authoring settle.
+  // Re-exports of the alignment maturity and position precision modules,
+  // which moved to utils/ (below); kept for their published `./state/*`
+  // paths.
   'src/state/alignment-maturity.ts',
-  // One judgement of position precision for every app ("code", GPS with a
-  // number, or none) and whether it can tell two targets apart; deep-
-  // imported by apps via the `./state/*` wildcard.
   'src/state/position-precision.ts',
 
   // storage/
@@ -356,6 +354,13 @@ const entryFiles = [
 
   // utils/
   'src/utils/index.ts',
+  // The maturity floor and the first-mature-alignment pick, deep-imported
+  // by the Tour Viewer's authoring settle.
+  'src/utils/alignment-maturity.ts',
+  // One judgement of position precision for every app ("code", GPS with a
+  // number, or none) and whether it can tell two targets apart; deep-
+  // imported by apps via the `./utils/*` wildcard.
+  'src/utils/position-precision.ts',
   // The build-stamp reader, deep-imported by the RecorderApp and the Tour
   // Viewer (moved from the RecorderApp 2026-09-28).
   'src/utils/build-info.ts',
