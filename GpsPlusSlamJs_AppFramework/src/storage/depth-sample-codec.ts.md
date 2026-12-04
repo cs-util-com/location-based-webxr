@@ -64,21 +64,18 @@ the JSON form, and read back to exactly the points the JSON form gave.
   the writer makes; the points are kept as written.
 - Uses the framework's strict base64url codec (`utils/qr-payload/base64url`),
   which is total and refuses non-canonical text.
-- **One spelling of the action type.** `DEPTH_SAMPLE_ACTION_TYPE` is read
-  from the `recordDepthSample` action creator (`state/recording-slice.ts`),
-  as is the replay engine's case for it, so the two cannot drift apart.
-- **The action type is a file format.** Every recording already written
-  spells it `recording/recordDepthSample`, and the reader recognises a
-  depth sample parsed off disk by it. Those bytes cannot follow a rename of
-  the action, so a test pins `recordDepthSample.type` to that string: a
-  rename fails the test instead of leaving every existing recording read as
-  unpacked samples with no points. (The RecorderApp's recording migration
-  names the same string for the same reason.)
-  The cost is the codec's one import from `state/`: loading the codec loads
-  the recording slice and Redux Toolkit's `createSlice`, also in a page that
-  needs only the pack and unpack functions (the Tour Viewer's splat reader).
-  Chosen on purpose: the live wiring reads the creator, and the test holds
-  the creator to the format.
+- **The action type is a file format.** `DEPTH_SAMPLE_ACTION_TYPE` is the
+  fixed string `recording/recordDepthSample`: every recording already
+  written spells it so, and the reader recognises a depth sample parsed off
+  disk by it. Those bytes cannot follow a rename of the action. The codec
+  imports nothing from `state/`, so a page that needs only the pack and
+  unpack functions (the Tour Viewer's splat reader) does not load the store.
+- **One spelling, held by a test.** The test pins the constant to that
+  string and the recording slice's `recordDepthSample.type` to the
+  constant; the replay engine's case reads `recordDepthSample.type`. A
+  rename of the action fails the test instead of leaving every existing
+  recording read as unpacked samples with no points. (The RecorderApp's
+  recording migration names the same string for the same reason.)
 
 ## Examples
 

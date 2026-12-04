@@ -75,8 +75,8 @@ describe('the depth sample action type', () => {
   // rename of the slice action: after one, every existing recording would
   // read as unpacked depth samples with no points, and no error anywhere.
   it('is the type every recording on disk spells', () => {
-    expect(recordDepthSample.type).toBe('recording/recordDepthSample');
     expect(DEPTH_SAMPLE_ACTION_TYPE).toBe('recording/recordDepthSample');
+    expect(recordDepthSample.type).toBe(DEPTH_SAMPLE_ACTION_TYPE);
   });
 
   it('packs the action the recording slice creates, and reads it back', () => {

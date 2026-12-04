@@ -21,14 +21,12 @@ import {
   decodeBase64Url,
   encodeBase64Url,
 } from '../utils/qr-payload/base64url';
-import { recordDepthSample } from '../state/recording-slice';
 
-/** The one action type this codec packs: the recording slice's own, read
- *  from its action creator so the codec and the replay engine share one
- *  spelling. It is also a file format: every recording on disk carries
- *  `recording/recordDepthSample`, so a test pins the creator's type to that
- *  string and a rename of the action fails there. */
-export const DEPTH_SAMPLE_ACTION_TYPE = recordDepthSample.type;
+/** The one action type this codec packs, as every recording on disk spells
+ *  it: a file format, so it is a fixed string and the codec stays free of
+ *  the store. A test holds the recording slice's `recordDepthSample.type`
+ *  to it, so a rename of the action fails there. */
+export const DEPTH_SAMPLE_ACTION_TYPE = 'recording/recordDepthSample';
 
 /** The largest grid side either side accepts: the largest any app
  *  records (the Recorder's setting allows 2..64; the samplers default to
