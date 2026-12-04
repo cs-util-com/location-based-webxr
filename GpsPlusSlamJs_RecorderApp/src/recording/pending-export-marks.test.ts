@@ -92,4 +92,30 @@ describe('pending-export-marks', () => {
     await Promise.resolve();
     expect(mockShowToast).not.toHaveBeenCalled();
   });
+
+  // Why: a release cut short after its mark is no refusal: the entry is
+  // marked released and the next load deletes the rest of the folder.
+  // The log must say so, not stay silent or claim the copy was kept.
+  it('logs a release cut short after its mark as finished by the next load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
+      mockRelease.mockResolvedValueOnce({ kind: 'interrupted' });
+      recordingWrittenToFile(ref, {
+        kind: 'verified-write',
+        bytes: 9,
+        sizeReadBack: 9,
+        filesInZip: 3,
+      });
+      await vi.waitFor(() =>
+        expect(warn.mock.calls.flat().join(' ')).toContain(
+          'the next load deletes the rest'
+        )
+      );
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('Kept');
+      expect(mockShowToast).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
