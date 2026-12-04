@@ -17,6 +17,7 @@ import {
   isBusy,
   isUndecided,
   selectAutoFree,
+  selectBusyPickNotice,
   selectCardsToDecide,
   selectShownCards,
   selectSpaceShortfall,
@@ -192,7 +193,9 @@ function headTitle(state: UnfinishedSheetState): string {
       ? '1 recording needs a decision'
       : `${unknown} recordings need a decision`;
   }
-  if (state.cards.some(isUndecided)) return 'Freeing complete copies';
+  // Left are only complete copies: being freed, or waiting to be.
+  if (selectAutoFree(state).left > 0) return 'Freeing complete copies';
+  if (state.cards.some(isUndecided)) return 'Complete copies wait to be freed';
   return state.loadFailed
     ? 'The browser storage could not be read'
     : 'No incomplete zips left';
@@ -216,6 +219,17 @@ function head(state: UnfinishedSheetState): HTMLElement {
   return box;
 }
 
+/** The intro once nothing needs a decision. */
+function decidedIntro(state: UnfinishedSheetState): string {
+  if (state.loadFailed) {
+    return 'The recorder could not check for incomplete zips, so a new recording waits until it can.';
+  }
+  // Every copy may have been freed by itself: then no card is below.
+  return selectShownCards(state).length === 0
+    ? 'Nothing left to decide. You can start the next recording.'
+    : 'Every recording below has a decision. You can start the next recording.';
+}
+
 function intro(state: UnfinishedSheetState): HTMLElement[] {
   const p = el('p', 'intro');
   p.id = 'uz-intro';
@@ -228,9 +242,7 @@ function intro(state: UnfinishedSheetState): HTMLElement[] {
     return [p];
   }
   if (!state.cards.some(isUndecided)) {
-    p.textContent = state.loadFailed
-      ? 'The recorder could not check for incomplete zips, so a new recording waits until it can.'
-      : 'Every recording below has a decision. You can start the next recording.';
+    p.textContent = decidedIntro(state);
     return [p];
   }
   const { incomplete, unknown } = undecidedCounts(state);
@@ -522,12 +534,13 @@ function decidedFoot(state: UnfinishedSheetState): HTMLElement[] {
       ),
     ];
   }
+  const close = button('btn btn-white btn-big', 'close', 'Continue to setup');
+  const shown = selectShownCards(state).length;
+  // Over an empty list (every copy freed by itself) a count says nothing.
+  if (shown === 0) return [close];
   const meta = el('div', 'foot-meta');
-  meta.append(
-    dotsOf(state),
-    el('span', '', `All ${selectShownCards(state).length} decided`)
-  );
-  return [meta, button('btn btn-white btn-big', 'close', 'Continue to setup')];
+  meta.append(dotsOf(state), el('span', '', `All ${shown} decided`));
+  return [meta, close];
 }
 
 function completeAllLabel(
@@ -554,7 +567,8 @@ function completeAllLabel(
 /** Why "Complete all" stopped, naming the card by its title. */
 function queueStopText(state: UnfinishedSheetState): string | null {
   if (state.queueStop === null) return null;
-  const left = state.cards.filter(isUndecided).length;
+  // A complete copy freed by itself needs no decision: not counted.
+  const left = selectCardsToDecide(state).length;
   const still = `${left} still need${left === 1 ? 's' : ''} a decision.`;
   const at = state.cards.find((c) => c.key === state.queueStop?.at);
   return at === undefined
@@ -576,7 +590,9 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   const decided = shown.filter((c) => !isUndecided(c)).length;
   const meta = el('div', 'foot-meta');
   meta.append(dotsOf(state), el('span', '', `${decided} of ${total} decided`));
-  const parts: HTMLElement[] = [meta];
+  // While only complete copies are left (waiting or being freed) the list
+  // is empty, and a count over it says nothing.
+  const parts: HTMLElement[] = total === 0 ? [] : [meta];
   const stopNote = queueStopText(state);
   if (stopNote !== null) {
     const note = el('p', 'foot-note', stopNote);
@@ -660,10 +676,12 @@ function matchSection(
   busy: boolean
 ): HTMLElement[] {
   const hasOpen = state.cards.some((c) => c.phase === 'open');
-  const freeLine = autoFreeLine(state);
-  if (!hasOpen && state.matchScan === null) {
-    return freeLine === null ? [] : [freeLine];
-  }
+  // The free's line, then why a pick started no scan (only while a card
+  // is busy, so the sentence stays true).
+  const freeLines = [autoFreeLine(state), busyPickLine(state)].filter(
+    (line): line is HTMLElement => line !== null
+  );
+  if (!hasOpen && state.matchScan === null) return freeLines;
   const parts: HTMLElement[] = [];
   if (hasOpen) {
     const row = el('div', 'actions match-actions');
@@ -685,9 +703,19 @@ function matchSection(
     );
     parts.push(row);
   }
-  parts.push(...scanLines(state.matchScan));
-  if (freeLine !== null) parts.push(freeLine);
+  parts.push(...scanLines(state.matchScan), ...freeLines);
   return parts;
+}
+
+/** Why a pick started no scan while a card is busy. The sheet is redrawn
+ *  as each card settles: only the free's line announces meanwhile, so the
+ *  sentence is visible but not repeated by a screen reader. */
+function busyPickLine(state: UnfinishedSheetState): HTMLElement | null {
+  const refused = selectBusyPickNotice(state);
+  if (refused === null) return null;
+  const line = notice('info', refused);
+  line.removeAttribute('role');
+  return line;
 }
 
 /** The running scan's progress with Cancel, and its notice. */
@@ -706,17 +734,46 @@ function scanLines(scan: UnfinishedSheetState['matchScan']): HTMLElement[] {
   return [bar, note];
 }
 
+/** The free in progress, with Stop. Stop stays usable while the pick
+ *  buttons are disabled: it ends the free after the card in progress. */
+function freeingLine(state: UnfinishedSheetState, left: number): HTMLElement {
+  const stopping = state.autoFreeStatus === 'stopping';
+  const line = el('div', 'notice n-info match-progress');
+  line.setAttribute('role', 'status');
+  line.append(
+    el(
+      'p',
+      '',
+      stopping
+        ? 'Stopping after the copy in progress…'
+        : `Freeing complete copies, ${left} left…`
+    )
+  );
+  if (!stopping) {
+    line.append(button('btn btn-outline match-cancel', 'stop-free', 'Stop'));
+  }
+  return line;
+}
+
+/** When the complete copies that wait are freed. A free a busy card held
+ *  off runs once no card is busy and "Complete all" has ended; the line
+ *  names what holds it now, not what held it once. */
+function waitingUntil(state: UnfinishedSheetState): string {
+  if (state.autoFreeStatus === 'deferred') {
+    if (state.cards.some(isBusy)) {
+      return 'once the write or delete in progress ends';
+    }
+    if (state.queue !== null) return 'once "Complete all" ends';
+  }
+  return 'after the next finished scan';
+}
+
 /** The complete copies freed by themselves after a finished scan: how many
  *  are left while it runs, how many were freed once it is done, and how
  *  many wait for the next finished scan (a stopped scan frees nothing). */
 function autoFreeLine(state: UnfinishedSheetState): HTMLElement | null {
   const { left, freed, waiting } = selectAutoFree(state);
-  if (left > 0) {
-    const line = el('div', 'notice n-info');
-    line.setAttribute('role', 'status');
-    line.append(el('p', '', `Freeing complete copies, ${left} left…`));
-    return line;
-  }
+  if (left > 0) return freeingLine(state, left);
   const sentences: string[] = [];
   if (freed > 0) {
     sentences.push(
@@ -727,10 +784,11 @@ function autoFreeLine(state: UnfinishedSheetState): HTMLElement | null {
   }
   // While a scan runs, it is the one that frees them: none waits yet.
   if (waiting > 0 && state.matchScan?.running !== true) {
+    const when = waitingUntil(state);
     sentences.push(
       waiting === 1
-        ? '1 complete copy is freed after the next finished scan.'
-        : `${waiting} complete copies are freed after the next finished scan.`
+        ? `1 complete copy is freed ${when}.`
+        : `${waiting} complete copies are freed ${when}.`
     );
   }
   return sentences.length > 0 ? notice('ok', sentences.join(' ')) : null;
@@ -1040,6 +1098,7 @@ const CLICK_ACTS: Record<
   'match-folder': (a) => a.matchFolder(),
   'match-files': (a) => a.matchFiles(),
   'match-cancel': (a) => a.cancelMatch(),
+  'stop-free': (a) => a.stopFree(),
   'dialog-back': (a) => a.closeDialog(),
   'complete-all': (a) => a.completeAll(),
   retry: (a) => a.refresh(),

@@ -5,7 +5,10 @@ import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
 import {
+  autoFreeEnded,
   autoFreeStarted,
+  autoFreeStopped,
+  busyPickRefused,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
@@ -70,6 +73,7 @@ function fakeActions(): UnfinishedSheetActions {
     matchFolder: vi.fn(() => Promise.resolve()),
     matchFiles: vi.fn(() => Promise.resolve()),
     cancelMatch: vi.fn(),
+    stopFree: vi.fn(),
     closeDialog: vi.fn(),
     close: vi.fn(),
   };
@@ -1190,5 +1194,236 @@ describe('unfinished sheet view', () => {
       `article[data-key="${keyA}"]`
     ) as Element;
     expect(text(cardA)).toContain('Complete, only the end marker is missing.');
+  });
+});
+
+function matchComplete(t: ReturnType<typeof setup>, key: string): void {
+  t.store.dispatch(
+    cardZipMatched({
+      key,
+      match: {
+        status: 'complete',
+        identity: 'same',
+        fileName: 'a.zip',
+        zipBytes: 1024,
+        filesChecked: 5,
+        filesFound: 5,
+      },
+    })
+  );
+}
+
+describe('unfinished sheet view: stopping and waiting frees', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  const pickButton = (t: ReturnType<typeof setup>) =>
+    t.r.sheet.querySelector<HTMLButtonElement>(
+      'button[data-act="match-folder"]'
+    );
+
+  // Why this test matters: a long free disables the pick buttons, so the
+  // user needs a way out that stays usable; Stop must call the action, say
+  // that it is stopping, and the buttons must come back once it ends.
+  it('offers Stop while copies are freed and gives the buttons back after', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(autoFreeStarted([keyA]));
+    const stop = t.r.sheet.querySelector<HTMLButtonElement>(
+      'button[data-act="stop-free"]'
+    );
+    expect(stop?.disabled).toBe(false);
+    expect(pickButton(t)?.disabled).toBe(true);
+    t.click('stop-free');
+    expect(t.actions.stopFree).toHaveBeenCalledTimes(1);
+
+    t.store.dispatch(autoFreeStopped());
+    expect(text(t.r.sheet)).toContain('Stopping after the copy in progress');
+    expect(t.r.sheet.querySelector('button[data-act="stop-free"]')).toBeNull();
+
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    t.store.dispatch(autoFreeEnded());
+    expect(text(t.r.sheet)).not.toContain('Stopping after');
+    expect(pickButton(t)?.disabled).toBe(false);
+  });
+
+  // Why this test matters: a pick refused during the free says why next to
+  // the free's line; once the free ended the sentence would be false
+  // ("still being freed"), so it must go with it.
+  it('shows a pick refused during the free only while the free runs', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(autoFreeStarted([keyA]));
+    t.store.dispatch(busyPickRefused());
+    expect(text(t.r.sheet)).toContain(
+      'Complete copies are still being freed, so no scan was started. Pick again once that is done, or tap Stop.'
+    );
+    // Only the free's line is a live region: the sheet is redrawn as each
+    // card settles, and the sentence must not be announced each time.
+    expect(t.r.sheet.querySelectorAll('[role="status"]')).toHaveLength(1);
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    t.store.dispatch(autoFreeEnded());
+    expect(text(t.r.sheet)).not.toContain('no scan was started');
+  });
+
+  // Why this test matters: a free held off by a write does not wait for a
+  // scan; telling the user to scan again would send them the wrong way.
+  it('says a held-off free runs once the write in progress ends', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(writeStarted(keyB));
+    t.store.dispatch(autoFreeStarted([keyA]));
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed once the write or delete in progress ends'
+    );
+    expect(text(t.r.sheet)).not.toContain('after the next finished scan');
+  });
+
+  // Why this test matters: a held-off free runs once no card is busy and
+  // "Complete all" has ended; while only "Complete all" holds it, the line
+  // must name that, not a write that is no longer running.
+  it('names what holds a deferred free off: a busy card or "Complete all"', () => {
+    const t = setup();
+    const C = { scenarioName: 'park', sessionName: 'recording-c' };
+    const keyC = 'scenarios/park/recording-c';
+    t.store.dispatch(
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+        unlisted: [
+          { ...B, recordedAt: null },
+          { ...C, recordedAt: null },
+        ],
+      })
+    );
+    matchComplete(t, keyA);
+    t.store.dispatch(queueStarted([keyB, keyC]));
+    t.store.dispatch(writeStarted(keyB));
+    t.store.dispatch(autoFreeStarted([keyA]));
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed once the write or delete in progress ends.'
+    );
+    // The write settled, and "Complete all" still has a card to do.
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed once "Complete all" ends.'
+    );
+    expect(text(t.r.sheet)).not.toContain('in progress ends');
+  });
+
+  // Why this test matters: the title must not claim copies are being freed
+  // while they only wait for the next scan.
+  it('titles waiting copies apart from copies being freed', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(lossStarted([keyB]));
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'lost',
+        notice: { kind: 'gone', text: 'gone' },
+      })
+    );
+    const title = () => text(t.r.sheet.querySelector('h1') as Element);
+    expect(title()).toBe('Complete copies wait to be freed');
+    t.store.dispatch(autoFreeStarted([keyA]));
+    expect(title()).toBe('Freeing complete copies');
+  });
+
+  // Why this test matters: while only complete copies are left (waiting or
+  // being freed) the list is empty; a "0 of 0 decided" count over it says
+  // nothing, as "All 0 decided" did once the copies were freed.
+  it('shows no decided count over an empty list while copies wait or are freed', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    matchComplete(t, keyB);
+    expect(t.r.sheet.querySelectorAll('article')).toHaveLength(0);
+    expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
+    expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+    t.store.dispatch(autoFreeStarted([keyA, keyB]));
+    expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
+    expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+  });
+
+  // Why this test matters: the stop note counts what the user must still
+  // decide; a complete copy that only waits to be freed is not one of them.
+  it('counts only cards to decide in the "Complete all" stop note', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    t.store.dispatch(queueStarted([keyB]));
+    t.store.dispatch(writeStarted(keyB));
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'open',
+        notice: { kind: 'warn', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet.querySelector('.foot-note') as Element)).toBe(
+      '"Complete all" stopped at recording-b. 1 still needs a decision.'
+    );
+  });
+
+  // Why this test matters: once every card was freed the list is empty, and
+  // "All 0 decided" or "Every recording below" would describe nothing.
+  it('says nothing is left to decide over an empty list', () => {
+    const t = setup();
+    t.load();
+    matchComplete(t, keyA);
+    matchComplete(t, keyB);
+    t.store.dispatch(autoFreeStarted([keyA, keyB]));
+    for (const key of [keyA, keyB]) {
+      t.store.dispatch(
+        cardSettled({ key, phase: 'done', notice: { kind: 'ok', text: 'x' } })
+      );
+    }
+    expect(text(t.r.sheet)).toContain('Nothing left to decide');
+    expect(text(t.r.sheet)).not.toContain('All 0 decided');
+    expect(text(t.r.sheet)).not.toContain('Every recording below');
+
+    const u = setup();
+    u.load();
+    matchComplete(u, keyA);
+    u.store.dispatch(autoFreeStarted([keyA]));
+    u.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    u.store.dispatch(lossStarted([keyB]));
+    u.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'lost',
+        notice: { kind: 'gone', text: 'g' },
+      })
+    );
+    expect(text(u.r.sheet)).toContain('All 1 decided');
   });
 });

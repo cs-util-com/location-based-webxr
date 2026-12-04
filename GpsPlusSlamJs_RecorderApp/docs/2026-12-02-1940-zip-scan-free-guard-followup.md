@@ -23,9 +23,22 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 ## Timings not measured on a phone
 
 - The per-file read time and the release time (folder walk and recursive delete) of a real recording on a phone are not measured. The tests sweep them on a fake clock (up to 900 ms per file, a release up to 30 s, 96 copies of 2000 files at 15 ms per file with a 3 s release); the speed on a phone is the open number.
-- A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies hold the sheet for about half an hour with every button off. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
+- A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies would hold the free for about half an hour; Stop ends it at once, also during a stalled read, and gives the buttons back. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
 
-## A free refused by a busy card is not tried again
+## Where a busy card meets the free
 
-- The free starts only at the end of a finished scan, and it does nothing while another attempt runs. Card buttons stay usable while a scan runs, so a "Complete zip" started then can still be writing when the scan finishes. The complete copies then stay unfreed until the next finished scan.
-- The sheet says so once the write ends ("N complete copies are freed after the next finished scan"), so nothing is held without a reason. A free started again once the busy attempt settles would close the gap without another scan.
+- Card buttons stay usable while a scan runs, but `complete` and `confirmLoss` cancel the scan first, and the pick buttons are disabled while a card is busy. So a card is busy when a free starts only in two windows:
+  - a write or loss started during the `checkSpace` await between a finished scan and its free: the slice holds the free off and marks it deferred, and it runs once that card settles (the end of `complete` or `confirmLoss`, or leaving the guide), so the copies no longer wait for another scan;
+  - the free also waits while a "Complete all" guide is open, and runs once it is left.
+- A picker opened before a card turned busy can still resolve while it is. That is not a window for the free: the pick starts no scan and says why until no card is busy.
+- The free after a scan can be stopped: a release already started finishes, the read of the card in progress is cut short (it frees nothing), and the cards it did not reach wait for the next finished scan, as after a cancelled scan.
+
+## A read Stop broke off keeps its place
+
+- A card whose read Stop cut short gets no cut-off mark (a tap is no evidence of a stall), so the next free meets it in its old place. A user who tapped Stop because the free sat on a stalling copy waits out its 20 s once more before the other copies are reached.
+- Possible improvement: remember the card Stop was tapped on and read it last next time, with no notice and no cut-off claim.
+
+## A thrown release during the free says "Matching zips failed"
+
+- When `deps.release` throws inside the free after a scan, the error reaches the scan's catch, which shows "Matching zips failed. No files were changed." That can be untrue: the scan itself finished, and a release may have deleted part of a browser copy before it threw.
+- Open item: catch a thrown release per card in the free, keep that card with its own reason, and leave the scan's summary as it was.

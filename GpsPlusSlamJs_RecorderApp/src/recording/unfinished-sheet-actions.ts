@@ -31,7 +31,10 @@ import {
   cardZipRechecked,
   dialogClosed,
   dialogOpened,
+  autoFreeEnded,
   autoFreeStarted,
+  autoFreeStopped,
+  busyPickRefused,
   lossStarted,
   matchScanFinished,
   matchScanNoticed,
@@ -39,6 +42,7 @@ import {
   matchScanStarted,
   queueStarted,
   queueStopped,
+  isBusy,
   selectShownCards,
   selectUnfinishedSheet,
   sheetClosed,
@@ -209,6 +213,9 @@ export interface UnfinishedSheetActions {
   matchFiles(): Promise<void>;
   /** Stop an active zip matching scan (a stopped scan frees nothing). */
   cancelMatch(): void;
+  /** Stop the free of complete copies after the card in progress; the
+   *  rest wait for the next finished scan. */
+  stopFree(): void;
   closeDialog(): void;
   /** "Continue to setup", once every card is decided. */
   close(): void;
@@ -357,6 +364,8 @@ interface ReadDeadline {
   readonly renew: () => void;
   /** Stops the clock (the read answered; a release may take its time). */
   readonly stop: () => void;
+  /** Ends the read now (Stop was tapped). */
+  readonly abort: () => void;
 }
 
 function readDeadline(): ReadDeadline {
@@ -371,6 +380,10 @@ function readDeadline(): ReadDeadline {
       timer = setTimeout(() => controller.abort(), RECHECK_TIMEOUT_MS);
     },
     stop,
+    abort: () => {
+      stop();
+      controller.abort();
+    },
   };
 }
 
@@ -443,6 +456,8 @@ export function createUnfinishedSheetActions(
    *  next free reads them after the others, so a card that always stalls
    *  costs its own wait last. */
   const cutOffKeys = new Set<string>();
+  /** The deadline of the zip read the free runs now, which Stop ends. */
+  let activeRead: ReadDeadline | null = null;
 
   function toCardMatch(outcome: ZipMatchOutcome): CardZipMatch {
     if (outcome.status === 'complete') {
@@ -829,6 +844,7 @@ export function createUnfinishedSheetActions(
       );
       return;
     }
+    if (refusedWhileBusy()) return;
     cancelMatch();
     const controller = new AbortController();
     const runId = ++matchRunId;
@@ -881,6 +897,7 @@ export function createUnfinishedSheetActions(
       return;
     }
     if (handles.length === 0) return;
+    if (refusedWhileBusy()) return;
     cancelMatch();
     const controller = new AbortController();
     const runId = ++matchRunId;
@@ -888,11 +905,25 @@ export function createUnfinishedSheetActions(
     await runMatch(zipSourcesFromPickedFiles(handles), controller, runId);
   }
 
+  /** Whether a pick that resolved now must start no scan: the pick
+   *  buttons are disabled while a card is busy, but a picker opened before
+   *  can still resolve then, and a scan must not run beside a write or a
+   *  free (it could change what they read). The sheet then says why
+   *  (`selectBusyPickNotice`) until no card is busy; the last scan's result
+   *  stays as it was. */
+  function refusedWhileBusy(): boolean {
+    if (!state().cards.some(isBusy)) return false;
+    deps.getStore().dispatch(busyPickRefused());
+    return true;
+  }
+
   /**
    * After a finished scan: frees every open card whose zip is complete, one
    * at a time, each only on a fresh read of its zip. Cards whose last read
-   * was cut off go last. Nothing starts while a scan runs or another
-   * attempt is busy (the slice refuses `autoFreeStarted`).
+   * was cut off go last. Nothing starts while a scan runs; a free held off
+   * by a busy card is marked deferred by the slice and runs once that card
+   * settles (`freeIfDeferred`). Stop ends it after the card in progress,
+   * and the cards it did not reach go back to waiting.
    */
   async function freeComplete(): Promise<void> {
     const completeKeys = state()
@@ -904,26 +935,75 @@ export function createUnfinishedSheetActions(
       ...completeKeys.filter((k) => !cutOffKeys.has(k)),
       ...completeKeys.filter((k) => cutOffKeys.has(k)),
     ];
-    if (keys.length === 0) return;
-    deps.getStore().dispatch(autoFreeStarted(keys));
-    await freeEach(keys);
+    // Dispatched with no key too: the slice then clears a deferred mark
+    // whose complete cards are gone.
+    const store = deps.getStore();
+    store.dispatch(autoFreeStarted(keys));
+    const started = state().cards.some(
+      (c) => c.phase === 'deleting' && c.autoFree
+    );
+    if (!started) return;
+    try {
+      await freeEach(keys);
+    } finally {
+      store.dispatch(autoFreeEnded());
+    }
     await checkSpace();
+  }
+
+  /** Runs a free a busy card held off, once no card is busy and no
+   *  "Complete all" waits for its next pick. Never rejects. */
+  async function freeIfDeferred(): Promise<void> {
+    const current = state();
+    if (
+      current.autoFreeStatus !== 'deferred' ||
+      current.queue !== null ||
+      current.cards.some(isBusy)
+    ) {
+      return;
+    }
+    try {
+      await freeComplete();
+    } catch (err) {
+      log.error('Freeing complete copies failed:', err);
+    }
+  }
+
+  /** A card this free still has to read and release. */
+  function isBeingFreed(
+    card: UnfinishedCard | undefined
+  ): card is UnfinishedCard {
+    return card?.phase === 'deleting' && card.zipMatch?.status === 'complete';
+  }
+
+  const isStopping = () => state().autoFreeStatus === 'stopping';
+
+  /** The zip may have been replaced or deleted since it was matched: only a
+   *  match read again just now frees the browser copy. Each card gets its
+   *  own deadline (recheckMatch stops it), which Stop can end at once: the
+   *  read is read-only, and a card is freed only on a read that ran to its
+   *  end. */
+  async function readAgain(card: UnfinishedCard): Promise<Recheck> {
+    const deadline = readDeadline();
+    activeRead = deadline;
+    try {
+      return await recheckMatch(card, deadline);
+    } finally {
+      activeRead = null;
+    }
   }
 
   async function freeEach(keys: readonly string[]): Promise<void> {
     for (const key of keys) {
+      // Stop ends the free here, between cards: a release already started
+      // has finished.
+      if (isStopping()) break;
       const card = cardOf(key);
-      if (
-        card === undefined ||
-        card.phase !== 'deleting' ||
-        card.zipMatch?.status !== 'complete'
-      ) {
-        continue;
-      }
-      // The zip may have been replaced or deleted since it was matched:
-      // only a match read again just now frees the browser copy.
-      // Each card gets its own deadline; recheckMatch stops it.
-      const recheck = await recheckMatch(card, readDeadline());
+      if (!isBeingFreed(card)) continue;
+      const recheck = await readAgain(card);
+      // Stop cut this read short: it frees nothing and says nothing; the
+      // card waits for the next free with the cards not reached.
+      if (recheck.kind === 'unread' && isStopping()) break;
       if (recheck.kind === 'unread' && recheck.cutOff) cutOffKeys.add(key);
       else cutOffKeys.delete(key);
       if (recheck.kind === 'unread') keepUnread(card, recheck.cutOff);
@@ -1086,6 +1166,14 @@ export function createUnfinishedSheetActions(
   }
 
   async function complete(key: string, target: CompleteTarget): Promise<void> {
+    await completeCard(key, target);
+    await freeIfDeferred();
+  }
+
+  async function completeCard(
+    key: string,
+    target: CompleteTarget
+  ): Promise<void> {
     const card = cardOf(key);
     if (card === undefined || card.phase !== 'open') return;
     cancelMatch();
@@ -1188,6 +1276,7 @@ export function createUnfinishedSheetActions(
   function closeGuide(): void {
     deps.getStore().dispatch(dialogClosed());
     deps.getStore().dispatch(queueStopped());
+    void freeIfDeferred();
   }
 
   function askLoss(keys: readonly string[]): void {
@@ -1238,6 +1327,7 @@ export function createUnfinishedSheetActions(
       );
     }
     await checkSpace();
+    await freeIfDeferred();
   }
 
   return {
@@ -1251,6 +1341,10 @@ export function createUnfinishedSheetActions(
     matchFolder,
     matchFiles,
     cancelMatch,
+    stopFree: () => {
+      deps.getStore().dispatch(autoFreeStopped());
+      if (isStopping()) activeRead?.abort();
+    },
     closeDialog: () => deps.getStore().dispatch(dialogClosed()),
     close: () => {
       matchedZips.clear();
