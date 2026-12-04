@@ -718,7 +718,9 @@ describe("the drag maths", () => {
     expect(angleDiffDeg(350, 10)).toBeCloseTo(20, 9);
     expect(angleDiffDeg(10, 350)).toBeCloseTo(-20, 9);
     // Why: the documented range is [-180, 180); a half turn either way
-    // reads as -180, never +180.
+    // reads as -180, never +180. The framework's `bearingDeltaDeg` gives
+    // +180 there; the two are kept apart until the follow-up note in
+    // docs/ is worked, so this pins the value the knob code relies on today.
     expect(angleDiffDeg(0, 180)).toBe(-180);
     expect(angleDiffDeg(180, 0)).toBe(-180);
     expect(angleDiffDeg(0, 179)).toBe(179);

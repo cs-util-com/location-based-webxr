@@ -25,7 +25,8 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
 - `KEY_STEPS` - nudge 0.1 m (Shift 1 m), turn 5 degrees (Shift 15), lift
   0.1 m (Shift 1 m).
 - `norm360(deg)` (the framework's `normalizeBearingDeg`: [0, 360), an
-  in-range value exactly), `angleDiffDeg(a, b)` (signed, in [-180, 180): a half turn is -180),
+  in-range value exactly), `angleDiffDeg(a, b)` (signed, in [-180, 180):
+  a half turn is -180, where the framework's `bearingDeltaDeg` gives +180),
   `compassDeg(from, to)` (a bearing in degrees clockwise from north; world
   x east, z south).
 - `gizmoLayout(subject, metresPerPx)` -> `GizmoLayout`. The subject is a
