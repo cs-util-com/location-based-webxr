@@ -142,8 +142,9 @@ tiles (below).
   - `GET /` - what the service is (its paths built from the schema version,
     as the routes are), the ODbL notice naming the OpenStreetMap
     contributors, and the source repository.
-  - `<schema>` is the query schema version (`TILE_SCHEMA_VERSION` in
-    `tile-cell.ts`); a path of another version is an ordinary `404`.
+  - `<schema>` is the query schema version; the paths come from the Osm
+    package's `source/osm-tiles-routes.ts`, which the client builds its
+    URLs from too. A path of another version is an ordinary `404`.
   - Anything else `404`; a wrong method `405`.
 - `rateLimitKey(ip)` - the limiter key above; an address it cannot read
   is kept as it came, never folded into a shared key.
@@ -218,3 +219,11 @@ marker sending again, the open-verify bound, and
 a property that no sequence of reports, run through the real verify and
 refetch steps over days with the upstream up or down, removes a good
 stored tile.
+
+`client-contract.test.ts`: the Osm library's `StaticTileSource` against
+these routes, one test per path it uses: a stored tile read, a missing tile's
+fill queued, a bad tile's report queuing a verify.
+
+`routes.escape.test.ts`: the path patterns take the shared route constants
+as literal text; with a `.` in moved prefixes, a lookalike path neither
+reads a stored tile nor queues a fill or verify.

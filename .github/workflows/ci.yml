@@ -18,6 +18,11 @@ name: CI
 #
 # A run on `main` records the timing tables and uploads them as artifacts;
 # nothing in this workflow writes to the repository (scripts/test-timing/README.md).
+#
+# The `select` job prints what a run selected by the change would run
+# (scripts/ci/affected.mjs: the changed packages, their dependents, the
+# packages that serve them, and the matrix entries of scripts/ci/jobs.mjs that
+# hold them). It changes no other job: every job below still runs.
 on:
   push:
     branches: [main]
@@ -116,6 +121,45 @@ jobs:
       # cascade's `check:deadcode` stage, which no job below repeats.
       - name: Check for dead code
         run: pnpm run check:deadcode
+
+  # Prints, to the log and the step summary, the jobs and scripts a run
+  # selected by the change would run. The base is the tier's (a pull
+  # request's base, a dispatch's input, else a dispatch's merge base with
+  # main), then a push's previous tip, then the previous commit: a base too
+  # close to the head would select too little. A base the runner cannot fetch
+  # or diff prints the whole set. Two commits deep, plus the base, is all a
+  # diff of two trees needs; the selector reads Node built-ins only, so
+  # nothing is installed.
+  select:
+    name: Affected packages (shadow)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "26"
+      - name: Print what a change-based run would run
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$BASE" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"
+          fi
+          if [ -z "$BASE" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            BASE="$BEFORE"
+          fi
+          if [ -z "$BASE" ]; then
+            BASE=$(git rev-parse HEAD^)
+          elif git fetch --no-tags --depth=1 origin "$BASE"; then
+            BASE=$(git rev-parse FETCH_HEAD)
+          fi
+          node scripts/ci/affected.mjs --base "$BASE" --step-summary
 
   # The root cascade (`pnpm test`) split into parallel jobs: one serial job
   # took 3.4-4.1 h, and a red stage hid every package after it. Each job runs the SAME package gates a
@@ -401,7 +445,7 @@ jobs:
   # runner in the concurrency group.
   ci-result:
     name: CI result
-    needs: [deadcode, test]
+    needs: [deadcode, select, test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
