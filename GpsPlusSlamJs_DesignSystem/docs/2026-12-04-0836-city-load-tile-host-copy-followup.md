@@ -33,8 +33,9 @@
     The local gate takes its dependents from the import graph
     (`scripts/test-changed/impact-graph.mjs`, over the dependency fields
     that `scripts/test-changed/workspace-tree.mjs` reads), so only an Osm
-    change that reaches `osm-tiles-routes` or the Osm `package.json` would
-    run this package's gate, as a dependent, so without its browser stages
+    change that reaches `osm-tiles-routes`, or touches a file that runs the
+    Osm package's whole suite (a manifest, tsconfig or config; the list is
+    `FULL_SUITE_RULES` in `impact-graph.mjs`), would run this package's gate, as a dependent, so without its browser stages
     (only a served-by edge selects its browser suite): its static checks and
     unit tests, a small cost paid on those Osm commits for a script no gate
     runs.
