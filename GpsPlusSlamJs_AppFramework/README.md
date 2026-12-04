@@ -408,8 +408,8 @@ Everything needed to turn a printed QR code into a high-precision position obser
   - `captureGpsAnchorSample(options)` — Sample a paired AR pose + GPS point for anchoring.
 - **Replay**
   - `replayRecording(store, blob)` — Replay a ZIP recording into a store.
-  - `ReplayEngine` — Lower-level timed action playback with pause/resume/speed.
-  - `extractActionTimestamp(...)` / `computeInterActionDelay(...)` — Replay timing helpers.
+  - `ReplayEngine` — Lower-level timed action playback with pause/resume/speed; `new ReplayEngine({ timestampOf })` paces by an app's own reader (`startReplaySession` takes the same option).
+  - `extractActionTimestamp(...)` / `payloadEpochTimestamp(...)` / `computeInterActionDelay(...)` — Replay timing helpers. `extractActionTimestamp` knows the framework's actions only; an app's reader handles its own timed actions (`payloadEpochTimestamp` for one timed by `payload.timestamp`) and hands every other action to it.
   - Deep-import `…/state/replay-session` and `…/state/replay-occupancy-subscriber` for the desktop-replay composer — deliberately kept out of this barrel so that importing `state` does not eagerly pull in the AR/scene stack.
 - **Tracking state**
   - `trackingReducer`, `poseReceived`, `poseLost`, `originReset`, `resetTracking` — The AR tracking state machine.

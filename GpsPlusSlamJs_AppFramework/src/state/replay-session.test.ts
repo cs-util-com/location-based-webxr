@@ -153,6 +153,36 @@ describe('startReplaySession', () => {
     session.dispose();
   });
 
+  it('paces the replay by the timestamp reader it is given', async () => {
+    // Why: a consumer replaying recordings with timed actions of its own
+    // (the PhysicsDemo replays Recorder recordings) passes a reader here;
+    // the session must hand it to its engine, or the real gap around each
+    // such action is skipped.
+    vi.useFakeTimers();
+    try {
+      const onProgress = vi.fn();
+      const session = startReplaySession({
+        actions: [
+          { type: 'app/mark', payload: { timestamp: 1_000 } },
+          { type: 'app/mark', payload: { timestamp: 3_000 } },
+        ],
+        container,
+        occupancy: { enabled: false },
+        timestampOf: (action) =>
+          (action.payload as { timestamp: number }).timestamp,
+        onProgress,
+      });
+      void session.play(1);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(onProgress).toHaveBeenLastCalledWith(1, 2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onProgress).toHaveBeenLastCalledWith(2, 2);
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('builds no occupancy grid when occupancy is disabled', () => {
     const session = startReplaySession({
       actions: [],

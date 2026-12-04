@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DepthPoint, DepthSample } from '../types/ar-types';
+import { recordDepthSample } from '../state/recording-slice';
 import {
   DEPTH_SAMPLE_ACTION_TYPE,
   MAX_PACKED_GRID_SIZE,
@@ -66,6 +67,28 @@ function roundTrip(action: unknown): unknown {
 }
 
 const f32 = (i: number) => Math.fround(0.25 + i * 0.0173);
+
+describe('the depth sample action type', () => {
+  // Why: the codec recognises a depth sample by its action type, both when
+  // the apps dispatch one and when a recording is read back from disk. The
+  // recordings already written spell the type as below and cannot follow a
+  // rename of the slice action: after one, every existing recording would
+  // read as unpacked depth samples with no points, and no error anywhere.
+  it('is the type every recording on disk spells', () => {
+    expect(DEPTH_SAMPLE_ACTION_TYPE).toBe('recording/recordDepthSample');
+    expect(recordDepthSample.type).toBe(DEPTH_SAMPLE_ACTION_TYPE);
+  });
+
+  it('packs the action the recording slice creates, and reads it back', () => {
+    const action = recordDepthSample(sample(grid(4, f32)));
+    const packed = packDepthAction(action) as {
+      payload: { points: unknown[]; grid?: unknown };
+    };
+    expect(packed.payload.grid).toBeDefined();
+    expect(packed.payload.points).toEqual([]);
+    expect(roundTrip(action)).toEqual(asJson(action));
+  });
+});
 
 describe('packDepthAction', () => {
   // Why: the gain S2 exists for - the Tour Viewer's 16 x 16 sample without

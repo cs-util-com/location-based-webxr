@@ -56,7 +56,7 @@ keep, and no consumer passed any of the three.
     group's matrix is) through the FIRST MATURE alignment at or after
     the placement: the first whose session GPS extent (`getGpsExtentM`)
     reaches `matureGpsExtentM` (default 40 m, the shared
-    `../state/alignment-maturity.ts`). An object placed after the session
+    `../utils/alignment-maturity.ts`). An object placed after the session
     matured is fixed through the alignment read when the anchor is CREATED
     (its placement), not a later one. While it waits the object is never
     touched, so it stays rigid where it was placed. `settleNow()` is the

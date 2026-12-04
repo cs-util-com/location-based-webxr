@@ -159,6 +159,8 @@ const entryFiles = [
   'src/ar/nue-webxr-conversions.ts',
   'src/ar/webxr-nue-basis.ts',
   'src/ar/webxr-session.ts',
+  // Re-exports the probe from sensors/ (below), so the published
+  // `./ar/webxr-support-probe` path keeps working.
   'src/ar/webxr-support-probe.ts',
   'src/ar/xr-camera-texture.ts',
   'src/ar/xr-error-handler.ts',
@@ -208,6 +210,8 @@ const entryFiles = [
   // pin; built so the typed Globe package can import it through `./sensors/*`.
   'src/sensors/permission-state.ts',
   'src/sensors/absolute-orientation.ts',
+  // The timeout-guarded immersive-ar probe, deep-imported by the demos.
+  'src/sensors/webxr-support-probe.ts',
 
   // state/
   'src/state/index.ts',
@@ -240,14 +244,11 @@ const entryFiles = [
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',
-  // The session GPS extent the Recorder's QR mint reads (D28 revised).
+  // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',
-  // The maturity floor and the first-mature-alignment pick (D28 revised,
-  // D33), deep-imported by the Tour Viewer's authoring settle.
+  // Re-export the alignment maturity and position precision modules from
+  // utils/ (below), so their published `./state/*` paths keep working.
   'src/state/alignment-maturity.ts',
-  // One judgement of position precision for every app ("code", GPS with a
-  // number, or none) and whether it can tell two targets apart; deep-
-  // imported by apps via the `./state/*` wildcard.
   'src/state/position-precision.ts',
 
   // storage/
@@ -353,6 +354,14 @@ const entryFiles = [
 
   // utils/
   'src/utils/index.ts',
+  // The maturity floor and the first-mature-alignment pick, deep-imported
+  // by the Tour Viewer's authoring settle.
+  'src/utils/alignment-maturity.ts',
+  // One judgement of position precision for every app ("code", GPS with a
+  // number, or none) and whether it can tell two targets apart. Apps reach
+  // it through `./utils/*`, or through `./state/*`, whose
+  // `state/position-precision.ts` re-exports it.
+  'src/utils/position-precision.ts',
   // The build-stamp reader, deep-imported by the RecorderApp and the Tour
   // Viewer (moved from the RecorderApp 2026-09-28).
   'src/utils/build-info.ts',
