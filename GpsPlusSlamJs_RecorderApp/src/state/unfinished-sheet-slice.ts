@@ -142,7 +142,8 @@ export interface UnfinishedSheetState {
   /** Current or last read-only zip matching scan, or null before any scan. */
   readonly matchScan: MatchScanState | null;
   /** The automatic free of complete copies: 'stopping' once Stop was
-   *  tapped (it ends after the card in progress), 'deferred' when a busy
+   *  tapped (it ends at once; a release already started finishes first),
+   *  'deferred' when a busy
    *  card held a free off (it runs once that card settles), else null. */
   readonly autoFreeStatus: 'stopping' | 'deferred' | null;
   /** A zip pick resolved while a card was busy and started no scan; shown
@@ -593,14 +594,16 @@ const unfinishedSheetSlice = createSlice({
       const names = d === null ? [] : d.kind === 'guide' ? [d.key] : d.keys;
       if (names.some((k) => freeing.has(k))) state.dialog = null;
     },
-    /** Stop was tapped: the free ends after the card in progress. */
+    /** Stop was tapped: the free ends at once; a release already started
+     *  finishes. */
     autoFreeStopped(state) {
       if (state.cards.some((c) => c.phase === 'deleting' && c.autoFree)) {
         state.autoFreeStatus = 'stopping';
       }
     },
-    /** The free ended (all done or stopped): a card it did not reach goes
-     *  back to waiting for the next finished scan. */
+    /** The free ended (all done or stopped): a card still `deleting` (not
+     *  reached, or its read cut short by Stop) goes back to waiting for the
+     *  next finished scan. */
     autoFreeEnded(state) {
       for (const c of state.cards) {
         if (c.phase !== 'deleting' || !c.autoFree) continue;

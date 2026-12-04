@@ -579,7 +579,39 @@ function queueStopText(state: UnfinishedSheetState): string | null {
 /** The foot while a card needs a decision. */
 function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   const shown = selectShownCards(state);
-  const total = shown.length;
+  const parts: HTMLElement[] = [];
+  // While only complete copies are left (waiting or being freed) the list
+  // is empty: a count over it says nothing, and no button applies to it.
+  if (shown.length > 0) {
+    const decided = shown.filter((c) => !isUndecided(c)).length;
+    const meta = el('div', 'foot-meta');
+    meta.append(
+      dotsOf(state),
+      el('span', '', `${decided} of ${shown.length} decided`)
+    );
+    parts.push(meta);
+  }
+  const stopNote = queueStopText(state);
+  if (stopNote !== null) {
+    const note = el('p', 'foot-note', stopNote);
+    note.setAttribute('role', 'status');
+    parts.push(note);
+  }
+  if (shown.length > 0) parts.push(footRow(state, shown));
+  const lock = el('p', 'foot-lock');
+  lock.append(
+    icon('lock'),
+    'A new recording can start once each one has a decision.'
+  );
+  parts.push(lock);
+  return parts;
+}
+
+/** The foot's buttons over a list that is not empty. */
+function footRow(
+  state: UnfinishedSheetState,
+  shown: readonly UnfinishedCard[]
+): HTMLElement {
   const open = shown.filter((c) => c.phase === 'open').length;
   const openComplete = shown.filter(
     (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
@@ -587,18 +619,6 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
   const openToComplete = open - openComplete;
   const busy = state.cards.some(isBusy);
   const shownBusy = shown.some(isBusy);
-  const decided = shown.filter((c) => !isUndecided(c)).length;
-  const meta = el('div', 'foot-meta');
-  meta.append(dotsOf(state), el('span', '', `${decided} of ${total} decided`));
-  // While only complete copies are left (waiting or being freed) the list
-  // is empty, and a count over it says nothing.
-  const parts: HTMLElement[] = total === 0 ? [] : [meta];
-  const stopNote = queueStopText(state);
-  if (stopNote !== null) {
-    const note = el('p', 'foot-note', stopNote);
-    note.setAttribute('role', 'status');
-    parts.push(note);
-  }
   const off = busy || open === 0;
   const row = el('div', 'foot-row');
   if (shownBusy || openToComplete > 0) {
@@ -625,13 +645,7 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
       )
     );
   }
-  const lock = el('p', 'foot-lock');
-  lock.append(
-    icon('lock'),
-    'A new recording can start once each one has a decision.'
-  );
-  parts.push(row, lock);
-  return parts;
+  return row;
 }
 
 function foot(state: UnfinishedSheetState): HTMLElement {
@@ -735,7 +749,8 @@ function scanLines(scan: UnfinishedSheetState['matchScan']): HTMLElement[] {
 }
 
 /** The free in progress, with Stop. Stop stays usable while the pick
- *  buttons are disabled: it ends the free after the card in progress. */
+ *  buttons are disabled: it ends the free at once, and only a delete
+ *  already started finishes first. */
 function freeingLine(state: UnfinishedSheetState, left: number): HTMLElement {
   const stopping = state.autoFreeStatus === 'stopping';
   const line = el('div', 'notice n-info match-progress');
@@ -745,7 +760,7 @@ function freeingLine(state: UnfinishedSheetState, left: number): HTMLElement {
       'p',
       '',
       stopping
-        ? 'Stopping after the copy in progress…'
+        ? 'Stopping: a copy already being deleted finishes first…'
         : `Freeing complete copies, ${left} left…`
     )
   );

@@ -31,14 +31,16 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
   - a write or loss started during the `checkSpace` await between a finished scan and its free: the slice holds the free off and marks it deferred, and it runs once that card settles (the end of `complete` or `confirmLoss`, or leaving the guide), so the copies no longer wait for another scan;
   - the free also waits while a "Complete all" guide is open, and runs once it is left.
 - A picker opened before a card turned busy can still resolve while it is. That is not a window for the free: the pick starts no scan and says why until no card is busy.
-- The free after a scan can be stopped: a release already started finishes, the read of the card in progress is cut short (it frees nothing), and the cards it did not reach wait for the next finished scan, as after a cancelled scan.
+- The free after a scan can be stopped, and it ends at once: a release already started finishes, the read of the card in progress is cut short at whichever step it is (it frees nothing), and the cards it did not free wait for the next finished scan, as after a cancelled scan.
 
 ## A read Stop broke off keeps its place
 
 - A card whose read Stop cut short gets no cut-off mark (a tap is no evidence of a stall), so the next free meets it in its old place. A user who tapped Stop because the free sat on a stalling copy waits out its 20 s once more before the other copies are reached.
 - Possible improvement: remember the card Stop was tapped on and read it last next time, with no notice and no cut-off claim.
 
-## A thrown release during the free says "Matching zips failed"
+## A thrown release outside the free
 
-- When `deps.release` throws inside the free after a scan, the error reaches the scan's catch, which shows "Matching zips failed. No files were changed." That can be untrue: the scan itself finished, and a release may have deleted part of a browser copy before it threw.
-- Open item: catch a thrown release per card in the free, keep that card with its own reason, and leave the scan's summary as it was.
+- The free after a scan catches a release that throws per card: the card stays listed with its own warning that the browser copy may be partly removed while its zip is complete, and the free goes on. Two other callers of `deps.release` do not:
+  - in `settleWritten` (after a verified write), a thrown release reaches the catch of `completeCard`, which says "Writing failed. The zip on your phone is unchanged", although the zip was written and verified and part of the browser copy may be gone;
+  - in `confirmLoss`, a thrown release rejects the action, which is documented as never rejecting, and the card it threw on and the cards after it stay `deleting`, so every button stays off until a reload.
+- Open item: catch the release per card in both, with a notice that says what may have happened.
