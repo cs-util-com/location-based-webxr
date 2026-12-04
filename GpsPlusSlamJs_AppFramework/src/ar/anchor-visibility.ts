@@ -313,6 +313,9 @@ export function isAnchorInView(
   const poseStretch = maxStretch(pose);
   scratchInvAnchor.copy(anchor.matrixWorld).invert();
   const invStretch = maxStretch(scratchInvAnchor);
+  // The three agree here, filled together, for every skinned entry below.
+  anchorFrame.matrix = anchor.matrixWorld;
+  anchorFrame.inverseStretch = invStretch;
   for (const entry of cache.entries) {
     const mask = entrySphereInAnchor(entry, anchor, invStretch);
     if (mask === 0) continue;
@@ -381,7 +384,7 @@ function entrySphereInAnchor(
     return memberMask(entry);
   }
   if (!isCounted(entry.mesh, anchor)) return 0;
-  skinnedSphereInAnchor(entry, anchor, invStretch);
+  skinnedSphereInAnchor(entry);
   return entry.mesh.layers.mask;
 }
 
@@ -567,23 +570,22 @@ function nonAttenuatedSpriteSlope(sprite: THREE.Sprite): number {
   return isNonAttenuatedSprite(sprite) ? spriteSpread(sprite) : 0;
 }
 
-/** The anchor's frame for `skinnedWorldSphere`, refilled per test (no allocation). */
+/**
+ * The tested anchor's frame for `skinnedWorldSphere`: `isAnchorInView`
+ * fills it together with `scratchInvAnchor`, its inverse, before the
+ * entries are tested, so no call allocates. Its matrix until then is a
+ * placeholder.
+ */
 const anchorFrame: BoxFrame = {
   matrix: new THREE.Matrix4(),
   inverse: scratchInvAnchor,
   inverseStretch: 1,
 };
 
-function skinnedSphereInAnchor(
-  entry: SkinnedEntry,
-  anchor: THREE.Object3D,
-  invStretch: number
-): void {
-  anchorFrame.matrix = anchor.matrixWorld;
-  anchorFrame.inverseStretch = invStretch;
+function skinnedSphereInAnchor(entry: SkinnedEntry): void {
   skinnedWorldSphere(entry.mesh, entry.bound, anchorFrame, scratchCentre);
-  scratchCentre.applyMatrix4(scratchInvAnchor);
-  scratchRadius *= invStretch;
+  scratchCentre.applyMatrix4(anchorFrame.inverse);
+  scratchRadius *= anchorFrame.inverseStretch;
 }
 
 /**
@@ -1498,7 +1500,9 @@ const skinG = new THREE.Matrix4();
 /**
  * A frame that turns with the subtree (the anchor's or a merge root's
  * world matrix), its inverse and the inverse's `maxStretch`, all in the
- * caller's hands already.
+ * caller's hands already. The three must agree (`inverse` the inverse of
+ * `matrix`, `inverseStretch` its stretch); a mismatch puts the sphere in
+ * the wrong frame without an error, so each caller fills them in one place.
  */
 interface BoxFrame {
   matrix: THREE.Matrix4;

@@ -789,7 +789,16 @@ describe('anchor-visibility properties', () => {
       [5000, 0, 0],
       [Math.PI, 0, 0]
     );
-    expect(after).toBe(before);
+    // The answers are pinned too, and the part is in once the view is
+    // widened by 8 deg: it sits just outside a side plane, where the size
+    // of its sphere decides. A later change that moved it far from the view
+    // would fail here instead of leaving this green while covering nothing.
+    expect(before).toBe(false);
+    expect(after).toBe(false);
+    const built = buildScene(RIGID_SKINNED_CASE);
+    weightsSummingToOne(built.scene);
+    built.mutateLive();
+    expect(predicate(built, createAnchorBoundsCache(), false, 8)).toBe(true);
   });
 });
 
