@@ -28,7 +28,7 @@ class FrameTileVisualizer {
   // `FrameTile` is a local alias for the framework's `ArImageCapture`
   // (the shape `selectFrameTilesInWebXR` produces).
   addTile(frame: FrameTile, texture: THREE.Texture): void;
-  clear(): void; // remove all tiles, keep the basis node (reused after store-swap)
+  clear(): void; // remove all tiles, keep the basis node (reused for the next recording)
   dispose(): void; // clear() + detach the basis node from arSpaceNode
   getCount(): number;
 }

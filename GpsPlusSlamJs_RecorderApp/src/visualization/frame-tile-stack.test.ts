@@ -53,9 +53,9 @@ import {
 } from './frame-tile-stack';
 
 const arWorldGroup = { name: 'arWorldGroup' } as unknown as never;
-const storeRef = {
-  get: () => null,
-} as unknown as FrameTileStackDeps['storeRef'];
+const store = {
+  getState: () => null,
+} as unknown as FrameTileStackDeps['store'];
 const blobSource = (): Promise<Blob | null> => Promise.resolve(null);
 
 function wirerOptions() {
@@ -76,7 +76,7 @@ describe('wireFrameTileStack', () => {
   it('capped (live): constructs the visualizer on arWorldGroup with the cap and feeds it', () => {
     wireFrameTileStack({
       arWorldGroup,
-      storeRef,
+      store,
       blobSource,
       divisor: 2,
       maxTiles: 50,
@@ -88,13 +88,13 @@ describe('wireFrameTileStack', () => {
   });
 
   it('uncapped (replay): constructs the visualizer with NO options object', () => {
-    wireFrameTileStack({ arWorldGroup, storeRef, blobSource, divisor: 2 });
+    wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 2 });
     expect(mockCtor).toHaveBeenCalledTimes(1);
     expect(mockCtor.mock.calls[0]).toHaveLength(1);
   });
 
   it('decodes with the display divisor and logs a decode failure by file name', async () => {
-    wireFrameTileStack({ arWorldGroup, storeRef, blobSource, divisor: 4 });
+    wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 4 });
     const blob = new Blob(['x']);
     await wirerOptions().decodeTexture(blob);
     expect(mockDecode).toHaveBeenCalledWith(blob, 4);
@@ -116,7 +116,7 @@ describe('wireFrameTileStack', () => {
       throw new Error('wiring failed');
     });
     expect(() =>
-      wireFrameTileStack({ arWorldGroup, storeRef, blobSource, divisor: 2 })
+      wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 2 })
     ).toThrow('wiring failed');
     expect(calls).toEqual(['visualizer.dispose']);
   });
@@ -124,7 +124,7 @@ describe('wireFrameTileStack', () => {
   it('teardown unsubscribes before disposing the visualizer', () => {
     const dispose = wireFrameTileStack({
       arWorldGroup,
-      storeRef,
+      store,
       blobSource,
       divisor: 2,
     });

@@ -15,7 +15,8 @@
  * it to scale what it recognises. Without one the capture still goes,
  * without depth.
  *
- * The feed and the registry follow the store a new recording swaps in. The
+ * The feed and the registry attach again at each new recording
+ * (`followRecordings`). The
  * feed, the registry and the recent depth samples are imperative per-session
  * state (a worker, three.js objects, a sensor sample), outside the store;
  * the corrections themselves are store actions.
@@ -33,7 +34,7 @@ import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
-import type { StoreRef } from '../state/store-ref';
+import { followRecordings } from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
 
 const log = createLogger('RevisitCorrection');
@@ -76,8 +77,8 @@ export interface RevisitCorrectionWiring {
 export interface WireRevisitCorrectionDeps {
   /** The alignment-riding node whose local space is the odometry frame. */
   readonly arWorldGroup: THREE.Object3D;
-  /** Follows the store of each new recording. */
-  readonly storeRef: StoreRef<RecorderStore>;
+  /** The live store. */
+  readonly store: RecorderStore;
   /** `revisitCorrection.enabled`, read once by the caller. */
   readonly enabled: boolean;
   /** The bundled community key by default. */
@@ -130,7 +131,7 @@ function depthFor(samples: readonly DepthSample[], t: number) {
 
 export function wireRevisitCorrection({
   arWorldGroup,
-  storeRef,
+  store,
   enabled,
   licenseKey = COMMUNITY_LICENSE_KEY,
   createWorker = createRevisitWorker,
@@ -142,12 +143,11 @@ export function wireRevisitCorrection({
     return { ...OFF, logText: feed.logText };
   }
   const registry = createRevisitCorrectionRegistry({ group: arWorldGroup });
-  const attach = (store: RecorderStore) => {
-    feed.attach(store);
-    registry.attach(store);
-  };
-  attach(storeRef.get());
-  const unsubscribeSwap = storeRef.subscribe(attach);
+  const stopFollowing = followRecordings(store, (recording) => {
+    feed.attach(recording);
+    registry.attach(recording);
+    return () => {};
+  });
 
   const recentDepth: DepthSample[] = [];
   let warned = false;
@@ -180,7 +180,7 @@ export function wireRevisitCorrection({
     dispose() {
       if (disposed) return;
       disposed = true;
-      unsubscribeSwap();
+      stopFollowing();
       feed.dispose();
       registry.dispose();
       recentDepth.length = 0;

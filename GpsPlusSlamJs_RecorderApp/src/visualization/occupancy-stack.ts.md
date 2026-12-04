@@ -8,7 +8,7 @@ Builds the occupancy stack — `OccupancyGrid` + optional `OccupancyCubesVisuali
 
 - `wireOccupancyStack(deps: OccupancyStackDeps): OccupancyStackHandle`
   - `deps.arWorldGroup` — the alignment-riding parent (never the scene root: cells are raw WebXR coordinates).
-  - `deps.storeRef`, `deps.occupancy` (the options group as the call site sourced it), `deps.depthIntervalMs` (the cube-refresh throttle follows the depth cadence).
+  - `deps.store`, `deps.occupancy` (the options group as the call site sourced it), `deps.depthIntervalMs` (the cube-refresh throttle follows the depth cadence).
   - `deps.showCubes` — live: the `occupancyCubes` toggle; replay: `true`. OFF wires a no-op visualizer sink so the grid is still fed (non-visualizer consumers read it) without allocating an `InstancedMesh`.
   - `deps.logContext` — appended to the grid-update error log (`'during replay'`).
   - Returns `{ grid, dispose }`. `dispose()` unsubscribes the feed FIRST, then releases the cubes and the occluder it fed.
@@ -25,7 +25,7 @@ Builds the occupancy stack — `OccupancyGrid` + optional `OccupancyCubesVisuali
 ```ts
 const stack = wireOccupancyStack({
   arWorldGroup,
-  storeRef,
+  store,
   occupancy: options.occupancy,
   depthIntervalMs: options.depth.intervalMs,
   showCubes: options.visualization.occupancyCubes,

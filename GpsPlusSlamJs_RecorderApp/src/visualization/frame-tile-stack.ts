@@ -19,7 +19,6 @@ import type * as THREE from 'three';
 import { decodeFrameTexture } from 'gps-plus-slam-app-framework/visualization/frame-texture-decoder';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
 import {
   FrameTileVisualizer,
   type FrameTileVisualizerOptions,
@@ -31,7 +30,7 @@ const log = createLogger('Recorder');
 export interface FrameTileStackDeps {
   /** The alignment-riding parent (NOT the scene root): tile poses are raw WebXR. */
   readonly arWorldGroup: THREE.Group;
-  readonly storeRef: StoreRef<RecorderStore>;
+  readonly store: RecorderStore;
   /** Where a frame's bytes come from: the live capture cache, or the ZIP. */
   readonly blobSource: (imageFile: string) => Promise<Blob | null>;
   /** `frameTileDisplay.divisor` - the display-texture downscale. */
@@ -52,7 +51,7 @@ export interface FrameTileStackDeps {
 /** Wires the stack; the returned function unsubscribes and disposes it. */
 export function wireFrameTileStack({
   arWorldGroup,
-  storeRef,
+  store,
   blobSource,
   divisor,
   maxTiles,
@@ -69,7 +68,7 @@ export function wireFrameTileStack({
   let unsubscribe: () => void;
   try {
     unsubscribe = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture: (blob) => decodeFrameTexture(blob, divisor),

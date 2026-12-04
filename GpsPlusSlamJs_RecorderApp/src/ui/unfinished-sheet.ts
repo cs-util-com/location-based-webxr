@@ -27,7 +27,10 @@ import {
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
-import { followStore, type StoreRef } from '../state/store-ref';
+import {
+  followRecordings,
+  type CountedStore,
+} from '../state/recording-counter';
 import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
 import {
   ZIP_NAME_HINT_REASON,
@@ -1186,14 +1189,15 @@ interface SheetStore {
 }
 
 /**
- * Draw the sheet from the current store and follow every store swap; each
- * store loads the list once, when it first shows the setup screen (a new
- * store knows nothing yet, and a load counts every recording folder, which
- * a store that starts recording at once does not need). `onBlocking` hears
+ * Draw the sheet from the store and follow every new recording (the store
+ * reset); each recording loads the list once, when the store first shows
+ * the setup screen (the list may have changed since the last load, and a
+ * load counts every recording folder, which a recording that starts at
+ * once does not need). `onBlocking` hears
  * why the next recording must wait, after each change.
  */
-export function wireUnfinishedSheet<T extends SheetStore>(
-  storeRef: StoreRef<T>,
+export function wireUnfinishedSheet<T extends SheetStore & CountedStore>(
+  liveStore: T,
   roots: UnfinishedSheetRoots,
   actions: UnfinishedSheetActions,
   onBlocking: (block: StartBlock) => void,
@@ -1203,7 +1207,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     const d = selectUnfinishedSheet(
-      storeRef.get().getState() as { unfinishedSheet?: UnfinishedSheetState }
+      liveStore.getState() as { unfinishedSheet?: UnfinishedSheetState }
     ).dialog;
     // Escape leaves a dialog; the blocking sheet itself stays.
     if (d?.kind === 'guide') actions.closeGuide();
@@ -1212,7 +1216,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
   roots.sheet.addEventListener('click', onClick);
   roots.dialog.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
-  const stop = followStore(storeRef, (store) => {
+  const stop = followRecordings(liveStore, (store) => {
     let last: UnfinishedSheetState | null = null;
     let lastScreen = '';
     let dialogKey = '';

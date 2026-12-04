@@ -10,13 +10,13 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
 ## Public API
 
 - `wireQrRecording(options) → dispose()`
-  - `options.storeRef` — the active-store ref (producer + viz follow swaps).
+  - `options.store` — the live store (the viz and the fold start each recording empty by its recording counter).
   - `options.getArWorldGroup()` — parent for the debug objects.
   - `options.qr` — `{ enabled, intervalMs, captureSize }` (caller gates on `enabled`).
   - `options.setProducer(producer | null)` — receives the producer so the
     initAR `callbacks.cameraFrame.onFrame` (wired at Enter-AR) can forward frames to it.
   - returns a `dispose()` that stops capture, disposes/clears the producer (a decode or level fetch in flight then reaches no callback, QR near-frontal pose plan §61), detaches
-    the debug subscriber + swap listener, and disposes the viz.
+    the debug subscriber + recording-counter listener, and disposes the viz.
 
 ## Invariants & assumptions
 
@@ -43,7 +43,7 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   per-frame refresh - and the "scanning" row - still runs.
 - **rAF-coalesced viz updates (F3, perf-degradation fix):** per-store-action
   `debug.update()` calls are coalesced to at most one per animation frame (the
-  store bursts depth + GPS + ~8 Hz QR); the initial wire + store swaps update
+  store bursts depth + GPS + ~8 Hz QR); the initial wire + each new recording update
   synchronously for immediacy. The pending frame is cancelled on dispose.
 - **Camera pose** comes WITH each captured frame (`CapturedCameraFrame.cameraPose`,
   QR perf plan 2026-09-23, M4): the framework pairs the pixels with the pose of the
@@ -55,8 +55,9 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   to. **Projection** still comes from
   the latest depth sample (near-constant FOV; per-frame projection is open topic F).
   The observation's `imageWidth/Height` come from the detector-frame buffer.
-- **Store-swap safe:** dispatches + reads go through `storeRef.get()`, and the
-  debug subscriber re-attaches on every swap (Start Recording / replay).
+- **One store, recording by recording:** dispatches and reads go to the one
+  live store, and the debug subscriber re-attaches at every new recording (the
+  reset at Start Recording, followed through `followRecordings`).
 
 ## Tests
 
@@ -65,11 +66,11 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   `setProducer`; no pose reader passed to either producer (the frame carries the
   pose, M4) while projection/intrinsics come from the latest depth sample;
   detections dispatch RAW into the current store; debug controller driven on change
-  - re-attached across a swap; `dispose()` tears everything down. Framework
+  - re-attached at a new recording; `dispose()` tears everything down. Framework
     producer/controller are mocked.
 - `wire-qr-recording-fused.test.ts` — the b6a seams: the controller gets the
   fused stable pose, each resolved level's size reaches the fused votes, each
-  recorded raw detection is evaluated, a store swap (not the first attach)
+  recorded raw detection is evaluated, a new recording (not the first attach)
   starts fresh trackers.
 
 ## Related
@@ -116,8 +117,8 @@ would mean the first recording of the loop recorded nothing at all.
   session's GPS extent, read per detection AND per store change (once per
   animation frame, after the debug update: `sightings.noteAlignment()`), and
   never recorded. The store change is what lets a code waiting for a mature
-  alignment follow it (D28 revised; see `qr-sighting-feeder.ts.md`). A store
-  swap resets the feeder (`sightings.reset()`): the sightings and the
+  alignment follow it (D28 revised; see `qr-sighting-feeder.ts.md`). A new
+  recording resets the feeder (`sightings.reset()`): the sightings and the
   alignments kept for them go together.
 - `setSightingFeeder` — hands the sighting fold out, for the zip contributor
   and the HUD.

@@ -69,6 +69,8 @@ vi.mock('./qr-fused-votes', () => ({
 import { wireQrRecording } from './wire-qr-recording';
 
 function store(depth = true) {
+  const listeners = new Set<() => void>();
+  let recordings = 0;
   return {
     getState: () => ({
       recording: {
@@ -78,28 +80,25 @@ function store(depth = true) {
       },
       qrDetected: { maxHistory: 100, markers: {} },
       gpsData: null,
+      recordingCounter: { value: recordings },
     }),
     dispatch: vi.fn(),
-    subscribe: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    /** The reset Start Recording dispatches: the counter moves. */
+    newRecording: () => {
+      recordings += 1;
+      for (const l of [...listeners]) l();
+    },
   };
 }
 
 function wire(depth = true) {
-  let current = store(depth);
-  const swapListeners = new Set<(s: unknown) => void>();
-  const ref = {
-    get: () => current,
-    set: (s: ReturnType<typeof store>) => {
-      current = s;
-      for (const l of [...swapListeners]) l(s);
-    },
-    subscribe: (l: (s: unknown) => void) => {
-      swapListeners.add(l);
-      return () => swapListeners.delete(l);
-    },
-  };
+  const current = store(depth);
   wireQrRecording({
-    storeRef: ref as never,
+    store: current as never,
     getArWorldGroup: () => null,
     qr: {
       enabled: true,
@@ -117,7 +116,7 @@ function wire(depth = true) {
   return {
     config: capturedConfig.current!,
     store: current,
-    swap: () => ref.set(store()),
+    newRecording: () => current.newRecording(),
   };
 }
 
@@ -181,10 +180,13 @@ describe('wireQrRecording level mode votes on the fused pose (b6a)', () => {
     expect(fusedVotes.onRecorded).not.toHaveBeenCalled();
   });
 
-  it('starts new trackers when the store swaps, not on the first attach', () => {
-    const { swap } = wire();
+  it('starts new trackers at a new recording, not on the first attach', () => {
+    // Why this test matters: the fused trackers fold the current recording's
+    // detections; carried into the next recording they would vote with
+    // evidence its zip does not hold.
+    const { newRecording } = wire();
     expect(fusedVotes.resetForStore).not.toHaveBeenCalled();
-    swap();
+    newRecording();
     expect(fusedVotes.resetForStore).toHaveBeenCalledTimes(1);
   });
 });

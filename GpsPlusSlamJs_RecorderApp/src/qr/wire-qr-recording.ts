@@ -8,7 +8,7 @@
  *    `recordQrDetection` (corners + camera pose + projection + frame size +
  *    timestamp) into the CURRENT store, so the persistence middleware records it.
  *  - **Consumer (WS-5):** a `createQrDebugController` subscribed to the store
- *    (re-attaching across `Start Recording` / replay store swaps) that renders the
+ *    (re-attaching at each new recording, the store reset at `Start Recording`) that renders the
  *    derived axis+cube under `arWorldGroup`.
  *
  * **Clock domain (load-bearing — plan open topic A):** a detection's timestamp is
@@ -54,8 +54,7 @@ import {
 import type { QrCaptureOptions } from '../state/recording-options';
 import { recordQrDetection } from 'gps-plus-slam-app-framework/state';
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
-import { followStore } from '../state/store-ref';
+import { followRecordings } from '../state/recording-counter';
 import { createQrTrackingController } from 'gps-plus-slam-app-framework/ar/qr/qr-tracking-controller';
 import {
   intrinsicsFromProjection,
@@ -97,8 +96,8 @@ const VOTE_BASELINE_M = 2;
 const VOTE_COUNT = 4;
 
 export interface WireQrRecordingOptions {
-  /** The active-store ref (producer + viz follow store swaps through it). */
-  storeRef: StoreRef<RecorderStore>;
+  /** The live store (the viz starts each recording empty by its counter). */
+  store: RecorderStore;
   /** The `arWorldGroup` the debug objects parent under (`null` until ready). */
   getArWorldGroup: () => Object3D | null;
   /** QR capture settings (`enabled` is assumed true by the caller's gate). */
@@ -143,7 +142,7 @@ export interface WireQrRecordingOptions {
  */
 export function wireQrRecording(options: WireQrRecordingOptions): () => void {
   const {
-    storeRef,
+    store,
     getArWorldGroup,
     qr,
     setProducer,
@@ -171,8 +170,8 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
    * store. Subtracted below, because the count the mint reads is meant to be
    * evidence of independent GPS support and a QR vote is not that.
    *
-   * Reset on a store swap: the new store restarts its GPS list from scratch,
-   * so votes dispatched into the previous one must stop being subtracted.
+   * Reset at a new recording: the reset store restarts its GPS list from
+   * scratch, so votes dispatched before it must stop being subtracted.
    */
   let syntheticVotes = 0;
 
@@ -191,7 +190,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
   // its recent detections is stable, at that rotation. Evaluated per
   // recorded detection, so a replay rebuilds the same gate.
   const fusedVotes = createQrFusedVotes({
-    getQrState: () => storeRef.get().getState(),
+    getQrState: () => store.getState(),
     isSpent: (text) => voteBudget.isSpent(text),
   });
   /** The code the next vote batch belongs to; see `onDetection`. */
@@ -206,7 +205,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
     // re-projection of an older code's anchor, error included.
     //
     // Subtracting a session counter from a per-store list can go past zero
-    // (the list empties on a swap), hence the clamp.
+    // (the list empties on a reset), hence the clamp.
     readAlignment: () => {
       const alignment = options.readAlignment();
       return {
@@ -230,7 +229,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
   // per-frame projection source today, and FOV is near-constant per session
   // (a fresher per-frame projection is open topic F).
   const getProjectionMatrix = () =>
-    storeRef.get().getState().recording.latestDepthSample?.projectionMatrix ??
+    store.getState().recording.latestDepthSample?.projectionMatrix ??
     null;
 
   // Level-consuming mode (DEC-7): the SAME frames, but through the tracking
@@ -277,10 +276,10 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
         // and `syntheticVotes` would over-report, permanently understating
         // `alignmentSampleCount` and risking a false decline at the
         // MIN_ALIGNMENT_SAMPLES gate (PR #385 review).
-        if (storeRef.get().getState().gpsData?.zero == null) return false;
+        if (store.getState().gpsData?.zero == null) return false;
         if (!voteBudget.tryConsume(text)) return false;
         for (const vote of votes) {
-          storeRef.get().dispatch(recordGpsEvent(vote));
+          store.dispatch(recordGpsEvent(vote));
           syntheticVotes += 1;
         }
         return true;
@@ -298,7 +297,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
       onRawDetection: (raw) => {
         const projectionMatrix = getProjectionMatrix();
         if (projectionMatrix === null) return;
-        storeRef.get().dispatch(
+        store.dispatch(
           recordQrDetection({
             text: raw.text,
             timestamp: raw.timestamp,
@@ -350,7 +349,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
         detect,
         getProjectionMatrix,
         recordDetection: (observation) =>
-          storeRef.get().dispatch(recordQrDetection(observation)),
+          store.dispatch(recordQrDetection(observation)),
         // The camera-frame source owns the cadence; detect every delivered frame.
         minIntervalMs: 0,
       });
@@ -368,7 +367,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
 
   // --- Consumer / debug viz (WS-5) -----------------------------------------
   const debug = createQrDebugController({
-    getState: () => storeRef.get().getState(),
+    getState: () => store.getState(),
     getArWorldGroup,
     // One deriver, two consumers: the debug cube and the session's sighting
     // fold. A second deriver would double the PnP work and could disagree
@@ -400,32 +399,32 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
     });
   };
 
-  // Store-swap following via the shared helper (quality-review G-11). The
-  // synchronous `debug.update()` inside attach reflects pre-existing markers
-  // immediately on the initial wiring AND on every store swap (Start
-  // Recording / replay) — the two paths used to duplicate the call.
-  // The fold is DISCARDED on every store swap, and the first attach is not a
-  // swap. The accumulator lives for the whole AR session, but the recorded
-  // action stream only begins when Start Recording swaps the store: a sighting
+  // Recording following (`followRecordings`). The synchronous
+  // `debug.update()` inside attach reflects pre-existing markers immediately
+  // on the initial wiring AND at every new recording (the reset of the one
+  // store at Start Recording).
+  // The fold is DISCARDED at every new recording, and the first attach is not
+  // one. The accumulator lives for the whole AR session, but the recorded
+  // action stream only begins when Start Recording resets the store: a sighting
   // folded while the user was lining up is real evidence the phone saw, and it
   // is not in the zip. Minting from it would write a position into
   // qr/<id>.json that replaying actions/ cannot reproduce - the thing decision
   // D-A exists to prevent - and would count visits the recording does not
-  // contain. The swap also crosses an alignment-solve boundary, so the two
+  // contain. The reset also crosses an alignment-solve boundary, so the two
   // halves are not comparable evidence even in principle.
   let attached = false;
-  const stopFollowing = followStore(storeRef, (store: RecorderStore) => {
+  const stopFollowing = followRecordings(store, (recording: RecorderStore) => {
     if (attached) {
       // The sightings AND the alignments kept for them.
       sightings.reset();
       syntheticVotes = 0;
-      // The new store restarts its GPS list, so a code that spent its
+      // The new recording restarts its GPS list, so a code that spent its
       // budget against the previous one must be allowed to vote again.
       voteBudget.reset();
       fusedVotes.resetForStore();
     }
     attached = true;
-    const detach = store.subscribe(scheduleUpdate);
+    const detach = recording.subscribe(scheduleUpdate);
     debug.update();
     return detach;
   });

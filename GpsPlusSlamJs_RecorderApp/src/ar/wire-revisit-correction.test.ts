@@ -11,7 +11,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { RevisitCorrectionFeedOptions } from 'gps-plus-slam-app-framework/ar/revisit-correction-feed';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { setZeroPos } from 'gps-plus-slam-app-framework/state';
+import {
+  resetSlamAppState,
+  setZeroPos,
+} from 'gps-plus-slam-app-framework/state';
 import {
   clearXrFrameUpdates,
   runXrFrameUpdates,
@@ -24,7 +27,6 @@ import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
-import { createStoreRef, type StoreRef } from '../state/store-ref';
 import {
   DEPTH_PAIR_WINDOW_MS,
   wireRevisitCorrection,
@@ -153,16 +155,15 @@ afterEach(() => {
 function setup(store: RecorderStore = recordingStore()) {
   const worker = fakeWorker();
   const arWorldGroup = new THREE.Group();
-  const storeRef: StoreRef<RecorderStore> = createStoreRef(store);
   wiring = wireRevisitCorrection({
     arWorldGroup,
-    storeRef,
+    store,
     enabled: true,
     licenseKey: 'test-key',
     createWorker: () => worker,
   });
   worker.emit({ type: 'ready' });
-  return { worker, arWorldGroup, storeRef, wiring };
+  return { worker, arWorldGroup, store, wiring };
 }
 
 const frames = (w: ReturnType<typeof fakeWorker>) =>
@@ -177,7 +178,7 @@ describe('wireRevisitCorrection', () => {
     const createWorker = vi.fn(() => fakeWorker());
     const off = wireRevisitCorrection({
       arWorldGroup: new THREE.Group(),
-      storeRef: createStoreRef(recordingStore()),
+      store: recordingStore(),
       enabled: false,
       licenseKey: 'k',
       createWorker,
@@ -197,7 +198,7 @@ describe('wireRevisitCorrection', () => {
   it('no worker: off, and the log says so', () => {
     const off = wireRevisitCorrection({
       arWorldGroup: new THREE.Group(),
-      storeRef: createStoreRef(recordingStore()),
+      store: recordingStore(),
       enabled: true,
       licenseKey: 'k',
       createWorker: () => null,
@@ -327,16 +328,19 @@ describe('wireRevisitCorrection', () => {
     expect(tile.position.length()).toBeLessThan(1e-9);
   });
 
-  // Why: a new recording swaps the store; the corrections must go into the
-  // new one and the worker must start a new segment.
-  // The swap's reset is stamped on the capture clock, pinned here to T0 so
-  // the correction's nodes (after T0) are not taken for pre-reset ones.
-  it('follows a store swap', () => {
-    const { worker, storeRef } = setup();
+  // Why: a new recording resets the store; the corrections must go into
+  // the new recording and the worker must start a new segment.
+  // The worker's reset is stamped on the capture clock, pinned here to T0
+  // so the correction's nodes (after T0) are not taken for pre-reset ones.
+  it('attaches again at a new recording', () => {
+    const { worker, store } = setup();
     vi.spyOn(performance, 'now').mockReturnValue(T0 - performance.timeOrigin);
     try {
-      const next = recordingStore();
-      storeRef.set(next);
+      store.dispatch(resetSlamAppState());
+      store.dispatch(
+        startSession({ scenarioName: 'T', sessionName: 's2', startTime: T0 })
+      );
+      store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
       expect(
         worker.posted.filter((m) => m.type === 'reset').map((m) => m.reason)
       ).toContain('new recording');
@@ -355,7 +359,7 @@ describe('wireRevisitCorrection', () => {
           segment: 1,
         },
       });
-      expect(selectRevisitCorrection(next.getState())).not.toBeNull();
+      expect(selectRevisitCorrection(store.getState())).not.toBeNull();
     } finally {
       vi.restoreAllMocks();
     }
