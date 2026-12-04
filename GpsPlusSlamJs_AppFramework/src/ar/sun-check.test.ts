@@ -104,6 +104,7 @@ function rig(
       } as unknown as XRFrame,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
+      pose: null,
       dt: advanceMs / 1000,
       elapsed: now / 1000,
     });

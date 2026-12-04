@@ -80,6 +80,11 @@ import {
   startCameraFrameCapture,
 } from './webxr-session.js';
 import type { CapturedCameraFrame } from './captured-camera-frame.js';
+import {
+  clearXrFrameUpdates,
+  registerXrFrameUpdate,
+  type XrFrameContext,
+} from './xr-frame-loop.js';
 
 type FrameLoop = (time: number, frame: unknown) => void;
 
@@ -142,8 +147,30 @@ describe('initAR camera-frame delivery', () => {
 
   afterEach(() => {
     resetWebXRState();
+    clearXrFrameUpdates();
     vi.unstubAllGlobals();
     container.remove();
+  });
+
+  /**
+   * Why this test matters: the loop already reads the viewer pose of every
+   * frame. Handing that same pose to the per-frame callbacks lets them skip a
+   * second `getViewerPose` call per frame; a context that carried another
+   * frame's pose would place their content at the wrong moment.
+   */
+  it('hands the per-frame callbacks the viewer pose it read, once per frame', () => {
+    const seen: XrFrameContext[] = [];
+    registerXrFrameUpdate((ctx) => seen.push(ctx));
+    const frame = xrFrame(1);
+    const getViewerPose = vi.spyOn(frame, 'getViewerPose');
+    loop(1000, frame);
+    expect(getViewerPose).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.frame).toBe(frame);
+    expect(seen[0]!.pose).toBe(getViewerPose.mock.results[0]!.value);
+
+    loop(1016, xrFrame(null));
+    expect(seen[1]!.pose).toBeNull();
   });
 
   it('pairs each delivered frame with the pose and time of the XR frame it was captured in', () => {

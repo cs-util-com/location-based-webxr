@@ -65,6 +65,7 @@ describe('startRevisitCorrectionFeed frame cost', () => {
         frame: { getViewerPose: () => POSE } as unknown as XRFrame,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
+        pose: null,
         dt: 0.016,
         elapsed: i * 0.016,
       });

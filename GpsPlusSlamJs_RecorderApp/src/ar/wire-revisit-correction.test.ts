@@ -123,6 +123,7 @@ function tick(t: number, x = 0) {
     } as unknown as XRFrame,
     referenceSpace: {} as XRReferenceSpace,
     session: {} as XRSession,
+    pose: null,
     dt: 0.033,
     elapsed: (t - performance.timeOrigin) / 1000,
   });

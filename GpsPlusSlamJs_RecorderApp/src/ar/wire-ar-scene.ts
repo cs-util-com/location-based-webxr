@@ -277,8 +277,8 @@ export function wireArScene({
     // arWorldGroup keeps it in the AR render pass alongside the content.
     arWorldGroup.add(occluder.getOcclusionMesh());
     const unregisterFrame = registerXrFrameUpdate(
-      ({ frame, referenceSpace }) => {
-        const pose = frame.getViewerPose(referenceSpace);
+      // The frame loop already read this frame's viewer pose; reuse it.
+      ({ frame, pose }) => {
         const depthInfo = getDepthInfoFromFrame(frame, pose);
         if (depthInfo) occluder.update(depthInfo);
       }

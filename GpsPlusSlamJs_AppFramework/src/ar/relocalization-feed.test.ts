@@ -361,6 +361,7 @@ describe('startRelocalizationFeed (XR frames)', () => {
       frame: { getViewerPose: () => pose } as unknown as XRFrame,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
+      pose: null,
       dt: 0.033,
       elapsed: elapsedS,
     });
@@ -402,6 +403,7 @@ describe('startRelocalizationFeed (XR frames)', () => {
         } as unknown as XRFrame,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
+        pose: null,
         dt: 0.033,
         elapsed: 1.033,
       });
@@ -434,6 +436,7 @@ describe('startRelocalizationFeed (XR frames)', () => {
         } as unknown as XRFrame,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
+        pose: null,
         dt: 0,
         elapsed: 1,
       })

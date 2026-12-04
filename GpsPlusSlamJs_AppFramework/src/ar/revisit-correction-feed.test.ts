@@ -600,6 +600,7 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
         } as unknown as XRFrame,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
+        pose: null,
         dt: 0.033,
         elapsed: elapsedS,
       });
@@ -623,6 +624,7 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
       frame: { getViewerPose: read } as unknown as XRFrame,
       referenceSpace: {} as XRReferenceSpace,
       session: {} as XRSession,
+      pose: null,
       dt: 0.033,
       elapsed: 1,
     });

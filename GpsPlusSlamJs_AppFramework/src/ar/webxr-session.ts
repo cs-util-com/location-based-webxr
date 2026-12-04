@@ -1338,6 +1338,7 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
       frame,
       referenceSpace,
       session: xrSession,
+      pose,
       dt,
       elapsed,
     });
@@ -1454,9 +1455,9 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
  * not available (no pose/view, no `getDepthInformation`, or the call throws).
  *
  * Exported so a consumer can feed the **live depth occluder** from a
- * `registerXrFrameUpdate` callback — the callback has the live `frame` +
- * `referenceSpace`, computes `pose = frame.getViewerPose(referenceSpace)`, and
- * passes both here to obtain the per-frame {@link DepthInfo} (with the widened
+ * `registerXrFrameUpdate` callback: the callback passes the live `frame` and
+ * the context's `pose` (the viewer pose the frame loop already read) here to
+ * obtain the per-frame {@link DepthInfo} (with the widened
  * `data` / `rawValueToMeters` / `normDepthBufferFromNormView` / `projectionMatrix`
  * the occluder needs). The same wrapped depth the sparse grid sampler consumes.
  */
