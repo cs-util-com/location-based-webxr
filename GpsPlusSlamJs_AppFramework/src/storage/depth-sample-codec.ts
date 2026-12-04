@@ -21,9 +21,12 @@ import {
   decodeBase64Url,
   encodeBase64Url,
 } from '../utils/qr-payload/base64url';
+import { recordDepthSample } from '../state/recording-slice';
 
-/** The one action type this codec packs. */
-export const DEPTH_SAMPLE_ACTION_TYPE = 'recording/recordDepthSample';
+/** The one action type this codec packs: the recording slice's own, read
+ *  from its action creator so a rename of the action cannot leave the
+ *  codec matching a type nobody dispatches any more. */
+export const DEPTH_SAMPLE_ACTION_TYPE = recordDepthSample.type;
 
 /** The largest grid side either side accepts: the largest any app
  *  records (the Recorder's setting allows 2..64; the samplers default to

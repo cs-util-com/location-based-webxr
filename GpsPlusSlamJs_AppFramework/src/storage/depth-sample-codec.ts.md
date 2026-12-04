@@ -64,6 +64,10 @@ the JSON form, and read back to exactly the points the JSON form gave.
   the writer makes; the points are kept as written.
 - Uses the framework's strict base64url codec (`utils/qr-payload/base64url`),
   which is total and refuses non-canonical text.
+- **One spelling of the action type.** `DEPTH_SAMPLE_ACTION_TYPE` is read
+  from the `recordDepthSample` action creator (`state/recording-slice.ts`),
+  as is the replay engine's case for it: a rename of the action moves both,
+  where a second string literal would typecheck and silently stop packing.
 
 ## Examples
 
@@ -80,7 +84,8 @@ if (!read.ok) log.warn(`Skipping "${filename}": ${read.reason}`);
 
 - `depth-sample-codec.test.ts` - the two app shapes (16 x 16 without
   colour, 24 x 24 with), a one-point grid, every fallback, a frozen action,
-  hostile payloads, -0, and every refusal of a damaged grid.
+  hostile payloads, -0, and every refusal of a damaged grid; the action
+  type is the slice's, and the action its creator makes is packed.
 - `depth-sample-codec.property.test.ts` - any sampler grid and any point
   list read back as their JSON form; every finite sampler grid is packed.
 - `zip-reader.test.ts`, `opfs-storage.test.ts` - the codec in the shared

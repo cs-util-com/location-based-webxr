@@ -21,6 +21,7 @@ import {
   DEFAULT_MAX_DELAY_MS,
 } from './replay-engine';
 import { createSlamAppStore } from './create-slam-app-store';
+import { recordDepthSample } from './recording-slice';
 import { NullStorageBackend } from '../storage/null-storage-backend';
 import type { StorageBackend } from '../storage/storage-backend';
 
@@ -95,15 +96,14 @@ function makeEndSessionAction() {
  * clock domains (Risk R4).
  */
 function makeDepthSampleAction(relativeTimestamp: number) {
-  return {
-    type: 'recording/recordDepthSample' as const,
-    payload: {
-      timestamp: relativeTimestamp,
-      cameraPos: [0, 0, 0] as Vector3,
-      cameraRot: [0, 0, 0, 1] as Quaternion,
-      points: [],
-    },
-  };
+  // Built by the slice's own action creator, so the test follows a rename
+  // of the action instead of pinning a second spelling of its type.
+  return recordDepthSample({
+    timestamp: relativeTimestamp,
+    cameraPos: [0, 0, 0] as Vector3,
+    cameraRot: [0, 0, 0, 1] as Quaternion,
+    points: [],
+  });
 }
 
 /** markReferencePoint action with epoch timestamp */

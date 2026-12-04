@@ -17,6 +17,7 @@
 import type { ReducersMapObject } from '@reduxjs/toolkit';
 import type { SlamAppStore } from './create-slam-app-store';
 import { recordedGpsEventPayloads } from '../utils/gps-event-actions';
+import { recordDepthSample } from './recording-slice';
 
 /** Minimal store contract used by the replay engine: dispatches plain actions. */
 type RecorderStore = SlamAppStore<ReducersMapObject>;
@@ -131,7 +132,7 @@ export function extractActionTimestamp(action: ReplayAction): number | null {
       return null;
     }
 
-    case 'recording/recordDepthSample':
+    case recordDepthSample.type:
       // EXPLICITLY null — a high-frequency stream replayed in recorded ORDER, not
       // paced by delay. Its payload `timestamp` is epoch ms but is not consumed
       // here (Risk R4).
