@@ -8,7 +8,7 @@ The framework's **one** bearing normalizer.
 
 - `normalizeBearingDeg(deg: number): number` — wraps a bearing in degrees into
   `[0, 360)`. **Exactly idempotent**: input already in range is returned
-  unchanged. `NaN` propagates.
+  unchanged. `NaN` propagates. `-0` returns `+0`, as the bare form does.
 
 - `bearingDeltaDeg(a: number, b: number): number` — signed shortest difference
   `a − b` in `(−180, 180]`; exactly opposite bearings give `+180`. Built on
@@ -31,21 +31,21 @@ The framework's **one** bearing normalizer.
 - **`NaN` propagates deliberately.** Callers that must not leak one guard
   before calling (`user-heading.ts` returns `null` for a degenerate basis
   first). Substituting a bearing for `NaN` here would invent a heading.
+- **Outside the in-range fix it equals the bare form exactly**, `-0`
+  included: the in-range return is `deg + 0`, which maps `-0` to `+0` (as
+  `((-0 % 360) + 360) % 360` does) and is exact for every other value. So a
+  call site that swaps the bare form for this helper changes only the
+  in-range values it used to perturb. Inputs at or above 360, negatives,
+  `±Infinity` and `NaN` take the bare form's own path.
 - Pure, dependency-free.
 
 ## Why it exists as a module
 
-`((deg % 360) + 360) % 360` was written **six times** in this package, never
-named:
+`((deg % 360) + 360) % 360` was written inline, never named, in this package
+and in the packages that depend on it (the Globe, the Tour Viewer, the QR
+tracking demo), which now import this helper.
 
-- `ar/qr/qr-geo-pose-minting.ts`
-- `ar/qr/qr-level.ts`
-- `utils/qr-payload/codec-binary-anchor.ts`
-- `utils/user-heading.ts`
-- `visualization/heading-up-rotation.ts`
-- `visualization/lerp-utils.ts`
-
-**No guard in this repo could see any of them.**
+**No guard in this repo can see such a copy.**
 `tests/repo-config/duplicate-helpers.test.js` matches declarations, and an
 expression nobody named has none; `check:dup` runs jscpd at a 50-token floor
 and this is nine tokens. It was found by grepping for the **expression**, from
@@ -79,4 +79,5 @@ normalizeBearingDeg(0.1); // 0.1 exactly — the bare form gives 0.1000000000000
 `bearing-degrees.test.ts` — wrapping, exact idempotence on in-range input, the
 `360 − ε` counterexample pinned **against the bare form as a differential
 oracle** (so the test states what the six copies did wrong, not just what this
-does right), a fast-check range+idempotence property, and `NaN` propagation.
+does right), a fast-check range+idempotence property, `NaN` propagation, and
+equality with the bare form on `-0`, 360, negatives and `Infinity`.

@@ -12,7 +12,6 @@ import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-sto
 import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import { createQrDebugView } from 'gps-plus-slam-app-framework/ar/qr/qr-debug-view';
 import { createRecorderStore } from '../state/recorder-store';
-import { createStoreRef } from '../state/store-ref';
 import { FrameTileVisualizer } from '../visualization/frame-tile-visualizer';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
 
@@ -92,7 +91,7 @@ describe('wireArSpaceCorrection (property)', () => {
           const arWorldGroup = new THREE.Group();
           const correction = wireArSpaceCorrection({
             arWorldGroup,
-            storeRef: createStoreRef(store),
+            store,
             enabled: true,
           });
           const tiles = new FrameTileVisualizer(arWorldGroup, {

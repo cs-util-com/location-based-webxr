@@ -177,6 +177,14 @@ describe("parseViewText and formatViewText", () => {
     }
   });
 
+  it("reads an in-range heading exactly, as written", () => {
+    // Why this test matters: a heading of 12.3 that comes back as
+    // 12.300000000000011 is a pose that no longer equals the one a link
+    // carried; wrapping through `x + 360` loses those bits for most values.
+    expect(parseViewText("47,8,1,12.3,0")?.headingDeg).toBe(12.3);
+    expect(parseViewText("47,8,1,0.1,0")?.headingDeg).toBe(0.1);
+  });
+
   it("wraps the heading into [0, 360)", () => {
     expect(parseViewText("45,7,17,-10,0")?.headingDeg).toBe(350);
     expect(parseViewText("45,7,17,370,0")?.headingDeg).toBe(10);

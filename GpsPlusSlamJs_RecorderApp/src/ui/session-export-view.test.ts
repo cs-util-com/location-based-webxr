@@ -1,4 +1,3 @@
-import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi } from 'vitest';
 import {
   packagingFailed,
@@ -10,7 +9,9 @@ import {
   zipDelivered,
   type SessionExportState,
 } from '../state/session-export-slice';
-import { createStoreRef } from '../state/store-ref';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import { createRecorderStore } from '../state/recorder-store';
 import {
   RETRY_LABEL,
   SHARE_LABEL,
@@ -146,18 +147,16 @@ describe('stopStepLabel and summaryExitDecision', () => {
 });
 
 describe('wireSessionExportView', () => {
-  function makeStore() {
-    return configureStore({ reducer: { sessionExport: sessionExportReducer } });
-  }
-
-  // Why: the views must follow the slice live, and re-attach to the new
-  // store when a new recording swaps it (a stale store would freeze them).
-  it('renders on change and follows a store swap', () => {
-    const first = makeStore();
-    const ref = createStoreRef(first);
+  // Why: the views must follow the slice live, and a second recording (the
+  // reset of the one store) must start them from an empty slice, or the
+  // summary would offer the previous recording's zip.
+  it('renders on change and starts a second recording empty', () => {
+    const first = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
     const renderSummary = vi.fn<(view: SessionExportView) => void>();
     const renderStopStep = vi.fn();
-    const dispose = wireSessionExportView(ref, {
+    const dispose = wireSessionExportView(first, {
       renderSummary,
       renderStopStep,
     });
@@ -168,15 +167,12 @@ describe('wireSessionExportView', () => {
     first.dispatch(started);
     expect(renderSummary.mock.calls.at(-1)?.[0].share.busy).toBe(true);
 
-    const second = makeStore();
-    ref.set(second);
+    first.dispatch(resetSlamAppState());
     expect(renderSummary.mock.calls.at(-1)?.[0].share.hidden).toBe(true);
     const calls = renderSummary.mock.calls.length;
-    first.dispatch(packagingFailed({ error: 'late' }));
-    expect(renderSummary).toHaveBeenCalledTimes(calls);
 
     dispose();
-    second.dispatch(started);
+    first.dispatch(started);
     expect(renderSummary).toHaveBeenCalledTimes(calls);
   });
 });

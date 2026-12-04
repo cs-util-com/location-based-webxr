@@ -335,7 +335,7 @@ describe('FrameTileVisualizer', () => {
     expect(materialDisposed).toBe(true);
     expect(textureDisposed).toBe(true);
 
-    // The visualizer is reused after a store-swap clear(): a fresh tile
+    // The visualizer is reused after a new-recording clear(): a fresh tile
     // must still land under the surviving basis node.
     viz.addTile(makeFrame({ imageFile: 'frames/after-clear.jpg' }), texture);
     expect(viz.getCount()).toBe(1);

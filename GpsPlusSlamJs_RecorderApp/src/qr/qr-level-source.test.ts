@@ -379,6 +379,128 @@ describe('createQrLevelSource — reading a real archive', () => {
     expect(onState).toHaveBeenCalled();
   });
 
+  it('refuses a level entry that inflates past the text cap', async () => {
+    // Why: the archive comes from a link on a printed sticker. A valid level
+    // padded past `maxTextEntryBytes` must be refused under the archive
+    // caps, not inflated whole onto the heap and parsed. A level file that
+    // cannot be read is no level (`parseQrLevelEntries`, so one bad file
+    // never hides the others), so the code reads as absent.
+    const { DEFAULT_ARCHIVE_LIMITS } =
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
+    const { qrCodeId } =
+      await import('gps-plus-slam-app-framework/utils/qr-payload/qr-code-id');
+    const id = await qrCodeId(OURS);
+    const level = JSON.stringify({
+      version: 1,
+      qr: {
+        physicalSizeM: 0.16,
+        geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 90 },
+      },
+    });
+    const bytes = await zipWith({
+      [`qr/${id}.json`]:
+        level + ' '.repeat(DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes),
+    });
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () =>
+        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    expect(source.stateFor(OURS)?.kind).toBe('absent');
+  });
+
+  it('inflates no level after the archive total is spent', async () => {
+    // Why: once one level is refused at the archive's total, every later
+    // level entry would still start an inflate and be refused in turn, up to
+    // the entry cap, on an archive a sticker points at. The reads stop
+    // there: this code's small level, listed after five definitions that
+    // pass the 64 MiB floor, is not read, so the code reads as absent.
+    const { BlobWriter, TextReader, ZipWriter } =
+      await import('@zip.js/zip.js');
+    const { qrCodeId } =
+      await import('gps-plus-slam-app-framework/utils/qr-payload/qr-code-id');
+    const id = await qrCodeId(OURS);
+    const level = JSON.stringify({
+      version: 1,
+      qr: {
+        physicalSizeM: 0.16,
+        geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 90 },
+      },
+    });
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 9,
+    });
+    const big = level + ' '.repeat(15 * 1024 * 1024);
+    for (let i = 1; i <= 5; i += 1) {
+      await writer.add(`qr/00000000000${i}.json`, new TextReader(big));
+    }
+    await writer.add(`qr/${id}.json`, new TextReader(level));
+    const bytes = new Uint8Array(await (await writer.close()).arrayBuffer());
+
+    // Where this code's entry starts, so the spec pins the mechanism, not
+    // only the outcome: a change that read the entry and then dropped it
+    // would still give `absent`. Opening an entry starts with a read at its
+    // local header; an earlier entry's chunk may run past it, so only a
+    // read STARTING inside this entry counts.
+    const { Uint8ArrayReader, ZipReader } = await import('@zip.js/zip.js');
+    const listing = new ZipReader(new Uint8ArrayReader(bytes));
+    const ours = (await listing.getEntries()).find(
+      (e) => e.filename === `qr/${id}.json`
+    )!;
+    await listing.close();
+    const oursStart = ours.offset;
+    const oursEnd =
+      ours.offset + 30 + ours.filename.length + ours.compressedSize;
+    const reads: Array<[number, number]> = [];
+    const counted = bytesSource(bytes);
+    const read = counted.read;
+    counted.read = (offset, length) => {
+      reads.push([offset, length]);
+      return read(offset, length);
+    };
+
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () => Promise.resolve({ source: counted, dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    expect(source.stateFor(OURS)?.kind).toBe('absent');
+    expect(
+      reads.filter(([offset]) => offset >= oursStart && offset < oursEnd)
+    ).toEqual([]);
+  });
+
+  it('refuses an archive whose end record declares a directory past the cap', async () => {
+    // Why: zip.js reads the directory an end record declares in ONE read
+    // before a single entry is counted, so only the reader's single-read
+    // cap stops a crafted one; the refusal fails the lookup with the cap's
+    // plain-words message.
+    const { DEFAULT_ARCHIVE_LIMITS } =
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
+    const directory = DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes + 2 ** 20;
+    const bytes = new Uint8Array(directory + 22);
+    const view = new DataView(bytes.buffer, directory);
+    view.setUint32(0, 0x06054b50, true); // end of central directory record
+    view.setUint16(8, 1, true); // entries on this disk
+    view.setUint16(10, 1, true); // entries in total
+    view.setUint32(12, directory, true); // directory size, at offset 0
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      openArchive: () =>
+        Promise.resolve({ source: bytesSource(bytes), dispose: vi.fn() }),
+    });
+    await source.fetchLevel(OURS);
+    const state = source.stateFor(OURS);
+    expect(state?.kind).toBe('failed');
+    expect(state?.kind === 'failed' ? state.detail : '').toMatch(
+      /list of contents is too large/
+    );
+  });
+
   it('disposes the archive even when the read fails', async () => {
     const dispose = vi.fn();
     const source = createQrLevelSource({

@@ -14,7 +14,7 @@ import {
 } from 'gps-plus-slam-app-framework/state/qr-detected-slice';
 
 export interface QrFusedVotesDeps {
-  /** The CURRENT store's QR slice (it swaps at Start Recording). */
+  /** The live store's QR slice (Start Recording resets it). */
   getQrState: () => { qrDetected: QrDetectedState };
   /** Whether the code's vote budget is spent: then nothing is evaluated. */
   isSpent: (text: string) => boolean;
@@ -34,12 +34,12 @@ export interface QrFusedVotes {
   onRecorded(text: string): void;
   /** The stable fused pose for the lock's votes, or null. */
   resolveStablePose(text: string): Pose | null;
-  /** The store swapped: new trackers over the new store (sizes kept). */
+  /** A new recording started: new trackers over its entries (sizes kept). */
   resetForStore(): void;
 }
 
 export function createQrFusedVotes(deps: QrFusedVotesDeps): QrFusedVotes {
-  // Wire scope, never cleared on a swap: the tracking controller fetches a
+  // Wire scope, never cleared at a new recording: the tracking controller fetches a
   // code's level once per AR session (often before Start Recording) and
   // caches it, so no second fetch would refill a per-store map (plan §72
   // #1). A tracker created without the size would run at the 0.16 m default

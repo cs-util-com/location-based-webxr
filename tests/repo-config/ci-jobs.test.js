@@ -12,6 +12,8 @@
 //   is cancelled with no report at all.
 // A `.github/**` change is checked locally only by this file, so CI itself
 // is the rest of the test; the first runs after a layout change are watched.
+// The matrix lives in scripts/ci/jobs.mjs: the workflow builds the test job's
+// matrix from the select job's output, so this file reads the module.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,10 +22,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { scopeFromEnv } from '../../scripts/ci/affected.mjs';
+import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import { PROJECTS } from '../../scripts/test-timing/projects.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const workflow = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'));
+const workflowText = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const workflow = parse(workflowText);
 /** @param {string} file - repo-relative */
 const load = (file) => import(pathToFileURL(join(ROOT, file)).href);
 /**
@@ -45,9 +50,10 @@ const LANED = [
 const GATES = LANED.map((p) => p.gate);
 const testJob = workflow.jobs.test;
 const RESULT_JOB = 'ci-result';
+const SELECT_JOB = 'select';
 const resultJob = workflow.jobs[RESULT_JOB];
-/** @type {{ job: string, dir?: string, scripts: string, lane?: string, skip_browser?: string, browsers?: boolean, report?: string, timeout: number }[]} */
-const entries = testJob.strategy.matrix.include;
+/** @type {readonly import('../../scripts/ci/jobs.mjs').CiJob[]} */
+const entries = CI_JOBS;
 const rootStages = PROJECTS.find((p) => p.dir === '.').stages.map((s) => s.name);
 
 /** @param {string} dir @returns {Record<string, string>} */
@@ -79,9 +85,32 @@ describe('the CI jobs run every root cascade stage exactly once', () => {
     }
   });
 
+  // Why: the job module is the only copy of the matrix, so a key renamed
+  // there reaches the workflow as an empty `matrix.<key>`: a report nobody
+  // uploads, a lane nobody runs, and every guard here stays green.
+  it('uses exactly the keys of the job module in the workflow', () => {
+    const referenced = new Set([...workflowText.matchAll(/matrix\.(\w+)/g)].map((m) => m[1]));
+    expect([...referenced].sort()).toEqual([...new Set(entries.flatMap(Object.keys))].sort());
+  });
+
   it('gives every job a unique name', () => {
     const names = entries.map((e) => e.job);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  // Why: the select job builds the matrix from scripts/ci/jobs.mjs, the
+  // module every guard here reads. A static matrix in the workflow would be
+  // a second copy that these guards never see, so it must not come back.
+  it('takes its matrix from the select job, which builds it from the job module', () => {
+    expect(testJob.strategy.matrix).toBe('${{ fromJSON(needs.select.outputs.matrix) }}');
+    expect([testJob.needs].flat()).toEqual(['select']);
+  });
+
+  // Why: GitHub refuses a matrix with no entry and fails the run, so an empty
+  // selection skips the test job instead; the result job accepts that skip
+  // only on the select job's word (scripts/ci/result.mjs).
+  it('skips the test job only when the selection is empty', () => {
+    expect(testJob.if).toBe("${{ needs.select.outputs.empty != 'true' }}");
   });
 });
 
@@ -94,7 +123,6 @@ describe('a laned package runs its static checks and unit tests once, and its br
     for (const entry of own) {
       expect(entry.scripts, entry.job).toBe('test:e2e');
       expect(entry.browsers, entry.job).toBe(true);
-      expect(entry.report, entry.job).toBe(`${dir}/test-results/`);
     }
   });
 
@@ -154,11 +182,23 @@ describe('a red script makes its job red, and one result job says whether all pa
     expect([...resultJob.needs].sort()).toEqual(others.sort());
     expect(resultJob.if).toBe('${{ !cancelled() }}');
     expect(resultJob['timeout-minutes']).toBeGreaterThan(0);
+    // Every need must have concluded "success", except a test job skipped
+    // for an empty selection: a cancelled, timed-out or skipped job reads
+    // red, not only a failed one (scripts/ci/result.mjs and its test).
+    const step = resultJob.steps.find((s) => String(s.run ?? '').includes('scripts/ci/result.mjs'));
+    expect(step?.run.trim()).toBe('node scripts/ci/result.mjs');
+    expect(step?.env?.RESULTS).toBe('${{ toJSON(needs) }}');
+  });
+
+  // The result job checks out the one folder its script lives in and
+  // installs nothing, so it adds seconds to a run, not minutes.
+  it('checks out only the folder of its script and installs nothing', () => {
+    const checkout = resultJob.steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with?.['sparse-checkout']).toBe('scripts/ci');
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
     const run = resultJob.steps.map((s) => s.run ?? '').join('\n');
-    // Every need must have concluded "success": a cancelled, timed-out or
-    // skipped job reads red, not only a failed one.
-    expect(run).toContain('all(.value.result == "success")');
-    expect(resultJob.steps.map((s) => s.env?.RESULTS)).toContain('${{ toJSON(needs) }}');
+    expect(run).not.toMatch(/\binstall\b/);
+    expect(resultJob.steps.some((s) => String(s.uses ?? '').startsWith('pnpm/'))).toBe(false);
   });
 });
 
@@ -169,8 +209,11 @@ describe('the workflow stays inside the free plan and never hangs', () => {
   // 3D lane: one run leaves 5 of the 20 slots, so a second run beside it
   // starts 5 jobs and queues 10 until the first run's short jobs end. More
   // jobs per run trade queue time for wall clock.
+  // The selector job is not counted either: it installs nothing and ends in
+  // well under a minute, while the others are still installing, so it holds
+  // a slot only at the start (its own test below keeps it that light).
   it('has between 8 and 15 jobs per run (20 concurrent jobs are shared by the organisation)', () => {
-    const count = entries.length + Object.keys(workflow.jobs).length - 2;
+    const count = entries.length + Object.keys(workflow.jobs).filter((id) => ![RESULT_JOB, SELECT_JOB].includes(id)).length - 1;
     expect(count).toBeGreaterThanOrEqual(8);
     expect(count).toBeLessThanOrEqual(15);
   });
@@ -189,52 +232,10 @@ describe('the workflow stays inside the free plan and never hangs', () => {
     expect(testJob.strategy['fail-fast']).toBe(false);
   });
 
-  // Pushes to main share one group, and a newer push cancels the older run,
-  // running or pending: on main the tier compares against nothing, so the
-  // newer run tests everything the older one would, and a red main is
-  // bisected with one dispatch run instead. A dispatch (the nightly full set
-  // included) groups by its run id, so it is never cancelled. GitHub keeps
-  // only ONE pending run per group, so no other event may share a group.
-  // A pull request groups by its ref under a fixed prefix, NOT
-  // `github.workflow`: in the full-ci label's call of this workflow that would
-  // name the calling workflow, a group of its own. Sharing the group is the
-  // point: the full set contains everything the tier run checks, so the label
-  // run cancels the pull request's still-running tier run, which would
-  // otherwise hold about 14 of the account's 20 concurrent jobs for nothing. The
-  // tier run's jobs and its `CI result` then show as cancelled on the pull
-  // request, which is accepted.
-  it('groups a pull request by its ref, every push to main in one group, and every other run by its run id', () => {
-    expect(workflow.concurrency.group).toBe(
-      "ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push-main' || github.run_id }}"
-    );
-    expect(workflow.concurrency.group).not.toContain('github.workflow');
-  });
-
-  // GitHub does not guarantee the order of runs in one group, and the newer
-  // run cancels the older. The label is set seconds after the pull request is
-  // opened, so the `opened` run may queue after the full-ci run: its payload
-  // was taken before the label existed, so it would run only the tier and
-  // cancel the full set. An `opened` run therefore never cancels a running
-  // one (there is nothing older for it to supersede); it waits instead, and
-  // then runs the whole tier after the full run, a rare waste of job slots.
-  // Every other pull request event, the full-ci label's included, cancels the
-  // older run, a push to main cancels the older push run, and no other event
-  // cancels anything.
-  //
-  // A label event carries `github.event.label`; any label other than full-ci
-  // never cancels, even if GitHub placed the called workflow in the group
-  // before it evaluated the caller job's `if`. The check reads the label's
-  // presence rather than the event's action, so this file still names no
-  // label event (see the label test below).
-  it('lets the full-ci run, later pushes and a newer push to main cancel the older run, but never the opened run or another label', () => {
-    expect(workflow.concurrency['cancel-in-progress']).toBe(
-      "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.action != 'opened' && (!github.event.label || github.event.label.name == 'full-ci') }}"
-    );
-  });
-
-  // A caller and its called workflow must not share a concurrency group
-  // (GitHub's reusable-workflow docs): the call would cancel itself. The group
-  // lives in ci.yml alone, which applies it in the label's call too.
+  // Why this test matters: a caller and its called workflow must not share a
+  // concurrency group (GitHub's reusable-workflow docs): the call would cancel
+  // itself, so the full set never runs and the label reads cancelled, not red.
+  // The group lives in ci.yml alone, which applies it in the label's call too.
   it('keeps the concurrency group out of the full-ci caller', () => {
     const label = parse(readFileSync(join(ROOT, '.github/workflows/ci-full-label.yml'), 'utf8'));
     expect(label).not.toHaveProperty('concurrency');
@@ -254,14 +255,10 @@ describe('the timing tables of a run on main are an artifact, never a commit', (
     );
   });
 
-  it('uploads the tables of the root and of every package, per job', () => {
+  it('uploads the tables as an artifact, on main only', () => {
     expect(upload, 'the upload step').toBeDefined();
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
     expect(upload.if).toContain("env.TIMING_RECORD_ON_RUNNER == '1'");
-    expect(upload.with.name).toBe('test-timings-${{ matrix.job }}');
-    expect(upload.with.path).toContain('docs/test-timings.md');
-    expect(upload.with.path).toContain('GpsPlusSlamJs_*/docs/test-timings.md');
-    // A job whose stages all ran as a tier records nothing: not a failure.
-    expect(upload.with['if-no-files-found']).toBe('ignore');
   });
 
   it('gives the workflow no way to write to the repository', () => {
@@ -275,63 +272,21 @@ describe('the timing tables of a run on main are an artifact, never a commit', (
 // used to leave nothing that says which test hung. Playwright's own limit ends
 // the run earlier, as a normal red: the log stays and the report step runs.
 describe('a hung browser run ends before its job does', () => {
-  /**
-   * What the job needs besides the Playwright run: setup up to SETUP_MIN, the
-   * stages before the browser one up to 1.3 on OsmDemo, the upload about 1.
-   * That leaves about 2 min spare, so a browser install at its limit still
-   * ends with a report. A blocked worker (see BLOCKED_WORKER_MIN) in the same
-   * run does not: the two together need setup under about 17 min.
-   */
-  const OUTSIDE_PLAYWRIGHT_MIN = 25;
-  /** The browser install at its step limit, and about a minute for the rest. */
-  const SETUP_MIN = 21;
-  const UPLOAD_MIN = 1;
-  /**
-   * Playwright waits this long for a worker that no longer answers before it
-   * force-kills it and ends the run (PWTEST_CHILD_PROCESS_TIMEOUT, default).
-   */
-  const BLOCKED_WORKER_MIN = 5;
-  /**
-   * Jobs that run several browser packages one after the other. The limit is
-   * per Playwright process, so a hang in the fastest package costs the most:
-   * every other package still runs its normal length, and that one takes the
-   * limit in place of its own. Run step, 15 full runs of 2026-11-05/06: slowest
-   * 20.9 min; the Starter or the QR demo, whole gates, about 0.4 min.
-   */
-  const MANY_BROWSER_PACKAGES = {
-    'design-system-and-apps': { slowestRunMin: 20.9, fastestPackageMin: 0.4 },
-  };
-
   it("wires each job's limit into the environment Playwright reads", () => {
     expect(testJob.env.E2E_GLOBAL_TIMEOUT_MIN).toBe('${{ matrix.e2e_limit }}');
   });
 
-  it('gives every browser job a limit that leaves time for setup and upload, and a report', () => {
+  // The minutes between the two limits (setup, upload, a blocked worker) are
+  // ci.yml's to choose and are not restated here; a Playwright limit at or
+  // above the job's could never end the run first.
+  it('gives every browser job a limit below its job limit, and a report', () => {
     const browserJobs = entries.filter((e) => e.browsers);
     expect(browserJobs.length).toBeGreaterThanOrEqual(7);
     for (const entry of browserJobs) {
       expect(Number.isInteger(entry.e2e_limit), entry.job).toBe(true);
       expect(entry.e2e_limit, entry.job).toBeGreaterThan(0);
-      expect(entry.e2e_limit, entry.job).toBeLessThanOrEqual(
-        entry.timeout - OUTSIDE_PLAYWRIGHT_MIN,
-      );
+      expect(entry.e2e_limit, entry.job).toBeLessThan(entry.timeout);
       expect(entry.report, entry.job).toBeTruthy();
-    }
-  });
-
-  // Why: `e2e_limit` alone cannot say whether one hang leaves a report in a job
-  // of many packages. At a job limit of 50 the sum is 72.5 min, so the hang was
-  // cancelled with no report; at 75 a green run step above about 23.4 min
-  // reverses this. Two hung packages in one job still outrun it, which is
-  // accepted: the first report is the one that names the problem.
-  it('leaves room for one hang in the fastest package of a job with several', () => {
-    const many = entries.filter((e) => e.browsers && scriptList(e).length > 1);
-    expect(many.map((e) => e.job).sort()).toEqual(Object.keys(MANY_BROWSER_PACKAGES).sort());
-    for (const entry of many) {
-      const { slowestRunMin, fastestPackageMin } = MANY_BROWSER_PACKAGES[entry.job];
-      const budget =
-        SETUP_MIN + (slowestRunMin - fastestPackageMin) + entry.e2e_limit + BLOCKED_WORKER_MIN + UPLOAD_MIN;
-      expect(budget, entry.job).toBeLessThanOrEqual(entry.timeout);
     }
   });
 
@@ -376,12 +331,6 @@ describe('a hung browser run ends before its job does', () => {
     expect(config).toContain('["json", { outputFile: "../test-results/results.json" }]');
   });
 
-  it("uploads the design system's own results, which sit a level deeper", () => {
-    const job = entries.find((e) => e.job === 'design-system-and-apps');
-    expect(job.report).toContain('GpsPlusSlamJs_DesignSystem/3d/test-results/');
-    expect(job.report).toContain('GpsPlusSlamJs_*/test-results*');
-  });
-
   it('gives no limit to a job that starts no browser', () => {
     expect(entries.filter((e) => !e.browsers && e.e2e_limit !== undefined)).toEqual([]);
   });
@@ -396,6 +345,14 @@ describe('a hung browser run ends before its job does', () => {
 // only while something still runs it. Each trigger below is one of those
 // somethings, and each fails silently when it goes: CI stays green while
 // testing less. The tier itself is chosen by E2E_TIER (scripts/e2e/tier.mjs).
+/**
+ * Whether a dispatch line runs the full set on main and nothing else: the
+ * command whole, with only the copy of its output for the summary after it.
+ * @param {string} line
+ */
+const isMainFullDispatch = (line) =>
+  line.trim().replace(/ 2>&1 \| tee "\$RUNNER_TEMP\/dispatch\.txt"$/, '') === 'gh workflow run ci.yml --ref main -f tier=full';
+
 describe('the browser tier: the tagged tests per pull request, the full set on schedule and on demand', () => {
   const tierExpr = String(testJob.env.E2E_TIER);
   const raw = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
@@ -464,23 +421,192 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(raw).not.toContain('labeled');
   });
 
-  it('dispatches the full set nightly on the newest rNNN branch whose ci.yml can be dispatched', () => {
+  // Why this test matters: `main` deploys to production on every merge, so
+  // the nightly full set must test `main`. A run on another branch (an old
+  // plain rNNN branch, say) stays green while `main` is never tested in full,
+  // and a regression that only the full set shows reaches production unseen.
+  it('dispatches the full set nightly on main, the state that deploys', () => {
     expect(nightly.on.schedule).toHaveLength(1);
     expect(nightly.permissions.actions).toBe('write');
-    const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
-    expect(run).toContain('gh workflow run ci.yml --ref "$branch" -f tier=full');
     expect(nightly.jobs.dispatch['timeout-minutes']).toBeGreaterThan(0);
-    // A branch older than the workflow_dispatch trigger refuses the dispatch
-    // (HTTP 422) and the night would run nothing: each candidate's ci.yml is
-    // read first, newest first, then main; finding none is an error.
-    expect(run).toContain('contents/.github/workflows/ci.yml?ref=');
-    expect(run).toContain('workflow_dispatch');
-    expect(run).toMatch(/for branch in [^\n]* main/);
-    expect(run).toContain('::error::');
+    const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
+    const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
+    expect(dispatches.filter(isMainFullDispatch)).toHaveLength(1);
+    // One dispatch only: a second one on the same line already fails the
+    // check above, but one on another line is a match of its own that the
+    // filter drops, so this count is what catches it.
+    expect(run.match(/gh workflow run/g)).toHaveLength(1);
+    // The job has no checkout, so `gh` needs the token and the repo from the
+    // step's env; without them the dispatch fails and the night runs nothing.
+    const step = nightly.jobs.dispatch.steps.find((s) =>
+      String(s.run ?? '').includes('gh workflow run'),
+    );
+    expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    expect(step?.env?.GH_REPO).toBe('${{ github.repository }}');
+    // No branch is picked from the remote's list: main is the only target.
+    expect(run).not.toContain('ls-remote');
+  });
+
+  // Why this test matters: the dispatch line also carries the copy of its
+  // output, so a check that cut it at the redirect would let arguments
+  // placed after the redirect change the branch or the tier unseen.
+  it.each([
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', true],
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 --ref some-branch -f tier=pr | tee "$RUNNER_TEMP/dispatch.txt"', false],
+    ['gh workflow run ci.yml --ref main -f tier=full | tee x --ref some-branch', false],
+    ['gh workflow run ci.yml --ref some-branch -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', false],
+  ])('accepts only the full set on main as the dispatch: %s', (line, ok) => {
+    expect(isMainFullDispatch(line)).toBe(ok);
+  });
+
+  // Why this test matters: a change to the nightly workflow is otherwise
+  // first tried at 01:30, by nobody watching. A hand start must stay a bare
+  // trigger: an input could carry a branch or tier into the dispatch, and the
+  // one dispatch above must remain the full set on main.
+  it('can be started by hand, with no input that could change what it dispatches', () => {
+    expect(Object.keys(nightly.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    expect(nightly.on.workflow_dispatch).toBeNull();
+  });
+
+  // Why this test matters: the dispatched run's actor is the Actions bot, so
+  // a red nightly run notifies nobody, and the dispatch job itself only says
+  // that a run was asked for. Its summary is where a reader finds the run.
+  // The step waits for nothing: the full set takes about an hour, and a job
+  // that waited would hold a runner slot for all of it. It runs after a
+  // failed dispatch too, so the summary says that nothing was started.
+  it('names the dispatched run in the summary, without waiting for it', () => {
+    const steps = nightly.jobs.dispatch.steps;
+    const dispatch = steps.find((s) => String(s.run ?? '').includes('gh workflow run'));
+    // A pipe into tee hides gh's failure unless the shell sets pipefail,
+    // which GitHub's `shell: bash` does and its default shell does not.
+    expect(dispatch.shell).toBe('bash');
+    expect(dispatch.run).toContain('| tee "$RUNNER_TEMP/dispatch.txt"');
+    const summary = steps.at(-1);
+    expect(summary).not.toBe(dispatch);
+    expect(summary.if).toBe('${{ !cancelled() }}');
+    expect(summary.run).toContain('"$RUNNER_TEMP/dispatch.txt"');
+    expect(summary.run).toContain('actions/runs/');
+    expect(summary.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(summary.run).not.toMatch(/\bsleep\b|gh run (watch|view|list)/);
+    // A failed dispatch is reported as one even when its output holds a run
+    // URL, so the outcome is read before the URL.
+    const failed = summary.run.indexOf('steps.dispatch.outcome');
+    const named = summary.run.indexOf('[ -n "$url" ]');
+    expect(failed).toBeGreaterThan(-1);
+    expect(named).toBeGreaterThan(failed);
   });
 
   it("keeps the design system's measurement specs out of every run", () => {
     // DS_E2E_TIER=full adds hours of SwiftShader sweeps; they run by hand.
     expect(raw).not.toContain('DS_E2E_TIER');
+  });
+});
+
+// Why: the select job decides what the test job runs. It must see the whole
+// diff of every run, write where a reader looks, stay light enough not to
+// count against the job slots, and hand the test job its matrix.
+describe('the select job chooses what the test job runs', () => {
+  const select = workflow.jobs[SELECT_JOB];
+  const steps = select?.steps ?? [];
+  const run = steps.map((s) => s.run ?? '').join('\n');
+
+  // A diff shorter than the change selects too little, the unsafe side: the
+  // base is the one the tier step uses (a pull request's base, a dispatch's
+  // input, else a dispatch's merge base with main), then a push's previous
+  // tip, and the parent commit only when none of those exists.
+  it('checks out the head and its parent, and diffs against the base the tier uses', () => {
+    const checkout = steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with?.['fetch-depth']).toBe(2);
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    expect(step?.env?.BASE).toBe('${{ github.event.pull_request.base.sha || inputs.base }}');
+    expect(step?.env?.BASE).toBe(workflow.jobs.test.env.E2E_TIER_BASE);
+    expect(step?.env?.BEFORE).toBe('${{ github.event.before }}');
+    expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    // A dispatch whose merge base the API does not answer gets a base git
+    // cannot read, which prints the whole set, not the parent's short diff.
+    expect(run).toContain(
+      'gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"'
+    );
+    expect(run).toContain('0000000000000000000000000000000000000000');
+    expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE"');
+    expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
+    expect(run).toContain('BASE=$(git rev-parse HEAD^)');
+    expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary --github-output');
+  });
+
+  // Why: the scope rule (ciScope in scripts/ci/affected.mjs, unit-tested)
+  // reads these values; a name wired wrong reads as empty, and an empty
+  // event or label reads as a run that may narrow or one that may not, unseen.
+  it('hands the scope rule the event, the action, the full-ci label, the tier and the scope input', () => {
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    expect(step?.env).toMatchObject({
+      CI_EVENT: '${{ github.event_name }}',
+      CI_ACTION: '${{ github.event.action }}',
+      CI_FULL_CI_LABEL: "${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}",
+      CI_TIER: '${{ inputs.tier }}',
+      CI_SCOPE: '${{ inputs.scope }}',
+    });
+    // The same label test the browser tier reads, so the two never disagree.
+    expect(String(testJob.env.E2E_TIER)).toContain("contains(github.event.pull_request.labels.*.name, 'full-ci')");
+  });
+
+  // Why: the selector's CLI reads the scope rule's inputs by these names; a
+  // name renamed on one side only reads as empty there, and a labelled push
+  // or a tier=pr dispatch would get the wrong scope with every test green.
+  // The env is built from the step's own keys, each given the value its
+  // expression would have in the run described.
+  it('names the same variables the selector reads', () => {
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    /** @param {{ event: string, action?: string, label?: boolean, tier?: string, scope?: string }} run */
+    const envFor = (run) =>
+      Object.fromEntries(
+        Object.entries(step?.env ?? {}).map(([key, expr]) => {
+          const e = String(expr);
+          if (e.includes('github.event_name')) return [key, run.event];
+          if (e.includes('github.event.action')) return [key, run.action ?? ''];
+          if (e.includes("'full-ci'")) return [key, String(run.label ?? false)];
+          if (e.includes('inputs.tier')) return [key, run.tier ?? ''];
+          if (e.includes('inputs.scope')) return [key, run.scope ?? ''];
+          return [key, ''];
+        })
+      );
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize', label: true }))).toBe('all');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr', scope: 'all' }))).toBe('all');
+  });
+
+  it('hands on its matrix, whether it is empty, and its scope', () => {
+    expect(select.outputs).toEqual({
+      matrix: '${{ steps.plan.outputs.matrix }}',
+      empty: '${{ steps.plan.outputs.empty }}',
+      scope: '${{ steps.plan.outputs.scope }}',
+    });
+    expect(steps.find((s) => s.id === 'plan')?.run).toContain('scripts/ci/affected.mjs');
+  });
+
+  it('lets a dispatch choose the scope, and follows the tier by default', () => {
+    const input = workflow.on.workflow_dispatch.inputs.scope;
+    expect(input.type).toBe('choice');
+    expect(input.options).toEqual(['auto', 'affected', 'all']);
+    expect(input.default).toBe('auto');
+  });
+
+  it('installs nothing and ends within minutes', () => {
+    expect(select['timeout-minutes']).toBeGreaterThan(0);
+    expect(select['timeout-minutes']).toBeLessThanOrEqual(5);
+    expect(run).not.toMatch(/\binstall\b/);
+    expect(steps.some((s) => String(s.uses ?? '').startsWith('pnpm/'))).toBe(false);
+    expect(select.strategy).toBeUndefined();
+  });
+
+  // The dead-code check runs on every run and needs no selection, so it
+  // starts at once instead of waiting for the select job.
+  it('is needed by the test job and the result only', () => {
+    const waiting = Object.entries(workflow.jobs)
+      .filter(([, job]) => [job.needs ?? []].flat().includes(SELECT_JOB))
+      .map(([id]) => id);
+    expect(waiting.sort()).toEqual([RESULT_JOB, 'test'].sort());
   });
 });

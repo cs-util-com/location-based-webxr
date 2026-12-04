@@ -3,7 +3,7 @@
  *
  * Why these tests matter:
  * `utf8DecodeTotal` decodes anchor NAMES out of QR payloads
- * (`codec-binary-anchor.ts`, `codec-dictionary.ts`). The module's contract is
+ * (`codec-dictionary.ts`). The module's contract is
  * "total, never silently mangled" — so encode→decode must be lossless for
  * EVERY valid Unicode string, and invalid byte sequences must yield `null`
  * (not U+FFFD). The BOM case was a real bug (PR #163 review, coderabbit):

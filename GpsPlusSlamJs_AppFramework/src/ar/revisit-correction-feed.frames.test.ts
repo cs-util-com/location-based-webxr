@@ -62,9 +62,10 @@ describe('startRevisitCorrectionFeed frame cost', () => {
     for (let i = 0; i < 60; i++) {
       clock = i * 16;
       runXrFrameUpdates({
-        frame: { getViewerPose: () => POSE } as unknown as XRFrame,
+        frame: {} as XRFrame,
         referenceSpace: {} as XRReferenceSpace,
         session: {} as XRSession,
+        pose: POSE as unknown as XRViewerPose,
         dt: 0.016,
         elapsed: i * 0.016,
       });

@@ -16,6 +16,7 @@ import {
   holdFolderLock,
   type FolderLocks,
 } from 'gps-plus-slam-app-framework/storage/folder-locks';
+import { listDirectoryFiles } from 'gps-plus-slam-app-framework/storage/zip-export';
 
 /** The app's folder under the OPFS root. */
 export const APP_DIR = 'gps-plus-slam';
@@ -230,6 +231,40 @@ export async function countFolderFiles(
 }
 
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
+
+/** One file under a session folder, using the zip writer's relative path. */
+export interface SessionFileEntry {
+  readonly relativePath: string;
+  readonly size: number;
+  readonly isImage: boolean;
+}
+
+/**
+ * Every file under `folder`, using the framework zip writer's
+ * {@link listDirectoryFiles} walk so relative paths stay identical to what
+ * `zip-export.ts` writes into a session zip, with each file's byte size and
+ * whether it is an image. When `onFile` is given, it is called after each
+ * file's metadata is read.
+ */
+export async function listSessionFiles(
+  folder: FileSystemDirectoryHandle,
+  onFile?: (filesRead: number) => void
+): Promise<SessionFileEntry[]> {
+  const files = await listDirectoryFiles(folder);
+  const out: SessionFileEntry[] = [];
+  for (const entry of files) {
+    const file = await (
+      await entry.dirHandle.getFileHandle(entry.name)
+    ).getFile();
+    out.push({
+      relativePath: entry.relativePath,
+      size: file.size,
+      isImage: IMAGE_FILE.test(entry.name),
+    });
+    onFile?.(out.length);
+  }
+  return out;
+}
 
 /** What a folder holds, for its card: its image files and the size of all
  *  its files, nested folders included. Rejects when it cannot be read. */

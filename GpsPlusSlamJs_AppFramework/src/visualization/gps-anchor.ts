@@ -35,7 +35,7 @@ import {
   openMatureAlignmentPick,
   type AlignmentMoment,
   type MatureAlignmentPick,
-} from '../state/alignment-maturity.js';
+} from '../utils/alignment-maturity.js';
 
 export type GpsAnchorMode = 'snap-when-offscreen' | 'snap-every-tick';
 export type GpsAnchorPhase = 'bootstrap' | 'anchored';
@@ -47,7 +47,7 @@ export type GpsAnchorPhase = 'bootstrap' | 'anchored';
  * - `'mature-alignment'` (owner decision D33): the object through the FIRST
  *   MATURE alignment at or after its placement - the first whose session GPS
  *   extent (`getGpsExtentM`) reaches `matureGpsExtentM`
- *   (`state/alignment-maturity.ts`) - so SLAM drift walked after that never
+ *   (`utils/alignment-maturity.ts`) - so SLAM drift walked after that never
  *   reaches it; `settleNow()` fixes it through the latest usable alignment
  *   when the session ends first.
  */
@@ -329,7 +329,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
 
   // The `'mature-alignment'` start-up: the alignment as it stands now, and
   // the pick that follows it from the placement until it matures
-  // (`state/alignment-maturity.ts`). Re-read only when one of its three
+  // (`utils/alignment-maturity.ts`). Re-read only when one of its three
   // inputs changed, so a waiting anchor allocates nothing per frame.
   let lastMomentInputs: MomentInputs | null = null;
   /** The alignment moment now, or null when nothing changed since the last

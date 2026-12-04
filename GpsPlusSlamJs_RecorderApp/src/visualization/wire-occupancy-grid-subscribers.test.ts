@@ -9,8 +9,8 @@
  * `recording/recordDepthSample` action stream via the framework's
  * `latestDepthSample` observation hook. The wiring must fold every new
  * sample exactly once, throttle visualizer refreshes to ~1 Hz (replay
- * dispatches much faster), clear grid + visualizer on store swap
- * (Start Recording / Replay), and never let a grid/visualizer failure
+ * dispatches much faster), clear grid + visualizer when a new recording
+ * starts (a reset of the one store), and never let a grid/visualizer failure
  * break the store subscription.
  */
 
@@ -23,7 +23,7 @@ import {
   recordWriteFailure,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
-import { createStoreRef } from '../state/store-ref';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import {
   wireOccupancyGridSubscribers,
   type OccupancyGridSink,
@@ -83,11 +83,11 @@ function makeStore() {
 }
 
 describe('wireOccupancyGridSubscribers', () => {
-  let storeRef: ReturnType<typeof createStoreRef<ReturnType<typeof makeStore>>>;
+  let store: ReturnType<typeof makeStore>;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    storeRef = createStoreRef(makeStore());
+    store = makeStore();
   });
 
   afterEach(() => {
@@ -98,18 +98,18 @@ describe('wireOccupancyGridSubscribers', () => {
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
     });
 
     const sample = makeSample();
-    storeRef.get().dispatch(recordDepthSample(sample));
+    store.dispatch(recordDepthSample(sample));
     expect(grid.addSample).toHaveBeenCalledTimes(1);
     expect(grid.addSample).toHaveBeenCalledWith(sample);
 
     // Unrelated dispatches (same latestDepthSample reference) add nothing
-    storeRef.get().dispatch(recordWriteFailure('disk full'));
+    store.dispatch(recordWriteFailure('disk full'));
     expect(grid.addSample).toHaveBeenCalledTimes(1);
 
     dispose();
@@ -118,10 +118,10 @@ describe('wireOccupancyGridSubscribers', () => {
   it('seeds a sample that was dispatched before wiring', () => {
     const grid = makeGridSpy();
     const sample = makeSample();
-    storeRef.get().dispatch(recordDepthSample(sample));
+    store.dispatch(recordDepthSample(sample));
 
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer: makeVisualizerSpy(),
     });
@@ -133,7 +133,7 @@ describe('wireOccupancyGridSubscribers', () => {
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       refreshIntervalMs: 1000,
@@ -141,7 +141,7 @@ describe('wireOccupancyGridSubscribers', () => {
 
     // First sample: immediate (leading-edge) refresh with the grid and the
     // sample's head pose (Issue B1 — forwarded for viewer-local selection).
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(visualizer.refresh).toHaveBeenCalledWith(grid, {
       cameraPos: [0, 0, 0],
@@ -149,8 +149,8 @@ describe('wireOccupancyGridSubscribers', () => {
     });
 
     // Burst within the interval: no synchronous refresh...
-    storeRef.get().dispatch(recordDepthSample(makeSample(2)));
-    storeRef.get().dispatch(recordDepthSample(makeSample(3)));
+    store.dispatch(recordDepthSample(makeSample(2)));
+    store.dispatch(recordDepthSample(makeSample(3)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(grid.addSample).toHaveBeenCalledTimes(3); // samples are never throttled
 
@@ -160,7 +160,7 @@ describe('wireOccupancyGridSubscribers', () => {
 
     // Quiet period over: next sample refreshes immediately again
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(4)));
+    store.dispatch(recordDepthSample(makeSample(4)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(3);
 
     dispose();
@@ -174,7 +174,7 @@ describe('wireOccupancyGridSubscribers', () => {
     const visualizer = makeVisualizerSpy();
     const occluder = makeOccluderSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       occluder,
@@ -183,14 +183,14 @@ describe('wireOccupancyGridSubscribers', () => {
 
     // First sample bumps the revision → leading-edge refresh of both sinks.
     grid.setRevision(1);
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(occluder.refresh).toHaveBeenCalledTimes(1);
 
     // A later sample that does NOT change the revision (settled re-observation):
     // the sample is still folded in, but neither sink re-derives.
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+    store.dispatch(recordDepthSample(makeSample(2)));
     expect(grid.addSample).toHaveBeenCalledTimes(2);
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(occluder.refresh).toHaveBeenCalledTimes(1);
@@ -198,7 +198,7 @@ describe('wireOccupancyGridSubscribers', () => {
     // Once the revision changes again, refreshes resume.
     grid.setRevision(2);
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(3)));
+    store.dispatch(recordDepthSample(makeSample(3)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(2);
     expect(occluder.refresh).toHaveBeenCalledTimes(2);
 
@@ -215,7 +215,7 @@ describe('wireOccupancyGridSubscribers', () => {
     const visualizer = makeVisualizerSpy();
     const occluder = makeOccluderSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       occluder,
@@ -224,26 +224,26 @@ describe('wireOccupancyGridSubscribers', () => {
     });
 
     grid.setRevision(1);
-    storeRef.get().dispatch(recordDepthSample(makeSample(1, [0, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(1, [0, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(occluder.refresh).toHaveBeenCalledTimes(1);
 
     // Settled grid + small drift (1 m < ε): skip stays in force.
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(2, [1, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(2, [1, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(occluder.refresh).toHaveBeenCalledTimes(1);
 
     // Settled grid + camera moved 5 m from the LAST RENDERED position
     // (> 2.4 m ε): both sinks must re-derive their windows.
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(3, [5, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(3, [5, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(2);
     expect(occluder.refresh).toHaveBeenCalledTimes(2);
 
     // The re-render recorded the new pose: staying put skips again.
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(4, [5.5, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(4, [5.5, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(2);
 
     dispose();
@@ -256,18 +256,18 @@ describe('wireOccupancyGridSubscribers', () => {
     const grid = makeRevisionGridSpy(0);
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       refreshIntervalMs: 1000,
     });
 
     grid.setRevision(1);
-    storeRef.get().dispatch(recordDepthSample(makeSample(1, [0, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(1, [0, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(2, [100, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(2, [100, 0, 0])));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
 
     dispose();
@@ -277,14 +277,14 @@ describe('wireOccupancyGridSubscribers', () => {
     const grid = makeGridSpy();
     const occluder = makeOccluderSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer: makeVisualizerSpy(),
       occluder,
     });
 
     const sample = makeSample(1, [3, 2, 1], [0, 0, 0, 1]);
-    storeRef.get().dispatch(recordDepthSample(sample));
+    store.dispatch(recordDepthSample(sample));
     expect(occluder.refresh).toHaveBeenCalledWith(grid, {
       cameraPos: [3, 2, 1],
       cameraRot: [0, 0, 0, 1],
@@ -303,7 +303,7 @@ describe('wireOccupancyGridSubscribers', () => {
     const visualizer = makeVisualizerSpy();
     const onError = vi.fn();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       onError,
@@ -315,7 +315,7 @@ describe('wireOccupancyGridSubscribers', () => {
       throw new Error('render boom');
     });
     grid.setRevision(1);
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
 
@@ -323,7 +323,7 @@ describe('wireOccupancyGridSubscribers', () => {
     // MUST be retried (was: stuck at 1 call because the revision had already
     // been marked rendered before the sink threw).
     vi.advanceTimersByTime(2000);
-    storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+    store.dispatch(recordDepthSample(makeSample(2)));
     expect(visualizer.refresh).toHaveBeenCalledTimes(2);
 
     dispose();
@@ -337,22 +337,22 @@ describe('wireOccupancyGridSubscribers', () => {
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       refreshIntervalMs: 1000,
     });
 
     // Leading-edge refresh uses the first sample's pose.
-    storeRef.get().dispatch(recordDepthSample(makeSample(1, [1, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(1, [1, 0, 0])));
     expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, {
       cameraPos: [1, 0, 0],
       cameraRot: [0, 0, 0, 1],
     });
 
     // Burst within the interval: poses keep updating, refresh is deferred.
-    storeRef.get().dispatch(recordDepthSample(makeSample(2, [2, 0, 0])));
-    storeRef.get().dispatch(recordDepthSample(makeSample(3, [9, 9, 9])));
+    store.dispatch(recordDepthSample(makeSample(2, [2, 0, 0])));
+    store.dispatch(recordDepthSample(makeSample(3, [9, 9, 9])));
 
     // The trailing refresh fires with the LAST burst sample's pose.
     vi.advanceTimersByTime(1000);
@@ -365,31 +365,30 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
-  it('does not leak the old store pose into the new store after a swap (Issue B1)', () => {
+  it('does not leak the old recording pose into the next recording', () => {
     // Why this matters: the old recording's head pose is meaningless for the
-    // new store. The swap resets the remembered pose to null (defensive — a
+    // next one. The reset clears the remembered pose to null (defensive: a
     // refresh is always preceded by a sample that overwrites it), and the
-    // first refresh on the new store must carry that store's OWN sample pose,
+    // first refresh of the new recording must carry its OWN sample pose,
     // never the stale one.
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
     });
 
-    storeRef.get().dispatch(recordDepthSample(makeSample(1, [5, 5, 5])));
+    store.dispatch(recordDepthSample(makeSample(1, [5, 5, 5])));
     expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, {
       cameraPos: [5, 5, 5],
       cameraRot: [0, 0, 0, 1],
     });
 
-    const newStore = makeStore();
-    storeRef.set(newStore);
+    store.dispatch(resetSlamAppState());
     visualizer.refresh.mockClear();
 
-    newStore.dispatch(recordDepthSample(makeSample(2, [7, 8, 9])));
+    store.dispatch(recordDepthSample(makeSample(2, [7, 8, 9])));
     expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, {
       cameraPos: [7, 8, 9],
       cameraRot: [0, 0, 0, 1],
@@ -398,35 +397,36 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
-  it('clears grid and visualizer on store swap and re-attaches to the new store', () => {
+  it('starts a second recording empty: clears grid and visualizer and keeps folding', () => {
+    // Why this test matters: one store records every session and is reset
+    // between them. Without following the recording counter the new
+    // recording's cubes would draw on top of the old recording's grid.
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
     });
 
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(grid.addSample).toHaveBeenCalledTimes(1);
 
-    const newStore = makeStore();
-    storeRef.set(newStore);
+    store.dispatch(resetSlamAppState());
     expect(grid.clear).toHaveBeenCalledTimes(1);
     expect(visualizer.clear).toHaveBeenCalledTimes(1);
 
-    // Old store no longer feeds the grid…
-    storeRef.get(); // (newStore)
-    newStore.dispatch(recordDepthSample(makeSample(2)));
+    // The new recording feeds the grid once per sample.
+    store.dispatch(recordDepthSample(makeSample(2)));
     expect(grid.addSample).toHaveBeenCalledTimes(2);
 
     dispose();
   });
 
-  it('still clears the visualizer when grid.clear() throws on swap', () => {
+  it('still clears the visualizer when grid.clear() throws at a new recording', () => {
     // Why this matters: grid and visualizer clears are independent
     // best-effort. A throwing grid.clear() must not skip visualizer.clear(),
-    // otherwise the cube view keeps rendering the now-stale grid after a swap.
+    // otherwise the cube view keeps rendering the now-stale grid after a reset.
     const grid = makeGridSpy();
     grid.clear.mockImplementationOnce(() => {
       throw new Error('clear boom');
@@ -434,13 +434,13 @@ describe('wireOccupancyGridSubscribers', () => {
     const visualizer = makeVisualizerSpy();
     const onError = vi.fn();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       onError,
     });
 
-    storeRef.set(makeStore());
+    store.dispatch(resetSlamAppState());
     expect(grid.clear).toHaveBeenCalledTimes(1);
     expect(visualizer.clear).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
@@ -451,13 +451,13 @@ describe('wireOccupancyGridSubscribers', () => {
   it('stops processing after dispose', () => {
     const grid = makeGridSpy();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer: makeVisualizerSpy(),
     });
     dispose();
 
-    storeRef.get().dispatch(recordDepthSample(makeSample()));
+    store.dispatch(recordDepthSample(makeSample()));
     expect(grid.addSample).not.toHaveBeenCalled();
   });
 
@@ -469,18 +469,18 @@ describe('wireOccupancyGridSubscribers', () => {
     const visualizer = makeVisualizerSpy();
     const onError = vi.fn();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       onError,
     });
 
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(onError).toHaveBeenCalledTimes(1);
     expect(visualizer.refresh).not.toHaveBeenCalled(); // failed sample → no refresh
 
     // Next sample still flows
-    storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+    store.dispatch(recordDepthSample(makeSample(2)));
     expect(grid.addSample).toHaveBeenCalledTimes(2);
     expect(visualizer.refresh).toHaveBeenCalledTimes(1);
 
@@ -501,20 +501,20 @@ describe('wireOccupancyGridSubscribers', () => {
       throw new Error('broken error handler');
     });
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       onError,
     });
 
     expect(() =>
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)))
+      store.dispatch(recordDepthSample(makeSample(1)))
     ).not.toThrow();
     expect(onError).toHaveBeenCalledTimes(1);
 
     // The subscription is still alive: the next sample reaches the grid.
     expect(() =>
-      storeRef.get().dispatch(recordDepthSample(makeSample(2)))
+      store.dispatch(recordDepthSample(makeSample(2)))
     ).not.toThrow();
     expect(grid.addSample).toHaveBeenCalledTimes(2);
 
@@ -529,13 +529,13 @@ describe('wireOccupancyGridSubscribers', () => {
     });
     const onError = vi.fn();
     const dispose = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer,
       onError,
     });
 
-    storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+    store.dispatch(recordDepthSample(makeSample(1)));
     expect(onError).toHaveBeenCalledTimes(1);
     expect(grid.addSample).toHaveBeenCalledTimes(1);
 
@@ -548,7 +548,7 @@ describe('wireOccupancyGridSubscribers', () => {
       const visualizer = makeVisualizerSpy();
       const occluder = makeOccluderSpy();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid,
         visualizer,
         occluder,
@@ -557,13 +557,13 @@ describe('wireOccupancyGridSubscribers', () => {
 
       // Leading-edge refresh hits both sinks with the live grid (plus the
       // sample's viewer pose since the Step-2 windowed-occluder change).
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+      store.dispatch(recordDepthSample(makeSample(1)));
       expect(visualizer.refresh).toHaveBeenCalledTimes(1);
       expect(occluder.refresh).toHaveBeenCalledTimes(1);
       expect(occluder.refresh.mock.calls[0]?.[0]).toBe(grid);
 
       // Burst coalesces to a single trailing refresh on BOTH sinks.
-      storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+      store.dispatch(recordDepthSample(makeSample(2)));
       expect(occluder.refresh).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(1000);
       expect(occluder.refresh).toHaveBeenCalledTimes(2);
@@ -571,17 +571,17 @@ describe('wireOccupancyGridSubscribers', () => {
       dispose();
     });
 
-    it('clears the occluder on store swap', () => {
+    it('clears the occluder at a new recording', () => {
       const grid = makeGridSpy();
       const occluder = makeOccluderSpy();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid,
         visualizer: makeVisualizerSpy(),
         occluder,
       });
 
-      storeRef.set(makeStore());
+      store.dispatch(resetSlamAppState());
       expect(occluder.clear).toHaveBeenCalledTimes(1);
 
       dispose();
@@ -596,14 +596,14 @@ describe('wireOccupancyGridSubscribers', () => {
       });
       const onError = vi.fn();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid,
         visualizer,
         occluder,
         onError,
       });
 
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+      store.dispatch(recordDepthSample(makeSample(1)));
       // Occluder threw, but the visualizer still refreshed and the error surfaced.
       expect(onError).toHaveBeenCalledTimes(1);
       expect(visualizer.refresh).toHaveBeenCalledTimes(1);
@@ -633,27 +633,27 @@ describe('wireOccupancyGridSubscribers', () => {
       const grid = makeSizedGridSpy();
       const onGridSize = vi.fn();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid,
         visualizer: makeVisualizerSpy(),
         onGridSize,
       });
 
       grid.size = 10;
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+      store.dispatch(recordDepthSample(makeSample(1)));
       expect(onGridSize).toHaveBeenCalledTimes(1);
       expect(onGridSize).toHaveBeenLastCalledWith(10);
 
       // Samples within the 30 s window do not re-report.
       vi.advanceTimersByTime(10_000);
       grid.size = 500;
-      storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+      store.dispatch(recordDepthSample(makeSample(2)));
       expect(onGridSize).toHaveBeenCalledTimes(1);
 
       // Crossing the window reports the CURRENT size.
       vi.advanceTimersByTime(21_000);
       grid.size = 1234;
-      storeRef.get().dispatch(recordDepthSample(makeSample(3)));
+      store.dispatch(recordDepthSample(makeSample(3)));
       expect(onGridSize).toHaveBeenCalledTimes(2);
       expect(onGridSize).toHaveBeenLastCalledWith(1234);
 
@@ -664,12 +664,12 @@ describe('wireOccupancyGridSubscribers', () => {
       const plainGrid = makeGridSpy(); // no `size` property
       const onGridSize = vi.fn();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid: plainGrid,
         visualizer: makeVisualizerSpy(),
         onGridSize,
       });
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+      store.dispatch(recordDepthSample(makeSample(1)));
       expect(onGridSize).not.toHaveBeenCalled();
       dispose();
 
@@ -680,41 +680,41 @@ describe('wireOccupancyGridSubscribers', () => {
       });
       // Fresh store: the previous wirer's sample survives in the old store and
       // would be re-seeded on attach, skewing the addSample count.
-      const freshRef = createStoreRef(makeStore());
+      const fresh = makeStore();
       const dispose2 = wireOccupancyGridSubscribers({
-        storeRef: freshRef,
+        store: fresh,
         grid,
         visualizer: makeVisualizerSpy(),
         onGridSize: throwing,
         onError,
       });
-      freshRef.get().dispatch(recordDepthSample(makeSample(2)));
+      fresh.dispatch(recordDepthSample(makeSample(2)));
       expect(onError).toHaveBeenCalledTimes(1);
       expect(grid.addSample).toHaveBeenCalledTimes(1);
       dispose2();
     });
 
-    it('restarts the telemetry cadence on store swap (new session logs from t0)', () => {
+    it('restarts the telemetry cadence at a new recording (new session logs from t0)', () => {
       const grid = makeSizedGridSpy();
       const onGridSize = vi.fn();
       const dispose = wireOccupancyGridSubscribers({
-        storeRef,
+        store,
         grid,
         visualizer: makeVisualizerSpy(),
         onGridSize,
       });
 
       grid.size = 42;
-      storeRef.get().dispatch(recordDepthSample(makeSample(1)));
+      store.dispatch(recordDepthSample(makeSample(1)));
       expect(onGridSize).toHaveBeenCalledTimes(1);
 
-      // Swap the store (Start Recording / Replay) shortly after: the fresh
+      // Start a new recording shortly after: the fresh
       // session's first sample must report immediately, not wait out the
       // previous session's window.
       vi.advanceTimersByTime(1_000);
-      storeRef.set(makeStore());
+      store.dispatch(resetSlamAppState());
       grid.size = 3;
-      storeRef.get().dispatch(recordDepthSample(makeSample(2)));
+      store.dispatch(recordDepthSample(makeSample(2)));
       expect(onGridSize).toHaveBeenCalledTimes(2);
       expect(onGridSize).toHaveBeenLastCalledWith(3);
 

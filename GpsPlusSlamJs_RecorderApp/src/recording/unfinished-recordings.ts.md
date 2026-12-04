@@ -9,10 +9,11 @@ The recordings whose zip is not known to be complete, and the one way their brow
 - `loadUnfinished(deps)`: `{ entries, unlisted }`, after the load-time repair.
   - `entries`: the list entries (`pending-exports.json`) whose folder exists, none released.
   - `unlisted`: the recording folders without an entry (an older version's recording, the legacy flat `sessions/` layout), each with the start its name carries or null.
-- `releaseUnfinished(ref, proof, deps)`: `{ kind: 'released' }` or `{ kind: 'refused', reason }`. Never rejects.
+- `releaseUnfinished(ref, proof, deps)`: `{ kind: 'released' }`, `{ kind: 'refused', reason }` (nothing was deleted) or `{ kind: 'interrupted' }` (the entry was marked released, then a later step failed: part of the folder may be gone, and the next `loadUnfinished` deletes the rest). Never rejects.
   - `proof` `verified-write`: `{ bytes, sizeReadBack, filesInZip }`, a complete zip written to a picked file.
+  - `proof` `matched-zip`: `{ identity, filesChecked, filesFound, endMarkerOnly? }`, a picked zip on the phone whose `actions/000001.json` matched (`identity === 'same'`) and which holds every session file checked with equal size (`filesFound === filesChecked > 0`), or misses only the highest-numbered `actions/NNNNNN.json` when `endMarkerOnly: true` and `filesFound === filesChecked - 1` (verified against the folder's highest-numbered action being a bare `{ type: endSession.type }` marker with no extra keys). Subject to the same `grown`, `no-metadata`, `locked`, and `recording` refusals as `verified-write`.
   - `proof` `accepted-loss`: `{ confirmed: true }`, the user confirmed the loss.
-  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `no-metadata` (a verified write of a folder without a non-empty `session.json`: its zip would be refused when read), `locked` (another page holds the folder's Web Lock), `recording` (this page is recording into the folder right now), `storage-failed` (the list could not be saved or the folder not deleted).
+  - `reason`: `unproven` (size differs, nothing written, no confirm), `grown` (the folder holds more files than when the zip was built), `no-metadata` (a verified write of a folder without a non-empty `session.json`: its zip would be refused when read), `locked` (another page holds the folder's Web Lock), `recording` (this page is recording into the folder right now), `storage-failed` (a step before the mark failed: the folder could not be read or the list not saved).
 - `UnfinishedDeps`: `appDir`, `list` (the list store), `locks`, `ownLockKeys` (this page's own folder locks), `handles` (kept file handles), `isCurrentSession`, `resetSessionHandles`, `isRecordingActive` (whether this page is recording now), `now`.
 
 ## The release order
@@ -23,7 +24,7 @@ The recordings whose zip is not known to be complete, and the one way their brow
 4. Delete exactly the session folder (`deleteSessionFolder`).
 5. Remove the entry; forget the kept file handle (by the `sessionLockKey`).
 
-Each step runs only after the one before it succeeded.
+Each step runs only after the one before it succeeded. A failure up to and including step 2 is a `storage-failed` refusal; a failure after step 2 is `interrupted`, which the load-time repair finishes as it finishes a crash after the mark.
 
 ## The load-time repair
 
@@ -46,6 +47,6 @@ Each step runs only after the one before it succeeded.
   - refusals without proof, after growth, under a foreign lock, for the folder this page is recording into, and for a verified write of a folder without `session.json`;
   - a killed recording completed through `repairSessionFolder` zips a rebuilt `session.json` and still releases;
   - a release in one scenario, with a crash after the mark, leaves the same-named session of another scenario listed;
-  - a crash between delete and entry removal, and one before the delete, finished by the next load;
+  - a crash between delete and entry removal, and one before the delete, finished by the next load; a crash after the mark answered `interrupted`, a failed mark `storage-failed` with the folder and entry unchanged;
   - the current session's handles dropped before its delete.
 - `unfinished-recordings.property.test.ts`: random sequences of starts (both layouts, locked or not), completions (good, truncated read-back, another recording's zip), accepted losses, crashes at each release step, unlocks and reloads over the fake OPFS. After every step: a folder is gone only after a verified write of that recording or a confirmed loss; a locked folder is never gone or shown; every other folder is shown exactly once; `refPoints/`, `tour-viewer/` and other files are unchanged. With the size check removed from the proof, or the identity guard removed from `complete-zip.ts`, it fails (each guard's counterexample is also an explicit example).

@@ -18,7 +18,7 @@
 import '../test-setup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { LatLong, Matrix4, Vector3, Quaternion } from 'gps-plus-slam-js';
-import type { CombinedRootState } from './combined-root-state';
+import type { CombinedRootState } from '../state/combined-root-state';
 import {
   wireStoreSubscribers,
   type StoreSubscriberDeps,
@@ -2101,4 +2101,141 @@ describe('wireStoreSubscribers', () => {
   // RefPoint visualizer subscriptions moved to RecorderApp in Iter 3 of the
   // AppFramework / RecorderApp boundary migration. See
   // gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
+
+  describe('hidden map overlay', () => {
+    // Why these tests matter: every GPS tick rebuilds the whole trajectory
+    // snapshot (O(history)) and redraws the Leaflet layers. While the map is
+    // hidden nobody sees that work, so it must be skipped, and the map must
+    // come back up to date with exactly one rebuild when it is shown again.
+    function gpsState(count: number): CombinedRootState {
+      const gpsPositions = Array.from({ length: count }, (_, i) => ({
+        id: `gps-${i}`,
+        zeroRef: { lat: 50, lon: 8 },
+        latitude: 50 + i * 0.001,
+        longitude: 8,
+        coordinates: [i, 0, 0] as Vector3,
+        weight: 1,
+        timestamp: i,
+      }));
+      return makeState({
+        gpsData: {
+          zero: { lat: 50, lon: 8 },
+          gpsEvents: {
+            alignmentMatrix: [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              count,
+              0,
+              0,
+              1,
+            ],
+            gpsPositions,
+            odometryPositions: gpsPositions.map((_, i) => [i, 0, 0] as Vector3),
+          },
+          odometryPath: { positions: [], rotations: [] },
+        } as unknown as CombinedRootState['gpsData'],
+      });
+    }
+
+    function hideableDeps(initiallyVisible: boolean) {
+      let visible = initiallyVisible;
+      const d = makeMockDeps();
+      return {
+        deps: {
+          ...d,
+          mapOverlay: { ...d.mapOverlay, isVisible: () => visible },
+        },
+        render: d.mapOverlay.render,
+        setGpsPosition: d.mapOverlay.setGpsPosition,
+        setVisible(v: boolean) {
+          visible = v;
+        },
+      };
+    }
+
+    it('neither rebuilds nor re-centers the map over GPS ticks while hidden', () => {
+      const h = hideableDeps(false);
+      const mock = makeMockStore(makeState());
+      wireStoreSubscribers(mock.store, h.deps);
+
+      for (let n = 1; n <= 5; n++) mock.setState(gpsState(n));
+
+      expect(h.render).not.toHaveBeenCalled();
+      expect(h.setGpsPosition).not.toHaveBeenCalled();
+      // The markers and the snapshot accumulation still run while hidden.
+      expect(h.deps.gpsEventVisualizer.addGpsEvent).toHaveBeenCalledTimes(5);
+      expect(
+        h.deps.gpsEventVisualizer.addAlignmentSnapshot
+      ).toHaveBeenCalledTimes(5);
+    });
+
+    it('rebuilds once with the latest data and centers on refreshMap after show', () => {
+      const h = hideableDeps(false);
+      const mock = makeMockStore(makeState());
+      const subs = wireStoreSubscribers(mock.store, h.deps);
+      for (let n = 1; n <= 5; n++) mock.setState(gpsState(n));
+
+      h.setVisible(true);
+      subs.refreshMap();
+
+      expect(h.render).toHaveBeenCalledTimes(1);
+      const data = h.render.mock.calls[0]![0];
+      expect(data.rawGpsPath).toHaveLength(5);
+      // The alignment snapshots taken while hidden are all in the redraw.
+      expect(data.alignmentSnapshots).toHaveLength(5);
+      expect(h.setGpsPosition).toHaveBeenCalledTimes(1);
+      expect(h.setGpsPosition).toHaveBeenCalledWith(
+        data.userPosition!.lat,
+        data.userPosition!.lng
+      );
+    });
+
+    it('redraws on refreshMap even when nothing changed since the last draw', () => {
+      // A memo hit would skip render; an overlay created or hidden after the
+      // last rebuild would then show an empty map until the next GPS tick.
+      const h = hideableDeps(true);
+      const mock = makeMockStore(makeState());
+      const subs = wireStoreSubscribers(mock.store, h.deps);
+      mock.setState(gpsState(2));
+      h.render.mockClear();
+
+      subs.refreshMap();
+
+      expect(h.render).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing on refreshMap while the map is hidden', () => {
+      const h = hideableDeps(false);
+      const mock = makeMockStore(makeState());
+      const subs = wireStoreSubscribers(mock.store, h.deps);
+      mock.setState(gpsState(3));
+
+      subs.refreshMap();
+
+      expect(h.render).not.toHaveBeenCalled();
+      expect(h.setGpsPosition).not.toHaveBeenCalled();
+    });
+
+    it('resumes per-tick redraws once the map is visible again', () => {
+      const h = hideableDeps(false);
+      const mock = makeMockStore(makeState());
+      wireStoreSubscribers(mock.store, h.deps);
+      mock.setState(gpsState(1));
+      h.setVisible(true);
+      mock.setState(gpsState(2));
+
+      expect(h.render).toHaveBeenCalledTimes(1);
+      expect(h.setGpsPosition).toHaveBeenCalledTimes(1);
+    });
+  });
 });

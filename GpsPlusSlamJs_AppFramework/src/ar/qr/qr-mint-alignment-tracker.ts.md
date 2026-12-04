@@ -23,7 +23,7 @@ so it is the alignment at save there).
 ## Public API
 
 - `QR_MINT_MATURE_GPS_EXTENT_M = 40` - the maturity floor, the shared
-  `MATURE_GPS_EXTENT_M` of `../../state/alignment-maturity.ts` under the
+  `MATURE_GPS_EXTENT_M` of `../../utils/alignment-maturity.ts` under the
   mint's name (one constant for the mint, the GPS anchor's
   `'mature-alignment'` start-up and the Tour Viewer's settle, D33); that
   constant's doc comment

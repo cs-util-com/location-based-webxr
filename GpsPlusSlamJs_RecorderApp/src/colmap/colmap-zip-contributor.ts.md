@@ -25,6 +25,24 @@ Iter 3.
   - Returns a contributor with `subdir: 'sparse'` that writes
     `0/cameras.txt`, `0/images.txt`, `0/points3D.txt` (file count 3), or **0
     files** when intrinsics are unavailable.
+- `createColmapZipContributorFromSessionFolder(sessionHandle, getFallbackMinConfidence?): ZipExportContributor`
+  - Replays persisted `actions/*.json` from an OPFS session folder into an
+    in-memory store (`NullStorageBackend`) and an `OccupancyGrid` built with the
+    recording's own `recordingOptions.occupancy.cellSizeM` and
+    `recordingOptions.occupancy.minConfidence` (as `carveConfidenceThreshold`),
+    each clamped (and the confidence rounded) by `validateOccupancyOptions`,
+    then delegates to `createColmapZipContributor`. Used by unfinished-sheet
+    writes when the target zip holds no `sparse/` yet, so saving a new zip file
+    still includes `sparse/0/`. Prefers the session's recorded
+    `occupancy.minConfidence` over `getFallbackMinConfidence`. Returns 0 files
+    when `actions/` is missing or lacks intrinsics. An action file that
+    cannot be read (malformed JSON, or a packed depth sample whose grid
+    cannot be unpacked) is skipped with a warning naming the file.
+  - Replays once per contributor: the first `contribute` keeps the derived
+    files and later calls hand out the same blobs, so "Complete zip" sizing
+    the append and then falling back to a rebuild replays the log once. Any
+    error during derivation is caught and logged, contributing 0 files so a
+    best-effort `sparse/` failure never fails the zip completion.
 
 ## Behavior & invariants
 
@@ -84,5 +102,6 @@ BOTH the periodic crash-safety sync (`syncToExternalZip`) and the final
   point), bare-filename NAME (incl. legacy `frames/`), Q4 skips (no matrix / no
   dims → 0 files), empty-grid valid model, gray fallback, and the confidence
   floor (one-shot cell excluded above its count, well-observed cell survives,
-  default floor 1 when `getMinConfidence` omitted). Wiring is covered by
+  default floor 1 when `getMinConfidence` omitted), and a damaged packed
+  depth sample skipped with a warning. Wiring is covered by
   the recording-session-handlers tests.

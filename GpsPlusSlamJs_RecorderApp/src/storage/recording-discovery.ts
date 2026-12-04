@@ -182,10 +182,10 @@ const METADATA_SCAN_CONCURRENCY = 4;
  * id — whether it is not a string at all (e.g. `123`) or a string that does not
  * decode to a real cell (e.g. `"garbage"`) — the whole array is rejected
  * (returns `undefined`), rather than silently keeping the good entries. The
- * metadata comes from a file on disk and must not be assumed well-formed
- * (defensive boundary per CLAUDE.md); a partially-corrupt array is
- * untrustworthy, and surfacing a truncated-but-valid-looking coverage is worse
- * than falling back to deriving coverage from the authoritative GPS path.
+ * metadata comes from a file on disk and must not be assumed well-formed; a
+ * partially-corrupt array is untrustworthy, and surfacing a
+ * truncated-but-valid-looking coverage is worse than falling back to deriving
+ * coverage from the authoritative GPS path.
  * `undefined` is what triggers that legacy backfill downstream
  * (`ui/recording-index.ts`), so a non-empty array that filters to empty must NOT
  * be returned as a valid empty `[]` (which means "no coverage", no backfill).

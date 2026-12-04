@@ -19,7 +19,7 @@ A string-keyed store in the browser's IndexedDB: one database with one object st
 
 - Values go in by structured clone, so a `FileSystemFileHandle`, a `Blob` or typed arrays are stored as they are.
 - The database version is fixed at 1: after another tab upgrades the schema to a newer version, an open tab rejects every later call with `VersionError` until it reloads newer code.
-- The adapter never swallows a failure; each caller decides what a rejection means (the scan memory: nothing remembered; the feature match check: a lost photo and a logged error; the Recorder: the zip is picked again).
+- The adapter never swallows a failure; each caller decides what a rejection means (the scan memory: nothing remembered; the feature match check: each failure reported once; a rejected write sets `photoStoreFailing` and keeps the record in memory, written again when the next record comes or a photo or result write succeeds, lost only on reload before a retry succeeds; a failed restore read keeps the shot and flags storage failing until it is retaken or a later start reads it; the Recorder: the zip is picked again).
 
 ## Example
 

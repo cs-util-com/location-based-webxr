@@ -1,7 +1,7 @@
 /**
  * Unpadded base64url (RFC 4648 §5) over the shared bit-alphabet codec —
  * the default URL transport for binary codec output in the QR
- * payload-compression benchmark (plan §6 P2). The URL-safe alphabet
+ * payload-compression benchmark. The URL-safe alphabet
  * survives `encodeURIComponent` unchanged, so it adds zero percent-escaping
  * overhead inside a query parameter; note that '_' and lowercase letters
  * force QR byte mode (8 bits/char) — see `qr-size-estimator.ts`.

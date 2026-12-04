@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import {
   add2dImage,
   recordGpsEvent,
+  resetSlamAppState,
   setZeroPos,
 } from 'gps-plus-slam-app-framework/state';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
@@ -27,7 +28,6 @@ import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
-import { createStoreRef, type StoreRef } from '../state/store-ref';
 import { FrameTileVisualizer } from '../visualization/frame-tile-visualizer';
 import { wireFrameTileSubscribers } from '../visualization/wire-frame-tile-subscribers';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
@@ -123,7 +123,7 @@ async function flush(): Promise<void> {
 }
 
 /** The scene a RecorderApp session builds, with every content kind. */
-function scene(storeRef: StoreRef<RecorderStore>, enabled = true) {
+function scene(store: RecorderStore, enabled = true) {
   const root = new THREE.Scene();
   const arWorldGroup = new THREE.Group();
   // A non-trivial alignment: the correction works in arWorldGroup's local
@@ -135,14 +135,14 @@ function scene(storeRef: StoreRef<RecorderStore>, enabled = true) {
     ONE
   );
   root.add(arWorldGroup);
-  const correction = wireArSpaceCorrection({ arWorldGroup, storeRef, enabled });
+  const correction = wireArSpaceCorrection({ arWorldGroup, store, enabled });
 
   const markers = new GpsEventVisualizer();
   markers.setSceneSource({
     getScene: () => root,
     getArWorldGroup: () => correction.arContent ?? arWorldGroup,
   });
-  const unsubscribeMarkers = wireStoreSubscribers(storeRef.get(), {
+  const unsubscribeMarkers = wireStoreSubscribers(store, {
     applyAlignmentMatrix: () => {},
     gpsEventVisualizer: markers,
   });
@@ -152,7 +152,7 @@ function scene(storeRef: StoreRef<RecorderStore>, enabled = true) {
     correction.onPlaced ? { onPlaced: correction.onPlaced } : {}
   );
   const unsubscribeTiles = wireFrameTileSubscribers({
-    storeRef,
+    store,
     visualizer: tiles,
     blobSource: () =>
       Promise.resolve(
@@ -217,11 +217,11 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // ARCore relocalization must move back onto its physical place in the
     // jump's own frame, by the jump measured in the store, while the
     // GPS-space markers (scene root) never move.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
-    storeRef.get().dispatch(fix(1, [1, 0, -2]));
-    storeRef.get().dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
+    store.dispatch(fix(1, [1, 0, -2]));
+    store.dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
     await flush();
     s.qr.update(qrPose, 0.2, T0 + 150);
 
@@ -239,7 +239,7 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     };
 
     const J = rawRigid(0.4, 2, 0.1, -3);
-    storeRef.get().dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
 
     // arContent is an identity child of arWorldGroup: P = I, the jump acts
     // in O. Tiles and QR objects ride a WEBXR_TO_NUE basis: P = B, the
@@ -274,28 +274,24 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
   it('W2: with the setting off the observation is still recorded and nothing moves', async () => {
     // Why this test matters: off must stop only the scene correction, never
     // the recording of the relocalization (the corpus needs it either way).
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef, false);
+    const store = newStore();
+    const s = scene(store, false);
     open.push(s);
     expect(s.correction.arContent).toBeNull();
     expect(s.correction.onPlaced).toBeUndefined();
-    storeRef.get().dispatch(fix(1, [1, 0, -2]));
-    storeRef.get().dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
+    store.dispatch(fix(1, [1, 0, -2]));
+    store.dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
     await flush();
     s.qr.update(qrPose, 0.2, T0 + 150);
     const before = [s.fused(0), s.tile('f/a.jpg'), s.qrObjects().cube].map(
       localOf
     );
 
-    storeRef
-      .get()
-      .dispatch(
-        relocalizationObserved(stillJump(T0 + 1000, rawRigid(0.4, 2, 0, -3)))
-      );
+    store.dispatch(
+      relocalizationObserved(stillJump(T0 + 1000, rawRigid(0.4, 2, 0, -3)))
+    );
 
-    expect(
-      storeRef.get().getState().arSpaceCorrection.observations
-    ).toHaveLength(1);
+    expect(store.getState().arSpaceCorrection.observations).toHaveLength(1);
     const after = [s.fused(0), s.tile('f/a.jpg'), s.qrObjects().cube].map(
       localOf
     );
@@ -307,17 +303,17 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // Why this test matters: a fix taken before the jump but dispatched
     // after it carries an odometry pose read after the jump, so it is
     // already in the new frame; correcting it again would push it off.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
     const J1 = rawRigid(0.4, 2, 0, -3);
     const J2 = rawRigid(-0.25, -1, 0, 1.5);
-    storeRef.get().dispatch(relocalizationObserved(stillJump(T0 + 1000, J1)));
-    storeRef.get().dispatch(fix(1, [1, 0, -2]));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 1000, J1)));
+    store.dispatch(fix(1, [1, 0, -2]));
     const placed = localOf(s.fused(0));
     expect(s.fused(0).parent).toBe(s.correction.arContent);
 
-    storeRef.get().dispatch(relocalizationObserved(stillJump(T0 + 2000, J2)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 2000, J2)));
 
     expect(maxDiff(localOf(s.fused(0)), inO(J2).multiply(placed))).toBeLessThan(
       1e-9
@@ -329,14 +325,14 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // t, and epochs count observations at or before a capture time; a tile
     // captured at t was posed in the new frame and must not move, while one
     // captured a millisecond earlier must.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
     const t = T0 + 1000;
     const J = rawRigid(0.4, 2, 0, -3);
-    storeRef.get().dispatch(relocalizationObserved(stillJump(t, J)));
-    storeRef.get().dispatch(add2dImage(frame('f/at.jpg', t)));
-    storeRef.get().dispatch(add2dImage(frame('f/before.jpg', t - 1)));
+    store.dispatch(relocalizationObserved(stillJump(t, J)));
+    store.dispatch(add2dImage(frame('f/at.jpg', t)));
+    store.dispatch(add2dImage(frame('f/before.jpg', t - 1)));
     await flush();
     expect(
       maxDiff(localOf(s.tile('f/at.jpg')), rawTile(s.tile('f/at.jpg')))
@@ -353,13 +349,13 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // Why this test matters: decoding is asynchronous, so a frame captured
     // and dispatched before a jump may join the scene after it; it must
     // still receive that jump.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
     const J = rawRigid(0.4, 2, 0, -3);
-    storeRef.get().dispatch(add2dImage(frame('f/slow.jpg', T0 + 100)));
+    store.dispatch(add2dImage(frame('f/slow.jpg', T0 + 100)));
     // The observation lands before the decode resolves.
-    storeRef.get().dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
     expect(s.root.getObjectByName('frame-tile-f/slow.jpg')).toBeUndefined();
     await flush();
     expect(
@@ -375,12 +371,12 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // its add2dImage can be dispatched after the jump; the capture time,
     // not the dispatch, dates it. Replay builds this same wiring from the
     // recorded actions, so this holds in replay alike.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
     const J = rawRigid(0.4, 2, 0, -3);
-    storeRef.get().dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
-    storeRef.get().dispatch(add2dImage(frame('f/late.jpg', T0 + 900)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 1000, J)));
+    store.dispatch(add2dImage(frame('f/late.jpg', T0 + 900)));
     await flush();
     expect(
       maxDiff(
@@ -390,39 +386,35 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     ).toBeLessThan(1e-9);
   });
 
-  it('W9: after a store swap the tiles of the first recording are gone, its jumps move nothing, and content left in the scene takes each new jump once', async () => {
-    // Why this test matters: each recording in one AR session has its own
-    // store. The tile feed clears on the swap, so the registry keeps none
-    // of the first recording's tiles; a jump recorded into the old store
-    // must no longer move anything; content still in the scene (a fused
-    // marker until the next recording clears it) must receive the new
-    // store's first jump exactly once.
-    const first = newStore();
-    const storeRef = createStoreRef(first);
-    const s = scene(storeRef);
+  it('W9: after a new recording the tiles of the first are gone, its jumps are not applied again, and content left in the scene takes each new jump once', async () => {
+    // Why this test matters: each recording in one AR session starts with a
+    // reset store. The tile feed clears on the reset, so the registry keeps
+    // none of the first recording's tiles; the first recording's jumps leave
+    // the store with the reset and must not move anything again; content
+    // still in the scene (a fused marker) must receive the new recording's
+    // first jump exactly once.
+    const store = newStore();
+    const s = scene(store);
     open.push(s);
-    first.dispatch(fix(1, [1, 0, -2]));
-    first.dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
+    store.dispatch(fix(1, [1, 0, -2]));
+    store.dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
     await flush();
     const J1 = rawRigid(0.4, 2, 0, -3);
-    first.dispatch(relocalizationObserved(stillJump(T0 + 1000, J1)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 1000, J1)));
     const afterFirst = localOf(s.fused(0));
 
-    const second = newStore();
-    storeRef.set(second);
+    store.dispatch(resetSlamAppState());
+    store.dispatch(setZeroPos({ lat: 50, lon: 8 }));
     expect(s.root.getObjectByName('frame-tile-f/a.jpg')).toBeUndefined();
-    first.dispatch(
-      relocalizationObserved(stillJump(T0 + 2000, rawRigid(1, 5, 0, 5)))
-    );
     expect(maxDiff(localOf(s.fused(0)), afterFirst)).toBe(0);
 
     const J2 = rawRigid(-0.3, 1, 0, 2);
-    second.dispatch(relocalizationObserved(stillJump(T0 + 3000, J2)));
+    store.dispatch(relocalizationObserved(stillJump(T0 + 3000, J2)));
     expect(
       maxDiff(localOf(s.fused(0)), inO(J2).multiply(afterFirst))
     ).toBeLessThan(1e-9);
     // A tile of the second recording captured before its jump is corrected.
-    second.dispatch(add2dImage(frame('f/b.jpg', T0 + 2500)));
+    store.dispatch(add2dImage(frame('f/b.jpg', T0 + 2500)));
     await flush();
     expect(
       maxDiff(
@@ -435,19 +427,17 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
   it('dispose removes arContent and stops correcting; it is idempotent', async () => {
     // Why this test matters: re-entering AR builds a new wiring; the old
     // one must not keep moving tiles of the scene it leaves behind.
-    const storeRef = createStoreRef(newStore());
-    const s = scene(storeRef);
-    storeRef.get().dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
+    const store = newStore();
+    const s = scene(store);
+    store.dispatch(add2dImage(frame('f/a.jpg', T0 + 100)));
     await flush();
     const before = localOf(s.tile('f/a.jpg'));
     s.correction.dispose();
     s.correction.dispose();
     expect(s.arWorldGroup.getObjectByName('arContent')).toBeUndefined();
-    storeRef
-      .get()
-      .dispatch(
-        relocalizationObserved(stillJump(T0 + 1000, rawRigid(0.4, 2, 0, -3)))
-      );
+    store.dispatch(
+      relocalizationObserved(stillJump(T0 + 1000, rawRigid(0.4, 2, 0, -3)))
+    );
     expect(maxDiff(localOf(s.tile('f/a.jpg')), before)).toBe(0);
     s.dispose();
   });
@@ -458,7 +448,7 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
     // moves content.
     const wiring = wireArSpaceCorrection({
       arWorldGroup: { name: 'not an Object3D' } as unknown as THREE.Object3D,
-      storeRef: createStoreRef(newStore()),
+      store: newStore(),
       enabled: true,
     });
     expect(wiring.arContent).toBeNull();
@@ -469,11 +459,11 @@ describe('wireArSpaceCorrection (RecorderApp content)', () => {
   it('a placement that cannot be corrected is logged once and never thrown into the caller', () => {
     // Why this test matters: the hook runs inside tile and QR updates; an
     // object outside arWorldGroup (a caller bug) must not break them.
-    const storeRef = createStoreRef(newStore());
+    const store = newStore();
     const arWorldGroup = new THREE.Group();
     const correction = wireArSpaceCorrection({
       arWorldGroup,
-      storeRef,
+      store,
       enabled: true,
     });
     const stray = new THREE.Object3D();

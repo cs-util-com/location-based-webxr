@@ -72,7 +72,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopImageCapture: vi.fn(),
   startDepthCapture: vi.fn(),
   stopDepthCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   getScene: mockGetScene,
   getCamera: mockGetCamera,
   getArWorldGroup: mockGetArWorldGroup,
@@ -134,6 +133,8 @@ vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   getCameraFollower: vi.fn(),
 }));
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   initStorage: vi.fn().mockResolvedValue([]),
   getCurrentScenarioHandle: vi.fn(),
   setCurrentScenario: vi.fn(),
@@ -395,10 +396,9 @@ describe('Issue 8: CameraFollower wiring in live AR', () => {
  *
  * Why these tests matter:
  * `subscribeHudToTrackingQuality` returns a dispose function that detaches both
- * the per-store subscription and the store-swap listener. `handleEnterAR` can
+ * the store subscription and the recording counter watcher. `handleEnterAR` can
  * run multiple times per page load (back to setup → Enter AR again). If the
- * dispose handle is ignored, every cycle appends another `storeRef` + `store`
- * subscriber that is never cleaned up — leaking memory and firing redundant HUD
+ * dispose handle is ignored, every cycle appends another store subscriber that is never cleaned up, leaking memory and firing redundant HUD
  * updates. These tests pin the dispose-before-resubscribe and reset behavior.
  */
 describe('Tracking-quality HUD subscription cleanup', () => {
@@ -453,7 +453,8 @@ describe('Tracking-quality HUD subscription cleanup', () => {
  * Round-3 feedback (2026-07-05): the ref-point view wirers (3D spheres +
  * live-map markers) used to be session-scoped, so a folder import finishing
  * before the first recording filled the store with no view subscribed. They
- * are now AR-scoped and storeRef-following (ui/ref-point-view-wiring.ts) —
+ * are now AR-scoped and attached again at each new recording
+ * (ui/ref-point-view-wiring.ts):
  * wired at Enter AR, disposed before re-wiring on a second entry and on
  * resetMainState, mirroring the tracking-quality subscription lifecycle.
  */
@@ -481,7 +482,7 @@ describe('Ref-point view wiring lifecycle (AR-scoped)', () => {
     };
   }
 
-  it('wires the ref-point views on AR entry (storeRef-following, AR_READY covered)', async () => {
+  it('wires the ref-point views on AR entry (AR_READY covered)', async () => {
     await handleEnterARForTesting();
 
     expect(wireRefPointViews).toHaveBeenCalledTimes(1);

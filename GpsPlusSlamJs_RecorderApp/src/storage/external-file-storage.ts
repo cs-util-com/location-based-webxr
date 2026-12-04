@@ -11,10 +11,10 @@
  * ON ANDROID: Chrome for Android has the File System Access API, with
  * `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`,
  * since version 132 (Chrome 132 release notes), and a zip picked there is
- * written through its handle (seen on an Android phone in the field). A directory picked there is
- * READ-ONLY: writes through its handle fail. So only the save file is ever
- * written; the folder is only read. The recording itself is protected by
- * OPFS (`opfs-storage.ts`) until its zip is complete.
+ * written through its handle (seen on an Android phone in the field). Writes
+ * through a picked directory there were unreliable and failed in testing, so
+ * only the save file is ever written; the folder is only read. The recording
+ * itself is protected by OPFS (`opfs-storage.ts`) until its zip is complete.
  *
  * This module does NOT perform actual syncing - that's handled by sync-manager.ts
  * and zip-export.ts using the file handle obtained here.
@@ -135,9 +135,10 @@ export function generateSessionFilename(date: Date = new Date()): string {
 /**
  * Open a directory picker for read access to previous session ZIPs.
  *
- * On Chrome for Android a picked directory is read-only (writes through
- * its handle fail), which is all this asks for: the folder is only read.
- * The folder handle is stored for later use (e.g., extracting ref points).
+ * On Chrome for Android writes through a picked directory were unreliable
+ * and failed in testing, so this asks only for read access: the folder is
+ * only read. The folder handle is stored for later use (e.g., extracting
+ * ref points).
  *
  * @returns Result indicating success/failure and folder name
  */

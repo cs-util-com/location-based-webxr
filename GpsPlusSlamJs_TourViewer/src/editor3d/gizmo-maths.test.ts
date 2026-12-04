@@ -25,6 +25,7 @@ import {
   groupHull,
   groupSpanM,
   handleAt,
+  norm360,
   sceneKey,
   turnedHeadingDeg,
   viewHeightAtOneM,
@@ -716,6 +717,14 @@ describe("the drag maths", () => {
     expect(compassDeg(o, { x: -1, z: 0 })).toBeCloseTo(-90, 9);
     expect(angleDiffDeg(350, 10)).toBeCloseTo(20, 9);
     expect(angleDiffDeg(10, 350)).toBeCloseTo(-20, 9);
+    // Why: the documented range is [-180, 180); a half turn either way
+    // reads as -180, never +180. The framework's `bearingDeltaDeg` gives
+    // +180 for the same quantity, so swapping this helper for it (see the
+    // follow-up note in docs/) flips the boundary: pinned here so that
+    // shows up as a red test rather than a silent change.
+    expect(angleDiffDeg(0, 180)).toBe(-180);
+    expect(angleDiffDeg(180, 0)).toBe(-180);
+    expect(angleDiffDeg(0, 179)).toBe(179);
   });
 
   it("turns by the knob's sweep to whole degrees, or 15 with Shift", () => {
@@ -866,13 +875,30 @@ describe("the scene's keys", () => {
 });
 
 // Why: the lens arithmetic (the view's height at 1 m, 2 tan(fov / 2)) was
-// written out in three 3D-editor modules (PR bot finding 14: one
-// rule, one implementation); the gizmo's sprites, the billboards and a
+// written out in three 3D-editor modules (one rule, one
+// implementation); the gizmo's sprites, the billboards and a
 // code's size on screen must agree on it.
 describe("viewHeightAtOneM", () => {
   it("is 2 tan(fov / 2): 2 m at 90 degrees, about 0.9326 m at 50", () => {
     expect(viewHeightAtOneM(90)).toBeCloseTo(2, 12);
     expect(viewHeightAtOneM(50)).toBeCloseTo(0.932615, 6);
     expect(viewHeightAtOneM(60)).toBeCloseTo(2 / Math.sqrt(3), 12);
+  });
+});
+
+describe("norm360", () => {
+  // Why this test matters: a stored heading passes through here on every
+  // read and every turn of a heading-only pose (`pose-edits.ts`), so a
+  // wrap through `x + 360` would turn a written 12.3 into
+  // 12.300000000000011 and the edited tour would no longer hold the
+  // number the author typed.
+  it("returns an in-range heading exactly, and wraps the rest into [0, 360)", () => {
+    expect(norm360(12.3)).toBe(12.3);
+    expect(norm360(0.1)).toBe(0.1);
+    expect(Object.is(norm360(-0), 0)).toBe(true);
+    expect(norm360(-10)).toBe(350);
+    expect(norm360(370)).toBe(10);
+    expect(norm360(360)).toBe(0);
+    expect(norm360(Number.NaN)).toBeNaN();
   });
 });

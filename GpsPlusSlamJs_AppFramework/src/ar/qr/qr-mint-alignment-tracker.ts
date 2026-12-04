@@ -32,12 +32,12 @@ import {
   isUsableAlignment,
   openMatureAlignmentPick,
   type MatureAlignmentPick,
-} from '../../state/alignment-maturity.js';
+} from '../../utils/alignment-maturity.js';
 import type { QrMintAlignmentNow } from './qr-anchor-mint.js';
 
 /**
  * GPS extent (m) at which an alignment counts as MATURE for the mint: the
- * shared floor {@link MATURE_GPS_EXTENT_M} (`state/alignment-maturity.ts`,
+ * shared floor {@link MATURE_GPS_EXTENT_M} (`utils/alignment-maturity.ts`,
  * whose doc holds the measurement), under the name the mint exports.
  */
 export const QR_MINT_MATURE_GPS_EXTENT_M = MATURE_GPS_EXTENT_M;
@@ -68,7 +68,7 @@ export interface QrMintAlignmentTracker {
   reset(): void;
 }
 
-/** A code's pick (`state/alignment-maturity.ts`), and whether its
+/** A code's pick (`utils/alignment-maturity.ts`), and whether its
  *  segment closed under it (frozen, mature or not). */
 interface CodeState {
   pick: MatureAlignmentPick<QrMintAlignmentNow>;

@@ -32,7 +32,7 @@ const log = createLogger('MapBrowserLauncher');
 /**
  * The one dependency that must come from the composition root (`main.ts`):
  * starting a single-tour replay is owned by the replay handlers, which hold
- * app-wide state (store swap, replay mode) the launcher must not know about.
+ * app-wide state (the replay store, replay mode) the launcher must not know about.
  * Everything else (map browser, index stream, backfill, toasts/errors) is a
  * self-contained sibling module and is imported directly.
  */

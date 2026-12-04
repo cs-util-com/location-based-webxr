@@ -19,5 +19,6 @@ The GLSL `smoothstep(edge0, edge1, x)`: 0 at `edge0`, 1 at `edge1`,
 
 ## Tests
 
-Through its users: `editor3d/editor3d-visibility` tests (the morph) and
-`kinds/picture/world.test.ts` (`cutoutFacingFade`).
+Through its users: `editor3d/editor3d-visibility` tests (the morph),
+`kinds/picture/world.test.ts` (`cutoutFacingFade`) and `note-markers`
+tests (`noteOpacity`'s facing fade).
