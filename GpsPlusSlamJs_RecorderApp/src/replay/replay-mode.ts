@@ -44,6 +44,7 @@ import {
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { loadRecording } from '../storage/recording-loader.js';
 import { createStoreRef } from '../state/store-ref';
+import { recorderActionTimestamp } from './recorder-action-timestamp';
 import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
@@ -334,7 +335,9 @@ export async function startReplayMode(
   });
 
   // Create and configure the replay engine
-  const engine = new ReplayEngine();
+  // Paced by the Recorder's reader: it reads the ref point entries'
+  // mark times, which the framework's engine does not know.
+  const engine = new ReplayEngine({ timestampOf: recorderActionTimestamp });
   engine.onProgress(config.onProgress);
   engine.onComplete(config.onComplete);
   engine.onError(config.onError);
