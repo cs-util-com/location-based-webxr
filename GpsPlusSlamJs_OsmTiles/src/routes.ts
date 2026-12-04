@@ -86,11 +86,20 @@ const BUSY_RETRY_AFTER_S = 60;
  */
 const MAX_OPEN_VERIFIES = 8;
 
+/**
+ * The text as a pattern that matches only itself. The route constants live
+ * in `osm-h3`, where nobody reads these patterns, so every one of them is
+ * escaped, not only those that hold a metacharacter today.
+ */
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 const TILE_PATH = new RegExp(
-  `^/${TILE_PREFIX}([^/]+)${TILE_FILE_SUFFIX.replaceAll(".", "\\.")}$`,
+  `^/${literal(TILE_PREFIX)}([^/]+)${literal(TILE_FILE_SUFFIX)}$`,
 );
-const FILL_PATH = new RegExp(`^/${FILL_PREFIX}([^/]+)$`);
-const REPORT_PATH = new RegExp(`^/${REPORT_PREFIX}([^/]+)$`);
+const FILL_PATH = new RegExp(`^/${literal(FILL_PREFIX)}([^/]+)$`);
+const REPORT_PATH = new RegExp(`^/${literal(REPORT_PREFIX)}([^/]+)$`);
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.csutil\.workers\.dev$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 

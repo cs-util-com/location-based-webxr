@@ -223,3 +223,7 @@ stored tile.
 `client-contract.test.ts`: the Osm library's `StaticTileSource` against
 these routes, one test per path it uses: a stored tile read, a missing tile's
 fill queued, a bad tile's report queuing a verify.
+
+`routes.escape.test.ts`: the path patterns take the shared route constants
+as literal text; with a `.` in moved prefixes, a lookalike path neither
+reads a stored tile nor queues a fill or verify.
