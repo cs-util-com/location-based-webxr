@@ -12,7 +12,8 @@
 // 2026-11-05): Tour page tests 25 of 13.2 min, Tour 3D 45 of 20.3, the design
 // system 25 of 12.8 (the OsmDemo lanes: see there), which also fits a test
 // timing out on all 3 attempts (9 min). Each leaves 25 min of the job (30 on
-// the Tour 3D lanes) for setup (20 of them the browser install's limit),
+// the Tour 3D lanes; design-system-and-apps runs several packages, and its
+// own sum is below) for setup (20 of them the browser install's limit),
 // earlier stages and the upload. A worker that stopped answering takes 5
 // more, Playwright's wait before it force-kills one: the Tour 3D lanes have
 // that room, the page and OsmDemo lanes only when setup took under about 17

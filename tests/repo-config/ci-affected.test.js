@@ -13,7 +13,9 @@
 //   reader's unit-test stage only, so it counts for no Playwright file. Only
 //   that `..` spelling is seen: a read resolved from the repo root
 //   (`new URL('GpsPlusSlamJs_X/...', rootUrl)`) is not, and needs an edge
-//   added by hand;
+//   added by hand. A helper under src/ that a Playwright spec imports and
+//   that reads a peer passes as a unit-test read here, yet runs in the
+//   browser stages: it needs a dependency or a served edge, not a read edge;
 // - a change to the workflows, a local action or scripts/ changes the run itself;
 // - a job no single package reaches would never run once selection is on.
 

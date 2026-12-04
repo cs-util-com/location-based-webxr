@@ -67,6 +67,9 @@ describe('affected: one case per kind of change', () => {
     for (const lane of TOUR_LANES) expect(jobMap(result)[lane], lane).toBeUndefined();
   });
 
+  // Why: a reader the closure already holds runs whole (its lanes too), so
+  // naming it as a reader would print a narrower reason than the one that
+  // selected it.
   it('names no reader when the change reaches the reader anyway', () => {
     const result = run(['GpsPlusSlamJs_RecorderApp/src/app.ts', 'GpsPlusSlamJs_TourViewer/src/app.ts']);
     expect(result.readers).toEqual([]);
@@ -439,5 +442,23 @@ describe('scopeFromEnv', () => {
   it('runs everything on an empty env, and throws on an unknown scope', () => {
     expect(scopeFromEnv({})).toBe('all');
     expect(() => scopeFromEnv({ CI_SCOPE: 'some' })).toThrow();
+  });
+});
+
+// Why: a package CI cannot map to a stage would run nothing, so the selector
+// falls back to the whole set; these cases pin both ways it can get there.
+describe('a package without a CI stage forces the whole set', () => {
+  it('when the change selects it', () => {
+    const { GpsPlusSlamJs_RecorderApp: _dropped, ...without } = stageOf;
+    const result = affected({ changed: ['GpsPlusSlamJs_RecorderApp/src/app.ts'], packages, stageOf: without, jobs: CI_JOBS });
+    expect(result.mode).toBe('all');
+    expect(result.reason).toBe('GpsPlusSlamJs_RecorderApp (no CI stage)');
+  });
+
+  it('when it reads a selected package', () => {
+    const { GpsPlusSlamJs_TourViewer: _dropped, ...without } = stageOf;
+    const result = affected({ changed: ['GpsPlusSlamJs_RecorderApp/src/app.ts'], packages, stageOf: without, jobs: CI_JOBS });
+    expect(result.mode).toBe('all');
+    expect(result.reason).toBe('GpsPlusSlamJs_TourViewer (reader with no CI stage)');
   });
 });
