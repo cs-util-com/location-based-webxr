@@ -538,8 +538,23 @@ describe('the overlap check of a capped listing', () => {
     // that bound, so the check lets them through. What still holds is the
     // budget: each record has its own offset, so each read is charged in
     // full, and the archive total bounds what such a layout can inflate.
+    // zip.js's own per-read check, on entries it listed itself, pins that
+    // the overlap is real: if the crafted offsets ever drift apart, this
+    // goes red instead of the test pinning two separate records.
     const size = 4000;
-    const files = await listedFiles(sharedPayloadViaExtraField(size));
+    const zip = sharedPayloadViaExtraField(size);
+    const [plainB, plainA] = (
+      await new ZipReader(new Uint8ArrayReader(zip)).getEntries()
+    ).filter((e: Entry): e is FileEntry => !e.directory);
+    await plainB!.getData(new Uint8ArrayWriter(), {
+      checkOverlappingEntry: true,
+    });
+    const seenByZipJs = await plainA!
+      .getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true })
+      .catch((e: unknown) => e);
+    expect((seenByZipJs as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+
+    const files = await listedFiles(zip);
     expect(files.map((f) => f.filename)).toEqual(['b', 'a']);
     const shared = budget();
     const bytes: Uint8Array[] = [];

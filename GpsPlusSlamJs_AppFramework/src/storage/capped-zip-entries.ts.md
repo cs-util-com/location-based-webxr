@@ -54,9 +54,9 @@ Read an untrusted zip under the entry-count and inflated-bytes caps of
   crafted directory can list one name thousands of times, each copy its
   own data, and keyed by name every copy after the first was free. One budget therefore serves ONE archive (several
   readers of the same bytes agree on offsets; two archives collide).
-- **Two records over one payload are refused**, not charged as a re-read:
-  one offset under two names, or a record whose header starts inside
-  another record's data (the shared-kernel bomb), fails with zip.js's
+- **Two records the directory SHOWS over one payload are refused**, not
+  charged as a re-read: one offset under two names, or a record whose
+  header starts inside another record's data (the shared-kernel bomb), fails with zip.js's
   `ERR_OVERLAPPING_ENTRY` message before inflating. Without it, keying on
   the offset would have made thousands of records at ONE offset free.
   - An entry listed by `listZipEntriesCapped` was checked with its whole
