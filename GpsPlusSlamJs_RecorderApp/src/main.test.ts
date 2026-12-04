@@ -192,11 +192,11 @@ vi.mock('./state/recorder-store', async () => {
     ...actual,
     // The store starts with a fresh packaging slice and no ref points, like
     // the real one.
-    createRecorderStore: () => {
+    createRecorderStore: vi.fn(() => {
       delete (mockState as Record<string, unknown>).sessionExport;
       mockState.refPoints = { entries: [] };
       return mockStore;
-    },
+    }),
   };
 });
 
@@ -1145,6 +1145,36 @@ describe('AR Tracking Lost Callback', () => {
     // Store + callbacks arrive together in the tracking group.
     expect(callbacks.tracking?.store).toBeDefined();
     expect(typeof callbacks.tracking?.onLost).toBe('function');
+  });
+
+  it('feeds AR tracking into the one store that each new recording resets', async () => {
+    // Why this test matters: the AR session keeps the tracking store it got
+    // at Enter-AR for its whole life, and nothing re-points it any more. If
+    // Start Recording built a new store, or the AR session got a store of its
+    // own, every pose after the second Start Recording would land in a store
+    // no view reads and the tracking HUD would stay on "AR LOST".
+    const {
+      handleEnterARForTesting,
+      handleStartRecordingForTesting,
+      handleStopRecordingForTesting,
+    } = await import('./main');
+    const { createRecorderStore } = await import('./state/recorder-store');
+    const built = vi.mocked(createRecorderStore).mock.calls.length;
+
+    await handleEnterARForTesting();
+    const tracking = (await getInitArCallbacks()).tracking?.store;
+    expect(tracking).toBeDefined();
+    const dispatch = vi.spyOn(tracking!, 'dispatch');
+    await handleStartRecordingForTesting();
+    await handleStopRecordingForTesting();
+    await handleStartRecordingForTesting();
+
+    const resets = dispatch.mock.calls.filter(
+      ([action]) => (action as { type?: string }).type === 'slamApp/resetState'
+    );
+    expect(resets).toHaveLength(2);
+    expect(vi.mocked(createRecorderStore).mock.calls.length).toBe(built);
+    dispatch.mockRestore();
   });
 
   /**
