@@ -9,9 +9,9 @@
  * without reprinting.
  *
  * This module fetches and DEFENSIVELY validates that external, user-authored
- * document at the boundary (CLAUDE.md "write defensively"). The AR `content`
- * format is an open question (plan §12) — it is carried through opaquely and
- * NOT interpreted here; only the fields the pose + vote need are validated.
+ * document where it enters. The AR `content` format is an open question: it is
+ * carried through opaquely and NOT interpreted here; only the fields the pose +
+ * vote need are validated.
  */
 
 import { isFiniteNumber, isRecord } from '../../utils/json-guards.js';

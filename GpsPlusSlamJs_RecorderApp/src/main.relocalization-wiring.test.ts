@@ -40,7 +40,11 @@ const { mockRecordingOptions } = vi.hoisted(() => ({
 const { mockStore } = vi.hoisted(() => ({
   mockStore: {
     dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
+    // Nothing incomplete: Enter AR is not blocked.
+    // A plain function: the suite resets its mocks between tests.
+    getState: () => ({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    }),
     subscribe: vi.fn().mockReturnValue(() => {}),
   },
 }));
@@ -102,7 +106,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopImageCapture: vi.fn(),
   startDepthCapture: vi.fn(),
   stopDepthCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   endARSession: vi.fn(),
   getScene: vi.fn().mockReturnValue({ name: 'scene' }),
   getCamera: vi.fn().mockReturnValue({ name: 'camera' }),
@@ -167,6 +170,8 @@ vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   getCameraFollower: vi.fn(),
 }));
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   initStorage: vi.fn().mockResolvedValue([]),
   getCurrentScenarioHandle: vi.fn(),
   setCurrentScenario: vi.fn(),
@@ -286,12 +291,6 @@ vi.mock('./storage/folder-manager', () => ({
 // Import after all mocks are set up
 import { handleEnterARForTesting, resetMainState } from './main';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
-import { createRecordingSessionHandlers } from './recording/recording-session-handlers';
-
-// main.ts builds its recording handlers once, at import; their setStore is
-// how a new recording swaps the store. Read before any clearAllMocks.
-const recordingDeps = vi.mocked(createRecordingSessionHandlers).mock
-  .calls[0]![0] as unknown as { setStore: (store: unknown) => void };
 
 /** The tracking group main.ts passed to the mocked initAR (setter fold). */
 function getTrackingCallbacks() {
@@ -315,7 +314,7 @@ const setupDom = () => {
 describe('relocalization feed wiring', () => {
   // Why these tests matter: the feed is what records every ARCore
   // relocalization into the recording, so it runs by default; it must
-  // follow the current store, forget across tracking loss and origin
+  // dispatch into the page's store, forget across tracking loss and origin
   // resets (a recovery jump is not a relocalization), be torn down with
   // the AR session, and never keep Enter AR from finishing.
   beforeEach(() => {
@@ -340,16 +339,6 @@ describe('relocalization feed wiring', () => {
     expect(optionsOf().getStore()).toBe(mockStore);
     // No QR fold this session: closing its burst is a no-op, never a throw.
     expect(() => optionsOf().beforeDispatch?.()).not.toThrow();
-  });
-
-  it('follows the store a new recording swaps in, without a restart', async () => {
-    // Why this test matters: each recording has its own store; a feed bound
-    // to the store of Enter AR would record the jumps into a dead store.
-    await handleEnterARForTesting();
-    const recordingStore = { dispatch: vi.fn() };
-    recordingDeps.setStore(recordingStore);
-    expect(optionsOf().getStore()).toBe(recordingStore);
-    expect(mockStartRelocalizationFeed).toHaveBeenCalledTimes(1);
   });
 
   it('starts even when the options still hold the removed loop-closure switch ON', async () => {

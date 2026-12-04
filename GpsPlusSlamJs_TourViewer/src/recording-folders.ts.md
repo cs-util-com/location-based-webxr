@@ -19,17 +19,20 @@ live save and the orphan save take.
   (`"tour-viewing"`), `type RecordingContextTag` - `session.json`'s tag.
 - `openRecordingsDir(root, create)` - `gps-plus-slam/tour-viewer/`, or null
   when it does not exist (without `create`, nothing is created while looking).
-- `recordingStartOf(name)` - the start time a `recording-<UTC ts>[-N]` name
-  carries, or null for any name this app did not write (a calendar-impossible
-  date included: the parse is checked by formatting it back).
+- `recordingStartOf(name)` - re-exported from the framework's
+  `storage/orphan-session-metadata`: the start time a `recording-<UTC ts>[-N]`
+  name carries, or null for any name this app did not write (a
+  calendar-impossible date included: the parse is checked by formatting it
+  back).
 - `recordingFileName(startedAt)` - `tour-recording-YYYY-MM-DD_HH-MM-SSutc.zip`.
 - `listRecordingFolders(dir, skip?)` - every recording folder, oldest first,
   as `RecordingFolder { name, startedAtMs, actionFiles, savedAtMs, saved }`,
   without those in `skip`; an unreadable folder is left out.
 - `countActionFiles(folder)` - the action files by name (a directory
   listing). (The marker is written through the pack's `markSaved`, with the
-  count of files that hold content; that count and the orphan metadata
-  builder behind `packOrphanRecording` are module-private.)
+  count of files that hold content; that count is module-private. The orphan
+  metadata builder behind `packOrphanRecording` is the framework's
+  `buildOrphanSessionMetadata`, given this app's tag rule.)
 - `recordingsToDelete(folders, nowMs, bounds?: CleanupBounds)` - pure: the
   names the cleanup deletes. `CleanupBounds { maxAgeMs, kept, minAgeMs,
 emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
@@ -45,10 +48,15 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   `PackedRecording { blob, filename, actionCount, metadataError?, markSaved(atMs) }`.
   `zip` defaults to the framework's `exportSessionHandleAsZip`; the tests wrap
   it to write while the zip is built.
-- `packOrphanRecording(dir, name, environment, fallbackTag)` - drop the
-  folder's empty action files, rebuild its `session.json` from its own files,
-  write it, pack.
-- `recordedFixes(action)` - a recorded GPS action's fixes, in order: one for a
+- `packOrphanRecording(dir, name, environment, fallbackTag)` - run the
+  framework's `repairSessionFolder` (shared with the Recorder) with
+  `rebuild: 'always'`, then pack. The repair drops the folder's empty action
+  files, its empty image files and an empty `session.json`, then rebuilds
+  `session.json` from its own files (the frame count is the image files
+  left). Dropping empty images and an empty `session.json` is new with the
+  shared repair; before it, only empty action files were dropped.
+- `recordedFixes(action)`, `type RecordingEnvironment` - re-exported from
+  the framework's `storage/orphan-session-metadata`: a recorded GPS action's fixes, in order: one for a
   `recordGpsEvent`, every event of a `recordGpsEventBatch` (core 1.26; the
   viewer's device fix with its keep-alive ring, read through the framework's
   `utils/gps-event-actions`), none for anything else; a fix without finite
@@ -57,11 +65,14 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   counts every sample as `actionCount` but only device fixes as coverage: a
   code's votes sit where nobody walked (M2e milestone review #8). The live
   save's and the orphan's coverage both count through it.
-- `holdRecordingFolder(locks, name): Promise<boolean>` - take the folder's
-  Web Lock for the page's life (`ifAvailable`: true once granted, false when
+- `holdRecordingFolder(locks, name): Promise<boolean>` - the framework's
+  `holdFolderLock` (`storage/folder-locks`) under the prefix
+  `gps-plus-slam/tour-viewer/`: take the folder's Web Lock for the page's life (`ifAvailable`: true once granted, false when
   another page holds the name, without Web Locks, or on a failed request).
-- `heldRecordingFolders(locks)` - the folders whose lock a live page holds or
-  waits for (`pending` counts).
+- `heldRecordingFolders(locks)` - the framework's `heldFolderLocks` under the
+  same prefix: the folders whose lock a live page holds or waits for
+  (`pending` counts). The Recorder holds its own folders through the same
+  module under its own prefix.
 
 ## Invariants & assumptions
 
@@ -83,7 +94,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   reads), the marker counts CONTENT: a name count can only be higher, which
   is the unsaved direction. So that a saved orphan is not offered forever,
   the orphan save first removes the empty action files a killed tab left
-  (its unclosed writes, which nothing will fill).
+  (its unclosed writes, which nothing will fill), and with them its empty
+  image files and an empty `session.json`.
 - **Nothing unsaved that holds actions is ever deleted here.** Only the
   offer's "Delete it" removes one. A folder with no action file at all has
   nothing to save, saved or not (M1b review #9), and is deleted by the cleanup
@@ -95,8 +107,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
   neither listed nor deleted.
 - **A live page's folder is untouchable.** The recording page holds a Web
   Lock named after its folder for its whole life (the framework's
-  `holdLock` from `storage/save-target`, `withoutLocks: "refuse"`, never
-  released); the browser releases it when the page goes - exactly "the
+  `holdFolderLock` from `storage/folder-locks`, `withoutLocks: "refuse"`,
+  never released); the browser releases it when the page goes - exactly "the
   tab was killed". The page-open housekeeping skips held folders, so a folder
   another open tab records into is neither offered nor cleaned up. Three
   rules close the gaps the M1b review (#2) found:
@@ -287,7 +299,8 @@ if (dir !== null) {
   absence; the refused `session.json`; the orphan's rebuilt `session.json`
   (era 5, start, end from the files, coverage, tag from the log actions, an
   earlier save's tag, the fallback, a truncated last action, the empty file a
-  killed write left dropped so the saved orphan is not offered again).
+  killed write left dropped so the saved orphan is not offered again, an
+  empty image file dropped from the zip).
 - `recording-folders.property.test.ts`: for any folders, bounds and clock,
   the cleanup never deletes an unsaved folder with actions, deletes an empty
   folder exactly when it is past its minimum age, keeps no saved copy past

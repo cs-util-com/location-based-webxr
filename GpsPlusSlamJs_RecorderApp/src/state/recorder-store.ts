@@ -30,6 +30,7 @@
 import { type LibraryRootState } from 'gps-plus-slam-app-framework/core';
 import {
   createSlamAppStore,
+  type SlamAppCompassOptions,
   type SlamAppStore,
 } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
 import {
@@ -59,9 +60,13 @@ import {
   type SessionExportState,
 } from './session-export-slice';
 import {
-  pendingExportsReducer,
-  type PendingExportsState,
-} from './pending-exports-slice';
+  unfinishedSheetReducer,
+  type UnfinishedSheetState,
+} from './unfinished-sheet-slice';
+import {
+  recordingCounterReducer,
+  type RecordingCounterState,
+} from './recording-counter';
 
 // --- Recorder-owned types ---
 
@@ -80,7 +85,8 @@ export interface CombinedRootState extends LibraryRootState {
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
-  pendingExports: PendingExportsState;
+  unfinishedSheet: UnfinishedSheetState;
+  recordingCounter: RecordingCounterState;
 }
 
 /**
@@ -158,7 +164,32 @@ export interface RecorderStoreOptions {
    * active. Sourced from `RecordingOptions.compassDebug.voteWeight`.
    */
   compassVoteWeight?: number;
+  /**
+   * Read the compass options each time they are applied, in place of the
+   * six fields above (the live store: one store records every session, and
+   * a settings change must reach the next recording).
+   */
+  readCompassOptions?: () => SlamAppCompassOptions;
 }
+
+/**
+ * The slices that survive `resetSlamAppState`, the reset the live store
+ * gets where a new store was built before: the screen, the scenario, the
+ * unfinished sheet, the QR slice (which clears itself on
+ * the reset and keeps its history cap) and the recording counter (which
+ * the reset moves). Everything else starts each recording as a fresh store
+ * would; `gpsData` above all, or the compass opt-ins are not recorded again.
+ * `tracking` starts fresh too, as it did when the AR session was re-pointed
+ * at a new store: a loss or origin reset from the last recording must not
+ * turn the next recording's first pose into a restart.
+ */
+export const RECORDER_KEEP_ON_RESET = [
+  'scenario',
+  'routing',
+  'unfinishedSheet',
+  'qrDetected',
+  'recordingCounter',
+] as const;
 
 /**
  * Construct the recorder store. Delegates to the framework factory and
@@ -181,6 +212,10 @@ export function createRecorderStore(
     enableCompassExperiment: options.enableCompassExperiment,
     enableConsensusSolverComparison: options.enableConsensusSolverComparison,
     compassVoteWeight: options.compassVoteWeight,
+    ...(options.readCompassOptions
+      ? { readCompassOptions: options.readCompassOptions }
+      : {}),
+    keepOnReset: RECORDER_KEEP_ON_RESET,
     // Persist the recorder-owned refPoints slice and the framework qrDetected
     // slice. Derived from each slice's own action type (never a literal) so a
     // rename can't silently drop data from recordings — see the 2026-05-28
@@ -199,15 +234,19 @@ export function createRecorderStore(
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
-      // A mirror of the durable not-yet-packaged list (OPFS) for the setup
-      // screen; also not persisted into recordings.
-      pendingExports: pendingExportsReducer,
+      // The setup screen's sheet of recordings whose zip is incomplete,
+      // loaded from the list file and OPFS; not persisted into recordings.
+      unfinishedSheet: unfinishedSheetReducer,
+      // Counts the resets of the live store; the views that keep state of
+      // their own compare it to know a new recording started.
+      recordingCounter: recordingCounterReducer,
     },
   });
 
   // Opt into a longer live QR history than the shared framework default (D-B).
   // Dispatched at setup, BEFORE any recording starts, so it is never persisted;
   // the replay store (also built here) gets the same cap so live == replay.
+  // The slice keeps it across the reset between two recordings.
   store.dispatch(setQrMaxHistory(RECORDER_QR_MAX_HISTORY));
 
   // Frame writes are fire-and-forget at the call site (main.ts), so the store

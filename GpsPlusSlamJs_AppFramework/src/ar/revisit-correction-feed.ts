@@ -63,6 +63,14 @@ const log = createLogger('RevisitCorrection');
  */
 const REVISIT_LOG_MAX_LINES = 3000;
 
+/**
+ * How often, at most, a render frame asks the client whether it stopped.
+ * The client also reports a stop as a check record, which turns the feed
+ * off at once; this is the safety net, and asking on every frame would
+ * build a stats object 60 times a second for nothing.
+ */
+const FRAME_STOP_CHECK_INTERVAL_MS = 1000;
+
 /** The `diagnostics/note` kind of a recorded check record. */
 const REVISIT_CHECK_NOTE_KIND = 'revisit-check';
 
@@ -214,9 +222,20 @@ function projectionCopy(
   return Array.from(next);
 }
 
+/** The feed plus what its own XR frame hook needs. */
+interface FeedParts {
+  readonly feed: RevisitCorrectionFeed;
+  /** Whether a render frame is still wanted; cheap enough for every frame. */
+  readonly takesFrames: () => boolean;
+}
+
 export function createRevisitCorrectionFeed(
   options: RevisitCorrectionFeedOptions
 ): RevisitCorrectionFeed {
+  return createFeed(options).feed;
+}
+
+function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   const now = options.now ?? (() => performance.timeOrigin + performance.now());
   const maxLines = options.maxLogLines ?? REVISIT_LOG_MAX_LINES;
   if (!Number.isInteger(maxLines) || maxLines < 1) {
@@ -304,6 +323,17 @@ export function createRevisitCorrectionFeed(
     return true;
   }
 
+  let lastFrameStopCheck = -Infinity;
+  /** For render frames: the flags, plus a stop check at most once per
+   *  `FRAME_STOP_CHECK_INTERVAL_MS`. */
+  function takesFrames(): boolean {
+    if (disposed || off || client === null) return false;
+    const t = now();
+    if (t - lastFrameStopCheck < FRAME_STOP_CHECK_INTERVAL_MS) return true;
+    lastFrameStopCheck = t;
+    return !checkStopped();
+  }
+
   function reset(reason: string): void {
     if (checkStopped() || client === null) return;
     const t = now();
@@ -371,7 +401,7 @@ export function createRevisitCorrectionFeed(
     store = null;
   }
 
-  return {
+  const feed: RevisitCorrectionFeed = {
     isEnabled: () => !disposed && !checkStopped(),
     attach(next) {
       const swapped = store !== null;
@@ -418,7 +448,7 @@ export function createRevisitCorrectionFeed(
       }
     },
     renderPose(t, position, projection) {
-      if (disposed || checkStopped() || client === null) return;
+      if (!takesFrames() || client === null) return;
       if (!Number.isFinite(t)) return;
       if (projection !== undefined) {
         lastProjection = projectionCopy(projection, lastProjection);
@@ -438,6 +468,7 @@ export function createRevisitCorrectionFeed(
       client?.dispose();
     },
   };
+  return { feed, takesFrames };
 }
 
 /**
@@ -453,26 +484,24 @@ export function startRevisitCorrectionFeed(
     readonly timeOriginMs?: number;
   }
 ): RevisitCorrectionFeed {
-  const feed = createRevisitCorrectionFeed(options);
+  const { feed, takesFrames } = createFeed(options);
   if (!feed.isEnabled()) return feed;
   const timeOrigin = options.timeOriginMs ?? performance.timeOrigin;
-  const unregister = registerXrFrameUpdate(
-    ({ frame, referenceSpace, elapsed }) => {
-      let pose;
-      let projection: ArrayLike<number> | undefined;
-      try {
-        const viewer = frame.getViewerPose(referenceSpace) ?? null;
-        pose = rawCameraPose(viewer);
-        projection = viewer?.views[0]?.projectionMatrix;
-      } catch {
-        // An unreadable frame is skipped; the client judges the gap.
-        return;
-      }
-      if (pose !== null) {
-        feed.renderPose(timeOrigin + elapsed * 1000, pose.position, projection);
-      }
+  const unregister = registerXrFrameUpdate((ctx) => {
+    // A stopped feed takes no pose: the frame would be thrown away.
+    if (!takesFrames()) return;
+    // The pose the frame loop read once for this frame.
+    const viewer = ctx.pose;
+    if (viewer === null) return;
+    const pose = rawCameraPose(viewer);
+    if (pose !== null) {
+      feed.renderPose(
+        timeOrigin + ctx.elapsed * 1000,
+        pose.position,
+        viewer.views[0]?.projectionMatrix
+      );
     }
-  );
+  });
   return {
     ...feed,
     dispose() {

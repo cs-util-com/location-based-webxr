@@ -22,6 +22,7 @@ import {
   ZipWriter,
 } from '@zip.js/zip.js';
 import { produceTestZip } from '../test-utils/zip-round-trip-helpers';
+import { DEFAULT_ARCHIVE_LIMITS } from './archive-limits';
 import { loadSessionMetadataFromBlob } from './zip-reader';
 import { embedCoverageInSessionJson } from './zip-coverage-embed';
 
@@ -196,4 +197,54 @@ describe('a file whose name only ENDS in `session.json`', () => {
     expect(text('session.json')['h3Cells']).toEqual(CELLS);
     expect(text('backup-session.json')).toEqual({ which: 'b' });
   });
+});
+
+describe('embedCoverageInSessionJson under the archive caps', () => {
+  it('leaves a zip whose session.json inflates past the text cap untouched', async () => {
+    // Why: the backfill rewrites zips found on disk, which need not be the
+    // app's own. A valid session.json padded past `maxTextEntryBytes` would
+    // otherwise be inflated whole onto the heap, parsed and re-emitted; the
+    // capped read refuses it, and the refusal maps onto this function's
+    // contract (the input back by reference).
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 9,
+    });
+    await writer.add(
+      'session.json',
+      new TextReader(
+        '{"name":"legacy"}' +
+          ' '.repeat(DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes)
+      )
+    );
+    const input = await writer.close();
+    const out = await embedCoverageInSessionJson(input, CELLS, 11);
+    expect(out).toBe(input);
+  });
+});
+
+describe('embedCoverageInSessionJson on a long recording', () => {
+  it('embeds into a recording past the downloaded-tour entry cap', async () => {
+    // A recording writes one entry per action and per image, about 20 000
+    // an hour at the shipped defaults, so both the read and the re-emit
+    // list under the recording directory caps: one past the default entry
+    // cap must still be embedded, not returned untouched.
+    // The entries are folders: the directory cap counts them, and the
+    // rebuild drops them rather than copying each, which keeps this spec
+    // near a second instead of about 25 s for 20 000 files.
+    const writer = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+    });
+    await writer.add(
+      'session.json',
+      new TextReader(JSON.stringify({ name: 'long' }))
+    );
+    for (let i = 0; i < DEFAULT_ARCHIVE_LIMITS.maxEntries; i += 1) {
+      await writer.add(`images/${i}/`, undefined, { directory: true });
+    }
+    const input = await writer.close();
+    const out = await embedCoverageInSessionJson(input, CELLS, 11);
+    expect(out).not.toBe(input);
+    const session = await loadSessionMetadataFromBlob(out);
+    expect(session?.h3Cells).toEqual(CELLS);
+  }, 20_000);
 });

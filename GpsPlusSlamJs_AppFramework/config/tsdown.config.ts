@@ -159,6 +159,8 @@ const entryFiles = [
   'src/ar/nue-webxr-conversions.ts',
   'src/ar/webxr-nue-basis.ts',
   'src/ar/webxr-session.ts',
+  // Re-exports the probe from sensors/ (below), so the published
+  // `./ar/webxr-support-probe` path keeps working.
   'src/ar/webxr-support-probe.ts',
   'src/ar/xr-camera-texture.ts',
   'src/ar/xr-error-handler.ts',
@@ -208,6 +210,8 @@ const entryFiles = [
   // pin; built so the typed Globe package can import it through `./sensors/*`.
   'src/sensors/permission-state.ts',
   'src/sensors/absolute-orientation.ts',
+  // The timeout-guarded immersive-ar probe, deep-imported by the demos.
+  'src/sensors/webxr-support-probe.ts',
 
   // state/
   'src/state/index.ts',
@@ -239,15 +243,17 @@ const entryFiles = [
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
+  // state/replay-session and state/store-subscribers are re-export shims: the
+  // real modules live in composition/ (they import visualization/), and both
+  // paths are published so existing deep imports keep working.
+  'src/composition/replay-session.ts',
+  'src/composition/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',
-  // The session GPS extent the Recorder's QR mint reads (D28 revised).
+  // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',
-  // The maturity floor and the first-mature-alignment pick (D28 revised,
-  // D33), deep-imported by the Tour Viewer's authoring settle.
+  // Re-export the alignment maturity and position precision modules from
+  // utils/ (below), so their published `./state/*` paths keep working.
   'src/state/alignment-maturity.ts',
-  // One judgement of position precision for every app ("code", GPS with a
-  // number, or none) and whether it can tell two targets apart; deep-
-  // imported by apps via the `./state/*` wildcard.
   'src/state/position-precision.ts',
 
   // storage/
@@ -262,6 +268,7 @@ const entryFiles = [
   'src/storage/opfs-storage-backend.ts',
   'src/storage/storage-backend.ts',
   'src/storage/zip-export.ts',
+  'src/storage/zip-append.ts',
   'src/storage/zip-reader.ts',
   'src/storage/zip-coverage-embed.ts',
   // Archive caps and their validation: the splat trainer's reader deep-imports
@@ -302,6 +309,15 @@ const entryFiles = [
   'src/storage/picker-errors.ts',
   'src/storage/autosave.ts',
   'src/storage/save-slot-wait.ts',
+  // Shared by the Tour Viewer and the Recorder for their recording folders
+  // (the per-folder Web Lock, the rebuilt session.json of a killed
+  // recording and the repair of its folder, the IndexedDB store of
+  // picked-file handles): deep imports through the ./storage/* wildcard,
+  // so per-file entries.
+  'src/storage/folder-locks.ts',
+  'src/storage/orphan-session-metadata.ts',
+  'src/storage/repair-session-folder.ts',
+  'src/storage/key-value-db.ts',
   'src/storage/file-picker.ts',
 
   // test-utils/ (advertised in `exports`; consumed by RecorderApp tests)
@@ -343,16 +359,30 @@ const entryFiles = [
 
   // utils/
   'src/utils/index.ts',
+  // The maturity floor and the first-mature-alignment pick, deep-imported
+  // by the Tour Viewer's authoring settle.
+  'src/utils/alignment-maturity.ts',
+  // One judgement of position precision for every app ("code", GPS with a
+  // number, or none) and whether it can tell two targets apart. Apps reach
+  // it through `./utils/*`, or through `./state/*`, whose
+  // `state/position-precision.ts` re-exports it.
+  'src/utils/position-precision.ts',
   // The build-stamp reader, deep-imported by the RecorderApp and the Tour
   // Viewer (moved from the RecorderApp 2026-09-28).
   'src/utils/build-info.ts',
   'src/utils/concurrency.ts',
+  // The teardown helper that runs every dispose step, deep-imported by the
+  // RecorderApp's replay layers.
+  'src/utils/run-all-then-throw.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer (QR near-frontal pose plan §67 #3).
   'src/utils/debug-flag.ts',
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
   'src/utils/drop-empty-file.ts',
+  // The free storage of a quota estimate, for both apps' low-storage
+  // warnings; deep-imported through ./utils/*.
+  'src/utils/free-storage.ts',
   'src/utils/failure-tracker.ts',
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.

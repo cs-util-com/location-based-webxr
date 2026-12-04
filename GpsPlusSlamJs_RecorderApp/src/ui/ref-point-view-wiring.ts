@@ -8,18 +8,16 @@
  * store filled with imported ref points and no view reacted. Ownership now
  * matches the views' actual lifecycle:
  *
- * - wired once at Enter AR against the current store,
- * - RE-WIRED on every store swap via the app's `storeRef` (the canonical
- *   swap-survival mechanism — see state/store-ref.ts; a recording start
- *   swaps in a fresh store),
+ * - wired once at Enter AR against the live store,
+ * - RE-WIRED at every new recording (`followRecordings`: a recording start
+ *   resets the one store),
  * - torn down at reset / AR end.
  *
  * The recording handlers no longer wire any ref-point view. Replay keeps its
- * own controller-scoped wiring (its store never swaps mid-replay).
+ * own controller-scoped wiring on its own store.
  */
 
-import type { StoreRef } from '../state/store-ref';
-import { followStore } from '../state/store-ref';
+import { followRecordings } from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
 import type { Map as LeafletMap } from 'leaflet';
 import type { RefPointVisualizer } from '../visualization/ref-point-visualizer';
@@ -41,34 +39,33 @@ export interface RefPointViewWiringDeps {
 export interface RefPointViewWiring {
   /** Re-render the map markers — call after the lazily-created map appears. */
   refreshMapMarkers(): void;
-  /** Tear down the active pair and stop following store swaps. */
+  /** Tear down the active pair and stop following recordings. */
   unsubscribe(): void;
 }
 
 /**
  * Wire the 3D ref-point visualizer and the live-map marker wirer against the
- * CURRENT store, re-attaching on every `storeRef` swap so neither view ever
- * freezes against an orphaned store.
+ * live store, re-attaching at every new recording so both start from the
+ * reset state.
  */
 export function wireRefPointViews(
-  storeRef: StoreRef<RecorderStore>,
+  liveStore: RecorderStore,
   deps: RefPointViewWiringDeps
 ): RefPointViewWiring {
   let mapMarkers: ReturnType<typeof wireRefPointMapMarkers> | null = null;
 
-  // Store-swap following via the shared helper (quality-review G-11): the
-  // attach wires both views against the given store and returns the pair
+  // The attach wires both views against the store and returns the pair
   // teardown the helper invokes before every re-attach and on dispose.
-  const stopFollowing = followStore(storeRef, (store: RecorderStore) => {
+  const stopFollowing = followRecordings(liveStore, (store: RecorderStore) => {
     const unsubscribe3d = wireRefPointSubscribers(store, deps.visualizer);
     const markers = wireRefPointMapMarkers(store, {
       getMap: deps.getMap,
-      // Lazy session start from the CURRENT store: before a session starts
+      // Lazy session start from the store: before a session starts
       // everything classifies prior/green; the startSession dispatch (or the
-      // swap to a recording store) re-renders with the real start so
+      // reset for a new recording) re-renders with the real start so
       // this-session captures turn red — identical to the summary map.
       getStartTime: () =>
-        storeRef.get().getState().recording.sessionMetadata?.startTime ??
+        store.getState().recording.sessionMetadata?.startTime ??
         Number.MAX_SAFE_INTEGER,
       // F5-A (2026-06-05): in-AR map markers are enlarged for readability.
       dotSizePx: 20,

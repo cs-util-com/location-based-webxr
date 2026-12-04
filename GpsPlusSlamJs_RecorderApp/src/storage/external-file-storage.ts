@@ -8,18 +8,13 @@
  * This replaces the broken "Select folder..." button after the OPFS migration
  * (Issue 1a from 2026-01-27 user feedback).
  *
- * DESKTOP ONLY - this whole path is inert on a phone. Chrome for Android
- * exposes neither `showDirectoryPicker` nor `showSaveFilePicker`, so
- * `isExternalStorageSupported()` is false there and no external sync ever
- * runs. On a phone the session is protected by OPFS (`opfs-storage.ts`),
- * which is the whole reason that module exists.
- *
- * An earlier version of this comment asserted the opposite, and the damage
- * was not to this module - the code is gated and degrades correctly. It was
- * to the next reader: the sentence looked like a measured finding that had
- * superseded the OPFS workaround, and it sent a later design down a path
- * built on a handle that never exists on the device it targeted. The claim
- * is removed, and `retracted-behaviour-claims.test.js` now holds it out.
+ * ON ANDROID: Chrome for Android has the File System Access API, with
+ * `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`,
+ * since version 132 (Chrome 132 release notes), and a zip picked there is
+ * written through its handle (seen on an Android phone in the field). Writes
+ * through a picked directory there were unreliable and failed in testing, so
+ * only the save file is ever written; the folder is only read. The recording
+ * itself is protected by OPFS (`opfs-storage.ts`) until its zip is complete.
  *
  * This module does NOT perform actual syncing - that's handled by sync-manager.ts
  * and zip-export.ts using the file handle obtained here.
@@ -90,16 +85,17 @@ let saveFileHandle: FileSystemFileHandle | null = null;
 // ============================================================================
 
 /**
- * Check if external file storage APIs are available.
- *
- * Returns true only if both showDirectoryPicker and showSaveFilePicker
- * are available (required for the dual-picker flow).
+ * Whether the picker one action needs is available: `folder` (the read
+ * folder of earlier recordings, `showDirectoryPicker`) or `save-file` (the
+ * zip a recording is saved to, `showSaveFilePicker`). Each action asks only
+ * for its own picker: choosing where to save needs no directory picker.
  */
-export function isExternalStorageSupported(): boolean {
-  return (
-    typeof showDirectoryPicker === 'function' &&
-    typeof showSaveFilePicker === 'function'
-  );
+export function isExternalStorageSupported(
+  picker: 'folder' | 'save-file'
+): boolean {
+  return picker === 'folder'
+    ? typeof showDirectoryPicker === 'function'
+    : typeof showSaveFilePicker === 'function';
 }
 
 // ============================================================================
@@ -139,12 +135,10 @@ export function generateSessionFilename(date: Date = new Date()): string {
 /**
  * Open a directory picker for read access to previous session ZIPs.
  *
- * Chrome for Android does not expose `showDirectoryPicker` at all, so this
- * function is unreachable on a phone - callers are gated on
- * `isExternalStorageSupported()`. The claim that `mode: 'read'` is reliable
- * there is removed as wrong; it was the read half of the same retraction
- * that took the write half out of the header (PR #446 review).
- * The folder handle is stored for later use (e.g., extracting ref points).
+ * On Chrome for Android writes through a picked directory were unreliable
+ * and failed in testing, so this asks only for read access: the folder is
+ * only read. The folder handle is stored for later use (e.g., extracting
+ * ref points).
  *
  * @returns Result indicating success/failure and folder name
  */
@@ -202,10 +196,8 @@ export async function selectReadFolder(): Promise<ReadFolderResult> {
 /**
  * Open a save file picker to get a writable handle for the session ZIP.
  *
- * Uses `showSaveFilePicker`, which Chrome for Android does not expose - so
- * on a phone this function is never reached, because the caller is gated on
- * `isExternalStorageSupported()`. The claim that it writes reliably there is
- * removed as wrong.
+ * Uses `showSaveFilePicker`, which Chrome for Android has since version
+ * 132; the zip is written through the handle it returns.
  * The file handle is stored for use by the SyncManager during recording.
  *
  * @param scenarioName - Name of the scenario (used in suggested filename)

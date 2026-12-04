@@ -21,6 +21,7 @@
 import * as THREE from "three";
 
 import type { ModelViewHandle } from "./model-views.js";
+import { smoothstep } from "./smoothstep.js";
 
 /** One note as the camera sees it this frame. */
 export interface NoteOnScreen {
@@ -193,17 +194,12 @@ function onScreen(
   );
 }
 
-/** Hermite between `a` and `b` (GLSL's smoothstep). */
-function smooth(a: number, b: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
 /** How visible a note is that faces the camera by `facing` (-1..1), and
  *  is hidden by its model's body when `occluded`. */
 export function noteOpacity(facing: number, occluded = false): number {
   if (!Number.isFinite(facing)) return NOTE_MIN_OPACITY;
-  const shown = smooth(-0.2, 0.3, facing) * (occluded ? NOTE_OCCLUDED_DIM : 1);
+  const shown =
+    smoothstep(-0.2, 0.3, facing) * (occluded ? NOTE_OCCLUDED_DIM : 1);
   return Math.max(NOTE_MIN_OPACITY, shown);
 }
 

@@ -13,9 +13,12 @@ flow that persists, packages and summarises what it produced.
 - `startPackaging(runtime, deps): Promise<boolean>`: the background zip
   build that follows (`packaging-job.ts`): to the chosen external file on
   desktop, else an OPFS export. Keeps the Blob with its session name in
-  `runtime.keptZip`, releases the recording (warning lifted, list entry
-  removed, `pending-export-marks.ts`) only when the zip went to the picked
-  save file, and shows a failure as an error toast. Never rejects. The factory calls it after `performStop` and
+  `runtime.keptZip`. When the zip went to the picked save file it counts
+  the folder's files first and reads the file's size back after, and hands
+  that proof to `recordingWrittenToFile` (`pending-export-marks.ts`), which
+  lifts the warning and releases the recording only when the size matches
+  and no file was added; a share leaves it listed. Shows a failure as an
+  error toast. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
   feeds-a-recording cluster: the perf samples (final note), captures, sensor
@@ -63,7 +66,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    one file would race.
 6. Unsubscribe the store, collect tracker errors (the TOTAL failure count,
    worded by `imagesNotSaved` for frame writes: every failed write is an
-   image missing or empty in the zip, even when later writes succeeded).
+   image missing from the zip, even when later writes succeeded; the
+   framework drops the empty file a refused write leaves).
    The trackers are only READ here and cleared after the summary is shown
    (step 9): a Stop retried after the tail threw reads the same counts, and
    a new Start replaces the trackers, so no count reaches the next
@@ -75,7 +79,12 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    only on XR frames, so no window opens after this, and the line is in the
    session log before packaging reads it into `logs.txt`.
 8. Dispatch `endSession` and drain that write too, so the session's own end
-   is in the zip.
+   is in the zip. A drain that failed (any of the three) adds
+   `FINAL_SAVE_FAILED` to the summary errors. Then `recording.failedWriteCount`
+   is read FRESH (a drain can still fail writes, endSession's own among
+   them): above 0 it adds `actionsNotSaved(n)`, and that count is the
+   summary's `failedWriteCount`. So the system-end toast, which says "saved"
+   only when the errors are empty, never says it over lost actions.
 9. Build the summary and log it (the session log, `runtime.logCollector`,
    stays open until the summary is left, so it holds a packaging failure
    too), hide the recording controls, show the summary screen, clear and
@@ -101,8 +110,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
   metadata write, settling the sync and ending AR each catch and log, so one
   failing does not cost the user the others, or the summary.
 - **No recording is lost silently.** The leave-page warning stays on from
-  Start until the zip is safe: shared or downloaded, or written to the picked
-  save file (which also records `zipDelivered`). A failed packaging is shown
+  Start until the zip left the page: shared or downloaded, or written to
+  the picked save file (which also records `zipDelivered`). A failed packaging is shown
   (a toast, since the HUD status line sits under the summary) and offers a
   retry, and the summary cannot be left while the zip is being built, nor
   without a confirmation after a failure or with a zip never shared
@@ -111,9 +120,11 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 - **A page that dies before the zip is out loses nothing.** The recording
   goes on the recovery list when its folder is created (Start), again at
   Stop before the summary shows, and comes off it only when it is released
-  (see above); a zip that is merely ready lives only in the page. The setup screen offers every listed
-  recording (`recording/pending-export-recovery.ts`). A failed removal is
-  only logged: the row shows once more and can be removed there.
+  (`recording/unfinished-recordings.ts`: a verified write to the picked
+  file, or a confirmed loss); a zip that is merely ready, or shared, does
+  not release it. The setup screen's sheet shows every listed recording
+  (`recording/unfinished-sheet-actions.ts`). A refused release is only
+  logged: the card shows once more.
 - **`latestQrAnchorOutcomes` is taken (and cleared) when the zip is ready.**
   The zip build produces them; a session with QR off writes none, so a stale
   list would be shown as if it described the recording just finished.
@@ -132,15 +143,19 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
 // In the factory — the guard stays here, the flow does not.
 function handleStopRecording(): Promise<readonly string[]> {
   if (stopInFlight) return stopInFlight; // a second Stop joins the first
-  const p = runStop().finally(() => {
-    if (stopInFlight === p) stopInFlight = null; // only our own guard
-  });
+  setStopButtonBusy(true);
+  // runStop starts a microtask later, so the guard is set before its
+  // synchronous start dispatches (a listener re-entering Stop joins).
+  const p = Promise.resolve()
+    .then(runStop)
+    .finally(() => {
+      if (stopInFlight === p) stopInFlight = null; // only our own guard
+    });
   stopInFlight = p;
   return p;
 }
 
 async function runStop(): Promise<readonly string[]> {
-  setStopButtonBusy(true);
   try {
     const errors = await performStop(runtime, deps);
     launchPackaging(); // the zip builds after the summary shows
@@ -157,8 +172,8 @@ async function runStop(): Promise<readonly string[]> {
 
 `recording-session-handlers.test.ts`: the characterisation tests, which all
 drive this through `createRecordingSessionHandlers` (the stop-phase order,
-the leave-page warning and the list entry kept until the zip is shared or
-written to the save file, the failure toast, share, the session-mismatch
+the leave-page warning kept until the zip is shared or written to the save
+file, the release only after a verified write, the failure toast, share, the session-mismatch
 refusal and retry). **None of them was edited
 when this module was extracted**, which is what makes them evidence that the
 extraction preserved behaviour rather than a description of it.

@@ -13,7 +13,7 @@
 import type { WritableFileHandle } from "./save-target.js";
 import { notAddedLine } from "./added-debug-data.js";
 import type { AddScanOutcome } from "./editor-entry.js";
-import { indexedDbKeyValueStore } from "../key-value-db.js";
+import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 
 /** A picked file's handle, with the permission call Chromium has. */
 export type ScanHandle = WritableFileHandle;
@@ -32,7 +32,7 @@ const SCAN_DB = "tour-editor-scans";
 const SCAN_STORE = "scans";
 
 /** The browser's IndexedDB as the scan memory's {@link HandleStore}
- *  (`key-value-db.ts`). */
+ *  (the framework's `storage/key-value-db.ts`). */
 export const indexedDbHandleStore = (
   factory: IDBFactory | undefined,
 ): HandleStore | null => indexedDbKeyValueStore(factory, SCAN_DB, SCAN_STORE);

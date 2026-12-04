@@ -55,6 +55,19 @@ describe('tokenizeMarkdown', () => {
     ]);
   });
 
+  it('keeps lines starting with # inside a fenced code block in the body region', () => {
+    // Why: a shell or script comment inside a fenced code block is not a
+    // Markdown heading; tagging it as `heading` would let duplicated fenced
+    // comments slip past the detector via the heading allowance.
+    const { tokens } = tokenizeMarkdown('```bash\n# Install dependencies\npnpm install\n```\n\n# Real Heading\n');
+    expect(tokens.map((tok) => `${tok.t}@${tok.line}:${tok.region}`)).toEqual([
+      '`# Install dependencies`@2:body',
+      '`pnpm install`@3:body',
+      'real@6:heading',
+      'heading@6:heading',
+    ]);
+  });
+
   it('keeps the description and trigger of front matter and drops the rest', () => {
     const { tokens, skillName } = tokenizeMarkdown(
       '---\nname: my-skill\ndescription: Rules for X.\nwhen_to_use: Before X.\nmodel: opus\n---\n\n# Title\n\nBody text.',
@@ -69,6 +82,24 @@ describe('tokenizeMarkdown', () => {
       'title@8:heading',
       'body@10:body',
       'text@10:body',
+    ]);
+  });
+
+  it('keeps hyphenated when-to-use front matter alongside when_to_use', () => {
+    // Why: the front-matter key pattern accepts hyphens, so a skill written
+    // with `when-to-use` must be checked for duplicate prose just like
+    // `when_to_use`, rather than silently dropped.
+    const { tokens, skillName } = tokenizeMarkdown(
+      '---\nname: my-skill\nwhen-to-use: Before editing\n  any rule file.\n---\n\nBody.',
+    );
+    expect(skillName).toBe('my-skill');
+    expect(tokens.map((tok) => `${tok.t}@${tok.line}:${tok.region}`)).toEqual([
+      'before@3:front-matter',
+      'editing@3:front-matter',
+      'any@4:front-matter',
+      'rule@4:front-matter',
+      'file@4:front-matter',
+      'body@7:body',
     ]);
   });
 
@@ -192,6 +223,23 @@ describe('structural allowances', () => {
       { path: 'b.md', text: `As we said: ${title}.` },
     ]);
     expect(runs).toHaveLength(1);
+  });
+
+  it('does not treat repeated # comments inside fenced code blocks as allowed headings', () => {
+    // Why: the heading allowance only permits repeated ATX headings; fenced
+    // code comments starting with # are body tokens and must still be reported
+    // when repeated across files.
+    const fence = '```bash\n# First step\n# Second step\n```';
+    const { runs, allowed } = findDuplicateProse(
+      [
+        { path: 'a.md', text: fence },
+        { path: 'b.md', text: fence },
+      ],
+      { minTokens: 2 },
+    );
+    expect(allowed).toEqual([]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0].a.region).toBe('body');
   });
 
   it('allows a skill trigger on a line naming the skill, not in its own body', () => {

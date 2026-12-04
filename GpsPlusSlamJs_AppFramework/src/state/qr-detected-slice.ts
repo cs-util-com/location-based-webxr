@@ -52,6 +52,7 @@ import {
 import { lowerMedian } from '../utils/median.js';
 import { isSegmentingActionType } from './segmenting-actions.js';
 import { clearLastRestartedPayload } from './tracking-slice.js';
+import { resetSlamAppState } from './slam-app-reset.js';
 
 // Re-exported so consumers of the slice keep importing the size lifecycle types
 // from one place. They are DEFINED in `ar/qr/qr-size-from-depth.ts` (where size is
@@ -328,6 +329,13 @@ const qrDetectedSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    // A store that records several sessions keeps this slice across its
+    // reset and clears it here: a fresh slice, except the history cap, which
+    // an app sets once at build (the recorder's 100).
+    builder.addCase(resetSlamAppState, (state) => ({
+      ...initialState,
+      maxHistory: state.maxHistory,
+    }));
     builder.addMatcher(
       (action: { type: string }) => isQrFrameChangeAction(action.type),
       (state) => ({ ...state, frameEpoch: (state.frameEpoch ?? 0) + 1 })

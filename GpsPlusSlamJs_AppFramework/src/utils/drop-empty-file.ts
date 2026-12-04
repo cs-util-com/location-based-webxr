@@ -23,3 +23,27 @@ export async function dropEmptyFile(
     log.warn(`Could not drop the empty file ${name}:`, err);
   }
 }
+
+/**
+ * {@link dropEmptyFile} for every file directly in `folder` whose name
+ * `consider` accepts (all by default): the empty files a killed page's
+ * unclosed writes left, which nothing will fill. Never rejects; a folder
+ * that cannot be listed is logged and left as it is.
+ */
+export async function dropEmptyFiles(
+  folder: FileSystemDirectoryHandle,
+  consider: (name: string) => boolean = () => true
+): Promise<void> {
+  // Names first, then the removals: removing while iterating a directory
+  // is not defined to visit every entry.
+  const names: string[] = [];
+  try {
+    for await (const [name, handle] of folder.entries()) {
+      if (handle.kind === 'file' && consider(name)) names.push(name);
+    }
+  } catch (err) {
+    log.warn('Could not list a folder for empty files:', err);
+    return;
+  }
+  for (const name of names) await dropEmptyFile(folder, name);
+}

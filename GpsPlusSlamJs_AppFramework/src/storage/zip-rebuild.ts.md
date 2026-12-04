@@ -19,13 +19,13 @@ package).
     new path is unsafe or duplicated, or when writing fails. It NEVER
     returns the input: a caller about to upload the result must not be
     handed the old archive as if it were new.
-- `interface RebuildZipOptions { onProgress?(done, total); remove?: readonly string[]; budget?: DecompressionBudget; maxEntries?: number }`
-  - `budget` / `maxEntries` (K0 milestone review R1): the input is
+- `interface RebuildZipOptions { onProgress?(done, total); remove?: readonly string[]; budget?: DecompressionBudget; maxEntries?: number; maxDirectoryBytes?: number }`
+  - `budget` / `maxEntries` / `maxDirectoryBytes`: the input is
     untrusted (the Tour Viewer's is a tour from any link or a file), so
     the archive is opened through the shared capped open
     (`withCappedZipEntries` of `zip-reader.ts`, which also closes it):
     the directory is read through the single-read cap
-    (`DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes`), listed under
+    (`maxDirectoryBytes`, default `DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes`), listed under
     `maxEntries` (default `DEFAULT_ARCHIVE_LIMITS.maxEntries`), and every
     carried entry is inflated through `readZipEntryBlob` under `budget`
     (default `DecompressionBudget.forArchive(zip.size)`). The Tour

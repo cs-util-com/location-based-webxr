@@ -26,6 +26,7 @@ const fakeCtx = (dt: number, elapsed: number): XrFrameContext => ({
   frame: {} as XRFrame,
   referenceSpace: {} as XRReferenceSpace,
   session: {} as XRSession,
+  pose: null,
   dt,
   elapsed,
 });
@@ -59,7 +60,14 @@ describe('registerXrFrameUpdate / runXrFrameUpdates', () => {
       seen = ctx;
     });
 
-    runXrFrameUpdates({ frame, referenceSpace, session, dt: 0.01, elapsed: 2 });
+    runXrFrameUpdates({
+      frame,
+      referenceSpace,
+      session,
+      pose: null,
+      dt: 0.01,
+      elapsed: 2,
+    });
 
     expect(seen?.frame).toBe(frame);
     expect(seen?.referenceSpace).toBe(referenceSpace);

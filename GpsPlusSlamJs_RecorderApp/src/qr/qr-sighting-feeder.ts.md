@@ -37,7 +37,7 @@ accumulator, alignmentFor }`.
   tracking restart's reducer wipes the alignment (`main.ts` `onRestarted`;
   the relocalization feed calls it from its `beforeDispatch` hook).
 - `reset()` - discard every sighting and every kept alignment (the Start
-  Recording store swap).
+  Recording store reset).
 - `alignmentFor(text)` - the `QrMintAlignmentNow` the save-time mint places
   every sighting of `text` through:
   - its frozen snapshot: the first mature alignment at or after its last

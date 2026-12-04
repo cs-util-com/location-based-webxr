@@ -64,6 +64,18 @@ the JSON form, and read back to exactly the points the JSON form gave.
   the writer makes; the points are kept as written.
 - Uses the framework's strict base64url codec (`utils/qr-payload/base64url`),
   which is total and refuses non-canonical text.
+- **The action type is a file format.** `DEPTH_SAMPLE_ACTION_TYPE` is the
+  fixed string `recording/recordDepthSample`: every recording already
+  written spells it so, and the reader recognises a depth sample parsed off
+  disk by it. Those bytes cannot follow a rename of the action. The codec
+  imports nothing from `state/`, so a page that needs only the pack and
+  unpack functions (the Tour Viewer's splat reader) does not load the store.
+- **One spelling, held by a test.** The test pins the constant to that
+  string and the recording slice's `recordDepthSample.type` to the
+  constant; the replay engine's case reads `recordDepthSample.type`. A
+  rename of the action fails the test instead of leaving every existing
+  recording read as unpacked samples with no points. (The RecorderApp's
+  recording migration names the same string for the same reason.)
 
 ## Examples
 
@@ -80,7 +92,9 @@ if (!read.ok) log.warn(`Skipping "${filename}": ${read.reason}`);
 
 - `depth-sample-codec.test.ts` - the two app shapes (16 x 16 without
   colour, 24 x 24 with), a one-point grid, every fallback, a frozen action,
-  hostile payloads, -0, and every refusal of a damaged grid.
+  hostile payloads, -0, and every refusal of a damaged grid; the slice's
+  action type is the one recordings on disk spell, and the action its
+  creator makes is packed.
 - `depth-sample-codec.property.test.ts` - any sampler grid and any point
   list read back as their JSON form; every finite sampler grid is packed.
 - `zip-reader.test.ts`, `opfs-storage.test.ts` - the codec in the shared

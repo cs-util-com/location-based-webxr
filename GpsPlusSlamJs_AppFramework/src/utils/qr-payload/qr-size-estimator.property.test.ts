@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { estimateQrSize, type QrEcLevel } from './qr-size-estimator';
 
 /**
- * Property tests for the P1 QR size estimator (benchmark plan §6 P1).
+ * Property tests for the QR size estimator.
  *
  * Why these tests matter: the benchmark trusts the estimator as its metric,
  * so its structural invariants must hold for ARBITRARY strings, not just the

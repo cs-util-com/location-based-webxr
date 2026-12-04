@@ -30,9 +30,9 @@
 - **Your knowledge may be stale:** verify packages, APIs and syntax against current docs.
 - **A verdict from one parameter value is provisional:** a probe or evaluation names the parameters it rests on, sweeps each over a plausible range where that costs minutes, and says when a plausible value would reverse it.
 - **Accuracy over agreement:** never agree out of politeness; reject a flawed path at once; reframe a leading premise as an objective question; probe for contradictions, missing edge cases and risks. **Argue both sides of every material claim** (one that could change a decision): the case for, the strongest case against, and the evidence that decides; where nothing settles it, say so.
-- **Write defensively:** validate inputs at module boundaries, handle error paths explicitly, never trust external data (APIs, sensors, user input).
+- **Validate where data enters,** never trusting it: the published package entries and anything parsed from files, network, URLs, sensors or user input. Inside a package rely on the types; handle error paths explicitly.
 - **Less code for the same behaviour is always a gain:** code a choice makes unreachable is removed in the same change, and counts for an option when comparing options.
-- Challenge your work as a skeptical reviewer before presenting it; prefer elegant over hacky, without over-engineering a simple fix; state how you will verify a change before making it.
+- Challenge your work as a skeptical reviewer before presenting it: try to disprove each material claim, say how (run, read or reasoned), and mark it held, corrected or unverified, never rounded up; rate a fix you propose only after running it against the existing tests. Prefer elegant over hacky, without over-engineering a simple fix; state how you will verify a change before making it.
 
 ## Tests
 
@@ -46,7 +46,7 @@
 
 ## Writing
 
-- **Public text says what the code does and why, never how it came to be.** Code, comments, tests, docs and commit messages name no person who decided, no review, round, milestone or plan item, no decision code, no branch, PR or finding number, no private document or path, and no real place names from recordings, field tests or photos. A reader here can follow none of them, and each new comment copies its neighbour. A value that rests on a decision states its reason ("5 km keeps a walk inside one tile"). Such existing text is the one exception to preserving comments: cut it in any line you touch.
+- **Public text says what the code does and why, never how it came to be.** Code, comments, tests, docs, workflows and commit messages name no owner or person who decided, no review, round, milestone or plan item, no decision code, no branch, PR or finding number, no private document or path, and no real place names from recordings, field tests or photos. A reader here can follow none of them, and each new comment copies its neighbour. A value that rests on a decision states its reason ("5 km keeps a walk inside one tile"). Such existing text is the one exception to preserving comments: cut it in any line you touch.
 - **No em dashes** in anything you write: a hyphen, a colon or a rephrase. Existing ones are not swept.
 - **Conventional commits:** `type(scope): subject` (`feat`, `fix`, `refactor`, `test`, `docs`), with no `Co-Authored-By:` trailer or any other agent attribution.
 - **Markdown:** nested bullet lists, not tables, unless the data has more than 3 aligned columns (bullets diff and wrap better), and converting a table keeps every field; plain backticks, never escaped.
@@ -56,7 +56,7 @@
 - **Per commit, the fast gate at the root: `CI=1 VITEST_MAX_WORKERS=4 GATE_SKIP_BROWSER_STAGES=1 pnpm run test:changed`** (Bash syntax; in PowerShell set the variables first). It runs the changed packages and their dependents without browser stages (selection: `scripts/test-changed/select.mjs.md`).
 - **Gate once per step, not per TDD cycle:** while building, run only the changed tests (`pnpm run test:unit <file>` in the package); the fast gate runs once before the step's commit, and before a task as a baseline so a later red can be attributed.
 - **`pnpm run test:unit` alone is never enough:** vitest does not type-check, so a step is done only on the fast gate (format, lint, typecheck, unit tests) or the package's full `pnpm test`.
-- **A green fast gate says nothing about a page in a browser** or about root-only checks: CI's root `pnpm test` cascade is the authoritative run; a PR gets the per-PR browser tier, the `full-ci` label the whole browser set. Before a branch is pushed, the root `pnpm run check:deadcode` is green: only the root checks dead code.
+- **A green fast gate says nothing about a page in a browser** or about root-only checks: CI's root `pnpm test` cascade is the authoritative run; a PR push runs the affected jobs at the per-PR browser tier, the `full-ci` label the whole cascade and browser set. Before a branch is pushed, the root `pnpm run check:deadcode` is green: only the root checks dead code.
 - **Gates queue for one machine slot:** a waiting gate prints `QUEUED (not hung)`. A queue timeout exits 75 and a stalled stage 124; neither is a red test: re-run the first, find the hang behind the second. A unit-test run of named files takes no slot; an e2e spec or a format stage queues. Detail: the sidecars in `scripts/test-timing/`.
 - **Timing tables** (`docs/test-timings.md`, root and per package) are local numbers and never go into a commit.
 

@@ -33,16 +33,14 @@ import type { DebugWheel } from '../ui/hud-debug-wheel';
 import { createMapBrowser } from '../ui/map-browser';
 import { type RecordingCoverage } from '../ui/recording-index';
 import { gpsPathToCoverageCells } from 'gps-plus-slam-app-framework/geo';
-import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import {
   startSession,
   endSession,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
-import {
-  createRecorderStore,
-  type RecorderStore,
-} from '../state/recorder-store';
+import type { RecorderStore } from '../state/recorder-store';
 import { selectRefPointEntries } from '../state/ref-points-slice';
+import { navigateTo } from '../state/routing-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
 import { runPackagingJob } from '../recording/packaging-job';
 
@@ -83,8 +81,8 @@ export interface E2eHookDeps {
   getDebugWheel: () => DebugWheel | null;
   /** main.ts's current store, the one every HUD handler dispatches into. */
   getStore: () => RecorderStore;
-  /** Swap main.ts's store (and its `storeRef`), as a recording start does. */
-  setStore: (store: RecorderStore) => void;
+  /** Mute the live store's writes for good (a recording without AR). */
+  muteLiveWrites: () => void;
   /** Stand in for an AR session's revisit correction log (null: none). */
   setRevisitLog: (text: string | null) => void;
 }
@@ -94,7 +92,8 @@ export interface E2eHookDeps {
  * functions instead of simulating DOM changes.
  */
 export function installE2eTestHooks(deps: E2eHookDeps): void {
-  const { ensureMapBrowserRoot, getDebugWheel, getStore, setStore } = deps;
+  const { ensureMapBrowserRoot, getDebugWheel, getStore, muteLiveWrites } =
+    deps;
   // Settles the zip build that `packageRecordingWithoutAr` started.
   let finishPackaging: ((ok: boolean) => void) | null = null;
   window.testHooks = {
@@ -116,16 +115,17 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
     showRecordingControls,
     showSessionSummary,
     /**
-     * A recording without AR (Playwright has no WebXR session): a fresh
-     * recorder store that writes nothing (NullStorageBackend), the real
-     * `startSession`, and the RECORDING controls. Every HUD tap after it runs
-     * the real handler against the real store, so a spec can tap a recording
-     * control and read the outcome in the real summary.
+     * A recording without AR (Playwright has no WebXR session) on the app's
+     * one store, as a real start does: its writes muted first (there is no
+     * recording folder), the reset, the real `startSession`, and the
+     * RECORDING controls. Every HUD tap after it runs the real handler
+     * against the real store, so a spec can tap a recording control and
+     * read the outcome in the real summary.
      */
     startRecordingWithoutAr: () => {
-      const store = createRecorderStore({
-        storageBackend: new NullStorageBackend(),
-      });
+      muteLiveWrites();
+      const store = getStore();
+      store.dispatch(resetSlamAppState());
       store.dispatch(
         startSession({
           contextTag: 'e2e',
@@ -133,19 +133,23 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime: Date.now(),
         })
       );
-      setStore(store);
+      // A real start lands on the recording screen; a store left on
+      // 'setup' would make the unfinished-zips sheet draw over the summary.
+      store.dispatch(navigateTo('recording'));
       hideSetupModal();
       showRecordingControls();
     },
     /**
      * End that recording and show the summary built by the real
      * `buildSessionSummary` from the store's slices. No AR means no GPS,
-     * odometry, images or zip, so those inputs are empty.
+     * odometry, images or zip, so those inputs are empty. `errors` are the
+     * stop-summary lines a real Stop would add (a failed final save).
      */
-    stopRecordingWithoutAr: () => {
+    stopRecordingWithoutAr: (errors: readonly string[] = []) => {
       const store = getStore();
       const state = store.getState();
       store.dispatch(endSession());
+      store.dispatch(navigateTo('summary'));
       hideRecordingControls();
       const startTime = state.recording.sessionMetadata?.startTime;
       // A wall clock stepped backwards must not give a negative duration.
@@ -156,7 +160,7 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
           startTime,
           imageCount: 0,
           depthSampleCount: 0,
-          errors: [],
+          errors: [...errors],
           qrAnchors: [],
           failedWriteCount: state.recording.failedWriteCount,
           gpsPositions: [],

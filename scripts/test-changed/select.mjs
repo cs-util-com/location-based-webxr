@@ -56,10 +56,10 @@ import { DEPENDENT_TRIM_ENV, UNIT_RELATED_ENV, resolveGateMode } from '../test-t
  *   change, but only as a dependent, without its browser stages (DEC-G2);
  *   its editor e2e is the kit's only browser check (globe editor plan GV5).
  */
-const SERVED_BY = {
+export const SERVED_BY = Object.freeze({
   GpsPlusSlamJs_Globe: 'GpsPlusSlamJs_DesignSystem',
   GpsPlusSlamJs_EditorKit: 'GpsPlusSlamJs_TourViewer',
-};
+});
 
 /** Matches the generated timings file at the root or in any package dir. */
 const GENERATED_TIMINGS_RE = /^(?:[^/]+\/)?docs\/test-timings\.md$/;

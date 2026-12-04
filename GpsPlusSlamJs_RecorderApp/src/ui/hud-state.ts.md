@@ -12,6 +12,7 @@ The recorder HUD's shared mutable state, made explicit as one module (simplify-l
   - `callbacks: UICallbacks | null` — set by `initUI()`; null before init.
   - `permissionsReady: boolean` — permission status for Enter-AR validation (written by the permission panel functions).
   - `saveLocationSelected: boolean` — storage status for Enter-AR validation (Issue 1a-fix; the parallel `folderSelected` flag was removed 2026-07-10, quality-review D-3).
+  - `unfinishedBlock: 'checking' | 'undecided' | null`: why the unfinished-zips sheet holds Enter AR; set by `setUnfinishedBlock`. Default `checking`, so a page whose sheet never loads (its roots missing, its storage hanging) stays closed.
   - `cachedElements: HudCachedElements | null` — set by `initUI()`.
 
 ## Invariants & assumptions

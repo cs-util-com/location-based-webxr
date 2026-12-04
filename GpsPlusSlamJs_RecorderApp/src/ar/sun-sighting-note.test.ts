@@ -49,13 +49,20 @@ const sighting = (atMs = 1_700_000_000_500): SunSighting =>
 
 function fakeStore(isRecording: boolean | undefined) {
   const dispatched: unknown[] = [];
+  let recordings = 0;
   return {
     dispatched,
-    getState: () =>
-      isRecording === undefined ? {} : { recording: { isRecording } },
+    getState: () => ({
+      recordingCounter: { value: recordings },
+      ...(isRecording === undefined ? {} : { recording: { isRecording } }),
+    }),
     dispatch: (action: unknown) => {
       dispatched.push(action);
       return action;
+    },
+    /** The reset at Start Recording: the counter moves. */
+    newRecording: () => {
+      recordings += 1;
     },
   };
 }
@@ -67,7 +74,7 @@ describe('createSunSightingRecorder', () => {
   it('dispatches one sun-sighting note with the sighting flat, at its middle frame', () => {
     const store = fakeStore(true);
     const record = createSunSightingRecorder({
-      getStore: () => store,
+      store,
       isStopInProgress: () => false,
       isReplaying: () => false,
       nowEpochMs: () => 1_700_000_002_000,
@@ -92,7 +99,7 @@ describe('createSunSightingRecorder', () => {
     for (const state of [false, undefined]) {
       const store = fakeStore(state);
       const record = createSunSightingRecorder({
-        getStore: () => store,
+        store,
         isStopInProgress: () => false,
         isReplaying: () => false,
       });
@@ -107,7 +114,7 @@ describe('createSunSightingRecorder', () => {
   it('does not dispatch while a stop is in progress', () => {
     const store = fakeStore(true);
     const record = createSunSightingRecorder({
-      getStore: () => store,
+      store,
       isStopInProgress: () => true,
       isReplaying: () => false,
     });
@@ -120,50 +127,45 @@ describe('createSunSightingRecorder', () => {
   it('does not dispatch into a replay store', () => {
     const store = fakeStore(true);
     const record = createSunSightingRecorder({
-      getStore: () => store,
+      store,
       isStopInProgress: () => false,
       isReplaying: () => true,
     });
     expect(record()(sighting())).toBe('not-recording');
     expect(store.dispatched).toEqual([]);
   });
-
-  // WHY: the recorder swaps stores per recording; a captured store would
-  // log into a dead store (the store-ref rule).
-  it('reads the store at the press, never one captured at creation', () => {
-    const first = fakeStore(true);
-    const second = fakeStore(true);
-    let current = first;
-    const record = createSunSightingRecorder({
-      getStore: () => current,
-      isStopInProgress: () => false,
-      isReplaying: () => false,
-    });
-    current = second;
-    record()(sighting());
-    expect(first.dispatched).toEqual([]);
-    expect(second.dispatched).toHaveLength(1);
-  });
 });
 
-describe('createSunSightingRecorder - bound at the press (M3 review finding 1)', () => {
-  // WHY: a Mark lives up to ~3 s. If the store is swapped meanwhile (Stop,
-  // then a new recording), the sighting belongs to the recording it was
-  // measured in, not the next one: it carries that recording's place and
-  // alignment, and an atMs before the new recording's start.
-  it('records nothing when the store changed between the press and the result', () => {
-    const first = fakeStore(true);
-    const second = fakeStore(true);
-    let current = first;
+describe('createSunSightingRecorder - bound at the press', () => {
+  // WHY: a Mark lives up to ~3 s. If a new recording starts meanwhile (Stop,
+  // then Start, which resets the one store), the sighting belongs to the
+  // recording it was measured in, not the next one: it carries that
+  // recording's place and alignment, and an atMs before the new recording's
+  // start.
+  it('records nothing when a new recording started between the press and the result', () => {
+    const store = fakeStore(true);
     const record = createSunSightingRecorder({
-      getStore: () => current,
+      store,
       isStopInProgress: () => false,
       isReplaying: () => false,
     });
     const atPress = record();
-    current = second;
+    store.newRecording();
     expect(atPress(sighting())).toBe('not-recording');
-    expect(first.dispatched).toEqual([]);
-    expect(second.dispatched).toEqual([]);
+    expect(store.dispatched).toEqual([]);
+  });
+
+  // WHY: the press binds the recording current at the press, not the one
+  // current when the recorder was created at Enter AR.
+  it('records into a recording that started after the recorder was created', () => {
+    const store = fakeStore(true);
+    const record = createSunSightingRecorder({
+      store,
+      isStopInProgress: () => false,
+      isReplaying: () => false,
+    });
+    store.newRecording();
+    expect(record()(sighting())).toBe('recorded');
+    expect(store.dispatched).toHaveLength(1);
   });
 });

@@ -74,7 +74,7 @@ export interface QrSightingFeeder {
    *  Call it BEFORE the change reaches the store (a restart wipes the
    *  alignment the closing segment ended with). */
   noteFrameChange(): void;
-  /** Discard every sighting and every kept alignment (a store swap). */
+  /** Discard every sighting and every kept alignment (a new recording). */
   reset(): void;
   /** The accumulator, for the mint and the status line. */
   readonly accumulator: QrSightingAccumulator;

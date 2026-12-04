@@ -5,7 +5,7 @@
  *
  * Why these tests matter:
  * handleEnterAR must create the OccupancyGrid + OccupancyCubesVisualizer
- * and wire them to the storeRef via wireOccupancyGridSubscribers so depth
+ * and wire them to the store via wireOccupancyGridSubscribers so depth
  * samples become visible cubes during recording, and resetMainState must
  * tear all of it down (subscription-leak / GPU-leak regression). Mock
  * harness follows the main.ar-follower-wiring.test.ts precedent.
@@ -180,7 +180,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopImageCapture: vi.fn(),
   startDepthCapture: vi.fn(),
   stopDepthCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   getScene: mockGetScene,
   getCamera: mockGetCamera,
   getArWorldGroup: mockGetArWorldGroup,
@@ -241,6 +240,8 @@ vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   getCameraFollower: vi.fn(),
 }));
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   initStorage: vi.fn().mockResolvedValue([]),
   getCurrentScenarioHandle: vi.fn(),
   setCurrentScenario: vi.fn(),
@@ -253,7 +254,10 @@ vi.mock('./storage/sync-manager', () => ({
 vi.mock('./state/recorder-store', () => ({
   createRecorderStore: vi.fn().mockReturnValue({
     dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
+    // Nothing incomplete: Enter AR is not blocked.
+    getState: vi.fn().mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    }),
     subscribe: vi.fn().mockReturnValue(() => {}),
     // handleImageCaptured persists the frame blob through store.writeFrame
     writeFrame: vi.fn().mockResolvedValue(undefined),
@@ -488,7 +492,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     expect(mockWireOccupancyGridSubscribers).toHaveBeenCalledTimes(1);
 
     const options = mockWireOccupancyGridSubscribers.mock.calls[0]?.[0] as {
-      storeRef: unknown;
+      store: unknown;
       grid: unknown;
       visualizer: unknown;
       occluder: unknown;
@@ -496,7 +500,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     };
     expect(options.grid).toBe(mockOccupancyGridInstance);
     expect(options.visualizer).toBe(mockVisualizerInstance);
-    expect(options.storeRef).toBeDefined();
+    expect(options.store).toBeDefined();
     // This test exercises the occluder-OFF path: the mock options omit
     // occupancy.persistentOcclusion (falsy), so no occluder sink is wired. (The
     // shipped default is now ON — see recording-options.ts — but the wiring keys
@@ -664,10 +668,10 @@ describe('Occupancy-grid cube wiring in live AR', () => {
    * whenever the user goes back to setup and taps Enter AR a second time
    * (main.ts documents this; onBackToSetup does NO teardown, and the only
    * production teardown — resetMainState — is test-only). Each cycle calls
-   * wireOccupancyGridSubscribers, which registers a *persistent* storeRef
-   * swap-listener plus a store subscription and allocates an instanced-mesh
+   * wireOccupancyGridSubscribers, which registers a *persistent* recording
+   * counter watcher plus a store subscription and allocates an instanced-mesh
    * visualizer. If the prior cycle's wiring is not disposed before the new
-   * instances are created, the old swap-listener stays attached to storeRef
+   * instances are created, the old watcher stays attached to the store
    * forever (keeps refreshing a discarded visualizer) and the old GPU mesh
    * leaks — the same defect the tracking-quality subscription guards against.
    */
@@ -856,10 +860,12 @@ describe('Live CPU-depth occluder wiring in live AR', () => {
     const cb = liveOccluderFrameCallbacks[0];
     expect(cb).toBeDefined();
     const pose = { views: [{}] };
-    cb!({
-      frame: { getViewerPose: vi.fn(() => pose) },
-      referenceSpace: { name: 'ref' },
-    });
+    // Why: the frame loop already read this frame's viewer pose and passes it
+    // in the context; reading it again would cost a second call per frame.
+    const frame = { getViewerPose: vi.fn(() => pose) };
+    cb!({ frame, referenceSpace: { name: 'ref' }, pose });
+    expect(frame.getViewerPose).not.toHaveBeenCalled();
+    expect(mockGetDepthInfoFromFrame).toHaveBeenCalledWith(frame, pose);
     // getDepthInfoFromFrame returns a truthy depthInfo → update is called with it.
     expect(mockGetDepthInfoFromFrame).toHaveBeenCalledTimes(1);
     expect(mockDepthOccluderInstance.update).toHaveBeenCalledWith({
@@ -875,6 +881,7 @@ describe('Live CPU-depth occluder wiring in live AR', () => {
     liveOccluderFrameCallbacks[0]!({
       frame: { getViewerPose: vi.fn(() => null) },
       referenceSpace: {},
+      pose: null,
     });
     expect(mockDepthOccluderInstance.update).not.toHaveBeenCalled();
   });

@@ -7,10 +7,8 @@ import {
   rateLimitKey,
   type RouteDeps,
 } from "./routes";
-import {
-  TILE_SCHEMA_VERSION as OVERPASS_SCHEMA_VERSION,
-  tileObjectKey,
-} from "./tile-cell";
+import { OVERPASS_SCHEMA_VERSION } from "osm-h3/source/overpass-query";
+import { tileObjectKey } from "./tile-cell";
 import {
   listPending,
   listVerifying,

@@ -20,7 +20,15 @@ F3.5a of the [tracking-quality regression & replay-gaps feedback](../../../../gp
   self-consistent, so this resolves directly for both old and new ZIPs), then
   falls back to the swapped `frames/`↔`images/` prefix as a safety net for any
   cross-format mismatch (hand-merged/migrated ZIPs).
-- The `BlobWriter('image/jpeg')` type tag is a hint; the decoder
+- **Read under the archive caps.** Replay accepts any zip the user picks:
+  the directory is listed through the framework's `readZipEntries`, at
+  its recording directory caps (`ArchiveLimitError` past them rejects the
+  creation), and each frame is inflated through `readZipEntryBlob` under one
+  `DecompressionBudget.forArchive(zipData.length)` (a lookup rejects with
+  `ArchiveLimitError` once a frame passes `maxEntryBytes` or the archive's
+  total; ratio 20, floor 64 MiB, which holds stored JPEG frames at about
+  1.0x).
+- The `'image/jpeg'` type tag is a hint; the decoder
   (F3.5b) does not rely on it but it helps `createImageBitmap`'s
   format detection.
 
@@ -28,6 +36,8 @@ F3.5a of the [tracking-quality regression & replay-gaps feedback](../../../../gp
 
 - `zip-frame-blob-source.test.ts`: round-trip read (legacy `frames/` and new
   `images/` layouts), missing-path → null, repeated lookups, and the
-  `frames/`↔`images/` prefix-swap fallback on mismatch.
+  `frames/`↔`images/` prefix-swap fallback on mismatch, and a frame that
+  inflates past the archive's total refused with `ArchiveLimitError`, and a
+  recording of 20 001 entries, one past the default entry cap, accepted.
 - F3.6 will exercise it against the real field-recording fixture
   `gps-plus-slam/TestDataJs/2026-05-19_15-43-55utc.zip`.

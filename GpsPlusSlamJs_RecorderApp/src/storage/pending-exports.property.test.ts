@@ -14,10 +14,22 @@ const entry: fc.Arbitrary<PendingExport> = fc.record({
   scenarioName: name,
   recordedAt: fc.integer({ min: 0, max: 2 ** 40 }),
 });
+// Few scenario names, so the same session name often lives in two of them.
+const scenario = fc.constantFrom('a', 'b', 'c');
 const op = fc.oneof(
   entry.map((e) => ({ kind: 'add' as const, e })),
-  name.map((n) => ({ kind: 'remove' as const, n }))
+  entry.chain((e) =>
+    scenario.map((s) => ({
+      kind: 'add' as const,
+      e: { ...e, scenarioName: s },
+    }))
+  ),
+  fc
+    .record({ sessionName: name, scenarioName: scenario })
+    .map((r) => ({ kind: 'remove' as const, r }))
 );
+const keyOf = (r: { scenarioName: string; sessionName: string }) =>
+  `${r.scenarioName}/${r.sessionName}`;
 
 /** Values the validator must refuse as a name (a path part). */
 const badName = fc.constantFrom<unknown>(
@@ -53,7 +65,8 @@ const broken: fc.Arbitrary<Record<string, unknown>> = fc
     entry,
     fc.oneof(
       badName.map((v) => ['sessionName', v] as const),
-      badName.map((v) => ['scenarioName', v] as const),
+      // An empty scenario name is valid: the legacy flat layout.
+      badName.filter((v) => v !== '').map((v) => ['scenarioName', v] as const),
       badTime.map((v) => ['recordedAt', v] as const)
     )
   )
@@ -82,9 +95,9 @@ function fileAndReference(entries: unknown[]) {
 
 describe('pending exports (properties)', () => {
   // Why: whatever sequence of notes and removals runs, the list holds each
-  // session at most once, holds exactly the sessions added and not removed
-  // since, and survives its own file format unchanged.
-  it('one entry per session, matches a reference set, round-trips', () => {
+  // recording (scenario and session) at most once, holds exactly the ones
+  // added and not removed since, and survives its own file format unchanged.
+  it('one entry per recording, matches a reference set, round-trips', () => {
     fc.assert(
       fc.property(fc.array(op, { maxLength: 40 }), (ops) => {
         let list: PendingExport[] = [];
@@ -92,13 +105,13 @@ describe('pending exports (properties)', () => {
         for (const o of ops) {
           if (o.kind === 'add') {
             list = withPendingExport(list, o.e);
-            expected.set(o.e.sessionName, o.e);
+            expected.set(keyOf(o.e), o.e);
           } else {
-            list = withoutPendingExport(list, o.n);
-            expected.delete(o.n);
+            list = withoutPendingExport(list, o.r);
+            expected.delete(keyOf(o.r));
           }
         }
-        const names = list.map((e) => e.sessionName);
+        const names = list.map(keyOf);
         expect(new Set(names).size).toBe(names.length);
         expect(new Set(names)).toEqual(new Set(expected.keys()));
         const text = JSON.stringify({ version: 1, entries: list });

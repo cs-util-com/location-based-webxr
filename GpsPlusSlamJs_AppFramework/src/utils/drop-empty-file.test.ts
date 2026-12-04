@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { dropEmptyFile } from './drop-empty-file';
+import { dropEmptyFile, dropEmptyFiles } from './drop-empty-file';
 import { MockFSDirectoryHandle } from '../test-utils/browser-mocks';
 
 const exists = async (dir: FileSystemDirectoryHandle, name: string) =>
@@ -57,5 +57,24 @@ describe('dropEmptyFile', () => {
       expect.any(Error)
     );
     warn.mockRestore();
+  });
+});
+
+describe('dropEmptyFiles', () => {
+  // Why this test matters: a killed page leaves one empty file per unclosed
+  // write. Left in place they are counted as recorded actions and packed
+  // as empty zip entries; only the empty ones the caller asked about may
+  // go, and every written file must stay.
+  it('removes every empty file the filter accepts and keeps the rest', async () => {
+    const dir = new MockFSDirectoryHandle('actions');
+    dir.addFile('000001.json', '{"type":"a"}');
+    dir.addFile('000002.json', '');
+    dir.addFile('notes.txt', '');
+
+    await dropEmptyFiles(dir, (name) => name.endsWith('.json'));
+
+    expect(await exists(dir, '000001.json')).toBe(true);
+    expect(await exists(dir, '000002.json')).toBe(false);
+    expect(await exists(dir, 'notes.txt')).toBe(true);
   });
 });

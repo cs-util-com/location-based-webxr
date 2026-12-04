@@ -57,13 +57,14 @@ const REMOVED_BEHAVIOURS = [
     ],
   },
   {
-    // A retracted CAPABILITY claim. Chrome for Android exposes neither
-    // `showDirectoryPicker` nor `showSaveFilePicker` (they are desktop-only
-    // File System Access pickers), so the recorder's external-sync path is
-    // inert on a phone — and two files said the opposite, in the voice of a
-    // measured finding. It cost a Tour Viewer design a wrong turn before a
-    // cold review caught it, which is the same "a wrong sentence is the input
-    // to everything downstream" failure this file was created for.
+    // A retracted CAPABILITY claim: two files called the File System Access
+    // pickers "reliable" on Android Chrome, in the voice of a measured
+    // finding, and nothing had measured it. What holds: Chrome for Android
+    // has `showSaveFilePicker` and `showOpenFilePicker` since version 132,
+    // and writes through a picked directory there were unreliable and failed
+    // in testing; see external-file-storage.ts.md. The blanket "reliable"
+    // stays out, which is the "a wrong sentence is the input to everything
+    // downstream" failure this file was created for.
     //
     // CONTEXT REQUIRED: "reliable on Android" is a sentence someone might write
     // truthfully about something else in this tree. What makes a match mean
@@ -82,7 +83,7 @@ const REMOVED_BEHAVIOURS = [
     context:
       /(?:\b(?:showDirectoryPicker|showSaveFilePicker|File System Access)\b|mode:\s*'read')/i,
     label:
-      'the File System Access pickers described as reliable on Android Chrome (retracted 2026-09-10 — Chrome for Android exposes neither, so isExternalStorageSupported() is false there; see external-file-storage.ts.md)',
+      'the File System Access pickers described as reliable on Android Chrome (retracted 2026-09-10: unmeasured; the save-file, open-file and directory pickers exist there since Chrome 132, and writes through a picked directory were unreliable and failed in testing; see external-file-storage.ts.md)',
     witnesses: [
       'The File System Access API works reliably on Android Chrome when:',
       "Uses `showDirectoryPicker({ mode: 'read' })` and `showSaveFilePicker()` which are reliable on Android Chrome, unlike `createWritable()` on directory handles.",

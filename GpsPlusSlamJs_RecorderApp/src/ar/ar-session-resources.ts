@@ -34,6 +34,7 @@ import type { AlignmentLerper } from 'gps-plus-slam-app-framework/visualization/
 import type { PerfStatsOverlayHandle } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 import type { RefPointViewWiring } from '../ui/ref-point-view-wiring';
 import type { RevisitCorrectionWiring } from './wire-revisit-correction';
+import type { FrameBlobCache } from '../visualization/frame-blob-cache';
 
 export interface ArSessionResources {
   /**
@@ -63,10 +64,16 @@ export interface ArSessionResources {
   /** The session's QR sighting fold — read at save time by the level
    *  contributor and live by the HUD readout. */
   qrSightingFeeder: QrSightingFeeder | null;
-  /** 3D ref-point spheres + live-map markers, following store swaps. */
+  /** 3D ref-point spheres + live-map markers, following each recording. */
   refPointViews: RefPointViewWiring | null;
   /** The revisit correction (off by default); captures and depth samples go to it. */
   revisitCorrection: RevisitCorrectionWiring | null;
+  /**
+   * In-memory blobs of the captured frames, for the live frame tiles. Exists
+   * only while the tiles are wired: a session without them keeps no JPEG in
+   * memory, and switching them off drops what was cached.
+   */
+  liveFrameBlobs: FrameBlobCache | null;
 }
 
 /** A record with every slot empty — one per app, reused across sessions. */
@@ -81,5 +88,6 @@ export function createArSessionResources(): ArSessionResources {
     qrSightingFeeder: null,
     refPointViews: null,
     revisitCorrection: null,
+    liveFrameBlobs: null,
   };
 }

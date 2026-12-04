@@ -12,7 +12,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { RecorderStore } from '../state/recorder-store';
-import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
+import {
+  resetSlamAppState,
+  type DiagnosticNote,
+} from 'gps-plus-slam-app-framework/state';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   DEFAULT_RECORDING_OPTIONS,
@@ -314,6 +317,17 @@ vi.mock('../storage/pending-exports', () => ({
   pendingExportStore: mockPendingExportStore,
 }));
 
+const { mockReleaseRecordingFolder } = vi.hoisted(() => ({
+  mockReleaseRecordingFolder: vi.fn().mockResolvedValue({ kind: 'released' }),
+}));
+vi.mock('./unfinished-recordings-app', () => ({
+  releaseRecordingFolder: mockReleaseRecordingFolder,
+  countRecordingFiles: vi.fn().mockResolvedValue(3),
+  loadUnfinishedRecordings: vi
+    .fn()
+    .mockResolvedValue({ entries: [], unlisted: [] }),
+}));
+
 vi.mock('../storage/scenario-zip-export', () => ({
   syncScenarioSessionToExternalZip: mockSyncToExternalZip,
   exportScenarioSessionAsZip: mockExportSessionAsZip,
@@ -445,10 +459,13 @@ import {
   sessionExportReducer,
 } from '../state/session-export-slice';
 import {
+  actionsNotSaved,
+  FINAL_SAVE_FAILED,
   imagesNotSaved,
   imageCaptureFailures,
   SESSION_JSON_NOT_SAVED,
 } from './stop-recording';
+import { pickedZipHandles } from '../storage/picked-zip-handles';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -476,6 +493,7 @@ function createMockStore(): RecorderStore {
       currentScenarioName: 'TestScenario',
     },
     refPoints: { entries: [] },
+    routing: { currentScreen: 'ar' },
   };
   return {
     getState: vi.fn(() => ({ ...base, sessionExport })),
@@ -529,8 +547,6 @@ function createMockDeps(
   const mockStore = createMockStore();
   return {
     getStore: () => mockStore,
-    setStore: vi.fn(),
-    createNewStore: vi.fn().mockReturnValue(createMockStore()),
     getRecordingOptions: () => defaultOptions,
     getMapOverlay: () => null,
     getQrSightingFeeder: () => null,
@@ -541,7 +557,6 @@ function createMockDeps(
       .mockResolvedValue({ refPointCount: 0, observationCount: 0 }),
     collectTrackerErrors: vi.fn(),
     applyAlignmentMatrix: vi.fn(),
-    rebindTrackingStore: vi.fn(),
     setImageQualityAnalyzer: mockSetImageQualityAnalyzer,
     startPerfSamples: () => null,
     recordDeviceInfo: () => {},
@@ -656,36 +671,21 @@ describe('handleStartRecording', () => {
     );
   });
 
-  it('should create a new store via deps', async () => {
-    // Why: Each recording gets a fresh Redux store
-    await handlers.handleStartRecording();
-    expect(deps.createNewStore).toHaveBeenCalled();
-  });
-
-  it('should call setStore with the new store', async () => {
-    // Why: main.ts module-level store must be replaced
-    await handlers.handleStartRecording();
-    expect(deps.setStore).toHaveBeenCalled();
-  });
-
-  it('should re-point the AR session at the new store via rebindTrackingStore', async () => {
-    // Why (Finding #1, 2026-05-23 user feedback): when a recording starts a
-    // fresh Redux store, the WebXR session must be re-pointed at the new
-    // store. Otherwise `poseReceived` keeps flowing into the orphaned old
-    // store, the new store's `tracking.phase` stays 'initializing', and the
-    // tracking-quality phase gate keeps the HUD on "AR LOST" forever — the
-    // exact symptom reported in the field test. Since the setter fold this
-    // goes through the framework's narrow `rebindTrackingStore` (the one
-    // runtime mutation that survived the move to initAR callbacks).
-    const newStore = createMockStore();
-    const rebindTrackingStoreMock = vi.fn();
-    const localDeps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(newStore),
-      rebindTrackingStore: rebindTrackingStoreMock,
-    });
-    const localHandlers = createRecordingSessionHandlers(localDeps);
-    await localHandlers.handleStartRecording();
-    expect(rebindTrackingStoreMock).toHaveBeenCalledWith(newStore);
+  it('resets the one store before the recording starts', async () => {
+    // Why this test matters: each recording starts on a reset store, so it
+    // saves what it saved with a store of its own: every slice outside the
+    // keep-list starts empty, and startSession numbers its actions from 1.
+    // A reset after startSession would wipe the recording it just started.
+    const store = createMockStore();
+    deps = createMockDeps({ getStore: () => store });
+    await createRecordingSessionHandlers(deps).handleStartRecording();
+    const types = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(types.filter((t) => t === resetSlamAppState.type)).toHaveLength(1);
+    expect(types.indexOf(resetSlamAppState.type)).toBeLessThan(
+      types.indexOf('recording/startSession')
+    );
   });
 
   it('should generate a session name from timestamp', async () => {
@@ -757,6 +757,46 @@ describe('handleStartRecording', () => {
     expect(mockOverlay.render).toHaveBeenCalledWith(sampleMapData);
   });
 
+  it('reports the late-bound map as hidden until it exists and is shown', async () => {
+    // Why: the subscribers skip the per-GPS-tick map rebuild while the map is
+    // hidden. The proxy must answer for the overlay as it is NOW: no overlay
+    // yet or a hidden one means "hidden", so no work is done for it.
+    const mockOverlay = {
+      setGpsPosition: vi.fn(),
+      render: vi.fn<(data: MapData) => void>(),
+      isVisible: vi.fn().mockReturnValue(false),
+    };
+    const getMapOverlay = vi.fn().mockReturnValue(null);
+    deps = createMockDeps({ getMapOverlay });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const subscriberDeps = mockWireStoreSubscribers.mock
+      .calls[0]![1] as StoreSubscriberDeps;
+    const isVisible = subscriberDeps.mapOverlay!.isVisible!;
+
+    expect(isVisible()).toBe(false);
+    getMapOverlay.mockReturnValue(mockOverlay);
+    expect(isVisible()).toBe(false);
+    mockOverlay.isVisible.mockReturnValue(true);
+    expect(isVisible()).toBe(true);
+  });
+
+  it('refreshMap brings the map of the current recording up to date, and is safe without one', async () => {
+    // Why: a map shown again after being hidden missed every GPS tick in
+    // between; main asks the handlers to redraw it once, and that must reach
+    // this recording's subscriptions (and be a no-op between recordings).
+    expect(() => handlers.refreshMap()).not.toThrow();
+    const refreshMap = vi.fn();
+    mockWireStoreSubscribers.mockReturnValueOnce(
+      Object.assign(vi.fn(), { refreshMap })
+    );
+    await handlers.handleStartRecording();
+
+    handlers.refreshMap();
+
+    expect(refreshMap).toHaveBeenCalledTimes(1);
+  });
+
   it('should create write and capture failure trackers', async () => {
     // Why: Trackers monitor for write/capture failures during recording
     await handlers.handleStartRecording();
@@ -766,12 +806,8 @@ describe('handleStartRecording', () => {
 
   it('should dispatch startSession action', async () => {
     // Why: Store must record session metadata
-    // Note: handleStartRecording creates a NEW store via createNewStore(),
-    // so we check the mock that createNewStore returns.
     const newStore = createMockStore();
-    deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(newStore),
-    });
+    deps = createMockDeps({ getStore: () => newStore });
     handlers = createRecordingSessionHandlers(deps);
     await handlers.handleStartRecording();
     expect(newStore.dispatch).toHaveBeenCalled();
@@ -954,16 +990,16 @@ describe('handleStartRecording', () => {
     });
   });
 
-  // Why: the perf samples go into the recording's own store, starting with
+  // Why: the perf samples go into the recording's own state, starting with
   // its first seconds; a note dispatched elsewhere never reaches the zip.
-  it('starts the perf samples after startSession, writing notes into the new store', async () => {
+  it('starts the perf samples after startSession, writing notes into the recording', async () => {
     const perf = fakePerfSamples();
     const store = createMockStore();
     const startPerfSamples = vi.fn(
       (_dispatchNote: (note: DiagnosticNote) => void) => perf
     );
     deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(store),
+      getStore: () => store,
       startPerfSamples,
     });
     handlers = createRecordingSessionHandlers(deps);
@@ -1000,15 +1036,15 @@ describe('handleStartRecording', () => {
   });
 
   // Why: the device-info note names the device and build of THIS recording;
-  // written before startSession or into the old store, it would miss the zip.
-  it('writes the device-info note once, after startSession, into the new store', async () => {
+  // written before startSession or before the store reset, it would miss the zip.
+  it('writes the device-info note once, after startSession, into the recording', async () => {
     const store = createMockStore();
     const recordDeviceInfo = vi.fn(
       (dispatchNote: (note: DiagnosticNote) => void) =>
         dispatchNote({ kind: 'device-info', atMs: 2, detail: { model: null } })
     );
     deps = createMockDeps({
-      createNewStore: vi.fn().mockReturnValue(store),
+      getStore: () => store,
       recordDeviceInfo,
     });
     handlers = createRecordingSessionHandlers(deps);
@@ -1292,6 +1328,31 @@ describe('handleStartRecording', () => {
     expect(mockSyncManagerInstance.start).toHaveBeenCalled();
   });
 
+  // Why this test matters: keeping the picked file's handle goes to
+  // IndexedDB, which can stall (a blocked upgrade, a busy disk). Start must
+  // not wait for it: the handle only saves a later pick, and a recording
+  // that never starts loses the walk.
+  it('starts without waiting for the picked file handle to be kept', async () => {
+    const stalled = vi
+      .spyOn(pickedZipHandles, 'remember')
+      .mockReturnValue(new Promise<void>(() => {}));
+    mockGetSaveFileHandle.mockReturnValue({ name: 'picked.zip' });
+    let started = false;
+    void handlers.handleStartRecording().then(() => {
+      started = true;
+    });
+    await vi.waitFor(() => expect(started).toBe(true));
+    // Keyed like the recordings list (scenario and name), not by name.
+    expect(stalled).toHaveBeenCalledWith(
+      expect.stringMatching(/^scenarios\/TestScenario\/recording-/),
+      {
+        name: 'picked.zip',
+      }
+    );
+    stalled.mockRestore();
+    mockGetSaveFileHandle.mockReturnValue(null);
+  });
+
   it('should NOT start SyncManager when no save file handle', async () => {
     // Why: OPFS-only storage mode doesn't need sync
     mockGetSaveFileHandle.mockReturnValue(null);
@@ -1403,39 +1464,20 @@ describe('handleStartRecording', () => {
     expect(mockStartStorageSession).toHaveBeenCalledWith('Default Scenario');
   });
 
-  it('should preserve scenario name from old store when creating new store (Issue #12)', async () => {
-    // Why: The dropdown dispatches setCurrentScenarioName on the CURRENT store.
-    // handleStartRecording creates a NEW store (which has no scenario name).
-    // The scenario name must be read from the OLD store BEFORE replacement,
-    // otherwise every recording is filed under 'Default Scenario' regardless
-    // of the user's dropdown selection.
-    const oldStore = createMockStore();
-    vi.mocked(oldStore.getState).mockReturnValue({
-      ...oldStore.getState(),
+  it('files the recording under the scenario the store holds', async () => {
+    // Why: the dropdown dispatches setCurrentScenarioName on the store, and
+    // the reset at Start keeps the scenario slice. The scenario is read
+    // after the reset, so a recording is filed under the dropdown's choice,
+    // never under 'Default Scenario'.
+    const store = createMockStore();
+    vi.mocked(store.getState).mockReturnValue({
+      ...store.getState(),
       scenario: {
-        ...oldStore.getState().scenario,
+        ...store.getState().scenario,
         currentScenarioName: 'Paris',
       },
     });
-
-    // New store has no scenario name (fresh state)
-    const newStore = createMockStore();
-    vi.mocked(newStore.getState).mockReturnValue({
-      ...newStore.getState(),
-      scenario: {
-        ...newStore.getState().scenario,
-        currentScenarioName: '',
-      },
-    });
-
-    let currentStore = oldStore;
-    deps = createMockDeps({
-      getStore: () => currentStore,
-      setStore: (s: RecorderStore) => {
-        currentStore = s;
-      },
-      createNewStore: vi.fn().mockReturnValue(newStore),
-    });
+    deps = createMockDeps({ getStore: () => store });
     handlers = createRecordingSessionHandlers(deps);
 
     await handlers.handleStartRecording();
@@ -1458,8 +1500,6 @@ describe('handleStopRecording', () => {
     mockStore = createMockStore();
     deps = createMockDeps({
       getStore: () => mockStore,
-      setStore: vi.fn(),
-      createNewStore: vi.fn().mockReturnValue(mockStore),
     });
     handlers = createRecordingSessionHandlers(deps);
     // Start a recording first so there's state to clean up
@@ -1476,7 +1516,6 @@ describe('handleStopRecording', () => {
     const perf = fakePerfSamples();
     deps = createMockDeps({
       getStore: () => mockStore,
-      createNewStore: vi.fn().mockReturnValue(mockStore),
       startPerfSamples: () => perf,
     });
     handlers = createRecordingSessionHandlers(deps);
@@ -1629,11 +1668,10 @@ describe('handleStopRecording', () => {
 
   // Why: only a zip that left the page releases the recording; a cancelled
   // share keeps it listed and guarded for the next tap.
-  it('releases the recording on a delivered share, not on a cancelled one', async () => {
+  it('lifts the warning on a delivered share, not on a cancelled one, and never releases', async () => {
     const zip = new Blob(['zip-bytes']);
     mockExportSessionAsZip.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
     await handlers.handleStopRecording();
-    const name = handlers.getCurrentSessionName();
     await vi.waitFor(() => expect(packaging()).toBe('ready'));
 
     mockShareSessionZip.mockResolvedValueOnce(false);
@@ -1646,19 +1684,34 @@ describe('handleStopRecording', () => {
 
     mockShareSessionZip.mockResolvedValueOnce(true);
     await handlers.handleSharePressed();
-    expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name);
+    // A delivered share lifts the warning and deletes nothing: the
+    // recording stays listed with its browser copy.
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
     expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
   });
 
-  // Why: on desktop the zip is written to the picked save file, so it is
-  // safe the moment it is ready; the recording is released then.
-  it('releases the recording when the zip was written to the picked save file', async () => {
-    mockGetSaveFileHandle.mockReturnValue({ name: 'picked.zip' });
+  // Why: on desktop the zip is written to the picked save file; the
+  // recording is released with the proof of that write (the bytes, the
+  // size read back, the folder's file count before), and the release
+  // itself decides whether the proof holds.
+  it('releases the recording with the proof of the write to the picked save file', async () => {
+    mockGetSaveFileHandle.mockReturnValue({
+      name: 'picked.zip',
+      getFile: () => Promise.resolve({ size: 9 }),
+    });
+    mockSyncToExternalZip.mockResolvedValueOnce({
+      blob: new Blob(['zip-bytes']),
+      fileCount: 2,
+    });
     await handlers.handleStopRecording();
     const name = handlers.getCurrentSessionName();
     await vi.waitFor(() =>
-      expect(mockPendingExportStore.remove).toHaveBeenCalledWith(name)
+      expect(mockReleaseRecordingFolder).toHaveBeenCalledWith(
+        { scenarioName: expect.any(String), sessionName: name },
+        { kind: 'verified-write', bytes: 9, sizeReadBack: 9, filesInZip: 3 }
+      )
     );
     expect(mockSyncToExternalZip).toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
@@ -1870,17 +1923,102 @@ describe('handleStopRecording', () => {
     );
   });
 
-  // Why: "1 images" reads as a bug; and a refused frame write may leave an
-  // empty JPEG behind, so the line says missing OR empty.
+  // Why: "1 images" reads as a bug; and a refused frame write drops its
+  // empty file, so the image is missing, never empty.
   it('words the image lines in the singular and the plural', () => {
     expect(imagesNotSaved(1)).toBe(
-      '1 image could not be saved and is missing or empty in the zip'
+      '1 image could not be saved and is missing from the zip'
     );
     expect(imagesNotSaved(3)).toBe(
-      '3 images could not be saved and are missing or empty in the zip'
+      '3 images could not be saved and are missing from the zip'
+    );
+    expect(actionsNotSaved(1)).toBe(
+      '1 recorded action could not be saved and is missing from the zip'
+    );
+    expect(actionsNotSaved(2)).toBe(
+      '2 recorded actions could not be saved and are missing from the zip'
     );
     expect(imageCaptureFailures(1)).toBe('1 image capture failure');
     expect(imageCaptureFailures(2)).toBe('2 image capture failures');
+  });
+
+  // Why: an action write that failed is a gap in the recording, and the
+  // system-end toast says "saved" whenever the summary lists nothing. The
+  // count is read after the final drain, so a write failing in that drain
+  // (endSession's own) is counted too.
+  it('names lost action writes, counted after the final drain', async () => {
+    const real = vi.mocked(mockStore.getState).getMockImplementation()!;
+    let lost = 0;
+    vi.mocked(mockStore.getState).mockImplementation(() => {
+      const state = real() as unknown as {
+        recording: Record<string, unknown>;
+      };
+      return {
+        ...state,
+        recording: { ...state.recording, failedWriteCount: lost },
+      } as unknown as ReturnType<RecorderStore['getState']>;
+    });
+    vi.mocked(mockStore.flushPendingActionWrites).mockImplementation(() => {
+      lost += 1;
+      return Promise.resolve();
+    });
+
+    const errors = await handlers.handleStopRecording();
+
+    expect(errors).toContain(actionsNotSaved(2));
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        failedWriteCount: 2,
+        errors: expect.arrayContaining([actionsNotSaved(2)]) as unknown,
+      })
+    );
+  });
+
+  // Why: a drain that throws was only logged, so the summary (and the
+  // system-end toast) said nothing was missing while the end of the
+  // recording never reached storage.
+  it('names a final save that failed', async () => {
+    vi.mocked(mockStore.flushPendingActionWrites).mockRejectedValueOnce(
+      new Error('QuotaExceededError')
+    );
+
+    const errors = await handlers.handleStopRecording();
+
+    expect(errors).toEqual([FINAL_SAVE_FAILED]);
+  });
+
+  // Why: a Stop whose final save failed and whose zip then failed has
+  // nothing safe outside the browser. Its list entry, written at Stop with
+  // its end time, is what makes the setup screen offer it again; nothing in
+  // the stop or packaging path may take it off or release its folder.
+  it('keeps a recording listed whose final save and zip both failed', async () => {
+    mockGetSaveFileHandle.mockReturnValue(null);
+    vi.mocked(mockStore.flushPendingActionWrites).mockRejectedValueOnce(
+      new Error('QuotaExceededError')
+    );
+    mockExportSessionAsZip.mockRejectedValueOnce(new Error('quota exceeded'));
+
+    const errors = await handlers.handleStopRecording();
+    const name = handlers.getCurrentSessionName();
+
+    expect(errors).toEqual([FINAL_SAVE_FAILED]);
+    await vi.waitFor(() =>
+      expect(selectSessionExport(mockStore.getState()).packaging).toBe('failed')
+    );
+    expect(mockPendingExportStore.add).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionName: name,
+        recordedAt: expect.any(Number),
+      })
+    );
+    // A released entry is on its way out of the list: the last note must
+    // not carry the mark.
+    expect(mockPendingExportStore.add.mock.lastCall?.[0]).not.toHaveProperty(
+      'released',
+      true
+    );
+    expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
+    expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
   });
 
   // Why: the trackers are read and cleared before the stop flow's unguarded
@@ -2214,6 +2352,33 @@ describe('handleStopRecording', () => {
     // The single live sync manager is stopped exactly once, and the terminal
     // summary transition happens once — the second tap did nothing.
     expect(mockSyncManagerInstance.stopAndSettle).toHaveBeenCalledTimes(1);
+    expect(mockShowSessionSummary).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the guard was installed only after runStop's synchronous start
+  // (the busy button and the first stop-step dispatch). A store listener
+  // re-entering Stop from that dispatch ran a second teardown beside the
+  // first instead of joining it.
+  it('joins a Stop re-entered from the first stop-step dispatch', async () => {
+    let second: Promise<readonly string[]> | null = null;
+    let reentered = false;
+    const dispatch = vi.mocked(mockStore.dispatch);
+    const real = dispatch.getMockImplementation()!;
+    dispatch.mockImplementation(
+      (action: { type: string; payload?: unknown }) => {
+        if (!reentered && action.payload === 'stopping') {
+          reentered = true;
+          second = handlers.handleStopRecording();
+        }
+        return real(action);
+      }
+    );
+
+    const first = handlers.handleStopRecording();
+
+    await expect(first).resolves.toEqual([]);
+    expect(second).not.toBeNull();
+    await expect(second).resolves.toEqual([]);
     expect(mockShowSessionSummary).toHaveBeenCalledTimes(1);
   });
 
@@ -2626,7 +2791,7 @@ describe('cleanupForNewRecording', () => {
   });
 
   it('should unsubscribe from store', () => {
-    // Why: Old subscription must be removed before creating new store
+    // Why: the old subscription must be removed before the next recording
     handlers.cleanupForNewRecording();
     expect(mockUnsubscribe).toHaveBeenCalled();
   });

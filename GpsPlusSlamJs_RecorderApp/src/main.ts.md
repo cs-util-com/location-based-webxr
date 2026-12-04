@@ -8,13 +8,17 @@ Application entry point. Initializes WebXR, wires up UI callbacks, and orchestra
 
 This module is the entry point that runs on page load. It also exports the following for the soft-reset flow and testing:
 
-| Export                                   | Type                     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resetForNewRecording()`                 | `async () => void`       | Orchestrates soft reset: tears down current session (store, trackers, sync, map), ends the WebXR session (best-effort — a rejected end is logged and the reset continues; required because `initAR()` throws on a live session, so the next Enter AR must start clean), creates fresh store (and resumes the debug wheel onto it - a wheel suspended by a replay swap would otherwise hold every change silently), resets storage/UI state, and checks if read folder permission is still granted. |
-| `getImportedRefPoints()`                 | `() => KnownGeoAnchor[]` | Returns the sidecar-imported known anchors (entries with `timestamp === 0`) from the flat `refPoints` slice via `selectImportedKnownAnchors`. Test-only seam.                                                                                                                                                                                                                                                                                                                                      |
-| `setImportedRefPointsForTesting(points)` | `(points) => void`       | Dispatches `setImportedRefPointEntries` into the flat `refPoints` slice; each input becomes a `RefPointEntry` with `timestamp: 0` (sidecar marker). Test-only.                                                                                                                                                                                                                                                                                                                                     |
-| `setCurrentScenarioName(name)`           | `(string) => void`       | Sets current scenario name (test-only).                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `handleRefPointIndexingSettled(outcome)` | `(outcome) => void`      | Terminal-outcome handler of the eager folder-import ref-point indexing pass (D2/D3, 2026-07-05): success → durable bar end state via `setFolderImportProgress` + "Recovered N reference points from M recordings" info toast when N > 0 (visible inside AR; quiet when N = 0); error → bar reset + error toast; aborted → silent bar reset. Wired as the folder-manager's `onIndexingSettled` dep; exported for testing.                                                                           |
+| Export                                   | Type                     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resetForNewRecording()`                 | `async () => void`       | Orchestrates soft reset: tears down current session (store, trackers, sync, map), ends the WebXR session (best-effort: a rejected end is logged and the reset continues; required because `initAR()` throws on a live session, so the next Enter AR must start clean), resets the one live store with `resetSlamAppState()` (every slice off the recorder's keep-list starts as in a new store), resets storage/UI state, and checks if read folder permission is still granted. |
+| `getImportedRefPoints()`                 | `() => KnownGeoAnchor[]` | Returns the sidecar-imported known anchors (entries with `timestamp === 0`) from the flat `refPoints` slice via `selectImportedKnownAnchors`. Test-only seam.                                                                                                                                                                                                                                                                                                                    |
+| `setImportedRefPointsForTesting(points)` | `(points) => void`       | Dispatches `setImportedRefPointEntries` into the flat `refPoints` slice; each input becomes a `RefPointEntry` with `timestamp: 0` (sidecar marker). Test-only.                                                                                                                                                                                                                                                                                                                   |
+| `setCurrentScenarioName(name)`           | `(string) => void`       | Sets current scenario name (test-only).                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `handleRefPointIndexingSettled(outcome)` | `(outcome) => void`      | Terminal-outcome handler of the eager folder-import ref-point indexing pass: success → durable bar end state via `setFolderImportProgress` + "Recovered N reference points from M recordings" info toast when N > 0 (visible inside AR; quiet when N = 0); error → bar reset + error toast; aborted → silent bar reset. Wired as the folder-manager's `onIndexingSettled` dep; exported for testing.                                                                             |
+
+- **The soft reset and the imported ref points:** `resetForNewRecording()` reads the imported entries (`selectImportedRefPointEntries`, the `timestamp === 0` sidecar marker) before the reset, because the reset clears the `refPoints` slice.
+  - Read folder permission still granted: it sets them on the reset store and the folder status shows their count. The finished session's own marks are not carried.
+  - Permission lost: the reset store keeps no imported ref points.
 
 ## Internal Flow
 
@@ -28,9 +32,8 @@ This module is the entry point that runs on page load. It also exports the follo
    `onFrame` tick, `onSessionEnd`) and passes it as `initAR()`'s 4th argument
    (the framework's pre-init setters were folded into `initAR` — surface
    reduction step 1). The closures read module-level `let`s at fire time, so
-   resources created after init (and per-recording swaps) are picked up.
-   Mid-session mutations go through two narrow seams: the framework's
-   `rebindTrackingStore` (store swap per recording) and main's
+   resources created after init (and per recording) are picked up.
+   Mid-session mutations go through one narrow seam: main's
    `activeImageQualityAnalyzer` ref (per-recording quality-gate Worker behind
    the stable `qualityAnalyzer` wrapper; fail-open `{ accept: true }` while
    null). The current recording's perf samples live in the
@@ -44,8 +47,8 @@ This module is the entry point that runs on page load. It also exports the follo
    dep writes the device-info note from it, `getRenderer()` and
    `getBuildInfo()`.
 6. **Handle recording controls** - Start/stop recording, mark reference points
-7. **Handle stop recording** - Collects summary data and shows Session Summary panel; its Copy Log button and the HUD menu's Copy log copy the recording's session log bounded to 200000 characters (`getSessionLogText(SESSION_LOG_COPY_MAX_CHARS)` from the session handlers; the zip keeps the full log), or the logger's last 100 lines under the same bound (`loggerRingText(undefined, SESSION_LOG_COPY_MAX_CHARS)`, its marker naming no zip) when there is none; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a delivered or saved zip does. `leaveSummaryForTesting(via)` drives it in tests.
-8. **Offer recordings whose zip never left the device** - `createPendingExportRecovery` (exporting with `exportStoredRecordingAsZip`, so the zip carries the session's reference points) plus `initPendingExportsView` / `wirePendingExportsView` draw the setup screen's "Not shared yet" list (`#pending-exports`), reloaded into every fresh store; each row packages, then shares on a second tap, or is removed after a confirmation. Its errors are toasts, since the HUD status line sits under the setup screen.
+7. **Handle stop recording** - Collects summary data and shows Session Summary panel; its Copy Log button and the HUD menu's Copy log copy the recording's session log bounded to 200000 characters (`getSessionLogText(SESSION_LOG_COPY_MAX_CHARS)` from the session handlers; the zip keeps the full log), or the logger's last 100 lines under the same bound (`loggerRingText(undefined, SESSION_LOG_COPY_MAX_CHARS)`, its marker naming no zip) when there is none; the zip packages in the background and the summary follows the store's `sessionExport` slice (`wireSessionExportView`). Leaving the summary goes through `leaveSummary`: blocked with a toast while packaging, confirmed after a failed packaging or while a ready zip has not been delivered (`summaryExitConfirmMessage` words the question; Stay keeps the summary), else the soft reset. Leaving never takes the recording off the recovery list: only a verified write to the picked file, or a confirmed loss, does. `leaveSummaryForTesting(via)` drives it in tests.
+8. **Block the next recording on an incomplete zip** - `wireUnfinishedRecordingsSheet` wires `createUnfinishedSheetActions` (loading through `loadUnfinishedRecordings`, which repairs the list and adds the recording folders without an entry; completing with `completeZip`, the scenario's refPoints contributor and `repairSessionFolder` as its `prepare` (the `session.json` of a recording killed before Stop); releasing with `releaseRecordingFolder`) to `wireUnfinishedSheet`, the blocking sheet over the setup screen, reloaded at every new recording (it follows the recording counter). `setUnfinishedBlock` (fed by `selectStartBlock`) keeps Enter AR disabled, with "Checking for incomplete zips…" until the first load answers, then until every card has a decision. `handleEnterAR` and the Start tap (`handleStartTap`) hold the same rule themselves (`refuseBlockedStart`), so the disabled button is not the only guard: while `selectStartBlocked` says the start waits, each logs and shows "Decide about the incomplete zips first". `handleEnterAR` then rejects, so the HUD keeps the setup screen and Start stays hidden; the Start tap starts nothing. The test hooks start a recording without this guard. The framework's `repairSessionFolder` (`storage/repair-session-folder`) is bound with this page's user agent, query-free url and build stamp, the tag rule "an earlier save's tag, else the scenario" (`earlierTagOr`), and `rebuild: 'when-missing'`, so a `session.json` that Stop wrote is kept. `requestPersistentStorage` asks to keep the storage; its answer is only logged. `bindRecordingActive` gives the release rule whether the current store is recording, so the folder being recorded into is never deleted.
 
 ## Invariants & Assumptions
 
@@ -63,7 +66,7 @@ This module is the entry point that runs on page load. It also exports the follo
   lifecycle-scope plan): every AR-session-scoped resource (visualizers,
   subscriptions, frame-loop handles, the lazily created map overlay) registers
   its teardown in the module-level `arSessionScope` at its creation site.
-  `handleEnterAR` starts with `arSessionScope.dispose()` (the re-enter guard:
+  `handleEnterAR` (after the start guard, its body `enterAr`) starts with `arSessionScope.dispose()` (the re-enter guard:
   `handleEnterAR` runs again on every "back to setup → Enter AR" cycle and
   `onBackToSetup` performs no teardown) and `resetMainState()` is
   `arSessionScope.dispose()` plus the app-lifetime resets. Disposal runs in
@@ -117,12 +120,12 @@ This module is the entry point that runs on page load. It also exports the follo
   applies on the next Enter-AR; replay is never gated). Each uses the mechanism
   that fits its consumer:
   - **frameTiles** / **compassCubes** — skipped entirely when off (no
-    non-visual consumer; the frame-blob cache is filled in
-    `handleImageCaptured`, independent of the tile wiring). The frame-tile
+    non-visual consumer; the frame-blob cache exists only while the tiles are
+    wired, so `handleImageCaptured` keeps no JPEG when they are off). The frame-tile
     teardown still runs unconditionally so turning it off cleanly removes a
     prior cycle's tiles.
   - **gpsAlignmentMarkers** — NOT skipped; `gpsEventVisualizer.setVisible(flag)`
-    only hides the spheres, because their alignment-snapshot positions feed the
+    builds no spheres while off (and does not build them later), because their alignment-snapshot positions still feed the
     session-summary map at stop.
   - **occupancyCubes** — gates only the rendered cube `InstancedMesh`. The
     `OccupancyGrid` is **always** built, published via `setOccupancyGrid`, and
@@ -141,8 +144,9 @@ This module is the entry point that runs on page load. It also exports the follo
     `onGridSize` telemetry (one `[OccupancyGrid] <n> cells` log per ~30 s) so a
     log export correlates grid growth with the fps trend.
 
-- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR with it on, `main.ts` keeps the session's `logText` in `revisitLog` for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)). That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
+- **Revisit correction** (`recording-options.revisitCorrection.enabled`, default OFF) is wired in [ar/wire-ar-scene.ts](ar/wire-ar-scene.ts.md) into `arSessionResources.revisitCorrection`. `handleImageCaptured` and `handleDepthSampleCaptured` hand it each capture and depth sample, read at fire time. After each Enter AR, `main.ts` keeps the session's `logText` in `revisitLog`, or null when the session runs without the correction (so the menu never offers an earlier session's log as this one's), for the HUD menu's Copy revisit correction log entry (`getRevisitLog` of [ui/hud-menu-items.ts](ui/hud-menu-items.ts.md)); `getRevisitLogForTesting()` reads it in tests. That is a handle to a diagnostic buffer that outlives the AR scope, not app state.
 
+- **The live map is caught up on show.** `handleToggleMap` creates the overlay lazily, toggles it, and when it ends visible refreshes the ref-point map markers and calls `recordingSessionHandlers.refreshMap()`, because the store subscribers skip the trajectory rebuild and re-centering on GPS ticks while the map is hidden. `main.map-toggle-wiring.test.ts` pins both refreshes after the toggle, and none on hide.
 - **Map-centric recording browser (Step 4C) lives in
   [ui/map-browser-launcher.ts](ui/map-browser-launcher.ts.md)** (extracted from
   main.ts 2026-07-11): main.ts only wires `launchMapBrowser` into the
@@ -176,10 +180,13 @@ import './main';
   - Session summary data collection
   - Progress tracking (frame/action counters)
   - Reference point deduplication (imported + scenario)
+  - The revisit correction log: an Enter AR without the correction forgets the earlier session's log
+  - The start block: Enter AR rejects and the Start tap starts nothing while an incomplete zip waits for a decision, each with the shown reason (`Enter AR start block`); `ui/hud.test.ts` pins that a rejected Enter AR keeps the setup screen and Start hidden
   - **Soft reset** (Issue 4): tests for `resetForNewRecording()`:
     - Calls all cleanup functions (hideSessionSummary, resetForNewSession, etc.)
-    - Creates a fresh store
+    - Resets the one store
     - Keeps folder when read permission still granted
+    - Carries the imported ref points across the reset, without the finished session's marks, and shows their count in the folder status
     - Clears folder + imported ref points when permission lost
     - Graceful handling of permission check returning false
     - Ends the WebXR session exactly once (so the next Enter AR passes the

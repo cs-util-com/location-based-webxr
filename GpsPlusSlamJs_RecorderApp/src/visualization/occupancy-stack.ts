@@ -29,7 +29,6 @@ import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import { OccupancyCubesVisualizer } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
 import type { RecordingOptions } from '../state/recording-options';
 import {
   createOccluderSink,
@@ -50,7 +49,7 @@ const CAMERA_MOVE_EPSILON_CELLS = 16;
 export interface OccupancyStackDeps {
   /** The alignment-riding parent (NOT the scene root): cells are raw WebXR. */
   readonly arWorldGroup: THREE.Group;
-  readonly storeRef: StoreRef<RecorderStore>;
+  readonly store: RecorderStore;
   /** The occupancy options group, as the call site sourced it. */
   readonly occupancy: RecordingOptions['occupancy'];
   /** `depth.intervalMs` - the cube-refresh throttle follows the sample cadence. */
@@ -77,7 +76,7 @@ const NO_CUBES = { refresh: (): void => {}, clear: (): void => {} };
 
 export function wireOccupancyStack({
   arWorldGroup,
-  storeRef,
+  store,
   occupancy,
   depthIntervalMs,
   showCubes,
@@ -125,7 +124,7 @@ export function wireOccupancyStack({
       occluder = occluderHandle.sink;
     }
     unsubscribe = wireOccupancyGridSubscribers({
-      storeRef,
+      store,
       grid,
       visualizer: cubes ?? NO_CUBES,
       occluder,
