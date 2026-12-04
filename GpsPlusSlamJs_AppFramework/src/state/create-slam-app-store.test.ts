@@ -872,6 +872,18 @@ describe('resetSlamAppState', () => {
     ).toThrow(/nope/);
   });
 
+  it('refuses an inherited name such as toString in the keep-list', () => {
+    // Why this test matters: a name every object inherits is not a slice.
+    // Kept, it would copy no state and still pass as known, so a typo that
+    // happens to hit an Object method must be refused like any unknown key.
+    expect(() =>
+      createSlamAppStore({
+        storageBackend: makeBackend(),
+        keepOnReset: ['toString'] as never,
+      })
+    ).toThrow(/toString/);
+  });
+
   it('records the compass opt-ins again in the recording after a reset', async () => {
     // Why this test matters: a replay applies the compass settings from the
     // recording's own opt-in actions. A second recording in the same store

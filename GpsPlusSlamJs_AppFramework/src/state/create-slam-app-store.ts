@@ -454,7 +454,7 @@ function withReset(
   reducers: ReducersMapObject,
   keep: readonly string[]
 ): Reducer {
-  const unknown = keep.filter((key) => !(key in reducers));
+  const unknown = keep.filter((key) => !Object.hasOwn(reducers, key));
   if (unknown.length > 0) {
     throw new Error(
       `keepOnReset names slice(s) the store does not have: ${unknown.join(', ')}.`
