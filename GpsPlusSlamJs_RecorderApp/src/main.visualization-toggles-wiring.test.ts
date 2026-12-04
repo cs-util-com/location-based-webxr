@@ -200,6 +200,12 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   getImageCaptureFrameCount: vi.fn().mockReturnValue(0),
   getDepthSampleCount: vi.fn().mockReturnValue(0),
 }));
+// The real action creator needs a licensed store; the capture path only
+// needs a dispatchable value here.
+vi.mock('gps-plus-slam-app-framework/state', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  add2dImage: vi.fn(),
+}));
 vi.mock('gps-plus-slam-js', () => ({
   odometryTrackingRestarted: vi.fn((payload: unknown) => ({
     type: 'gpsData/odometryTrackingRestarted',
@@ -379,7 +385,12 @@ vi.mock('./storage/folder-manager', () => ({
 
 // Import after mocks. The occupancy-grid provider is REAL so we can assert the
 // grid is published even when the cubes overlay is off.
-import { handleEnterARForTesting, resetMainState } from './main';
+import {
+  getLiveFrameBlobCountForTesting,
+  handleEnterARForTesting,
+  resetMainState,
+} from './main';
+import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { getOccupancyGrid } from './state/occupancy-grid-provider';
 
 describe('Visualization overlay toggles in live AR (Finding B)', () => {
@@ -450,6 +461,92 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
         expect.anything(),
         { maxTiles: 42 }
       );
+    });
+    /**
+     * Why these tests matter:
+     * every captured camera JPEG used to be kept in memory (up to 64 MiB)
+     * for the frame tiles, even in a session that never draws them. The
+     * cache must exist only while the tiles are wired, and be dropped when
+     * a later Enter AR switches them off.
+     */
+    describe('live frame-blob cache', () => {
+      function captureFrame(frameIndex: number, blob: Blob): void {
+        const callbacks = vi.mocked(initAR).mock.calls.at(-1)?.[3];
+        callbacks?.imageCapture?.onCaptured({
+          blob,
+          frameIndex,
+          position: { x: 0, y: 0, z: 0 },
+          rotation: { x: 0, y: 0, z: 0, w: 1 },
+          screenRotation: 0,
+          timestamp: 1000 + frameIndex,
+          width: 4,
+          height: 3,
+        });
+      }
+
+      function lastBlobSource(): (imageFile: string) => Promise<Blob | null> {
+        const options = mockWireFrameTileSubscribers.mock.calls.at(-1)?.[0] as
+          | { blobSource: (imageFile: string) => Promise<Blob | null> }
+          | undefined;
+        if (!options) throw new Error('frame tiles were not wired');
+        return options.blobSource;
+      }
+
+      it('keeps no captured frame in memory while frame tiles are off', async () => {
+        mockRecordingOptions.visualization.frameTiles = false;
+        await handleEnterARForTesting();
+
+        captureFrame(1, new Blob(['jpeg-1']));
+
+        expect(getLiveFrameBlobCountForTesting()).toBe(0);
+      });
+
+      it('serves captured frames to the tiles while they are on', async () => {
+        await handleEnterARForTesting();
+        const blob = new Blob(['jpeg-1']);
+
+        captureFrame(1, blob);
+
+        expect(getLiveFrameBlobCountForTesting()).toBe(1);
+        await expect(lastBlobSource()('images/frame-000001.jpg')).resolves.toBe(
+          blob
+        );
+      });
+
+      it('drops the cached frames when a later Enter AR switches the tiles off', async () => {
+        await handleEnterARForTesting();
+        captureFrame(1, new Blob(['jpeg-1']));
+        const blobSource = lastBlobSource();
+
+        mockRecordingOptions.visualization.frameTiles = false;
+        await handleEnterARForTesting();
+        captureFrame(2, new Blob(['jpeg-2']));
+
+        await expect(blobSource('images/frame-000001.jpg')).resolves.toBeNull();
+        expect(getLiveFrameBlobCountForTesting()).toBe(0);
+      });
+
+      it('drops the cached frames even when the tile teardown throws', async () => {
+        // A throwing teardown must not leave the cache in its slot, where
+        // later sessions with the tiles off would keep filling it.
+        mockWireFrameTileSubscribers.mockImplementationOnce(() => {
+          const dispose = vi.fn();
+          dispose.mockImplementation(() => {
+            throw new Error('tile teardown failed');
+          });
+          return dispose;
+        });
+        await handleEnterARForTesting();
+        captureFrame(1, new Blob(['jpeg-1']));
+        const blobSource = lastBlobSource();
+
+        mockRecordingOptions.visualization.frameTiles = false;
+        await handleEnterARForTesting();
+        captureFrame(2, new Blob(['jpeg-2']));
+
+        await expect(blobSource('images/frame-000001.jpg')).resolves.toBeNull();
+        expect(getLiveFrameBlobCountForTesting()).toBe(0);
+      });
     });
   });
 

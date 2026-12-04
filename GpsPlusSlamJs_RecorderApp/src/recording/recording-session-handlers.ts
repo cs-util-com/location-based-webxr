@@ -229,6 +229,14 @@ export interface RecordingSessionHandlers {
   /** Record a failed image capture (null-safe proxy to internal tracker). */
   recordCaptureFailure(): void;
 
+  /**
+   * Redraw and re-center the live map from the current recording's store,
+   * once. Main calls it after showing the map, because the trajectory is
+   * not redrawn on GPS ticks while the map is hidden. A no-op between
+   * recordings.
+   */
+  refreshMap(): void;
+
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
   /** Full reset of all state. */
@@ -521,6 +529,11 @@ export function createRecordingSessionHandlers(
       },
       render(data: MapData): void {
         deps.getMapOverlay()?.render(data);
+      },
+      // No overlay yet, or a hidden one: the subscribers skip the map
+      // rebuild; main calls refreshMap() when it shows the map.
+      isVisible(): boolean {
+        return deps.getMapOverlay()?.isVisible() ?? false;
       },
     };
     runtime.unsubscribeStore = wireStoreSubscribers(store, {
@@ -880,6 +893,7 @@ export function createRecordingSessionHandlers(
       runtime.writeFailureTracker?.recordFailure(err),
     recordCaptureSuccess: () => runtime.captureFailureTracker?.recordSuccess(),
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
+    refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
     cleanupForNewRecording,
     reset,
   };

@@ -859,10 +859,12 @@ describe('Live CPU-depth occluder wiring in live AR', () => {
     const cb = liveOccluderFrameCallbacks[0];
     expect(cb).toBeDefined();
     const pose = { views: [{}] };
-    cb!({
-      frame: { getViewerPose: vi.fn(() => pose) },
-      referenceSpace: { name: 'ref' },
-    });
+    // Why: the frame loop already read this frame's viewer pose and passes it
+    // in the context; reading it again would cost a second call per frame.
+    const frame = { getViewerPose: vi.fn(() => pose) };
+    cb!({ frame, referenceSpace: { name: 'ref' }, pose });
+    expect(frame.getViewerPose).not.toHaveBeenCalled();
+    expect(mockGetDepthInfoFromFrame).toHaveBeenCalledWith(frame, pose);
     // getDepthInfoFromFrame returns a truthy depthInfo → update is called with it.
     expect(mockGetDepthInfoFromFrame).toHaveBeenCalledTimes(1);
     expect(mockDepthOccluderInstance.update).toHaveBeenCalledWith({
@@ -878,6 +880,7 @@ describe('Live CPU-depth occluder wiring in live AR', () => {
     liveOccluderFrameCallbacks[0]!({
       frame: { getViewerPose: vi.fn(() => null) },
       referenceSpace: {},
+      pose: null,
     });
     expect(mockDepthOccluderInstance.update).not.toHaveBeenCalled();
   });
