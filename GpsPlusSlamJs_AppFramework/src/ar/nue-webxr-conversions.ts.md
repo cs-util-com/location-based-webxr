@@ -69,10 +69,10 @@ library's implementation from the wrong package.
 - The framework-side composition that actually matters —
   `(alignment × WEBXR_TO_NUE) × arpose_WebXR = alignment × odom_NUE` — is pinned
   in `webxr-session.alignment.test.ts`.
-- Consumer wiring is covered by `state/replay-session.test.ts` and the
+- Consumer wiring is covered by `composition/replay-session.test.ts` and the
   recorder's `replay/replay-mode.test.ts`.
 
 ## Related
 
 - [webxr-nue-basis.ts](webxr-nue-basis.ts.md) — matrix form of the same basis change.
-- [replay-scene.ts](replay-scene.ts.md) / `state/replay-session.ts` — the replay path that consumes these.
+- [replay-scene.ts](replay-scene.ts.md) / `composition/replay-session.ts` — the replay path that consumes these.

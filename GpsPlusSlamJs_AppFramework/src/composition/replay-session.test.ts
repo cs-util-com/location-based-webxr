@@ -54,7 +54,7 @@ import { wireStoreSubscribers } from './store-subscribers';
 import { OccupancyGrid } from '../ar/occupancy-grid';
 import { OccupancyCubesVisualizer } from '../visualization/occupancy-cubes-visualizer';
 import { gpsEventVisualizer } from '../visualization/gps-event-markers';
-import { recordDepthSample } from './recording-slice';
+import { recordDepthSample } from '../state/recording-slice';
 import type { DepthSample } from '../types/ar-types';
 
 function makeSceneRefs() {

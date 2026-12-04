@@ -243,6 +243,10 @@ const entryFiles = [
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
+  // The two modules above live in composition/ (they import visualization/);
+  // the state/ files re-export them so their published paths keep working.
+  'src/composition/replay-session.ts',
+  'src/composition/store-subscribers.ts',
   'src/state/subscribe-to-selector.ts',
   // The session GPS extent the Recorder's QR mint reads.
   'src/state/gps-extent-tracker.ts',

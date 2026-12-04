@@ -396,7 +396,7 @@ Everything needed to turn a printed QR code into a high-precision position obser
 - **Store factory**
   - `createSlamAppStore(options)` — Composable store factory (see the options list above).
   - `createPersistenceMiddleware(options)` — Middleware factory used internally by `createSlamAppStore`.
-  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates.
+  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates (lives in `composition/`, re-exported here).
   - `subscribeToSelector(store, selector, cb)` — Selector-scoped store subscription.
 - **Recording**
   - `recordingReducer` — Recording lifecycle slice (built into the factory).
@@ -410,7 +410,7 @@ Everything needed to turn a printed QR code into a high-precision position obser
   - `replayRecording(store, blob)` — Replay a ZIP recording into a store.
   - `ReplayEngine` — Lower-level timed action playback with pause/resume/speed; `new ReplayEngine({ timestampOf })` paces by an app's own reader (`startReplaySession` takes the same option).
   - `extractActionTimestamp(...)` / `payloadEpochTimestamp(...)` / `computeInterActionDelay(...)` — Replay timing helpers. `extractActionTimestamp` knows the framework's actions only; an app's reader handles its own timed actions (`payloadEpochTimestamp` for one timed by `payload.timestamp`) and hands every other action to it.
-  - Deep-import `…/state/replay-session` and `…/state/replay-occupancy-subscriber` for the desktop-replay composer — deliberately kept out of this barrel so that importing `state` does not eagerly pull in the AR/scene stack.
+  - Deep-import `…/composition/replay-session` (also published as `…/state/replay-session`) and `…/state/replay-occupancy-subscriber` for the desktop-replay composer — deliberately kept out of this barrel so that importing `state` does not eagerly pull in the AR/scene stack.
 - **Tracking state**
   - `trackingReducer`, `poseReceived`, `poseLost`, `originReset`, `resetTracking` — The AR tracking state machine.
   - `selectTrackingPhase`, `selectLastValidPose`, `selectLostFrameCount`, `selectLastSensorOrientation` — Tracking selectors.
@@ -489,6 +489,13 @@ H3-based proximity matching for GPS-anchored points.
   - `disposeObject3D(obj)` / `disposeMeshArray(meshes)` — Safe Three.js disposal.
   - `VIS_COLORS` — Consistent color palette for visualizations.
 
+### `composition/` — State Wired to Views
+
+Modules that connect the store to the scene and the maps, kept out of `state/` because they import `visualization/` and `ar/`. Each is deep-imported (no barrel); the old `…/state/<name>` paths re-export them unchanged.
+
+- `wireStoreSubscribers(store, deps)` (`…/composition/store-subscribers`) — The store-to-visuals bridge shared by the live and replay paths.
+- `startReplaySession(options)` (`…/composition/replay-session`) — Desktop replay of a recorded action list: store, replay scene, the bridge above, occupancy reconstruction and a `ReplayEngine` behind one controller.
+
 ### `core/` — Curated Re-Exports of the Alignment Core
 
 A curated, framework-blessed surface over the closed-source `gps-plus-slam-js`, so apps need only **one** direct npm dependency and coordinated releases only have to move the framework's dependency range. Includes the coordinate transforms (`webxrToNUE`, `calcGpsCoords`, `calcRelativeCoordsInMeters`, `isIdentityMatrix4`) and the absolute-orientation heading kernels (`magneticHeadingFromEnuQuat`, `arNorthBearingDeg`).
@@ -555,6 +562,7 @@ src/
 ├── core/           # Curated re-exports of the closed-source alignment core
 ├── sensors/        # GPS, orientation, permissions
 ├── state/          # createSlamAppStore, recording, replay, persistence middleware
+├── composition/    # state wired to views: store subscribers, desktop replay session
 ├── storage/        # OPFS, ZIP export/import, StorageBackend
 ├── geo/            # H3 spatial indexing
 ├── visualization/  # Three.js markers, maps, HUD, camera helpers

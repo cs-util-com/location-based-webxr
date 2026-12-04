@@ -244,20 +244,21 @@ export {
   ReplayEngine,
 } from './replay-engine.js';
 
-// --- store-subscribers ---
+// --- store-subscribers (lives in composition/: it imports visualization/) ---
 export {
   type SubscribableStore,
   type StoreSubscriberDeps,
   wireStoreSubscribers,
-} from './store-subscribers.js';
+} from '../composition/store-subscribers.js';
 
 // --- replay-session (desktop-replay composer for consumer apps) ---
 // Deliberately NOT re-exported from this barrel: replay-session transitively
 // imports gps-event-markers → webxr-session (getScene), so barrelling it would
 // force every state-barrel importer to eagerly evaluate the heavy AR/scene stack
 // — breaking recorder tests that partially mock webxr-session. Consumers deep-
-// import it instead: `gps-plus-slam-app-framework/state/replay-session`
-// (and `.../state/replay-occupancy-subscriber`).
+// import it instead: `gps-plus-slam-app-framework/composition/replay-session`
+// (re-exported at `.../state/replay-session`) and
+// `.../state/replay-occupancy-subscriber`.
 
 // --- subscribe-to-selector ---
 export { subscribeToSelector } from './subscribe-to-selector.js';

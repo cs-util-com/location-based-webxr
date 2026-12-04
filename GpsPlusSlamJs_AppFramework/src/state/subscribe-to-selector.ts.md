@@ -54,6 +54,6 @@ Covered by `subscribe-to-selector.test.ts` (12 test cases):
 
 ## Related Files
 
-- [store-subscribers.ts](store-subscribers.ts) — primary consumer
+- [store-subscribers.ts](../composition/store-subscribers.ts) — primary consumer
 - [app-selectors.ts](app-selectors.ts) — selectors used with this utility
 - [combined-root-state.ts](combined-root-state.ts) — `CombinedRootState` type definition

@@ -51,7 +51,7 @@ it stays a setup file of the bench config.
 
 `import '../test-setup';` at the top of the test file. Verification is
 implicit: the test files that import it (e.g. `src/utils/fused-path.test.ts`,
-`src/state/store-subscribers.test.ts`, `src/visualization/gps-anchor.test.ts`)
+`src/composition/store-subscribers.test.ts`, `src/visualization/gps-anchor.test.ts`)
 fail with `license not activated` without it, and pass with it.
 
 ## Tests

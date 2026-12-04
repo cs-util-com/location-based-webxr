@@ -22,4 +22,4 @@ factory.
 ## Tests
 
 No dedicated tests — exercised transitively by `app-selectors.test.ts`,
-`recording-replayer.test.ts`, `store-subscribers.test.ts`, etc.
+`recording-replayer.test.ts`, `composition/store-subscribers.test.ts`, etc.
