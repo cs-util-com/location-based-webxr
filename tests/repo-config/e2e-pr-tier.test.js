@@ -3,8 +3,10 @@
 // Why this test matters: a pull request runs only the tagged tests (the full
 // set runs on the full run). A tag that drifts out of a spec takes a core
 // flow out of every PR without a red, so each package's count of tagged tests
-// has a floor here, and lowering it is a visible diff of this file. A tag
-// that drifts in is not held: it is a visible edit of the spec itself, and
+// has a floor here, and lowering it is a visible diff of this file. The floor
+// is a net count: a tag moved from one test to another in the same package,
+// in one change, keeps it and passes; that move is a visible edit of the
+// specs, which the review reads. A tag that drifts in is not held either: it
 // costs tier time rather than coverage.
 //
 // What earns a tag: one test per core flow a pull request could break
@@ -178,7 +180,8 @@ describe('the per-PR browser tier', () => {
   });
 
   // Why: a tag that drifts out of a spec takes a core flow out of every PR
-  // without a red; the floor turns that into a failure here.
+  // without a red; the floor turns that into a failure here, unless a tag
+  // added in the same package makes up the count (see the header).
   it('holds at least the floor of tagged tests per package, and lists every package with tags', () => {
     const counts = Object.fromEntries(Object.entries(byPackage).map(([p, t]) => [p, t.length]));
     expect(Object.keys(counts).sort()).toEqual(Object.keys(MIN_TAGGED).sort());
