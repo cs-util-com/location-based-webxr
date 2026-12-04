@@ -3,7 +3,7 @@ import { decodeBase64Url, encodeBase64Url } from './base64url';
 
 /**
  * P2 of the QR payload-compression benchmark plan: base64url is the default
- * URL transport for binary codec output (A2–A5). Vectors are RFC 4648 §10
+ * URL transport for binary codec output (A2–A4). Vectors are RFC 4648 §10
  * with padding stripped; decode must be total (null, never throw).
  */
 describe('base64url', () => {
