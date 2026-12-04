@@ -8,8 +8,14 @@
 // the selection is trusted:
 // - a package with no root stage or no matrix entry is never run;
 // - a folder the design system serves by path is no manifest dependency;
-// - a config file or Playwright spec reaching into `../GpsPlusSlamJs_<X>`
-//   reads a package it may not declare;
+// - a code file (tests included) reaching into `../GpsPlusSlamJs_<X>`
+//   reads a package it may not declare; a read edge (CI_READ_BY) runs the
+//   reader's unit-test stage only, so it counts for no Playwright file. Only
+//   that `..` spelling is seen: a read resolved from the repo root
+//   (`new URL('GpsPlusSlamJs_X/...', rootUrl)`) is not, and needs an edge
+//   added by hand. A helper under src/ that a Playwright spec imports and
+//   that reads a peer passes as a unit-test read here, yet runs in the
+//   browser stages: it needs a dependency or a served edge, not a read edge;
 // - a change to the workflows, a local action or scripts/ changes the run itself;
 // - a job no single package reaches would never run once selection is on.
 
@@ -18,6 +24,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultRoutes } from '../../GpsPlusSlamJs_DesignSystem/serve-routes.mjs';
 import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import {
+  CI_READ_BY,
   CI_SERVED_BY,
   SERVED_EXEMPT,
   affected,
@@ -67,7 +74,7 @@ describe('every folder the design system serves is a served edge', () => {
   });
 });
 
-describe('config files and Playwright specs read only packages the selector links', () => {
+describe('code files read only packages the selector links', () => {
   // `../GpsPlusSlamJs_X` and `join(here, '..', 'GpsPlusSlamJs_X')`, by the whole name.
   const PEER = /\.\.(?:\/|['"]\s*,\s*['"])(GpsPlusSlamJs_[A-Za-z0-9]+)/g;
 
@@ -77,22 +84,24 @@ describe('config files and Playwright specs read only packages the selector link
     expect(peers(`join(here, "..", "GpsPlusSlamJs_Osm3D", "src")`)).toEqual(['GpsPlusSlamJs_Osm3D']);
     expect(peers(`path.join(root, '..' , 'GpsPlusSlamJs_Osm')`)).toEqual(['GpsPlusSlamJs_Osm']);
   });
-  /** A package's configs (its top-level files and `config/`) and its Playwright folder and configs. */
-  const isConfig = (/** @type {string} */ rel) =>
-    !rel.includes('/') ||
-    rel.startsWith('config/') ||
-    rel.split('/').includes('playwright-tests') ||
-    /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel);
+  // Every tracked code file, tests included: a test that reads another
+  // package's files by path breaks on a change there, and runs only when
+  // the selector links the two.
   const CODE = /\.(?:[cm]?js|ts|json)$/;
+  const isPlaywright = (/** @type {string} */ rel) =>
+    rel.split('/').includes('playwright-tests') || /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel);
 
   it.each(packages.map((p) => [p.dir, p]))('%s', (_dir, pkg) => {
     const byName = new Map(packages.map((p) => [p.dir, p.name]));
     for (const file of trackedFiles(`${pkg.dir}/*`)) {
       const rel = file.slice(pkg.dir.length + 1);
-      if (!CODE.test(rel) || !isConfig(rel)) continue;
+      if (!CODE.test(rel)) continue;
       for (const [, peer] of readTracked(file).matchAll(PEER)) {
         if (peer === pkg.dir || !byName.has(peer)) continue;
-        const linked = pkg.deps.includes(byName.get(peer)) || CI_SERVED_BY[peer] === pkg.dir;
+        const linked =
+          pkg.deps.includes(byName.get(peer)) ||
+          CI_SERVED_BY[peer] === pkg.dir ||
+          (!isPlaywright(rel) && (CI_READ_BY[peer] ?? []).includes(pkg.dir));
         expect(linked, `${file} reads ../${peer}`).toBe(true);
       }
     }

@@ -12,6 +12,8 @@
 //   is cancelled with no report at all.
 // A `.github/**` change is checked locally only by this file, so CI itself
 // is the rest of the test; the first runs after a layout change are watched.
+// The matrix lives in scripts/ci/jobs.mjs: the workflow builds the test job's
+// matrix from the select job's output, so this file reads the module.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,11 +22,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { scopeFromEnv } from '../../scripts/ci/affected.mjs';
 import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import { PROJECTS } from '../../scripts/test-timing/projects.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const workflow = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'));
+const workflowText = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const workflow = parse(workflowText);
 /** @param {string} file - repo-relative */
 const load = (file) => import(pathToFileURL(join(ROOT, file)).href);
 /**
@@ -48,8 +52,8 @@ const testJob = workflow.jobs.test;
 const RESULT_JOB = 'ci-result';
 const SELECT_JOB = 'select';
 const resultJob = workflow.jobs[RESULT_JOB];
-/** @type {{ job: string, dir?: string, scripts: string, lane?: string, skip_browser?: string, browsers?: boolean, report?: string, timeout: number }[]} */
-const entries = testJob.strategy.matrix.include;
+/** @type {readonly import('../../scripts/ci/jobs.mjs').CiJob[]} */
+const entries = CI_JOBS;
 const rootStages = PROJECTS.find((p) => p.dir === '.').stages.map((s) => s.name);
 
 /** @param {string} dir @returns {Record<string, string>} */
@@ -81,17 +85,32 @@ describe('the CI jobs run every root cascade stage exactly once', () => {
     }
   });
 
+  // Why: the job module is the only copy of the matrix, so a key renamed
+  // there reaches the workflow as an empty `matrix.<key>`: a report nobody
+  // uploads, a lane nobody runs, and every guard here stays green.
+  it('uses exactly the keys of the job module in the workflow', () => {
+    const referenced = new Set([...workflowText.matchAll(/matrix\.(\w+)/g)].map((m) => m[1]));
+    expect([...referenced].sort()).toEqual([...new Set(entries.flatMap(Object.keys))].sort());
+  });
+
   it('gives every job a unique name', () => {
     const names = entries.map((e) => e.job);
     expect(new Set(names).size).toBe(names.length);
   });
 
-  // Why: the CI selector (scripts/ci/affected.mjs) maps a change to these
-  // entries through scripts/ci/jobs.mjs, so a matrix edit that skips the
-  // module would have the selector print, and later run, a layout CI no
-  // longer has.
-  it('matches the job module the selector reads, entry for entry', () => {
-    expect(entries).toEqual(CI_JOBS);
+  // Why: the select job builds the matrix from scripts/ci/jobs.mjs, the
+  // module every guard here reads. A static matrix in the workflow would be
+  // a second copy that these guards never see, so it must not come back.
+  it('takes its matrix from the select job, which builds it from the job module', () => {
+    expect(testJob.strategy.matrix).toBe('${{ fromJSON(needs.select.outputs.matrix) }}');
+    expect([testJob.needs].flat()).toEqual(['select']);
+  });
+
+  // Why: GitHub refuses a matrix with no entry and fails the run, so an empty
+  // selection skips the test job instead; the result job accepts that skip
+  // only on the select job's word (scripts/ci/result.mjs).
+  it('skips the test job only when the selection is empty', () => {
+    expect(testJob.if).toBe("${{ needs.select.outputs.empty != 'true' }}");
   });
 });
 
@@ -163,11 +182,23 @@ describe('a red script makes its job red, and one result job says whether all pa
     expect([...resultJob.needs].sort()).toEqual(others.sort());
     expect(resultJob.if).toBe('${{ !cancelled() }}');
     expect(resultJob['timeout-minutes']).toBeGreaterThan(0);
+    // Every need must have concluded "success", except a test job skipped
+    // for an empty selection: a cancelled, timed-out or skipped job reads
+    // red, not only a failed one (scripts/ci/result.mjs and its test).
+    const step = resultJob.steps.find((s) => String(s.run ?? '').includes('scripts/ci/result.mjs'));
+    expect(step?.run.trim()).toBe('node scripts/ci/result.mjs');
+    expect(step?.env?.RESULTS).toBe('${{ toJSON(needs) }}');
+  });
+
+  // The result job checks out the one folder its script lives in and
+  // installs nothing, so it adds seconds to a run, not minutes.
+  it('checks out only the folder of its script and installs nothing', () => {
+    const checkout = resultJob.steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with?.['sparse-checkout']).toBe('scripts/ci');
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
     const run = resultJob.steps.map((s) => s.run ?? '').join('\n');
-    // Every need must have concluded "success": a cancelled, timed-out or
-    // skipped job reads red, not only a failed one.
-    expect(run).toContain('all(.value.result == "success")');
-    expect(resultJob.steps.map((s) => s.env?.RESULTS)).toContain('${{ toJSON(needs) }}');
+    expect(run).not.toMatch(/\binstall\b/);
+    expect(resultJob.steps.some((s) => String(s.uses ?? '').startsWith('pnpm/'))).toBe(false);
   });
 });
 
@@ -471,11 +502,10 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
   });
 });
 
-// Why: the selector job prints what a change-based selection would run, as
-// the evidence for turning that selection on. It must see the whole diff of
-// every run, write where a reader looks, stay light enough not to count
-// against the job slots, and change no other job: every job still runs.
-describe('the selector job prints what a change would run, and runs nothing else', () => {
+// Why: the select job decides what the test job runs. It must see the whole
+// diff of every run, write where a reader looks, stay light enough not to
+// count against the job slots, and hand the test job its matrix.
+describe('the select job chooses what the test job runs', () => {
   const select = workflow.jobs[SELECT_JOB];
   const steps = select?.steps ?? [];
   const run = steps.map((s) => s.run ?? '').join('\n');
@@ -502,7 +532,65 @@ describe('the selector job prints what a change would run, and runs nothing else
     expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE"');
     expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
     expect(run).toContain('BASE=$(git rev-parse HEAD^)');
-    expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary');
+    expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary --github-output');
+  });
+
+  // Why: the scope rule (ciScope in scripts/ci/affected.mjs, unit-tested)
+  // reads these values; a name wired wrong reads as empty, and an empty
+  // event or label reads as a run that may narrow or one that may not, unseen.
+  it('hands the scope rule the event, the action, the full-ci label, the tier and the scope input', () => {
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    expect(step?.env).toMatchObject({
+      CI_EVENT: '${{ github.event_name }}',
+      CI_ACTION: '${{ github.event.action }}',
+      CI_FULL_CI_LABEL: "${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}",
+      CI_TIER: '${{ inputs.tier }}',
+      CI_SCOPE: '${{ inputs.scope }}',
+    });
+    // The same label test the browser tier reads, so the two never disagree.
+    expect(String(testJob.env.E2E_TIER)).toContain("contains(github.event.pull_request.labels.*.name, 'full-ci')");
+  });
+
+  // Why: the selector's CLI reads the scope rule's inputs by these names; a
+  // name renamed on one side only reads as empty there, and a labelled push
+  // or a tier=pr dispatch would get the wrong scope with every test green.
+  // The env is built from the step's own keys, each given the value its
+  // expression would have in the run described.
+  it('names the same variables the selector reads', () => {
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    /** @param {{ event: string, action?: string, label?: boolean, tier?: string, scope?: string }} run */
+    const envFor = (run) =>
+      Object.fromEntries(
+        Object.entries(step?.env ?? {}).map(([key, expr]) => {
+          const e = String(expr);
+          if (e.includes('github.event_name')) return [key, run.event];
+          if (e.includes('github.event.action')) return [key, run.action ?? ''];
+          if (e.includes("'full-ci'")) return [key, String(run.label ?? false)];
+          if (e.includes('inputs.tier')) return [key, run.tier ?? ''];
+          if (e.includes('inputs.scope')) return [key, run.scope ?? ''];
+          return [key, ''];
+        })
+      );
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize', label: true }))).toBe('all');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr', scope: 'all' }))).toBe('all');
+  });
+
+  it('hands on its matrix, whether it is empty, and its scope', () => {
+    expect(select.outputs).toEqual({
+      matrix: '${{ steps.plan.outputs.matrix }}',
+      empty: '${{ steps.plan.outputs.empty }}',
+      scope: '${{ steps.plan.outputs.scope }}',
+    });
+    expect(steps.find((s) => s.id === 'plan')?.run).toContain('scripts/ci/affected.mjs');
+  });
+
+  it('lets a dispatch choose the scope, and follows the tier by default', () => {
+    const input = workflow.on.workflow_dispatch.inputs.scope;
+    expect(input.type).toBe('choice');
+    expect(input.options).toEqual(['auto', 'affected', 'all']);
+    expect(input.default).toBe('auto');
   });
 
   it('installs nothing and ends within minutes', () => {
@@ -513,10 +601,12 @@ describe('the selector job prints what a change would run, and runs nothing else
     expect(select.strategy).toBeUndefined();
   });
 
-  it('is needed by no job but the result, so every job still runs', () => {
-    for (const [id, job] of Object.entries(workflow.jobs)) {
-      if (id === RESULT_JOB) continue;
-      expect([job.needs ?? []].flat(), id).not.toContain(SELECT_JOB);
-    }
+  // The dead-code check runs on every run and needs no selection, so it
+  // starts at once instead of waiting for the select job.
+  it('is needed by the test job and the result only', () => {
+    const waiting = Object.entries(workflow.jobs)
+      .filter(([, job]) => [job.needs ?? []].flat().includes(SELECT_JOB))
+      .map(([id]) => id);
+    expect(waiting.sort()).toEqual([RESULT_JOB, 'test'].sort());
   });
 });

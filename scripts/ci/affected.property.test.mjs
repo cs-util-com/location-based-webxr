@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { PROJECTS } from '../test-timing/projects.mjs';
 import { workspacePackages } from '../test-changed/workspace-tree.mjs';
 import { CI_JOBS } from './jobs.mjs';
-import { CI_SERVED_BY, affected, packageStages } from './affected.mjs';
+import { CI_READ_BY, CI_SERVED_BY, affected, ciMatrix, packageStages } from './affected.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const packages = workspacePackages(ROOT);
@@ -53,7 +53,7 @@ describe('affected properties', () => {
     );
   });
 
-  it('selects every dependent and every server of a selected package', () => {
+  it('selects every dependent, every server and every reader of a selected package', () => {
     fc.assert(
       fc.property(changes, (changed) => {
         const result = run(changed);
@@ -65,6 +65,12 @@ describe('affected properties', () => {
         }
         for (const [served, server] of Object.entries(CI_SERVED_BY)) {
           if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
+        }
+        const reading = new Set(result.readers);
+        for (const [read, readers] of Object.entries(CI_READ_BY)) {
+          for (const reader of readers) {
+            if (selected.has(read)) expect(selected.has(reader) || reading.has(reader), `${read} read by ${reader}`).toBe(true);
+          }
         }
       })
     );
@@ -96,6 +102,35 @@ describe('affected properties', () => {
         expect(backward.jobs).toEqual(forward.jobs);
         expect(backward.packages).toEqual(forward.packages);
         expect(backward.mode).toBe(forward.mode);
+      })
+    );
+  });
+
+  // Why: the matrix is what the test job runs, so on scope affected it must
+  // hold exactly the selected matrix jobs and scripts: one more costs a
+  // runner, one less is a package the change can break that CI never tests.
+  it('makes the matrix of scope affected exactly the selected jobs and scripts', () => {
+    fc.assert(
+      fc.property(changes, (changed) => {
+        const result = run(changed);
+        const matrix = ciMatrix(result, 'affected', CI_JOBS);
+        const fromMatrix = new Set(matrix.include.flatMap((e) => e.scripts.split(' ').map((s) => `${e.job}:${s}`)));
+        const selected = pairs(result);
+        selected.delete('deadcode:check:deadcode');
+        expect([...fromMatrix].sort()).toEqual([...selected].sort());
+      })
+    );
+  });
+
+  // Why: test:repo-config runs on every selection, so the matrix is never
+  // empty and the test job never skips for that reason. The skip path (the
+  // test job's `if`, the result job's one exception) stays as the guard for
+  // the day that changes, since GitHub fails a run whose matrix has no entry;
+  // this property says it is unreachable today, and fails when it no longer is.
+  it('never builds an empty matrix of scope affected', () => {
+    fc.assert(
+      fc.property(changes, (changed) => {
+        expect(ciMatrix(run(changed), 'affected', CI_JOBS).include.length).toBeGreaterThan(0);
       })
     );
   });
