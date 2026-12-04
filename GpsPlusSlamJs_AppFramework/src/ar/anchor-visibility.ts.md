@@ -86,7 +86,10 @@ through the `ar` barrel.
   frustum is built from `inv(parent.matrixWorld) * worldFromView`, and the
   subtree's spheres are placed by the anchor's local matrix (or `atLocal`). A
   rigid move of everything above the parent, camera included, cannot change the
-  answer (a property test).
+  answer (a property test) for skin weights that sum to one. three skins about
+  the world origin, so a vertex whose weights sum to s draws (s - 1) * t away
+  from where a move by t carries it: a part with other weight sums really
+  moves, and its sphere with it.
 - **World matrices are read as they are.** Three refreshes them when it
   renders; a cache build refreshes the subtree's own (`updateWorldMatrix`).
 - **What is read live on every test:** `visible` and the ignore hint (by
@@ -155,7 +158,10 @@ through the `ar` barrel.
   - SkinnedMesh: its sphere is never cached (its bind data is). One sphere around the balls
     `B(bonePos_i, stretch(boneWorld_i) * D_i)` of the bones that carry weight,
     where `D_i` is the largest bone-local distance of a vertex weighted to bone
-    i plus `morphScale_i * sum_k |influence_k| * morphReach_ik`; weight sums in
+    i plus `morphScale_i * sum_k |influence_k| * morphReach_ik`, centred on the
+    middle of a box around the balls taken along the axes of the anchor (or
+    merge root), which turn with the subtree, so a rigid move above it keeps
+    the sphere (a box along the world axes turned with the world); weight sums in
     `[min, max]` scale it about the origin of `matrixWorld * bindMatrixInverse`,
     which is then applied. Assumes non-negative weights (as glTF requires); a
     negative weight is clamped to 0. A weight on a bone index outside the
@@ -314,7 +320,8 @@ renderer.setAnimationLoop((time) => {
   sprites, instanced meshes, morphed boxes, posed, scaled and morphed skinned
   meshes, merge roots, sheared instances) and random XR views at a margin of
   0, 5 or a random [0, 30) deg; a part just inside any side plane of any view
-  at any margin; and parent-frame invariance. A
+  at any margin; and parent-frame invariance, with a replayed seed
+  (-1063494343) whose skinned sphere changed under a world turn. A
   non-vacuity floor checks that at least 10 % of the scenes draw something
   (measured 17-33 % over 24 seeds). Random views rarely graze a part's edge,
   so these properties are a safety net; the edge cases are pinned by the unit

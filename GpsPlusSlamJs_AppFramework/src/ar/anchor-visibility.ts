@@ -568,7 +568,7 @@ function nonAttenuatedSpriteSlope(sprite: THREE.Sprite): number {
 }
 
 function skinnedSphereInAnchor(entry: SkinnedEntry, invStretch: number): void {
-  skinnedWorldSphere(entry.mesh, entry.bound, scratchCentre);
+  skinnedWorldSphere(entry.mesh, entry.bound, scratchInvAnchor, scratchCentre);
   scratchCentre.applyMatrix4(scratchInvAnchor);
   scratchRadius *= invStretch;
 }
@@ -1070,7 +1070,7 @@ function sphereInRoot(
     const bound = skin && skinBound(mesh, skin, null);
     if (bound) {
       const centre = new THREE.Vector3();
-      skinnedWorldSphere(mesh, bound, centre);
+      skinnedWorldSphere(mesh, bound, invRoot, centre);
       return new THREE.Sphere(
         centre.applyMatrix4(invRoot),
         scratchRadius * maxStretch(invRoot)
@@ -1478,15 +1478,24 @@ function foldBone(acc: SkinAccumulator, bone: number): void {
 const skinBox = new THREE.Box3();
 const skinBonePos = new THREE.Vector3();
 const skinG = new THREE.Matrix4();
+const skinFrame = new THREE.Matrix4();
 
 /**
  * Writes the skinned mesh's world sphere centre into `out` and its radius
  * into scratchRadius, from the bones' current world matrices and the mesh's
  * current morph influences (two passes over the bones).
+ *
+ * The centre is the middle of a box around the bones' balls taken along the
+ * axes of `invFrame`'s frame (the anchor's or the merge root's), not the
+ * world's: that frame turns with the subtree, so a rigid move of everything
+ * above it picks the same centre and the same sphere. A box along the world
+ * axes turns with the world and gave a sphere up to a few percent larger or
+ * smaller. Any centre bounds, as the radius is measured from it.
  */
 function skinnedWorldSphere(
   mesh: THREE.SkinnedMesh,
   bound: SkinBound,
+  invFrame: THREE.Matrix4,
   out: THREE.Vector3
 ): void {
   const bones = mesh.skeleton.bones;
@@ -1504,15 +1513,18 @@ function skinnedWorldSphere(
     }
     return d * maxStretch(bones[i]!.matrixWorld);
   };
+  const frameStretch = maxStretch(invFrame);
   skinBox.makeEmpty();
   for (let i = 0; i < bones.length; i += 1) {
     if (bound.base[i]! < 0) continue;
-    const r = reachOf(i);
-    skinBonePos.setFromMatrixPosition(bones[i]!.matrixWorld);
+    const r = reachOf(i) * frameStretch;
+    skinBonePos
+      .setFromMatrixPosition(bones[i]!.matrixWorld)
+      .applyMatrix4(invFrame);
     skinBox.expandByPoint(scratchVec.copy(skinBonePos).addScalar(r));
     skinBox.expandByPoint(scratchVec.copy(skinBonePos).addScalar(-r));
   }
-  skinBox.getCenter(out);
+  skinBox.getCenter(out).applyMatrix4(skinFrame.copy(invFrame).invert());
   let radius = 0;
   for (let i = 0; i < bones.length; i += 1) {
     if (bound.base[i]! < 0) continue;

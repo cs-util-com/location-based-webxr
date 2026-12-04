@@ -769,13 +769,71 @@ describe('anchor-visibility properties', () => {
   it('a rigid move of everything above the anchor parent and the camera leaves the answer unchanged', () => {
     fc.assert(
       fc.property(sceneArb(12), vec3(5000), euler, (spec, pos, rot) => {
-        const built = buildScene(spec);
-        built.mutateLive();
-        const before = predicate(built, createAnchorBoundsCache(), false);
-        applyTRS(built.world, pos, rot);
-        expect(predicate(built, createAnchorBoundsCache(), false)).toBe(before);
+        const [before, after] = answersAroundRigidMove(spec, pos, rot);
+        expect(after).toBe(before);
       }),
       { numRuns: 100 }
     );
   });
+
+  it('a rigid move leaves a posed skinned part answered the same (seed -1063494343)', () => {
+    // Why this test matters: a skinned part's sphere was centred on a box
+    // taken along the world axes, so turning the world turned the box and
+    // moved the centre: the sphere grew or shrank (1.5 % here, up to a fifth
+    // in a sweep of random scenes) and a part near
+    // a side plane of the view flipped between in and out. Replays the case
+    // (seed and shrink path) that found it.
+    fc.assert(
+      fc.property(sceneArb(12), vec3(5000), euler, (spec, pos, rot) => {
+        const [before, after] = answersAroundRigidMove(spec, pos, rot);
+        expect(after).toBe(before);
+      }),
+      {
+        seed: -1063494343,
+        path: '32',
+        endOnFailure: true,
+      }
+    );
+  });
 });
+
+/**
+ * The answers before and after a rigid move of the world above the anchor
+ * parent and the camera, which the predicate promises to be equal for skin
+ * weights that sum to one. three skins about the world origin: a vertex
+ * whose weights sum to s draws (s - 1) * t away from where a move by t
+ * carries it, so for other sums the drawn part itself shifts and the sphere
+ * with it. The generator's float32 weights `1 - f, f` sum to one within
+ * 3e-8, which over the 8.7 km a move here reaches shifts a part by up to
+ * 0.26 mm (measured); the weights are set to sum to exactly one here, and
+ * nothing else changes.
+ */
+function answersAroundRigidMove(
+  spec: SceneSpec,
+  pos: number[],
+  rot: number[]
+): [boolean, boolean] {
+  const built = buildScene(spec);
+  weightsSummingToOne(built.scene);
+  built.mutateLive();
+  const before = predicate(built, createAnchorBoundsCache(), false);
+  applyTRS(built.world, pos, rot);
+  return [before, predicate(built, createAnchorBoundsCache(), false)];
+}
+
+/**
+ * Rounds each skinned vertex's second weight to a multiple of 2^-16 and sets
+ * the first to one minus it, both exact in float32, so every weight sum is
+ * exactly one (the generator weights only the first two bones).
+ */
+function weightsSummingToOne(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const mesh = object as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const weights = mesh.geometry.getAttribute('skinWeight');
+    for (let i = 0; i < weights.count; i += 1) {
+      const f = Math.round(weights.getY(i) * 65536) / 65536;
+      weights.setXY(i, 1 - f, f);
+    }
+  });
+}
