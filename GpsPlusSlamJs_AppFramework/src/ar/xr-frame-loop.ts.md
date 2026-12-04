@@ -21,7 +21,7 @@ viewer `pose` the frame loop already read for that frame.
   deferred to the next frame.
 - `clearXrFrameUpdates(): void` — drop all registrations (called from
   `resetWebXRState()`).
-- `XrFrameContext` — `{ frame, referenceSpace, session, pose, dt, elapsed }`.
+- `XrFrameContext`: `{ frame, referenceSpace, session, pose, dt, elapsed }`.
   `pose` is `frame.getViewerPose(referenceSpace)` as `onXRFrame` read it
   (`null` while tracking is lost); a callback uses it instead of reading the
   pose a second time.
