@@ -19,7 +19,6 @@ import {
 } from 'gps-plus-slam-app-framework/state/app-selectors';
 
 import type { RecorderStore } from '../state/recorder-store';
-import type { StoreRef } from '../state/store-ref';
 import type { ArSessionScope } from '../utils/ar-session-scope';
 import {
   createSunCheckUi,
@@ -30,8 +29,8 @@ import {
 import { createSunSightingRecorder } from './sun-sighting-note';
 
 export interface RecorderSunCheckDeps {
-  /** Follows every store swap; read at call time, never captured. */
-  readonly storeRef: StoreRef<RecorderStore>;
+  /** The live store; read at call time. */
+  readonly store: RecorderStore;
   /** The `#app` dom-overlay root. */
   readonly appContainer: HTMLElement;
   /** The live session's GPS-world scene root and alignment group. */
@@ -51,18 +50,18 @@ export interface RecorderSunCheckDeps {
   readonly onEnabledChange?: (enabled: boolean) => void;
 }
 
-/** The controller's deps, read from the CURRENT store at every call. */
+/** The controller's deps, read from the store's state at every call. */
 export function sunCheckStoreReaders(
-  storeRef: StoreRef<RecorderStore>
+  store: Pick<RecorderStore, 'getState'>
 ): Pick<SunCheckDeps, 'getZeroReference' | 'getTargetYawDeg'> {
   return {
     getZeroReference: () => {
-      const zero = selectZeroReference(storeRef.get().getState());
+      const zero = selectZeroReference(store.getState());
       // The library's LatLong spells longitude `lon`; the check says `lng`.
       return zero ? { lat: zero.lat, lng: zero.lon } : null;
     },
     getTargetYawDeg: () => {
-      const matrix = selectAlignmentMatrix(storeRef.get().getState());
+      const matrix = selectAlignmentMatrix(store.getState());
       // `alignmentYawDeg` throws on a degenerate matrix; the controller
       // guards its app callbacks and reads that as "no target".
       return matrix ? alignmentYawDeg(matrix) : null;
@@ -81,7 +80,7 @@ export function createRecorderSunCheck(deps: RecorderSunCheckDeps): SunCheckUi {
       return start({
         scene,
         arWorldGroup,
-        ...sunCheckStoreReaders(deps.storeRef),
+        ...sunCheckStoreReaders(deps.store),
         nowEpochMs: () => Date.now(),
       });
     },
@@ -93,7 +92,7 @@ export function createRecorderSunCheck(deps: RecorderSunCheckDeps): SunCheckUi {
       }),
     showToast: deps.showToast,
     recorderAtPress: createSunSightingRecorder({
-      getStore: () => deps.storeRef.get(),
+      store: deps.store,
       isStopInProgress: deps.isStopInProgress,
       isReplaying: deps.isReplaying,
     }),

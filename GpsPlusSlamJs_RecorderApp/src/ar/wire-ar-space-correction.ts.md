@@ -8,14 +8,14 @@ The relocalization feed records each observation into the store whether this mod
 
 ## Public API
 
-- `wireArSpaceCorrection({ arWorldGroup, storeRef, enabled }): ArSpaceCorrectionWiring`
+- `wireArSpaceCorrection({ arWorldGroup, store, enabled }): ArSpaceCorrectionWiring`
   - `arWorldGroup`: the alignment-riding node whose local space is AR odometry.
-  - `storeRef`: the recorder store reference; the watcher follows each store a new recording swaps in. Replay passes a fixed one.
+  - `store`: the live recorder store, or the replay's own. The watcher attaches to it again at each new recording (`followRecordings`, keyed on the recording counter); the counter watcher is subscribed before the watcher's own store listener.
   - `enabled`: `arSpaceCorrection.applyEnabled`, read once by the caller.
 - `ArSpaceCorrectionWiring`
   - `arContent: THREE.Group | null`: a group under `arWorldGroup` whose children are corrected by themselves (the fused GPS markers go here). `null` when off.
   - `onPlaced: ArContentPlacedHook | undefined`: report an object whose raw pose was just written, for content that stays under its own framework node of `arWorldGroup` (frame tiles, QR debug axis and cube). `undefined` when off, so callers pass nothing on.
-  - `dispose()`: stop correcting, stop following the store, remove `arContent`. Idempotent.
+  - `dispose()`: stop correcting, stop following new recordings, remove `arContent`. Idempotent.
 - `ArContentPlacedHook` (module-internal type of `onPlaced`) `= (object, capturedAt?) => void`: `capturedAt` is the capture time of the data the pose came from, in the epoch-ms XR clock (`performance.timeOrigin + XRFrame time`, the clock of the relocalization observations and of `image.timestamp`); omitted means "now".
 
 ## Invariants and defensive measures
@@ -31,7 +31,7 @@ The relocalization feed records each observation into the store whether this mod
 ```ts
 const correction = wireArSpaceCorrection({
   arWorldGroup,
-  storeRef,
+  store,
   enabled: options.arSpaceCorrection.applyEnabled,
 });
 if (correction.arContent) {
@@ -50,6 +50,6 @@ scope.add('AR-space correction', () => correction.dispose());
   - fused GPS markers placed before a jump move back; markers placed after it do not;
   - a tile captured before a jump but added after it takes the jump once; one captured after does not;
   - the QR axis and cube, rewritten each frame from an older observation, take only the jumps after that observation;
-  - after a store swap, the old store's jumps move nothing and the new store's jumps apply once, also to new tiles;
+  - after a new recording (a reset of the one store), the first recording's tiles are gone, its jumps move nothing again, and the new recording's jumps apply once, also to new tiles;
   - off returns no group and no hook; dispose removes the group and stops correcting; a watcher that throws leaves the wiring off with a warning; a failing hook is caught and warned about once.
 - `wire-ar-space-correction.property.test.ts`: random interleavings of jumps (over 1 m, at least 200 ms apart), tile adds and QR rewrites; every tile and QR object ends on its raw pose premultiplied by exactly the jumps observed after its capture time. The oracle composes the raw jumps itself.

@@ -4,13 +4,10 @@
  * Encapsulates all replay-mode state and event handlers, extracted from
  * main.ts (Finding #7 — main.ts decomposition, replay controller extraction).
  *
- * The factory pattern allows main.ts to inject the `setStore` callback,
- * which is the single cross-cutting dependency: when replay starts,
- * the module-level store in main.ts must be replaced with the replay store
- * (R6 from replay-mode design doc).
- *
- * All other dependencies (UI, file system, replay-mode orchestrator) are
- * imported directly — the same modules they were imported from in main.ts.
+ * A replay runs on its own store (the controller's); the app's live store
+ * and the views that follow it are not touched. The dependencies (UI, file
+ * system, replay-mode orchestrator) are imported directly, the same
+ * modules they were imported from in main.ts.
  */
 
 import { startReplayMode, type ReplayModeController } from './replay-mode.js';
@@ -42,18 +39,12 @@ import {
   type PreviewMapInstance,
 } from '../ui/preview-map.js';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
-import type { RecorderStore } from '../state/recorder-store';
 
 const log = createLogger('ReplayHandlers');
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-interface ReplayHandlersDeps {
-  /** Called when replay starts and the module-level store must be replaced (R6). */
-  setStore: (store: RecorderStore) => void;
-}
 
 export interface ReplayHandlers {
   // Event handlers
@@ -84,7 +75,7 @@ export interface ReplayHandlers {
 // Factory
 // ---------------------------------------------------------------------------
 
-export function createReplayHandlers(deps: ReplayHandlersDeps): ReplayHandlers {
+export function createReplayHandlers(): ReplayHandlers {
   // --- State ---
   let isReplayMode = false;
   let replayController: ReplayModeController | null = null;
@@ -242,9 +233,6 @@ export function createReplayHandlers(deps: ReplayHandlersDeps): ReplayHandlers {
           });
         },
       });
-
-      // R6: Replace module-level store via injected callback
-      deps.setStore(replayController.getStore());
 
       // Show playback controls and start replay
       showReplayControls();

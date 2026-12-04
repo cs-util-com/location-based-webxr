@@ -7,7 +7,6 @@ import type {
 } from 'gps-plus-slam-app-framework/ar/sun-check';
 
 import type { RecorderStore } from '../state/recorder-store';
-import { createStoreRef } from '../state/store-ref';
 import {
   attachSunCheckToSession,
   createRecorderSunCheck,
@@ -15,9 +14,16 @@ import {
 } from './recorder-sun-check';
 import { SUN_SAFETY_NOTE } from './sun-check-ui';
 
-/** A store whose state is only what the sun check reads. */
-const storeWith = (gpsData: unknown) =>
-  ({ getState: () => ({ gpsData }) }) as unknown as RecorderStore;
+/** A store whose state is only what the sun check reads; `set` changes it. */
+const storeWith = (gpsData: unknown) => {
+  let current = gpsData;
+  return {
+    getState: () => ({ gpsData: current }),
+    set: (next: unknown) => {
+      current = next;
+    },
+  } as unknown as RecorderStore & { set(next: unknown): void };
+};
 
 /** A pure yaw of `deg` clockwise from north, as an NUE column-major matrix. */
 const yawMatrix = (deg: number): number[] => {
@@ -30,21 +36,21 @@ describe('sunCheckStoreReaders', () => {
   // passing the state through unmapped would compute the sun at longitude
   // undefined (the sidecar's own example had this wrong).
   it('maps the zero reference to lat/lng, or null before the first fix', () => {
-    const ref = createStoreRef(storeWith({ zero: { lat: 50.9, lon: 6.9 } }));
+    const ref = storeWith({ zero: { lat: 50.9, lon: 6.9 } });
     expect(sunCheckStoreReaders(ref).getZeroReference()).toEqual({
       lat: 50.9,
       lng: 6.9,
     });
-    ref.set(storeWith(null));
+    ref.set(null);
     expect(sunCheckStoreReaders(ref).getZeroReference()).toBeNull();
   });
 
-  // WHY: the recorder swaps stores per recording; the readers must follow
-  // the swap, never a captured store (the store-ref rule).
-  it('reads the CURRENT store at every call', () => {
-    const ref = createStoreRef(storeWith({ zero: { lat: 1, lon: 2 } }));
+  // WHY: the store is reset per recording and the zero moves with it; the
+  // readers must read the state at every call, never a captured one.
+  it('reads the store state at every call', () => {
+    const ref = storeWith({ zero: { lat: 1, lon: 2 } });
     const readers = sunCheckStoreReaders(ref);
-    ref.set(storeWith({ zero: { lat: 3, lon: 4 } }));
+    ref.set({ zero: { lat: 3, lon: 4 } });
     expect(readers.getZeroReference()).toEqual({ lat: 3, lng: 4 });
   });
 
@@ -52,12 +58,10 @@ describe('sunCheckStoreReaders', () => {
   // controller reads from the scene (alignmentYawDeg), or "target changed"
   // would fire on every Mark.
   it('gives the target yaw clockwise from north, or null without an alignment', () => {
-    const ref = createStoreRef(
-      storeWith({ gpsEvents: { alignmentMatrix: yawMatrix(30) } })
-    );
+    const ref = storeWith({ gpsEvents: { alignmentMatrix: yawMatrix(30) } });
     const yaw = sunCheckStoreReaders(ref).getTargetYawDeg?.();
     expect(yaw).toBeCloseTo(30, 9);
-    ref.set(storeWith({ gpsEvents: {} }));
+    ref.set({ gpsEvents: {} });
     expect(sunCheckStoreReaders(ref).getTargetYawDeg?.()).toBeNull();
   });
 });
@@ -77,7 +81,7 @@ describe('createRecorderSunCheck', () => {
     const confirm = vi.fn(() => Promise.resolve(true));
     const showToast = vi.fn();
     const ui = createRecorderSunCheck({
-      storeRef: createStoreRef(storeWith(null)),
+      store: storeWith(null),
       appContainer: document.getElementById('app')!,
       getScene: () => scene,
       getArWorldGroup: () => (scene ? new THREE.Group() : null),

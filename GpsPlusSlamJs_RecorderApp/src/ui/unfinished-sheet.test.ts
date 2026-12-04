@@ -29,7 +29,8 @@ import {
   writeProgressed,
   writeStarted,
 } from '../state/unfinished-sheet-slice';
-import { createStoreRef } from '../state/store-ref';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
+import { recordingCounterReducer } from '../state/recording-counter';
 import {
   cardHeading,
   formatBytes,
@@ -57,6 +58,9 @@ function makeStore() {
     reducer: {
       unfinishedSheet: unfinishedSheetReducer,
       routing: routingReducer,
+      // The recorder keeps both slices above across its reset; the counter
+      // is what the reset moves.
+      recordingCounter: recordingCounterReducer,
     },
   });
 }
@@ -96,11 +100,10 @@ function roots(): UnfinishedSheetRoots {
 
 function setup() {
   const store = makeStore();
-  const ref = createStoreRef(store);
   const r = roots();
   const actions = fakeActions();
   const blocking = vi.fn();
-  wireUnfinishedSheet(ref, r, actions, blocking, selectStartBlock);
+  wireUnfinishedSheet(store, r, actions, blocking, selectStartBlock);
   const load = () =>
     store.dispatch(
       unfinishedLoaded({
@@ -114,7 +117,8 @@ function setup() {
     if (!b) throw new Error(`no button ${sel}`);
     b.click();
   };
-  return { store, ref, r, actions, blocking, load, click };
+  const newRecording = () => store.dispatch(resetSlamAppState());
+  return { store, newRecording, r, actions, blocking, load, click };
 }
 
 const text = (node: Element) => node.textContent ?? '';
@@ -151,10 +155,12 @@ describe('unfinished sheet view', () => {
     ).toBe('recording-a');
   });
 
-  // Why this test matters: the page loads the list on each store attach and
-  // blocks Enter AR until the load is known and every card is decided;
-  // until then the hint says it is still checking, not that a decision
-  // is needed.
+  // Why this test matters: the page loads the list on attach and again for
+  // each new recording (the store reset: the recording just made may be
+  // unfinished), and blocks Enter AR until the load is known and every card
+  // is decided; until then the hint says it is still checking, not that a
+  // decision is needed. The sheet's slice is kept across the reset, so its
+  // cards stay on screen until the reload answers.
   it('loads on attach and reports blocking', () => {
     const t = setup();
     expect(t.actions.refresh).toHaveBeenCalledTimes(1);
@@ -163,19 +169,20 @@ describe('unfinished sheet view', () => {
     expect(t.r.sheet.classList.contains('hidden')).toBe(false);
     expect(t.r.backdrop.classList.contains('hidden')).toBe(false);
     expect(t.blocking).toHaveBeenLastCalledWith('undecided');
-    t.ref.set(makeStore());
+    t.newRecording();
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);
-    expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+    expect(t.r.sheet.classList.contains('hidden')).toBe(false);
   });
 
   // Why this test matters: a load counts every recording folder in the
-  // browser storage; a store that goes to recording at once (Start) must
-  // not pay for it, and loads once it shows the setup screen.
+  // browser storage; a recording that starts away from the setup screen
+  // (Start, in AR) must not pay for it, and loads once it shows the setup
+  // screen.
   it('loads only once the store shows the setup screen', () => {
     const t = setup();
-    const recording = makeStore();
+    const recording = t.store;
     recording.dispatch({ type: 'screen', payload: 'ar' });
-    t.ref.set(recording);
+    t.newRecording();
     expect(t.actions.refresh).toHaveBeenCalledTimes(1);
     recording.dispatch({ type: 'screen', payload: 'setup' });
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);

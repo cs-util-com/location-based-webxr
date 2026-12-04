@@ -7,10 +7,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
-import { add2dImage, setZeroPos } from 'gps-plus-slam-app-framework/state';
+import {
+  add2dImage,
+  resetSlamAppState,
+  setZeroPos,
+} from 'gps-plus-slam-app-framework/state';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
 import { createRecorderStore } from '../state/recorder-store';
-import { createStoreRef } from '../state/store-ref';
 import {
   wireFrameTileSubscribers,
   type FrameTile,
@@ -54,19 +57,16 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('wireFrameTileSubscribers', () => {
-  let storeRef: ReturnType<
-    typeof createStoreRef<ReturnType<typeof createRecorderStore>>
-  >;
+  let store: ReturnType<typeof createRecorderStore>;
 
   beforeEach(() => {
-    const store = createRecorderStore({
+    store = createRecorderStore({
       storageBackend: new NullStorageBackend(),
     });
     // gpsData starts as null; setZeroPos initialises the model so
     // subsequent add2dImage dispatches actually populate the
     // odometryPath.points list (selectFrameTilesInWebXR reads from there).
     store.dispatch(setZeroPos({ lat: 50, lon: 8 }));
-    storeRef = createStoreRef(store);
   });
 
   it('fetches blob, decodes texture, and calls addTile when a frame is added', async () => {
@@ -77,14 +77,14 @@ describe('wireFrameTileSubscribers', () => {
     const decodeTexture = vi.fn().mockResolvedValue(texture);
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
     const frame = makeFrame();
-    storeRef.get().dispatch(add2dImage(frame));
+    store.dispatch(add2dImage(frame));
     await flushMicrotasks();
 
     expect(blobSource).toHaveBeenCalledWith('img/0001.jpg');
@@ -101,14 +101,14 @@ describe('wireFrameTileSubscribers', () => {
     const blobSource = vi.fn().mockResolvedValue(makeBlobOfSize(500));
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
       minFrameBytes: 2000,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
 
     expect(decodeTexture).not.toHaveBeenCalled();
@@ -123,13 +123,13 @@ describe('wireFrameTileSubscribers', () => {
     const blobSource = vi.fn().mockResolvedValue(null);
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
 
     expect(decodeTexture).not.toHaveBeenCalled();
@@ -144,13 +144,13 @@ describe('wireFrameTileSubscribers', () => {
     const decodeTexture = vi.fn().mockResolvedValue(null);
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
 
     expect(visualizer.addTile).not.toHaveBeenCalled();
@@ -164,16 +164,16 @@ describe('wireFrameTileSubscribers', () => {
     const decodeTexture = vi.fn().mockResolvedValue(new THREE.Texture());
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
     const frame = makeFrame();
-    storeRef.get().dispatch(add2dImage(frame));
+    store.dispatch(add2dImage(frame));
     await flushMicrotasks();
-    storeRef.get().dispatch(add2dImage(frame));
+    store.dispatch(add2dImage(frame));
     await flushMicrotasks();
 
     expect(blobSource).toHaveBeenCalledTimes(1);
@@ -182,34 +182,35 @@ describe('wireFrameTileSubscribers', () => {
     dispose();
   });
 
-  it('clears the visualizer and re-attaches on store swap', async () => {
+  it('starts a second recording empty: clears the visualizer and accepts the same frame again', async () => {
+    // Why this test matters: one store records every session and is reset
+    // between them. Without following the recording counter the old
+    // recording's tiles stay in the scene and a frame file name reused by
+    // the new recording is skipped as already processed.
     const visualizer = makeVisualizerSpy();
     const blobSource = vi.fn().mockResolvedValue(makeBlobOfSize(5000));
     const decodeTexture = vi.fn().mockResolvedValue(new THREE.Texture());
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame({ imageFile: 'a.jpg' })));
+    store.dispatch(add2dImage(makeFrame({ imageFile: 'a.jpg' })));
     await flushMicrotasks();
     expect(visualizer.addTile).toHaveBeenCalledTimes(1);
 
-    const nextStore = createRecorderStore({
-      storageBackend: new NullStorageBackend(),
-    });
-    nextStore.dispatch(setZeroPos({ lat: 50, lon: 8 }));
-    storeRef.set(nextStore);
-    // 2 = the harmless no-op clear on the initial attachment (followStore
-    // attach-start contract, quality-review G-11) + the real swap clear.
+    store.dispatch(resetSlamAppState());
+    store.dispatch(setZeroPos({ lat: 50, lon: 8 }));
+    // 2 = the harmless no-op clear on the initial attachment + the clear
+    // at the new recording.
     expect(visualizer.clear).toHaveBeenCalledTimes(2);
 
-    // The new store's processed-set is reset, so the same imageFile is
-    // accepted again on the new store.
-    nextStore.dispatch(add2dImage(makeFrame({ imageFile: 'a.jpg' })));
+    // The processed-set is reset, so the same imageFile is accepted again
+    // in the new recording.
+    store.dispatch(add2dImage(makeFrame({ imageFile: 'a.jpg' })));
     await flushMicrotasks();
     expect(visualizer.addTile).toHaveBeenCalledTimes(2);
 
@@ -222,7 +223,7 @@ describe('wireFrameTileSubscribers', () => {
     const decodeTexture = vi.fn().mockResolvedValue(new THREE.Texture());
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
@@ -230,7 +231,7 @@ describe('wireFrameTileSubscribers', () => {
 
     dispose();
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
 
     expect(blobSource).not.toHaveBeenCalled();
@@ -257,13 +258,13 @@ describe('wireFrameTileSubscribers', () => {
     );
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
     expect(decodeTexture).toHaveBeenCalledTimes(1);
 
@@ -277,14 +278,14 @@ describe('wireFrameTileSubscribers', () => {
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes a decoded texture when the store is swapped mid-decode', async () => {
-    // Why this test matters: a store swap (Start Recording / Replay)
+  it('disposes a decoded texture when a new recording starts mid-decode', async () => {
+    // Why this test matters: a new recording (a reset of the one store)
     // does NOT flip the subscriber-wide `disposed` flag. Without a
-    // per-store staleness check, an in-flight decode from the OLD store
-    // resolves after `visualizer.clear()` and calls `addTile` with a
-    // stale frame — leaking the texture (the visualizer never tracks /
-    // disposes it once a fresh attach owns the scene) and corrupting the
-    // new store's visualization. The wirer must drop+dispose the stale
+    // per-recording staleness check, an in-flight decode from the OLD
+    // recording resolves after `visualizer.clear()` and calls `addTile`
+    // with a stale frame, leaking the texture (the visualizer never
+    // tracks or disposes it once a fresh attach owns the scene) and
+    // corrupting the new recording's visualization. The wirer must drop+dispose the stale
     // texture instead.
     const visualizer = makeVisualizerSpy();
     const texture = new THREE.Texture();
@@ -300,24 +301,22 @@ describe('wireFrameTileSubscribers', () => {
     );
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
     expect(decodeTexture).toHaveBeenCalledTimes(1);
 
-    // Swap stores while the decode is still pending, then resolve it.
-    const nextStore = createRecorderStore({
-      storageBackend: new NullStorageBackend(),
-    });
-    nextStore.dispatch(setZeroPos({ lat: 50, lon: 8 }));
-    storeRef.set(nextStore);
-    // 2 = the harmless no-op clear on the initial attachment (followStore
-    // attach-start contract, quality-review G-11) + the real swap clear.
+    // Start a new recording while the decode is still pending, then
+    // resolve it.
+    store.dispatch(resetSlamAppState());
+    store.dispatch(setZeroPos({ lat: 50, lon: 8 }));
+    // 2 = the harmless no-op clear on the initial attachment + the clear
+    // at the new recording.
     expect(visualizer.clear).toHaveBeenCalledTimes(2);
 
     resolveDecode?.(texture);
@@ -336,14 +335,14 @@ describe('wireFrameTileSubscribers', () => {
     const decodeTexture = vi.fn();
 
     const dispose = wireFrameTileSubscribers({
-      storeRef,
+      store,
       visualizer,
       blobSource,
       decodeTexture,
       onError,
     });
 
-    storeRef.get().dispatch(add2dImage(makeFrame()));
+    store.dispatch(add2dImage(makeFrame()));
     await flushMicrotasks();
 
     expect(onError).toHaveBeenCalledTimes(1);

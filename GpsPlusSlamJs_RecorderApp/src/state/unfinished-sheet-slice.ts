@@ -4,10 +4,12 @@
  * outcome), what happened to it in this page, the active or last zip matching
  * scan (`matchScan`), the "Complete all" queue, the open dialog and the
  * free-space reading. Not persisted: the list file and the OPFS folders are
- * the source, loaded into each store. See unfinished-sheet-slice.ts.md.
+ * the source, loaded again after each store reset. See
+ * unfinished-sheet-slice.ts.md.
  */
 
 import { createSlice, type Draft, type PayloadAction } from '@reduxjs/toolkit';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import {
   isPendingExport,
   type PendingExport,
@@ -122,7 +124,8 @@ type SheetDialog =
   | { readonly kind: 'loss'; readonly keys: readonly string[] };
 
 export interface UnfinishedSheetState {
-  /** A load has finished in this store (until then, nothing is known). */
+  /** A load has finished since the store was built or last reset (until
+   *  then, nothing is known). */
   readonly loaded: boolean;
   /** The last load failed: nothing is known, which is not "nothing". */
   readonly loadFailed: boolean;
@@ -806,6 +809,14 @@ const unfinishedSheetSlice = createSlice({
       state.autoFreeStatus = null;
       state.pickRefusedBusy = false;
     },
+  },
+  extraReducers: (builder) => {
+    // The store reset keeps the cards but makes the list unknown again, as
+    // a new store's was: a recording may have left an unfinished zip since
+    // the last load, so Start stays blocked until the next load answers.
+    builder.addCase(resetSlamAppState, (state) => {
+      state.loaded = false;
+    });
   },
 });
 

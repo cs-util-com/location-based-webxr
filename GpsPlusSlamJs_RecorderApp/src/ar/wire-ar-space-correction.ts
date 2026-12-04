@@ -18,7 +18,8 @@
  *   Each call restarts the placement, so an object whose raw pose is
  *   rewritten every frame (the QR cube) is re-dated on each write.
  *
- * The watcher follows the store a new recording swaps in. The listeners,
+ * The watcher attaches again at each new recording (`followRecordings`),
+ * so a reset store's first jump is applied once. The listeners,
  * the registry and `arContent` are imperative three.js state, outside the
  * store; the correction itself is read from the store's selectors only.
  *
@@ -28,7 +29,7 @@
 import type * as THREE from 'three';
 import { enableArSpaceCorrection } from 'gps-plus-slam-app-framework/ar/ar-content-watcher';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
-import type { StoreRef } from '../state/store-ref';
+import { followRecordings } from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
 
 const log = createLogger('ArSpaceCorrection');
@@ -51,8 +52,8 @@ export interface ArSpaceCorrectionWiring {
 export interface WireArSpaceCorrectionDeps {
   /** The alignment-riding node whose local space is AR odometry (NUE). */
   readonly arWorldGroup: THREE.Object3D;
-  /** Follows the store of each new recording; replay passes a fixed one. */
-  readonly storeRef: StoreRef<RecorderStore>;
+  /** The live store, or the replay's own. */
+  readonly store: RecorderStore;
   /** `arSpaceCorrection.applyEnabled`, read once by the caller. */
   readonly enabled: boolean;
 }
@@ -65,23 +66,40 @@ const OFF: ArSpaceCorrectionWiring = {
 
 export function wireArSpaceCorrection({
   arWorldGroup,
-  storeRef,
+  store,
   enabled,
 }: WireArSpaceCorrectionDeps): ArSpaceCorrectionWiring {
   if (!enabled) return OFF;
-  let handle: ReturnType<typeof enableArSpaceCorrection>;
-  try {
-    handle = enableArSpaceCorrection({ store: storeRef.get(), arWorldGroup });
-  } catch (error) {
+  // The counter watcher is subscribed before the correction's own store
+  // listener, so a reset re-attaches it before that listener sees the
+  // cleared state.
+  const built: {
+    handle?: ReturnType<typeof enableArSpaceCorrection>;
+    error?: unknown;
+  } = {};
+  const stopFollowing = followRecordings(store, (recording) => {
+    if (built.handle) {
+      built.handle.arCorrection.attach(recording);
+    } else {
+      try {
+        built.handle = enableArSpaceCorrection({
+          store: recording,
+          arWorldGroup,
+        });
+      } catch (error) {
+        built.error = error;
+      }
+    }
+    return () => {};
+  });
+  if (!built.handle) {
+    stopFollowing();
     // Enter AR and replay go on uncorrected: content is still drawn, only
     // not moved after a relocalization.
-    log.warn(`AR content correction not wired: ${String(error)}`);
+    log.warn(`AR content correction not wired: ${String(built.error)}`);
     return OFF;
   }
-  const { arContent, arCorrection } = handle;
-  const unsubscribeSwap = storeRef.subscribe((next) => {
-    arCorrection.attach(next);
-  });
+  const { arContent, arCorrection } = built.handle;
 
   let warned = false;
   const onPlaced: ArContentPlacedHook = (object, capturedAt) => {
@@ -111,7 +129,7 @@ export function wireArSpaceCorrection({
     dispose() {
       if (disposed) return;
       disposed = true;
-      unsubscribeSwap();
+      stopFollowing();
       arCorrection.dispose();
       arWorldGroup.remove(arContent);
     },

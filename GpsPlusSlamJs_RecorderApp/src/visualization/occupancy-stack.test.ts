@@ -65,9 +65,9 @@ import { wireOccupancyGridSubscribers } from './wire-occupancy-grid-subscribers'
 import { wireOccupancyStack, type OccupancyStackDeps } from './occupancy-stack';
 
 const arWorldGroup = { name: 'arWorldGroup' } as unknown as never;
-const storeRef = {
-  get: () => null,
-} as unknown as OccupancyStackDeps['storeRef'];
+const store = {
+  getState: () => null,
+} as unknown as OccupancyStackDeps['store'];
 
 function occupancy(
   overrides: Partial<OccupancyStackDeps['occupancy']> = {}
@@ -113,7 +113,7 @@ describe('wireOccupancyStack', () => {
     expect(() =>
       wireOccupancyStack({
         arWorldGroup,
-        storeRef,
+        store,
         occupancy: occupancy({ persistentOcclusion: true }),
         depthIntervalMs: 500,
         showCubes: true,
@@ -125,7 +125,7 @@ describe('wireOccupancyStack', () => {
   it('builds the grid at the carve floor and the cubes on arWorldGroup at the same noise floor', () => {
     const stack = wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy(),
       depthIntervalMs: 500,
       showCubes: true,
@@ -152,7 +152,7 @@ describe('wireOccupancyStack', () => {
   it('cubes OFF: no visualizer is allocated, the feed gets a no-op sink, and no epsilon without a window', () => {
     wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy(),
       depthIntervalMs: 1000,
       showCubes: false,
@@ -170,7 +170,7 @@ describe('wireOccupancyStack', () => {
   it('a windowed occluder alone still sets the camera-move epsilon; an unbounded one does not', () => {
     wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy({ persistentOcclusion: true, occluderRadiusM: 25 }),
       depthIntervalMs: 1000,
       showCubes: false,
@@ -184,7 +184,7 @@ describe('wireOccupancyStack', () => {
 
     wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy({ persistentOcclusion: true, occluderRadiusM: 0 }),
       depthIntervalMs: 1000,
       showCubes: false,
@@ -195,7 +195,7 @@ describe('wireOccupancyStack', () => {
   it('appends the log context to a grid-update failure', () => {
     wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy(),
       depthIntervalMs: 1000,
       showCubes: true,
@@ -212,7 +212,7 @@ describe('wireOccupancyStack', () => {
   it('dispose stops the feed before releasing the cubes and the occluder it fed', () => {
     const stack = wireOccupancyStack({
       arWorldGroup,
-      storeRef,
+      store,
       occupancy: occupancy({ persistentOcclusion: true }),
       depthIntervalMs: 1000,
       showCubes: true,

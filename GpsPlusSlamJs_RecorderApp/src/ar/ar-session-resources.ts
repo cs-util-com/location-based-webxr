@@ -64,7 +64,7 @@ export interface ArSessionResources {
   /** The session's QR sighting fold — read at save time by the level
    *  contributor and live by the HUD readout. */
   qrSightingFeeder: QrSightingFeeder | null;
-  /** 3D ref-point spheres + live-map markers, following store swaps. */
+  /** 3D ref-point spheres + live-map markers, following each recording. */
   refPointViews: RefPointViewWiring | null;
   /** The revisit correction (off by default); captures and depth samples go to it. */
   revisitCorrection: RevisitCorrectionWiring | null;

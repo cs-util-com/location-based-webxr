@@ -38,7 +38,6 @@ import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { runAllThenThrow } from 'gps-plus-slam-app-framework/utils/run-all-then-throw';
 import { loadRecording } from '../storage/recording-loader.js';
-import { createStoreRef } from '../state/store-ref';
 import { recorderActionTimestamp } from './recorder-action-timestamp';
 import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
@@ -381,7 +380,7 @@ function wireRecorderLayers(
     // failure is logged inside and replay goes on uncorrected.
     correction = wireArSpaceCorrection({
       arWorldGroup: scene.arWorldGroup,
-      storeRef: createStoreRef(store),
+      store,
       enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
     });
 
@@ -424,7 +423,7 @@ function wireReplayFrameTiles(
   try {
     return wireFrameTileStack({
       arWorldGroup: scene.arWorldGroup,
-      storeRef: createStoreRef(deps.store),
+      store: deps.store,
       blobSource: deps.frameBlobSource,
       divisor: loadRecordingOptions().frameTileDisplay.divisor,
       ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
@@ -458,7 +457,7 @@ function wireReplayOccupancy(
     const replayOptions = loadRecordingOptions();
     return wireOccupancyStack({
       arWorldGroup: scene.arWorldGroup,
-      storeRef: createStoreRef(store),
+      store,
       occupancy: replayOptions.occupancy,
       depthIntervalMs: replayOptions.depth.intervalMs,
       showCubes: true,

@@ -6,13 +6,9 @@ Encapsulates all replay-mode state and event handlers extracted from `main.ts` (
 
 ## Public API
 
-### `createReplayHandlers(deps: ReplayHandlersDeps): ReplayHandlers`
+### `createReplayHandlers(): ReplayHandlers`
 
-Factory that creates replay handlers with injected dependencies.
-
-**`ReplayHandlersDeps`:**
-
-- `setStore(store: RecorderStore)` — callback invoked when replay starts, allowing the caller to replace its module-level store (R6 coupling).
+Factory that creates replay handlers with their own private state.
 
 **`ReplayHandlers`** returned object:
 
@@ -35,10 +31,9 @@ Factory that creates replay handlers with injected dependencies.
 
 ## Invariants & Assumptions
 
-- The `setStore` callback is the **only** coupling to `main.ts` state. All other dependencies are direct imports.
+- A replay runs on its own store, the `ReplayModeController`'s. The app's live store, and the views that follow it, are not touched. All dependencies are direct imports.
 - `handleReplayScenarioChange` merges directory-listed sessions with cached metadata-discovered sessions, deduplicating by filename.
-- `handleStartReplay` calls `deps.setStore()` after creating the `ReplayModeController`, ensuring the caller's store reference is updated before playback begins.
-- `reset()` does **not** call `setStore` — the caller is responsible for store lifecycle. It **does** destroy any active preview map.
+- `reset()` disposes the controller (and with it the replay store's views) and destroys any active preview map.
 - `handleReplaySessionSelect` loads GPS coordinates from the selected session's zip file via `loadGpsPathFromBlob()`, destroys any previous preview map, and renders a new one using `createPreviewMap()`. If GPS extraction yields no points, the preview container is hidden.
 - `handleReplayMapToggle` lazily creates a `LeafletMapOverlay` on first call, using `getReplayState()` for scene/camera and `getCameraFollower()` for `mapParent`. It also calls `controller.setMapOverlay()` so the store-subscriber proxy forwards GPS updates to the overlay.
 
@@ -47,13 +42,7 @@ Factory that creates replay handlers with injected dependencies.
 ```typescript
 import { createReplayHandlers } from './replay/replay-handlers';
 
-let store = createNewStore();
-
-const replay = createReplayHandlers({
-  setStore: (newStore) => {
-    store = newStore;
-  },
-});
+const replay = createReplayHandlers();
 
 // In main() when WebXR not supported:
 replay.setIsReplayMode(true);
@@ -69,4 +58,4 @@ initReplayUI({
 
 ## Tests
 
-- Unit tests: `replay-handlers.test.ts` — covering all handlers, state management, error paths, the `setStore` callback contract, `handleReplayMapToggle` (lazy creation, toggle, guard paths, setMapOverlay wiring), and `handleReplaySessionSelect` (GPS path loading, preview map creation/destruction, empty/out-of-range guards).
+- Unit tests: `replay-handlers.test.ts`: covering all handlers, state management, error paths, `handleReplayMapToggle` (lazy creation, toggle, guard paths, setMapOverlay wiring), and `handleReplaySessionSelect` (GPS path loading, preview map creation/destruction, empty/out-of-range guards).

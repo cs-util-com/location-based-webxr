@@ -823,7 +823,7 @@ GpsPlusSlamJs_RecorderApp/
     │                       # system-session-end, build-session-summary, image-quality worker
     ├── ref-points/         # ref-point-handlers — the mark/re-observe flow
     ├── replay/             # replay-mode + replay-handlers (framework replay engine, app UI)
-    ├── state/              # recorder-store, recording-options, store-ref, and the app-only
+    ├── state/              # recorder-store, recording-counter, recording-options, and the app-only
     │                       # slices: ref-points, routing, scenario
     ├── storage/            # OPFS/File-System-Access persistence: scenario + external file
     │                       # storage, recording discovery/loader/migration, sync-manager,

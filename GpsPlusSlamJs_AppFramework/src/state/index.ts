@@ -226,7 +226,9 @@ export {
   type SlamAppRootState,
   type SlamAppCombinedState,
   type SlamAppMiddleware,
+  type SlamAppCompassOptions,
 } from './create-slam-app-store.js';
+export { resetSlamAppState } from './slam-app-reset.js';
 
 // --- replay-engine ---
 export {

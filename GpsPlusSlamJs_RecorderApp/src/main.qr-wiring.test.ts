@@ -83,7 +83,6 @@ vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
   stopDepthCapture: vi.fn(),
   startCameraFrameCapture: vi.fn(),
   stopCameraFrameCapture: vi.fn(),
-  rebindTrackingStore: vi.fn(),
   getScene: mockGetScene,
   getCamera: mockGetCamera,
   getArWorldGroup: mockGetArWorldGroup,
@@ -140,6 +139,8 @@ vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   getCameraFollower: vi.fn(),
 }));
 vi.mock('./storage/scenario-storage', () => ({
+  // main.ts builds its store's storage from it at import.
+  ScenarioWrappingStorageBackend: class {},
   initStorage: vi.fn().mockResolvedValue([]),
   getCurrentScenarioHandle: vi.fn(),
   setCurrentScenario: vi.fn(),
@@ -333,12 +334,12 @@ describe('Live-QR wiring in live AR (qr.enabled)', () => {
     // QR recording wired once, after AR init, with the expected options.
     expect(mockWireQrRecording).toHaveBeenCalledTimes(1);
     const opts = mockWireQrRecording.mock.calls[0]?.[0] as {
-      storeRef: unknown;
+      store: unknown;
       getArWorldGroup: unknown;
       qr: { enabled: boolean; intervalMs: number; captureSize: number };
       setProducer: unknown;
     };
-    expect(opts.storeRef).toBeDefined();
+    expect(opts.store).toBeDefined();
     expect(opts.getArWorldGroup).toBe(mockGetArWorldGroup);
     expect(opts.qr).toEqual({
       enabled: true,

@@ -12,7 +12,7 @@ attaches it after Enter-AR.
 ## Public API
 
 - `createRecorderSunCheck(deps): SunCheckUi`. The deps:
-  - `storeRef`;
+  - `store`: the live store;
   - `appContainer`;
   - `getScene` / `getArWorldGroup`: the live session's GPS-world root and
     alignment group;
@@ -21,8 +21,8 @@ attaches it after Enter-AR.
   - `showToast`;
   - `confirm`: the recorder's confirm dialog;
   - `start` (optional): the framework's `startSunCheck`, injected for tests.
-- `sunCheckStoreReaders(storeRef)`: the controller's `getZeroReference` and
-  `getTargetYawDeg`, read from the CURRENT store.
+- `sunCheckStoreReaders(store)`: the controller's `getZeroReference` and
+  `getTargetYawDeg`, read from the store's state at every call.
 - `attachSunCheckToSession(ui, scope, registerSessionDisposer)`.
 
 ## Invariants & assumptions
@@ -53,7 +53,7 @@ attaches it after Enter-AR.
 
 ```ts
 sunCheckUi = createRecorderSunCheck({
-  storeRef,
+  store,
   appContainer,
   getScene,
   getArWorldGroup,
@@ -71,7 +71,7 @@ attachSunCheckToSession(sunCheckUi, arSessionScope, registerSessionDisposer);
 `recorder-sun-check.test.ts` covers:
 
 - the `lon` → `lng` mapping, and null before a fix;
-- the readers following a store swap;
+- the readers reading the state at every call;
 - the target yaw's convention (a 30° yaw reads 30), and null without an
   alignment;
 - the safety note's text, and the start on the live scene;
