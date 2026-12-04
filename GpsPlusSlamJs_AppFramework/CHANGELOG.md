@@ -127,6 +127,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Fixed
 
+- **`normalizeBearingDeg` returns `+0` for `-0` and is exact for in-range
+  values** (`utils/bearing-degrees`), so it now equals the inline
+  `((x % 360) + 360) % 360` everywhere except that an in-range bearing comes
+  back unperturbed (12.3 stays 12.3).
+
 - **The robust plane fit samples every point count** (`ar/qr/qr-size-from-depth`,
   `fitPlaneRobust`). Its triple sampler overflowed double precision and
   returned one index whenever the count of depth reads divided 512, so the

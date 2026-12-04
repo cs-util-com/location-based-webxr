@@ -1,8 +1,10 @@
 # Dead `>= 360` guards after the bearing wrap - followup
 
-Status: open. Filed 2026-12-04 from the review of the change that moved the
-two wraps below onto the framework's `normalizeBearingDeg`. That change kept
-the guards as they were so it stayed a pure substitution.
+Status: open. Filed 2026-12-04.
+
+Two wraps that now call the framework's `normalizeBearingDeg` keep a
+`>= 360` guard that can never fire, and one of them carries a comment that
+says it can.
 
 ## The guards
 
