@@ -49,7 +49,8 @@ import { readTracked, repoRoot, trackedFiles } from './tracked-tree.js';
 
 /**
  * Pages under a `prototypes/` folder are not checked. They are standalone
- * drafts by the prototype rule, importing no framework module, and their
+ * drafts that load no framework module and no app source (held by the test
+ * "keeps the skipped prototype pages standalone" below), and their
  * sliders (a draft's radius, timings, sun time, mock debug weights) move only
  * the draft's own readouts: nothing is stored or sent, and a swipe that moved
  * one is undone by moving it back. Some are opened on a phone to be judged,
@@ -336,6 +337,17 @@ describe('every page with a slider installs the page-wide slider guard', () => {
     expect(
       unguardedPages(['GpsPlusSlamJs_TourViewer/public/prototypes-x/index.html'], page, readAbs)
     ).toHaveLength(1);
+  });
+
+  // Why this test matters: the folder skip rests on prototype pages being
+  // standalone drafts. One that loads the framework or the app's own source
+  // could set real app state with its sliders, so it must stop being skipped
+  // silently: moving it out of `prototypes/` or guarding it is then a decision.
+  it('keeps the skipped prototype pages standalone', () => {
+    const wired = pages
+      .filter((p) => PROTOTYPE.test(p))
+      .filter((p) => /gps-plus-slam-app-framework|\bsrc\s*=\s*["']\/src\//.test(readRepo(p)));
+    expect(wired).toEqual([]);
   });
 
   it('flags a page whose module builds a slider at runtime', () => {
