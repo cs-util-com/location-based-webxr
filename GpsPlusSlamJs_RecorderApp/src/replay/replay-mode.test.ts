@@ -840,6 +840,26 @@ describe('replay-mode', () => {
     expect(mockFrameTileVisualizerDispose).toHaveBeenCalledTimes(1);
   });
 
+  it('dispose still releases the later Recorder layers when the frame tiles fail to dispose', async () => {
+    // Why: a throw from one layer must not leave the stats rAF loop running,
+    // the ref point visualizer pointed into the disposed scene, or the
+    // correction wired; the first error still propagates.
+    mockReplayRecordingOptions.visualization.statsOverlay = true;
+    const refSpy = vi.spyOn(refPointVisualizer, 'setSceneSource');
+    const cancelSpy = vi.spyOn(globalThis, 'cancelAnimationFrame');
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+    mockFrameTileVisualizerDispose.mockImplementationOnce(() => {
+      throw new Error('tiles dispose failed');
+    });
+
+    expect(() => controller.dispose()).toThrow('tiles dispose failed');
+
+    expect(cancelSpy).toHaveBeenCalled();
+    expect(refSpy).toHaveBeenLastCalledWith(null);
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
   // --- Occupancy cube refresh cadence (Issue A) ---
 
   it('wires the occupancy cube refresh throttle from depth.intervalMs (Issue A)', async () => {

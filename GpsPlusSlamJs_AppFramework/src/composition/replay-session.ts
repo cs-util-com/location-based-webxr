@@ -59,6 +59,7 @@ import {
   nueQuaternionToWebXR,
 } from '../ar/nue-webxr-conversions.js';
 import { createLogger } from '../utils/logger.js';
+import { runAllThenThrow } from '../utils/run-all-then-throw.js';
 
 const log = createLogger('ReplaySession');
 
@@ -358,19 +359,6 @@ function releaseSteps(layers: WiredLayers): Array<() => void> {
   ];
 }
 
-/** Run every step even when one throws, then rethrow the first error. */
-function runAllThenThrow(steps: ReadonlyArray<() => void>): void {
-  let failure: { readonly error: unknown } | null = null;
-  for (const step of steps) {
-    try {
-      step();
-    } catch (error) {
-      failure ??= { error };
-    }
-  }
-  if (failure) throw failure.error;
-}
-
 /** An app's layers with their defaults filled in. */
 interface WiredLayers {
   readonly markerParent: THREE.Group;
@@ -452,9 +440,11 @@ function setupOccupancyReconstruction(
     cubes,
     occlusionMesh,
     dispose(): void {
-      unsubscribe();
-      cubes?.dispose();
-      occlusionMesh?.dispose();
+      runAllThenThrow([
+        unsubscribe,
+        () => cubes?.dispose(),
+        () => occlusionMesh?.dispose(),
+      ]);
     },
   };
 }

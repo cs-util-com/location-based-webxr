@@ -72,8 +72,11 @@ arWorldGroup, arpose, camera, renderer}`), `getOccupancyGrid()` (or `null`),
   it builds its occupancy stack from the user's settings.
 - **Dispose order:** engine, the session's store subscribers, its occupancy
   layer, the marker scene source (back to `null`), the app's layers, then the
-  scene. Every step runs even when an earlier one throws, and the first error
-  propagates after the scene is torn down; a second `dispose` does nothing.
+  scene. Every step runs even when an earlier one throws (inside the occupancy
+  layer too: subscriber, cubes, occlusion mesh), and the first error propagates
+  after the scene is torn down, through
+  [`runAllThenThrow`](../utils/run-all-then-throw.ts.md); a second `dispose`
+  does nothing.
 - **A failed start releases what it built:** a throw from `wireLayers` tears
   the scene down; a throw after it (marker source, bridge, occupancy
   reconstruction, engine) detaches the bridge and the occupancy layer, restores

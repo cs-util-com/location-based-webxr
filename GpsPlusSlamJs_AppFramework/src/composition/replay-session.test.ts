@@ -54,6 +54,7 @@ import {
 import { wireStoreSubscribers } from './store-subscribers';
 import { OccupancyGrid } from '../ar/occupancy-grid';
 import { OccupancyCubesVisualizer } from '../visualization/occupancy-cubes-visualizer';
+import { OcclusionMesh } from '../visualization/occlusion-mesh';
 import { gpsEventVisualizer } from '../visualization/gps-event-markers';
 import { recordDepthSample } from '../state/recording-slice';
 import type { DepthSample } from '../types/ar-types';
@@ -318,6 +319,7 @@ describe('startReplaySession', () => {
         throw new Error('cubes dispose failed');
       }
     );
+    const occlusionDispose = vi.spyOn(OcclusionMesh.prototype, 'dispose');
     const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
     const layersDispose = vi.fn();
     const session = startReplaySession({
@@ -328,6 +330,8 @@ describe('startReplaySession', () => {
 
     expect(() => session.dispose()).toThrow('cubes dispose failed');
 
+    // The occupancy layer's own parts are released past the failing one.
+    expect(occlusionDispose).toHaveBeenCalledTimes(1);
     expect(setSceneSourceSpy).toHaveBeenLastCalledWith(null);
     expect(layersDispose).toHaveBeenCalledTimes(1);
     expect(disposeReplayScene).toHaveBeenCalledTimes(1);

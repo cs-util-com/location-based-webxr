@@ -35,6 +35,7 @@ import { wireRefPointMapMarkers } from '../ui/ref-point-map-markers';
 import type { Map as LeafletMap } from 'leaflet';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { runAllThenThrow } from 'gps-plus-slam-app-framework/utils/run-all-then-throw';
 import { loadRecording } from '../storage/recording-loader.js';
 import { createStoreRef } from '../state/store-ref';
 import { recorderActionTimestamp } from './recorder-action-timestamp';
@@ -214,9 +215,10 @@ export async function startReplayMode(
     refPointVisualizer
   );
   // Replay's minimap renders the refPoints state through the SAME shared
-  // renderer as the live and summary maps. Late binding: the overlay attaches via setMapOverlay (which refreshes);
-  // the replayed startSession action carries the ORIGINAL session's start
-  // time, so its captures render red and imported sidecar points green.
+  // renderer as the live and summary maps. Late binding: the overlay
+  // attaches via setMapOverlay (which refreshes). The replayed startSession
+  // action carries the ORIGINAL session's start time, so its captures render
+  // red and imported sidecar points green.
   const refPointMapMarkers = wireRefPointMapMarkers(store, {
     getMap: () => mapOverlayTarget?.getLeafletMap?.() ?? null,
     getStartTime: () =>
@@ -388,15 +390,18 @@ function wireRecorderLayers(
     markerParent: arContent,
     mapOverlay: deps.mapOverlay,
     dispose(): void {
-      disposeFrameTiles?.();
-      occupancyStack?.dispose();
-      occupancyStack = null;
-      stats.dispose();
-      // Restore the live-session scene source BEFORE the replay scene is
-      // torn down so no visualizer can parent a marker into a disposed
-      // scene, and a later live AR session gets the default wiring back.
-      refPointVisualizer.setSceneSource(null);
-      correction.dispose();
+      // Every layer is released even when an earlier one throws. The ref
+      // point scene source goes back to the live default BEFORE the session
+      // tears the replay scene down, so no visualizer can parent a marker
+      // into a disposed scene, and a later live AR session gets the default
+      // wiring back.
+      runAllThenThrow([
+        () => disposeFrameTiles?.(),
+        () => occupancyStack?.dispose(),
+        () => stats.dispose(),
+        () => refPointVisualizer.setSceneSource(null),
+        () => correction.dispose(),
+      ]);
     },
   };
 }
