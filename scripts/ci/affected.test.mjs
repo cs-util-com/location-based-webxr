@@ -214,6 +214,24 @@ describe('the git diff the CLI reads', () => {
     expect(result.jobs.map((j) => j.job)).toEqual(ALL_JOB_NAMES);
   });
 
+  // Why this test matters: the whole set is built where a path forces it and
+  // where the diff cannot be read. A field one of them drops or fills
+  // differently gives the step summary's JSON two shapes for one answer,
+  // and a reader comparing runs would count them as different selections.
+  it('answers the same whole set, reason aside, whether a path forced it or the diff was unreadable', () => {
+    const unreadable = affectedSince({
+      base: 'abc123',
+      readChanged: () => {
+        throw new Error('fatal: bad revision');
+      },
+      packages,
+      stageOf,
+      jobs: CI_JOBS,
+    });
+    const forced = run(['pnpm-lock.yaml']);
+    expect({ ...unreadable, reason: null }).toStrictEqual({ ...forced, reason: null });
+  });
+
   it('selects from the diff it reads', () => {
     const result = affectedSince({ base: 'abc123', readChanged: () => ['GpsPlusSlamJs_RecorderApp/src/app.ts'], packages, stageOf, jobs: CI_JOBS });
     expect(result).toEqual(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']));

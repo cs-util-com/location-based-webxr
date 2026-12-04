@@ -28,7 +28,9 @@
   - `affectedSince({ base, readChanged, packages, stageOf, jobs })`: the
     selection for the diff `readChanged(base)` returns; when it throws (a
     base the runner has not fetched, or not a commit), the whole set with
-    the reason `the diff against <base> (unreadable)`.
+    the reason `the diff against <base> (unreadable)`. One private helper
+    builds the whole set for both functions, so it has one shape whatever
+    forced it.
   - `changedPathsArgs(base, head = 'HEAD')`: the `git diff` arguments the
     CLI and the replay run (`-z`, `--no-renames`, the base after
     `--end-of-options`); `parseChangedPaths(stdout)`: those paths, split on
@@ -86,7 +88,8 @@
   - `affected.test.mjs`: one case per kind of change (recorder, framework,
     Osm, EditorKit, Globe, doc-only markdown, a narrowed root file, the
     lockfile, a workflow, a path under `scripts/`, an unknown root path, an
-    empty diff), the printed line and the step summary;
+    empty diff), an unreadable diff and its whole set's shape against a
+    forced one, the printed line and the step summary;
   - `affected.property.test.mjs`: monotonic, closed, only matrix jobs and
     scripts, order-insensitive;
   - `tests/repo-config/ci-affected.test.js`: the edges the map must know

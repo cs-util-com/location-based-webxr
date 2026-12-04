@@ -150,6 +150,25 @@ function closure(seed, packages) {
 const everyJob = (jobs) => [{ ...DEADCODE, scripts: [...DEADCODE.scripts] }, ...jobs.map((e) => ({ job: e.job, scripts: scriptList(e) }))];
 
 /**
+ * The whole set: every package and every job, for the reason given. The one
+ * builder of it, so every path that answers it gives the same shape.
+ *
+ * @param {string} reason
+ * @param {readonly { dir: string }[]} packages
+ * @param {readonly import('./jobs.mjs').CiJob[]} jobs
+ * @returns {Affected}
+ */
+const wholeSet = (reason, packages, jobs) => ({
+  mode: 'all',
+  reason,
+  changed: [],
+  docsOnly: [],
+  rootFiles: [],
+  packages: packages.map((p) => p.dir).sort(),
+  jobs: everyJob(jobs),
+});
+
+/**
  * @param {object} input
  * @param {readonly string[]} input.changed - repo-relative changed paths
  * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} input.packages - workspacePackages()
@@ -161,15 +180,7 @@ export function affected({ changed, packages, stageOf, jobs }) {
   const dirs = packages.map((p) => p.dir);
   const paths = changed.map(normalize).filter((p) => p !== '');
   /** @param {string} reason @returns {Affected} */
-  const whole = (reason) => ({
-    mode: 'all',
-    reason,
-    changed: [],
-    docsOnly: [],
-    rootFiles: [],
-    packages: [...dirs].sort(),
-    jobs: everyJob(jobs),
-  });
+  const whole = (reason) => wholeSet(reason, packages, jobs);
 
   // The reason is the first path in the diff that forced the whole set:
   // selectPackages stops at the first path it cannot narrow, and the CI
@@ -282,15 +293,7 @@ export function affectedSince({ base, readChanged, packages, stageOf, jobs }) {
   try {
     changed = readChanged(base);
   } catch {
-    return {
-      mode: 'all',
-      reason: `the diff against ${base} (unreadable)`,
-      changed: [],
-      docsOnly: [],
-      rootFiles: [],
-      packages: packages.map((p) => p.dir).sort(),
-      jobs: everyJob(jobs),
-    };
+    return wholeSet(`the diff against ${base} (unreadable)`, packages, jobs);
   }
   return affected({ changed, packages, stageOf, jobs });
 }
