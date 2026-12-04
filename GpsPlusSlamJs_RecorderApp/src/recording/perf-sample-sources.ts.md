@@ -15,7 +15,8 @@ object counts. The window is pure; this module touches the frame loop,
 - `readBrowserHeap(perf)`: Chromium's `performance.memory` in MB, or null
   where the browser has none.
 - `readRecorderSceneCounts()`: `gpsMarkers` (raw, fused and snapshot
-  markers), `refSpheres` and `occupancyCells` (null without a grid), from
+  marker meshes; 0 while `visualization.gpsAlignmentMarkers` is off, since
+  then no mesh is built), `refSpheres` and `occupancyCells` (null without a grid), from
   the visualizers' count getters.
   - `refSpheres` is the number of reference-point spheres in the scene:
     one per H3 cell of the `refPoints` slice, which holds the scenario's

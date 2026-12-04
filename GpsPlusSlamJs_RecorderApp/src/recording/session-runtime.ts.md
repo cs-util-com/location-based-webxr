@@ -22,7 +22,8 @@ scenario name used when it has none.
     summary's Share button. A Blob is not serialisable, so it lives here and
     not in the store; Share uses it only when its session matches the
     `sessionExport` slice's.
-  - `unsubscribeStore` — teardown for this recording's store subscriptions.
+  - `unsubscribeStore`: teardown for this recording's store subscriptions;
+    its `refreshMap()` redraws the live map once when it is shown again.
   - `imageQualityClient` — the off-thread analyzer worker, `null` when the
     quality gate is off.
   - `absCompassHudTimer` — the live magnetic-heading poll.

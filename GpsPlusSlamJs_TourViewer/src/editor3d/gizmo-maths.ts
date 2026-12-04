@@ -17,6 +17,7 @@
  *
  * @see gizmo-maths.ts.md
  */
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 import type { LinearRing } from "../placement/placement-rows.js";
 
 /**
@@ -24,7 +25,7 @@ import type { LinearRing } from "../placement/placement-rows.js";
  * camera: 2 tan(fov / 2). Over a view's height in px it gives the metres a
  * pixel covers at 1 m (a sprite's scale per px); a view's height over it
  * gives the focal length in px. The one copy of the lens arithmetic for the
- * 3D editor (PR bot finding 14).
+ * 3D editor.
  */
 export function viewHeightAtOneM(fovDeg: number): number {
   return 2 * Math.tan((fovDeg * Math.PI) / 360);
@@ -271,12 +272,19 @@ export interface GizmoLayout {
 
 const RAD = Math.PI / 180;
 
-/** `deg` in [0, 360). */
+/** `deg` in [0, 360); an in-range value comes back exactly. */
 export function norm360(deg: number): number {
-  return ((deg % 360) + 360) % 360;
+  return normalizeBearingDeg(deg);
 }
 
-/** The signed turn from bearing `a` to bearing `b`, in (-180, 180]. */
+/**
+ * The signed turn from bearing `a` to bearing `b`, in [-180, 180): a
+ * half turn reads as -180. A half turn has no signed direction, so each
+ * knob caller is indifferent to the end it lands on: a heading wraps
+ * (`heading ± 180` is one bearing), and a bend is already discontinuous
+ * there under either convention. The framework's `bearingDeltaDeg` returns
+ * +180 there instead (see the follow-up note in `docs/`).
+ */
 export function angleDiffDeg(a: number, b: number): number {
   return ((((b - a + 540) % 360) + 360) % 360) - 180;
 }

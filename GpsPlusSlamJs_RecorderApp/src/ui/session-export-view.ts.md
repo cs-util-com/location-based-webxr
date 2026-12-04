@@ -4,7 +4,7 @@
 
 Pure mapping from the store's `sessionExport` slice to what the screen shows
 at the end of a recording, plus the follower that redraws it on every change
-and every store swap. The DOM writes themselves are in
+(the reset for a new recording included). The DOM writes themselves are in
 `session-summary.ts` (`renderSessionExport`) and `hud.ts`
 (`setStopButtonBusy`).
 
@@ -29,8 +29,8 @@ and every store swap. The DOM writes themselves are in
 - `summaryExitConfirmMessage(state)`: the question for `'confirm'`: the zip
   could not be built, or it was not shared yet (the recording stays stored,
   and the setup screen's unfinished-zips sheet offers to complete its zip).
-- `wireSessionExportView(storeRef, { renderSummary, renderStopStep })`:
-  follows the store (and swaps) and calls the renderers; returns a disposer.
+- `wireSessionExportView(store, { renderSummary, renderStopStep })`:
+  subscribes to the store and calls the renderers; returns a disposer.
 
 ## Invariants and defensive measures
 
@@ -41,12 +41,14 @@ and every store swap. The DOM writes themselves are in
   left the device. Pinned by the property test.
 - The step label is pushed only when the step changes, so the follower does
   not fight the HUD's own resets.
-- After a store swap the old store's dispatches no longer render.
+- The reset for a new recording clears the slice, so the summary starts
+  hidden again; a zip cannot still be building then (the summary cannot be
+  left while one builds).
 
 ## Example
 
 ```ts
-wireSessionExportView(storeRef, {
+wireSessionExportView(store, {
   renderSummary: renderSessionExport,
   renderStopStep: (label) => setStopButtonBusy(true, label),
 });
@@ -55,7 +57,7 @@ wireSessionExportView(storeRef, {
 ## Tests
 
 - `session-export-view.test.ts`: labels per state, footnotes, exit decision,
-  and the follower across a store swap.
+  and the follower across a new recording (it starts empty).
 - `session-export-view.property.test.ts`: over random action sequences,
   Share is actionable exactly for ready or failed, busy implies disabled,
   packaging blocks leaving, and an undelivered ready zip asks before leaving.

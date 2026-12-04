@@ -172,7 +172,7 @@ const ALLOWLIST = new Map([
     'Date.now() + i * 1000 synthesises a GPS timestamp series; every assertion is on coordinator output values, never on a duration.',
   ],
   [
-    'GpsPlusSlamJs_AppFramework/src/state/store-subscribers.test.ts',
+    'GpsPlusSlamJs_AppFramework/src/composition/store-subscribers.test.ts',
     'Date.now() + 1000 stamps fixture events; assertions are on listener counts and dispatch behaviour, never on a duration.',
   ],
   [

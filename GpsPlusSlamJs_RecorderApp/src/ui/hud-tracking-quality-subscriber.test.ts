@@ -3,14 +3,12 @@ import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { TrackingQualityReport } from 'gps-plus-slam-app-framework/state/tracking-quality';
 
 import { createRecorderStore } from '../state/recorder-store';
-import { createStoreRef } from '../state/store-ref';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import { subscribeHudToTrackingQuality } from './hud-tracking-quality-subscriber';
 
 /**
- * F1 regression suite — see
- * `docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md`.
- * The HUD subscriber must follow the store swap that happens on
- * `Start Recording` / replay; otherwise the panel sits frozen at
+ * F1 regression suite. The HUD subscriber must follow the store reset that
+ * happens on `Start Recording`; otherwise the panel sits frozen at
  * `WARMING UP 0%` for the rest of the session.
  *
  * We exercise the real store (and the real `trackingQuality` slice + selector)
@@ -37,80 +35,54 @@ function dispatchSyntheticPose(
 }
 
 describe('subscribeHudToTrackingQuality', () => {
-  // Why: the original failure mode — the HUD only saw the boot store and
-  // never re-attached. This test pins the new behaviour.
-  it('re-subscribes when the store is swapped via storeRef.set', () => {
-    const bootStore = createRecorderStore();
-    const ref = createStoreRef(bootStore);
+  // Why: the original failure mode: the HUD stopped following the store at
+  // Start Recording and sat frozen. The one store is reset there now, and
+  // the HUD must push the reset report and keep following.
+  it('pushes the reset report at a new recording and keeps following', () => {
+    const store = createRecorderStore();
     const updateHud = vi.fn<(r: TrackingQualityReport) => void>();
 
-    const dispose = subscribeHudToTrackingQuality({
-      storeRef: ref,
-      updateHud,
-    });
+    const dispose = subscribeHudToTrackingQuality({ store, updateHud });
 
-    dispatchSyntheticPose(bootStore, 1);
-    const callsAfterBoot = updateHud.mock.calls.length;
-    expect(callsAfterBoot).toBeGreaterThan(0);
+    dispatchSyntheticPose(store, 1);
+    expect(updateHud.mock.calls.length).toBeGreaterThan(0);
 
-    // Swap to a brand-new store (mirrors Start Recording).
-    const recordingStore = createRecorderStore();
-    ref.set(recordingStore);
+    // A new recording (the reset Start Recording dispatches).
+    store.dispatch(resetSlamAppState());
 
-    // Dispatching on the OLD store must no longer reach the HUD.
-    const callsBeforeOldDispatch = updateHud.mock.calls.length;
-    dispatchSyntheticPose(bootStore, 99);
-    expect(updateHud.mock.calls.length).toBe(callsBeforeOldDispatch);
-
-    // Dispatching on the NEW store must reach the HUD.
     const callsBeforeNewDispatch = updateHud.mock.calls.length;
-    dispatchSyntheticPose(recordingStore, 5);
+    dispatchSyntheticPose(store, 5);
     expect(updateHud.mock.calls.length).toBeGreaterThan(callsBeforeNewDispatch);
 
     dispose();
   });
 
-  // Why: a typical session sees a soft reset (e.g. switch back to live, then
-  // start another recording). The subscriber must survive multiple swaps.
-  it('keeps tracking the active store across multiple swaps', () => {
-    const s1 = createRecorderStore();
-    const ref = createStoreRef(s1);
+  // Why: a typical session sees several recordings; the subscriber must
+  // survive every reset without stacking subscriptions (one update per
+  // report change, not one per recording so far).
+  it('keeps one subscription across several recordings', () => {
+    const store = createRecorderStore();
     const updateHud = vi.fn<(r: TrackingQualityReport) => void>();
 
-    const dispose = subscribeHudToTrackingQuality({
-      storeRef: ref,
-      updateHud,
-    });
+    const dispose = subscribeHudToTrackingQuality({ store, updateHud });
 
-    const s2 = createRecorderStore();
-    ref.set(s2);
-    const s3 = createRecorderStore();
-    ref.set(s3);
+    store.dispatch(resetSlamAppState());
+    store.dispatch(resetSlamAppState());
 
     const before = updateHud.mock.calls.length;
-    dispatchSyntheticPose(s3, 7);
-    expect(updateHud.mock.calls.length).toBeGreaterThan(before);
-
-    // None of the abandoned stores still drive the HUD.
-    const afterS3 = updateHud.mock.calls.length;
-    dispatchSyntheticPose(s1, 8);
-    dispatchSyntheticPose(s2, 9);
-    expect(updateHud.mock.calls.length).toBe(afterS3);
+    dispatchSyntheticPose(store, 7);
+    expect(updateHud.mock.calls.length).toBe(before + 1);
 
     dispose();
   });
 
-  // Why: replay teardown disposes the subscriber. After dispose, no late
+  // Why: AR teardown disposes the subscriber. After dispose, no late
   // dispatches may sneak into the HUD.
   it('dispose() detaches all subscriptions', () => {
     const store = createRecorderStore();
-    const ref = createStoreRef(store);
     const updateHud = vi.fn<(r: TrackingQualityReport) => void>();
 
-    const dispose = subscribeHudToTrackingQuality({
-      storeRef: ref,
-      updateHud,
-    });
+    const dispose = subscribeHudToTrackingQuality({ store, updateHud });
 
     dispatchSyntheticPose(store, 1);
     expect(updateHud).toHaveBeenCalled();
@@ -118,7 +90,7 @@ describe('subscribeHudToTrackingQuality', () => {
     dispose();
     const beforeLate = updateHud.mock.calls.length;
     dispatchSyntheticPose(store, 2);
-    ref.set(createRecorderStore());
+    store.dispatch(resetSlamAppState());
     expect(updateHud.mock.calls.length).toBe(beforeLate);
   });
 
@@ -127,16 +99,11 @@ describe('subscribeHudToTrackingQuality', () => {
   // identity instead of spamming the HUD on every dispatch.
   it('does not invoke updateHud when the report reference is unchanged', () => {
     const store = createRecorderStore();
-    const ref = createStoreRef(store);
     const updateHud = vi.fn<(r: TrackingQualityReport) => void>();
 
-    const dispose = subscribeHudToTrackingQuality({
-      storeRef: ref,
-      updateHud,
-    });
+    const dispose = subscribeHudToTrackingQuality({ store, updateHud });
 
     // Dispatch a no-op action that doesn't touch the trackingQuality slice.
-    // (Pick a recording-slice action; any non-tracking action works.)
     store.dispatch({ type: '__test/noop__' });
     store.dispatch({ type: '__test/noop__' });
 

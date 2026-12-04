@@ -162,3 +162,40 @@ export function readStoredEntryBytes(
   }
   return undefined;
 }
+
+/**
+ * A zip that is ONLY a central directory: one record per name (stored,
+ * empty, local offset 0) and the end record, no entry data. Listing it is
+ * all a directory cap sees, so a test can show a reader accepts or refuses
+ * a large entry count without writing that many entries (20 001 names are
+ * about 1.3 MB). Reading an entry's data from it is undefined. The end
+ * record's 16-bit entry counts hold the count modulo 65 536 for more than
+ * 65 535 names, as no ZIP64 record is written; the readers walk the
+ * directory by its size.
+ */
+export function directoryOnlyZip(
+  names: readonly string[]
+): Uint8Array<ArrayBuffer> {
+  const encoded = names.map((name) => new TextEncoder().encode(name));
+  const directorySize = encoded.reduce(
+    (sum, name) => sum + 46 + name.length,
+    0
+  );
+  const bytes = new Uint8Array(directorySize + EOCD_MIN_SIZE);
+  const view = viewOf(bytes);
+  let at = 0;
+  for (const name of encoded) {
+    view.setUint32(at, CENTRAL_HEADER_SIGNATURE, true);
+    view.setUint16(at + 4, 20, true); // version made by
+    view.setUint16(at + 6, 20, true); // version needed
+    view.setUint16(at + 28, name.length, true);
+    bytes.set(name, at + 46);
+    at += 46 + name.length;
+  }
+  view.setUint32(at, EOCD_SIGNATURE, true);
+  view.setUint16(at + 8, names.length, true);
+  view.setUint16(at + 10, names.length, true);
+  view.setUint32(at + 12, directorySize, true);
+  view.setUint32(at + 16, 0, true);
+  return bytes;
+}

@@ -10,7 +10,7 @@
 
 import { createIsolatedRegistry } from '../utils/isolated-registry';
 import { createLogger } from '../utils/logger';
-import { probeImmersiveArSupportOutcome } from '../ar/webxr-support-probe';
+import { probeImmersiveArSupportOutcome } from './webxr-support-probe';
 import {
   geolocationPermissionState,
   queryPermissionState,

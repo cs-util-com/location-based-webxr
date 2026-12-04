@@ -10,14 +10,12 @@ OSM city source requests them) and where its file lives in the bucket.
 - `TILE_RESOLUTION` - `7`, the resolution of every stored tile.
 - `parseTileCell(raw)` - the cell when `raw` is exactly 15 lowercase hex
   digits, a valid H3 cell and of resolution 7; otherwise `undefined`.
-- `TILE_SCHEMA_VERSION` - the OSM package's query schema version, which
-  versions the keys and every host path.
-- `TILE_PREFIX` - `osm/v<schema>/`, the schema version taken from the OSM
-  package's query module, so a change of the query moves every key at once.
-- `FILL_PREFIX` (`fill/v<schema>/`) and `REPORT_PREFIX`
-  (`report/v<schema>/`) - the request paths, versioned the same way so a
-  client of another schema never fills or reports under this one's keys.
-- `tileObjectKey(cell)` - `osm/v3/<cell>.json.gz`, the R2 key and the URL path.
+- `tileObjectKey(cell)` - `osm/v3/<cell>.json.gz`, the R2 key and the URL
+  path, built from `TILE_PREFIX` and `TILE_FILE_SUFFIX` of the Osm
+  package's `source/osm-tiles-routes.ts`. That module is the one home of
+  every host path (tile, fill, report), shared with the client
+  `StaticTileSource`; the prefixes carry the query schema version, so a
+  change of the query moves every key and path at once.
 
 ## Invariants & assumptions
 

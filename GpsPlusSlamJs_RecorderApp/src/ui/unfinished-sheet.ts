@@ -1,11 +1,13 @@
 /**
  * The setup screen's blocking sheet of recordings whose zip on the phone is
- * incomplete: a card per recording with "Complete zip", "Save as a new
- * file" and "Accept loss", a foot with "Complete all" and "Accept loss for
- * all", and two dialogs (the guide that names the file to pick, and the
- * loss confirm). Drawn from the store's `unfinishedSheet` slice with
- * `textContent` only; every button carries `data-act` and `data-key`, and
- * one delegated click calls the actions.
+ * incomplete or unknown: read-only zip matching controls ("Pick zips folder",
+ * "Pick zip files") with progress and Cancel, cards grouped by match status
+ * (or by listed vs status-unknown before matching), a foot with "Complete all"
+ * and "Accept loss for all", the progress and summary of the complete copies
+ * freed after a finished scan (never listed as cards), and two dialogs (the
+ * guide that names the file to pick, and the loss confirm). Drawn from the
+ * store's `unfinishedSheet` slice with `textContent` only; every button
+ * carries `data-act` and `data-key`, and one delegated click calls the actions.
  *
  * @see unfinished-sheet.ts.md
  */
@@ -14,13 +16,26 @@ import { recordingStartOf } from 'gps-plus-slam-app-framework/storage/orphan-ses
 import {
   isBusy,
   isUndecided,
+  selectAutoFree,
+  selectBusyPickNotice,
+  selectCardsToDecide,
+  selectShownCards,
+  selectSpaceShortfall,
   selectUnfinishedSheet,
+  type CardZipMatch,
   type StartBlock,
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
-import { followStore, type StoreRef } from '../state/store-ref';
+import {
+  followRecordings,
+  type CountedStore,
+} from '../state/recording-counter';
 import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
+import {
+  ZIP_NAME_HINT_REASON,
+  zipNameHintForSession,
+} from '../recording/zip-name-hint';
 
 /** The roots in `index.html`. */
 export interface UnfinishedSheetRoots {
@@ -139,12 +154,12 @@ function countsText(card: UnfinishedCard): string {
 
 /** The space warning, one line; null when there is room or nothing known. */
 function spaceLine(state: UnfinishedSheetState): string | null {
-  if (state.space === null) return null;
-  // With every zip decided only the coming recording needs the room.
-  const what = state.cards.some(isUndecided)
+  const shortfall = selectSpaceShortfall(state);
+  if (shortfall === null) return null;
+  const what = shortfall.includesRewrite
     ? 'complete a zip and record 20 minutes'
     : 'record 20 minutes';
-  return `Phone storage is low: ${formatBytes(state.space.freeBytes)} free, about ${formatBytes(state.space.neededBytes)} needed to ${what}.`;
+  return `Phone storage is low: ${formatBytes(shortfall.freeBytes)} free, about ${formatBytes(shortfall.neededBytes)} needed to ${what}.`;
 }
 
 /** Whether the sheet shows: on the setup screen, while it has a card or
@@ -156,13 +171,14 @@ export function sheetShown(
   return screen === 'setup' && (state.cards.length > 0 || state.loadFailed);
 }
 
-/** The undecided cards, split: listed ones are known incomplete; unlisted
- *  ones have status unknown and may well be complete. */
+/** The cards that need a decision, split: listed ones are known
+ *  incomplete; unlisted ones have status unknown and may well be complete.
+ *  A complete copy being freed, or waiting to be, needs none. */
 function undecidedCounts(state: UnfinishedSheetState): {
   incomplete: number;
   unknown: number;
 } {
-  const open = state.cards.filter(isUndecided);
+  const open = selectCardsToDecide(state);
   const incomplete = open.filter((c) => c.listed).length;
   return { incomplete, unknown: open.length - incomplete };
 }
@@ -180,6 +196,9 @@ function headTitle(state: UnfinishedSheetState): string {
       ? '1 recording needs a decision'
       : `${unknown} recordings need a decision`;
   }
+  // Left are only complete copies: being freed, or waiting to be.
+  if (selectAutoFree(state).left > 0) return 'Freeing complete copies';
+  if (state.cards.some(isUndecided)) return 'Complete copies wait to be freed';
   return state.loadFailed
     ? 'The browser storage could not be read'
     : 'No incomplete zips left';
@@ -203,13 +222,30 @@ function head(state: UnfinishedSheetState): HTMLElement {
   return box;
 }
 
+/** The intro once nothing needs a decision. */
+function decidedIntro(state: UnfinishedSheetState): string {
+  if (state.loadFailed) {
+    return 'The recorder could not check for incomplete zips, so a new recording waits until it can.';
+  }
+  // Every copy may have been freed by itself: then no card is below.
+  return selectShownCards(state).length === 0
+    ? 'Nothing left to decide. You can start the next recording.'
+    : 'Every recording below has a decision. You can start the next recording.';
+}
+
 function intro(state: UnfinishedSheetState): HTMLElement[] {
   const p = el('p', 'intro');
   p.id = 'uz-intro';
+  if (
+    selectCardsToDecide(state).length === 0 &&
+    state.cards.some(isUndecided)
+  ) {
+    p.textContent =
+      'The browser copies whose zip is complete are freed after a finished zip scan. The next recording can start once that is done.';
+    return [p];
+  }
   if (!state.cards.some(isUndecided)) {
-    p.textContent = state.loadFailed
-      ? 'The recorder could not check for incomplete zips, so a new recording waits until it can.'
-      : 'Every recording below has a decision. You can start the next recording.';
+    p.textContent = decidedIntro(state);
     return [p];
   }
   const { incomplete, unknown } = undecidedCounts(state);
@@ -324,6 +360,20 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
       ),
     ];
   }
+  if (card.notice.noRetry) {
+    const row = el('div', 'actions');
+    row.append(
+      button(
+        'btn btn-outline',
+        'new-file',
+        'Save as a new file',
+        card.key,
+        busy
+      ),
+      button('btn btn-loss', 'loss', 'Accept loss', card.key, busy)
+    );
+    return [row];
+  }
   const row = el('div', 'actions three');
   row.append(
     button(
@@ -339,11 +389,105 @@ function cardActions(card: UnfinishedCard, busy: boolean): HTMLElement[] {
   return [row];
 }
 
-function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
-  const box = el(
-    'article',
-    `card st-${card.phase}${card.listed ? '' : ' calm'}`
+function matchedFileName(card: UnfinishedCard): string | null {
+  if (
+    card.zipMatch &&
+    (card.zipMatch.status === 'complete' ||
+      card.zipMatch.status === 'incomplete')
+  ) {
+    return card.zipMatch.fileName;
+  }
+  return card.fileName;
+}
+
+function missingMatchText(
+  match: Extract<CardZipMatch, { status: 'incomplete' }>
+): string {
+  if (match.missingOther === 0) {
+    return `Zip misses ${match.missingImages} image${match.missingImages === 1 ? '' : 's'}`;
+  }
+  const total = match.missingImages + match.missingOther;
+  const imgPart =
+    match.missingImages > 0
+      ? ` (${match.missingImages} image${match.missingImages === 1 ? '' : 's'})`
+      : '';
+  return `Zip misses ${total} file${total === 1 ? '' : 's'}${imgPart}`;
+}
+
+function cardFileBox(card: UnfinishedCard): HTMLElement {
+  const file = el('div', 'file');
+  const names = el('div');
+  const knownName = matchedFileName(card);
+  const hint =
+    knownName === null ? zipNameHintForSession(card.sessionName) : null;
+  names.append(
+    el('span', 'fname mono', knownName ?? hint ?? 'Zip name not known'),
+    el('span', 'fsub', countsText(card))
   );
+  if (hint !== null) {
+    names.append(el('span', 'fsub', ZIP_NAME_HINT_REASON));
+  }
+  file.append(icon('zip'), names);
+  return file;
+}
+
+function uncomparableText(
+  match: Extract<CardZipMatch, { status: 'uncomparable' }>
+): string {
+  switch (match.reason) {
+    case 'folder-unreadable':
+      return "Could not compare: this recording's folder could not be opened.";
+    case 'no-first-action':
+      return "Could not compare: this recording's first action cannot be read.";
+    case 'ambiguous':
+      return 'Could not compare: more than one recording has the same first action.';
+  }
+}
+
+function cardMatchLine(card: UnfinishedCard): HTMLElement | null {
+  if (card.zipMatch?.status === 'complete') {
+    const label = card.zipMatch.endMarkerOnly
+      ? 'Complete, only the end marker is missing.'
+      : `All ${card.zipMatch.filesFound} files matched in this zip.`;
+    return el('div', 'meta', label);
+  }
+  if (card.zipMatch?.status === 'incomplete') {
+    const line = el('div', 'missing');
+    line.append(icon('warn'), el('span', '', missingMatchText(card.zipMatch)));
+    return line;
+  }
+  if (card.zipMatch?.status === 'uncomparable') {
+    return el('div', 'meta', uncomparableText(card.zipMatch));
+  }
+  return null;
+}
+
+function showCardActions(card: UnfinishedCard): boolean {
+  if (card.phase !== 'open') return false;
+  if (card.zipMatch?.status === 'complete' && card.notice === null) {
+    return false;
+  }
+  return true;
+}
+
+function cardClassName(card: UnfinishedCard): string {
+  const tone =
+    card.zipMatch?.status === 'complete'
+      ? ' matched-ok'
+      : card.listed
+        ? ''
+        : ' calm';
+  return `card st-${card.phase}${tone}`;
+}
+
+function cardPhaseSection(card: UnfinishedCard, busy: boolean): HTMLElement[] {
+  if (card.phase === 'writing') return [progress(card)];
+  if (card.phase === 'deleting') return [deleting()];
+  return showCardActions(card) ? cardActions(card, busy) : [];
+}
+
+function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
+  const box = el('article', cardClassName(card));
   box.dataset.key = card.key;
   const { title, duration } = cardHeading(card);
   const top = el('div', 'card-top');
@@ -352,7 +496,7 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
     top,
     el('div', 'meta', `Scenario: ${card.scenarioName || 'none (older layout)'}`)
   );
-  if (!card.listed) {
+  if (!card.listed && card.zipMatch === null) {
     box.append(
       el(
         'div',
@@ -362,26 +506,19 @@ function cardElement(card: UnfinishedCard, busy: boolean): HTMLElement {
     );
   }
   if (isUndecided(card)) {
-    const file = el('div', 'file');
-    const names = el('div');
-    names.append(
-      el('span', 'fname mono', card.fileName ?? 'Zip name not known'),
-      el('span', 'fsub', countsText(card))
-    );
-    file.append(icon('zip'), names);
-    box.append(file);
+    box.append(cardFileBox(card));
+    const matchLine = cardMatchLine(card);
+    if (matchLine !== null) box.append(matchLine);
   }
   if (card.notice) box.append(notice(card.notice.kind, card.notice.text));
-  if (card.phase === 'writing') box.append(progress(card));
-  if (card.phase === 'deleting') box.append(deleting());
-  if (card.phase === 'open') box.append(...cardActions(card, busy));
+  box.append(...cardPhaseSection(card, busy));
   return box;
 }
 
 function dotsOf(state: UnfinishedSheetState): HTMLElement {
   const dots = el('span', 'dots');
   dots.setAttribute('aria-hidden', 'true');
-  for (const c of state.cards) {
+  for (const c of selectShownCards(state)) {
     dots.append(el('i', isUndecided(c) ? '' : 'on'));
   }
   return dots;
@@ -400,12 +537,13 @@ function decidedFoot(state: UnfinishedSheetState): HTMLElement[] {
       ),
     ];
   }
+  const close = button('btn btn-white btn-big', 'close', 'Continue to setup');
+  const shown = selectShownCards(state).length;
+  // Over an empty list (every copy freed by itself) a count says nothing.
+  if (shown === 0) return [close];
   const meta = el('div', 'foot-meta');
-  meta.append(
-    dotsOf(state),
-    el('span', '', `All ${state.cards.length} decided`)
-  );
-  return [meta, button('btn btn-white btn-big', 'close', 'Continue to setup')];
+  meta.append(dotsOf(state), el('span', '', `All ${shown} decided`));
+  return [meta, close];
 }
 
 function completeAllLabel(
@@ -413,9 +551,18 @@ function completeAllLabel(
   open: number,
   busy: boolean
 ): string {
-  if (state.cards.some((c) => c.phase === 'deleting')) return 'Deleting…';
+  // "Accept loss for all" deletes several cards one by one: the count shows
+  // the run moves on. The complete copies freed meanwhile count apart.
+  const deletingCount = selectShownCards(state).filter(
+    (c) => c.phase === 'deleting'
+  ).length;
+  if (deletingCount > 1) return `Deleting, ${deletingCount} left…`;
+  if (deletingCount === 1) return 'Deleting…';
   if (busy) {
-    return state.queue ? `Completing, ${state.queue.length} left…` : 'Writing…';
+    if (state.queue) return `Completing, ${state.queue.length} left…`;
+    return state.cards.some((c) => c.phase === 'writing')
+      ? 'Writing…'
+      : 'Freeing complete copies…';
   }
   return open === 1 ? 'Complete the last zip' : `Complete all ${open}`;
 }
@@ -423,7 +570,8 @@ function completeAllLabel(
 /** Why "Complete all" stopped, naming the card by its title. */
 function queueStopText(state: UnfinishedSheetState): string | null {
   if (state.queueStop === null) return null;
-  const left = state.cards.filter(isUndecided).length;
+  // A complete copy freed by itself needs no decision: not counted.
+  const left = selectCardsToDecide(state).length;
   const still = `${left} still need${left === 1 ? 's' : ''} a decision.`;
   const at = state.cards.find((c) => c.key === state.queueStop?.at);
   return at === undefined
@@ -433,30 +581,65 @@ function queueStopText(state: UnfinishedSheetState): string | null {
 
 /** The foot while a card needs a decision. */
 function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
-  const total = state.cards.length;
-  const open = state.cards.filter((c) => c.phase === 'open').length;
-  const busy = state.cards.some(isBusy);
-  const decided = state.cards.filter((c) => !isUndecided(c)).length;
-  const meta = el('div', 'foot-meta');
-  meta.append(dotsOf(state), el('span', '', `${decided} of ${total} decided`));
-  const parts: HTMLElement[] = [meta];
+  const shown = selectShownCards(state);
+  const parts: HTMLElement[] = [];
+  // While only complete copies are left (waiting or being freed) the list
+  // is empty: a count over it says nothing, and no button applies to it.
+  if (shown.length > 0) {
+    const decided = shown.filter((c) => !isUndecided(c)).length;
+    const meta = el('div', 'foot-meta');
+    meta.append(
+      dotsOf(state),
+      el('span', '', `${decided} of ${shown.length} decided`)
+    );
+    parts.push(meta);
+  }
   const stopNote = queueStopText(state);
   if (stopNote !== null) {
     const note = el('p', 'foot-note', stopNote);
     note.setAttribute('role', 'status');
     parts.push(note);
   }
+  const row = footRow(state, shown);
+  if (row !== null) parts.push(row);
+  const lock = el('p', 'foot-lock');
+  lock.append(
+    icon('lock'),
+    'A new recording can start once each one has a decision.'
+  );
+  parts.push(lock);
+  return parts;
+}
+
+/** The foot's buttons, or null when none applies (an empty list, or one
+ *  of decided cards only while hidden copies are freed): an empty row
+ *  would still take its gap in the foot. */
+function footRow(
+  state: UnfinishedSheetState,
+  shown: readonly UnfinishedCard[]
+): HTMLElement | null {
+  const open = shown.filter((c) => c.phase === 'open').length;
+  const openComplete = shown.filter(
+    (c) => c.phase === 'open' && c.zipMatch?.status === 'complete'
+  ).length;
+  const openToComplete = open - openComplete;
+  const busy = state.cards.some(isBusy);
+  const shownBusy = shown.some(isBusy);
+  // Each button below needs a listed busy card or a listed open one.
+  if (!shownBusy && open === 0) return null;
   const off = busy || open === 0;
   const row = el('div', 'foot-row');
-  row.append(
-    button(
-      'btn btn-primary btn-big',
-      'complete-all',
-      completeAllLabel(state, open, busy),
-      undefined,
-      off
-    )
-  );
+  if (shownBusy || openToComplete > 0) {
+    row.append(
+      button(
+        'btn btn-primary btn-big',
+        'complete-all',
+        completeAllLabel(state, openToComplete, busy),
+        undefined,
+        off || openToComplete === 0
+      )
+    );
+  }
   // With no open card left (the last ones deleting) there is nothing to
   // accept a loss for, so the link goes rather than offer "all 0".
   if (open > 0) {
@@ -470,13 +653,7 @@ function blockingFoot(state: UnfinishedSheetState): HTMLElement[] {
       )
     );
   }
-  const lock = el('p', 'foot-lock');
-  lock.append(
-    icon('lock'),
-    'A new recording can start once each one has a decision.'
-  );
-  parts.push(row, lock);
-  return parts;
+  return row;
 }
 
 function foot(state: UnfinishedSheetState): HTMLElement {
@@ -500,12 +677,218 @@ function groupTitle(label: string, count: number, tone = ''): HTMLElement {
   return group;
 }
 
+function matchProgressLabel(
+  scan: NonNullable<UnfinishedSheetState['matchScan']>
+): string {
+  if (scan.phase === 'indexing' && scan.total > 0) {
+    return `Reading recording ${scan.checked} of ${scan.total}…`;
+  }
+  if (scan.phase === 'zips' && scan.total > 0) {
+    const filesPart =
+      scan.sessionFilesRead > 0
+        ? ` (${scan.sessionFilesRead} file${scan.sessionFilesRead === 1 ? '' : 's'} read)`
+        : '';
+    return `Checked ${scan.checked} of ${scan.total} zip${scan.total === 1 ? '' : 's'}${filesPart}`;
+  }
+  return 'Reading zips…';
+}
+
+function matchSection(
+  state: UnfinishedSheetState,
+  busy: boolean
+): HTMLElement[] {
+  const hasOpen = state.cards.some((c) => c.phase === 'open');
+  // The free's line, then why a pick started no scan (only while a card
+  // is busy, so the sentence stays true).
+  const freeLines = [autoFreeLine(state), busyPickLine(state)].filter(
+    (line): line is HTMLElement => line !== null
+  );
+  if (!hasOpen && state.matchScan === null) return freeLines;
+  const parts: HTMLElement[] = [];
+  if (hasOpen) {
+    const row = el('div', 'actions match-actions');
+    row.append(
+      button(
+        'btn btn-outline',
+        'match-folder',
+        'Pick zips folder',
+        undefined,
+        busy
+      ),
+      button(
+        'btn btn-outline',
+        'match-files',
+        'Pick zip files',
+        undefined,
+        busy
+      )
+    );
+    parts.push(row);
+  }
+  parts.push(...scanLines(state.matchScan), ...freeLines);
+  return parts;
+}
+
+/** Why a pick started no scan while a card is busy. The sheet is redrawn
+ *  as each card settles: only the free's line announces meanwhile, so the
+ *  sentence is visible but not repeated by a screen reader. */
+function busyPickLine(state: UnfinishedSheetState): HTMLElement | null {
+  const refused = selectBusyPickNotice(state);
+  if (refused === null) return null;
+  const line = notice('info', refused);
+  line.removeAttribute('role');
+  return line;
+}
+
+/** The running scan's progress with Cancel, and its notice. */
+function scanLines(scan: UnfinishedSheetState['matchScan']): HTMLElement[] {
+  if (!scan?.running) return scan?.notice ? [notice('info', scan.notice)] : [];
+  const bar = el('div', 'notice n-info match-progress');
+  bar.setAttribute('role', 'status');
+  bar.append(
+    el('p', '', matchProgressLabel(scan)),
+    button('btn btn-outline match-cancel', 'match-cancel', 'Cancel')
+  );
+  if (!scan.notice) return [bar];
+  // Redrawn on every progress step: only the bar announces meanwhile.
+  const note = notice('info', scan.notice);
+  note.removeAttribute('role');
+  return [bar, note];
+}
+
+/** The free in progress, with Stop. Stop stays usable while the pick
+ *  buttons are disabled: it ends the free at once, and only a delete
+ *  already started finishes first. */
+function freeingLine(state: UnfinishedSheetState, left: number): HTMLElement {
+  const stopping = state.autoFreeStatus === 'stopping';
+  const line = el('div', 'notice n-info match-progress');
+  line.setAttribute('role', 'status');
+  line.append(
+    el(
+      'p',
+      '',
+      stopping
+        ? 'Stopping: a copy already being deleted finishes first…'
+        : `Freeing complete copies, ${left} left…`
+    )
+  );
+  if (!stopping) {
+    line.append(button('btn btn-outline match-cancel', 'stop-free', 'Stop'));
+  }
+  return line;
+}
+
+/** When the complete copies that wait are freed. A free a busy card held
+ *  off runs once no card is busy and "Complete all" has ended; the line
+ *  names what holds it now, not what held it once. */
+function waitingUntil(state: UnfinishedSheetState): string {
+  if (state.autoFreeStatus === 'deferred') {
+    if (state.cards.some(isBusy)) {
+      return 'once the write or delete in progress ends';
+    }
+    if (state.queue !== null) return 'once "Complete all" ends';
+  }
+  return 'after the next finished scan';
+}
+
+/** The complete copies freed by themselves after a finished scan: how many
+ *  are left while it runs, how many were freed once it is done, and how
+ *  many wait for the next finished scan (a stopped scan frees nothing). */
+function autoFreeLine(state: UnfinishedSheetState): HTMLElement | null {
+  const { left, freed, waiting } = selectAutoFree(state);
+  if (left > 0) return freeingLine(state, left);
+  const sentences: string[] = [];
+  if (freed > 0) {
+    sentences.push(
+      freed === 1
+        ? '1 recording was complete in its zip and was freed.'
+        : `${freed} recordings were complete in their zip and were freed.`
+    );
+  }
+  // While a scan runs, it is the one that frees them: none waits yet.
+  if (waiting > 0 && state.matchScan?.running !== true) {
+    const when = waitingUntil(state);
+    sentences.push(
+      waiting === 1
+        ? `1 complete copy is freed ${when}.`
+        : `${waiting} complete copies are freed ${when}.`
+    );
+  }
+  return sentences.length > 0 ? notice('ok', sentences.join(' ')) : null;
+}
+
+function appendCardGroup(
+  parts: HTMLElement[],
+  label: string,
+  cards: readonly UnfinishedCard[],
+  busy: boolean,
+  tone = ''
+): void {
+  if (cards.length === 0) return;
+  parts.push(
+    groupTitle(label, cards.length, tone),
+    ...cards.map((c) => cardElement(c, busy))
+  );
+}
+
+function matchedCardGroups(
+  state: UnfinishedSheetState,
+  busy: boolean
+): HTMLElement[] {
+  const parts: HTMLElement[] = [];
+  // Complete copies are freed by themselves and never listed; one is here
+  // only when it was not freed, with the reason on its card.
+  const shown = selectShownCards(state);
+  const undecided = shown.filter(isUndecided);
+  const withMatch = (status: CardZipMatch['status']) =>
+    undecided.filter((c) => c.zipMatch?.status === status);
+  const unchecked = undecided.filter((c) => c.zipMatch === null);
+  const decided = shown.filter((c) => !isUndecided(c));
+  appendCardGroup(
+    parts,
+    'Zip complete, copy kept',
+    withMatch('complete'),
+    busy
+  );
+  appendCardGroup(parts, 'Zip misses files', withMatch('incomplete'), busy);
+  const none = withMatch('none');
+  const uncomparable = withMatch('uncomparable');
+  appendCardGroup(parts, 'No zip found', none, busy, 'calm');
+  appendCardGroup(parts, 'Could not compare', uncomparable, busy, 'calm');
+  appendCardGroup(parts, 'Not checked yet', unchecked, busy, 'calm');
+  appendCardGroup(parts, 'Decided', decided, busy, 'ok');
+  return parts;
+}
+
+function cardGroups(state: UnfinishedSheetState, busy: boolean): HTMLElement[] {
+  if (state.cards.some((c) => c.zipMatch !== null)) {
+    return matchedCardGroups(state, busy);
+  }
+  const parts: HTMLElement[] = [];
+  const shown = selectShownCards(state);
+  const listed = shown.filter((c) => c.listed);
+  const unknown = shown.filter((c) => !c.listed);
+  if (listed.length > 0) {
+    parts.push(
+      groupTitle('Zip incomplete', listed.length),
+      ...listed.map((c) => cardElement(c, busy))
+    );
+  }
+  if (unknown.length > 0) {
+    parts.push(
+      groupTitle('Status unknown, maybe complete', unknown.length, 'calm'),
+      ...unknown.map((c) => cardElement(c, busy))
+    );
+  }
+  return parts;
+}
+
 /** Draw the sheet itself (not its dialog). */
 function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
   const scrollTop = sheet.querySelector('.body')?.scrollTop ?? 0;
   const busy = state.cards.some(isBusy);
   const inner = el('div', 'body-inner');
-  inner.append(...intro(state));
+  inner.append(...intro(state), ...matchSection(state, busy));
   if (state.loadFailed) {
     inner.append(
       notice(
@@ -516,20 +899,7 @@ function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
       )
     );
   }
-  const listed = state.cards.filter((c) => c.listed);
-  const unknown = state.cards.filter((c) => !c.listed);
-  if (listed.length > 0) {
-    inner.append(
-      groupTitle('Zip incomplete', listed.length),
-      ...listed.map((c) => cardElement(c, busy))
-    );
-  }
-  if (unknown.length > 0) {
-    inner.append(
-      groupTitle('Status unknown, maybe complete', unknown.length, 'calm'),
-      ...unknown.map((c) => cardElement(c, busy))
-    );
-  }
+  inner.append(...cardGroups(state, busy));
   const space = spaceLine(state);
   if (space !== null) {
     const line = el('div', 'notice n-warn space-line');
@@ -555,8 +925,12 @@ function guideDialog(
   title.id = 'uz-dialog-title';
   title.tabIndex = -1;
   const big = el('div', 'bigfile');
+  const guideName =
+    matchedFileName(card) ??
+    zipNameHintForSession(card.sessionName) ??
+    "This recording's zip";
   big.append(
-    el('div', 'name mono', card.fileName ?? "This recording's zip"),
+    el('div', 'name mono', guideName),
     el('div', 'sub', `Incomplete. ${cardHeading(card).title}`)
   );
   const col = el('div', 'btn-col');
@@ -686,9 +1060,10 @@ function dialogKeyOf(
 ): string {
   const d = state.dialog;
   if (d === null || cards.length === 0) return '';
-  return d.kind === 'guide'
-    ? `guide:${d.key}:${state.queue?.length ?? ''}`
-    : `loss:${cards.map((c) => c.key).join(',')}`;
+  if (d.kind === 'guide') {
+    return `guide:${d.key}:${state.queue?.length ?? ''}`;
+  }
+  return `${d.kind}:${cards.map((c) => c.key).join(',')}`;
 }
 
 /** On the setup screen, close a dialog whose cards a load dropped, shown
@@ -743,6 +1118,10 @@ const CLICK_ACTS: Record<
   loss: (a, key) => a.askLoss([key]),
   'loss-all': (a) => a.askLoss([]),
   'loss-confirm': (a) => a.confirmLoss(),
+  'match-folder': (a) => a.matchFolder(),
+  'match-files': (a) => a.matchFiles(),
+  'match-cancel': (a) => a.cancelMatch(),
+  'stop-free': (a) => a.stopFree(),
   'dialog-back': (a) => a.closeDialog(),
   'complete-all': (a) => a.completeAll(),
   retry: (a) => a.refresh(),
@@ -810,14 +1189,15 @@ interface SheetStore {
 }
 
 /**
- * Draw the sheet from the current store and follow every store swap; each
- * store loads the list once, when it first shows the setup screen (a new
- * store knows nothing yet, and a load counts every recording folder, which
- * a store that starts recording at once does not need). `onBlocking` hears
+ * Draw the sheet from the store and follow every new recording (the store
+ * reset); each recording loads the list once, when the store first shows
+ * the setup screen (the list may have changed since the last load, and a
+ * load counts every recording folder, which a recording that starts at
+ * once does not need). `onBlocking` hears
  * why the next recording must wait, after each change.
  */
-export function wireUnfinishedSheet<T extends SheetStore>(
-  storeRef: StoreRef<T>,
+export function wireUnfinishedSheet<T extends SheetStore & CountedStore>(
+  liveStore: T,
   roots: UnfinishedSheetRoots,
   actions: UnfinishedSheetActions,
   onBlocking: (block: StartBlock) => void,
@@ -827,7 +1207,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     const d = selectUnfinishedSheet(
-      storeRef.get().getState() as { unfinishedSheet?: UnfinishedSheetState }
+      liveStore.getState() as { unfinishedSheet?: UnfinishedSheetState }
     ).dialog;
     // Escape leaves a dialog; the blocking sheet itself stays.
     if (d?.kind === 'guide') actions.closeGuide();
@@ -836,7 +1216,7 @@ export function wireUnfinishedSheet<T extends SheetStore>(
   roots.sheet.addEventListener('click', onClick);
   roots.dialog.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
-  const stop = followStore(storeRef, (store) => {
+  const stop = followRecordings(liveStore, (store) => {
     let last: UnfinishedSheetState | null = null;
     let lastScreen = '';
     let dialogKey = '';

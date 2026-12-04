@@ -197,6 +197,22 @@
 .uz .group-title.calm {
   color: var(--muted);
 }
+.uz .group-title.ok {
+  color: var(--green);
+}
+.uz .match-progress {
+  align-items: center;
+  justify-content: space-between;
+}
+.uz .match-cancel {
+  min-height: 40px;
+  padding: 6px 14px;
+  flex: none;
+}
+.uz .card.matched-ok {
+  border-left-color: var(--green);
+  background: var(--card-2);
+}
 .uz .group-title .count {
   font-weight: 600;
   letter-spacing: 0;

@@ -4,6 +4,7 @@ import {
   countFolderFiles,
   deleteSessionFolder,
   isFolderName,
+  listSessionFiles,
   listSessionFolders,
   measureFolder,
   openScenarioFolder,
@@ -105,6 +106,21 @@ describe('session folders', () => {
       images: 1,
       bytes: 3,
     });
+  });
+
+  // Why this test matters: zip matching compares every file of a session
+  // folder against the zip writer's relative path mapping and exact byte size,
+  // and tells images apart from other files for the "misses N images" label.
+  it('lists every file under a session folder with zip-relative paths and sizes', async () => {
+    const { appDir } = await app();
+    const folder = await openSessionFolder(appDir, {
+      scenarioName: 'park',
+      sessionName: 'recording-a',
+    });
+    expect(folder && (await listSessionFiles(folder))).toEqual([
+      { relativePath: 'actions/000001.json', size: 2, isImage: false },
+      { relativePath: 'images/1.jpg', size: 1, isImage: true },
+    ]);
   });
 
   // Why this test matters: the lock key must be one per folder across both

@@ -9,6 +9,7 @@
  * @see bar-actions.ts.md
  */
 import type { InspectorModel } from "./inspector-model.js";
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 export type BarAction = "duplicate" | "align" | "copyPosition";
 
@@ -66,7 +67,7 @@ function metres(value: number): string {
 
 function heading(deg: number | null): string {
   if (deg === null || !Number.isFinite(deg)) return "no heading";
-  return `heading ${String(Math.round(((deg % 360) + 360) % 360) % 360)} deg`;
+  return `heading ${String(Math.round(normalizeBearingDeg(deg)) % 360)} deg`;
 }
 
 /**

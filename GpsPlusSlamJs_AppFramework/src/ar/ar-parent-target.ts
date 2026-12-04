@@ -37,7 +37,7 @@ import {
   selectGpsPositions,
   selectZeroReference,
 } from '../state/app-selectors';
-import { isMatureAlignment } from '../state/alignment-maturity';
+import { isMatureAlignment } from '../utils/alignment-maturity';
 import { createGpsExtentTracker } from '../state/gps-extent-tracker';
 import type { SubscribableStore } from '../state/subscribe-to-selector';
 

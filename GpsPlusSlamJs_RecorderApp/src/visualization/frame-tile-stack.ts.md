@@ -8,7 +8,7 @@ Builds the frame-tile stack — a `FrameTileVisualizer` under the alignment-ridi
 
 - `wireFrameTileStack(deps: FrameTileStackDeps): () => void`
   - `deps.arWorldGroup` — the alignment-riding parent, never the scene root (tile poses are raw WebXR).
-  - `deps.storeRef`, `deps.blobSource` (live: the capture cache; replay: the ZIP), `deps.divisor` (`frameTileDisplay.divisor`, the display-texture downscale).
+  - `deps.store`, `deps.blobSource` (live: the capture cache; replay: the ZIP), `deps.divisor` (`frameTileDisplay.divisor`, the display-texture downscale).
   - `deps.maxTiles` — LIVE-ONLY FIFO cap. When omitted the visualizer is constructed with no options object at all (the replay test pins the one-argument call), so the full recorded path stays visible for coverage auditing.
   - Returns the teardown: unsubscribe, then dispose the visualizer.
   - Throws what `wireFrameTileSubscribers` throws, after disposing the visualizer it had already constructed: the call sites treat a wiring failure as best-effort (log and continue) and never receive the teardown, so the disposal has to happen here (PR #412 review).
@@ -26,9 +26,8 @@ Builds the frame-tile stack — a `FrameTileVisualizer` under the alignment-ridi
 ```ts
 const dispose = wireFrameTileStack({
   arWorldGroup,
-  storeRef,
-  blobSource: (imageFile) =>
-    Promise.resolve(liveFrameBlobs.get(imageFile) ?? null),
+  store,
+  blobSource: (imageFile) => Promise.resolve(blobs.get(imageFile) ?? null),
   divisor: options.frameTileDisplay.divisor,
   maxTiles: options.frameTileDisplay.maxTiles, // live only
 });

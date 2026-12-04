@@ -343,9 +343,10 @@ export function rawCameraPose(viewer: ViewerPoseLike | null): Pose | null {
 }
 
 /**
- * Feed every XR frame's raw viewer pose into a new feed, read with
- * `frame.getViewerPose(referenceSpace)` inside the XR callback, which runs
- * before the frame's image capture and depth sampler. The frame's time is
+ * Feed every XR frame's raw viewer pose into a new feed: the pose the frame
+ * loop read once for the frame (`XrFrameContext.pose`), taken in the XR
+ * callback, which runs before the frame's image capture and depth sampler.
+ * The frame's time is
  * `timeOriginMs + elapsed * 1000`, the clock of the captures' `capturedAt`.
  * The returned feed's `dispose` also unregisters the frame callback.
  */
@@ -357,27 +358,10 @@ export function startRelocalizationFeed(
 ): RelocalizationFeed {
   const { feed, frameOwned } = createFeed(options);
   const timeOrigin = options.timeOriginMs ?? performance.timeOrigin;
-  // One warning per run of unreadable frames, not one per frame.
-  let unreadable = false;
-  const unregister = registerXrFrameUpdate(
-    ({ frame, referenceSpace, elapsed }) => {
-      if (feed.isStopped()) return;
-      let pose: Pose | null;
-      try {
-        pose = rawCameraPose(frame.getViewerPose(referenceSpace) ?? null);
-        unreadable = false;
-      } catch (error) {
-        if (!unreadable) {
-          log.warn(
-            `viewer pose unreadable; frames skipped until it reads again: ${String(error)}`
-          );
-        }
-        unreadable = true;
-        pose = null;
-      }
-      frameOwned(timeOrigin + elapsed * 1000, pose);
-    }
-  );
+  const unregister = registerXrFrameUpdate(({ pose, elapsed }) => {
+    if (feed.isStopped()) return;
+    frameOwned(timeOrigin + elapsed * 1000, rawCameraPose(pose));
+  });
   return {
     ...feed,
     dispose() {

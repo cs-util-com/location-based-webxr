@@ -184,6 +184,8 @@ const store = createSlamAppStore({
 - `onWriteFailure` — Invoked when the persistence middleware fails to durably write an action.
 - `enableDevChecks` — Toggle RTK's expensive dev-only Serializable / Immutable checks. Default `true`; set `false` for high-throughput replay.
 - `licenseKey` — Override the bundled community key with a paid license. Validation always runs.
+- `keepOnReset`: Slice keys that survive `resetSlamAppState()`. Every other slice goes back to its initial state, as in a new store; `gpsData` cannot be kept. Use it to record several sessions on one store.
+- `readCompassOptions`: A getter for the compass opt-ins (`SlamAppCompassOptions`), read each time they are applied, so a settings change reaches the next session of the same store. Given, it replaces the fixed compass fields.
 
 ## Recording & Replay
 
@@ -312,7 +314,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
 - **Session lifecycle**
   - `initAR(container, isolationOptions?, features?, callbacks?)` — Start a WebXR AR session with Three.js rendering. `features.requestHitTest` opts the session into the WebXR `hit-test` feature. `callbacks` (`ArSessionCallbacks`) carries ALL per-session host callbacks — `imageCapture`, `tracking` (store + callbacks together), `depth`, `cameraFrame`, `onFrame`, `onSessionEnd`; re-pass it with each session (cleared at session end).
   - `endARSession()` — End the active XR session.
-  - `rebindTrackingStore(store)` — The one mid-session need: swapping the tracking store per recording.
+  - `rebindTrackingStore(store)`: Points the session's tracking at another store. An app that records every session on one store and resets it with `resetSlamAppState()` does not need it.
   - `createEnableGpsArController()` — Headless "Enable GPS AR" orchestration (support check + permission bundling + sensor watches + `initAR`) with observable state; the app renders its own button over it.
   - `getScene()` / `getArWorldGroup()` / `getCamera()` / `getCurrentArPose()` — Access the live scene graph and pose (see [Scene-Graph Convention](#scene-graph-convention)).
   - `SCENE_NODE` — Canonical scene-node names.
@@ -323,7 +325,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `applyChromiumProjectionLayerWorkaround` — Chromium camera-access tab-crash workaround. Always deletes projection-layer hooks (forces `XRWebGLLayer`; required on every affected build incl. Chrome 150) and additionally persists `baseLayer` only on the affected Chrome window (148.0.7778.12 up to 149.0.7821).
   - `validateArCrashIsolationOptions` / `DEFAULT_AR_CRASH_ISOLATION` — XR session-negotiation diagnostic flags.
 - **Frame loops**
-  - `registerXrFrameUpdate(cb)` — Per-frame access to the live `XRFrame` + reference space + session (valid only synchronously inside the callback). Enables app-side hit-test / other WebXR features.
+  - `registerXrFrameUpdate(cb)` — Per-frame access to the live `XRFrame` + reference space + session (valid only synchronously inside the callback), plus `pose`: the viewer pose the loop already read for the frame (`null` when there is none), so a callback never calls `getViewerPose` again. Enables app-side hit-test / other WebXR features.
   - `registerFrameUpdate(cb)` — Renderer-tick callback without XR specifics.
   - `startHitTestReticle(args)` — Turnkey hit-test reticle driver.
 - **Camera & image capture**
@@ -396,7 +398,9 @@ Everything needed to turn a printed QR code into a high-precision position obser
 - **Store factory**
   - `createSlamAppStore(options)` — Composable store factory (see the options list above).
   - `createPersistenceMiddleware(options)` — Middleware factory used internally by `createSlamAppStore`.
-  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates.
+  - `resetSlamAppState()`: Action that returns every slice not named in `keepOnReset` to its initial state, for the next session on the same store. Its type is outside every persisted prefix, so it is never saved.
+  - `SlamAppCompassOptions`: The compass opt-ins a `readCompassOptions` getter returns.
+  - `wireStoreSubscribers(store, deps)` — Bridge store state → visualization updates (lives in `composition/`, re-exported here). A map overlay that passes `isVisible()` is not redrawn or re-centred while hidden; the returned unsubscribe function carries `refreshMap()`, which the caller runs once when the map is shown again.
   - `subscribeToSelector(store, selector, cb)` — Selector-scoped store subscription.
 - **Recording**
   - `recordingReducer` — Recording lifecycle slice (built into the factory).
@@ -408,9 +412,9 @@ Everything needed to turn a printed QR code into a high-precision position obser
   - `captureGpsAnchorSample(options)` — Sample a paired AR pose + GPS point for anchoring.
 - **Replay**
   - `replayRecording(store, blob)` — Replay a ZIP recording into a store.
-  - `ReplayEngine` — Lower-level timed action playback with pause/resume/speed.
-  - `extractActionTimestamp(...)` / `computeInterActionDelay(...)` — Replay timing helpers.
-  - Deep-import `…/state/replay-session` and `…/state/replay-occupancy-subscriber` for the desktop-replay composer — deliberately kept out of this barrel so that importing `state` does not eagerly pull in the AR/scene stack.
+  - `ReplayEngine` — Lower-level timed action playback with pause/resume/speed; `new ReplayEngine({ timestampOf })` paces by an app's own reader (`startReplaySession` takes the same option).
+  - `extractActionTimestamp(...)` / `payloadEpochTimestamp(...)` / `computeInterActionDelay(...)` — Replay timing helpers. `extractActionTimestamp` knows the framework's actions only; an app's reader handles its own timed actions (`payloadEpochTimestamp` for one timed by `payload.timestamp`) and hands every other action to it.
+  - Deep-import `…/composition/replay-session` (also published as `…/state/replay-session`) and `…/state/replay-occupancy-subscriber` for the desktop-replay composer — deliberately kept out of this barrel so that importing `state` does not eagerly pull in the AR/scene stack.
 - **Tracking state**
   - `trackingReducer`, `poseReceived`, `poseLost`, `originReset`, `resetTracking` — The AR tracking state machine.
   - `selectTrackingPhase`, `selectLastValidPose`, `selectLostFrameCount`, `selectLastSensorOrientation` — Tracking selectors.
@@ -476,7 +480,7 @@ H3-based proximity matching for GPS-anchored points.
   - `OcclusionMesh` — Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)` — Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
-  - `GpsEventVisualizer` — Three.js spheres for GPS event positions.
+  - `GpsEventVisualizer` — Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept.
   - `createGpsCompassCubes()` — Cardinal direction indicator cubes.
   - `createTextSprite(options)` — Canvas-backed text sprite.
   - `createCss3dRendererManager()` — CSS3D renderer for HTML-in-3D overlays.
@@ -488,6 +492,13 @@ H3-based proximity matching for GPS-anchored points.
   - `buildCameraFrustum(...)`, `isObjectInCameraFrustum(...)`, `isPointInCameraFrustum(...)`, `isSphereInCameraFrustum(...)`: Visibility tests (general-purpose; the anchors' view gate uses its own test, `isAnchorInView` in `ar/anchor-visibility`).
   - `disposeObject3D(obj)` / `disposeMeshArray(meshes)` — Safe Three.js disposal.
   - `VIS_COLORS` — Consistent color palette for visualizations.
+
+### `composition/`: State Wired to Views
+
+Modules that connect the store to the scene and the maps, kept out of `state/` because they import `visualization/` and `ar/`. Each is deep-imported (no barrel); the old `…/state/<name>` paths re-export them unchanged.
+
+- `wireStoreSubscribers(store, deps)` (`…/composition/store-subscribers`): the store-to-visuals bridge shared by the live and replay paths.
+- `startReplaySession(options)` (`…/composition/replay-session`): desktop replay of a recorded action list: store, replay scene, the bridge above, occupancy reconstruction and a `ReplayEngine` behind one controller; `wireLayers` adds an app's own layers on its scene (the RecorderApp's replay mode is built this way).
 
 ### `core/` — Curated Re-Exports of the Alignment Core
 
@@ -502,6 +513,7 @@ A curated, framework-blessed surface over the closed-source `gps-plus-slam-js`, 
 - `computeFusedPath(inputs)` / `fusedGpsFromOdom(...)` — Compute a fused GPS+odometry path.
 - `createFailureTracker(config)` — Track failure rates with configurable thresholds.
 - `mapWithConcurrencyLimit(items, fn, limit)` — Async map with bounded concurrency.
+- `runAllThenThrow(steps)`: run every teardown step, then rethrow the first error.
 - `geodesicAngleRad(a, b)` — Great-circle angle between two points.
 - `formatFileSize(bytes)` / `listFormatter(items)` — Human-readable sizes and comma/and lists.
 - `validateOptionFields(spec, values)` — Validation for persisted option catalogs.
@@ -555,6 +567,7 @@ src/
 ├── core/           # Curated re-exports of the closed-source alignment core
 ├── sensors/        # GPS, orientation, permissions
 ├── state/          # createSlamAppStore, recording, replay, persistence middleware
+├── composition/    # state wired to views: store subscribers, desktop replay session
 ├── storage/        # OPFS, ZIP export/import, StorageBackend
 ├── geo/            # H3 spatial indexing
 ├── visualization/  # Three.js markers, maps, HUD, camera helpers

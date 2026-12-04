@@ -187,6 +187,20 @@ test("Ctrl+C and Ctrl+V copy a note into another station as one step each, the E
   await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(0);
 });
 
+/**
+ * The name `itemCalled` / `objectTitle` gives a free block: the first
+ * non-blank string among `title`, `name`, `caption` (empty if none).
+ * @param {any} item
+ * @returns {string}
+ */
+function blockName(item) {
+  for (const field of ["title", "name", "caption"]) {
+    const value = item?.[field];
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return "";
+}
+
 test("Ctrl+V stays the browser's in a field, with a menu open and in a dialog, and Cmd+V pastes", async ({
   page,
 }) => {
@@ -204,8 +218,22 @@ test("Ctrl+V stays the browser's in a field, with a menu open and in a dialog, a
   if (from === undefined || to === undefined || note === undefined) {
     throw new Error("the sample has no text note in its first station");
   }
-  const noteName = String(note.title ?? note.caption ?? "").trim();
-  if (noteName === "" || String(from.title ?? "").includes(noteName)) {
+  // Match `itemCalled` / `objectTitle` (first non-blank of title, name,
+  // caption) and `stationTitle(from, 1)` so an empty `title: ""` does not
+  // hide a caption, and compare lowercased because Playwright's string
+  // `hasText` matches case-insensitively.
+  const stationName =
+    typeof from.title === "string" && from.title.trim() !== ""
+      ? from.title.trim()
+      : "Station 1";
+  const noteName = blockName(note);
+  const stationLower = stationName.toLowerCase();
+  const noteLower = noteName.toLowerCase();
+  if (
+    noteName === "" ||
+    stationLower.includes(noteLower) ||
+    noteLower.includes(stationLower)
+  ) {
     throw new Error(
       "the sample's first note needs a title distinct from its station's",
     );
@@ -217,13 +245,19 @@ test("Ctrl+V stays the browser's in a field, with a menu open and in a dialog, a
   await page.locator(`#tree-body [data-select="station:${from.id}"]`).click();
 
   // Why this check matters: a held Ctrl+C repeats its key; it must copy
-  // once (one toast), not flood the page with a toast per repeat.
+  // the selected station once (one toast naming it), not flood the page
+  // with a toast per repeat.
   await page.keyboard.down("Control");
   for (let i = 0; i < 4; i++) await page.keyboard.down("c");
   await page.keyboard.up("c");
   await page.keyboard.up("Control");
+  const stationToast = page.locator(".toast", {
+    hasText: `Copied ${stationName}`,
+  });
+  await expect(stationToast).toHaveCount(1);
   await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(1);
   await oneFrame();
+  await expect(stationToast).toHaveCount(1);
   await expect(page.locator(".toast", { hasText: "Copied" })).toHaveCount(1);
 
   // Why this check matters: the Edit menu's Copy must copy the selected

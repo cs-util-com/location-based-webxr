@@ -11,7 +11,7 @@ codes — this implements all four, and the Drive short form `D/<id>`.
 It lived in the tour viewer until 2026-08-28 while the encoder lived here,
 which is how the two halves of one contract end up drifting. The recorder is
 the second consumer, and it moved next to its encoder rather than being
-copied (plan §3 M-A).
+copied.
 
 ## Public API
 

@@ -584,6 +584,16 @@ describe('rebuildZipWithEntries under the archive caps (K0 milestone review R1)'
     );
   });
 
+  it('reads the directory under the directory cap', async () => {
+    const zip = await deflatedZip({ a: 'a', b: 'b', c: 'c' });
+    const err = await rebuildZipWithEntries(zip, [], {
+      maxDirectoryBytes: 10,
+    }).catch((e: unknown) => e);
+    expect(((err as Error).cause as ArchiveLimitError).kind).toBe(
+      'directory-bytes'
+    );
+  });
+
   it('reads through the capped path even with no options (two records over one payload are refused)', async () => {
     // The default budget's floor is 64 MiB, so a small test cannot reach
     // it; the overlap refusal is what proves the capped read is in use.

@@ -15,6 +15,7 @@ import {
   type GlobeViewPose,
   type GlobeViewSettings,
 } from "gps-plus-slam-globe/view";
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 import { crowdedPins, screenSizePx, sizeShown } from "./globe-visibility.js";
 
@@ -282,7 +283,7 @@ export function steppedView(
   if (key === "ArrowLeft" || key === "ArrowRight") {
     const turned =
       pose.headingDeg + (key === "ArrowRight" ? turnStepDeg : -turnStepDeg);
-    return { ...pose, headingDeg: ((turned % 360) + 360) % 360 };
+    return { ...pose, headingDeg: normalizeBearingDeg(turned) };
   }
   const stepM =
     Math.max(moveMinM, moveShare * aboveGroundM) * (key === "ArrowUp" ? 1 : -1);
