@@ -477,10 +477,9 @@ describe('replay-mode', () => {
   });
 
   it('subscribes the Recorder layers before the shared bridge and the ref point map markers after it', async () => {
-    // Why: Redux calls listeners in subscription order. Before replay mode
-    // ran on the framework session, the frame tiles and the occupancy grid
-    // subscribed before the shared bridge and the ref point map markers
-    // after it; the move must keep that order on every dispatch.
+    // Why: Redux calls listeners in subscription order. The frame tiles and
+    // the occupancy grid subscribe before the shared bridge and the ref point
+    // map markers after it, so each dispatch runs them in that order.
     const { wireFrameTileSubscribers } =
       await import('../visualization/wire-frame-tile-subscribers');
     const controller = await startReplayMode(fakeZipData, makeConfig());
@@ -875,6 +874,40 @@ describe('replay-mode', () => {
     expect(() => controller.dispose()).toThrow('markers unsubscribe failed');
 
     expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes the session when the ref point map markers fail to wire after it started', async () => {
+    // Why: once the session has started it owns the engine, the layers and
+    // the replay scene; a throw before the controller exists would leave
+    // them live with no handle to release them.
+    mockWireRefPointMapMarkers.mockImplementationOnce(() => {
+      throw new Error('markers wiring failed');
+    });
+
+    await expect(startReplayMode(fakeZipData, makeConfig())).rejects.toThrow(
+      'markers wiring failed'
+    );
+
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the Recorder layers already wired when a later layer step throws', async () => {
+    // Why: the session only tears the scene down when wireLayers throws, so
+    // the correction wired before the failing step must be released here.
+    const refSpy = vi
+      .spyOn(refPointVisualizer, 'setSceneSource')
+      .mockImplementationOnce(() => {
+        throw new Error('scene source failed');
+      });
+
+    await expect(startReplayMode(fakeZipData, makeConfig())).rejects.toThrow(
+      'scene source failed'
+    );
+
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(refSpy).toHaveBeenLastCalledWith(null);
     expect(disposeReplayScene).toHaveBeenCalledTimes(1);
   });
 

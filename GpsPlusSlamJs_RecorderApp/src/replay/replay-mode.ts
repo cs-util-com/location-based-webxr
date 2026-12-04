@@ -27,6 +27,7 @@ import type {
 import {
   startReplaySession,
   type ReplaySceneHandles,
+  type ReplaySessionController,
   type ReplaySessionLayers,
 } from 'gps-plus-slam-app-framework/composition/replay-session';
 import type { MapData } from 'gps-plus-slam-app-framework/visualization/map-data';
@@ -208,25 +209,13 @@ export async function startReplayMode(
     onError: config.onError,
   });
 
-  // Subscribed after the session's bridge, as before the move to the
-  // framework session, so the subscriber order on each dispatch is unchanged.
-  const unsubscribeRefPoints = wireRefPointSubscribers(
+  // Subscribed after the session's bridge, so the ref point listeners run
+  // after it on each dispatch.
+  const { unsubscribeRefPoints, refPointMapMarkers } = wireRefPointLayers(
     store,
-    refPointVisualizer
+    session,
+    () => mapOverlayTarget?.getLeafletMap?.() ?? null
   );
-  // Replay's minimap renders the refPoints state through the SAME shared
-  // renderer as the live and summary maps. Late binding: the overlay
-  // attaches via setMapOverlay (which refreshes). The replayed startSession
-  // action carries the ORIGINAL session's start time, so its captures render
-  // red and imported sidecar points green.
-  const refPointMapMarkers = wireRefPointMapMarkers(store, {
-    getMap: () => mapOverlayTarget?.getLeafletMap?.() ?? null,
-    getStartTime: () =>
-      store.getState().recording.sessionMetadata?.startTime ??
-      Number.MAX_SAFE_INTEGER,
-    // In-AR map markers are enlarged for readability.
-    dotSizePx: 20,
-  });
 
   let disposed = false;
 
@@ -291,6 +280,57 @@ export async function startReplayMode(
   return controller;
 }
 
+/**
+ * The ref point subscribers and the replay minimap's ref point markers. The
+ * minimap renders the refPoints state through the SAME shared renderer as
+ * the live and summary maps; the overlay binds late via setMapOverlay
+ * (which refreshes). The replayed startSession action carries the ORIGINAL
+ * session's start time, so its captures render red and imported sidecar
+ * points green. When wiring throws, the started session is disposed and
+ * the error rethrown, since no controller exists yet to release it.
+ */
+function wireRefPointLayers(
+  store: RecorderStore,
+  session: ReplaySessionController,
+  getMap: () => LeafletMap | null
+): {
+  readonly unsubscribeRefPoints: () => void;
+  readonly refPointMapMarkers: ReturnType<typeof wireRefPointMapMarkers>;
+} {
+  let unsubscribeRefPoints: (() => void) | null = null;
+  try {
+    unsubscribeRefPoints = wireRefPointSubscribers(store, refPointVisualizer);
+    const refPointMapMarkers = wireRefPointMapMarkers(store, {
+      getMap,
+      getStartTime: () =>
+        store.getState().recording.sessionMetadata?.startTime ??
+        Number.MAX_SAFE_INTEGER,
+      // In-AR map markers are enlarged for readability.
+      dotSizePx: 20,
+    });
+    return { unsubscribeRefPoints, refPointMapMarkers };
+  } catch (err) {
+    const wired = unsubscribeRefPoints;
+    releaseThenRethrow(err, [() => wired?.(), () => session.dispose()]);
+  }
+}
+
+/**
+ * Run every release step, log a release failure, then rethrow the original
+ * error, so the caller learns why wiring failed.
+ */
+function releaseThenRethrow(
+  err: unknown,
+  steps: ReadonlyArray<() => void>
+): never {
+  try {
+    runAllThenThrow(steps);
+  } catch (releaseErr) {
+    log.warn('Replay release after a failed wiring step failed', releaseErr);
+  }
+  throw err;
+}
+
 // ---------------------------------------------------------------------------
 // Recorder layers on the replay scene
 // ---------------------------------------------------------------------------
@@ -308,71 +348,115 @@ interface RecorderLayerDeps {
  * The Recorder's own layers on the framework replay scene: the AR-space
  * content correction, the ref point scene source, the frame tiles, the
  * occupancy stack and the stats overlay. Each optional layer is
- * best-effort: a failure is logged and replay goes on without it.
+ * best-effort: a failure is logged and replay goes on without it. A step
+ * that throws anyway releases the layers already wired, with the same list
+ * as dispose, and the error is rethrown.
  */
 function wireRecorderLayers(
   scene: ReplaySceneHandles,
   deps: RecorderLayerDeps
 ): ReplaySessionLayers {
   const { store } = deps;
-
-  // AR-space content correction, the same wiring as live: the recorded
-  // relocalization observations move the fused markers and the frame tiles
-  // of the old frame back onto their place, as they did in the session.
-  // The setting is re-read per replay. Best-effort: a wiring failure is
-  // logged inside and replay goes on uncorrected.
-  const correction = wireArSpaceCorrection({
-    arWorldGroup: scene.arWorldGroup,
-    storeRef: createStoreRef(store),
-    enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
-  });
-  const { arContent, onPlaced: onContentPlaced } = correction;
-
-  // The replay scene OWNS its scene graph, so the scene-reading singleton
-  // visualizers must be pointed at the replay references explicitly (the
-  // session does this for the GPS event markers, parented under
-  // markerParent). dispose() restores the live-session default so a later
-  // AR session parents markers correctly again.
-  refPointVisualizer.setSceneSource(() => scene.scene);
-
-  // Frame tiles for add2dImage actions, so the 2D camera frames recorded
-  // during the original session reappear as textured planes in the replay
-  // scene (visualization/frame-tile-stack.ts, the same stack as live). No
-  // tile cap in replay, so the whole path is covered; the display divisor
-  // is re-read per replay so an old recording renders at the current
-  // setting.
+  let correction: ReturnType<typeof wireArSpaceCorrection> | null = null;
   let disposeFrameTiles: (() => void) | null = null;
-  if (deps.frameBlobSource) {
-    try {
-      disposeFrameTiles = wireFrameTileStack({
-        arWorldGroup: scene.arWorldGroup,
-        storeRef: createStoreRef(store),
-        blobSource: deps.frameBlobSource,
-        divisor: loadRecordingOptions().frameTileDisplay.divisor,
-        ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
-      });
-    } catch (err) {
-      log.warn(
-        'Frame tile visualizer wiring skipped; replay continues without frame tiles',
-        err
-      );
-    }
+  let occupancyStack: OccupancyStackHandle | null = null;
+  let stats: { dispose(): void } | null = null;
+  // Every layer is released even when an earlier one throws. The ref point
+  // scene source goes back to the live default BEFORE the session tears the
+  // replay scene down, so no visualizer can parent a marker into a disposed
+  // scene, and a later live AR session gets the default wiring back.
+  const releaseSteps = (): Array<() => void> => [
+    () => disposeFrameTiles?.(),
+    () => occupancyStack?.dispose(),
+    () => stats?.dispose(),
+    () => refPointVisualizer.setSceneSource(null),
+    () => correction?.dispose(),
+  ];
+
+  try {
+    // AR-space content correction, the same wiring as live: the recorded
+    // relocalization observations move the fused markers and the frame
+    // tiles of the old frame back onto their place, as they did in the
+    // session. The setting is re-read per replay. Best-effort: a wiring
+    // failure is logged inside and replay goes on uncorrected.
+    correction = wireArSpaceCorrection({
+      arWorldGroup: scene.arWorldGroup,
+      storeRef: createStoreRef(store),
+      enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
+    });
+
+    // The replay scene OWNS its scene graph, so the scene-reading singleton
+    // visualizers must be pointed at the replay references explicitly (the
+    // session does this for the GPS event markers, parented under
+    // markerParent).
+    refPointVisualizer.setSceneSource(() => scene.scene);
+
+    disposeFrameTiles = wireReplayFrameTiles(scene, deps, correction.onPlaced);
+    occupancyStack = wireReplayOccupancy(scene, store);
+    stats = mountStatsOverlay(deps.container);
+  } catch (err) {
+    releaseThenRethrow(err, releaseSteps());
   }
 
-  // Occupancy stack: recordDepthSample actions re-dispatched during replay
-  // rebuild the voxel grid in the replay scene, through the same stack as
-  // live (visualization/occupancy-stack.ts), at the user's CURRENT
-  // settings: re-quantizable per replay without re-capturing (the depth
-  // cadence likewise). Recordings made before intrinsics capture
-  // carry no projectionMatrix, so their samples are skipped and the grid
-  // simply stays empty. Live occlusion is live-AR-only (replay has no depth
-  // stream); the stack honours only the persistent flag. Best-effort like the
-  // frame tiles above; `loadRecordingOptions` is self-defending (validated
-  // default on any storage error).
-  let occupancyStack: OccupancyStackHandle | null = null;
+  return {
+    markerParent: correction.arContent,
+    mapOverlay: deps.mapOverlay,
+    dispose(): void {
+      runAllThenThrow(releaseSteps());
+    },
+  };
+}
+
+/**
+ * Frame tiles for add2dImage actions, so the 2D camera frames recorded
+ * during the original session reappear as textured planes in the replay
+ * scene (visualization/frame-tile-stack.ts, the same stack as live). No
+ * tile cap in replay, so the whole path is covered; the display divisor is
+ * re-read per replay so an old recording renders at the current setting.
+ * Best-effort: returns null when there is no frame source or wiring fails.
+ */
+function wireReplayFrameTiles(
+  scene: ReplaySceneHandles,
+  deps: RecorderLayerDeps,
+  onContentPlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced']
+): (() => void) | null {
+  if (!deps.frameBlobSource) return null;
+  try {
+    return wireFrameTileStack({
+      arWorldGroup: scene.arWorldGroup,
+      storeRef: createStoreRef(deps.store),
+      blobSource: deps.frameBlobSource,
+      divisor: loadRecordingOptions().frameTileDisplay.divisor,
+      ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
+    });
+  } catch (err) {
+    log.warn(
+      'Frame tile visualizer wiring skipped; replay continues without frame tiles',
+      err
+    );
+    return null;
+  }
+}
+
+/**
+ * Occupancy stack: recordDepthSample actions re-dispatched during replay
+ * rebuild the voxel grid in the replay scene, through the same stack as
+ * live (visualization/occupancy-stack.ts), at the user's CURRENT settings:
+ * re-quantizable per replay without re-capturing (the depth cadence
+ * likewise). Recordings made before intrinsics capture carry no
+ * projectionMatrix, so their samples are skipped and the grid simply stays
+ * empty. Live occlusion is live-AR-only (replay has no depth stream); the
+ * stack honours only the persistent flag. Best-effort like the frame
+ * tiles; `loadRecordingOptions` is self-defending (validated default on
+ * any storage error).
+ */
+function wireReplayOccupancy(
+  scene: ReplaySceneHandles,
+  store: RecorderStore
+): OccupancyStackHandle | null {
   try {
     const replayOptions = loadRecordingOptions();
-    occupancyStack = wireOccupancyStack({
+    return wireOccupancyStack({
       arWorldGroup: scene.arWorldGroup,
       storeRef: createStoreRef(store),
       occupancy: replayOptions.occupancy,
@@ -385,28 +469,8 @@ function wireRecorderLayers(
       'Occupancy grid wiring skipped; replay continues without depth cubes',
       err
     );
+    return null;
   }
-
-  const stats = mountStatsOverlay(deps.container);
-
-  return {
-    markerParent: arContent,
-    mapOverlay: deps.mapOverlay,
-    dispose(): void {
-      // Every layer is released even when an earlier one throws. The ref
-      // point scene source goes back to the live default BEFORE the session
-      // tears the replay scene down, so no visualizer can parent a marker
-      // into a disposed scene, and a later live AR session gets the default
-      // wiring back.
-      runAllThenThrow([
-        () => disposeFrameTiles?.(),
-        () => occupancyStack?.dispose(),
-        () => stats.dispose(),
-        () => refPointVisualizer.setSceneSource(null),
-        () => correction.dispose(),
-      ]);
-    },
-  };
 }
 
 /**
