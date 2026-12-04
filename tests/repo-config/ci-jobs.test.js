@@ -475,6 +475,13 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
     const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
     expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
+    // The job has no checkout, so `gh` needs the token and the repo from the
+    // step's env; without them the dispatch fails and the night runs nothing.
+    const step = nightly.jobs.dispatch.steps.find((s) =>
+      String(s.run ?? '').includes('gh workflow run'),
+    );
+    expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    expect(step?.env?.GH_REPO).toBe('${{ github.repository }}');
     // No branch is picked from the remote's list: main is the only target.
     expect(run).not.toContain('ls-remote');
   });
