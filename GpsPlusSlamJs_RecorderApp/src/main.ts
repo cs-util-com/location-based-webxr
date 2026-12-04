@@ -1416,8 +1416,8 @@ async function enterAr(): Promise<void> {
       // resumes after an origin reset (Case 2), the store's
       // odometryTrackingRestarted reducer clears stale data and accumulates
       // offsets so alignment continues correctly across resets. The store
-      // is the one live store; a new recording resets it and keeps its
-      // tracking slice.
+      // is the one live store; a new recording resets it, tracking slice
+      // included, as a new store started it.
       tracking: {
         store,
         onRestarted: (payload) => {

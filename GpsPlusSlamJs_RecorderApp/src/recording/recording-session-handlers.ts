@@ -471,9 +471,9 @@ export function createRecordingSessionHandlers(
     // The new recording starts on a reset store: every slice outside the
     // recorder's keep-list (`RECORDER_KEEP_ON_RESET`) goes back to its
     // initial state, as in a fresh store, and the views attach again
-    // (`followRecordings`). The kept slices carry the dropdown's scenario,
-    // the screen, and the AR session's tracking, which the
-    // WebXR session keeps feeding into this same store.
+    // (`followRecordings`). The kept slices carry the dropdown's scenario
+    // and the screen. Tracking starts at `initializing`, as in a fresh
+    // store, and the WebXR session keeps feeding this same store.
     const store = deps.getStore();
     store.dispatch(resetSlamAppState());
     const scenarioName =

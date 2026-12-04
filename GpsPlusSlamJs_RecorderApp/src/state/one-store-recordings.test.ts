@@ -21,8 +21,13 @@ import {
   endSession,
   startSession,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
+import {
+  originReset,
+  poseLost,
+  poseReceived,
+} from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { StorageBackend } from 'gps-plus-slam-app-framework/storage/storage-backend';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
 import { createRecorderStore, type RecorderStore } from './recorder-store';
 import {
   compassStoreOptions,
@@ -297,4 +302,29 @@ describe('one store for every recording', () => {
       ).toBe(true);
     }
   );
+
+  it('leaves a tracking loss of the first recording out of the second', () => {
+    // Why this test matters: tracking can be lost, with an origin reset,
+    // when the operator taps Start. A store per recording began the next
+    // recording with fresh tracking, so its first pose was a first
+    // acquisition. Had the one store kept the loss, that first pose would
+    // read as a restart built from the old recording's last pose, and the
+    // app would save a restart action into the new recording.
+    const one = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    for (let i = 0; i < 3; i++) one.dispatch(pose(i));
+    one.dispatch(poseLost());
+    one.dispatch(originReset(null));
+    one.dispatch(resetSlamAppState());
+    one.dispatch(pose(20));
+
+    const fresh = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    fresh.dispatch(pose(20));
+
+    expect(one.getState().tracking.lastRestartedPayload).toBeNull();
+    expect(one.getState().tracking).toEqual(fresh.getState().tracking);
+  });
 });

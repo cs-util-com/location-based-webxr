@@ -1372,8 +1372,8 @@ describe('one store for every recording: the reset', () => {
   it('keeps the app state that outlives a recording and clears the rest', () => {
     // Why this test matters: the recorder resets its one store where it
     // used to build a new one. The screen, the scenario, the unfinished
-    // sheet and live AR tracking must survive it; everything a recording
-    // fills must start empty, as in a new store.
+    // sheet must survive it; everything a recording fills, AR tracking
+    // included, must start empty, as in a new store.
     const store = createRecorderStore({
       storageBackend: new NullStorageBackend(),
     });
@@ -1415,7 +1415,7 @@ describe('one store for every recording: the reset', () => {
     expect(after.routing).toBe(before.routing);
     expect(after.scenario).toBe(before.scenario);
     expect(after.unfinishedSheet).toBe(before.unfinishedSheet);
-    expect(after.tracking).toBe(before.tracking);
+    expect(after.tracking).toEqual(fresh.tracking);
     expect(after.gpsData).toBeNull();
     expect(after.refPoints).toEqual(fresh.refPoints);
     expect(after.sessionExport).toEqual(fresh.sessionExport);

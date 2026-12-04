@@ -37,9 +37,12 @@ exposes a _different_, nullable variant from `sensors/gps.ts`. See
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
   `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
 - `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
-  `scenario`, `routing`, `unfinishedSheet`, `tracking`, `qrDetected` (which
+  `scenario`, `routing`, `unfinishedSheet`, `qrDetected` (which
   clears its own markers on the reset and keeps its history cap) and
   `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md)).
+  `tracking` is not kept: it starts each recording at `initializing`, as a
+  new store did, so a tracking loss or origin reset from the last recording
+  never makes the next recording's first pose a restart.
 - `RECORDER_QR_MAX_HISTORY` — live QR history cap the recorder opts into.
 - `RootState`, `AppDispatch` — convenience type aliases.
 

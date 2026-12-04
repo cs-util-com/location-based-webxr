@@ -175,16 +175,18 @@ export interface RecorderStoreOptions {
 /**
  * The slices that survive `resetSlamAppState`, the reset the live store
  * gets where a new store was built before: the screen, the scenario, the
- * unfinished sheet, live AR tracking, the QR slice (which clears itself on
+ * unfinished sheet, the QR slice (which clears itself on
  * the reset and keeps its history cap) and the recording counter (which
  * the reset moves). Everything else starts each recording as a fresh store
  * would; `gpsData` above all, or the compass opt-ins are not recorded again.
+ * `tracking` starts fresh too, as it did when the AR session was re-pointed
+ * at a new store: a loss or origin reset from the last recording must not
+ * turn the next recording's first pose into a restart.
  */
 export const RECORDER_KEEP_ON_RESET = [
   'scenario',
   'routing',
   'unfinishedSheet',
-  'tracking',
   'qrDetected',
   'recordingCounter',
 ] as const;
