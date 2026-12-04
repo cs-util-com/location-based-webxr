@@ -81,7 +81,9 @@ arWorldGroup, arpose, camera, renderer}`), `getOccupancyGrid()` (or `null`),
   the scene down; a throw after it (marker source, bridge, occupancy
   reconstruction, engine) detaches the bridge and the occupancy layer, restores
   the marker source and releases the app's layers and the scene, then
-  rethrows.
+  rethrows. An occupancy layer that fails part-way releases the visualizers it
+  already built. The start's own error is the one rethrown: a release step
+  that also throws is logged as a warning.
 - **Occupancy refresh** is throttled (`subscribeReplayOccupancy`); the occlusion
   mesh is meshed synchronously on the main thread via `OcclusionMesh.update` (no
   worker) — adequate for desktop replay.

@@ -201,15 +201,7 @@ export function startReplaySession(
   try {
     core = wireSessionCore(store, scene, layers, options);
   } catch (err) {
-    try {
-      runAllThenThrow(releaseSteps(layers));
-    } catch (releaseErr) {
-      log.warn(
-        'Replay session release after a failed start failed',
-        releaseErr
-      );
-    }
-    throw err;
+    rethrowAfterRelease(err, releaseSteps(layers));
   }
   const { engine, unsubscribeStore, occupancy } = core;
 
@@ -330,8 +322,7 @@ function wireSessionCore(
         : null;
     return { engine: createEngine(options), unsubscribeStore, occupancy };
   } catch (err) {
-    runAllThenThrow([() => occupancy?.dispose(), unsubscribeStore]);
-    throw err;
+    rethrowAfterRelease(err, [() => occupancy?.dispose(), unsubscribeStore]);
   }
 }
 
@@ -344,6 +335,23 @@ function createEngine(options: StartReplaySessionOptions): ReplayEngine {
   if (options.onComplete) engine.onComplete(options.onComplete);
   if (options.onError) engine.onError(options.onError);
   return engine;
+}
+
+/**
+ * Release what a failed start built, then rethrow the start's own error. A
+ * failing release is logged, so the caller still learns why the start
+ * failed.
+ */
+function rethrowAfterRelease(
+  err: unknown,
+  steps: ReadonlyArray<() => void>
+): never {
+  try {
+    runAllThenThrow(steps);
+  } catch (releaseErr) {
+    log.warn('Replay session release after a failed start failed', releaseErr);
+  }
+  throw err;
 }
 
 /**
@@ -382,8 +390,7 @@ function wireConsumerLayers(
   try {
     layers = wireLayers(scene);
   } catch (err) {
-    disposeReplayScene();
-    throw err;
+    rethrowAfterRelease(err, [disposeReplayScene]);
   }
   return {
     markerParent: layers.markerParent ?? scene.arWorldGroup,
@@ -413,27 +420,27 @@ function setupOccupancyReconstruction(
   const cellSizeM = config.cellSizeM ?? 0.15;
   const minObservations = config.minObservations ?? 1;
   const grid = new OccupancyGrid({ cellSizeM });
-  const cubes =
-    (config.showCubes ?? true)
-      ? new OccupancyCubesVisualizer(arWorldGroup, { minObservations })
-      : null;
-  const occlusionMesh =
-    (config.showOcclusionMesh ?? true) ? new OcclusionMesh(arWorldGroup) : null;
-
-  const unsubscribe = subscribeReplayOccupancy({
-    store,
-    grid,
-    refreshIntervalMs: config.refreshIntervalMs,
-    onRefresh: (viewerPose) => {
-      cubes?.refresh(grid, viewerPose);
-      occlusionMesh?.update(
-        grid.getOccupiedCells(minObservations),
-        cellSizeM,
-        (cell) => grid.getCellPoint(cell)
-      );
-    },
-    onError: (err) => log.warn('Occupancy refresh failed during replay', err),
-  });
+  // Built one by one so a throw part-way releases what is already built.
+  let cubes: OccupancyCubesVisualizer | null = null;
+  let occlusionMesh: OcclusionMesh | null = null;
+  let unsubscribe: () => void;
+  try {
+    if (config.showCubes ?? true) {
+      cubes = new OccupancyCubesVisualizer(arWorldGroup, { minObservations });
+    }
+    if (config.showOcclusionMesh ?? true) {
+      occlusionMesh = new OcclusionMesh(arWorldGroup);
+    }
+    unsubscribe = subscribeOccupancyRefresh(store, grid, config, {
+      cubes,
+      occlusionMesh,
+    });
+  } catch (err) {
+    rethrowAfterRelease(err, [
+      () => cubes?.dispose(),
+      () => occlusionMesh?.dispose(),
+    ]);
+  }
 
   return {
     grid,
@@ -447,4 +454,33 @@ function setupOccupancyReconstruction(
       ]);
     },
   };
+}
+
+/** Refresh the occupancy visualizers from the replayed depth samples. */
+function subscribeOccupancyRefresh(
+  store: SlamAppStore,
+  grid: OccupancyGrid,
+  config: ReplayOccupancyConfig,
+  views: {
+    readonly cubes: OccupancyCubesVisualizer | null;
+    readonly occlusionMesh: OcclusionMesh | null;
+  }
+): () => void {
+  const { cubes, occlusionMesh } = views;
+  const cellSizeM = config.cellSizeM ?? 0.15;
+  const minObservations = config.minObservations ?? 1;
+  return subscribeReplayOccupancy({
+    store,
+    grid,
+    refreshIntervalMs: config.refreshIntervalMs,
+    onRefresh: (viewerPose) => {
+      cubes?.refresh(grid, viewerPose);
+      occlusionMesh?.update(
+        grid.getOccupiedCells(minObservations),
+        cellSizeM,
+        (cell) => grid.getCellPoint(cell)
+      );
+    },
+    onError: (err) => log.warn('Occupancy refresh failed during replay', err),
+  });
 }

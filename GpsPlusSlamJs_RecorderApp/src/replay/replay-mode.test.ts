@@ -855,7 +855,25 @@ describe('replay-mode', () => {
     expect(() => controller.dispose()).toThrow('tiles dispose failed');
 
     expect(cancelSpy).toHaveBeenCalled();
+    const overlay = vi.mocked(createPerfStatsOverlay).mock.results[0]!
+      .value as ReturnType<typeof createPerfStatsOverlay>;
+    expect(overlay.dispose).toHaveBeenCalledTimes(1);
     expect(refSpy).toHaveBeenLastCalledWith(null);
+    expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose still disposes the session when the ref point map markers fail to unsubscribe', async () => {
+    // Why: the controller marks itself disposed first, so a throw before
+    // the session's dispose would leave the engine, the layers and the
+    // scene live with no way to release them.
+    const controller = await startReplayMode(fakeZipData, makeConfig());
+    mockRefPointMapMarkerWirer.unsubscribe.mockImplementationOnce(() => {
+      throw new Error('markers unsubscribe failed');
+    });
+
+    expect(() => controller.dispose()).toThrow('markers unsubscribe failed');
+
     expect(mockCorrection.dispose).toHaveBeenCalledTimes(1);
     expect(disposeReplayScene).toHaveBeenCalledTimes(1);
   });

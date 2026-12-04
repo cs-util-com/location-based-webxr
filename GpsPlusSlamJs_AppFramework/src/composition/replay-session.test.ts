@@ -311,6 +311,48 @@ describe('startReplaySession', () => {
     expect(disposeReplayScene).toHaveBeenCalledTimes(1);
   });
 
+  it('releases the cubes visualizer when the occupancy setup fails after building it', () => {
+    // Why: a throw part-way through the occupancy setup must not leave the
+    // already built cubes parented and undisposed. The first add (the cubes)
+    // succeeds; the second (the occlusion mesh) throws.
+    const refs = makeSceneRefs();
+    const realAdd = refs.arWorldGroup.add.bind(refs.arWorldGroup);
+    vi.spyOn(refs.arWorldGroup, 'add')
+      .mockImplementationOnce(realAdd)
+      .mockImplementation(() => {
+        throw new Error('occlusion mesh failed');
+      });
+    vi.mocked(initReplayScene).mockReturnValue(refs);
+    const cubesDispose = vi.spyOn(
+      OccupancyCubesVisualizer.prototype,
+      'dispose'
+    );
+
+    expect(() => startReplaySession({ actions: [], container })).toThrow(
+      'occlusion mesh failed'
+    );
+
+    expect(cubesDispose).toHaveBeenCalledTimes(1);
+    expect(disposeReplayScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the layer error when the scene teardown after it also fails', () => {
+    // Why: the caller must learn why the start failed, not that the cleanup
+    // after it failed too.
+    vi.mocked(disposeReplayScene).mockImplementationOnce(() => {
+      throw new Error('teardown failed');
+    });
+    expect(() =>
+      startReplaySession({
+        actions: [],
+        container,
+        wireLayers: () => {
+          throw new Error('layer failed');
+        },
+      })
+    ).toThrow('layer failed');
+  });
+
   it('still releases the layers and the scene when the occupancy layer fails on dispose', () => {
     // Why: a throw early in dispose must not leave the module-wide scene
     // and the app's layers behind; the first error still propagates.

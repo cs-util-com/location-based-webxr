@@ -275,12 +275,15 @@ export async function startReplayMode(
       }
       disposed = true;
 
-      unsubscribeRefPoints();
-      refPointMapMarkers.unsubscribe();
       // The session stops the engine, detaches its bridge, restores the
       // GPS marker scene source, releases the Recorder layers (see
-      // wireRecorderLayers) and tears the replay scene down last.
-      session.dispose();
+      // wireRecorderLayers) and tears the replay scene down last. It runs
+      // even when a ref point teardown throws.
+      runAllThenThrow([
+        unsubscribeRefPoints,
+        () => refPointMapMarkers.unsubscribe(),
+        () => session.dispose(),
+      ]);
       log.info('Replay mode disposed');
     },
   };

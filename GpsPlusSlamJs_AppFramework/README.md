@@ -509,6 +509,7 @@ A curated, framework-blessed surface over the closed-source `gps-plus-slam-js`, 
 - `computeFusedPath(inputs)` / `fusedGpsFromOdom(...)` — Compute a fused GPS+odometry path.
 - `createFailureTracker(config)` — Track failure rates with configurable thresholds.
 - `mapWithConcurrencyLimit(items, fn, limit)` — Async map with bounded concurrency.
+- `runAllThenThrow(steps)`: run every teardown step, then rethrow the first error.
 - `geodesicAngleRad(a, b)` — Great-circle angle between two points.
 - `formatFileSize(bytes)` / `listFormatter(items)` — Human-readable sizes and comma/and lists.
 - `validateOptionFields(spec, values)` — Validation for persisted option catalogs.
