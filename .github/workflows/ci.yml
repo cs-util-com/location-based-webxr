@@ -164,8 +164,8 @@ jobs:
         # stopped answering takes 5 more, Playwright's wait before it force-kills
         # one: the Tour 3D lanes have that room, the page and OsmDemo lanes
         # only when setup took under about 17 min. A green process
-        # coming near its limit reverses the value. A job of several packages
-        # has its own sum in ci-jobs.test.js: one hang fits, two can outrun it.
+        # coming near its limit reverses the value. In a job of several
+        # packages one hang in its fastest package fits; two can outrun it.
         include:
           # About 7 min (CI runs of 2026-11-04).
           - job: libraries

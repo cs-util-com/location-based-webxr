@@ -188,6 +188,16 @@ describe('the workflow stays inside the free plan and never hangs', () => {
     expect(testJob.strategy['fail-fast']).toBe(false);
   });
 
+  // Why this test matters: a caller and its called workflow must not share a
+  // concurrency group (GitHub's reusable-workflow docs): the call would cancel
+  // itself, so the full set never runs and the label reads cancelled, not red.
+  // The group lives in ci.yml alone, which applies it in the label's call too.
+  it('keeps the concurrency group out of the full-ci caller', () => {
+    const label = parse(readFileSync(join(ROOT, '.github/workflows/ci-full-label.yml'), 'utf8'));
+    expect(label).not.toHaveProperty('concurrency');
+    for (const job of Object.values(label.jobs)) expect(job).not.toHaveProperty('concurrency');
+  });
+
 });
 
 // Why: a run on main is the only run that may produce timing numbers, and no
