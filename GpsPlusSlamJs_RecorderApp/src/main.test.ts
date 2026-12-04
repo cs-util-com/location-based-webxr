@@ -108,23 +108,21 @@ const {
       // selectors (and exports like `getImportedRefPoints`) observe
       // the write. Legacy `refPoints/*` actions were removed in
       // 5.7a-3 Option C.
-      if (action?.type === 'refPoints/setImportedRefPointEntries') {
+      const type = action?.type ?? '';
+      if (type === 'refPoints/setImportedRefPointEntries') {
         mockState.refPoints = {
-          entries: action.payload as NonNullable<
+          entries: action?.payload as NonNullable<
             typeof mockState.refPoints
           >['entries'],
         };
-      } else if (
-        action?.type === 'refPoints/resetRefPoints' ||
-        action?.type === 'slamApp/resetState'
-      ) {
+      } else if (type === 'slamApp/resetState') {
         // A reset (a new recording) also drops the packaging slice, as the
         // real store's reset does, so a test sees what a reset drops.
-        if (action.type === 'slamApp/resetState') {
-          delete (mockState as Record<string, unknown>).sessionExport;
-        }
+        delete (mockState as Record<string, unknown>).sessionExport;
         mockState.refPoints = { entries: [] };
-      } else if (action?.type?.startsWith('sessionExport/')) {
+      } else if (type === 'refPoints/resetRefPoints') {
+        mockState.refPoints = { entries: [] };
+      } else if (type.startsWith('sessionExport/')) {
         // The packaging job reads its own start back, so the slice runs its
         // real reducer here (wired in after the imports).
         (mockState as Record<string, unknown>).sessionExport =
@@ -132,10 +130,10 @@ const {
             (mockState as Record<string, unknown>).sessionExport,
             action
           );
-      } else if (action?.type === 'scenario/setCurrentScenarioName') {
+      } else if (type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
-          currentScenarioName: action.payload as string,
+          currentScenarioName: action?.payload as string,
         };
       }
     },

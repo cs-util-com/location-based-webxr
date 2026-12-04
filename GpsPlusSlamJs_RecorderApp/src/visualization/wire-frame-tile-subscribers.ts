@@ -102,8 +102,7 @@ export function wireFrameTileSubscribers(
           // `stale()` means a new recording started (the store was reset)
           // while the fetch was in flight; skip before paying for a
           // decode we'd only discard.
-          if (disposed || stale() || !blob || blob.size < minFrameBytes)
-            return;
+          if (disposed || stale() || !blob || blob.size < minFrameBytes) return;
           const texture = await decodeTexture(blob);
           if (!texture) return;
           // If the subscriber was disposed, or a new recording started

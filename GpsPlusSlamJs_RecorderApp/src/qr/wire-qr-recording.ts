@@ -229,8 +229,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
   // per-frame projection source today, and FOV is near-constant per session
   // (a fresher per-frame projection is open topic F).
   const getProjectionMatrix = () =>
-    store.getState().recording.latestDepthSample?.projectionMatrix ??
-    null;
+    store.getState().recording.latestDepthSample?.projectionMatrix ?? null;
 
   // Level-consuming mode (DEC-7): the SAME frames, but through the tracking
   // controller, which fetches the code's level and votes. The raw record is

@@ -20,9 +20,11 @@ export interface RecordingCounterState {
   readonly value: number;
 }
 
+const initialState: RecordingCounterState = { value: 0 };
+
 const recordingCounterSlice = createSlice({
   name: 'recordingCounter',
-  initialState: { value: 0 } as RecordingCounterState,
+  initialState,
   reducers: {},
   extraReducers: (builder) => {
     // The slice is kept across the reset and moves on it.

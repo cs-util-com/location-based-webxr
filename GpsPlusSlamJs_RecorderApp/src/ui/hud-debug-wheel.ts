@@ -662,12 +662,7 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
         seeded = true;
         seed(store);
       }
-      if (
-        touched.size > 0 &&
-        !applied(store) &&
-        decided &&
-        !flushScheduled
-      ) {
+      if (touched.size > 0 && !applied(store) && decided && !flushScheduled) {
         flushScheduled = true;
         queueMicrotask(() => {
           flushScheduled = false;

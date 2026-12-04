@@ -276,15 +276,15 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     scheduleRefresh();
   };
 
-  const attach = (store: RecorderStore): (() => void) => {
-    let lastSample = store.getState().recording.latestDepthSample;
+  const attach = (recording: RecorderStore): (() => void) => {
+    let lastSample = recording.getState().recording.latestDepthSample;
     // Seed: a sample dispatched before wiring (or surviving in the
     // attached store) is folded in once.
     if (lastSample) {
       handleSample(lastSample);
     }
-    return store.subscribe(() => {
-      const next = store.getState().recording.latestDepthSample;
+    return recording.subscribe(() => {
+      const next = recording.getState().recording.latestDepthSample;
       if (next === lastSample || disposed) {
         return;
       }
