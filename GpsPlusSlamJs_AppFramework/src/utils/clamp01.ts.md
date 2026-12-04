@@ -61,6 +61,16 @@ inputs asserted individually.
 finite value in `[0, 1]`, the function is idempotent, and it preserves order
 (so clamping cannot swap two scores around).
 
+## Callers
+
+Among others:
+
+- `utils/compass-influence-mapping.ts` (the slider's vote weight, after its
+  own non-finite guard) and `utils/percentile.ts` (the percentile `p`, which
+  is finite there). Both inputs are finite, so the only change from their
+  former inline `Math.min(1, Math.max(0, x))` is that `-0` keeps its sign;
+  their tests pin that `-0` still reads as zero.
+
 ## Related
 
 - `GpsPlusSlamJs_Landing/src/clamp01.ts` — the sibling copy, same contract.

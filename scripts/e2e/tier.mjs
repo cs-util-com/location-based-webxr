@@ -6,7 +6,8 @@
 // `developerFiltered`). Read by every package's Playwright config (`grep`,
 // `retries`), by `run-projects.mjs` (whether an empty run passes) and by
 // `scripts/test-timing/run-stage.mjs` (a tier run records no timing row).
-// The tagged set itself is pinned by tests/repo-config/e2e-pr-tier.test.js.
+// The tagged set is held by tests/repo-config/e2e-pr-tier.test.js, by a
+// per-package floor on the count of tagged tests.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';

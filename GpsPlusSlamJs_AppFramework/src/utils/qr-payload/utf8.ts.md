@@ -34,5 +34,5 @@ utf8DecodeTotal(new Uint8Array([0xff])); // null
 - `utf8.test.ts` — direct unit + property coverage: multi-byte round-trips,
   the leading-BOM losslessness regression, invalid-sequence `null` paths.
 - Also covered through the codec suites (`codec-dictionary.test.ts`,
-  `codec-binary-anchor.test.ts`, `codecs.property.test.ts`) — every
-  decode-total property exercises both paths.
+  `codecs.property.test.ts`): every decode-total property exercises both
+  paths.

@@ -104,4 +104,13 @@ describe('compassSettingsFor', () => {
       );
     }
   });
+
+  it('treats -0 as zero: silent, like +0', () => {
+    // Why this test matters: the clamp keeps the sign of a `-0` input, so
+    // only the `=== 0` check makes it silent; a check that told the two
+    // zeros apart would hand the compass a weight of -0.
+    expect(compassSettingsFor(-0, EXPERIMENTS)).toEqual(
+      silentCompassSettings(EXPERIMENTS)
+    );
+  });
 });
