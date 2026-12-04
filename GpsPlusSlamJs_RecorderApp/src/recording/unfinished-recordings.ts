@@ -88,7 +88,11 @@ export type ReleaseProof =
 export type ReleaseOutcome =
   | { readonly kind: 'released' }
   /** Nothing was deleted, for `reason`. */
-  | { readonly kind: 'refused'; readonly reason: ReleaseRefusal };
+  | { readonly kind: 'refused'; readonly reason: ReleaseRefusal }
+  /** The entry was marked released, then a later step failed: part of the
+   *  folder may be gone already, and the next {@link loadUnfinished}
+   *  deletes the rest. */
+  | { readonly kind: 'interrupted' };
 
 type ReleaseRefusal =
   /** The proof does not hold (size differs, nothing written, no confirm). */
@@ -103,7 +107,8 @@ type ReleaseRefusal =
   | 'locked'
   /** This page is recording into the folder right now. */
   | 'recording'
-  /** The list could not be saved or the folder not deleted. */
+  /** A step before the mark failed: the folder could not be read or the
+   *  list not saved. */
   | 'storage-failed';
 
 export interface UnfinishedDeps {
@@ -311,8 +316,10 @@ async function hasMetadata(
  * each only after the one before it succeeded: the entry is marked released
  * (added when the recording had none), this page's handles into the folder
  * are dropped when it is the current one, the folder is deleted, the entry
- * and the kept file handle go. A crash after the mark is finished by the
- * next {@link loadUnfinished}. Never rejects.
+ * and the kept file handle go. A failure before the mark is a
+ * `storage-failed` refusal; one after it is `interrupted`, and the next
+ * {@link loadUnfinished} finishes that release, as after a crash. Never
+ * rejects.
  */
 export async function releaseUnfinished(
   ref: SessionFolderRef,
@@ -321,6 +328,7 @@ export async function releaseUnfinished(
 ): Promise<ReleaseOutcome> {
   if (!proven(proof)) return { kind: 'refused', reason: 'unproven' };
   const key = sessionLockKey(ref);
+  let marked = false;
   try {
     const appDir = await deps.appDir();
     const reason = await refusal(appDir, ref, proof, deps);
@@ -339,11 +347,14 @@ export async function releaseUnfinished(
       sessionName: ref.sessionName,
     };
     await deps.list.markReleased(entry);
+    marked = true;
     await finishRelease(appDir, entry, deps);
     log.info(`Released ${key} (${proof.kind})`);
     return { kind: 'released' };
   } catch (err) {
     log.error(`Could not release ${key}:`, err);
-    return { kind: 'refused', reason: 'storage-failed' };
+    return marked
+      ? { kind: 'interrupted' }
+      : { kind: 'refused', reason: 'storage-failed' };
   }
 }
