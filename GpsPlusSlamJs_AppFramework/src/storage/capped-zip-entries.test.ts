@@ -469,11 +469,95 @@ describe('the overlap check of a capped listing', () => {
     }
   });
 
+  /** A stored zip whose two records share one payload only through a
+   *  local extra field: record b at 0 carries an extra field of
+   *  `extraLength` bytes that holds record a's whole local header, so both
+   *  data ranges start at byte 31 + extraLength. Record a sits at
+   *  `extraLength`, past b's 30 + size lower bound, so the listing's
+   *  check cannot see the overlap. */
+  function sharedPayloadViaExtraField(size: number): Uint8Array {
+    const data = new Uint8Array(size).fill(7);
+    let crc = 0xffffffff;
+    for (const byte of data) {
+      crc ^= byte;
+      for (let k = 0; k < 8; k += 1) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const extraLength = 30 + size + 64;
+    const dataStart = 31 + extraLength;
+    const centralStart = dataStart + size;
+    const out = new Uint8Array(centralStart + 2 * 47 + 22);
+    const view = new DataView(out.buffer);
+    const localHeader = (at: number, name: string, extra: number): void => {
+      view.setUint32(at, 0x04034b50, true);
+      view.setUint16(at + 4, 20, true);
+      view.setUint16(at + 12, 0x21, true);
+      view.setUint32(at + 14, crc, true);
+      view.setUint32(at + 18, size, true);
+      view.setUint32(at + 22, size, true);
+      view.setUint16(at + 26, 1, true);
+      view.setUint16(at + 28, extra, true);
+      out[at + 30] = name.charCodeAt(0);
+    };
+    localHeader(0, 'b', extraLength);
+    view.setUint16(31, 0xcafe, true); // an unknown extra field tag
+    view.setUint16(33, extraLength - 4, true);
+    localHeader(extraLength, 'a', 0); // ends where b's extra field ends
+    out.set(data, dataStart);
+    [
+      ['b', 0],
+      ['a', extraLength],
+    ].forEach(([name, offset], i) => {
+      const at = centralStart + i * 47;
+      view.setUint32(at, 0x02014b50, true);
+      view.setUint16(at + 4, 20, true);
+      view.setUint16(at + 6, 20, true);
+      view.setUint16(at + 14, 0x21, true);
+      view.setUint32(at + 16, crc, true);
+      view.setUint32(at + 20, size, true);
+      view.setUint32(at + 24, size, true);
+      view.setUint16(at + 28, 1, true);
+      view.setUint32(at + 42, offset as number, true);
+      out[at + 46] = (name as string).charCodeAt(0);
+    });
+    const end = centralStart + 2 * 47;
+    view.setUint32(end, 0x06054b50, true);
+    view.setUint16(end + 8, 2, true);
+    view.setUint16(end + 10, 2, true);
+    view.setUint32(end + 12, 2 * 47, true);
+    view.setUint32(end + 16, centralStart, true);
+    return out;
+  }
+
+  it('charges each read in full when two records share data only through an extra field', async () => {
+    // Why: the listing's check spans a record as its 30-byte header plus
+    // its compressed size, a lower bound. Two records whose long local
+    // extra fields put both data ranges at one byte overlap only beyond
+    // that bound, so the check lets them through. What still holds is the
+    // budget: each record has its own offset, so each read is charged in
+    // full, and the archive total bounds what such a layout can inflate.
+    const size = 4000;
+    const files = await listedFiles(sharedPayloadViaExtraField(size));
+    expect(files.map((f) => f.filename)).toEqual(['b', 'a']);
+    const shared = budget();
+    const bytes: Uint8Array[] = [];
+    for (const entry of files) {
+      const blob = await readZipEntryBlob(entry, shared, '');
+      bytes.push(new Uint8Array(await blob.arrayBuffer()));
+    }
+    expect(bytes[0]).toEqual(bytes[1]);
+    expect(bytes[0]!.length).toBe(size);
+    expect(shared.totalBytes).toBe(2 * size);
+  });
+
   it('reads a listed entry without zip.js scanning every earlier read', async () => {
     // Why: zip.js's per-read check compares each read against every range
     // read before on the same reader, n(n-1)/2 comparisons for n reads:
-    // about 90 s of a 60 000-action recording's GPS path read. A listing
-    // already checked once needs no per-read scan.
+    // reading 60 000 small stored entries took about 107 s with it and
+    // 17 s without it. A listing already checked once needs no per-read
+    // scan.
     const [entry] = await listedFiles(
       await deflatedZip({ a: '{"a":1}', b: '{"b":2}' })
     );

@@ -3,8 +3,8 @@
 ## Purpose
 
 Read an untrusted zip under the entry-count and inflated-bytes caps of
-`archive-limits.ts`. The Tour Viewer reads every tour entry through it; `zip-reader.ts`'s action and
-session readers count through it too.
+`archive-limits.ts`. The Tour Viewer reads every tour entry through it;
+`zip-reader.ts`'s action and session readers count through it too.
 
 ## Public API
 
@@ -50,9 +50,9 @@ session readers count through it too.
 - **The total counts DISTINCT data**: a re-read of an entry (the gallery,
   the image planes, a retry) charges only bytes beyond its largest earlier
   read, so showing a photo twice never exhausts the budget.
-- **An entry is known by its local header OFFSET, never its name**: a crafted directory can list one name thousands of
-  times, each copy its own data, and keyed by name every copy after the
-  first was free. One budget therefore serves ONE archive (several
+- **An entry is known by its local header OFFSET, never its name**: a
+  crafted directory can list one name thousands of times, each copy its
+  own data, and keyed by name every copy after the first was free. One budget therefore serves ONE archive (several
   readers of the same bytes agree on offsets; two archives collide).
 - **Two records over one payload are refused**, not charged as a re-read:
   one offset under two names, or a record whose header starts inside
@@ -62,16 +62,29 @@ session readers count through it too.
   - An entry listed by `listZipEntriesCapped` was checked with its whole
     listing, sorted by offset (O(n log n)), from the directory alone: each
     record spans at least its 30-byte local header plus its compressed
-    data, a lower bound, so a well-formed zip is never refused, and two
-    records at one offset always are. Both records of an overlapping pair
+    data, a lower bound, so a well-formed zip is never refused. Two records
+    at one offset are always refused, and so is any overlap within the
+    header plus the compressed size. Both records of an overlapping pair
     are refused, since which one is real is not knowable. Its read passes
     `checkOverlappingEntry: false`.
+  - What the listing's check does not see: an overlap only through a local
+    name, extra field or data descriptor (zip.js's per-read range runs from
+    the data offset, after the local name and extra field, to the end of
+    the data descriptor). Each read of such a record is charged in full
+    under its own offset, so the total inflated stays under the archive's
+    allowance; a test pins that for two records whose data start at one
+    byte. Refusing them too would need a per-read check after the local
+    header read (follow-up note in `docs/`).
   - Any other entry (listed with zip.js's own `getEntries`) gets zip.js's
     per-read `checkOverlappingEntry`, which compares each read with every
     earlier read of the same `ZipReader`: n(n-1)/2 comparisons for n reads.
-    Measured on an i7-1185G7 under Node 24, reading the 60 000 stored
-    action entries of one archive: 107 s with it, 17 s without it. So
-    every production listing goes through the capped one.
+    Measured on an i7-1185G7 under Node 24 (Windows 11, other work running
+    on the machine), reading the 60 000 stored action entries of one
+    archive (about 200 bytes of padding each) directly with `getData`:
+    107 s with the check, 17 s without it. The GPS path read of the same
+    archive (`loadGpsPathFromBlob`) took 125.7 s with it and 14.8 s with
+    this listing's check. So every production listing goes through the
+    capped one.
 - The cap error is rethrown as itself even when zip.js reports the
   aborted stream with an error of its own.
 - **Nothing is collected in page memory**: zip.js
@@ -106,7 +119,9 @@ upgrade that drops it is noticed; huge), a tighter per-call cap, many small bomb
 the total, duplicate NAMES charged separately, two records at one offset
 refused (by zip.js's per-read check for entries it listed; by the listing's
 check, both records, for entries listed here), a record whose header
-starts inside another record's data refused by the listing's check, a
+starts inside another record's data refused by the listing's check, two
+records whose data start at one byte only through a long local extra
+field (which the listing's check does not see) each charged in full, a
 listed entry read without zip.js's per-read scan (and zip.js pinned to
 skip that scan when told to), a crafted end record declaring a 32 MiB directory refused before
 it is read (and the 32 MiB read the uncapped reader makes), re-reads not

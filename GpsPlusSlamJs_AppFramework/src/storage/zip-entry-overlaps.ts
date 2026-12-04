@@ -6,9 +6,11 @@
  * A record spans at least its 30-byte local header plus its compressed
  * data. That is a lower bound on what it really spans (the local name,
  * extra field and data descriptor come on top), so records of a well-formed
- * zip, laid out one after another, never overlap here; two records at one
- * offset, or one whose header starts inside another record's data, always
- * do.
+ * zip, laid out one after another, never overlap here. Two records at one
+ * offset are always found, and so is any overlap within that lower bound.
+ * An overlap only through a local name, extra field or data descriptor is
+ * not: each such record still has its own offset, so the decompression
+ * budget charges each read of it in full.
  */
 
 /** The fixed part of a zip local file header, in bytes. */

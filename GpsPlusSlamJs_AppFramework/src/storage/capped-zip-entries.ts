@@ -10,11 +10,14 @@
  * (the gallery, the image planes, a retry) charges only bytes beyond its
  * largest earlier read. An entry is known by WHERE its data starts (its
  * local header offset), never by its name: a crafted directory can list one
- * name thousands of times. Two directory records whose data overlap - one
- * offset under two names, or a shared-kernel bomb - are refused: once for
- * the whole listing when it is walked here, or by zip.js's own per-read
- * check for an entry listed elsewhere. So one offset never stands for more
- * than one record's data.
+ * name thousands of times. Two records at one offset are always refused,
+ * and so is any overlap within a record's header plus compressed size (the
+ * shared-kernel bomb): once for the whole listing when it is walked here,
+ * or by zip.js's own per-read check for an entry listed elsewhere. So one
+ * offset never stands for more than one record's data. The listing's check
+ * does not see an overlap only through a local name, extra field or data
+ * descriptor; each read of such a record is still charged in full under
+ * its own offset, so the archive total still bounds what is inflated.
  */
 
 import {

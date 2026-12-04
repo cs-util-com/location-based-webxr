@@ -23,11 +23,18 @@ earlier one.
   local header plus its data. The local name, extra field and data
   descriptor come on top, so this is a lower bound read from the directory
   alone. Records of a well-formed zip, written one after another, never
-  overlap under it; two records at one offset, or one whose header starts
-  inside another's data, always do. A record that reaches further only
-  through a longer local header than the directory shows is not found;
-  such a record still has its own offset, so the decompression budget
-  still charges it separately.
+  overlap under it.
+  - Two records at one offset are always found.
+  - Any overlap within the header plus the compressed size is found (a
+    header starting inside another record's data, for one).
+  - An overlap only through a local name, extra field or data descriptor
+    is not found: two records whose long extra fields make both data
+    ranges start at one byte, say. Each such record still has its own
+    offset, so the decompression budget charges each read of it in full
+    and the total inflated stays under the archive's allowance.
+  - Finding those too would need a check per read after zip.js has read
+    the local header; see the follow-up note in `docs/` on the overlap
+    check's local header.
 - Touching records (one ends where the next starts) do not overlap.
 - An unusable value (NaN, negative, fractional, infinite) would compare
   false with everything and so never overlap; such a record is flagged
