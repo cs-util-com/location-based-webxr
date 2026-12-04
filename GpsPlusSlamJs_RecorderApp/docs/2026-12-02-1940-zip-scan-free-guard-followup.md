@@ -25,7 +25,9 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 - The per-file read time and the release time (folder walk and recursive delete) of a real recording on a phone are not measured. The tests sweep them on a fake clock (up to 900 ms per file, a release up to 30 s, 96 copies of 2000 files at 15 ms per file with a 3 s release); the speed on a phone is the open number.
 - A copy whose read stalls costs 20 s on every free, after the others; a folder where every copy stalls costs 20 s per copy, so 96 such copies hold the sheet for about half an hour with every button off. How often a stall happens on a phone (a cloud copy that never downloads, a storage provider that hangs) is not measured.
 
-## A free refused by a busy card is not tried again
+## Where a busy card meets the free
 
-- The free starts only at the end of a finished scan, and it does nothing while another attempt runs. Card buttons stay usable while a scan runs, so a "Complete zip" started then can still be writing when the scan finishes. The complete copies then stay unfreed until the next finished scan.
-- The sheet says so once the write ends ("N complete copies are freed after the next finished scan"), so nothing is held without a reason. A free started again once the busy attempt settles would close the gap without another scan.
+- Card buttons stay usable while a scan runs, but `complete` and `confirmLoss` cancel the scan first, and the pick buttons are disabled while a card is busy. So a card is busy when a free starts only in two windows:
+  - a write or loss started during the `checkSpace` await between a finished scan and its free: the slice holds the free off and marks it deferred, and it runs once that card settles (the end of `complete` or `confirmLoss`, or leaving the guide), so the copies no longer wait for another scan;
+  - a picker opened before a card turned busy and resolving while it is: the pick starts no scan and says why, naming Stop when copies are being freed.
+- The free after a scan can be stopped after the card in progress; the cards it did not reach wait for the next finished scan, as after a cancelled scan.

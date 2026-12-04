@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autoFreeEnded,
   autoFreeStarted,
+  autoFreeStopped,
   cardSettled,
   cardStatsFound,
   cardZipMatched,
@@ -937,5 +939,70 @@ describe('complete copies are freed, not listed', () => {
     expect(keysOf(selectShownCards(lost))).toEqual([keyA, keyB, keyC]);
     expect(keysOf(selectCardsToDecide(lost))).toEqual([keyB, keyC]);
     expect(selectAutoFree(lost)).toEqual({ left: 0, freed: 0, waiting: 0 });
+  });
+
+  // Why this test matters: a long free holds every other button off, so
+  // it must stop on request. Stopping cuts off no card: the one in progress
+  // finishes, and the free's end puts the cards it never reached back to
+  // waiting (hidden, freed after the next finished scan), so no card stays
+  // busy and the buttons come back.
+  it('stops a free after the card in progress and puts the rest back to waiting', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    s = reduce(
+      s,
+      cardZipMatched({
+        key: keyB,
+        match: { ...completeMatch, fileName: 'b.zip' },
+      })
+    );
+    // No free runs: there is nothing to stop.
+    expect(reduce(s, autoFreeStopped()).autoFreeStatus).toBeNull();
+
+    s = reduce(s, autoFreeStarted([keyA, keyB]));
+    s = reduce(s, autoFreeStopped());
+    expect(s.autoFreeStatus).toBe('stopping');
+    expect(s.cards.map((c) => c.phase)).toEqual([
+      'deleting',
+      'deleting',
+      'open',
+    ]);
+
+    s = reduce(s, cardSettled({ key: keyA, phase: 'done', notice: ok }));
+    s = reduce(s, autoFreeEnded());
+    expect(s.autoFreeStatus).toBeNull();
+    expect(s.cards.map((c) => c.phase)).toEqual(['done', 'open', 'open']);
+    expect(s.cards[1]?.notice).toBeNull();
+    expect(keysOf(selectShownCards(s))).toEqual([keyC]);
+    expect(selectAutoFree(s)).toEqual({ left: 0, freed: 1, waiting: 1 });
+  });
+
+  // Why this test matters: a write started between a scan and its free
+  // makes the free refuse (one attempt at a time). That refusal must be
+  // remembered, so the copies are freed once the write settles instead of
+  // waiting for a scan the user may never start. A free refused by a
+  // running scan is that scan's own to do, and a free that starts clears
+  // the mark.
+  it('remembers a free refused by a busy card, not one refused by a running scan', () => {
+    const matched = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    const scanning = reduce(matched, matchScanStarted(1));
+    expect(reduce(scanning, autoFreeStarted([keyA])).autoFreeStatus).toBeNull();
+
+    let s = reduce(matched, writeStarted(keyB));
+    // Nothing complete to free: nothing waits.
+    expect(reduce(s, autoFreeStarted([keyC])).autoFreeStatus).toBeNull();
+    s = reduce(s, autoFreeStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('open');
+    expect(s.autoFreeStatus).toBe('deferred');
+
+    s = reduce(s, cardSettled({ key: keyB, phase: 'done', notice: ok }));
+    s = reduce(s, autoFreeStarted([keyA]));
+    expect(s.cards[0]?.phase).toBe('deleting');
+    expect(s.autoFreeStatus).toBeNull();
   });
 });

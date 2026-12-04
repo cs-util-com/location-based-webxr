@@ -141,6 +141,10 @@ export interface UnfinishedSheetState {
   readonly freeBytes: number | null;
   /** Current or last read-only zip matching scan, or null before any scan. */
   readonly matchScan: MatchScanState | null;
+  /** The automatic free of complete copies: 'stopping' once Stop was
+   *  tapped (it ends after the card in progress), 'deferred' when a busy
+   *  card held a free off (it runs once that card settles), else null. */
+  readonly autoFreeStatus: 'stopping' | 'deferred' | null;
 }
 
 const initialState: UnfinishedSheetState = {
@@ -154,6 +158,7 @@ const initialState: UnfinishedSheetState = {
   dialog: null,
   freeBytes: null,
   matchScan: null,
+  autoFreeStatus: null,
 };
 
 /** A recording folder found without a list entry. */
@@ -448,6 +453,35 @@ function isFreedByItself(c: UnfinishedCard): boolean {
   return isOpenComplete(c) && !failed;
 }
 
+/** Marks the open complete cards among these keys as freed by themselves
+ *  and returns their keys. */
+function markFreeing(
+  state: Draft<UnfinishedSheetState>,
+  keys: readonly string[]
+): Set<string> {
+  const freeing = new Set<string>();
+  for (const key of keys) {
+    const c = find(state, key);
+    if (c === undefined || !isOpenComplete(c)) continue;
+    c.phase = 'deleting';
+    c.autoFree = true;
+    c.notice = null;
+    freeing.add(key);
+  }
+  return freeing;
+}
+
+/** Whether a free would have a card to free among these keys. */
+function namesOpenComplete(
+  state: Draft<UnfinishedSheetState>,
+  keys: readonly string[] | undefined
+): boolean {
+  return (keys ?? []).some((key) => {
+    const c = find(state, key);
+    return c !== undefined && isOpenComplete(c);
+  });
+}
+
 function validatedDialog(
   state: Draft<UnfinishedSheetState>,
   d: SheetDialog
@@ -537,19 +571,37 @@ const unfinishedSheetSlice = createSlice({
      *  scan runs (`isMatchScanRunning`) or another attempt is busy. A
      *  dialog about a card now being freed closes; any other stays. */
     autoFreeStarted(state, action: PayloadAction<readonly string[]>) {
-      if (isMatchScanRunning(state) || state.cards.some(isBusy)) return;
-      const freeing = new Set<string>();
-      for (const key of action.payload ?? []) {
-        const c = find(state, key);
-        if (c === undefined || !isOpenComplete(c)) continue;
-        c.phase = 'deleting';
-        c.autoFree = true;
-        c.notice = null;
-        freeing.add(key);
+      if (isMatchScanRunning(state)) {
+        state.autoFreeStatus = null;
+        return;
       }
+      if (state.cards.some(isBusy)) {
+        if (namesOpenComplete(state, action.payload)) {
+          state.autoFreeStatus = 'deferred';
+        }
+        return;
+      }
+      state.autoFreeStatus = null;
+      const freeing = markFreeing(state, action.payload ?? []);
       const d = state.dialog;
       const names = d === null ? [] : d.kind === 'guide' ? [d.key] : d.keys;
       if (names.some((k) => freeing.has(k))) state.dialog = null;
+    },
+    /** Stop was tapped: the free ends after the card in progress. */
+    autoFreeStopped(state) {
+      if (state.cards.some((c) => c.phase === 'deleting' && c.autoFree)) {
+        state.autoFreeStatus = 'stopping';
+      }
+    },
+    /** The free ended (all done or stopped): a card it did not reach goes
+     *  back to waiting for the next finished scan. */
+    autoFreeEnded(state) {
+      for (const c of state.cards) {
+        if (c.phase !== 'deleting' || !c.autoFree) continue;
+        c.phase = 'open';
+        c.notice = null;
+      }
+      if (state.autoFreeStatus === 'stopping') state.autoFreeStatus = null;
     },
     /** Read-only matching of picked zips started. */
     matchScanStarted(state, action: PayloadAction<number>) {
@@ -736,6 +788,7 @@ const unfinishedSheetSlice = createSlice({
       state.cards = [];
       state.queueStop = null;
       state.matchScan = null;
+      state.autoFreeStatus = null;
     },
   },
 });
@@ -748,6 +801,8 @@ export const {
   writeStarted,
   lossStarted,
   autoFreeStarted,
+  autoFreeStopped,
+  autoFreeEnded,
   matchScanStarted,
   matchScanProgressed,
   cardZipMatched,

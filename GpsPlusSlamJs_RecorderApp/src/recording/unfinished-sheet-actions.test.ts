@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WritableFileHandle } from 'gps-plus-slam-app-framework/storage/save-target';
 import {
   cardStatsFound,
+  isBusy,
   selectAutoFree,
   selectShownCards,
   selectSpaceShortfall,
@@ -1647,6 +1648,19 @@ async function manyFixture(
   return { ...t, keyOf };
 }
 
+/** A release that refuses one recording once as 'locked' (open in another
+ *  tab), and releases everything else. */
+function releaseLockedOnce(sessionName: string) {
+  let refused = false;
+  return vi.fn((ref: { sessionName: string }) => {
+    const refuse = ref.sessionName === sessionName && !refused;
+    refused ||= refuse;
+    return Promise.resolve<ReleaseOutcome>(
+      refuse ? { kind: 'refused', reason: 'locked' } : { kind: 'released' }
+    );
+  });
+}
+
 describe('a finished scan frees the complete copies by itself', () => {
   // Why this test matters: a phone can hold 96 complete copies of
   // thousands of files each, where reading one copy again takes longer
@@ -1886,13 +1900,11 @@ describe('a finished scan frees the complete copies by itself', () => {
   // for the whole run, every card after it was refused unread at once, and
   // with a free after every scan that would repeat on every scan. Each
   // card's read has its own deadline, the stalled card says it was not
-  // read in time, and the next free reads it after the others.
+  // read in time, and the next free reads it after the others: a second
+  // complete card kept open (its first release refused) comes after it in
+  // card order, and is still read before it.
   it('frees the other cards when one card always stalls, and reads that one last', async () => {
-    const t = await manyFixture(
-      4,
-      2,
-      vi.fn(() => Promise.resolve<ReleaseOutcome>({ kind: 'released' }))
-    );
+    const t = await manyFixture(4, 2, releaseLockedOnce('recording-10001'));
     const open = vi.mocked(t.deps.openRecording);
     const answer = open.getMockImplementation()!;
     const stalled = 'recording-10000';
@@ -1907,34 +1919,29 @@ describe('a finished scan frees the complete copies by itself', () => {
 
     await underFakeClock(() => t.actions.matchFolder(), 1000);
 
+    const at = (i: number) => t.card(t.keyOf(i));
     expect(t.deps.release).toHaveBeenCalledTimes(3);
-    expect(t.card(t.keyOf(0))?.phase).toBe('open');
-    expect(t.card(t.keyOf(0))?.zipMatch?.status).toBe('complete');
-    expect(t.card(t.keyOf(0))?.notice?.text).toContain('was not read in time');
-    expect([1, 2, 3].map((i) => t.card(t.keyOf(i))?.phase)).toEqual([
-      'done',
+    expect([0, 1, 2, 3].map((i) => at(i)?.phase)).toEqual([
+      'open',
+      'open',
       'done',
       'done',
     ]);
+    expect(at(0)?.zipMatch?.status).toBe('complete');
+    expect(at(0)?.notice?.text).toContain('was not read in time');
+    expect(at(1)?.notice?.text).toContain('another tab');
 
-    // The next scan's free reads the cut-off card after the others.
-    open.mockImplementation(answer);
-    const { cardZipMatched } = await import('../state/unfinished-sheet-slice');
-    const opened: string[] = [];
-    const scanAnswer = open.getMockImplementation()!;
+    // The next scan's free reads the card that answered before the cut-off
+    // one, though the cut-off one comes first in card order.
+    const freeOpened: string[] = [];
     open.mockImplementation((ref) => {
-      opened.push(ref.sessionName);
-      return scanAnswer(ref);
+      const key = `scenarios/park/${ref.sessionName}`;
+      if (t.card(key)?.phase === 'deleting') freeOpened.push(ref.sessionName);
+      return answer(ref);
     });
-    t.store.dispatch(
-      cardZipMatched({
-        key: t.keyOf(1),
-        match: { status: 'none' },
-      })
-    );
     await t.actions.matchFolder();
-    expect(t.card(t.keyOf(0))?.phase).toBe('done');
-    expect(opened.at(-1)).toBe(stalled);
+    expect(freeOpened).toEqual(['recording-10001', stalled]);
+    expect([0, 1].map((i) => at(i)?.phase)).toEqual(['done', 'done']);
   });
 
   // Why this test matters: a read that never answers must not keep its card
@@ -2120,6 +2127,163 @@ describe('a finished scan frees the complete copies by itself', () => {
     expect(t.card(keyA)?.phase).toBe('open');
     expect(t.card(keyA)?.zipMatch?.status).toBe('incomplete');
     expect(t.card(keyA)?.notice?.text).toContain('gained files');
+  });
+});
+
+/** A release that answers only when `finish()` is called; `started`
+ *  settles once it was called. */
+function heldRelease() {
+  let finish = (): void => undefined;
+  let reached = (): void => undefined;
+  const started = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const release = (): Promise<ReleaseOutcome> =>
+    new Promise((resolve) => {
+      finish = () => resolve({ kind: 'released' });
+      reached();
+    });
+  return { release, started, finish: () => finish() };
+}
+
+describe('the free of complete copies can be stopped and is never left waiting', () => {
+  // Why this test matters: the free starts by itself and holds every other
+  // button off until its last card, which on a slow phone can take very
+  // long, with a reload the only way out. Stop must end it after the card
+  // in progress, release no further card and give the buttons back; the
+  // cards it never reached wait, hidden, for the next finished scan. The
+  // cases sweep the card Stop is tapped on: the first, a middle and the
+  // last one (where nothing is left to stop).
+  it.each([0, 1, 4])(
+    'stops a long free after the card in progress and gives the buttons back (Stop on card %i)',
+    async (stopAt) => {
+      const count = 5;
+      let stop = (): void => undefined;
+      const release = vi.fn((ref: { sessionName: string }) => {
+        if (ref.sessionName === `recording-${10000 + stopAt}`) stop();
+        return Promise.resolve<ReleaseOutcome>({ kind: 'released' });
+      });
+      const t = await manyFixture(count, 2, release);
+      stop = () => t.actions.stopFree();
+
+      await t.actions.matchFolder();
+
+      const freed = stopAt + 1;
+      const indexes = [...Array(count).keys()];
+      expect(release).toHaveBeenCalledTimes(freed);
+      expect(indexes.map((i) => t.card(t.keyOf(i))?.phase)).toEqual(
+        indexes.map((i) => (i < freed ? 'done' : 'open'))
+      );
+      expect(t.sheet().cards.some(isBusy)).toBe(false);
+      expect(t.sheet().autoFreeStatus).toBeNull();
+      expect(
+        indexes.slice(freed).map((i) => t.card(t.keyOf(i))?.notice)
+      ).toEqual(indexes.slice(freed).map(() => null));
+      expect(selectShownCards(t.sheet())).toEqual([]);
+      expect(selectAutoFree(t.sheet())).toEqual({
+        left: 0,
+        freed,
+        waiting: count - freed,
+      });
+    }
+  );
+
+  // Why this test matters: a release is a folder walk and a recursive
+  // delete; cut off halfway it would leave a browser copy half deleted.
+  // Stop tapped while a release runs lets it finish, and its card is freed
+  // completely.
+  it('lets a release already started finish when Stop is tapped', async () => {
+    const t = await freeFixture();
+    const held = heldRelease();
+    vi.mocked(t.deps.release).mockImplementationOnce(held.release);
+
+    const scan = t.scan();
+    await held.started;
+    t.actions.stopFree();
+    expect(t.card(keyA)?.phase).toBe('deleting');
+    held.finish();
+    await scan;
+
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.card(keyA)?.notice?.text).toContain('Browser copy freed');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.sheet().cards.some(isBusy)).toBe(false);
+  });
+
+  // Why this test matters: no release may run while a scan runs. A picker
+  // opened during one scan can be confirmed after that scan's free began; a
+  // scan started then would run beside the releases, and its own free
+  // would be refused. The pick is refused with the reason, as the disabled
+  // pick buttons would, and the free goes on.
+  it.each(['matchFolder', 'matchFiles'] as const)(
+    'starts no scan from a pick that resolves during a free (%s)',
+    async (pick) => {
+      const t = await freeFixture();
+      Object.assign(t.deps.win, {
+        showOpenFilePicker: vi.fn(() =>
+          Promise.resolve([{ kind: 'file', name: 'c.zip' } as never])
+        ),
+      });
+      const held = heldRelease();
+      vi.mocked(t.deps.release).mockImplementationOnce(held.release);
+
+      const scan = t.scan();
+      await held.started;
+      const opens = vi.mocked(t.deps.openRecording).mock.calls.length;
+      await t.actions[pick]();
+
+      expect(t.sheet().matchScan?.running).toBe(false);
+      expect(t.sheet().matchScan?.notice).toContain(
+        'Complete copies are still being freed, so no scan was started.'
+      );
+      expect(vi.mocked(t.deps.openRecording).mock.calls.length).toBe(opens);
+
+      held.finish();
+      await scan;
+      expect(t.deps.release).toHaveBeenCalledTimes(2);
+      expect(t.card(keyA)?.phase).toBe('done');
+      expect(t.card(keyB)?.phase).toBe('done');
+    }
+  );
+
+  // Why this test matters: a write started between a scan and its free
+  // (while the free space is read) makes the free refuse, since one attempt
+  // runs at a time. The complete copies must then be freed once the write
+  // settles, each still on a fresh read, instead of waiting for a scan the
+  // user may never start.
+  it('frees the complete copies once a write that held the free off settles', async () => {
+    const t = await freeFixture();
+    let finishWrite = (): void => undefined;
+    vi.mocked(t.deps.complete).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve(written());
+        })
+    );
+    let writing: Promise<void> = Promise.resolve();
+
+    await t.scan(() => {
+      writing = t.actions.complete(keyA, 'same-file');
+    });
+    await vi.waitFor(() => expect(t.deps.complete).toHaveBeenCalled());
+    expect(t.card(keyA)?.phase).toBe('writing');
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect(t.sheet().autoFreeStatus).toBe('deferred');
+
+    finishWrite();
+    await writing;
+
+    expect(t.card(keyA)?.phase).toBe('done');
+    expect(t.deps.release).toHaveBeenCalledWith(B, {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 4,
+      filesFound: 4,
+    });
+    expect(t.card(keyB)?.phase).toBe('done');
+    expect(t.sheet().autoFreeStatus).toBeNull();
   });
 });
 
