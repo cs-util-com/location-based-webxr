@@ -402,3 +402,92 @@ describe('a crafted end record declaring a huge central directory (K0 milestone 
     expect(crafted.largestRead()).toBeGreaterThanOrEqual(DECLARED);
   });
 });
+
+describe('the overlap check of a capped listing', () => {
+  /** Two 600 KiB records, with record b's local header offset (central
+   *  directory +42) rewritten to `offsetOfB(offsetOfA)`. */
+  async function craftedPair(
+    offsetOfB: (offsetOfA: number) => number
+  ): Promise<Uint8Array> {
+    const crafted = (
+      await deflatedZip({
+        a: new Uint8Array(600 * 1024),
+        b: new Uint8Array(600 * 1024),
+      })
+    ).slice();
+    const view = new DataView(crafted.buffer);
+    const central: number[] = [];
+    for (let i = 0; i + 4 <= crafted.length; i += 1) {
+      if (view.getUint32(i, true) === 0x02014b50) central.push(i);
+    }
+    const offsetOfA = view.getUint32(central[0]! + 42, true);
+    view.setUint32(central[1]! + 42, offsetOfB(offsetOfA), true);
+    return crafted;
+  }
+
+  async function listedFiles(zip: Uint8Array): Promise<FileEntry[]> {
+    const reader = new ZipReader(new Uint8ArrayReader(zip));
+    return (await listZipEntriesCapped(reader)).filter(
+      (e: Entry): e is FileEntry => !e.directory
+    );
+  }
+
+  function budget(): DecompressionBudget {
+    return new DecompressionBudget({
+      maxEntryBytes: MiB,
+      maxTotalBytes: 100 * MiB,
+    });
+  }
+
+  it('refuses every read of two listed records at one offset', async () => {
+    // Why: the budget keys on the offset, so two records at one offset
+    // would read one payload twice for the price of once. The listing
+    // finds them before any read, and neither is read: which one is the
+    // real record is not knowable from the archive.
+    const [a, b] = await listedFiles(await craftedPair((offset) => offset));
+    for (const entry of [a!, b!]) {
+      const err = await readZipEntryBlob(entry, budget(), '').catch(
+        (e: unknown) => e
+      );
+      expect((err as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    }
+  });
+
+  it('refuses a listed record whose header starts inside another record', async () => {
+    // Why: a record pointing into another record's data (the shared-kernel
+    // shape) overlaps it even at a different offset; the listing's own
+    // sizes show it, so it is refused as an overlap before any byte of it
+    // is read, not left to whatever zip.js finds at that offset.
+    const [a, b] = await listedFiles(
+      await craftedPair((offset) => offset + 40)
+    );
+    for (const entry of [a!, b!]) {
+      const err = await readZipEntryBlob(entry, budget(), '').catch(
+        (e: unknown) => e
+      );
+      expect((err as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    }
+  });
+
+  it('reads a listed entry without zip.js scanning every earlier read', async () => {
+    // Why: zip.js's per-read check compares each read against every range
+    // read before on the same reader, n(n-1)/2 comparisons for n reads:
+    // about 90 s of a 60 000-action recording's GPS path read. A listing
+    // already checked once needs no per-read scan.
+    const [entry] = await listedFiles(
+      await deflatedZip({ a: '{"a":1}', b: '{"b":2}' })
+    );
+    const seen: unknown[] = [];
+    const getData = entry!.getData.bind(entry);
+    entry!.getData = ((writer: unknown, options?: unknown) => {
+      seen.push(options);
+      return getData(writer as never, options as never);
+    }) as typeof entry.getData;
+    expect(await readZipEntryText(entry!, budget())).toBe('{"a":1}');
+    expect(seen).toHaveLength(1);
+    expect(
+      (seen[0] as { checkOverlappingEntry?: boolean } | undefined)
+        ?.checkOverlappingEntry
+    ).not.toBe(true);
+  });
+});

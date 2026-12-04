@@ -29,6 +29,9 @@ vi.mock('@zip.js/zip.js', async (importOriginal) => {
           filename: 'session.json',
           directory: false,
           offset: 0,
+          // Every zip.js entry carries its compressed size; the listing's
+          // overlap check refuses a record without a usable one.
+          compressedSize: 10,
           uncompressedSize: 10,
           // zip.js's contract for a WritableStream writer (what the
           // counted read passes): write every chunk, then close it.

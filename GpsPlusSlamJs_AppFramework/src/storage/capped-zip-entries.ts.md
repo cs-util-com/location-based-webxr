@@ -3,8 +3,7 @@
 ## Purpose
 
 Read an untrusted zip under the entry-count and inflated-bytes caps of
-`archive-limits.ts` (tour kit plan K0, cold-review finding F1). The Tour
-Viewer reads every tour entry through it; `zip-reader.ts`'s action and
+`archive-limits.ts`. The Tour Viewer reads every tour entry through it; `zip-reader.ts`'s action and
 session readers count through it too.
 
 ## Public API
@@ -15,8 +14,12 @@ session readers count through it too.
   `DEFAULT_ARCHIVE_LIMITS.maxEntries`). zip.js has read the directory's
   bytes whole by then, so the count bounds entry OBJECTS, not those bytes:
   build the reader with the single-read cap
-  (`new ByteSourceReader(source, limits.maxDirectoryBytes)`, K0 milestone
-  review R4).
+  (`new ByteSourceReader(source, limits.maxDirectoryBytes)`). The listing's
+  file records are then checked for overlaps once
+  (`overlappingRecords`, `zip-entry-overlaps.ts`); the verdict is kept per
+  entry for the readers below. Directory records are never read, so they
+  are left out (a test zip that lists 20 001 names at offset 0 still
+  lists).
 - `class DecompressionBudget`
   - `new DecompressionBudget({ maxEntryBytes, maxTotalBytes })` -
     `RangeError` for a cap that is not a positive safe integer.
@@ -26,9 +29,12 @@ session readers count through it too.
   - `charge(key, written, entryCap)` - called by the readers below as
     bytes arrive; throws `ArchiveLimitError('entry-bytes' | 'total-bytes')`.
 - `readZipEntryBlob(entry, budget, mimeType, maxEntryBytes?)` - one entry
-  inflated to a Blob of the given type.
+  inflated to a Blob of the given type. Throws zip.js's
+  `ERR_OVERLAPPING_ENTRY` message for an entry its listing found
+  overlapping another record, before any byte is read.
 - `readZipEntryText(entry, budget, maxEntryBytes?)` - one entry inflated and
-  decoded as UTF-8 (pass `maxTextEntryBytes` for JSON).
+  decoded as UTF-8 (pass `maxTextEntryBytes` for JSON); refuses an
+  overlapping entry the same way.
 
 ## Invariants
 
@@ -44,19 +50,31 @@ session readers count through it too.
 - **The total counts DISTINCT data**: a re-read of an entry (the gallery,
   the image planes, a retry) charges only bytes beyond its largest earlier
   read, so showing a photo twice never exhausts the budget.
-- **An entry is known by its local header OFFSET, never its name** (K0
-  milestone review R3): a crafted directory can list one name thousands of
+- **An entry is known by its local header OFFSET, never its name**: a crafted directory can list one name thousands of
   times, each copy its own data, and keyed by name every copy after the
   first was free. One budget therefore serves ONE archive (several
   readers of the same bytes agree on offsets; two archives collide).
 - **Two records over one payload are refused**, not charged as a re-read:
-  every read passes zip.js's `checkOverlappingEntry`, so one offset under
-  two names, or the shared-kernel bomb, fails with zip.js's
-  `ERR_OVERLAPPING_ENTRY` before inflating. Without it, keying on the
-  offset would have made thousands of records at ONE offset free.
+  one offset under two names, or a record whose header starts inside
+  another record's data (the shared-kernel bomb), fails with zip.js's
+  `ERR_OVERLAPPING_ENTRY` message before inflating. Without it, keying on
+  the offset would have made thousands of records at ONE offset free.
+  - An entry listed by `listZipEntriesCapped` was checked with its whole
+    listing, sorted by offset (O(n log n)), from the directory alone: each
+    record spans at least its 30-byte local header plus its compressed
+    data, a lower bound, so a well-formed zip is never refused, and two
+    records at one offset always are. Both records of an overlapping pair
+    are refused, since which one is real is not knowable. Its read passes
+    `checkOverlappingEntry: false`.
+  - Any other entry (listed with zip.js's own `getEntries`) gets zip.js's
+    per-read `checkOverlappingEntry`, which compares each read with every
+    earlier read of the same `ZipReader`: n(n-1)/2 comparisons for n reads.
+    Measured on an i7-1185G7 under Node 24, reading the 60 000 stored
+    action entries of one archive: 107 s with it, 17 s without it. So
+    every production listing goes through the capped one.
 - The cap error is rethrown as itself even when zip.js reports the
   aborted stream with an error of its own.
-- **Nothing is collected in page memory** (K0 milestone review R5): zip.js
+- **Nothing is collected in page memory**: zip.js
   writes into the counter's writable (`getData` accepts a
   `WritableStream`), and the counter's readable feeds
   `Response.blob()` (a browser assembles it outside the JS heap) or
@@ -86,7 +104,10 @@ lies (understated above the cap: the cap fires before zip.js's own check
 would; understated below it: zip.js's check fires first, pinned so an
 upgrade that drops it is noticed; huge), a tighter per-call cap, many small bombs stopped at
 the total, duplicate NAMES charged separately, two records at one offset
-refused, a crafted end record declaring a 32 MiB directory refused before
+refused (by zip.js's per-read check for entries it listed; by the listing's
+check, both records, for entries listed here), a record whose header
+starts inside another record's data refused by the listing's check, a
+listed entry read without zip.js's per-read scan, a crafted end record declaring a 32 MiB directory refused before
 it is read (and the 32 MiB read the uncapped reader makes), re-reads not
 double-charged, `forArchive`, cap validation, and
 the uncapped zip.js read it replaces inflating the whole bomb.
