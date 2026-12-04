@@ -14,6 +14,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { GpsCoord } from 'gps-plus-slam-app-framework/types/geo-types';
 import type * as StoreModule from './state/recorder-store';
+import type * as UnfinishedAppModule from './recording/unfinished-recordings-app';
+import type * as PendingExportsModule from './storage/pending-exports';
 
 // Use vi.hoisted to define mock state that can be used inside vi.mock factory
 const {
@@ -226,9 +228,7 @@ vi.mock('./ui/toast', () => ({
 // The list of incomplete zips the Start guard reloads; the start block
 // tests set its answer.
 vi.mock('./recording/unfinished-recordings-app', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('./recording/unfinished-recordings-app')
-  >()),
+  ...(await importOriginal<typeof UnfinishedAppModule>()),
   loadUnfinishedRecordings: vi.fn(),
 }));
 
@@ -267,9 +267,8 @@ vi.mock('./storage/scenario-zip-export', () => ({
 // The durable not-yet-packaged list touches OPFS, absent here.
 vi.mock('./storage/pending-exports', async (importOriginal) => ({
   // The sheet slice's reducer checks the entries with the real guard.
-  isPendingExport: (
-    await importOriginal<typeof import('./storage/pending-exports')>()
-  ).isPendingExport,
+  isPendingExport: (await importOriginal<typeof PendingExportsModule>())
+    .isPendingExport,
   pendingExportStore: {
     list: vi.fn().mockResolvedValue([]),
     add: vi.fn().mockResolvedValue([]),
