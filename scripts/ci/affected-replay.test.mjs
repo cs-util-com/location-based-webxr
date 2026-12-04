@@ -4,7 +4,7 @@
 // history does not support.
 import { describe, expect, it } from 'vitest';
 
-import { formatReplay, mergeListArgs, summarizeReplay } from './affected-replay.mjs';
+import { firstMainLine, formatReplay, mergeListArgs, summarizeReplay } from './affected-replay.mjs';
 
 /** @param {Partial<import('./affected.mjs').Affected>} over */
 const result = (over) => ({
@@ -68,5 +68,13 @@ describe('the merges the replay reads', () => {
       '80',
       'origin2/main',
     ]);
+  });
+});
+
+describe('the main line the replay reads by default', () => {
+  // The GitHub remote is origin2 in some clones and origin in others.
+  it('takes the first main line this clone resolves', () => {
+    expect(firstMainLine((ref) => ref === 'origin/main' || ref === 'main')).toBe('origin/main');
+    expect(firstMainLine(() => false)).toBeNull();
   });
 });

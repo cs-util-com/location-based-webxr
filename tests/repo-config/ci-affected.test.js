@@ -68,7 +68,15 @@ describe('every folder the design system serves is a served edge', () => {
 });
 
 describe('config files and Playwright specs read only packages the selector links', () => {
-  const PEER = /\.\.\/(GpsPlusSlamJs_[A-Za-z]+)/g;
+  // `../GpsPlusSlamJs_X` and `join(here, '..', 'GpsPlusSlamJs_X')`, by the whole name.
+  const PEER = /\.\.(?:\/|['"]\s*,\s*['"])(GpsPlusSlamJs_[A-Za-z0-9]+)/g;
+
+  it('finds a peer by relative path and by path segments, by its whole name', () => {
+    const peers = (/** @type {string} */ text) => [...text.matchAll(PEER)].map((m) => m[1]);
+    expect(peers(`import x from '../GpsPlusSlamJs_Globe/src/a.js';`)).toEqual(['GpsPlusSlamJs_Globe']);
+    expect(peers(`join(here, "..", "GpsPlusSlamJs_Osm3D", "src")`)).toEqual(['GpsPlusSlamJs_Osm3D']);
+    expect(peers(`path.join(root, '..' , 'GpsPlusSlamJs_Osm')`)).toEqual(['GpsPlusSlamJs_Osm']);
+  });
   /** A package's configs (its top-level files and `config/`) and its Playwright folder and configs. */
   const isConfig = (/** @type {string} */ rel) =>
     !rel.includes('/') ||

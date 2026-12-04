@@ -25,12 +25,20 @@
     folders deliberately left out (none), each with its reason.
   - `describeAffected(result, base)`: the one human line;
     `stepSummary(result, base)`: that line and the JSON, as Markdown.
-  - `changedPathsArgs(base)`: the `git diff` arguments the CLI runs.
+  - `affectedSince({ base, readChanged, packages, stageOf, jobs })`: the
+    selection for the diff `readChanged(base)` returns; when it throws (a
+    base the runner has not fetched, or not a commit), the whole set with
+    the reason `the diff against <base> (unreadable)`.
+  - `changedPathsArgs(base, head = 'HEAD')`: the `git diff` arguments the
+    CLI and the replay run (`-z`, `--no-renames`, the base after
+    `--end-of-options`); `parseChangedPaths(stdout)`: those paths, split on
+    NUL, verbatim.
   - CLI: `node scripts/ci/affected.mjs [--base <commit>] [--step-summary]`
     prints the line, then one JSON line `{ base, ...result }`; with
     `--step-summary` it also appends `stepSummary` to the file
     `GITHUB_STEP_SUMMARY` names. The base defaults to `HEAD^`. An unknown
-    argument prints the usage and exits 2; a base git cannot read throws.
+    argument prints the usage and exits 2; a base git cannot read prints
+    the whole set, so the selector never turns a run red over its base.
 - How it decides, in order:
   - a path under `.github/workflows/` or `scripts/`, or a path the local
     selection ([select.mjs](../test-changed/select.mjs.md)) sends to the
@@ -64,9 +72,14 @@
     dependent and server of a selected package, and the path order does not
     matter (the property tests);
   - the diff lists renames as a delete and an add (`--no-renames`), so a file
-    moved out of a package still selects it;
-  - the base: a pull request's base commit, else `HEAD^` (a push to `main`
-    or a dispatch, whose `HEAD^` is the previous commit, not the merge base).
+    moved out of a package still selects it, and each path verbatim (`-z`),
+    so a path with non-ASCII characters still names its package;
+  - the reason for the whole set is the first path in the diff that forced
+    it, by the local rule or the overlay;
+  - the base the `select` job passes: the tier step's (a pull request's
+    base, a dispatch's input, else a dispatch's merge base with main), then
+    a push's previous tip, then `HEAD^`; a base too close to the head would
+    select too little.
 - Example: an EditorKit change prints
   `ci-affected: vs <base> - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), tour-static-unit, tour-dom-1, ...`.
 - Tests:

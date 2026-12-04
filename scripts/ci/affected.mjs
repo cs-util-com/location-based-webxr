@@ -170,12 +170,16 @@ export function affected({ changed, packages, stageOf, jobs }) {
     jobs: everyJob(jobs),
   });
 
-  for (const p of paths) {
-    if (ciForcesWholeSet(p)) return whole(p);
-    if (selectPackages({ trackedChanges: [p], untracked: [], packageDirs: dirs }).mode === 'all') return whole(p);
-  }
+  // The reason is the first path in the diff that forced the whole set:
+  // selectPackages stops at the first path it cannot narrow, and the CI
+  // overlay may have hit an earlier one.
   const selection = selectPackages({ trackedChanges: paths, untracked: [], packageDirs: dirs });
-  if (selection.mode === 'all') return whole(selection.reason);
+  const ciForced = paths.findIndex(ciForcesWholeSet);
+  if (selection.mode === 'all') {
+    const localForced = paths.indexOf(selection.reason);
+    return whole(ciForced >= 0 && ciForced < localForced ? paths[ciForced] : selection.reason);
+  }
+  if (ciForced >= 0) return whole(paths[ciForced]);
 
   const direct = selection.packages.filter((d) => paths.some((p) => p.startsWith(`${d}/`) && !isPackageDocMarkdown(p)));
   const selected = closure(selection.packages, packages);
@@ -259,15 +263,61 @@ export function stepSummary(result, base) {
 }
 
 /**
- * `git` arguments listing the paths changed between `base` and HEAD. Renames
- * are listed as a delete and an add, so a file moved out of a package still
- * selects it.
+ * The selection for the diff between `base` and HEAD. A diff that cannot be
+ * read (a base the runner has not fetched, or not a commit) runs the whole
+ * set: what changed is unknown, and a red selector would turn the run red.
+ *
+ * @param {object} input
+ * @param {string} input.base
+ * @param {(base: string) => string[]} input.readChanged - the changed paths; throws when git cannot read them
+ * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} input.packages
+ * @param {Readonly<Record<string, string>>} input.stageOf
+ * @param {readonly import('./jobs.mjs').CiJob[]} input.jobs
+ * @returns {Affected}
+ */
+export function affectedSince({ base, readChanged, packages, stageOf, jobs }) {
+  /** @type {string[]} */
+  let changed;
+  try {
+    changed = readChanged(base);
+  } catch {
+    return {
+      mode: 'all',
+      reason: `the diff against ${base} (unreadable)`,
+      changed: [],
+      docsOnly: [],
+      rootFiles: [],
+      packages: packages.map((p) => p.dir).sort(),
+      jobs: everyJob(jobs),
+    };
+  }
+  return affected({ changed, packages, stageOf, jobs });
+}
+
+/**
+ * `git` arguments listing the paths changed between `base` and `head`.
+ * Renames are listed as a delete and an add, so a file moved out of a
+ * package still selects it; `-z` prints each path verbatim (git quotes a
+ * non-ASCII path otherwise); `--end-of-options` keeps a base that starts
+ * with `-` from being read as an option.
  *
  * @param {string} base
+ * @param {string} [head]
  * @returns {string[]}
  */
-export function changedPathsArgs(base) {
-  return ['diff', '--name-only', '--no-renames', base, 'HEAD'];
+export function changedPathsArgs(base, head = 'HEAD') {
+  return ['diff', '--name-only', '-z', '--no-renames', '--end-of-options', base, head, '--'];
+}
+
+/**
+ * The paths of a `git diff -z` listing, as they are: split on NUL, with only
+ * the empty record after the last NUL dropped.
+ *
+ * @param {string} stdout
+ * @returns {string[]}
+ */
+export function parseChangedPaths(stdout) {
+  return stdout.split('\0').filter((p) => p !== '');
 }
 
 const USAGE = 'usage: node scripts/ci/affected.mjs [--base <commit>] [--step-summary]';
@@ -285,12 +335,10 @@ function main(argv) {
     }
   }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const changed = execFileSync('git', changedPathsArgs(base), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 })
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l !== '');
+  const readChanged = (/** @type {string} */ from) =>
+    parseChangedPaths(execFileSync('git', changedPathsArgs(from), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }));
   const packages = workspacePackages(root);
-  const result = affected({ changed, packages, stageOf: packageStages(PROJECTS, packages), jobs: CI_JOBS });
+  const result = affectedSince({ base, readChanged, packages, stageOf: packageStages(PROJECTS, packages), jobs: CI_JOBS });
   console.log(describeAffected(result, base));
   console.log(JSON.stringify({ base, ...result }));
   if (summary) {

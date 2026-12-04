@@ -507,14 +507,24 @@ describe('the selector job prints what a change would run, and runs nothing else
   const steps = select?.steps ?? [];
   const run = steps.map((s) => s.run ?? '').join('\n');
 
-  it('checks out the head and its parent, and fetches the pull request base', () => {
+  // A diff shorter than the change selects too little, the unsafe side: the
+  // base is the one the tier step uses (a pull request's base, a dispatch's
+  // input, else a dispatch's merge base with main), then a push's previous
+  // tip, and the parent commit only when none of those exists.
+  it('checks out the head and its parent, and diffs against the base the tier uses', () => {
     const checkout = steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
     expect(checkout?.with?.['fetch-depth']).toBe(2);
     expect(checkout?.with?.['persist-credentials']).toBe(false);
     const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
-    expect(step?.env?.BASE).toBe('${{ github.event.pull_request.base.sha }}');
+    expect(step?.env?.BASE).toBe('${{ github.event.pull_request.base.sha || inputs.base }}');
+    expect(step?.env?.BASE).toBe(workflow.jobs.test.env.E2E_TIER_BASE);
+    expect(step?.env?.BEFORE).toBe('${{ github.event.before }}');
+    expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    expect(run).toContain('gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha');
+    expect(run).toContain('0000000000000000000000000000000000000000');
     expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE"');
-    expect(run).toContain('git rev-parse HEAD^');
+    expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
+    expect(run).toContain('BASE=$(git rev-parse HEAD^)');
     expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary');
   });
 

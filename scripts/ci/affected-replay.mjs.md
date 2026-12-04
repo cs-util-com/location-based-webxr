@@ -13,12 +13,14 @@
   - `formatReplay(summary, ref)`: one line per count.
   - `mergeListArgs(ref, count)`: the `git log` arguments (merges on the
     first-parent line, newest first).
+  - `firstMainLine(resolves)`: the first of the local gate's `MAIN_LINES`
+    (`origin2/main`, `origin/main`, `main`) that `resolves`, or null.
   - CLI: `node scripts/ci/affected-replay.mjs [--ref <main line>] [--merges <count>]`,
-    defaults `origin2/main` and 80; a bad argument prints the usage and
-    exits 2.
+    defaults the first main line this clone resolves and 80; a bad argument,
+    or no main line to default to, prints the usage and exits 2.
 - Invariants & assumptions:
-  - each merge's change is its diff against its first parent, renames as a
-    delete and an add;
+  - each merge's change is its diff against its first parent, read the way
+    the CLI reads it (`changedPathsArgs`, `parseChangedPaths`);
   - every merge is read with today's packages, stages and matrix, so a
     package added since then counts in today's closures, and a path that has
     since moved into a package is judged where it is now;
@@ -27,4 +29,4 @@
   time it was written: whole set 6, no package 3, doc-only markdown 1,
   package selections 70 (closure size 1: 26, 11: 31).
 - Tests: `affected-replay.test.mjs` (the counts, the printed lines, the git
-  arguments).
+  arguments, the default main line).

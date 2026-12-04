@@ -8,10 +8,22 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { MAIN_LINES } from '../test-changed/select.mjs';
 import { workspacePackages } from '../test-changed/workspace-tree.mjs';
 import { PROJECTS } from '../test-timing/projects.mjs';
-import { affected, packageStages } from './affected.mjs';
+import { affected, changedPathsArgs, packageStages, parseChangedPaths } from './affected.mjs';
 import { CI_JOBS } from './jobs.mjs';
+
+/**
+ * The first of the local gate's `MAIN_LINES` this clone resolves, or null:
+ * the GitHub remote is `origin2` in some clones and `origin` in others.
+ *
+ * @param {(ref: string) => boolean} resolves
+ * @returns {string | null}
+ */
+export function firstMainLine(resolves) {
+  return MAIN_LINES.find(resolves) ?? null;
+}
 
 /**
  * @typedef {{
@@ -90,7 +102,8 @@ const USAGE = 'usage: node scripts/ci/affected-replay.mjs [--ref <main line>] [-
 
 /** @param {string[]} argv */
 function main(argv) {
-  let ref = 'origin2/main';
+  /** @type {string | null} */
+  let ref = null;
   let count = 80;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--ref' && argv[i + 1]) ref = argv[++i];
@@ -101,15 +114,26 @@ function main(argv) {
     }
   }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const git = (/** @type {string[]} */ args) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l !== '');
+  const git = (/** @type {string[]} */ args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (ref === null) {
+    ref = firstMainLine((line) => {
+      try {
+        git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${line}^{commit}`]);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (ref === null) {
+      console.error(`${USAGE}\nnone of ${MAIN_LINES.join(', ')} resolves in this clone; name one with --ref`);
+      return 2;
+    }
+  }
   const packages = workspacePackages(root);
   const stageOf = packageStages(PROJECTS, packages);
-  const results = git(mergeListArgs(ref, count)).map((merge) =>
-    affected({ changed: git(['diff', '--name-only', '--no-renames', `${merge}^1`, merge]), packages, stageOf, jobs: CI_JOBS })
+  const merges = git(mergeListArgs(ref, count)).split('\n').filter((l) => l.trim() !== '');
+  const results = merges.map((merge) =>
+    affected({ changed: parseChangedPaths(git(changedPathsArgs(`${merge.trim()}^1`, merge.trim()))), packages, stageOf, jobs: CI_JOBS })
   );
   console.log(formatReplay(summarizeReplay(results), ref));
   return 0;

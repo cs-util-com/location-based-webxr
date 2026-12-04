@@ -13,10 +13,12 @@ import { workspacePackages } from '../test-changed/workspace-tree.mjs';
 import { CI_JOBS } from './jobs.mjs';
 import {
   affected,
+  affectedSince,
   changedPathsArgs,
   ciForcesWholeSet,
   describeAffected,
   packageStages,
+  parseChangedPaths,
   stepSummary,
 } from './affected.mjs';
 
@@ -155,6 +157,14 @@ describe('affected: one case per kind of change', () => {
     expect(result.reason).toBe('some-new-root-file.txt');
   });
 
+  // The reason is the first path in the diff that forced the whole set,
+  // whether the local rule or the CI overlay forced it.
+  it('names the first forcing path, local rule or CI overlay alike', () => {
+    // The local rule narrows a workflow, so only the overlay forces it.
+    expect(run(['.github/workflows/ci.yml', 'pnpm-lock.yaml']).reason).toBe('.github/workflows/ci.yml');
+    expect(run(['pnpm-lock.yaml', '.github/workflows/ci.yml']).reason).toBe('pnpm-lock.yaml');
+  });
+
   it('an empty diff runs only the checks that always run', () => {
     const result = run([]);
     expect(result.mode).toBe('packages');
@@ -171,9 +181,42 @@ describe('affected: one case per kind of change', () => {
 
 describe('the git diff the CLI reads', () => {
   // A rename lists only its new path unless renames are off, so a file moved
-  // out of a package would not select that package.
-  it('lists both sides of a rename', () => {
-    expect(changedPathsArgs('abc123')).toEqual(['diff', '--name-only', '--no-renames', 'abc123', 'HEAD']);
+  // out of a package would not select that package. `-z` keeps a path with
+  // non-ASCII characters unquoted, so it still names its package; the base
+  // comes after --end-of-options, so it is never read as an option.
+  it('lists both sides of a rename, verbatim, with the base never read as an option', () => {
+    expect(changedPathsArgs('abc123')).toEqual(['diff', '--name-only', '-z', '--no-renames', '--end-of-options', 'abc123', 'HEAD', '--']);
+    expect(changedPathsArgs('m^1', 'm')).toEqual(['diff', '--name-only', '-z', '--no-renames', '--end-of-options', 'm^1', 'm', '--']);
+  });
+
+  it('splits the NUL-separated paths as they are, dropping only the empty record', () => {
+    expect(parseChangedPaths('GpsPlusSlamJs_RecorderApp/src/caf\u00e9.ts\0notes.ts.md \0')).toEqual([
+      'GpsPlusSlamJs_RecorderApp/src/caf\u00e9.ts',
+      'notes.ts.md ',
+    ]);
+    expect(parseChangedPaths('')).toEqual([]);
+  });
+
+  // A base the runner cannot read (not fetched, or not a commit) would turn
+  // the run red; it is unknown what changed, so the whole set runs.
+  it('runs the whole set when the diff cannot be read', () => {
+    const result = affectedSince({
+      base: 'abc123',
+      readChanged: () => {
+        throw new Error('fatal: bad revision');
+      },
+      packages,
+      stageOf,
+      jobs: CI_JOBS,
+    });
+    expect(result.mode).toBe('all');
+    expect(result.reason).toBe('the diff against abc123 (unreadable)');
+    expect(result.jobs.map((j) => j.job)).toEqual(ALL_JOB_NAMES);
+  });
+
+  it('selects from the diff it reads', () => {
+    const result = affectedSince({ base: 'abc123', readChanged: () => ['GpsPlusSlamJs_RecorderApp/src/app.ts'], packages, stageOf, jobs: CI_JOBS });
+    expect(result).toEqual(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']));
   });
 });
 
