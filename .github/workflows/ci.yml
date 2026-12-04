@@ -149,7 +149,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$BASE" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            BASE=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE=""
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"
           fi
           if [ -z "$BASE" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
             BASE="$BEFORE"

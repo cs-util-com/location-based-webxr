@@ -95,7 +95,7 @@ export function formatReplay(s, ref) {
  * @returns {string[]}
  */
 export function mergeListArgs(ref, count) {
-  return ['log', '--merges', '--first-parent', '--format=%H', '-n', String(count), ref];
+  return ['log', '--merges', '--first-parent', '--format=%H', '-n', String(count), '--end-of-options', ref];
 }
 
 const USAGE = 'usage: node scripts/ci/affected-replay.mjs [--ref <main line>] [--merges <count>]';
@@ -131,9 +131,9 @@ function main(argv) {
   }
   const packages = workspacePackages(root);
   const stageOf = packageStages(PROJECTS, packages);
-  const merges = git(mergeListArgs(ref, count)).split('\n').filter((l) => l.trim() !== '');
+  const merges = git(mergeListArgs(ref, count)).split('\n').map((l) => l.trim()).filter((l) => l !== '');
   const results = merges.map((merge) =>
-    affected({ changed: parseChangedPaths(git(changedPathsArgs(`${merge.trim()}^1`, merge.trim()))), packages, stageOf, jobs: CI_JOBS })
+    affected({ changed: parseChangedPaths(git(changedPathsArgs(`${merge}^1`, merge))), packages, stageOf, jobs: CI_JOBS })
   );
   console.log(formatReplay(summarizeReplay(results), ref));
   return 0;

@@ -58,6 +58,7 @@ describe('summarizeReplay', () => {
 
 describe('the merges the replay reads', () => {
   // First parent only: the merges into main, not the merges inside a branch.
+  // The ref comes after --end-of-options, so it is never read as an option.
   it('lists the newest merges on the first-parent line', () => {
     expect(mergeListArgs('origin2/main', 80)).toEqual([
       'log',
@@ -66,6 +67,7 @@ describe('the merges the replay reads', () => {
       '--format=%H',
       '-n',
       '80',
+      '--end-of-options',
       'origin2/main',
     ]);
   });

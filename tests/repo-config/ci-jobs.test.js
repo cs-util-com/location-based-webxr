@@ -520,7 +520,11 @@ describe('the selector job prints what a change would run, and runs nothing else
     expect(step?.env?.BASE).toBe(workflow.jobs.test.env.E2E_TIER_BASE);
     expect(step?.env?.BEFORE).toBe('${{ github.event.before }}');
     expect(step?.env?.GH_TOKEN).toBe('${{ github.token }}');
-    expect(run).toContain('gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha');
+    // A dispatch whose merge base the API does not answer gets a base git
+    // cannot read, which prints the whole set, not the parent's short diff.
+    expect(run).toContain(
+      'gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"'
+    );
     expect(run).toContain('0000000000000000000000000000000000000000');
     expect(run).toContain('git fetch --no-tags --depth=1 origin "$BASE"');
     expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
