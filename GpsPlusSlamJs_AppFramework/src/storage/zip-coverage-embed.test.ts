@@ -206,7 +206,6 @@ describe('embedCoverageInSessionJson under the archive caps', () => {
     // otherwise be inflated whole onto the heap, parsed and re-emitted; the
     // capped read refuses it, and the refusal maps onto this function's
     // contract (the input back by reference).
-    const { DEFAULT_ARCHIVE_LIMITS } = await import('./archive-limits');
     const writer = new ZipWriter(new BlobWriter('application/zip'), {
       level: 9,
     });

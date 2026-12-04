@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources`: interface with nine nullable slots:
+- `ArSessionResources`: interface with ten nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and
@@ -26,6 +26,9 @@ code outside `main.ts` can create and tear them down.
     fold, read at save time and live by the HUD readout; both frame-moving
     producers call its `noteFrameChange()` before their dispatch.
   - `refPointViews: RefPointViewWiring | null` — 3D spheres + live-map markers.
+  - `liveFrameBlobs: FrameBlobCache | null` - the captured-frame cache the
+    live frame tiles read; set only while the tiles are wired, filled by
+    `main.ts`'s capture handler.
   - `revisitCorrection: RevisitCorrectionWiring | null` - the revisit correction
     ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)), set only
     while it is on; `main.ts` hands it each captured image and depth sample.

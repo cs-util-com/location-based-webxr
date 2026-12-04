@@ -23,7 +23,6 @@ session negotiation and the user-facing status/error paths.
   - `scope: ArSessionScope` — teardown registry.
   - `resources: ArSessionResources` — slots this function fills.
   - `storeRef: StoreRef<RecorderStore>` — follows per-recording store swaps.
-  - `liveFrameBlobs: FrameBlobCache` — blob source for the live frame tiles.
   - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
     `wireQrRecording` as `onCaptureTiming`, for the perf samples.
 
@@ -67,6 +66,12 @@ camera follower) construct directly and will propagate a throw to
 - **Parenting rule:** anything whose coordinates are raw-WebXR must hang off
   `arWorldGroup`, not the scene root, so it rides the alignment matrix like
   the camera does. Only the camera follower is deliberately at scene root.
+- **Captured frames are kept only while the frame tiles are wired.** The
+  frame-tile block builds the live `FrameBlobCache` (64 MiB cap), publishes it
+  in `resources.liveFrameBlobs` for `main.ts`'s capture handler to fill, and
+  its disposer clears the cache and nulls the slot before the tile teardown,
+  so a throwing teardown cannot leave the cache in place. With the tiles off no
+  captured JPEG is held in memory.
 - **Data-only deps.** There are no UI callbacks in `WireArSceneDeps`; anything
   that talks to the user belongs on the `main.ts` side of the seam. Keep it
   that way — a `showError` dep here would re-merge the two halves.
@@ -88,7 +93,6 @@ if (arWorldGroup && arScene) {
     scope: arSessionScope,
     resources: arSessionResources,
     storeRef,
-    liveFrameBlobs,
     onQrLevelState: (text, state) => qrHud.noteLevelState(text, state),
     onQrStateChanged: refreshQrStatus, // QR row follows the store, not only frames
   });
@@ -106,7 +110,8 @@ the wiring suites that already pin this behaviour:
 - `visualization/occupancy-stack.test.ts`, `visualization/frame-tile-stack.test.ts`
   — the shared stacks' option mapping for both the live and the replay variant.
 - `main.visualization-toggles-wiring.test.ts` — each `visualization` toggle's
-  effect and its read-once-at-Enter-AR semantics.
+  effect and its read-once-at-Enter-AR semantics; the frame cache is dropped
+  even when the tile teardown throws.
 - `main.qr-wiring.test.ts` — QR producer wiring and teardown.
 - `main.map-toggle-wiring.test.ts` — ref-point views' `getMap` seam.
 - `utils/ar-session-scope.test.ts` — the teardown semantics this module leans
