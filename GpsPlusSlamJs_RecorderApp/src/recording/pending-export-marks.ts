@@ -58,8 +58,9 @@ export function recordingDelivered(): void {
  * The recording's zip was written to the picked file: lift the leave-page
  * warning, and release the recording (delete its browser copy, take it off
  * the list) when `proof` holds. A refusal is only logged: the recording
- * stays listed for the setup screen. Synchronous; the release runs in the
- * background.
+ * stays listed for the setup screen. A release cut short after its mark
+ * is only logged too: the next load deletes the rest of the folder and
+ * the entry. Synchronous; the release runs in the background.
  */
 export function recordingWrittenToFile(
   ref: SessionFolderRef,
@@ -70,6 +71,10 @@ export function recordingWrittenToFile(
     if (outcome.kind === 'refused') {
       log.warn(
         `Kept the browser copy of ${ref.sessionName} (${outcome.reason})`
+      );
+    } else if (outcome.kind === 'interrupted') {
+      log.warn(
+        `The release of ${ref.sessionName} failed after its mark: the next load deletes the rest`
       );
     }
   });
