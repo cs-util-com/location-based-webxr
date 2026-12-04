@@ -314,6 +314,14 @@ describe('a hung browser run ends before its job does', () => {
 // only while something still runs it. Each trigger below is one of those
 // somethings, and each fails silently when it goes: CI stays green while
 // testing less. The tier itself is chosen by E2E_TIER (scripts/e2e/tier.mjs).
+/**
+ * Whether a dispatch line runs the full set on main and nothing else: the
+ * command whole, with only the copy of its output for the summary after it.
+ * @param {string} line
+ */
+const isMainFullDispatch = (line) =>
+  line.trim().replace(/ 2>&1 \| tee "\$RUNNER_TEMP\/dispatch\.txt"$/, '') === 'gh workflow run ci.yml --ref main -f tier=full';
+
 describe('the browser tier: the tagged tests per pull request, the full set on schedule and on demand', () => {
   const tierExpr = String(testJob.env.E2E_TIER);
   const raw = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
@@ -392,7 +400,9 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(nightly.jobs.dispatch['timeout-minutes']).toBeGreaterThan(0);
     const run = nightly.jobs.dispatch.steps.map((s) => s.run ?? '').join('\n');
     const dispatches = run.match(/gh workflow run [^\n]*/g) ?? [];
-    expect(dispatches).toEqual(['gh workflow run ci.yml --ref main -f tier=full']);
+    expect(dispatches.filter(isMainFullDispatch)).toHaveLength(1);
+    // One dispatch only: the cut above would hide a second one on the same line.
+    expect(run.match(/gh workflow run/g)).toHaveLength(1);
     // The job has no checkout, so `gh` needs the token and the repo from the
     // step's env; without them the dispatch fails and the night runs nothing.
     const step = nightly.jobs.dispatch.steps.find((s) =>
@@ -402,6 +412,55 @@ describe('the browser tier: the tagged tests per pull request, the full set on s
     expect(step?.env?.GH_REPO).toBe('${{ github.repository }}');
     // No branch is picked from the remote's list: main is the only target.
     expect(run).not.toContain('ls-remote');
+  });
+
+  // Why this test matters: the dispatch line also carries the copy of its
+  // output, so a check that cut it at the redirect would let arguments
+  // placed after the redirect change the branch or the tier unseen.
+  it.each([
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', true],
+    ['gh workflow run ci.yml --ref main -f tier=full 2>&1 --ref some-branch -f tier=pr | tee "$RUNNER_TEMP/dispatch.txt"', false],
+    ['gh workflow run ci.yml --ref main -f tier=full | tee x --ref some-branch', false],
+    ['gh workflow run ci.yml --ref some-branch -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"', false],
+  ])('accepts only the full set on main as the dispatch: %s', (line, ok) => {
+    expect(isMainFullDispatch(line)).toBe(ok);
+  });
+
+  // Why this test matters: a change to the nightly workflow is otherwise
+  // first tried at 01:30, by nobody watching. A hand start must stay a bare
+  // trigger: an input could carry a branch or tier into the dispatch, and the
+  // one dispatch above must remain the full set on main.
+  it('can be started by hand, with no input that could change what it dispatches', () => {
+    expect(Object.keys(nightly.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    expect(nightly.on.workflow_dispatch).toBeNull();
+  });
+
+  // Why this test matters: the dispatched run's actor is the Actions bot, so
+  // a red nightly run notifies nobody, and the dispatch job itself only says
+  // that a run was asked for. Its summary is where a reader finds the run.
+  // The step waits for nothing: the full set takes about an hour, and a job
+  // that waited would hold a runner slot for all of it. It runs after a
+  // failed dispatch too, so the summary says that nothing was started.
+  it('names the dispatched run in the summary, without waiting for it', () => {
+    const steps = nightly.jobs.dispatch.steps;
+    const dispatch = steps.find((s) => String(s.run ?? '').includes('gh workflow run'));
+    // A pipe into tee hides gh's failure unless the shell sets pipefail,
+    // which GitHub's `shell: bash` does and its default shell does not.
+    expect(dispatch.shell).toBe('bash');
+    expect(dispatch.run).toContain('| tee "$RUNNER_TEMP/dispatch.txt"');
+    const summary = steps.at(-1);
+    expect(summary).not.toBe(dispatch);
+    expect(summary.if).toBe('${{ !cancelled() }}');
+    expect(summary.run).toContain('"$RUNNER_TEMP/dispatch.txt"');
+    expect(summary.run).toContain('actions/runs/');
+    expect(summary.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
+    expect(summary.run).not.toMatch(/\bsleep\b|gh run (watch|view|list)/);
+    // A failed dispatch is reported as one even when its output holds a run
+    // URL, so the outcome is read before the URL.
+    const failed = summary.run.indexOf('steps.dispatch.outcome');
+    const named = summary.run.indexOf('[ -n "$url" ]');
+    expect(failed).toBeGreaterThan(-1);
+    expect(named).toBeGreaterThan(failed);
   });
 
   it("keeps the design system's measurement specs out of every run", () => {

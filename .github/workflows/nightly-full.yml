@@ -4,10 +4,13 @@ name: Nightly full browser run
 # night this dispatches ci.yml with the full set on `main`, the state that
 # deploys to production on every merge, so every test still runs at least
 # daily on what users get. A schedule runs on the default branch only and
-# starts no ci.yml run itself; a dispatch does.
+# starts no ci.yml run itself; a dispatch does. A hand start (no inputs, so
+# it dispatches the same full set on main) tries a change to this file at
+# once instead of at night.
 on:
   schedule:
     - cron: "30 1 * * *"
+  workflow_dispatch:
 
 permissions:
   actions: write
@@ -19,8 +22,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # gh asks the dispatch for the created run's details and prints its
+      # URL (an older gh prints none); the copy feeds the summary.
+      # `shell: bash` sets pipefail, so a failed dispatch still fails here.
       - name: Dispatch ci.yml with the full set
+        id: dispatch
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run ci.yml --ref main -f tier=full
+        run: gh workflow run ci.yml --ref main -f tier=full 2>&1 | tee "$RUNNER_TEMP/dispatch.txt"
+      # The dispatched run's actor is the Actions bot, so its result reaches
+      # nobody by itself; the summary names the run for whoever looks. It
+      # waits for nothing: the full set takes about an hour.
+      - name: Name the dispatched run in the summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          url=$(grep -oE 'https://[^[:space:]]+/actions/runs/[0-9]+' "$RUNNER_TEMP/dispatch.txt" 2>/dev/null | head -n 1 || true)
+          if [ "${{ steps.dispatch.outcome }}" = "failure" ]; then
+            echo "The dispatch failed, so no full run was started; see the log above." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "$url" ]; then
+            echo "Nightly full run on main: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Nightly full run on main, among the dispatched runs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=event%3Aworkflow_dispatch+branch%3Amain" >> "$GITHUB_STEP_SUMMARY"
+          fi

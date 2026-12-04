@@ -27,6 +27,7 @@
   - git errors propagate (an unknown ref throws).
 - Example: `node scripts/ci/affected-replay.mjs --merges 80` printed, at the
   time it was written: whole set 6, no package 3, doc-only markdown 1,
-  package selections 70 (closure size 1: 26, 11: 31).
+  package selections 70, among them closure size 1: 26 and closure
+  size 11: 31.
 - Tests: `affected-replay.test.mjs` (the counts, the printed lines, the git
   arguments, the default main line).

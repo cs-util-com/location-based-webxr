@@ -226,4 +226,6 @@ fill queued, a bad tile's report queuing a verify.
 
 `routes.escape.test.ts`: the path patterns take the shared route constants
 as literal text; with a `.` in moved prefixes, a lookalike path neither
-reads a stored tile nor queues a fill or verify.
+reads a stored tile nor queues a fill or verify, and a path whose suffix
+replaces the dots of `.json.gz` (`<cell>xjsonxgz`) does not read the stored
+tile either.

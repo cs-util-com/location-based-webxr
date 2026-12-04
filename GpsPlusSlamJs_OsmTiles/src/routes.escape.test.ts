@@ -56,6 +56,29 @@ describe("route patterns take the shared constants literally", () => {
     expect(lookalike.status).toBe(404);
   });
 
+  // Why this test matters: the `.json.gz` suffix comes from the same shared
+  // constants and holds two dots. Read as a pattern, each dot matches any
+  // character, so a path ending `xjsonxgz` would serve the stored file under
+  // a name that is not its own. The tile is stored, so only the escaping
+  // decides the answer.
+  it("serves a stored tile only under its exact file suffix", async () => {
+    const { bucket, queue, deps } = setup();
+    await bucket.put(tileObjectKey(CELL), '{"elements":[]}', {
+      httpMetadata: { contentType: "application/json" },
+    });
+
+    for (const method of ["GET", "HEAD"]) {
+      const lookalike = await handleRequest(
+        new Request(`${BASE}/osm/v3.1/${CELL}xjsonxgz`, { method }),
+        deps,
+      );
+      expect(lookalike.status, method).toBe(404);
+    }
+    // The tile route never queues, escaped or not: this pins the answer's
+    // other half, while the 404s above are what the escaping decides.
+    expect(queue.sent).toEqual([]);
+  });
+
   it("queues no fill or verify for a lookalike prefix", async () => {
     const { queue, deps } = setup();
     for (const path of [`/fill/v3x1/${CELL}`, `/report/v3x1/${CELL}?etag=x`]) {
