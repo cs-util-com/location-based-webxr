@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### ⚠️ Breaking changes
+
+- **Replay no longer paces the RecorderApp's `refPoints/addRefPointEntry`
+  by itself.** `extractActionTimestamp` returns `null` for that action, so
+  a `ReplayEngine` or `startReplaySession` without a `timestampOf` replays
+  it with no pause around each mark. A consumer replaying RecorderApp
+  recordings must pass `timestampOf`: a reader that returns
+  `payloadEpochTimestamp(action)` for that action type and
+  `extractActionTimestamp(action)` for every other (the RecorderApp and
+  the PhysicsDemo do).
+
 ### Added
 
 - **Revisit correction** (experimental): corrects the drift of the raw
@@ -96,11 +107,6 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
-- **The replay engine no longer knows the RecorderApp's
-  `refPoints/addRefPointEntry`.** Its default reader,
-  `extractActionTimestamp`, returns `null` for that action now; an app
-  that replays recordings carrying it passes a `timestampOf` that reads
-  it (the RecorderApp and the PhysicsDemo do).
 - **Moved modules, old paths kept:** the WebXR support probe moved to
   `sensors/webxr-support-probe`, and `alignment-maturity` and
   `position-precision` moved to `utils/`. The old deep paths
