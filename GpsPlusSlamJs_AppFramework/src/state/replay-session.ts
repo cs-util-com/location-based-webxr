@@ -35,6 +35,7 @@ import {
 import { NullStorageBackend } from '../storage/null-storage-backend.js';
 import {
   ReplayEngine,
+  type ActionTimestampReader,
   type ReplayAction,
   type ReplayState,
 } from './replay-engine.js';
@@ -91,6 +92,12 @@ export interface StartReplaySessionOptions {
   readonly store?: SlamAppStore;
   /** Occupancy reconstruction config (see {@link ReplayOccupancyConfig}). */
   readonly occupancy?: ReplayOccupancyConfig;
+  /**
+   * How each action's pacing time is read (see `ReplayEngineOptions`).
+   * Default `extractActionTimestamp`, which knows the framework's actions
+   * only; pass a reader when the recording carries timed app actions.
+   */
+  readonly timestampOf?: ActionTimestampReader;
   /** Called after each action dispatch: (current, total). */
   readonly onProgress?: (current: number, total: number) => void;
   /** Called when all actions have been dispatched. */
@@ -191,7 +198,9 @@ export function startReplaySession(
     ? setupOccupancyReconstruction(store, scene.arWorldGroup, occupancyConfig)
     : null;
 
-  const engine = new ReplayEngine();
+  const engine = new ReplayEngine(
+    options.timestampOf ? { timestampOf: options.timestampOf } : {}
+  );
   if (options.onProgress) engine.onProgress(options.onProgress);
   if (options.onComplete) engine.onComplete(options.onComplete);
   if (options.onError) engine.onError(options.onError);

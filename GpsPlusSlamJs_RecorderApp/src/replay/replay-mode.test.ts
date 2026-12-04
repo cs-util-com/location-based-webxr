@@ -205,6 +205,10 @@ import {
 } from 'gps-plus-slam-app-framework/ar/replay-scene';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
+import {
+  addRefPointEntry,
+  type RefPointEntry,
+} from '../state/ref-points-slice';
 
 // --- Helpers ---
 
@@ -675,6 +679,55 @@ describe('replay-mode', () => {
     await vi.runAllTimersAsync();
 
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('paces a replayed ref point entry by the time of its mark', async () => {
+    // Why: a ref point entry is the Recorder's own action, so the
+    // framework's engine cannot read its time; replay mode hands the
+    // engine the Recorder's reader. Without it the delays on both sides of
+    // every mark are 0 and the walk's real gap around it is skipped.
+    const t0 = 1708300000000;
+    const gps = (timestamp: number) => ({
+      type: 'gpsData/recordGpsEvent',
+      payload: { rawGpsPoint: { latitude: 50, longitude: 8, timestamp } },
+    });
+    const mark = addRefPointEntry({
+      id: '8a1fb46622dffff',
+      timestamp: t0 + 2000,
+      rawGpsPoint: { latitude: 50, longitude: 8, timestamp: t0 + 2000 },
+    } as unknown as RefPointEntry);
+    vi.mocked(loadRecording).mockResolvedValueOnce({
+      meta: null,
+      actions: [gps(t0), mark, gps(t0 + 5000)].map((action, i) => ({
+        index: i + 1,
+        filename: `actions/00000${i + 1}.json`,
+        action,
+      })),
+      refPoints: [],
+      capabilities: {
+        hasSidecarRefPoints: false,
+        hasFusedObservations: false,
+        hasSessionMeta: false,
+        migrationApplied: false,
+      },
+      getFinalState: vi.fn(),
+    });
+    const onProgress = vi.fn();
+    const controller = await startReplayMode(
+      fakeZipData,
+      makeConfig({ onProgress })
+    );
+
+    void controller.play(1);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(onProgress).toHaveBeenLastCalledWith(1, 3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onProgress).toHaveBeenLastCalledWith(2, 3);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(onProgress).toHaveBeenLastCalledWith(2, 3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onProgress).toHaveBeenLastCalledWith(3, 3);
+    controller.dispose();
   });
 
   // --- Dispose lifecycle ---

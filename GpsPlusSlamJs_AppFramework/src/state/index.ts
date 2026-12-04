@@ -236,7 +236,10 @@ export {
   type CompleteCallback,
   type ErrorCallback,
   type ReplayAction,
+  type ActionTimestampReader,
+  type ReplayEngineOptions,
   extractActionTimestamp,
+  payloadEpochTimestamp,
   computeInterActionDelay,
   ReplayEngine,
 } from './replay-engine.js';

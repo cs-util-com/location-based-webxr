@@ -17,10 +17,12 @@ import type { Vector3, Quaternion } from 'gps-plus-slam-js';
 import {
   extractActionTimestamp,
   computeInterActionDelay,
+  payloadEpochTimestamp,
   ReplayEngine,
   DEFAULT_MAX_DELAY_MS,
 } from './replay-engine';
 import { createSlamAppStore } from './create-slam-app-store';
+import { recordDepthSample } from './recording-slice';
 import { NullStorageBackend } from '../storage/null-storage-backend';
 import type { StorageBackend } from '../storage/storage-backend';
 
@@ -95,15 +97,14 @@ function makeEndSessionAction() {
  * clock domains (Risk R4).
  */
 function makeDepthSampleAction(relativeTimestamp: number) {
-  return {
-    type: 'recording/recordDepthSample' as const,
-    payload: {
-      timestamp: relativeTimestamp,
-      cameraPos: [0, 0, 0] as Vector3,
-      cameraRot: [0, 0, 0, 1] as Quaternion,
-      points: [],
-    },
-  };
+  // Built by the slice's own action creator, so the test follows a rename
+  // of the action instead of pinning a second spelling of its type.
+  return recordDepthSample({
+    timestamp: relativeTimestamp,
+    cameraPos: [0, 0, 0] as Vector3,
+    cameraRot: [0, 0, 0, 1] as Quaternion,
+    points: [],
+  });
 }
 
 /** markReferencePoint action with epoch timestamp */
@@ -254,32 +255,6 @@ describe('extractActionTimestamp', () => {
         extractActionTimestamp({
           type: 'phaseMarkers/phaseMarked',
           payload: { number: 1, timestamp },
-        })
-      ).toBeNull();
-    }
-  });
-
-  it('returns epoch ms from refPoints/addRefPointEntry.payload.timestamp', () => {
-    // Why: a ref point entry carries the epoch ms of the mark. Null here
-    // zeroed the replay delay around every ref point mark.
-    const ts = 1708300009000;
-    expect(
-      extractActionTimestamp({
-        type: 'refPoints/addRefPointEntry',
-        payload: { id: 'h3', timestamp: ts, rawGpsPoint: {} },
-      })
-    ).toBe(ts);
-  });
-
-  it('returns null for a ref point entry with a zero or non-finite timestamp', () => {
-    // Why: the legacy-recording migration writes `timestamp: 0` when the
-    // old mark had none. Pacing on 0 would turn the delay after it into
-    // the max clamp, so only a positive finite epoch counts.
-    for (const timestamp of [0, -5, Number.NaN, null]) {
-      expect(
-        extractActionTimestamp({
-          type: 'refPoints/addRefPointEntry',
-          payload: { id: 'h3', timestamp, rawGpsPoint: {} },
         })
       ).toBeNull();
     }
@@ -442,8 +417,95 @@ describe('computeInterActionDelay', () => {
 });
 
 // ===========================================================================
+// payloadEpochTimestamp
+// ===========================================================================
+
+describe('payloadEpochTimestamp', () => {
+  // Why: an app paces its own actions through this one rule, the one the
+  // phase marker case uses: a recorded `timestamp` of 0 means "unknown"
+  // (an app's legacy migration writes it), and pacing on 0 or a negative
+  // value would turn the delay after it into the max clamp.
+  it('returns a positive finite payload.timestamp', () => {
+    const ts = 1708300009000;
+    expect(
+      payloadEpochTimestamp({ type: 'app/mark', payload: { timestamp: ts } })
+    ).toBe(ts);
+  });
+
+  it('returns null for a timestamp that is not a positive finite epoch', () => {
+    for (const timestamp of [0, -5, null, 'x', Number.NaN, Infinity]) {
+      expect(
+        payloadEpochTimestamp({ type: 'app/mark', payload: { timestamp } })
+      ).toBeNull();
+    }
+  });
+
+  it('returns null for an action without an object payload', () => {
+    expect(payloadEpochTimestamp({ type: 'app/mark' })).toBeNull();
+    expect(payloadEpochTimestamp({ type: 'app/mark', payload: 5 })).toBeNull();
+  });
+});
+
+// ===========================================================================
 // ReplayEngine
 // ===========================================================================
+
+describe('ReplayEngine with an app timestamp reader', () => {
+  // Why: the framework knows only its own actions' timestamps; an app whose
+  // recordings carry its own timed actions passes a reader, and the engine
+  // must pace by it. Without it both delays next to such an action are 0,
+  // so the real gap around it is skipped on replay.
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('paces an app action by the time the given reader returns', async () => {
+    const engine = new ReplayEngine({
+      timestampOf: (action) =>
+        action.type === 'app/mark'
+          ? payloadEpochTimestamp(action)
+          : extractActionTimestamp(action),
+    });
+    const store = createRecorderStore();
+    const dispatchSpy = vi.spyOn(store, 'dispatch');
+    const t0 = 1708300000000;
+    const actions = [
+      makeGpsAction(t0),
+      { type: 'app/mark', payload: { timestamp: t0 + 2000 } },
+      makeGpsAction(t0 + 5000),
+    ];
+
+    void engine.play(actions, store, 1);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dispatchSpy).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(dispatchSpy).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dispatchSpy).toHaveBeenCalledTimes(3);
+    engine.dispose();
+  });
+
+  it('paces by extractActionTimestamp alone when no reader is given', async () => {
+    const engine = new ReplayEngine();
+    const store = createRecorderStore();
+    const dispatchSpy = vi.spyOn(store, 'dispatch');
+    const t0 = 1708300000000;
+
+    void engine.play(
+      [
+        makeGpsAction(t0),
+        { type: 'app/mark', payload: { timestamp: t0 + 2000 } },
+        makeGpsAction(t0 + 5000),
+      ],
+      store,
+      1
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchSpy).toHaveBeenCalledTimes(3);
+    engine.dispose();
+  });
+});
 
 describe('ReplayEngine', () => {
   let engine: ReplayEngine;
