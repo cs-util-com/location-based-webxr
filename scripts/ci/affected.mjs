@@ -49,9 +49,11 @@ export const CI_SERVED_BY = Object.freeze({
 });
 
 /**
- * Read edges on CI: a package whose files another package's tests read by
- * relative path, mapped to those readers. No manifest declares such a read,
- * so a change to the read package must select its readers here.
+ * Read edges on CI: a package whose files another package's unit tests read
+ * by relative path, mapped to those readers. No manifest declares such a
+ * read, so a change to the read package runs each reader's root stage (its
+ * static checks and unit tests): not its browser lanes, which no such read
+ * reaches, and not its dependents, which do not read the package.
  * `tests/repo-config/ci-affected.test.js` fails on a code file that reads a
  * peer through no dependency, served edge or entry here.
  * - RecorderApp: TourViewer's recorder-walk-folders.test.ts walks the
@@ -81,6 +83,7 @@ export const SERVED_EXEMPT = Object.freeze({});
  *   reason: string | null,
  *   changed: string[],
  *   docsOnly: string[],
+ *   readers: string[],
  *   rootFiles: string[],
  *   packages: string[],
  *   jobs: { job: string, scripts: string[] }[],
@@ -88,7 +91,9 @@ export const SERVED_EXEMPT = Object.freeze({});
  * `reason`: the first path that forced the whole set (null otherwise);
  * `changed`: package dirs with a changed file that is not doc markdown;
  * `docsOnly`: package dirs whose only change is doc markdown and that are
- * not selected otherwise; `rootFiles`: narrowed root paths; `packages`: the
+ * not selected otherwise; `readers`: packages not selected whose unit
+ * tests read a selected one (CI_READ_BY), run by their root stage only;
+ * `rootFiles`: narrowed root paths; `packages`: the
  * changed packages with their dependents and servers (every package on the
  * whole set); `jobs`: `deadcode` first, then the matrix entries in matrix
  * order, each with the scripts it would run.
@@ -132,8 +137,7 @@ export function packageStages(projects, packages) {
 
 /**
  * The seed packages with every package that depends on one of them (any
- * dependency field), every package that serves one and every package whose
- * tests read one (CI_READ_BY), to a fixed point.
+ * dependency field) and every package that serves one, to a fixed point.
  *
  * @param {Iterable<string>} seed - package dirs
  * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} packages
@@ -156,15 +160,6 @@ function closure(seed, packages) {
       if (set.has(served) && dirs.has(server) && !set.has(server)) {
         set.add(server);
         grew = true;
-      }
-    }
-    for (const [read, readers] of Object.entries(CI_READ_BY)) {
-      if (!set.has(read)) continue;
-      for (const reader of readers) {
-        if (dirs.has(reader) && !set.has(reader)) {
-          set.add(reader);
-          grew = true;
-        }
       }
     }
   }
@@ -191,6 +186,7 @@ const wholeSet = (reason, packages, jobs) => ({
   reason,
   changed: [],
   docsOnly: [],
+  readers: [],
   rootFiles: [],
   packages: packages.map((p) => p.dir).sort(),
   jobs: everyJob(jobs),
@@ -224,14 +220,24 @@ export function affected({ changed, packages, stageOf, jobs }) {
   const direct = selection.packages.filter((d) => paths.some((p) => p.startsWith(`${d}/`) && !isPackageDocMarkdown(p)));
   const selected = closure(selection.packages, packages);
   const docsOnly = docOnlyDirs(selection.docsOnly ?? []).filter((d) => !selected.has(d));
+  const known = new Set(dirs);
+  const readers = [
+    ...new Set(Object.entries(CI_READ_BY).flatMap(([read, by]) => (selected.has(read) ? by : []))),
+  ]
+    .filter((d) => known.has(d) && !selected.has(d))
+    .sort();
 
   // A package CI cannot map to a stage would run nothing: run everything.
   const laned = new Set(jobs.flatMap((e) => (e.dir ? [e.dir] : [])));
   for (const d of [...selected, ...docsOnly].sort()) {
     if (!stageOf[d] && !laned.has(d)) return whole(`${d} (no CI stage)`);
   }
+  // A reader runs by its root stage alone, so it needs one.
+  for (const d of readers) {
+    if (!stageOf[d]) return whole(`${d} (reader with no CI stage)`);
+  }
 
-  const stages = new Set([...selected, ...docsOnly].map((d) => stageOf[d]));
+  const stages = new Set([...selected, ...docsOnly, ...readers].map((d) => stageOf[d]));
   /** @type {{ job: string, scripts: string[] }[]} */
   const picked = [{ ...DEADCODE, scripts: [...DEADCODE.scripts] }];
   for (const entry of jobs) {
@@ -248,6 +254,7 @@ export function affected({ changed, packages, stageOf, jobs }) {
     reason: null,
     changed: direct,
     docsOnly,
+    readers,
     rootFiles: selection.rootFiles ?? [],
     packages: [...selected].sort(),
     jobs: picked,
@@ -276,6 +283,7 @@ export function describeAffected(result, base, jobs = CI_JOBS) {
     const shown = result.rootFiles.slice(0, 3).join(', ');
     seen.push(`root files (${result.rootFiles.length}): ${shown}${result.rootFiles.length > 3 ? ', ...' : ''}`);
   }
+  if (result.readers.length > 0) seen.push(`unit tests that read them in ${result.readers.join(', ')}`);
   if (result.docsOnly.length > 0) seen.push(`doc-only markdown in ${result.docsOnly.join(', ')}`);
   const multi = new Set(jobs.filter((e) => scriptList(e).length > 1).map((e) => e.job));
   const runs = result.jobs.map((j) => (multi.has(j.job) ? `${j.job} (${j.scripts.join(', ')})` : j.job));

@@ -41,28 +41,36 @@ const TOUR_LANES = ['tour-dom-1', 'tour-dom-2', 'tour-webgl-1', 'tour-webgl-2', 
 const OSM_DEMO_LANES = ['osm-demo-1', 'osm-demo-2', 'osm-demo-3'];
 
 describe('affected: one case per kind of change', () => {
-  // Why the tour viewer: its tests read the recorder's source by path
+  // Why the tour viewer: its unit tests read the recorder's source by path
   // (recorder-walk-folders.test.ts), so a recorder-only change can red them
-  // without any manifest edge between the two.
-  it('a recorder-only change runs the recorder stage, the tour viewer that reads its source, and the two checks', () => {
+  // without any manifest edge between the two. Only its unit-test stage: no
+  // browser spec of it reads the recorder, so its lanes carry no signal.
+  it('a recorder-only change runs the recorder stage, the tour viewer stage that reads its source, and the two checks', () => {
     const result = run(['GpsPlusSlamJs_RecorderApp/src/app.ts']);
     expect(result.mode).toBe('packages');
-    expect(result.packages).toEqual(['GpsPlusSlamJs_RecorderApp', 'GpsPlusSlamJs_TourViewer']);
+    expect(result.packages).toEqual(['GpsPlusSlamJs_RecorderApp']);
+    expect(result.readers).toEqual(['GpsPlusSlamJs_TourViewer']);
     expect(jobMap(result)).toEqual({
       deadcode: ['check:deadcode'],
       libraries: ['test:repo-config'],
       'design-system-and-apps': ['test:recorder'],
       'tour-static-unit': ['test:tour'],
-      ...Object.fromEntries(TOUR_LANES.map((lane) => [lane, ['test:e2e']])),
     });
   });
 
-  // Why: the tour viewer's tests read the physics demo's sample recording
-  // fixture by path, so a change to that fixture can red them.
-  it('a physics demo change runs the tour viewer that reads its fixture', () => {
+  // Why: the tour viewer's unit tests read the physics demo's sample
+  // recording fixture by path, so a change to that fixture can red them.
+  it('a physics demo change runs the tour viewer stage that reads its fixture, not its lanes', () => {
     const result = run(['GpsPlusSlamJs_PhysicsDemo/playwright-tests/fixtures/sample-recording.zip']);
-    expect(result.packages).toContain('GpsPlusSlamJs_TourViewer');
+    expect(result.readers).toEqual(['GpsPlusSlamJs_TourViewer']);
     expect(jobMap(result)['tour-static-unit']).toEqual(['test:tour']);
+    for (const lane of TOUR_LANES) expect(jobMap(result)[lane], lane).toBeUndefined();
+  });
+
+  it('names no reader when the change reaches the reader anyway', () => {
+    const result = run(['GpsPlusSlamJs_RecorderApp/src/app.ts', 'GpsPlusSlamJs_TourViewer/src/app.ts']);
+    expect(result.readers).toEqual([]);
+    expect(result.packages).toContain('GpsPlusSlamJs_TourViewer');
   });
 
   it('a framework change runs every package that depends on it, and the design system that serves it', () => {
@@ -260,6 +268,14 @@ describe('what the run prints', () => {
     const line = describeAffected(run(['GpsPlusSlamJs_EditorKit/src/panel.ts']), 'abc123');
     expect(line).toBe(
       'ci-affected: vs abc123 - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), tour-static-unit, tour-dom-1, tour-dom-2, tour-webgl-1, tour-webgl-2, tour-webgl-3, tour-webgl-4, tour-webgl-5'
+    );
+  });
+
+  // Why: a reader runs a stage no changed package explains; the line says why.
+  it('names the packages whose unit tests read a changed one', () => {
+    const line = describeAffected(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']), 'abc123');
+    expect(line).toBe(
+      'ci-affected: vs abc123 - changed GpsPlusSlamJs_RecorderApp; with dependents and served packages GpsPlusSlamJs_RecorderApp; unit tests that read them in GpsPlusSlamJs_TourViewer => would run 4 of 15 jobs: deadcode, libraries (test:repo-config), design-system-and-apps (test:recorder), tour-static-unit'
     );
   });
 

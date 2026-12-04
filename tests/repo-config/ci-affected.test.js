@@ -9,7 +9,11 @@
 // - a package with no root stage or no matrix entry is never run;
 // - a folder the design system serves by path is no manifest dependency;
 // - a code file (tests included) reaching into `../GpsPlusSlamJs_<X>`
-//   reads a package it may not declare;
+//   reads a package it may not declare; a read edge (CI_READ_BY) runs the
+//   reader's unit-test stage only, so it counts for no Playwright file. Only
+//   that `..` spelling is seen: a read resolved from the repo root
+//   (`new URL('GpsPlusSlamJs_X/...', rootUrl)`) is not, and needs an edge
+//   added by hand;
 // - a change to the workflows, a local action or scripts/ changes the run itself;
 // - a job no single package reaches would never run once selection is on.
 
@@ -82,6 +86,8 @@ describe('code files read only packages the selector links', () => {
   // package's files by path breaks on a change there, and runs only when
   // the selector links the two.
   const CODE = /\.(?:[cm]?js|ts|json)$/;
+  const isPlaywright = (/** @type {string} */ rel) =>
+    rel.split('/').includes('playwright-tests') || /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel);
 
   it.each(packages.map((p) => [p.dir, p]))('%s', (_dir, pkg) => {
     const byName = new Map(packages.map((p) => [p.dir, p.name]));
@@ -91,7 +97,9 @@ describe('code files read only packages the selector links', () => {
       for (const [, peer] of readTracked(file).matchAll(PEER)) {
         if (peer === pkg.dir || !byName.has(peer)) continue;
         const linked =
-          pkg.deps.includes(byName.get(peer)) || CI_SERVED_BY[peer] === pkg.dir || (CI_READ_BY[peer] ?? []).includes(pkg.dir);
+          pkg.deps.includes(byName.get(peer)) ||
+          CI_SERVED_BY[peer] === pkg.dir ||
+          (!isPlaywright(rel) && (CI_READ_BY[peer] ?? []).includes(pkg.dir));
         expect(linked, `${file} reads ../${peer}`).toBe(true);
       }
     }

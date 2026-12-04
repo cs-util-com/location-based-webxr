@@ -14,6 +14,8 @@
     - `changed`: package dirs with a changed file that is not doc markdown;
     - `docsOnly`: package dirs whose only change is doc markdown and that
       nothing else selects;
+    - `readers`: packages outside the closure whose unit tests read one in
+      it (`CI_READ_BY`), run by their root stage only;
     - `rootFiles`: the narrowed root paths;
     - `packages`: the closure (every package on the whole set);
     - `jobs`: `deadcode` first, then the matrix entries in matrix order, each
@@ -25,8 +27,10 @@
   - `CI_SERVED_BY`, `SERVED_EXEMPT`: the CI served edges, and the served
     folders deliberately left out (none), each with its reason.
   - `CI_READ_BY`: the CI read edges, a package whose files another
-    package's tests read by relative path, mapped to those readers
-    (RecorderApp and PhysicsDemo, both read by TourViewer's tests).
+    package's unit tests read by relative path, mapped to those readers
+    (RecorderApp and PhysicsDemo, both read by TourViewer's unit tests). A
+    reader runs by its root stage only (no browser lanes, no dependents) and
+    is listed in the result's `readers`.
   - `scopeFromEnv(env)`: `ciScope` from the select step's variables, the
     one reader of their names (see CLI).
   - `ciScope({ event, action, fullCiLabel, tier, scope })` -> `'affected'`
@@ -81,7 +85,9 @@
     the whole set; the first such path is the reason;
   - otherwise the local selection's packages (with its served edges) are
     closed under manifest dependents (all four dependency fields of
-    `workspacePackages`), `CI_SERVED_BY` and `CI_READ_BY`, to a fixed point;
+    `workspacePackages`) and `CI_SERVED_BY`, to a fixed point; the
+    `CI_READ_BY` readers of the closure that it does not hold add their root
+    stage (a reader without one forces the whole set);
   - the closure's root stages, plus the stage of each doc-only package (its
     format check reads that markdown), pick the scripts of the multi-package
     jobs; a laned job (`dir` set: the Tour Viewer's and OsmDemo's browser

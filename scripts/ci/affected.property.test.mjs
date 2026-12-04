@@ -66,9 +66,10 @@ describe('affected properties', () => {
         for (const [served, server] of Object.entries(CI_SERVED_BY)) {
           if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
         }
+        const reading = new Set(result.readers);
         for (const [read, readers] of Object.entries(CI_READ_BY)) {
           for (const reader of readers) {
-            if (selected.has(read)) expect(selected.has(reader), `${read} read by ${reader}`).toBe(true);
+            if (selected.has(read)) expect(selected.has(reader) || reading.has(reader), `${read} read by ${reader}`).toBe(true);
           }
         }
       })
