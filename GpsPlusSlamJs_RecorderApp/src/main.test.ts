@@ -2079,10 +2079,10 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(resetExternalForNewRecording).toHaveBeenCalled();
   });
 
-  // Why this test matters: Bug 7 (SPA audit): clearSessionRefPointUsage
-  // was dispatched right before the store was replaced, so it did
-  // nothing. The reset now clears that state, so the dispatch stays
-  // redundant. This test documents that the redundant call was removed.
+  // Why this test matters: clearSessionRefPointUsage was dispatched right
+  // before the store was replaced, so it did nothing. The reset now clears
+  // that state, so the dispatch stays redundant. This test documents that
+  // the redundant call was removed.
   it('does not dispatch clearSessionRefPointUsage before the reset', async () => {
     // Get the mock store and spy on dispatch
     const { createRecorderStore } = await import('./state/recorder-store');

@@ -9,7 +9,7 @@ See the plan: `GpsPlusSlamJs_Docs/docs/2026-06-14-1048-map-centric-recording-bro
 ## Public API
 
 - `MapBrowserLauncherDeps` (interface) — the launcher's **only** composition-root dependency:
-  - `startReplayForEntry(entry: SessionEntry): Promise<void>`: starts a single-tour replay for the tour picked on the map (D3). Injected by `main.ts` from its `replayHandlers`, because replay ownership (the replay store, replay mode) must stay in the composition root. Everything else (`createMapBrowser`, `streamRecordingIndex`, `backfillCoverageIntoZips`, `showError`, `showToast`, logger) is a self-contained sibling module imported directly.
+  - `startReplayForEntry(entry: SessionEntry): Promise<void>`: starts a single-tour replay for the tour picked on the map. Injected by `main.ts` from its `replayHandlers`, because replay ownership (the replay store, replay mode) must stay in the composition root. Everything else (`createMapBrowser`, `streamRecordingIndex`, `backfillCoverageIntoZips`, `showError`, `showToast`, logger) is a self-contained sibling module imported directly.
 - `launchMapBrowser(folderHandle, deps): Promise<void>` — present the browser as the primary replay selector (D3a) for an opened replay folder. Wired as the folder-manager's `onReplayFolderScanned` dep. Behavior:
   - Always begins with `teardownMapBrowser()` — relaunching (new folder pick) aborts the previous stream and destroys the previous browser first.
   - Mounts the map **immediately** (empty) and streams recordings in as each is indexed (Slice A); a progress pill counts up via `setIndexingProgress`.

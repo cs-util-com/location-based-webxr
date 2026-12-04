@@ -31,7 +31,7 @@ this alignment is what every other code in the session is minted against.
   position ~0.4 m off (probed 2026-09-26, plan §72 #4).
 - **Sizes live for the AR session, trackers per recording.** The tracking
   controller fetches and caches a level once per session - often before
-  Start Recording - so the size map is never cleared at a new recording (§72 #1),
+  Start Recording - so the size map is never cleared at a new recording,
   while the trackers are rebuilt for each recording so no hysteresis or motion
   state crosses into a recording whose entries restart.
 - **Per detection.** Evaluated in `onRawDetection` right after the raw

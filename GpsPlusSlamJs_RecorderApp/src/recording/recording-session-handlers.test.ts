@@ -990,9 +990,9 @@ describe('handleStartRecording', () => {
     });
   });
 
-  // Why: the perf samples go into the recording's own store, starting with
+  // Why: the perf samples go into the recording's own state, starting with
   // its first seconds; a note dispatched elsewhere never reaches the zip.
-  it('starts the perf samples after startSession, writing notes into the new store', async () => {
+  it('starts the perf samples after startSession, writing notes into the recording', async () => {
     const perf = fakePerfSamples();
     const store = createMockStore();
     const startPerfSamples = vi.fn(
@@ -1036,8 +1036,8 @@ describe('handleStartRecording', () => {
   });
 
   // Why: the device-info note names the device and build of THIS recording;
-  // written before startSession or into the old store, it would miss the zip.
-  it('writes the device-info note once, after startSession, into the new store', async () => {
+  // written before startSession or before the store reset, it would miss the zip.
+  it('writes the device-info note once, after startSession, into the recording', async () => {
     const store = createMockStore();
     const recordDeviceInfo = vi.fn(
       (dispatchNote: (note: DiagnosticNote) => void) =>
@@ -2791,7 +2791,7 @@ describe('cleanupForNewRecording', () => {
   });
 
   it('should unsubscribe from store', () => {
-    // Why: Old subscription must be removed before creating new store
+    // Why: the old subscription must be removed before the next recording
     handlers.cleanupForNewRecording();
     expect(mockUnsubscribe).toHaveBeenCalled();
   });

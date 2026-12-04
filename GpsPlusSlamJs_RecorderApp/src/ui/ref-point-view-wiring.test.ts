@@ -1,7 +1,7 @@
 /**
  * Tests for the AR-scoped ref-point view wiring.
  *
- * Why this test matters: round-3 feedback (2026-07-05): the ref-point view
+ * Why this test matters: the ref-point view
  * subscribers (3D spheres + map markers) were owned by the RECORDING session,
  * so in the AR_READY phase (after Enter AR, before the first recording) the
  * Redux store filled with imported points and no view reacted. This module
