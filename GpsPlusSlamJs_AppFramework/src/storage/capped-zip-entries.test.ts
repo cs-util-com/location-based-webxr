@@ -488,6 +488,29 @@ describe('the overlap check of a capped listing', () => {
     expect(
       (seen[0] as { checkOverlappingEntry?: boolean } | undefined)
         ?.checkOverlappingEntry
-    ).not.toBe(true);
+    ).toBe(false);
+  });
+
+  it('pins that zip.js skips its per-read scan when told to', async () => {
+    // Why: the test above pins the option the readers pass, not what zip.js
+    // does with it. The whole saving rests on `checkOverlappingEntry: false`
+    // turning zip.js's scan off; an upgrade that renames or ignores the
+    // option would bring the n(n-1)/2 scan back with every test above green.
+    // Two records at one offset, listed by zip.js itself (no verdict): the
+    // second read fails with the scan on and passes with it off.
+    const zip = await craftedPair((offset) => offset);
+    const reader = new ZipReader(new Uint8ArrayReader(zip));
+    const [a, b] = (await reader.getEntries()).filter(
+      (e: Entry): e is FileEntry => !e.directory
+    );
+    await a!.getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true });
+    const scanned = await b!
+      .getData(new Uint8ArrayWriter(), { checkOverlappingEntry: true })
+      .catch((e: unknown) => e);
+    expect((scanned as Error).message).toBe(ERR_OVERLAPPING_ENTRY);
+    const unscanned = await b!.getData(new Uint8ArrayWriter(), {
+      checkOverlappingEntry: false,
+    });
+    expect(unscanned.length).toBe(600 * 1024);
   });
 });

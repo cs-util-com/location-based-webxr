@@ -107,7 +107,8 @@ the total, duplicate NAMES charged separately, two records at one offset
 refused (by zip.js's per-read check for entries it listed; by the listing's
 check, both records, for entries listed here), a record whose header
 starts inside another record's data refused by the listing's check, a
-listed entry read without zip.js's per-read scan, a crafted end record declaring a 32 MiB directory refused before
+listed entry read without zip.js's per-read scan (and zip.js pinned to
+skip that scan when told to), a crafted end record declaring a 32 MiB directory refused before
 it is read (and the 32 MiB read the uncapped reader makes), re-reads not
 double-charged, `forArchive`, cap validation, and
 the uncapped zip.js read it replaces inflating the whole bomb.
