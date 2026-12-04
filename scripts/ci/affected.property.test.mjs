@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { PROJECTS } from '../test-timing/projects.mjs';
 import { workspacePackages } from '../test-changed/workspace-tree.mjs';
 import { CI_JOBS } from './jobs.mjs';
-import { CI_SERVED_BY, affected, packageStages } from './affected.mjs';
+import { CI_SERVED_BY, affected, ciMatrix, packageStages } from './affected.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const packages = workspacePackages(ROOT);
@@ -96,6 +96,22 @@ describe('affected properties', () => {
         expect(backward.jobs).toEqual(forward.jobs);
         expect(backward.packages).toEqual(forward.packages);
         expect(backward.mode).toBe(forward.mode);
+      })
+    );
+  });
+
+  // Why: the matrix is what the test job runs, so on scope affected it must
+  // hold exactly the selected matrix jobs and scripts: one more costs a
+  // runner, one less is a package the change can break that CI never tests.
+  it('makes the matrix of scope affected exactly the selected jobs and scripts', () => {
+    fc.assert(
+      fc.property(changes, (changed) => {
+        const result = run(changed);
+        const matrix = ciMatrix(result, 'affected', CI_JOBS);
+        const fromMatrix = new Set(matrix.include.flatMap((e) => e.scripts.split(' ').map((s) => `${e.job}:${s}`)));
+        const selected = pairs(result);
+        selected.delete('deadcode:check:deadcode');
+        expect([...fromMatrix].sort()).toEqual([...selected].sort());
       })
     );
   });

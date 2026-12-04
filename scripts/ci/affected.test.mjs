@@ -16,7 +16,10 @@ import {
   affectedSince,
   changedPathsArgs,
   ciForcesWholeSet,
+  ciMatrix,
+  ciScope,
   describeAffected,
+  githubOutput,
   packageStages,
   parseChangedPaths,
   stepSummary,
@@ -258,11 +261,136 @@ describe('what the run prints', () => {
     );
   });
 
-  it('writes the line and the JSON to the step summary', () => {
+  it('writes the scope, the line and the JSON to the step summary', () => {
     const result = run(['GpsPlusSlamJs_RecorderApp/src/app.ts']);
-    const md = stepSummary(result, 'abc123');
+    const md = stepSummary(result, 'abc123', 'affected');
+    expect(md.split('\n')[0]).toBe('### CI selector: scope affected, the run tests the selection below');
+    expect(stepSummary(result, 'abc123', 'all').split('\n')[0]).toBe(
+      '### CI selector: scope all, the run tests every job; the selection below is printed only'
+    );
     expect(md).toContain(describeAffected(result, 'abc123'));
     const json = md.split('```json\n')[1].split('\n```')[0];
     expect(JSON.parse(json)).toEqual({ base: 'abc123', ...result });
+  });
+});
+
+// Why this test matters: the scope decides whether a run tests only the
+// selection or every job. Each event below is a promise: a merge needs the
+// full-ci run, which must test everything; the nightly run and a push to
+// main must test everything; only the per-push runs of a pull request and a
+// branch's pr-tier dispatch may narrow. A wrong answer on any of the
+// whole-set events lets a red package reach main on a green run.
+describe('ciScope: which runs test only the selection', () => {
+  /** @param {Partial<Parameters<typeof ciScope>[0]>} over */
+  const scope = (over) => ciScope({ event: '', action: '', fullCiLabel: false, tier: '', scope: '', ...over });
+
+  it('narrows the per-push runs of a pull request', () => {
+    expect(scope({ event: 'pull_request', action: 'opened' })).toBe('affected');
+    expect(scope({ event: 'pull_request', action: 'synchronize' })).toBe('affected');
+  });
+
+  it('tests everything on a pull request labelled full-ci, the label run and every later push', () => {
+    expect(scope({ event: 'pull_request', action: 'labeled', fullCiLabel: true })).toBe('all');
+    expect(scope({ event: 'pull_request', action: 'synchronize', fullCiLabel: true })).toBe('all');
+    expect(scope({ event: 'pull_request', action: 'opened', fullCiLabel: true })).toBe('all');
+  });
+
+  it('tests everything on any other pull request action', () => {
+    expect(scope({ event: 'pull_request', action: 'reopened' })).toBe('all');
+    expect(scope({ event: 'pull_request', action: '' })).toBe('all');
+  });
+
+  // A newer push to main cancels the older push's run, and a push run diffs
+  // against the previous tip only: a narrowed run of push B would leave out
+  // what push A changed, so A's packages would never be tested on main.
+  it('tests everything on a push, whatever else it carries', () => {
+    expect(scope({ event: 'push' })).toBe('all');
+    expect(scope({ event: 'push', tier: 'pr', action: 'synchronize' })).toBe('all');
+  });
+
+  it('narrows a dispatch of the pr tier and tests everything on the full tier, the nightly run included', () => {
+    expect(scope({ event: 'workflow_dispatch', tier: 'pr' })).toBe('affected');
+    expect(scope({ event: 'workflow_dispatch', tier: 'full' })).toBe('all');
+    expect(scope({ event: 'workflow_dispatch', tier: '' })).toBe('all');
+  });
+
+  it("follows a dispatch's explicit scope input, and derives it from the tier on auto", () => {
+    expect(scope({ event: 'workflow_dispatch', tier: 'pr', scope: 'all' })).toBe('all');
+    expect(scope({ event: 'workflow_dispatch', tier: 'full', scope: 'affected' })).toBe('affected');
+    expect(scope({ event: 'workflow_dispatch', tier: 'pr', scope: 'auto' })).toBe('affected');
+    expect(scope({ event: 'workflow_dispatch', tier: 'full', scope: 'auto' })).toBe('all');
+  });
+
+  it('tests everything on an event it does not know', () => {
+    expect(scope({ event: 'schedule' })).toBe('all');
+    expect(scope({ event: 'merge_group', action: 'synchronize' })).toBe('all');
+  });
+
+  it('refuses a scope input it does not know, rather than guess', () => {
+    expect(() => scope({ event: 'workflow_dispatch', tier: 'pr', scope: 'some' })).toThrow(/scope/);
+  });
+});
+
+// Why this test matters: the matrix is what the test job runs. An entry it
+// drops is a package CI no longer tests; a script it keeps that the
+// selection left out costs a runner; a limit, lane or report it loses
+// changes how a job ends. So the narrowed entries are the matrix entries
+// themselves, with only the script list cut.
+describe('ciMatrix: the test job runs the selection, or every entry', () => {
+  /** @param {{ include: import('./jobs.mjs').CiJob[] }} matrix */
+  const byJob = (matrix) => Object.fromEntries(matrix.include.map((e) => [e.job, e]));
+  const full = Object.fromEntries(CI_JOBS.map((e) => [e.job, e]));
+
+  it('runs every matrix entry, unchanged, on scope all', () => {
+    expect(ciMatrix(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']), 'all', CI_JOBS)).toEqual({ include: [...CI_JOBS] });
+  });
+
+  it('runs the selected entries with the selected scripts on scope affected, every other field kept', () => {
+    const matrix = ciMatrix(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']), 'affected', CI_JOBS);
+    expect(matrix.include.map((e) => e.job)).toEqual(['libraries', 'design-system-and-apps']);
+    expect(byJob(matrix).libraries).toEqual({ ...full.libraries, scripts: 'test:repo-config' });
+    expect(byJob(matrix)['design-system-and-apps']).toEqual({ ...full['design-system-and-apps'], scripts: 'test:recorder' });
+  });
+
+  it('keeps a laned entry whole', () => {
+    const matrix = ciMatrix(run(['GpsPlusSlamJs_EditorKit/src/panel.ts']), 'affected', CI_JOBS);
+    expect(byJob(matrix)['tour-webgl-1']).toEqual(full['tour-webgl-1']);
+    expect(byJob(matrix)['tour-static-unit']).toEqual(full['tour-static-unit']);
+  });
+
+  it('runs every entry when the selection is the whole set', () => {
+    expect(ciMatrix(run(['pnpm-lock.yaml']), 'affected', CI_JOBS)).toEqual({ include: [...CI_JOBS] });
+  });
+
+  // `deadcode` is a job of its own beside the matrix and runs on every run.
+  it('never puts the dead-code job into the matrix, and can be empty', () => {
+    const onlyDeadcode = { ...run([]), jobs: [{ job: 'deadcode', scripts: ['check:deadcode'] }] };
+    expect(ciMatrix(onlyDeadcode, 'affected', CI_JOBS)).toEqual({ include: [] });
+  });
+
+  it('refuses a scope it does not know', () => {
+    // @ts-expect-error: the wrong value is the point
+    expect(() => ciMatrix(run([]), 'some', CI_JOBS)).toThrow(/scope/);
+  });
+});
+
+// Why this test matters: the select job hands these lines to the test job
+// through GITHUB_OUTPUT. A value split over two lines is cut at the first,
+// so the matrix must be one line of JSON; and `empty` is what lets the result
+// job accept a test job that was skipped, so it must say true only for a
+// matrix with no entry.
+describe('githubOutput: what the select job hands on', () => {
+  it('writes the scope, the matrix as one JSON line, and whether it is empty', () => {
+    const matrix = ciMatrix(run(['pnpm-lock.yaml']), 'all', CI_JOBS);
+    const lines = githubOutput('all', matrix).split('\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe('scope=all');
+    expect(JSON.parse(lines[1].replace(/^matrix=/, ''))).toEqual(matrix);
+    expect(lines[2]).toBe('empty=false');
+    expect(lines[3]).toBe('');
+  });
+
+  it('says empty for a matrix with no entry', () => {
+    expect(githubOutput('affected', { include: [] })).toBe('scope=affected\nmatrix={"include":[]}\nempty=true\n');
   });
 });

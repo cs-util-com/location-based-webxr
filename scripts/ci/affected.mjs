@@ -1,9 +1,9 @@
-// What a change-based CI run would run: the changed packages, every package
-// that depends on them, every package that serves them, and the CI matrix
-// entries (scripts/ci/jobs.mjs) that hold their root stages. A pure core plus
-// a thin CLI; the `select` job in ci.yml prints its result on every run while
-// every job still runs, so the printed sets can be checked against real reds
-// before CI trusts them.
+// What a change-based CI run runs: the changed packages, every package that
+// depends on them, every package that serves them, and the CI matrix entries
+// (scripts/ci/jobs.mjs) that hold their root stages. A pure core plus a thin
+// CLI; the `select` job in ci.yml prints the selection on every run and hands
+// the test job its matrix: the selection on a run whose scope is `affected`
+// (ciScope), every entry otherwise.
 //
 // It starts from the local gate's selection (scripts/test-changed/select.mjs)
 // and changes one rule for CI: `.github/workflows/**`, `.github/actions/**`
@@ -259,11 +259,14 @@ export function describeAffected(result, base, jobs = CI_JOBS) {
  *
  * @param {Affected} result
  * @param {string} base
+ * @param {Scope} scope
  * @returns {string}
  */
-export function stepSummary(result, base) {
+export function stepSummary(result, base, scope) {
   return [
-    '### CI selector (shadow: every job still runs)',
+    scope === 'affected'
+      ? '### CI selector: scope affected, the run tests the selection below'
+      : '### CI selector: scope all, the run tests every job; the selection below is printed only',
     '',
     describeAffected(result, base),
     '',
@@ -272,6 +275,76 @@ export function stepSummary(result, base) {
     '```',
     '',
   ].join('\n');
+}
+
+/** @typedef {'affected' | 'all'} Scope */
+
+/** The pull request actions whose runs may narrow: a new head to test. */
+const NARROWING_ACTIONS = Object.freeze(['opened', 'synchronize']);
+
+/**
+ * Whether a run tests only the selection (`affected`) or every job (`all`).
+ * Only the per-push runs of a pull request without the full-ci label and a
+ * dispatch of the pr tier narrow. Everything else tests every job: the
+ * full-ci run a merge needs, every later push of a labelled pull request, a
+ * dispatch of the full tier (the nightly run), and a push to main, whose
+ * diff reaches back to the previous tip only, so a run that a newer push
+ * cancelled would leave its packages untested on main. An event this does
+ * not know tests every job too.
+ *
+ * @param {object} run
+ * @param {string} run.event - github.event_name
+ * @param {string} run.action - github.event.action ('' when the event has none)
+ * @param {boolean} run.fullCiLabel - whether the pull request carries full-ci
+ * @param {string} run.tier - a dispatch's tier input ('' elsewhere)
+ * @param {string} run.scope - a dispatch's scope input: '' or 'auto' follow the rule above
+ * @returns {Scope}
+ * @throws {Error} on a scope input other than '', auto, affected and all
+ */
+export function ciScope({ event, action, fullCiLabel, tier, scope }) {
+  if (scope === 'affected' || scope === 'all') return scope;
+  if (scope !== '' && scope !== 'auto') throw new Error(`ci-affected: unknown scope input "${scope}" (auto, affected or all)`);
+  if (event === 'pull_request') return !fullCiLabel && NARROWING_ACTIONS.includes(action) ? 'affected' : 'all';
+  if (event === 'workflow_dispatch') return tier === 'pr' ? 'affected' : 'all';
+  return 'all';
+}
+
+/**
+ * The test job's matrix: every entry of `jobs` on scope `all` or a whole-set
+ * selection; otherwise the entries the selection picked, each with only the
+ * scripts it picked, every other field as it is. `deadcode` is a job of its
+ * own and never an entry. The include list may be empty.
+ *
+ * @param {Affected} result
+ * @param {Scope} scope
+ * @param {readonly import('./jobs.mjs').CiJob[]} jobs
+ * @returns {{ include: import('./jobs.mjs').CiJob[] }}
+ * @throws {Error} on a scope other than affected and all
+ */
+export function ciMatrix(result, scope, jobs) {
+  if (scope !== 'affected' && scope !== 'all') throw new Error(`ci-affected: unknown scope "${scope}"`);
+  if (scope === 'all' || result.mode === 'all') return { include: [...jobs] };
+  const picked = new Map(result.jobs.map((j) => [j.job, j.scripts]));
+  /** @type {import('./jobs.mjs').CiJob[]} */
+  const include = [];
+  for (const entry of jobs) {
+    const scripts = picked.get(entry.job);
+    if (scripts && scripts.length > 0) include.push({ ...entry, scripts: scripts.join(' ') });
+  }
+  return { include };
+}
+
+/**
+ * The lines the `select` job appends to GITHUB_OUTPUT: the scope, the matrix
+ * as one line of JSON (a value on two lines would be cut at the first), and
+ * whether the matrix has no entry.
+ *
+ * @param {Scope} scope
+ * @param {{ include: readonly object[] }} matrix
+ * @returns {string}
+ */
+export function githubOutput(scope, matrix) {
+  return `scope=${scope}\nmatrix=${JSON.stringify(matrix)}\nempty=${matrix.include.length === 0}\n`;
 }
 
 /**
@@ -324,15 +397,17 @@ export function parseChangedPaths(stdout) {
   return stdout.split('\0').filter((p) => p !== '');
 }
 
-const USAGE = 'usage: node scripts/ci/affected.mjs [--base <commit>] [--step-summary]';
+const USAGE = 'usage: node scripts/ci/affected.mjs [--base <commit>] [--step-summary] [--github-output]';
 
 /** @param {string[]} argv */
 function main(argv) {
   let base = 'HEAD^';
   let summary = false;
+  let output = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--base' && argv[i + 1]) base = argv[++i];
     else if (argv[i] === '--step-summary') summary = true;
+    else if (argv[i] === '--github-output') output = true;
     else {
       console.error(USAGE);
       return 2;
@@ -342,13 +417,38 @@ function main(argv) {
   const readChanged = (/** @type {string} */ from) =>
     parseChangedPaths(execFileSync('git', changedPathsArgs(from), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }));
   const packages = workspacePackages(root);
+  const env = process.env;
+  /** @type {Scope} */
+  let scope;
+  try {
+    scope = ciScope({
+      event: env.CI_EVENT ?? '',
+      action: env.CI_ACTION ?? '',
+      fullCiLabel: env.CI_FULL_CI_LABEL === 'true',
+      tier: env.CI_TIER ?? '',
+      scope: env.CI_SCOPE ?? '',
+    });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 2;
+  }
   const result = affectedSince({ base, readChanged, packages, stageOf: packageStages(PROJECTS, packages), jobs: CI_JOBS });
+  const matrix = ciMatrix(result, scope, CI_JOBS);
   console.log(describeAffected(result, base));
-  console.log(JSON.stringify({ base, ...result }));
+  console.log(`ci-affected: scope ${scope} => the test job runs ${matrix.include.length} of ${CI_JOBS.length} matrix entries`);
+  console.log(JSON.stringify({ base, scope, ...result }));
   if (summary) {
-    const file = process.env.GITHUB_STEP_SUMMARY;
-    if (file) appendFileSync(file, stepSummary(result, base));
+    const file = env.GITHUB_STEP_SUMMARY;
+    if (file) appendFileSync(file, stepSummary(result, base, scope));
     else console.error('ci-affected: --step-summary given but GITHUB_STEP_SUMMARY is not set; printed only');
+  }
+  if (output) {
+    const file = env.GITHUB_OUTPUT;
+    if (!file) {
+      console.error('ci-affected: --github-output given but GITHUB_OUTPUT is not set');
+      return 2;
+    }
+    appendFileSync(file, githubOutput(scope, matrix));
   }
   return 0;
 }

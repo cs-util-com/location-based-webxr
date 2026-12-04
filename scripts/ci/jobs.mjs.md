@@ -1,20 +1,22 @@
-# jobs.mjs - the CI test matrix as a module
+# jobs.mjs - the CI test matrix
 
 - Purpose: the entries of the `test` job's matrix in
-  `.github/workflows/ci.yml`, as data the CI selector
-  ([affected.mjs](affected.mjs.md)) can read without a YAML parser (the
-  `select` job installs nothing).
+  `.github/workflows/ci.yml`, the one copy of it. The `select` job reads it
+  through the CI selector ([affected.mjs](affected.mjs.md)), without a YAML
+  parser or an install, and hands the test job every entry or the selected
+  ones (`fromJSON(needs.select.outputs.matrix)`).
 - Public API: `CI_JOBS`, a frozen array of `{ job, scripts, dir?, lane?,
-  skip_browser?, browsers?, report?, e2e_limit?, timeout }`, the same keys and
-  values the workflow's `include` list has, in the same order. `scripts` is
-  space-separated, as the workflow's run step reads it.
+  skip_browser?, browsers?, report?, e2e_limit?, timeout }`, the keys the
+  workflow's steps read as `matrix.<key>`. `scripts` is space-separated, as
+  the workflow's run step reads it.
 - Invariants & assumptions:
-  - `ci.yml` keeps its own static matrix; `tests/repo-config/ci-jobs.test.js`
-    asserts the parsed matrix equals `CI_JOBS`, so a change to one without
-    the other is red;
-  - the reasons for each limit, lane and grouping are commented in the
-    workflow, not here.
+  - the workflow has no static matrix; `tests/repo-config/ci-jobs.test.js`
+    reads this module for every guard on the matrix and asserts the test
+    job takes its matrix from the select job;
+  - the reasons for each limit, lane and grouping are commented here, next
+    to the entries.
 - Example: `CI_JOBS.filter((e) => e.dir === 'GpsPlusSlamJs_TourViewer')` are
   the Tour Viewer's browser lanes.
-- Tests: `tests/repo-config/ci-jobs.test.js` ("matches the job module the
-  selector reads"), and every guard there that reads the matrix.
+- Tests: `tests/repo-config/ci-jobs.test.js` (every guard on the matrix,
+  and "takes its matrix from the select job"), `affected.test.mjs` and
+  `affected.property.test.mjs` (`ciMatrix` over these entries).

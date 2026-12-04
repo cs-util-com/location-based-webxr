@@ -19,10 +19,14 @@ name: CI
 # A run on `main` records the timing tables and uploads them as artifacts;
 # nothing in this workflow writes to the repository (scripts/test-timing/README.md).
 #
-# The `select` job prints what a run selected by the change would run
-# (scripts/ci/affected.mjs: the changed packages, their dependents, the
-# packages that serve them, and the matrix entries of scripts/ci/jobs.mjs that
-# hold them). It changes no other job: every job below still runs.
+# The `select` job picks what the `test` job runs (scripts/ci/affected.mjs:
+# the changed packages, their dependents, the packages that serve them, and
+# the matrix entries of scripts/ci/jobs.mjs that hold them). The per-push runs
+# of a pull request and a dispatch of the pr tier run only that selection
+# (scope `affected`); the full-ci run a merge needs, every later push of a
+# labelled pull request, a dispatch of the full tier (the nightly run) and a
+# push to main run every job (scope `all`). The dead-code job runs on every
+# run.
 on:
   push:
     branches: [main]
@@ -40,6 +44,11 @@ on:
         description: "Commit or branch the pr tier compares against (default: the merge base with main)"
         type: string
         default: ""
+      scope:
+        description: "Jobs to run: affected (the selection) or all; auto follows the tier (pr: affected, full: all)"
+        type: choice
+        options: [auto, affected, all]
+        default: auto
 
 permissions:
   contents: read
@@ -122,18 +131,23 @@ jobs:
       - name: Check for dead code
         run: pnpm run check:deadcode
 
-  # Prints, to the log and the step summary, the jobs and scripts a run
-  # selected by the change would run. The base is the tier's (a pull
-  # request's base, a dispatch's input, else a dispatch's merge base with
-  # main), then a push's previous tip, then the previous commit: a base too
-  # close to the head would select too little. A base the runner cannot fetch
-  # or diff prints the whole set. Two commits deep, plus the base, is all a
-  # diff of two trees needs; the selector reads Node built-ins only, so
-  # nothing is installed.
+  # Prints, to the log and the step summary, the jobs and scripts the change
+  # selects and the run's scope, and hands the test job its matrix (the
+  # selection, or every entry), whether that matrix is empty, and the scope.
+  # The base is the tier's (a pull request's base, a dispatch's input, else a
+  # dispatch's merge base with main), then a push's previous tip, then the
+  # previous commit: a base too close to the head would select too little. A
+  # base the runner cannot fetch or diff selects the whole set. Two commits
+  # deep, plus the base, is all a diff of two trees needs; the selector reads
+  # Node built-ins only, so nothing is installed.
   select:
-    name: Affected packages (shadow)
+    name: Affected packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      empty: ${{ steps.plan.outputs.empty }}
+      scope: ${{ steps.plan.outputs.scope }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -142,11 +156,19 @@ jobs:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version: "26"
-      - name: Print what a change-based run would run
+      # The scope rule is ciScope in scripts/ci/affected.mjs. The full-ci
+      # label test is the one E2E_TIER reads below.
+      - name: Select the jobs this run tests
+        id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_ACTION: ${{ github.event.action }}
+          CI_FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          CI_TIER: ${{ inputs.tier }}
+          CI_SCOPE: ${{ inputs.scope }}
         run: |
           if [ -z "$BASE" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             BASE=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) || BASE="merge-base-unavailable"
@@ -159,7 +181,7 @@ jobs:
           elif git fetch --no-tags --depth=1 origin "$BASE"; then
             BASE=$(git rev-parse FETCH_HEAD)
           fi
-          node scripts/ci/affected.mjs --base "$BASE" --step-summary
+          node scripts/ci/affected.mjs --base "$BASE" --step-summary --github-output
 
   # The root cascade (`pnpm test`) split into parallel jobs: one serial job
   # took 3.4-4.1 h, and a red stage hid every package after it. Each job runs the SAME package gates a
@@ -169,11 +191,16 @@ jobs:
   # their browser specs run as lanes (`E2E_LANE`): six of
   # `GpsPlusSlamJs_TourViewer/playwright-tests/e2e-plan.js` and three of
   # `GpsPlusSlamJs_OsmDemo/playwright-tests/e2e-lanes.js`.
-  # `tests/repo-config/ci-jobs.test.js` holds this matrix to the cascade: every
-  # root stage in exactly one job, every lane in exactly one job, a time limit
-  # on each.
+  # The matrix entries, with the reasons for each grouping, lane and limit,
+  # are scripts/ci/jobs.mjs; the select job hands on all of them or the
+  # selection. `tests/repo-config/ci-jobs.test.js` holds that module to the
+  # cascade: every root stage in exactly one job, every lane in exactly one
+  # job, a time limit on each. An empty selection skips this job, because
+  # GitHub fails a run whose matrix has no entry.
   test:
     name: ${{ matrix.job }}
+    needs: select
+    if: ${{ needs.select.outputs.empty != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     env:
@@ -193,151 +220,7 @@ jobs:
       TIMING_RECORD_ON_RUNNER: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
     strategy:
       fail-fast: false
-      matrix:
-        # e2e_limit, in minutes per Playwright process, ends a hung browser run
-        # as a red run that keeps its log and report: a job cancelled at its
-        # timeout keeps neither. A hang that prints nothing meets the stage
-        # watchdog first (20 min of silence), which interrupts Playwright so it
-        # still writes its report (JSON in every package); this limit catches
-        # the run that keeps printing. Each is about twice the slowest of 8 green full runs (Run
-        # step, 2026-11-05): Tour page tests 25 of 13.2 min, Tour 3D 45 of 20.3,
-        # the design system 25 of 12.8 (the OsmDemo lanes: see there), which
-        # also fits a test timing out on all 3 attempts (9 min). Each leaves 25
-        # min of the job (30 on the Tour 3D lanes) for setup (20 of them the
-        # browser install's limit), earlier stages and the upload. A worker that
-        # stopped answering takes 5 more, Playwright's wait before it force-kills
-        # one: the Tour 3D lanes have that room, the page and OsmDemo lanes
-        # only when setup took under about 17 min. A green process
-        # coming near its limit reverses the value. In a job of several
-        # packages one hang in its fastest package fits; two can outrun it.
-        include:
-          # About 7 min (CI runs of 2026-11-04).
-          - job: libraries
-            scripts: test:repo-config test:framework test:osm test:globe test:editor-kit test:site-worker test:osm-tiles
-            timeout: 30
-          # About 22 min: the design system (about 11.5 min, nearly all of
-          # it e2e) and the apps (about 10.5 min) in one job, which keeps the
-          # run at 11 jobs beside the Tour Viewer's two page-test lanes.
-          # Its limit of 75 leaves room for one hang: the e2e limit is per
-          # Playwright process, so a hang in its fastest package costs the most.
-          # Setup 21 + the slowest run step without that package 20.5 + the e2e
-          # limit 25 + a blocked worker 5 + the upload 1 = 72.5 min, under 75.
-          # At 50 the same hang ran into the job limit and was cancelled with
-          # no Playwright report. Two hangs in one job can still outrun it.
-          - job: design-system-and-apps
-            scripts: test:design-system test:recorder test:starter test:example test:qr-demo test:landing test:physics test:wayfinding
-            browsers: true
-            report: |
-              GpsPlusSlamJs_*/test-results*
-              GpsPlusSlamJs_DesignSystem/3d/test-results/
-            e2e_limit: 25
-            timeout: 75
-          # OsmDemo's builds, static checks and unit tests; its browser specs
-          # run in the three lanes below. In one job the suite took about 27
-          # min of a 30 min job (2026-11-16), the longest of a run; the lanes
-          # hold about 12, 7 and 8 min of tests (e2e-lanes.js). The limits
-          # are 2.5 to 3.5 times that, room for a test's two retries of 3
-          # min each in the full set, plus contention.
-          - job: osm-demo-static-unit
-            scripts: test:osm-demo
-            skip_browser: "1"
-            timeout: 30
-          - job: osm-demo-1
-            dir: GpsPlusSlamJs_OsmDemo
-            scripts: test:e2e
-            lane: osm-1
-            browsers: true
-            report: GpsPlusSlamJs_OsmDemo/test-results/
-            e2e_limit: 30
-            timeout: 55
-          - job: osm-demo-2
-            dir: GpsPlusSlamJs_OsmDemo
-            scripts: test:e2e
-            lane: osm-2
-            browsers: true
-            report: GpsPlusSlamJs_OsmDemo/test-results/
-            e2e_limit: 25
-            timeout: 50
-          - job: osm-demo-3
-            dir: GpsPlusSlamJs_OsmDemo
-            scripts: test:e2e
-            lane: osm-3
-            browsers: true
-            report: GpsPlusSlamJs_OsmDemo/test-results/
-            e2e_limit: 25
-            timeout: 50
-          # The Tour Viewer's builds, static checks and unit tests, about 5 min.
-          - job: tour-static-unit
-            scripts: test:tour
-            skip_browser: "1"
-            timeout: 30
-          # The Tour Viewer's browser specs: the page tests in two lanes
-          # (one worker each on CI; the whole set took about 28 min in one)
-          # and five 3D lanes (four until 2026-11-19: on a slow runner one
-          # lane of about 29 min took 45 and met its limit; runners of one
-          # run differed up to 2.3 times in speed, so each lane holds about
-          # 21 min of tests by the 2026-11-19 full run). The 2026-11-04 CI runs had lane 1 at about
-          # 35 min (about 55 when its clouds spec is retried) and lanes 2-4
-          # at about 26-32 min, before a second round of test cuts
-          # shortened them; the lanes are balanced from a local full run since. The
-          # 3D lanes keep a 75 min limit: 60 would cancel lane 1 on its first
-          # clouds retry.
-          - job: tour-dom-1
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: dom-1
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 25
-            timeout: 50
-          - job: tour-dom-2
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: dom-2
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 25
-            timeout: 50
-          - job: tour-webgl-1
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: webgl-1
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 45
-            timeout: 75
-          - job: tour-webgl-2
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: webgl-2
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 45
-            timeout: 75
-          - job: tour-webgl-3
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: webgl-3
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 45
-            timeout: 75
-          - job: tour-webgl-4
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: webgl-4
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 45
-            timeout: 75
-          - job: tour-webgl-5
-            dir: GpsPlusSlamJs_TourViewer
-            scripts: test:e2e
-            lane: webgl-5
-            browsers: true
-            report: GpsPlusSlamJs_TourViewer/test-results/
-            e2e_limit: 45
-            timeout: 75
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -442,7 +325,10 @@ jobs:
 
   # One result for the whole run, with a stable name for a branch rule or a
   # reader: red unless every job concluded "success", so a cancelled,
-  # timed-out or skipped job reads red too, not only a failed one.
+  # timed-out or skipped job reads red too, not only a failed one. The one
+  # exception is a test job skipped because the selection was empty, on the
+  # select job's word (scripts/ci/result.mjs). It checks out that one folder
+  # and runs the runner's own Node: the script reads plain JavaScript only.
   # `!cancelled()` asks whether the RUN was cancelled: after a failed or
   # timed-out job this still runs and reads red. In a cancelled run (superseded
   # by a newer push, or a tier run superseded by the full-ci run) it never
@@ -456,9 +342,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
       - name: Every job succeeded
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS"
-          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null
+        run: node scripts/ci/result.mjs
