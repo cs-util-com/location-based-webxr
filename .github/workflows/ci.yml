@@ -77,7 +77,7 @@ permissions:
 # the `opened` run may queue after the label run, with a payload taken before
 # the label existed: it would cancel the full set and run only the tier. An
 # `opened` run has nothing older to supersede, so it never cancels; it waits
-# for the full run instead, and then runs its whole tier after it, which
+# for the full run instead, and then runs its selection after it, which
 # wastes job slots. That is rare: the label usually enters the group about 10 s
 # after the opened run, which it then cancels. Reading the labels from the API
 # at run time, instead of from the payload, would not remove that waste: the

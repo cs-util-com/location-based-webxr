@@ -49,6 +49,24 @@ export const CI_SERVED_BY = Object.freeze({
 });
 
 /**
+ * Read edges on CI: a package whose files another package's tests read by
+ * relative path, mapped to those readers. No manifest declares such a read,
+ * so a change to the read package must select its readers here.
+ * `tests/repo-config/ci-affected.test.js` fails on a code file that reads a
+ * peer through no dependency, served edge or entry here.
+ * - RecorderApp: TourViewer's recorder-walk-folders.test.ts walks the
+ *   recorder's source for its zip contributors.
+ * - PhysicsDemo: TourViewer's creator-finish and capture-geo-join tests
+ *   read its sample recording fixture.
+ *
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const CI_READ_BY = Object.freeze({
+  GpsPlusSlamJs_RecorderApp: Object.freeze(['GpsPlusSlamJs_TourViewer']),
+  GpsPlusSlamJs_PhysicsDemo: Object.freeze(['GpsPlusSlamJs_TourViewer']),
+});
+
+/**
  * Package folders the design system serves that are deliberately NOT a CI
  * served edge, each with its reason. `tests/repo-config/ci-affected.test.js`
  * fails on a served folder that is in neither map.
@@ -114,7 +132,8 @@ export function packageStages(projects, packages) {
 
 /**
  * The seed packages with every package that depends on one of them (any
- * dependency field) and every package that serves one, to a fixed point.
+ * dependency field), every package that serves one and every package whose
+ * tests read one (CI_READ_BY), to a fixed point.
  *
  * @param {Iterable<string>} seed - package dirs
  * @param {readonly { dir: string, name: string, deps: readonly string[] }[]} packages
@@ -137,6 +156,15 @@ function closure(seed, packages) {
       if (set.has(served) && dirs.has(server) && !set.has(server)) {
         set.add(server);
         grew = true;
+      }
+    }
+    for (const [read, readers] of Object.entries(CI_READ_BY)) {
+      if (!set.has(read)) continue;
+      for (const reader of readers) {
+        if (dirs.has(reader) && !set.has(reader)) {
+          set.add(reader);
+          grew = true;
+        }
       }
     }
   }
@@ -397,6 +425,26 @@ export function parseChangedPaths(stdout) {
   return stdout.split('\0').filter((p) => p !== '');
 }
 
+/**
+ * The scope of this run from the select step's env: the one reader of the
+ * variable names `.github/workflows/ci.yml` sets (`CI_EVENT`, `CI_ACTION`,
+ * `CI_FULL_CI_LABEL`, `CI_TIER`, `CI_SCOPE`); tests/repo-config/ci-jobs.test.js
+ * feeds it the workflow's own keys.
+ *
+ * @param {Readonly<Record<string, string | undefined>>} env
+ * @returns {Scope}
+ * @throws on a scope input other than '', 'auto', 'affected' or 'all'
+ */
+export function scopeFromEnv(env) {
+  return ciScope({
+    event: env.CI_EVENT ?? '',
+    action: env.CI_ACTION ?? '',
+    fullCiLabel: env.CI_FULL_CI_LABEL === 'true',
+    tier: env.CI_TIER ?? '',
+    scope: env.CI_SCOPE ?? '',
+  });
+}
+
 const USAGE = 'usage: node scripts/ci/affected.mjs [--base <commit>] [--step-summary] [--github-output]';
 
 /** @param {string[]} argv */
@@ -421,13 +469,7 @@ function main(argv) {
   /** @type {Scope} */
   let scope;
   try {
-    scope = ciScope({
-      event: env.CI_EVENT ?? '',
-      action: env.CI_ACTION ?? '',
-      fullCiLabel: env.CI_FULL_CI_LABEL === 'true',
-      tier: env.CI_TIER ?? '',
-      scope: env.CI_SCOPE ?? '',
-    });
+    scope = scopeFromEnv(env);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 2;

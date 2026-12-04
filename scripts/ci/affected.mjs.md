@@ -24,6 +24,11 @@
     stage (the one that runs `pnpm --filter <name> test`).
   - `CI_SERVED_BY`, `SERVED_EXEMPT`: the CI served edges, and the served
     folders deliberately left out (none), each with its reason.
+  - `CI_READ_BY`: the CI read edges, a package whose files another
+    package's tests read by relative path, mapped to those readers
+    (RecorderApp and PhysicsDemo, both read by TourViewer's tests).
+  - `scopeFromEnv(env)`: `ciScope` from the select step's variables, the
+    one reader of their names (see CLI).
   - `ciScope({ event, action, fullCiLabel, tier, scope })` -> `'affected'`
     or `'all'`: `affected` only for a `pull_request` run whose action is
     `opened` or `synchronize` and that does not carry the `full-ci` label,
@@ -57,7 +62,7 @@
     `--end-of-options`); `parseChangedPaths(stdout)`: those paths, split on
     NUL, verbatim.
   - CLI: `node scripts/ci/affected.mjs [--base <commit>] [--step-summary] [--github-output]`
-    reads the scope's inputs from `CI_EVENT`, `CI_ACTION`,
+    reads the scope's inputs (`scopeFromEnv`) from `CI_EVENT`, `CI_ACTION`,
     `CI_FULL_CI_LABEL` (`true` or anything else), `CI_TIER` and `CI_SCOPE`
     (each absent reads as empty, which on its own means scope `all`), prints
     the line, a line naming the scope and how many matrix entries the test
@@ -76,7 +81,7 @@
     the whole set; the first such path is the reason;
   - otherwise the local selection's packages (with its served edges) are
     closed under manifest dependents (all four dependency fields of
-    `workspacePackages`) and `CI_SERVED_BY`, to a fixed point;
+    `workspacePackages`), `CI_SERVED_BY` and `CI_READ_BY`, to a fixed point;
   - the closure's root stages, plus the stage of each doc-only package (its
     format check reads that markdown), pick the scripts of the multi-package
     jobs; a laned job (`dir` set: the Tour Viewer's and OsmDemo's browser
@@ -125,17 +130,19 @@
     lockfile, a workflow, a path under `scripts/`, an unknown root path, an
     empty diff), an unreadable diff and its whole set's shape against a
     forced one, the printed line and the step summary; the scope of every
-    event (`ciScope`), the matrix of either scope (`ciMatrix`) and the
+    event (`ciScope`, `scopeFromEnv`), the matrix of either scope (`ciMatrix`) and the
     output lines (`githubOutput`);
-  - `affected.property.test.mjs`: monotonic, closed, only matrix jobs and
+  - `affected.property.test.mjs`: monotonic, closed (dependents, servers,
+    readers), only matrix jobs and
     scripts, order-insensitive, and the matrix of scope `affected` holds
     exactly the selected jobs and scripts;
   - `tests/repo-config/ci-affected.test.js`: the edges the map must know
     (every package has one root stage and a matrix entry; every folder the
-    design system serves is a served edge; config files and Playwright specs
-    read only linked packages; the overlay; no job is unreachable);
+    design system serves is a served edge; every code file, tests included,
+    reads only linked packages; the overlay; no job is unreachable);
   - `tests/repo-config/ci-jobs.test.js`: the `select` job's shape, the
-    values it hands the scope rule, its outputs, and the test job's matrix
+    values it hands the scope rule and that `scopeFromEnv` reads them by the
+    same names, its outputs, and the test job's matrix
     from them;
   - the run's verdict on a skipped test job: [result.mjs](result.mjs.md).
 - The replay over past merges: [affected-replay.mjs](affected-replay.mjs.md).

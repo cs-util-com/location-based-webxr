@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { scopeFromEnv } from '../../scripts/ci/affected.mjs';
 import { CI_JOBS } from '../../scripts/ci/jobs.mjs';
 import { PROJECTS } from '../../scripts/test-timing/projects.mjs';
 
@@ -546,6 +547,32 @@ describe('the select job chooses what the test job runs', () => {
     });
     // The same label test the browser tier reads, so the two never disagree.
     expect(String(testJob.env.E2E_TIER)).toContain("contains(github.event.pull_request.labels.*.name, 'full-ci')");
+  });
+
+  // Why: the selector's CLI reads the scope rule's inputs by these names; a
+  // name renamed on one side only reads as empty there, and a labelled push
+  // or a tier=pr dispatch would get the wrong scope with every test green.
+  // The env is built from the step's own keys, each given the value its
+  // expression would have in the run described.
+  it('names the same variables the selector reads', () => {
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    /** @param {{ event: string, action?: string, label?: boolean, tier?: string, scope?: string }} run */
+    const envFor = (run) =>
+      Object.fromEntries(
+        Object.entries(step?.env ?? {}).map(([key, expr]) => {
+          const e = String(expr);
+          if (e.includes('github.event_name')) return [key, run.event];
+          if (e.includes('github.event.action')) return [key, run.action ?? ''];
+          if (e.includes("'full-ci'")) return [key, String(run.label ?? false)];
+          if (e.includes('inputs.tier')) return [key, run.tier ?? ''];
+          if (e.includes('inputs.scope')) return [key, run.scope ?? ''];
+          return [key, ''];
+        })
+      );
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'pull_request', action: 'synchronize', label: true }))).toBe('all');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr' }))).toBe('affected');
+    expect(scopeFromEnv(envFor({ event: 'workflow_dispatch', tier: 'pr', scope: 'all' }))).toBe('all');
   });
 
   it('hands on its matrix, whether it is empty, and its scope', () => {

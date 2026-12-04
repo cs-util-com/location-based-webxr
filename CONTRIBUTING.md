@@ -43,7 +43,7 @@ The coding standards (test-first development, sidecar docs, the Redux store for 
 2. **Follow [`AGENTS.md`](AGENTS.md)**: tests first, sidecar docs updated.
 3. **Run the tests** at the root before pushing: see [the commit gate](AGENTS.md#the-commit-gate) for the per-change command, or run `pnpm test` for everything.
 4. **Open a PR** into `main` with a clear description of what and why.
-5. **CI runs automatically** and must pass: the root test cascade, with a subset of the browser tests on every PR; adding the `full-ci` label runs all of them.
+5. **CI runs automatically** and must pass: each push runs the jobs the change affects, with a subset of the browser tests; adding the `full-ci` label runs the whole root test cascade and all of them.
 6. **Address review feedback**: maintainers may request changes.
 7. **Merge**: PRs are merged with a normal merge commit, never squashed, so each commit of the branch stays in the history.
 

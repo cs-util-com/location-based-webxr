@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { PROJECTS } from '../test-timing/projects.mjs';
 import { workspacePackages } from '../test-changed/workspace-tree.mjs';
 import { CI_JOBS } from './jobs.mjs';
-import { CI_SERVED_BY, affected, ciMatrix, packageStages } from './affected.mjs';
+import { CI_READ_BY, CI_SERVED_BY, affected, ciMatrix, packageStages } from './affected.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const packages = workspacePackages(ROOT);
@@ -53,7 +53,7 @@ describe('affected properties', () => {
     );
   });
 
-  it('selects every dependent and every server of a selected package', () => {
+  it('selects every dependent, every server and every reader of a selected package', () => {
     fc.assert(
       fc.property(changes, (changed) => {
         const result = run(changed);
@@ -65,6 +65,11 @@ describe('affected properties', () => {
         }
         for (const [served, server] of Object.entries(CI_SERVED_BY)) {
           if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
+        }
+        for (const [read, readers] of Object.entries(CI_READ_BY)) {
+          for (const reader of readers) {
+            if (selected.has(read)) expect(selected.has(reader), `${read} read by ${reader}`).toBe(true);
+          }
         }
       })
     );

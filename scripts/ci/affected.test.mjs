@@ -22,6 +22,7 @@ import {
   githubOutput,
   packageStages,
   parseChangedPaths,
+  scopeFromEnv,
   stepSummary,
 } from './affected.mjs';
 
@@ -40,15 +41,28 @@ const TOUR_LANES = ['tour-dom-1', 'tour-dom-2', 'tour-webgl-1', 'tour-webgl-2', 
 const OSM_DEMO_LANES = ['osm-demo-1', 'osm-demo-2', 'osm-demo-3'];
 
 describe('affected: one case per kind of change', () => {
-  it('a recorder-only change runs the recorder stage and the two checks that always run', () => {
+  // Why the tour viewer: its tests read the recorder's source by path
+  // (recorder-walk-folders.test.ts), so a recorder-only change can red them
+  // without any manifest edge between the two.
+  it('a recorder-only change runs the recorder stage, the tour viewer that reads its source, and the two checks', () => {
     const result = run(['GpsPlusSlamJs_RecorderApp/src/app.ts']);
     expect(result.mode).toBe('packages');
-    expect(result.packages).toEqual(['GpsPlusSlamJs_RecorderApp']);
+    expect(result.packages).toEqual(['GpsPlusSlamJs_RecorderApp', 'GpsPlusSlamJs_TourViewer']);
     expect(jobMap(result)).toEqual({
       deadcode: ['check:deadcode'],
       libraries: ['test:repo-config'],
       'design-system-and-apps': ['test:recorder'],
+      'tour-static-unit': ['test:tour'],
+      ...Object.fromEntries(TOUR_LANES.map((lane) => [lane, ['test:e2e']])),
     });
+  });
+
+  // Why: the tour viewer's tests read the physics demo's sample recording
+  // fixture by path, so a change to that fixture can red them.
+  it('a physics demo change runs the tour viewer that reads its fixture', () => {
+    const result = run(['GpsPlusSlamJs_PhysicsDemo/playwright-tests/fixtures/sample-recording.zip']);
+    expect(result.packages).toContain('GpsPlusSlamJs_TourViewer');
+    expect(jobMap(result)['tour-static-unit']).toEqual(['test:tour']);
   });
 
   it('a framework change runs every package that depends on it, and the design system that serves it', () => {
@@ -346,10 +360,10 @@ describe('ciMatrix: the test job runs the selection, or every entry', () => {
   });
 
   it('runs the selected entries with the selected scripts on scope affected, every other field kept', () => {
-    const matrix = ciMatrix(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']), 'affected', CI_JOBS);
+    const matrix = ciMatrix(run(['GpsPlusSlamJs_QrTrackingDemo/src/app.ts']), 'affected', CI_JOBS);
     expect(matrix.include.map((e) => e.job)).toEqual(['libraries', 'design-system-and-apps']);
     expect(byJob(matrix).libraries).toEqual({ ...full.libraries, scripts: 'test:repo-config' });
-    expect(byJob(matrix)['design-system-and-apps']).toEqual({ ...full['design-system-and-apps'], scripts: 'test:recorder' });
+    expect(byJob(matrix)['design-system-and-apps']).toEqual({ ...full['design-system-and-apps'], scripts: 'test:qr-demo' });
   });
 
   it('keeps a laned entry whole', () => {
@@ -392,5 +406,22 @@ describe('githubOutput: what the select job hands on', () => {
 
   it('says empty for a matrix with no entry', () => {
     expect(githubOutput('affected', { include: [] })).toBe('scope=affected\nmatrix={"include":[]}\nempty=true\n');
+  });
+});
+
+// Why: the CLI reads the scope rule's inputs from the step's env; one
+// function does it, so the workflow guard (ci-jobs.test.js) tests the reader
+// the CLI runs.
+describe('scopeFromEnv', () => {
+  it('reads the event, the action, the label, the tier and the scope input', () => {
+    expect(scopeFromEnv({ CI_EVENT: 'pull_request', CI_ACTION: 'opened', CI_FULL_CI_LABEL: 'false' })).toBe('affected');
+    expect(scopeFromEnv({ CI_EVENT: 'pull_request', CI_ACTION: 'opened', CI_FULL_CI_LABEL: 'true' })).toBe('all');
+    expect(scopeFromEnv({ CI_EVENT: 'workflow_dispatch', CI_TIER: 'pr' })).toBe('affected');
+    expect(scopeFromEnv({ CI_EVENT: 'workflow_dispatch', CI_TIER: 'pr', CI_SCOPE: 'all' })).toBe('all');
+  });
+
+  it('runs everything on an empty env, and throws on an unknown scope', () => {
+    expect(scopeFromEnv({})).toBe('all');
+    expect(() => scopeFromEnv({ CI_SCOPE: 'some' })).toThrow();
   });
 });
