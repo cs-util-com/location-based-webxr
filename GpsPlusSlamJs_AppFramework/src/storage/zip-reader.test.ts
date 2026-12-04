@@ -891,7 +891,7 @@ describe('loadGpsPathFromBlob', () => {
 
 describe('ZipSource lazy Reader input', () => {
   // Why these tests matter: the corpus-validation gate in
-  // GpsPlusSlamJs_Investigation reads 100+ recording zips (2.4 GB) from disk,
+  // the private investigation package reads 100+ recording zips (2.4 GB) from disk,
   // and loading whole archives into memory to validate a few KB of JSON
   // breached its 60 s regression budget (see that repo's
   // docs/2026-07-09-1944-regression-gate-budget-breach-followup.md). The helpers

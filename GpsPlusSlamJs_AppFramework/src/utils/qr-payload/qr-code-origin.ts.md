@@ -13,10 +13,6 @@ frame path, to an address the stranger chose. The same predicate gates
 minting, because an app that anchors every code it sees would write real
 coordinates for a shop's WiFi code into a zip the author later publishes.
 
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-A and §6 (cold-review findings 7 and 14).
-
 ## Public API
 
 - `qrCodeIsOurs(text: string, allowedHosts: readonly string[]): boolean`

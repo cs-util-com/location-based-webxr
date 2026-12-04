@@ -13,8 +13,7 @@
  * - skip the entire phase when `skipBootstrap: true` and trust the
  *   supplied `gpsPoint` verbatim.
  *
- * Sub-step 2 of the GpsAnchor port plan
- * (../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-13-gps-anchor-port-plan.md).
+ * Sub-step 2 of the GpsAnchor port plan.
  */
 // Activates the core library's licence before any module under test loads.
 import '../test-setup';
@@ -657,7 +656,7 @@ describe('createGpsAnchor — steady state (snap-every-tick)', () => {
  * `arWorldGroup.matrix`, a large jump moves the whole view together in one
  * frame, so a per-anchor on-screen snap only manufactured the AnchorStarter
  * cache-hit hard-jump. See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-06-1210-anchor-starter-cachehit-jump-investigation.md.
+ * the anchor starter cachehit jump investigation.
  *
  * Tests use a real `THREE.Mesh` (not `Object3D`) because the anchors'
  * view gate (`isAnchorInView`, `ar/anchor-visibility`) tests the bounds of
@@ -705,7 +704,7 @@ describe('createGpsAnchor — steady state (snap-when-offscreen)', () => {
     // bypass: once the one-time initial placement is consumed, every later
     // correction must wait until the object is off-screen — no matter how large
     // the alignment delta. See
-    // gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-06-1210-anchor-starter-cachehit-jump-investigation.md.
+    // the anchor starter cachehit jump investigation.
     const env = makeMeshAnchorEnv();
     // Step 1 — place the object OFF-SCREEN so the one-time placement bypass is
     // consumed without making the later on-screen assertion ambiguous. Camera
@@ -907,7 +906,7 @@ describe('createGpsAnchor — re-bootstrap on external move', () => {
 
 /**
  * Alignment-frame correctness (regression for the bug documented in
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md).
+ * the gps anchor alignment frame bug).
  *
  * Why this test matters: `object3D` is parented to `arWorldGroup`, whose
  * `matrix` IS the alignment matrix mapping **AR-odometry NUE → GPS-world

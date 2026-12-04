@@ -6,8 +6,8 @@ The visitor's station run (tour kit plan K4, §4.2, §8 D5): each station's
 state, which stations the order preset offers, the labelled "skip, I can't
 get there", and when to suggest it. Pure; the caller supplies the clock,
 the distances and the scene ends. Plans:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`,
-`GpsPlusSlamJs_Docs/docs/2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` (D16: arrival
+the tour kit stations scenes quiz and signed tours plan,
+the tour editor 3d and desktop entry plan (D16: arrival
 by the radius alone).
 
 ## Public API

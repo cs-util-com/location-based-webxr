@@ -61,9 +61,6 @@ job. Locally it only bites when one package's dev server outlives its stage — 
 or interrupted root cascade produces — so it presents as an unrelated flaky package, and
 re-running appears to fix it.
 
-Full investigation:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-02-0947-webxr-port-5182-collision-findings.md`.
-
 ## Adding a package
 
 Take the next free port, add a row above, and point the new `vite.config.ts` comment at

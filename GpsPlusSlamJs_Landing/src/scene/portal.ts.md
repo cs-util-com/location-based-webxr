@@ -10,7 +10,7 @@ opens at dawn"), the story timeline opens a brighter warm "other world"
 inside the frame: an unlit vertex-gradient plane (turquoise sky over a
 peach horizon) with drifting cloud wisps. Rebuilt 2026-07-19 from the
 round-14 glowing cyan disc to match the golden-hour reference image —
-see `GpsPlusSlamJs_Docs/docs/2026-07-19-0732-landing-dusk-golden-hour-restyle-plan.md`.
+see the landing dusk golden hour restyle plan.
 
 ## Public API
 

@@ -116,7 +116,7 @@ jobs:
           # untested promise. This pin is therefore load-bearing for
           # consumers too - moving it means moving the published floor
           # (asserted by published-engines-floor.test.ts in the private
-          # repo's GpsPlusSlamJs_Investigation). Matches publish.yml/.nvmrc.
+          # the private investigation package). Matches publish.yml/.nvmrc.
           node-version: "26"
           cache: "pnpm"
 

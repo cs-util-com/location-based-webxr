@@ -7,7 +7,7 @@ creator picks in step 1 (Google Drive, Dropbox, OneDrive, GitHub, their own
 server), that host's own upload-and-link steps, and the stored choice the
 later steps read (the replace steps after Finish, whether the starter zip is
 offered). Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-11-0049-tour-viewer-polish-round-plan.md`
+the tour viewer polish round plan
 (§2a M2).
 
 ## Public API

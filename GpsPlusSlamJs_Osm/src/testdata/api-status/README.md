@@ -50,6 +50,3 @@ from the parser.
   `Dispatcher_Client::request_read_and_idx::rate_limited`, arriving in ~8 s —
   distinct from the fast empty-bodied 504 that means the query itself was killed
   upstream.
-
-Full context:
-`GpsPlusSlamJs_Docs/docs/2026-07-28-1040-overpass-remeasurement-findings.md`.

@@ -8,7 +8,7 @@
  * ship a `createRecorderStore`; that wrapper lives here in the app.
  *
  * Historical note: during Iter 1–3 of the
- * [AppFramework / RecorderApp boundary migration](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md)
+ * AppFramework / RecorderApp boundary migration
  * this module also re-exported the framework/state surface so consumers
  * only needed a path swap. That re-export layer is gone — consumers now
  * import each symbol from its true source (e.g. recording actions from
@@ -19,7 +19,7 @@
  * NOTE: The recorder app takes no direct dependency on `gps-plus-slam-js`;
  * core-library symbols are consumed via the framework's curated re-export
  * surface — see
- * [2026-05-05-recorder-app-drop-direct-core-dep-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md).
+ * the recorder app drop direct core dep plan.
  * Raw sensor types (`RawDeviceOrientation` & friends) must come from the
  * `gps-plus-slam-app-framework/state` subpath, not the framework root
  * barrel — the root barrel exposes a structurally different (nullable)

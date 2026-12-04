@@ -1,7 +1,6 @@
 # `isBridgeCrossing` ships unwired — bridge routing is red
 
-**Filed:** 2026-08-17, from the PR #313 review pass
-([report](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/location-based-webxr_pr_review_comments_handled.md)).
+**Filed:** 2026-08-17, from a review pass.
 
 > ## ✅ RESOLVED the same day — owner chose "wire it now"
 >

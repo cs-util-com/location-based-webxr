@@ -19,7 +19,6 @@
 // Confusing the two is what made "just gzip the fixtures" look like a fix worth
 // 8x when it was worth 20 %.
 //
-// See GpsPlusSlamJs_Docs/docs/2026-08-04-0709-pr-249-diff-weight-audit.md (D4).
 
 import { resolve } from 'node:path';
 import { statSync } from 'node:fs';

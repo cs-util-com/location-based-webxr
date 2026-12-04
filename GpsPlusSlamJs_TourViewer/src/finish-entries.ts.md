@@ -4,7 +4,7 @@
 
 The files a Finish writes into the rebuilt zip: every level it is given,
 the manifest, and the photos' bytes (code book refactor plan
-`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`,
+the tour viewer code book refactor plan,
 M1). Extracted from the Finish handler in `creator-setup.ts`, where it was
 assembled inline for exactly one code; it takes a list so M4 can write
 every changed code (`code-book.ts` `codesToWrite`). Pure.

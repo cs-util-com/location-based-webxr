@@ -5,8 +5,7 @@
 Placing a pin or a photo in AR (guided-setup plan M4, DEC-N9): the gate a
 placement needs, the pin's label input, the photo's capture, and the
 troubleshooting recording's record of each placement. Split out of
-`creator-setup.ts` unchanged in the code book refactor plan's M2
-(`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`).
+`creator-setup.ts` unchanged in the code book refactor plan's M2.
 
 ## Public API
 
@@ -145,7 +144,7 @@ troubleshooting recording's record of each placement. Split out of
   photo, the store's alignment, the group's matrix, the code last in view
   (read with `last`, never re-evaluated) and its printed size.
 - Every outcome is `ctx.placementNote` (see `creator-setup.ts.md`).
-- **"New station here"** (owner decision D8 of `GpsPlusSlamJs_Docs/docs/2026-10-18-2210-editor3d-prototypes-round-2-plan.md`, phone half):
+- **"New station here"** (decision D8 of the editor3d prototypes round 2 plan, phone half):
   places closer than about 40 m cannot be separated by any automatic
   radius, so the chip makes the NEXT placed item start its own station,
   anchored where it is placed, even within R of another. Decisions

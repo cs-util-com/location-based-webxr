@@ -162,15 +162,14 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     as working "exactly as the reference queries its quadtree", which is wrong
     in the one way that matters — a quadtree does not visit every feature.
     - Defensible on **cost**: the whole sweep measures ~1.1 ms across a res-7
-      tile's features, so a tree saves ~1 ms per move
-      ([design §1](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-31-1005-osm-spatial-index-design.md)).
+      tile's features, so a tree saves ~1 ms per move.
     - Not defensible on **capability**: AR frame-loop queries ("what is in the
       direction the user is looking") need real geometry-based overlap lookups,
       which this shape cannot answer at all. A `flatbush` index was planned to
       ship as the package's first runtime dependency; the supporting modules
       (`geometry-overlap`, `bbox-overlap`, `ring-overlap`, the bench) landed and
       the index did not. See
-      [the 2026-08-13 review findings](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-13-2305-osm-spatial-structure-review-findings.md).
+      the 2026-08-13 review findings.
   - **No oversize guard, unlike `buildFeatureIndex`.** What keeps a
     continental-extent feature finite here is the clip to the batch's selection
     box, not a budget. Measured on the `beach` fixture (the entire North Sea as

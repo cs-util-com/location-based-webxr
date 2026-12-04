@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`. Mirrors the library harness (`GpsPlusSlamJs/config/vitest.bench.config.ts`), per the 2026-07-09 bench-infra plan.
+Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`. Mirrors the library harness, per the 2026-07-09 bench-infra plan.
 
 ## Public API (config exports)
 
@@ -27,7 +27,7 @@ pnpm bench:watch     # interactive watch mode
 ## Related
 
 - [vitest.config.ts.md](vitest.config.ts.md) — main test config
-- `GpsPlusSlamJs_Docs/docs/2026-07-09-0936-bench-infra-plan.md` — the plan this harness implements
+- the bench infra plan - the plan this harness implements
 
 ## Tests
 

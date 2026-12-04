@@ -15,7 +15,6 @@
  * - false motion on still codes: detections not read "still";
  * - on moving codes, the delay from the motion's start to the right mode,
  *   whether the other flag fired wrongly, and the delay back to "still".
- * Results: GpsPlusSlamJs_Docs/docs/2026-09-25-0100-qr-motion-threshold-sweep-findings.md.
  */
 
 import { describe, expect, it } from 'vitest';

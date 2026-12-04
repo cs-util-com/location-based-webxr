@@ -3,7 +3,7 @@
 ## Purpose
 
 The seeded palette every building without a colour tag takes by default
-(city objects plan `GpsPlusSlamJs_Docs/docs/2026-11-07-2315-*` M7; the owner
+(city objects plan, item M7; the maintainers
 chose the V2 "closed roofscape" city look, `GpsPlusSlamJs_DesignSystem/labs/city-look/v2-closed-roofscape/`).
 `buildCity` draws it unless asked for `palette: "class"`, the class colours
 of `feature-colours.ts`.

@@ -83,7 +83,6 @@ and when `getCameraTexture` throws (with the throw logged, not propagated).
 Both live in the **private repo's** doc set, not in this package's `docs/`
 (the module's own `@see` lines read as package-relative and are misleading):
 
-- `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-02-26-bug-camera-frames-black-2.md`
+- the bug camera frames black 2 notes
   — the reference tutorial.
-- `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-02-26-user-feedback.md` Issue 5
   Phase 2 — why camera access exists.

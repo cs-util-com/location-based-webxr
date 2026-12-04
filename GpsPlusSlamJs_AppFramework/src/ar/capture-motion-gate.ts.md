@@ -70,5 +70,5 @@
   window not calm.
 
 - **Related docs:**
-  `GpsPlusSlamJs_Docs/docs/2026-06-23-2105-blurry-frame-motion-gating-plan.md`
+  the blurry frame motion gating plan
   (§4.2-4.4), `pose-motion.ts.md`, `image-capture.ts.md`.

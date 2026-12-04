@@ -101,7 +101,7 @@ were here. What stays is the Finish's side:
     - `stationChip` (optional; tour editor plan 2026-10-17-1816, W3 "AR
       authoring") - the open station's line, `#creator-station` just
       above the chips; absent (node tests), a detached stand-in.
-    - `newStationButton` (optional; owner decision D8 of `GpsPlusSlamJs_Docs/docs/2026-10-18-2210-editor3d-prototypes-round-2-plan.md`) -
+    - `newStationButton` (optional; decision D8 of the editor3d prototypes round 2 plan) -
       "New station here", `#setup-new-station` after "Take a photo";
       handled by `creator-placement.ts`; absent (node tests), no chip.
     - `undoButton`, `undoLabel` (optional) - the

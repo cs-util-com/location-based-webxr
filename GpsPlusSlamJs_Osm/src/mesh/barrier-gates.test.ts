@@ -16,7 +16,7 @@
  * whole corpus while being the one value that could invent a hole).
  *
  * @see barrier-gates.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-08-08-1330-osm-demo-eighth-testing-session-user-feedback.md §4 DEC-R12-1, §5 DEC-R12-7
+ * @see the osm demo eighth testing session user feedback §4 and §5
  */
 
 import { describe, expect, it } from "vitest";

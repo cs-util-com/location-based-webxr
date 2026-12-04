@@ -24,7 +24,7 @@
  * by matrix components, because component assertions on a near-identity
  * rotation are what let the original bug through.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-A / M-C (cold-review blocker 1).
  */
 

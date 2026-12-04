@@ -173,5 +173,5 @@ void import('./ui/hud').then(({ newFunction, ...others }) => {
 
 ## Related Documentation
 
-- [docs/2026-01-23-e2e-test-problems.md](../../GpsPlusSlamJs_Docs/docs/2026-01-23-e2e-test-problems.md) - Pattern analysis and refactoring history
-- [docs/implementation-progress.md](../../GpsPlusSlamJs_Docs/docs/implementation-progress.md) - Development log
+- the e2e test problems notes - Pattern analysis and refactoring history
+- the implementation progress notes - Development log

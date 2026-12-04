@@ -4,8 +4,6 @@
 
 Pure mapping from a depth point's normalized view coordinates onto a camera-frame RGBA readback buffer — the color half of the RGB voxel coloring (occupancy-grid port plan Iter 8). No THREE/DOM dependency.
 
-Plan: `GpsPlusSlamJs_Docs/docs/2026-06-11-2134-depth-occupancy-grid-port-plan.md` §4 Iter 8 / §5.
-
 ## Public API
 
 - **`createRgbLookup(pixels, width, height): RgbLookup | null`** — builds a lookup over a `readRenderTargetPixels` buffer (RGBA, bottom-row-first). Returns `null` when dimensions are not positive integers or `pixels.length !== width × height × 4`.

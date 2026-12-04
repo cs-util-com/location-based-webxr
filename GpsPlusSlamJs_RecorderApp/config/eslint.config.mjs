@@ -44,7 +44,7 @@ export default defineConfig(
       // App code must consume the closed-source core library only via the
       // curated `gps-plus-slam-app-framework` re-exports. RecorderApp no
       // longer takes a direct dependency on `gps-plus-slam-js` â€” see
-      // GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md.
+      // the recorder app drop direct core dep plan.
       'no-restricted-imports': [
         'error',
         {

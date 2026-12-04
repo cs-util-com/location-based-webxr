@@ -4,7 +4,7 @@
 
 The tour pixel cap for a picture the browser decodes itself, in an `<img>`
 (tour kit K4 review R2,
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`
+the tour kit stations scenes quiz and signed tours plan
 §14): the size is read from the picture's header first, and one over
 `TOUR_MAX_IMAGE_PIXELS` (4096 x 4096, the framework's `ar/tour-media`), or
 one whose size cannot be read, is not shown.

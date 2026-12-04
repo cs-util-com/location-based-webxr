@@ -4,7 +4,7 @@
 
 Every colour `buildCity` paints, as one value, so a consumer can switch the
 whole look of a city (OSM demo colour schemes plan
-`GpsPlusSlamJs_Docs/docs/2026-11-10-0841-osm-demo-colour-schemes-plan.md`,
+the osm demo colour schemes plan,
 section 4.1). OsmDemo carries ten named schemes; every other consumer builds
 without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
 

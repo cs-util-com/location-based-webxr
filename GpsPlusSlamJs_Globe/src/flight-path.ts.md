@@ -4,7 +4,7 @@ The pin's continuous flight: from wherever the camera is to a landing above
 the target, in one movement that never stops in between.
 
 - Source: the continuous-flight plan
-  `GpsPlusSlamJs_Docs/docs/2026-10-07-0941-globe-continuous-flight-plan.md`,
+  the globe continuous flight plan,
   milestone CF1; its curve since the round-2 plan
   `2026-10-07-2350-globe-flight-round-2-owner-feedback-plan.md` (R1:
   `flight-travel.ts`).

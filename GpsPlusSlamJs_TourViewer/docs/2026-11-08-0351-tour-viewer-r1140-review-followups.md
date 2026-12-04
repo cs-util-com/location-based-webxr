@@ -31,4 +31,4 @@ Branch r1140 worked through the review notes of PR #874 (r1133) and PR #876
   out. A direct test needs the function split from the canvas wiring first.
 
 Related: the Tour Viewer [lessons-learned.md](lessons-learned.md); the
-progress entry is written in GpsPlusSlamJs_Docs when the branch is published.
+progress entry is written in the private docs when the branch is published.

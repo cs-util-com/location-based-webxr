@@ -5,7 +5,7 @@
  * These are the ports of the field-validated Prototype-2 `hud-placement.js`
  * unit tests (AR_Wayfinding_HUD_Component/Task 2, PR #194) and pin the ported
  * behavior BEFORE any refactoring liberties — see
- * GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md.
+ * the wayfinding hud framework graduation plan.
  * One prototype test is intentionally NOT ported: `getEvaluationCamera`
  * (prefers-the-XR-sub-camera) — that renderer-dependent path was dropped by
  * the plan's mono-`getCamera()` decision; callers pass the framework's

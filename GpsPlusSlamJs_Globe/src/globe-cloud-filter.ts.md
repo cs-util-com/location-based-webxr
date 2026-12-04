@@ -5,7 +5,7 @@ four bilinear taps (Sigg and Hadwiger, GPU Gems 2 ch. 20), shared by every
 reader of the map so they agree where they meet.
 
 Source: round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`
+the globe round 3 feedback plan
 (M1, DEC-R3-5). The owner (2026-10-08) saw the clouds as pixels at
 3,000 km. Two causes: the 2,048 map (now 4,096), and the bilinear read,
 whose value is a facet per texel and whose screen gradient (the cloud

@@ -3,7 +3,7 @@
  *
  * Why these tests matter: this helper centralises the `alignment⁻¹ · nue`
  * conversion that the `GpsAnchor` alignment-frame bug
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md)
+ * (the gps anchor alignment frame bug)
  * got wrong by omission. The defining contract is the **round-trip**:
  * applying the forward alignment to the helper's output must return the
  * original GPS-world point. Each test below doubles as executable

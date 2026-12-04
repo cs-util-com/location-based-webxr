@@ -4,7 +4,7 @@
  *
  * Framework graduation of the field-validated Prototype-2 `ARWayfindingHUD`
  * (AR_Wayfinding_HUD_Component/Task 2, PR #194), per
- * `GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md`.
+ * the wayfinding hud framework graduation plan.
  * Each target gets an arrow/circle indicator pair plus a distance label,
  * driven per frame by the pure placement seam (`wayfinding-placement.ts`).
  *
@@ -63,7 +63,7 @@ export type { WayfindingTarget } from './wayfinding-targets.js';
  * `diamond-entrance.ts`. Meant alongside `arrowSprite`: with a procedural
  * arrow the scene mixes a Sprite circle and a Mesh arrow. Mutually
  * exclusive with `circleSprite`. Plan:
- * `GpsPlusSlamJs_Docs/docs/2026-09-05-2138-hud-diamond-entrance-animation-plan.md`.
+ * the hud diamond entrance animation plan.
  */
 export interface CircleEntranceOptions {
   /** The outline and dot-stroke colour — the sheet's `--ink`. */

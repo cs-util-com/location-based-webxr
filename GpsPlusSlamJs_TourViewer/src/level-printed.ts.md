@@ -3,7 +3,7 @@
 ## Purpose
 
 The code's printed text on its level file (follow-up F2, plan
-`GpsPlusSlamJs_Docs/docs/2026-10-13-0847-tour-printed-text-on-level-plan.md`):
+the tour printed text on level plan):
 the optional `qr.printed`, the full text the code carries (its launch URL),
 written when the code is measured. A level is filed under a HASH of that
 text (`qrCodeId`), so without it a re-print can only guess which spelling

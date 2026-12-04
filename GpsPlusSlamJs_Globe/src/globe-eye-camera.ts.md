@@ -3,7 +3,7 @@
 - Purpose: the first-person (eye-height) camera mode's own rules (tour
   editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
   §13 "Camera at eye height", G1 step 5; G0 spikes Q3, both in the primary
-  repo's `GpsPlusSlamJs_Docs/docs/`). G0 found frame time was not what kept
+  the private docs). G0 found frame time was not what kept
   the globe's camera from eye height (p95 at most 3.4 ms on a desktop);
   its rules were: the flight's 100 m clearance (`GLOBE_FLIGHT.clearanceM`,
   enforced every frame), the tile library's controls (10 m least

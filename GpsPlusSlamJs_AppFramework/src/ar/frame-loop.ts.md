@@ -6,9 +6,8 @@ Tiny per-frame callback registry that lets components (alignment-lerper,
 camera-follower, future `GpsAnchor` steady-state, …) plug into the WebXR
 session's single `renderer.setAnimationLoop(...)` hook without each one
 needing its own access to the loop. Designed in
-[2026-05-13-ecs-migration-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-13-ecs-migration-plan.md)
-to satisfy P4 of the C# port survey
-([2026-05-07-csharp-features-not-yet-ported.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-07-csharp-features-not-yet-ported.md)).
+the ecs migration plan
+to satisfy P4 of the C# port survey.
 
 ## Public API
 

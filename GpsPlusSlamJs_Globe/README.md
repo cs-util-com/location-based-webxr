@@ -4,7 +4,7 @@ The globe intro's code (W7 phase 1): an Earth drawn from open imagery with
 [3d-tiles-renderer](https://github.com/NASA-AMMOS/3DTilesRendererJS),
 served no-build to the design system's globe lab
 (`GpsPlusSlamJs_DesignSystem/labs/globe/`). OsmDemo consumes it in phase 5.
-Design: the private repo's `GpsPlusSlamJs_Docs/docs/2026-09-26-0539-globe-intro-start-scene-plan.md` §7.
+Design: the private repo's the globe intro start scene plan §7.
 
 ## As a dependency of a Vite app
 

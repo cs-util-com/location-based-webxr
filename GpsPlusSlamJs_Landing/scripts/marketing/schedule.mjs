@@ -19,8 +19,6 @@
  * current time, and returns a decision. No I/O, no clock, no network — which
  * is what makes "would this post to Reddit twice in a week?" a unit test
  * rather than a thing you find out afterwards.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /**

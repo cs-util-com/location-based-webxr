@@ -5,7 +5,7 @@ it flies, so the user feels how fast the flight rushes at the Earth. Behind
 the globe lab's `dust=1`.
 
 Source: round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`
+the globe round 3 feedback plan
 (D1, DEC-R3-2). The owner (2026-10-08) found the first dust (a world-fixed
 field, `globe-space-dust.ts`, round 2's R5) buggy and ugly: it clumped over
 the city when he zoomed back out (a box that grows with the altitude never

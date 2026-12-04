@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The packed depth sample of scan pass S2
-(`GpsPlusSlamJs_Docs/docs/2026-10-08-0640-scan-pass-s2-binary-depth-plan.md`):
+The packed depth sample of scan pass S2:
 a recorded `recording/recordDepthSample` action whose point grid is written
 as bytes inside the action's JSON, about 17-18 times smaller per sample than
 the JSON form, and read back to exactly the points the JSON form gave.

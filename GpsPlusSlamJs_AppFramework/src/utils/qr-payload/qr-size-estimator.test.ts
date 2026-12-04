@@ -8,8 +8,7 @@ import {
 } from './qr-size-estimator';
 
 /**
- * P1 of the QR payload-compression benchmark plan
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-05-0611-qr-payload-compression-benchmark-plan.md).
+ * P1 of the QR payload-compression benchmark plan.
  *
  * The estimator is the benchmark's *metric* — every later phase (P2–P5)
  * ranks candidates by its output, so these tests pin it against hand-derived

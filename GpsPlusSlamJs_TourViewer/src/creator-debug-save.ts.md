@@ -3,7 +3,7 @@
 ## Purpose
 
 A Finish leaves the walk out of the tour file by default (debug-captures
-plan `GpsPlusSlamJs_Docs/docs/2026-10-20-1159-debug-captures-and-codes-in-store-plan.md`,
+the debug captures and codes in store plan,
 M2 step 3, decision E2), and the file the creator puts at the link may be
 the only copy they keep. The Done step therefore offers the walk as a file
 of its own - the debug bundle (`debug-bundle.ts`) - above the host's

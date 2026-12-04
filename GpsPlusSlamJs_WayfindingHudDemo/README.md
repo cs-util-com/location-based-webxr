@@ -18,4 +18,4 @@ pnpm run test:unit  # vitest only
 pnpm run test:e2e   # Playwright (desktop simulator, real HUD)
 ```
 
-Design/decision history: `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-17-1254-wayfinding-hud-demo-app-plan.md` and the HUD graduation plan referenced there.
+Design/decision history: the wayfinding hud demo app plan and the HUD graduation plan referenced there.

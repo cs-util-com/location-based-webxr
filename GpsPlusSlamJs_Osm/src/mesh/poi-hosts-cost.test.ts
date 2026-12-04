@@ -50,7 +50,7 @@ import { containsPoint } from "../spatial/point-in-ring.js";
  * an order of magnitude clear of the measured value so it can never flake.
  *
  * @see poi-hosts.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-08-15-1051-osm-demo-mesh-cost-plan.md
+ * @see the osm demo mesh cost plan
  */
 
 /** The site the owner was testing on, and the densest London capture we hold. */

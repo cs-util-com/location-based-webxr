@@ -184,7 +184,7 @@ them.
     deg with the wait, which also never covered the fix-first order. (Snap
     alpha 1, which removed that residue, was dropped in the r863 milestone
     review for its per-fix steps over the rest of the entry.) Investigation:
-    `GpsPlusSlamJs_Docs/docs/2026-10-15-0511-code-rotation-overwritten-by-compass-investigation.md`.
+    the code rotation overwritten by compass investigation.
     The code rule changes
     little (corrected after the M1 review #5; the M1 commit overstated it):
     every voted lock AFTER the gate already ends the wait itself

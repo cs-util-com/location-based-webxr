@@ -8,7 +8,7 @@
  * the recording `startTime` was (re-)observed during THIS session and renders
  * as "current" (red); anything earlier — including imported sidecar points
  * with `timestamp: 0` — renders as "prior" (green). See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md
+ * the unified trajectory map phase3 plan
  * § Step 5 (re-observed-prior rule).
  *
  * @vitest-environment jsdom

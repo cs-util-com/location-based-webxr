@@ -4,7 +4,7 @@
   the tile library's own terrain tiles carry the relief from F1 on), F1a:
   the carrier made usable before it enters the flight. It fixes the three
   defects the F0 spike measured
-  (`GpsPlusSlamJs_Docs/docs/2026-10-02-0307-globe-f0-frame-and-carrier-spike-results.md`
+  (the globe f0 frame and carrier spike results
   §7):
   1. heights as 32-bit float with linear filtering read 0 m on a device
      without `OES_texture_float_linear` (flat relief): uploaded as R16F;

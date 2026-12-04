@@ -1,7 +1,6 @@
 # catalog/ramp.js - catalog entries
 
-- Purpose: round-3 plan
-  (`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`),
+- Purpose: round-3 plan,
   DEC-FB3-1: the twelve white and gold roughness spheres that floated beside
   the city since the first look-dev page (`stand-in-scene.js` `swatches()`,
   removed), folded into the catalog as one labelled row, so the page has one

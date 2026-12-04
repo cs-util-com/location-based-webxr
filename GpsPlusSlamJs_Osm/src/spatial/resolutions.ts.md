@@ -96,7 +96,7 @@ The change is safe because the same day's re-measurement showed a res-7 tile
 fetches at all — the earlier belief that large queries were infeasible traced
 to a pathological key **regex**, not to area. (That run's "18.2 s" is retracted
 with the payload beside it; today's range is ~15–90 s.) See
-`GpsPlusSlamJs_Docs/docs/2026-07-28-1040-overpass-remeasurement-findings.md`.
+the overpass remeasurement findings.
 
 **Any change to `FETCH_RES` must bump `OVERPASS_SCHEMA_VERSION`**, since a
 cached tile at one resolution is not a substitute for one at another.

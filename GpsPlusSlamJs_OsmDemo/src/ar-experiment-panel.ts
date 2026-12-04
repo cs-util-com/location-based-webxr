@@ -58,8 +58,6 @@ const TOLERANCES_DEG: readonly number[] = [8, 15, 25];
  * substituting 19 would buy a working dead band at the cost of a number nothing
  * has ever measured. What was actually wrong is that the panel offered the
  * degenerate arm without saying so, which is the part this label fixes.
- *
- * See `GpsPlusSlamJs_Docs/docs/2026-08-20-2015-agree-tolerance-can-invert-the-trust-dead-band-followup.md`.
  */
 const OPTION_NOTES: Readonly<Record<string, string>> = {
   "25": "(no dead band)",

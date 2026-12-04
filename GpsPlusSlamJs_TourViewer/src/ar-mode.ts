@@ -2,7 +2,7 @@
  * The M2 AR foundation of the QR-pose loop: pure view mapping for the AR
  * entry button, the `enable()` configuration both modes share, and the
  * on-running runtime start (session → alignment → camera capture). Plan:
- * gps-plus-slam `GpsPlusSlamJs_Docs/docs/2026-08-25-1227-qr-pose-tour-`
+ * gps-plus-slam the private docs
  * `relocalization-plan.md` §3 M2.
  *
  * Both modes are deliberately IDENTICAL down here (QD-5/delta #7): QR

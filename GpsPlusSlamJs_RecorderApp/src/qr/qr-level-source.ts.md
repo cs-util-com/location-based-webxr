@@ -5,10 +5,6 @@
 One-line: resolve a scanned QR code to the level file behind it, during a
 recording — the recorder's first network call on a session path.
 
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-E (DEC-7).
-
 ## Public API
 
 - `createQrLevelSource(deps): QrLevelSource`

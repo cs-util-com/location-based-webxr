@@ -19,7 +19,7 @@
  * this layer.
  *
  * See
- * `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-05-0650-gps-anchor-frame-architecture-bug-and-plan.md`
+ * the gps anchor frame architecture bug and plan
  * (Slice 2 / Bug A) and the colocated sidecar.
  */
 import type * as THREE from 'three';
@@ -73,7 +73,7 @@ export interface ArWorldGroupAlignmentHandle {
  * handle is still returned for callers that want to stop alignment mid-session,
  * and is idempotent + self-deregistering so a manual `dispose()` and the
  * teardown flush never double-run. See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-08-2149-arworldgroup-alignment-session-scoped-disposal.md.
+ * the arworldgroup alignment session scoped disposal notes.
  *
  * Double-drive is still the caller's concern: the recorder owns its own lerper
  * and must NOT also call this (two drivers would fight over the same group). It does not

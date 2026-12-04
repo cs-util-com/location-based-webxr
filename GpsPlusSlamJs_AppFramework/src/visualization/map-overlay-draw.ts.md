@@ -5,9 +5,9 @@
 The SINGLE Leaflet drawing routine shared by both map consumers — the
 live/replay 3D overlay (`LeafletMapOverlay`) and the 2D session-summary map
 (`createSummaryMap`). It is Phase 3 of the
-[map-system review](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-03-22-map-system-review.md)
+map-system review
 and the fix for Findings 1 & 4 of the
-[unified-trajectory-map user feedback](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-user-feedback.md).
+unified-trajectory-map user feedback.
 It consumes the resolved [MapData](map-data.ts) from `buildMapData` so the two
 renderers cannot diverge again.
 
@@ -52,7 +52,7 @@ renderers cannot diverge again.
   (camera near-vertical, or before the first alignment solve). Accuracy circles
   are stroke-only — see [accuracy-circles.ts.md](accuracy-circles.ts.md). Both
   belong to Finding 2 / Finding 1 of
-  [2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md).
+  the map rings transparency and view direction user feedback.
 
 ## Examples
 

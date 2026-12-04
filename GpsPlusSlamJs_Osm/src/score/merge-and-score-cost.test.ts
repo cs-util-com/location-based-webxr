@@ -58,7 +58,7 @@
  * is a ceiling rather than a typical figure.
  *
  * @see affordance-index.ts.md
- * @see ../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-13-1430-derive-growth-over-a-walk-findings.md
+ * @see the derive growth over a walk findings
  */
 
 import { describe, expect, it } from "vitest";

@@ -3,7 +3,7 @@
 ## Purpose
 
 The spherical cloud volume's arithmetic (round-4 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-11-0122-globe-round-4-owner-feedback-plan.md`,
+the globe round 4 feedback plan,
 R4d / V1; DEC-R4-5 as reconciled with DEC-R3-6 in its §6 item 8). The
 owner asked for volumetric clouds in layers: coarse following the cloud map
 from about 700 km, finer from about 200 km, today's slab from about 30 km,

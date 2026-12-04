@@ -19,7 +19,7 @@
  * renderer must therefore draw the canvas with margin 0 and let the page add
  * the mandatory quiet zone as CSS padding around it.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-A (DEC-2b, DEC-6).
  */
 

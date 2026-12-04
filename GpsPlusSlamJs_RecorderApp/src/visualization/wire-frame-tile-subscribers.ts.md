@@ -1,12 +1,10 @@
 # wire-frame-tile-subscribers.ts
 
-F3.4 of the [tracking-quality regression & replay-gaps feedback](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
-
 Connects frame-tile data to the `FrameTileVisualizer` (F3.3).
 
 ## Data source
 
-As of Step 3 of the [2026-05-27 collapse-refPoint-and-frame-slices plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-27-collapse-refpoint-and-frame-slices-plan.md)
+As of Step 3 of the collapse refpoint and frame slices plan
 the wirer reads from the framework selector
 `selectFrameTilesInWebXR(state)` instead of the recorder-local
 `state.framesInScene.frames` mirror. The selector pulls

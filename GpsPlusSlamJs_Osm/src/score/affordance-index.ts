@@ -94,7 +94,6 @@ import type { CellScore } from "./affordance-scorer.js";
  * cost is amortised, and the failure mode of shrinking it — silently dropped
  * coverage at chunk seams — is one no current test would catch. Deriving the
  * real bound and pinning it in a test is the prerequisite for touching it.
- * See `GpsPlusSlamJs_Docs/docs/2026-07-29-0127-osm-perf-round-followups.md`.
  */
 const CHUNK_MARGIN_DEG = 0.0005;
 
@@ -996,7 +995,7 @@ export class AffordanceIndex {
    *
    * The sweep is defensible on cost — measured at ~1.1 ms across a res-7 tile's
    * features, so a tree "saves ~1 ms per move"
-   * (`GpsPlusSlamJs_Docs/docs/2026-07-31-1005-osm-spatial-index-design.md` §1) —
+   * (the osm spatial index design §1) -
    * and NOT defensible on capability: the same doc reframes the index as a
    * requirement for AR frame-loop queries, which this shape cannot answer at
    * all. That index was planned (`…2026-08-10-0634-osm-spatial-index-build-plan.md`
@@ -1004,11 +1003,11 @@ export class AffordanceIndex {
    * landed and the index did not, so `flatbush` is only a devDependency, used
    * by tests and benchmarks, nothing of it is bundled, and `package.json` has
    * no `dependencies` block. See
-   * `GpsPlusSlamJs_Docs/docs/2026-08-13-2305-osm-spatial-structure-review-findings.md`.
+   * the osm spatial structure review findings.
    *
    * The ~21,800 this used to quote is RETRACTED (2026-08-09) — see
    * `resolutions.ts` FETCH_RES, which withdraws the 21,847-element figure, and
-   * `GpsPlusSlamJs_Docs/docs/2026-08-09-1728-osm-spatial-index-build-cost-plan.md`
+   * the osm spatial index build cost plan
    * §14.4 for the three methods that bracket the replacement. The bracket is an
    * ESTIMATE: no fixture contains a full res-7 tile.
    */

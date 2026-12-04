@@ -4,8 +4,6 @@ The continuous flight's curve: from the camera's altitude down to the
 landing, along one great circle, turning first and diving after, with the
 view looking where the camera goes.
 
-Source: round-2 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-07-2350-globe-flight-round-2-owner-feedback-plan.md`,
 DEC-FR2-1 and DEC-FR2-2 as revised by its cold review (R1). `flight-path.ts`
 flies it; it replaced van Wijk and Nuij's zoom-and-pan, whose descent ends
 nearly vertical and so could not end at 45 degrees.

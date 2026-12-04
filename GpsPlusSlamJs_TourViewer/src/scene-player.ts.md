@@ -9,7 +9,7 @@ names none, goes on to the next child, and for an option with `end`, ends
 the scene - and the end. Pure: it says which
 child shows; `scene-view.ts` renders it and owns the tap and the timer of
 an auto block. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 

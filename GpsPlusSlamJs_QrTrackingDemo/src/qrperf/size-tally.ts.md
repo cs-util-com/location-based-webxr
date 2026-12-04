@@ -3,7 +3,7 @@
 ## Purpose
 
 The `?qrperf` size section (QR size consensus plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0350-qr-size-consensus-plan.md`, §7-§8,
+the qr size consensus plan, §7-§8,
 S2): per run, the code's printed size from parallax (the framework's
 `estimateQrSizeFromParallax`) beside its size from depth, and a flag when
 they part by a 2x-class margin. Log only: nothing acts on it yet - which

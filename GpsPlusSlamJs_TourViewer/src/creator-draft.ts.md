@@ -7,7 +7,7 @@ copy of a tour's authoring work and its offer when the tour is opened
 again. (Until code book plan M6 it also kept the move prompt's answers; a
 meta that still carries them restores, the answers unread.)
 Split out of `creator-setup.ts` unchanged in the code book refactor plan's
-M2 (`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`).
+M2.
 
 ## Public API
 

@@ -24,7 +24,7 @@ empty area, which is the worst failure mode this package deals in.
 
 ## The contract: exact, zero tolerance
 
-Decision 12.2 in `GpsPlusSlamJs_Docs/docs/2026-08-09-1728-osm-spatial-index-build-cost-plan.md`
+Decision 12.2 in the osm spatial index build cost plan
 (named rather than linked: it lives in the sibling `gps-plus-slam` repo, and a
 relative path across repo roots breaks on any other checkout layout).
 

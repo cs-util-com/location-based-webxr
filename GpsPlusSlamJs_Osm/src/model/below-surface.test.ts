@@ -14,7 +14,7 @@
  * each has its own test.
  *
  * @see below-surface.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-08-05-0008-osm-below-surface-features-plan.md
+ * @see the osm below surface features plan
  */
 
 import { describe, expect, it } from "vitest";

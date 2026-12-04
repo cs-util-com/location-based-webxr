@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Recorder-app Redux slice owning the currently-selected scenario name. Carved out of the framework's `recording-slice` in Iter 1D of the [AppFramework / RecorderApp boundary migration](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md) so the framework's recording lifecycle has nothing scenario-specific in it.
+Recorder-app Redux slice owning the currently-selected scenario name. Carved out of the framework's `recording-slice` in Iter 1D of the AppFramework / RecorderApp boundary migration so the framework's recording lifecycle has nothing scenario-specific in it.
 
 ## Public API
 

@@ -41,7 +41,7 @@ import.
     of the road for this encoding** — its 0.03 m global mean IS the decimetre
     quantisation floor. Full reasoning and the recommendation (170 KB while the
     demo is European, 677 KB if it goes global) in
-    `GpsPlusSlamJs_Docs/docs/2026-08-12-0047-egm96-grid-resolution-findings.md`.
+    the egm96 grid resolution findings.
 - **A truncated payload throws rather than degrading.** Interpolating smoothly
   over zeros is the silent failure this whole area exists to prevent.
 - **`atob` rather than `Buffer`**, so it works unchanged in the browser, in a

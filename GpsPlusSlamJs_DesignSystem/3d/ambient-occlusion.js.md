@@ -4,7 +4,7 @@
 
 Screen-space ambient occlusion on the look-dev page's **desktop tier**
 (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
+the feedback round 3 plan,
 stream C; round-2 plan `2026-09-26-2055-owner-feedback-round-2-plan.md`,
 M2e). It is three's own `GTAOPass`, with three page changes:
 
@@ -43,7 +43,7 @@ M2e). It is three's own `GTAOPass`, with three page changes:
 The phone tier (the page's default) has no composer, so no AO. The switch
 stays visible there, says so, and offers the tier switch.
 
-Records: `GpsPlusSlamJs_Docs/docs/2026-09-27-0716-lookdev-gtao-results.md`
+Records: the lookdev gtao results
 and its review-fixes addendum (`2026-09-27-*-lookdev-gtao-review-fixes-results.md`
 in the same folder).
 

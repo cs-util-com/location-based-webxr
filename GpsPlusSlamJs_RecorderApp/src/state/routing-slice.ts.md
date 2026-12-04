@@ -12,8 +12,8 @@ pattern; apps that don't need a `'setup' → 'ar' → 'recording' → 'summary'`
 flow can compose their own slice (or skip Redux routing entirely) via
 `createSlamAppStore`'s `extraReducers` seam.
 
-Moved out of the framework in Iter 1 of the [AppFramework / RecorderApp
-boundary migration plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md).
+Moved out of the framework in Iter 1 of the AppFramework / RecorderApp
+boundary migration plan.
 
 ## Public API
 
@@ -63,4 +63,4 @@ const next = routingReducer(state, navigateTo('ar'));
 - [navigation.ts](../ui/navigation.ts) — consumer.
 - [recorder-store.ts](recorder-store.ts.md) — mounts this slice via
   `extraReducers`.
-- [SPA architecture audit — Bug 2](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-06-spa-architecture-audit.md).
+- SPA architecture audit - Bug 2.

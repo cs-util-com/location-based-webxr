@@ -3,7 +3,7 @@
 ## Purpose
 
 The clouds' drift by the camera's altitude (round-5 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-12-0612-globe-round-5-cloud-morph-owner-feedback-plan.md`
+the globe round 5 cloud morph feedback plan
 §9, DEC-R5-3). The owner on r826: one drift rate felt too slow while the
 whole Earth was in view and far too fast near the volumetric clouds. Seen
 straight down from the altitude h, a ground speed v moves on the screen at

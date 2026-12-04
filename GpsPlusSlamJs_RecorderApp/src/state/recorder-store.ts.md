@@ -13,7 +13,7 @@ and supplies the recorder-only slices via `extraReducers`:
   live-history cap (`RECORDER_QR_MAX_HISTORY`).
 
 Historical note: during Iter 1–3 of the
-[boundary migration](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md)
+boundary migration
 this module also re-exported the framework/state surface so consumers only
 needed a path swap. That re-export layer has been removed — consumers now
 import each symbol from its true source (recording actions from
@@ -26,7 +26,7 @@ All core-library symbols are consumed through `gps-plus-slam-app-framework`
 (`RawDeviceOrientation` & friends) must be imported from the `/state`
 subpath rather than the framework root barrel because the root barrel
 exposes a _different_, nullable variant from `sensors/gps.ts`. See
-[`2026-05-05-recorder-app-drop-direct-core-dep-plan.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md)
+the recorder app drop direct core dep plan
 §2.2.1 for the type-identity rationale.
 
 ## Public API
@@ -96,7 +96,7 @@ store.dispatch(navigateTo('ar'));
   (`RawDeviceOrientation`, `RawGpsPoint`, `RecordGpsEventPayload`)
   keep their library shape after routing
   through the framework. Locks in §2.2.1 of the
-  [drop-direct-core-dep plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-05-recorder-app-drop-direct-core-dep-plan.md).
+  drop-direct-core-dep plan.
 
 - [one-store-recordings.test.ts](one-store-recordings.test.ts): two
   recordings in one store with resets save the same actions as a store per
@@ -110,4 +110,3 @@ store.dispatch(navigateTo('ar'));
 - [ref-points-slice.ts](ref-points-slice.ts.md) — local ref-points slice.
 - [routing-slice.ts](routing-slice.ts.md) — local routing slice.
 - [scenario-slice.ts](scenario-slice.ts.md) — local scenario slice.
-- [Iter 1 plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md).

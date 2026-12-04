@@ -31,7 +31,7 @@
 //    (`alignment-config.ts`). Making it cross-root would hardcode a sibling
 //    path into CI, which is the coupling the pnpm-override rule keeps out.
 //    **The primary repo therefore carries its own copy** at
-//    `GpsPlusSlamJs_Investigation/src/regression/orphan-doc-comments.test.ts`,
+//    the private investigation package,
 //    scoped to the published library. A per-root
 //    deliberate copy (shared-helper rule) is that rule's answer for a
 //    package that cannot reach shared code, the same trade
@@ -159,7 +159,7 @@ export function orphanedDocBlocks(text) {
     // to nothing by design, so it is not an orphan however many blocks follow
     // it. Nothing in this root trips it today; it is here because the primary
     // repo's copy of this guard needs it (two in a row in
-    // `GpsPlusSlamJs/scripts/test-timing/gate-lock.mjs`) and the two detectors
+    // the core library's `scripts/test-timing/gate-lock.mjs`) and the two detectors
     // are meant to agree — see the note below on why there are two at all.
     const isStandaloneTypeDecl = /@(typedef|callback)\b/.test(
       lines.slice(i, end + 1).join('\n')

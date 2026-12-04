@@ -19,7 +19,7 @@ import type { OsmFeature } from "../model/osm-feature.js";
  *
  * STATUS: the tests marked BUG below failed on main on 2026-11-07. They are the
  * proof in
- * `GpsPlusSlamJs_Docs/docs/2026-11-07-0920-osm-building-geometry-bugs-findings.md`
+ * the osm building geometry bugs findings
  * and went green with the fixes on r1104; the label stays so the history of each
  * test is readable. The ones marked PIN held behaviour the fixes must not break,
  * and FIXED tests pin how the fixes chose to behave.

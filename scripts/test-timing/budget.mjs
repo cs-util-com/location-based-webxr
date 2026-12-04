@@ -51,7 +51,7 @@
  * letting CI record its own median — and given a 1.6x spread on identical work,
  * a CI ceiling loose enough not to be a noise alarm would sit near 1000 s and
  * catch almost nothing. Full reasoning and the rejected alternatives:
- * `GpsPlusSlamJs_Docs/docs/2026-08-10-0507-e2e-budget-ci-false-positive-findings.md`.
+ * the e2e budget ci false positive findings.
  *
  * The cost is real and worth stating: the alarm now exists only on the machine
  * that runs the full local gate. If that habit lapses, the guard lapses with it
@@ -93,8 +93,7 @@ export function budgetBreach(stage, durationMs, env = {}) {
     `stage "${stage.name}" took ${seconds.toFixed(1)} s against a ${budget} s budget (+${over} %).\n` +
     'This is a REGROWTH alarm, not a performance target: the ceiling is set ~30 % above the\n' +
     'recorded median precisely so that load does not trip it. If the suite has genuinely grown,\n' +
-    'the fix is to remove work rather than to raise the number — see\n' +
-    'GpsPlusSlamJs_Docs/docs/2026-08-07-simplify-loop-findings.md for which levers are already spent.\n' +
+    'the fix is to remove work rather than to raise the number.\n' +
     'Raising it is a deliberate act and belongs in its own commit, with the new median quoted.'
   );
 }

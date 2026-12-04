@@ -10,7 +10,7 @@
  * OpenCV-free); the interim posture is **BarcodeDetector-only**. A pure-JS
  * decoder fallback for browsers without `BarcodeDetector` is a separate
  * dependency decision — see the follow-up
- * `GpsPlusSlamJs_Docs/docs/2026-06-17-0020-qr-decoder-fallback-followup.md`.
+ * the qr decoder fallback followup.
  *
  * Corners are emitted in **pixel** coordinates (top-left origin), in SYMBOL
  * order (TL, TR, BR, BL of the printed code) whenever the finder patterns say

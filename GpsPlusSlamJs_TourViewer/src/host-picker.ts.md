@@ -9,7 +9,7 @@ chosen host's own steps listed below them, and the starter zip shown only
 for a host that needs a file before it gives a link and only while the zip
 to upload is not one this phone already saved at Done. The link field
 follows in the same step, so there is no Continue. Plans:
-`GpsPlusSlamJs_Docs/docs/2026-10-11-0049-tour-viewer-polish-round-plan.md`
+the tour viewer polish round plan
 (§2a M2), and the round-2 setup flow (`start-question.ts.md`).
 
 ## Public API

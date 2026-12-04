@@ -8,7 +8,7 @@ part of the package gate.
 ## Why it is separate
 
 The plan's comparison harness (§4.2.1 of
-[the OSM→H3 plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-28-0624-osm-h3-affordance-index-plan.md))
+the OSM→H3 plan)
 requires head-to-head benchmarks against reference libraries. Those are
 measurement instruments, not correctness gates:
 
@@ -42,5 +42,5 @@ pnpm run bench          # one-shot, all benchmarks
 ```
 
 Record every comparison outcome in a dated `-findings` doc in
-`GpsPlusSlamJs_Docs/docs/` — the plan is explicit that an unrecorded benchmark
+the private docs - the plan is explicit that an unrecorded benchmark
 has to be re-run by the next person.
