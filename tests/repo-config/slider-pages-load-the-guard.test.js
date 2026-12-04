@@ -31,7 +31,10 @@
  * - a slider built by an INLINE `<script type="module">`: only module
  *   scripts with a file are scanned for RANGE_AT_RUNTIME
  *   (`buildsSliderAtRuntime`), so a page that sets `type = 'range'` from
- *   inline script is invisible to the check.
+ *   inline script is invisible to the check;
+ * - in the standalone check of the skipped prototype pages, a module reached
+ *   only through a dynamic `import()` or loaded by a classic (non-module)
+ *   `<script src>`: neither is followed.
  * The scan is a small tokenizer, not a parser: a regex literal after an
  * unusual token could be misread, which fails loudly rather than passing.
  *

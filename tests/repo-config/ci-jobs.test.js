@@ -210,7 +210,6 @@ describe('the workflow stays inside the free plan and never hangs', () => {
     expect(label).not.toHaveProperty('concurrency');
     for (const job of Object.values(label.jobs)) expect(job).not.toHaveProperty('concurrency');
   });
-
 });
 
 // Why: a run on main is the only run that may produce timing numbers, and no

@@ -236,7 +236,7 @@ describe('the per-PR browser tier', () => {
 
   // A config that does not read the tier runs its whole suite on every PR
   // (or, without the retries rule, retries a flake twice where the tier
-  // allows one): the tag would pin a list nobody selects.
+  // allows one): the floor would count tags nobody selects.
   it('has every Playwright config select the tier and its retries', () => {
     const configs = readdirSync(ROOT)
       .filter((d) => d.startsWith('GpsPlusSlamJs_'))

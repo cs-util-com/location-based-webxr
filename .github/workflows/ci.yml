@@ -218,6 +218,12 @@ jobs:
           # About 22 min: the design system (about 11.5 min, nearly all of
           # it e2e) and the apps (about 10.5 min) in one job, which keeps the
           # run at 11 jobs beside the Tour Viewer's two page-test lanes.
+          # Its limit of 75 leaves room for one hang: the e2e limit is per
+          # Playwright process, so a hang in its fastest package costs the most.
+          # Setup 21 + the slowest run step without that package 20.5 + the e2e
+          # limit 25 + a blocked worker 5 + the upload 1 = 72.5 min, under 75.
+          # At 50 the same hang ran into the job limit and was cancelled with
+          # no Playwright report. Two hangs in one job can still outrun it.
           - job: design-system-and-apps
             scripts: test:design-system test:recorder test:starter test:example test:qr-demo test:landing test:physics test:wayfinding
             browsers: true

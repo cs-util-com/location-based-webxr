@@ -82,8 +82,8 @@
     either: the app's code is what the tagged tests cover, and the full run
     covers the rest. An import the regular expression cannot read (a
     computed specifier) is not followed.
-  - The tagged set is pinned per package by
-    `tests/repo-config/e2e-pr-tier.test.js`, which also checks that every
+  - The tagged set is held by a per-package floor on the count of tagged
+    tests in `tests/repo-config/e2e-pr-tier.test.js`, which also checks that every
     config reads this module and that every Tour Viewer CI lane holds a
     tagged test (a lane job that selects nothing fails).
 - Examples:
