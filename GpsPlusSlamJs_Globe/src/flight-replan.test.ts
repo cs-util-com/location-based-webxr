@@ -866,8 +866,12 @@ describe("a replan back to a place just behind the camera, its short path raised
 
   it("ramps to the slower cruise over a ramp sized for that gap", () => {
     // The gap between the camera's speed and the cruise the clamped
-    // duration flies, as a share of the full ramp.
-    const s0 = pathSpeedBefore(0.25);
+    // duration flies, as a share of the full ramp. The speed is taken over
+    // 1 ms, the step the replan's own speed takes at this moment (its
+    // difference step is 1 ms this far from both ends of the flight). The
+    // ramp agrees to 0.05 ms of 317 (measured: the last round of
+    // `clampedTiming`'s fixed point), inside the 0.5 ms allowed here.
+    const s0 = pathSpeedBefore(1);
     const gap =
       Math.abs(second.path.cruiseSpeed - s0) / second.path.cruiseSpeed;
     expect(second.path.cruise?.fromMs).toBeCloseTo(
