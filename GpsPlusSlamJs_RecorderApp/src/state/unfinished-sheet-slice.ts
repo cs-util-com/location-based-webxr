@@ -576,9 +576,11 @@ const unfinishedSheetSlice = createSlice({
         return;
       }
       if (state.cards.some(isBusy)) {
-        if (namesOpenComplete(state, action.payload)) {
-          state.autoFreeStatus = 'deferred';
-        }
+        // Deferred only while a complete card is held off: a mark left
+        // with nothing to free would name a hold that no longer exists.
+        state.autoFreeStatus = namesOpenComplete(state, action.payload)
+          ? 'deferred'
+          : null;
         return;
       }
       state.autoFreeStatus = null;

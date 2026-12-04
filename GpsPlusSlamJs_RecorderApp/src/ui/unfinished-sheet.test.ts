@@ -1268,6 +1268,43 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     expect(text(t.r.sheet)).not.toContain('after the next finished scan');
   });
 
+  // Why this test matters: a held-off free runs once no card is busy and
+  // "Complete all" has ended; while only "Complete all" holds it, the line
+  // must name that, not a write that is no longer running.
+  it('names what holds a deferred free off: a busy card or "Complete all"', () => {
+    const t = setup();
+    const C = { scenarioName: 'park', sessionName: 'recording-c' };
+    const keyC = 'scenarios/park/recording-c';
+    t.store.dispatch(
+      unfinishedLoaded({
+        entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+        unlisted: [
+          { ...B, recordedAt: null },
+          { ...C, recordedAt: null },
+        ],
+      })
+    );
+    matchComplete(t, keyA);
+    t.store.dispatch(queueStarted([keyB, keyC]));
+    t.store.dispatch(writeStarted(keyB));
+    t.store.dispatch(autoFreeStarted([keyA]));
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed once the write or delete in progress ends.'
+    );
+    // The write settled, and "Complete all" still has a card to do.
+    t.store.dispatch(
+      cardSettled({
+        key: keyB,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    expect(text(t.r.sheet)).toContain(
+      '1 complete copy is freed once "Complete all" ends.'
+    );
+    expect(text(t.r.sheet)).not.toContain('in progress ends');
+  });
+
   // Why this test matters: the title must not claim copies are being freed
   // while they only wait for the next scan.
   it('titles waiting copies apart from copies being freed', () => {

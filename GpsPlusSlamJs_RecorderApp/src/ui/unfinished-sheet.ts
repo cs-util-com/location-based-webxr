@@ -740,6 +740,19 @@ function freeingLine(state: UnfinishedSheetState, left: number): HTMLElement {
   return line;
 }
 
+/** When the complete copies that wait are freed. A free a busy card held
+ *  off runs once no card is busy and "Complete all" has ended; the line
+ *  names what holds it now, not what held it once. */
+function waitingUntil(state: UnfinishedSheetState): string {
+  if (state.autoFreeStatus === 'deferred') {
+    if (state.cards.some(isBusy)) {
+      return 'once the write or delete in progress ends';
+    }
+    if (state.queue !== null) return 'once "Complete all" ends';
+  }
+  return 'after the next finished scan';
+}
+
 /** The complete copies freed by themselves after a finished scan: how many
  *  are left while it runs, how many were freed once it is done, and how
  *  many wait for the next finished scan (a stopped scan frees nothing). */
@@ -756,11 +769,7 @@ function autoFreeLine(state: UnfinishedSheetState): HTMLElement | null {
   }
   // While a scan runs, it is the one that frees them: none waits yet.
   if (waiting > 0 && state.matchScan?.running !== true) {
-    // A free a busy card held off runs once that card settles.
-    const when =
-      state.autoFreeStatus === 'deferred'
-        ? 'once the write or delete in progress ends'
-        : 'after the next finished scan';
+    const when = waitingUntil(state);
     sentences.push(
       waiting === 1
         ? `1 complete copy is freed ${when}.`

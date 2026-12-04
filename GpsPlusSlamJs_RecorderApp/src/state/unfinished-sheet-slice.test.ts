@@ -1005,4 +1005,20 @@ describe('complete copies are freed, not listed', () => {
     expect(s.cards[0]?.phase).toBe('deleting');
     expect(s.autoFreeStatus).toBeNull();
   });
+
+  // Why this test matters: a deferred mark left behind once nothing
+  // complete waits any more would tell the user, after a later cancelled
+  // scan, that a write in progress holds copies off when none does.
+  it('clears a deferred free when a later free finds nothing complete to hold off', () => {
+    let s = reduce(
+      loaded(),
+      cardZipMatched({ key: keyA, match: completeMatch })
+    );
+    s = reduce(s, writeStarted(keyB));
+    s = reduce(s, autoFreeStarted([keyA]));
+    expect(s.autoFreeStatus).toBe('deferred');
+    // The complete card is gone from the keys (dropped by a load), while
+    // the write still runs.
+    expect(reduce(s, autoFreeStarted([])).autoFreeStatus).toBeNull();
+  });
 });

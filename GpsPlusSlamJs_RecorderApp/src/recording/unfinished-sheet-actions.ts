@@ -935,7 +935,8 @@ export function createUnfinishedSheetActions(
       ...completeKeys.filter((k) => !cutOffKeys.has(k)),
       ...completeKeys.filter((k) => cutOffKeys.has(k)),
     ];
-    if (keys.length === 0) return;
+    // Dispatched with no key too: the slice then clears a deferred mark
+    // whose complete cards are gone.
     const store = deps.getStore();
     store.dispatch(autoFreeStarted(keys));
     const started = state().cards.some(
@@ -977,7 +978,10 @@ export function createUnfinishedSheetActions(
 
   async function freeEach(keys: readonly string[]): Promise<void> {
     for (const key of keys) {
-      // Stop ends the free here; a release already started has finished.
+      // Stop ends the free here, between cards: a release already started
+      // has finished. The read of the card in progress is not cut short
+      // either: it ends within its own deadline, and a card is freed only
+      // on a read that ran to its end, never on one Stop broke off.
       if (state().autoFreeStatus === 'stopping') break;
       const card = cardOf(key);
       if (!isBeingFreed(card)) continue;
