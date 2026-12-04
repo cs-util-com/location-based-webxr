@@ -1,0 +1,145 @@
+// Repo-meta test: no line of the tree spells out a path a reader of this
+// repository cannot open.
+//
+// Why this test matters: comments, sidecars, test titles and docs here were
+// written next to a private repository, and they pointed into it: its docs
+// and investigation folders, the core library's own folder, a sibling
+// checkout reached with `../`, or a path on one developer's machine. A reader
+// of this repository can open none of them, and every new comment copies its
+// neighbour, so without a guard the count only grows. The kinds, the
+// exemptions and how to fix a hit are in `outside-repo-paths.js.md`; this file
+// builds every path from parts, so it carries no hit of its own.
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  formatHits,
+  isExempt,
+  listFiles,
+  outsidePathKinds,
+  packageFolders,
+  scanTree,
+} from './outside-repo-paths.js';
+import { readTracked, repoRoot } from './tracked-tree.js';
+
+// Paths from parts, so these lines are not hits themselves. Every name after
+// the prefix is made up.
+const PRE = ['GpsPlus', 'SlamJs'].join('');
+const PRIVATE = ['gps', 'plus', 'slam'].join('-');
+const DRIVE = ['C', ':/'].join('');
+const PACKAGES = new Set([`${PRE}_Osm`, `${PRE}_TourViewer`]);
+const kinds = (text, file = 'pkg/src/a.ts') => outsidePathKinds(text, file, PACKAGES);
+
+describe('outsidePathKinds', () => {
+  // Why: each kind must fire on the shapes the tree held before the sweep.
+  it.each([
+    [` * see \`${PRE}_Docs/docs/2099-01-01-x-plan.md\``, 'outside folder'],
+    [`// ${PRE}_Investigation reads the zips`, 'outside folder'],
+    [`- \`${PRE}/src/state/x.ts\``, 'library folder'],
+    [`a ${PRIVATE}/${PRE}/scripts/x.mjs copy`, 'library folder'],
+    [`run \`cd ../${PRIVATE} && pnpm test\``, 'private repository'],
+    [`[issue](https://github.com/cs-util-com/${PRIVATE}/issues/1)`, 'private repository'],
+    [`cd ${DRIVE}gps\\location-based-webxr`, 'machine path'],
+    [`GLOBE_SHOTS_DIR=${DRIVE}gps/shots/before`, 'machine path'],
+  ])('%s is a hit of kind %s', (line, kind) => {
+    expect(kinds(line)).toContain(kind);
+  });
+
+  // Why: the near misses on main must stay out, or the guard is noise.
+  it.each([
+    [`the ${PRE}_Osm package and ${PRE}_TourViewer/src/x.ts`],
+    [`the core library ${PRE} and its npm name ${PRIVATE}-js`],
+    [`node_modules/${PRIVATE}-js/dist/index.js`],
+    [`the app's OPFS folder \`${PRIVATE}/sessions/\``],
+    [`const LOCK_PREFIX = "${PRIVATE}/tour-viewer/";`],
+    [`a recording in \`../${PRIVATE}/TestDataJs-Other/x.zip\``],
+    [`the gate slot \`${DRIVE.replace('/', '\\')}gps\\.e2e-slots\\gate\``],
+    [`a texture at \`${DRIVE}Users/artist/tex/wood.png\``],
+    [`[the package](../src/index.ts)`],
+    [`\`"extends": "../../../tsconfig.json"\` from a package root`],
+  ])('%s is not a hit', (line) => {
+    expect(kinds(line)).toEqual([]);
+  });
+
+  // Why: a link target is relative to the file's folder, so the same link is
+  // fine one level down and leaves the repository at the root.
+  it('counts a climbing link target against the file depth', () => {
+    const link = `[x](../${PRE}_Osm/README.md)`;
+    expect(kinds(link, 'docs/a.md')).toEqual([]);
+    expect(kinds(link, 'a.md')).toEqual(['climbs out of the repository']);
+  });
+
+  // Why: each kind is reported once per line, so the message stays short.
+  it('names each kind once per line', () => {
+    expect(kinds(`${PRE}_Docs/a.md and ${PRE}_Atlas/b.md`)).toEqual(['outside folder']);
+  });
+});
+
+describe('isExempt', () => {
+  // Why: the exemptions are narrow; each must cover only its own case.
+  it('exempts recorded tool output for every kind', () => {
+    expect(isExempt('scripts/x/__test-fixtures__/run.json', 'outside folder')).toBe(true);
+    expect(isExempt('pkg/docs/perf-baselines/bench-results.json', 'machine path')).toBe(true);
+  });
+
+  it('exempts machine and sibling-checkout paths in tests, not folder names', () => {
+    expect(isExempt('pkg/src/a.test.ts', 'machine path')).toBe(true);
+    expect(isExempt('pkg/src/a.test.ts', 'private repository')).toBe(true);
+    expect(isExempt('pkg/src/a.test.ts', 'outside folder')).toBe(false);
+    expect(isExempt('pkg/src/a.ts', 'machine path')).toBe(false);
+  });
+
+  it('exempts the made-up folder names of the peer-folder test only', () => {
+    expect(isExempt('tests/repo-config/ci-affected.test.js', 'outside folder')).toBe(true);
+    expect(isExempt('tests/repo-config/other.test.js', 'outside folder')).toBe(false);
+  });
+});
+
+describe('packageFolders', () => {
+  // Why: the allowed names come from the tree, so a new package needs no edit here.
+  it('lists the prefixed root folders and nothing else', () => {
+    const files = [`${PRE}_Osm/a.ts`, `${PRE}_Osm/b.ts`, `docs/${PRE}_X/a.md`, `${PRE}_Y.md`];
+    expect([...packageFolders(files)]).toEqual([`${PRE}_Osm`]);
+  });
+});
+
+describe('scanTree', () => {
+  // Why: a NEW file is read before it is staged, and the failure names the
+  // file, the line and the kind. Proven on a throwaway repository, so the
+  // real tree is never written to.
+  it('finds a planted line in an untracked file and formats it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'outside-repo-paths-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      mkdirSync(join(dir, `${PRE}_Osm`));
+      writeFileSync(join(dir, `${PRE}_Osm`, 'a.ts'), `// fine\n// see ${PRE}_Docs/docs/x.md\n`);
+      writeFileSync(join(dir, '.gitignore'), 'ignored.md\n');
+      writeFileSync(join(dir, 'ignored.md'), `see ${PRE}_Docs/docs/x.md\n`);
+
+      const hits = scanTree(listFiles(dir), dir);
+      expect(formatHits(hits)).toBe(`${PRE}_Osm/a.ts:2  outside folder`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the tree', () => {
+  /** @type {ReturnType<typeof scanTree>} */
+  let hits;
+  // Reads every text file of the tree: seconds on a quiet machine, so the
+  // default hook timeout is too tight for one under gate load.
+  beforeAll(() => {
+    hits = scanTree(listFiles(repoRoot), repoRoot, readTracked);
+  }, 30_000);
+
+  it('spells out no path into another repository or onto a machine', () => {
+    // A hit names the file, the line and the kind: keep the fact the line
+    // states in plain words and drop the path (`outside-repo-paths.js.md`).
+    expect(formatHits(hits)).toBe('');
+  });
+});
