@@ -14,14 +14,13 @@ Pure (no store, no slice), so it lives in `utils/`. Deep import:
 
 Three callers fold the same pick (one implementation):
 
-- the Recorder's QR mint (`../ar/qr/qr-mint-alignment-tracker.ts`, owner
-  decision D28 revised): a code through the first mature alignment at or
+- the Recorder's QR mint (`../ar/qr/qr-mint-alignment-tracker.ts`): a code through the first mature alignment at or
   after its last sighting;
 - the GPS anchor's `'mature-alignment'` start-up
-  (`../visualization/gps-anchor.ts`, D33): an object placed live gets its GPS
+  (`../visualization/gps-anchor.ts`): an object placed live gets its GPS
   point fixed through the first mature alignment at or after its placement;
-- the Tour Viewer's authoring settle (`GpsPlusSlamJs_TourViewer/src/visit-alignment-picks.ts`,
-  D33): each note, each measured code and each sighting of a stored code.
+- the Tour Viewer's authoring settle (`GpsPlusSlamJs_TourViewer/src/visit-alignment-picks.ts`):
+  each note, each measured code and each sighting of a stored code.
 
 Why: an alignment fitted to the END of a long walk sees an object placed
 early displaced by all the SLAM drift walked after it (8.4-8.6 m p50 at
@@ -32,7 +31,7 @@ walked after.
 
 ## Public API
 
-- `MATURE_GPS_EXTENT_M = 40` - the floor (owner decision D34, lowered from
+- `MATURE_GPS_EXTENT_M = 40` - the floor (lowered from
   80 m); its doc comment carries the
   measurement, the swept range and the values that reverse it.
 - `AlignmentMoment` - `{ alignmentMatrix, zero, gpsExtentM? }`: the alignment
@@ -69,7 +68,7 @@ walked after.
   reached the floor, not that it grew by the floor after the moment: once
   the session is mature an object is fixed through the alignment of its own
   moment, so no drift accumulates between the object and its fix. Waiting
-  for the floor MORE after each object (an alternative reading of D33) would
+  for the floor MORE after each object (an alternative reading of the rule) would
   add the drift of those metres, and an object placed inside an area already
   walked might never see the extent grow and fall back to the end-of-visit
   alignment - the regression this rule removes.
