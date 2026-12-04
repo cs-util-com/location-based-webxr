@@ -1014,9 +1014,11 @@ export function createUnfinishedSheetActions(
   }
 
   /** Releases a card whose zip, read again just now, still holds every
-   *  file, with the proof of that fresh read. A release that throws may
-   *  have deleted part of the browser copy already: that card stays open
-   *  with its own warning, and the free goes on with the next card. */
+   *  file, with the proof of that fresh read. `releaseUnfinished` never
+   *  rejects, so the catch guards a release dep that breaks that contract:
+   *  such a throw may have deleted part of the browser copy already, so
+   *  that card stays open with its own warning, and the free goes on with
+   *  the next card. */
   async function freeMatched(
     card: UnfinishedCard,
     outcome: Extract<ZipMatchOutcome, { status: 'complete' }>
@@ -1038,7 +1040,7 @@ export function createUnfinishedSheetActions(
           phase: 'open',
           notice: {
             kind: 'warn',
-            text: `Freeing the browser copy failed, so it may be partly removed. ${outcome.fileName} is complete: keep it, and pick it again to free the rest.`,
+            text: `Freeing the browser copy failed, so it may be partly removed. ${outcome.fileName} is complete: keep it. The rest is freed after the next scan or with Accept loss.`,
           },
         })
       );

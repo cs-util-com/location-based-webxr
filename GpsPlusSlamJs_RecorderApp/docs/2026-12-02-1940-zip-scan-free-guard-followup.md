@@ -40,7 +40,13 @@ No free of complete browser copies starts while a zip scan runs; they are freed 
 
 ## A thrown release outside the free
 
-- The free after a scan catches a release that throws per card: the card stays listed with its own warning that the browser copy may be partly removed while its zip is complete, and the free goes on. Two other callers of `deps.release` do not:
+- The free after a scan catches a release that throws per card: the card stays listed with its own warning that the browser copy may be partly removed while its zip is complete, and the free goes on. `releaseUnfinished` never rejects (every throw becomes a `storage-failed` refusal), so that catch guards a release dep that breaks this contract. Two other callers of `deps.release` do not catch, and both items below are reachable only through such a dep:
   - in `settleWritten` (after a verified write), a thrown release reaches the catch of `completeCard`, which says "Writing failed. The zip on your phone is unchanged", although the zip was written and verified and part of the browser copy may be gone;
   - in `confirmLoss`, a thrown release rejects the action, which is documented as never rejecting, and the card it threw on and the cards after it stay `deleting`, so every button stays off until a reload.
 - Open item: catch the release per card in both, with a notice that says what may have happened.
+
+## A storage failure after the mark
+
+- The case that is reachable in production: `markReleased` succeeds, then the folder delete fails partway, and `releaseUnfinished` returns `storage-failed`.
+- The free lists the card under "Zip complete, copy kept", saying the copy was kept and is tried again after the next scan. Both are false: part of the copy may be gone, and the next load's repair finishes the release (it deletes the folder), so the card is gone after a reload.
+- Open item: tell a refusal after the mark apart from one before it, and give that card a notice that says the copy is being deleted and its zip is complete.

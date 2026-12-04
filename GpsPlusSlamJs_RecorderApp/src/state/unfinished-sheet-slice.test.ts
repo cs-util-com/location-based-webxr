@@ -948,7 +948,7 @@ describe('complete copies are freed, not listed', () => {
   // finishes, and the free's end puts the cards it never reached back to
   // waiting (hidden, freed after the next finished scan), so no card stays
   // busy and the buttons come back.
-  it('stops a free after the card in progress and puts the rest back to waiting', () => {
+  it('stops a free at once, lets a started release finish and puts the rest back to waiting', () => {
     let s = reduce(
       loaded(),
       cardZipMatched({ key: keyA, match: completeMatch })

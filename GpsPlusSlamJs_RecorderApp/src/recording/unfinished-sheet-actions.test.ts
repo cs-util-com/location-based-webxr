@@ -2190,7 +2190,7 @@ describe('the free of complete copies can be stopped and is never left waiting',
   // cases sweep the card Stop is tapped on: the first, a middle and the
   // last one (where nothing is left to stop).
   it.each([0, 1, 4])(
-    'stops a long free after the card in progress and gives the buttons back (Stop on card %i)',
+    'stops a long free at once, lets a started release finish and gives the buttons back (Stop on card %i)',
     async (stopAt) => {
       const count = 5;
       let stop = (): void => undefined;

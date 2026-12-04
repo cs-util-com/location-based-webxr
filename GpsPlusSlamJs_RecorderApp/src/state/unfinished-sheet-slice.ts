@@ -143,8 +143,8 @@ export interface UnfinishedSheetState {
   readonly matchScan: MatchScanState | null;
   /** The automatic free of complete copies: 'stopping' once Stop was
    *  tapped (it ends at once; a release already started finishes first),
-   *  'deferred' when a busy
-   *  card held a free off (it runs once that card settles), else null. */
+   *  'deferred' when a busy card held a free off (it runs once that card
+   *  settles), else null. */
   readonly autoFreeStatus: 'stopping' | 'deferred' | null;
   /** A zip pick resolved while a card was busy and started no scan; shown
    *  until no card is busy, so its sentence never outlives what held it. */
