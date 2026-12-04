@@ -34,12 +34,12 @@ import {
  * snapshot of the numbers table. The table is logged (--silent=false).
  */
 
-/** The deployed launch-URL prefix every QR payload rides on (plan §1). */
+/** The deployed launch-URL prefix every QR payload rides on. */
 const PREFIX_QUERY = 'https://gps.csutil.com/?qr=';
 /** All-uppercase path form (A6) — stays in QR alphanumeric mode entirely. */
 const PREFIX_UPPER = 'HTTPS://GPS.CSUTIL.COM/S/';
 
-// ——— Corpus (plan §5) — fixed, deterministic, no network ———
+// ——— Corpus — fixed, deterministic, no network ———
 
 /** C1: typical raw-GitHub pointer. */
 const C1 =
@@ -77,7 +77,7 @@ const CORPUS: readonly CorpusRow[] = [
   { key: 'C5', kind: 'id', payload: C5 },
 ];
 
-// ——— Candidates (plan §4, post-P5 survivors) ———
+// ——— Candidates ———
 
 interface CandidateSpec {
   key: string;
@@ -248,7 +248,7 @@ describe('decision pin — dictionary beats the raw pointer (why A4 ships)', () 
 
 describe('decision pin — the /S/<BASE32> path form is a real upgrade (H3)', () => {
   // Why this test matters: the uppercase path form costs infrastructure (a
-  // Cloudflare rewrite rule) — plan §8 gates it on winning at least one
+  // Cloudflare rewrite rule), so it is worth it only when it wins at least one
   // full version over the query form. Measured: two versions (v5 vs v7).
   it('dict+deflate+base32 on the upper path beats A4 on the query form by ≥1 version', () => {
     expect(qVersion('C1', 'A6-32/d+d')).toBeLessThan(qVersion('C1', 'A4-dict'));

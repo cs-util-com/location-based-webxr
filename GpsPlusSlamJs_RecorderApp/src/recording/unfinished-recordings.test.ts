@@ -195,7 +195,8 @@ describe('releaseUnfinished', () => {
 
   // Why this test matters: a crash between the delete and the entry's
   // removal must leave neither a dead card nor the folder listed as an
-  // unknown recording; the next load finishes the release.
+  // unknown recording; the next load finishes the release. The outcome
+  // says the release was cut after its mark, not that it was refused.
   it('finishes a release a crash cut between delete and entry removal', async () => {
     const { scenario, list, deps } = await world();
     await addSession(scenario, S1);
@@ -206,13 +207,35 @@ describe('releaseUnfinished', () => {
     };
 
     expect(await releaseUnfinished(ref1, verified, crashing)).toEqual({
-      kind: 'refused',
-      reason: 'storage-failed',
+      kind: 'interrupted',
     });
     expect((await list.list())[0]?.released).toBe(true);
 
     expect(await loadUnfinished(deps)).toEqual({ entries: [], unlisted: [] });
     expect(await list.list()).toEqual([]);
+  });
+
+  // Why this test matters: a failure before the mark deletes nothing, so
+  // it is a refusal and the folder and its entry stay as they were; only a
+  // failure after the mark may have removed part of the folder.
+  it('refuses with storage-failed when the mark fails, deleting nothing', async () => {
+    const { scenario, list, deps } = await world();
+    await addSession(scenario, S1);
+    await list.add({ ...ref1, recordedAt: 5 });
+    const failing = {
+      ...deps,
+      list: {
+        ...list,
+        markReleased: () => Promise.reject(new Error('not saved')),
+      },
+    };
+
+    expect(await releaseUnfinished(ref1, verified, failing)).toEqual({
+      kind: 'refused',
+      reason: 'storage-failed',
+    });
+    expect(await list.list()).toEqual([{ ...ref1, recordedAt: 5 }]);
+    await expect(scenario.getDirectoryHandle(S1)).resolves.toBeDefined();
   });
 
   // Why this test matters: a crash after the mark but before the delete
@@ -245,8 +268,7 @@ describe('releaseUnfinished', () => {
     vi.spyOn(scenario, 'removeEntry').mockRejectedValueOnce(new Error('crash'));
 
     expect(await releaseUnfinished(ref1, verified, crashing)).toEqual({
-      kind: 'refused',
-      reason: 'storage-failed',
+      kind: 'interrupted',
     });
     expect(await list.list()).toEqual([
       { ...ref2, recordedAt: 6 },

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Benchmark codec **A4** (plan §4): versioned static substitution dictionary —
+Benchmark codec **A4**: versioned static substitution dictionary —
 known long substrings (URL prefixes, `?show=` JSON envelope keys) collapse
 to single reserved bytes before transport encoding. Hypothesis H2: beats
 generic deflate on short URL pointers (no header to amortise, domain

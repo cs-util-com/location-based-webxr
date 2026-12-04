@@ -1,5 +1,5 @@
 /**
- * UTF-8 helpers shared by the QR payload codecs (benchmark plan §6 P3).
+ * UTF-8 helpers shared by the QR payload codecs.
  * Decoding is TOTAL: invalid byte sequences yield `null` (fatal
  * `TextDecoder`, exception swallowed) — never a lossy U+FFFD substitution,
  * because a silently mangled payload is worse than a rejected one.

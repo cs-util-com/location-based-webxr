@@ -1,7 +1,6 @@
 # Tour Viewer design prototypes (inspiration gallery)
 
-Standalone HTML drafts made to choose a direction between them (polish
-round M1; the rule: root `CLAUDE.md` "Throwaway UX prototypes"). They are
+Standalone HTML drafts made to choose a direction between them. They are
 served at `/tour/prototypes/`, linked from nothing in the app, and NOT
 wired into its logic: every interaction is faked.
 

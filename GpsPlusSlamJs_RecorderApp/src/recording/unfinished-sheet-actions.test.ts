@@ -26,7 +26,16 @@ import {
   ZIP_UNCHANGED,
   type UnfinishedSheetDeps,
 } from './unfinished-sheet-actions';
-import type { ReleaseOutcome } from './unfinished-recordings';
+import {
+  loadUnfinished,
+  releaseUnfinished,
+  type ReleaseOutcome,
+  type UnfinishedDeps,
+} from './unfinished-recordings';
+import {
+  createPendingExportStore,
+  type PendingExportStore,
+} from '../storage/pending-exports';
 
 const A = { scenarioName: 'park', sessionName: 'recording-1000' };
 const B = { scenarioName: 'park', sessionName: 'recording-2000' };
@@ -2184,9 +2193,10 @@ function heldRelease() {
 describe('the free of complete copies can be stopped and is never left waiting', () => {
   // Why this test matters: the free starts by itself and holds every other
   // button off until its last card, which on a slow phone can take very
-  // long, with a reload the only way out. Stop must end it after the card
-  // in progress, release no further card and give the buttons back; the
-  // cards it never reached wait, hidden, for the next finished scan. The
+  // long, with a reload the only way out. Stop must end it at once (a
+  // release already started finishes), release no further card and give
+  // the buttons back; the cards it never reached wait, hidden, for the
+  // next finished scan. The
   // cases sweep the card Stop is tapped on: the first, a middle and the
   // last one (where nothing is left to stop).
   it.each([0, 1, 4])(
@@ -2625,5 +2635,250 @@ describe('Cancel settles a scan at once', () => {
     });
     expect(t.sheet().matchScan?.cancelled).toBe(true);
     await scan;
+  });
+});
+
+/** The text a card of the free shows once its release was cut short
+ *  after the mark. */
+const PARTLY_RELEASED =
+  'The zip is complete in a.zip. Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.';
+
+/** One listed recording in a fake browser storage, loaded and released by
+ *  the real `loadUnfinished` and `releaseUnfinished`; its zip write is
+ *  verified. `list` changes the list store the release uses. */
+async function realStorageFixture(
+  list: (store: PendingExportStore) => PendingExportStore = (store) => store
+) {
+  const { MockOPFSDirectoryHandle } =
+    await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+  type Dir = InstanceType<typeof MockOPFSDirectoryHandle>;
+  const sub = async (parent: Dir, name: string) =>
+    (await parent.getDirectoryHandle(name, { create: true })) as Dir;
+  const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+  const scenario = await sub(await sub(appDir, 'scenarios'), 'park');
+  const ref = {
+    scenarioName: 'park',
+    sessionName: 'recording-2026-01-02_10-00-00utc',
+  };
+  const session = await sub(scenario, ref.sessionName);
+  session.setStoredContent('session.json', '{"contextTag":"park"}');
+  (await sub(session, 'actions')).setStoredContent('000001.json', '{"n":1}');
+  const store = createPendingExportStore(() => Promise.resolve(appDir));
+  await store.add({ ...ref, recordedAt: 5, fileName: 'a.zip' });
+  const storage: UnfinishedDeps = {
+    appDir: () => Promise.resolve(appDir),
+    list: list(store),
+    locks: undefined,
+    ownLockKeys: () => new Set(),
+    handles: {
+      remember: vi.fn(() => Promise.resolve()),
+      recall: vi.fn(() => Promise.resolve(null)),
+      forget: vi.fn(() => Promise.resolve()),
+    },
+    isCurrentSession: () => false,
+    resetSessionHandles: () => undefined,
+    isRecordingActive: () => false,
+  };
+  const t = setup({
+    load: () => loadUnfinished({ ...storage, list: store }),
+    release: (r, proof) => releaseUnfinished(r, proof, storage),
+    openRecording: vi.fn(() => Promise.resolve({ session, scenario })),
+    complete: vi.fn(() => Promise.resolve(written({ filesInZip: 2 }))),
+  });
+  await t.actions.refresh();
+  const key = `scenarios/park/${ref.sessionName}`;
+  const folderGone = () =>
+    scenario.getDirectoryHandle(ref.sessionName).then(
+      () => false,
+      () => true
+    );
+  return { ...t, key, store, scenario, session, ref, folderGone };
+}
+
+describe('a release that fails says what really happened', () => {
+  // Why this test matters: once the entry is marked released, a delete
+  // that fails partway has already removed part of the browser copy, and
+  // the next load deletes the rest. Saying the copy "was kept" and is
+  // tried again would be false twice: the card must say the zip is
+  // complete and the rest goes at the next check, and that check must
+  // really remove it.
+  it('says the rest goes at the next check when the delete fails after the mark', async () => {
+    const t = await realStorageFixture();
+    const removeEntry = vi
+      .spyOn(t.scenario, 'removeEntry')
+      .mockImplementationOnce(async () => {
+        await t.session.removeEntry('session.json');
+        throw new Error('storage failed halfway');
+      });
+
+    await t.actions.complete(t.key, 'same-file');
+
+    expect(t.card(t.key)?.phase).toBe('done');
+    expect(t.card(t.key)?.notice).toEqual({
+      kind: 'warn',
+      text: 'Zip complete: a.zip, with all 3 images. Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.',
+    });
+    expect(t.card(t.key)?.notice?.text).not.toContain('was kept');
+    expect(t.card(t.key)?.notice?.text).not.toContain(ZIP_UNCHANGED);
+    expect(await t.folderGone()).toBe(false);
+
+    removeEntry.mockRestore();
+    await t.actions.refresh();
+    expect(await t.folderGone()).toBe(true);
+    expect(await t.store.list()).toEqual([]);
+  });
+
+  // Why this test matters: the advice about the zips on the phone does not
+  // depend on whether the browser copy's delete finished. A new file
+  // written without the old zip's QR, point and log files must still say
+  // to keep both (or that the old zip was overwritten), or a user who then
+  // deletes the old zip loses those files for good.
+  it.each([
+    {
+      fileName: 'a (1).zip',
+      advice:
+        'Complete zip saved as a (1).zip. Keep both: the old a.zip also holds the QR, point and log files the new one lacks.',
+    },
+    {
+      fileName: 'a.zip',
+      advice:
+        'Complete zip saved as a.zip, over the old a.zip: its QR, point and log files are gone.',
+    },
+  ])(
+    'keeps the zip advice of a new file when its release is cut short after the mark ($fileName)',
+    async ({ fileName, advice }) => {
+      const t = setup({
+        complete: vi.fn(() =>
+          Promise.resolve(written({ fileName, carriedOver: false }))
+        ),
+        release: vi.fn((): Promise<ReleaseOutcome> =>
+          Promise.resolve({ kind: 'interrupted' })
+        ),
+      });
+      await t.actions.refresh();
+
+      await t.actions.complete(keyA, 'new-file');
+
+      expect(t.card(keyA)).toMatchObject({
+        phase: 'done',
+        notice: {
+          kind: 'warn',
+          text: `${advice} Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips.`,
+        },
+      });
+    }
+  );
+
+  // Why this test matters: a failure before the mark deletes nothing, so
+  // the copy really was kept and trying again is right: that text stays.
+  it('still says the copy was kept when the failure comes before the mark', async () => {
+    const t = await realStorageFixture((store) => ({
+      ...store,
+      markReleased: () => Promise.reject(new Error('list not saved')),
+    }));
+
+    await t.actions.complete(t.key, 'same-file');
+
+    expect(t.card(t.key)?.phase).toBe('open');
+    expect(t.card(t.key)?.notice?.text).toBe(
+      'The zip is complete in a.zip, but the browser copy was kept: the browser storage refused. Try again.'
+    );
+    expect(await t.folderGone()).toBe(false);
+    expect(await t.session.getFileHandle('session.json')).toBeDefined();
+  });
+
+  // Why this test matters: the free after a scan meets the same failure.
+  // A card listed under "copy kept" with "tried again after the next scan"
+  // would be false; the release is committed, so the card counts as freed
+  // with the true text, and the free goes on with the next card.
+  it('counts a free cut short after the mark as freed, with the true text', async () => {
+    const t = await freeFixture();
+    vi.mocked(t.deps.release).mockResolvedValueOnce({ kind: 'interrupted' });
+
+    await t.scan();
+
+    expect(t.card(keyA)).toMatchObject({
+      phase: 'done',
+      notice: { kind: 'warn', text: PARTLY_RELEASED },
+    });
+    expect(t.card(keyB)?.phase).toBe('done');
+    expect(selectAutoFree(t.sheet())).toEqual({
+      left: 0,
+      freed: 2,
+      waiting: 0,
+    });
+  });
+
+  // Why this test matters: a confirmed loss cut short after the mark is
+  // still a loss the next check finishes; "Nothing was lost; try again"
+  // would be false, and "the browser copy is deleted" not yet true.
+  it('settles a loss cut short after the mark as lost, with the true text', async () => {
+    const t = setup({
+      release: vi.fn((): Promise<ReleaseOutcome> =>
+        Promise.resolve({ kind: 'interrupted' })
+      ),
+    });
+    await t.actions.refresh();
+    t.actions.askLoss([keyA]);
+
+    await t.actions.confirmLoss();
+
+    expect(t.card(keyA)).toMatchObject({
+      phase: 'lost',
+      notice: {
+        kind: 'gone',
+        text: 'Loss accepted. Part of the browser copy may already be removed; the rest is removed the next time the recorder checks for incomplete zips. The zip on your phone stays as it was, incomplete.',
+      },
+    });
+  });
+});
+
+describe('a release dep that rejects (a broken contract)', () => {
+  // Why this test matters: `releaseUnfinished` never rejects, but a dep
+  // that does must not end in the write's failure line: the zip was
+  // written and verified, so "The zip on your phone is unchanged" would be
+  // false, and part of the browser copy may be gone.
+  it('says the zip is complete when the release after a verified write rejects', async () => {
+    const t = setup({
+      release: vi.fn(() => Promise.reject(new Error('broken dep'))),
+    });
+    await t.actions.refresh();
+
+    await t.actions.complete(keyA, 'same-file');
+
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.notice).toEqual({
+      kind: 'warn',
+      text: 'The zip is complete in a.zip: keep it. Freeing the browser copy failed, so it may be partly removed; use Accept loss to delete the rest.',
+    });
+    expect(t.card(keyA)?.notice?.text).not.toContain(ZIP_UNCHANGED);
+    expect(t.sheet().cards.some(isBusy)).toBe(false);
+  });
+
+  // Why this test matters: a confirmed loss whose release rejects must not
+  // reject the action or leave a card `deleting`, which turns every button
+  // off until a reload; the cards after it are still released.
+  it('opens the card again and goes on when a loss release rejects', async () => {
+    const t = setup({
+      release: vi
+        .fn<UnfinishedSheetDeps['release']>()
+        .mockRejectedValueOnce(new Error('broken dep'))
+        .mockResolvedValueOnce({ kind: 'released' }),
+    });
+    await t.actions.refresh();
+    t.actions.askLoss([]);
+
+    await expect(t.actions.confirmLoss()).resolves.toBeUndefined();
+
+    expect(t.card(keyA)).toMatchObject({
+      phase: 'open',
+      notice: {
+        kind: 'err',
+        text: 'Deleting the browser copy failed, so it may be partly removed. Try again.',
+      },
+    });
+    expect(t.card(keyB)?.phase).toBe('lost');
+    expect(t.sheet().cards.some(isBusy)).toBe(false);
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
   });
 });
