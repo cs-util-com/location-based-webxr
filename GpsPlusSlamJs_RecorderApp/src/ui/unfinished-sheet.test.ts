@@ -1225,7 +1225,10 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
 
   // Why this test matters: a long free disables the pick buttons, so the
   // user needs a way out that stays usable; Stop must call the action, say
-  // that it is stopping, and the buttons must come back once it ends.
+  // what stopping does (the free ends at once, only a delete already
+  // started finishes; not "after the copy in progress", which would make a
+  // stalled read look like a wait), and the buttons must come back once it
+  // ends.
   it('offers Stop while copies are freed and gives the buttons back after', () => {
     const t = setup();
     t.load();
@@ -1240,7 +1243,10 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     expect(t.actions.stopFree).toHaveBeenCalledTimes(1);
 
     t.store.dispatch(autoFreeStopped());
-    expect(text(t.r.sheet)).toContain('Stopping after the copy in progress');
+    expect(text(t.r.sheet)).toContain(
+      'Stopping: a copy already being deleted finishes first…'
+    );
+    expect(text(t.r.sheet)).not.toContain('after the copy in progress');
     expect(t.r.sheet.querySelector('button[data-act="stop-free"]')).toBeNull();
 
     t.store.dispatch(
@@ -1251,7 +1257,7 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
       })
     );
     t.store.dispatch(autoFreeEnded());
-    expect(text(t.r.sheet)).not.toContain('Stopping after');
+    expect(text(t.r.sheet)).not.toContain('Stopping');
     expect(pickButton(t)?.disabled).toBe(false);
   });
 
@@ -1354,8 +1360,10 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
 
   // Why this test matters: while only complete copies are left (waiting or
   // being freed) the list is empty; a "0 of 0 decided" count over it says
-  // nothing, as "All 0 decided" did once the copies were freed.
-  it('shows no decided count over an empty list while copies wait or are freed', () => {
+  // nothing, as "All 0 decided" did once the copies were freed. No button
+  // applies to an empty list either, and an empty button row would still
+  // take its gap in the foot.
+  it('shows no decided count and no button row over an empty list while copies wait or are freed', () => {
     const t = setup();
     t.load();
     matchComplete(t, keyA);
@@ -1363,9 +1371,32 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
     expect(t.r.sheet.querySelectorAll('article')).toHaveLength(0);
     expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
     expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+    expect(t.r.sheet.querySelector('.foot-row')).toBeNull();
+    expect(t.r.sheet.querySelector('.foot-lock')).not.toBeNull();
     t.store.dispatch(autoFreeStarted([keyA, keyB]));
     expect(text(t.r.sheet)).not.toContain('0 of 0 decided');
     expect(t.r.sheet.querySelector('.foot-meta')).toBeNull();
+    expect(t.r.sheet.querySelector('.foot-row')).toBeNull();
+  });
+
+  // Why this test matters: a listed card can be decided while the copies
+  // still being freed are hidden; then no foot button applies either, and
+  // an empty button row would add the same stray gap under the count.
+  it('shows no button row while only decided cards are listed and copies are freed', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(writeStarted(keyA));
+    t.store.dispatch(
+      cardSettled({
+        key: keyA,
+        phase: 'done',
+        notice: { kind: 'ok', text: 'x' },
+      })
+    );
+    matchComplete(t, keyB);
+    t.store.dispatch(autoFreeStarted([keyB]));
+    expect(text(t.r.sheet)).toContain('1 of 1 decided');
+    expect(t.r.sheet.querySelector('.foot-row')).toBeNull();
   });
 
   // Why this test matters: the stop note counts what the user must still

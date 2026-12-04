@@ -1897,6 +1897,39 @@ describe('a finished scan frees the complete copies by itself', () => {
     expect(selectShownCards(t.sheet()).map((c) => c.key)).toEqual([keyA, keyB]);
   });
 
+  // Why this test matters: a release that throws may already have deleted
+  // part of the browser copy. Ending the free with the scan's failure line
+  // ("No files were changed") would then be false, and would replace the
+  // summary of a scan that finished. The card must stay listed with its
+  // own warning (the copy may be partly removed, its zip is complete), the
+  // free must go on with the next card, and the summary must stay.
+  it('keeps a card whose release throws after a partial delete listed with its own warning, and frees the next', async () => {
+    const t = await freeFixture();
+    let summary: string | null | undefined;
+    vi.mocked(t.deps.release).mockImplementationOnce(async () => {
+      summary = t.sheet().matchScan?.notice;
+      await t.sessionA.removeEntry('session.json');
+      throw new Error('storage failed halfway');
+    });
+
+    await t.scan();
+
+    expect(summary).toMatch(/^Checked 2 zips: 2 complete/);
+    expect(t.sheet().matchScan?.notice).toBe(summary);
+    expect(t.sheet().matchScan?.cancelled).toBe(false);
+    expect(t.card(keyA)?.phase).toBe('open');
+    expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+    expect(t.card(keyA)?.notice).toEqual({
+      kind: 'warn',
+      text: expect.stringContaining('may be partly removed'),
+    });
+    expect(t.card(keyA)?.notice?.text).toContain('a.zip is complete');
+    expect(JSON.stringify(t.sheet())).not.toContain('No files were changed');
+    expect(t.deps.release).toHaveBeenCalledTimes(2);
+    expect(t.card(keyB)?.phase).toBe('done');
+    expect(t.sheet().cards.some(isBusy)).toBe(false);
+  });
+
   // Why this test matters: one card whose read always stalls (a cloud
   // copy that never downloads) must not keep the others: with one deadline
   // for the whole run, every card after it was refused unread at once, and
@@ -2157,7 +2190,7 @@ describe('the free of complete copies can be stopped and is never left waiting',
   // cases sweep the card Stop is tapped on: the first, a middle and the
   // last one (where nothing is left to stop).
   it.each([0, 1, 4])(
-    'stops a long free after the card in progress and gives the buttons back (Stop on card %i)',
+    'stops a long free at once, lets a started release finish and gives the buttons back (Stop on card %i)',
     async (stopAt) => {
       const count = 5;
       let stop = (): void => undefined;
@@ -2442,8 +2475,87 @@ describe('the free of complete copies can be stopped and is never left waiting',
       freed: 0,
       waiting: 2,
     });
+    // A tap is no evidence of a stall: the next free reads A in its place.
+    open.mockImplementation(answer);
+    expect(await nextFreeOrder(t)).toEqual([A.sessionName, B.sessionName]);
+  });
+
+  // Why this test matters: Stop must also end the free at once while the
+  // zip itself is read (a picked file on a cloud drive that never
+  // downloads), not only while the browser copy is opened; otherwise Stop
+  // waits out the read deadline there. The card frees nothing, gets no
+  // notice, and is not read last next time, since Stop says nothing about
+  // a stall.
+  it('cuts the zip inspection of the card in progress short on Stop, releasing nothing', async () => {
+    const t = await freeFixture();
+    const { MockOPFSFileHandle } =
+      await import('gps-plus-slam-app-framework/test-utils/browser-mocks');
+    const read = MockOPFSFileHandle.prototype.getFile;
+    let reading = (): void => undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const spy = vi.spyOn(MockOPFSFileHandle.prototype, 'getFile');
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      // After the scan read it, the free's read of a.zip never answers.
+      const freeing = t
+        .scan(() =>
+          spy.mockImplementation(function (
+            this: InstanceType<typeof MockOPFSFileHandle>
+          ) {
+            if (this.name !== 'a.zip') return read.call(this);
+            reading();
+            return new Promise<File>(() => {});
+          })
+        )
+        .finally(() => {
+          settled = true;
+        });
+      await readStarted;
+      expect(vi.mocked(t.deps.openRecording)).toHaveBeenLastCalledWith(A);
+      t.actions.stopFree();
+      // Far less than the read deadline.
+      await vi.advanceTimersByTimeAsync(10);
+      expect(settled).toBe(true);
+      await freeing;
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
+
+    expect(t.deps.release).not.toHaveBeenCalled();
+    expect([t.card(keyA)?.phase, t.card(keyB)?.phase]).toEqual([
+      'open',
+      'open',
+    ]);
+    expect(t.card(keyA)?.notice).toBeNull();
+    expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
+    expect(t.sheet().autoFreeStatus).toBeNull();
+    expect(selectAutoFree(t.sheet()).waiting).toBe(2);
+    expect(await nextFreeOrder(t)).toEqual([A.sessionName, B.sessionName]);
   });
 });
+
+/** Runs one more scan of the free fixture with every read answering and
+ *  returns the recordings its free read, in order; each is then freed. */
+async function nextFreeOrder(
+  t: Awaited<ReturnType<typeof freeFixture>>
+): Promise<string[]> {
+  const open = vi.mocked(t.deps.openRecording);
+  const answer = open.getMockImplementation()!;
+  const order: string[] = [];
+  open.mockImplementation((ref) => {
+    if (t.card(`scenarios/park/${ref.sessionName}`)?.phase === 'deleting') {
+      order.push(ref.sessionName);
+    }
+    return answer(ref);
+  });
+  await t.scan();
+  expect([t.card(keyA)?.phase, t.card(keyB)?.phase]).toEqual(['done', 'done']);
+  return order;
+}
 
 describe('Cancel settles a scan at once', () => {
   // Why this test matters: Cancel must settle a scan at once. A session

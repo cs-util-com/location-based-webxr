@@ -213,8 +213,9 @@ export interface UnfinishedSheetActions {
   matchFiles(): Promise<void>;
   /** Stop an active zip matching scan (a stopped scan frees nothing). */
   cancelMatch(): void;
-  /** Stop the free of complete copies after the card in progress; the
-   *  rest wait for the next finished scan. */
+  /** Stop the free of complete copies at once: a zip read in progress is
+   *  cut short and frees nothing, a release already started finishes, and
+   *  the cards not freed wait for the next finished scan. */
   stopFree(): void;
   closeDialog(): void;
   /** "Continue to setup", once every card is decided. */
@@ -922,8 +923,8 @@ export function createUnfinishedSheetActions(
    * at a time, each only on a fresh read of its zip. Cards whose last read
    * was cut off go last. Nothing starts while a scan runs; a free held off
    * by a busy card is marked deferred by the slice and runs once that card
-   * settles (`freeIfDeferred`). Stop ends it after the card in progress,
-   * and the cards it did not reach go back to waiting.
+   * settles (`freeIfDeferred`). Stop ends it at once (a release already
+   * started finishes), and the cards it did not free go back to waiting.
    */
   async function freeComplete(): Promise<void> {
     const completeKeys = state()
@@ -1013,18 +1014,38 @@ export function createUnfinishedSheetActions(
   }
 
   /** Releases a card whose zip, read again just now, still holds every
-   *  file, with the proof of that fresh read. */
+   *  file, with the proof of that fresh read. `releaseUnfinished` never
+   *  rejects, so the catch guards a release dep that breaks that contract:
+   *  such a throw may have deleted part of the browser copy already, so
+   *  that card stays open with its own warning, and the free goes on with
+   *  the next card. */
   async function freeMatched(
     card: UnfinishedCard,
     outcome: Extract<ZipMatchOutcome, { status: 'complete' }>
   ): Promise<void> {
-    const released = await deps.release(refOf(card), {
-      kind: 'matched-zip',
-      identity: outcome.identity,
-      filesChecked: outcome.filesChecked,
-      filesFound: outcome.filesFound,
-      ...(outcome.endMarkerOnly ? { endMarkerOnly: true } : {}),
-    });
+    let released: ReleaseOutcome;
+    try {
+      released = await deps.release(refOf(card), {
+        kind: 'matched-zip',
+        identity: outcome.identity,
+        filesChecked: outcome.filesChecked,
+        filesFound: outcome.filesFound,
+        ...(outcome.endMarkerOnly ? { endMarkerOnly: true } : {}),
+      });
+    } catch (err) {
+      log.error(`Freeing the browser copy of ${card.key} failed:`, err);
+      deps.getStore().dispatch(
+        cardSettled({
+          key: card.key,
+          phase: 'open',
+          notice: {
+            kind: 'warn',
+            text: `Freeing the browser copy failed, so it may be partly removed. ${outcome.fileName} is complete: keep it. The rest is freed after the next scan or with Accept loss.`,
+          },
+        })
+      );
+      return;
+    }
     deps.getStore().dispatch(
       released.kind === 'released'
         ? cardSettled({
