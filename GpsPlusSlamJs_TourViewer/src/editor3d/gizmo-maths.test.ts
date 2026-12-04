@@ -25,6 +25,7 @@ import {
   groupHull,
   groupSpanM,
   handleAt,
+  norm360,
   sceneKey,
   turnedHeadingDeg,
   viewHeightAtOneM,
@@ -874,5 +875,22 @@ describe("viewHeightAtOneM", () => {
     expect(viewHeightAtOneM(90)).toBeCloseTo(2, 12);
     expect(viewHeightAtOneM(50)).toBeCloseTo(0.932615, 6);
     expect(viewHeightAtOneM(60)).toBeCloseTo(2 / Math.sqrt(3), 12);
+  });
+});
+
+describe("norm360", () => {
+  // Why this test matters: a stored heading passes through here on every
+  // read and every turn of a heading-only pose (`pose-edits.ts`), so a
+  // wrap through `x + 360` would turn a written 12.3 into
+  // 12.300000000000011 and the edited tour would no longer hold the
+  // number the author typed.
+  it("returns an in-range heading exactly, and wraps the rest into [0, 360)", () => {
+    expect(norm360(12.3)).toBe(12.3);
+    expect(norm360(0.1)).toBe(0.1);
+    expect(Object.is(norm360(-0), 0)).toBe(true);
+    expect(norm360(-10)).toBe(350);
+    expect(norm360(370)).toBe(10);
+    expect(norm360(360)).toBe(0);
+    expect(norm360(Number.NaN)).toBeNaN();
   });
 });

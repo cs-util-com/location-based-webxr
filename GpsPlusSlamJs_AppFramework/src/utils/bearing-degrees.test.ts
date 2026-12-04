@@ -58,6 +58,22 @@ describe('normalizeBearingDeg', () => {
   it('propagates NaN rather than inventing a bearing', () => {
     expect(normalizeBearingDeg(Number.NaN)).toBeNaN();
   });
+
+  it('agrees with the bare form on every edge outside the in-range fix', () => {
+    // Why this test matters: call sites replace the bare form with this
+    // helper, so outside the in-range exactness they must get the same
+    // value. `-0` is the subtle one: the bare form turns it into `+0`, and a
+    // `-0` heading flips the sign of `atan2` and of `1 / x` downstream.
+    // `-0` is also the only case here the fast path decides; the others
+    // reach the slow path, which is the bare form by construction, so they
+    // only guard a later edit that widens the fast path (NaN for Infinity).
+    for (const deg of [-0, 360, -360, 720, -1e-20, -90, 450, Infinity]) {
+      expect(Object.is(normalizeBearingDeg(deg), bareDoubleMod(deg))).toBe(
+        true
+      );
+    }
+    expect(Object.is(normalizeBearingDeg(-0), 0)).toBe(true);
+  });
 });
 
 describe('bearingDeltaDeg', () => {

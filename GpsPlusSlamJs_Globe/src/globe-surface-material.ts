@@ -19,6 +19,7 @@ import {
 } from "./globe-sea.js";
 import { smoothstep } from "./globe-ease.js";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
+import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 /**
  * The heights (km) the night map's lights fade over. Its texel is many
@@ -218,7 +219,7 @@ export function cloudLonOffsetRad(sceneMs: number, degPerS: number): number {
       `cloud drift needs a finite instant and rate, got ${sceneMs}, ${degPerS}`,
     );
   }
-  const deg = ((((degPerS * sceneMs) / 1000) % 360) + 360) % 360;
+  const deg = normalizeBearingDeg((degPerS * sceneMs) / 1000);
   // A tiny negative remainder can round up to exactly 360.
   return deg >= 360 ? 0 : (deg * Math.PI) / 180;
 }
