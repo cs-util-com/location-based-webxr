@@ -251,22 +251,48 @@ function entryModules(page, html, read) {
   return out;
 }
 
-/** True when a module reachable from `entries` through local imports builds a range input. */
-function buildsSliderAtRuntime(entries, read) {
+/**
+ * Every module file reachable from `entries` through local static imports,
+ * as `{ file, code }` with comments blanked.
+ */
+function reachableModules(entries, read) {
   const seen = new Set();
+  const out = [];
   const queue = entries.filter((e) => e.file).map((e) => e.file);
   while (queue.length > 0) {
     const file = queue.shift();
     if (seen.has(file)) continue;
     seen.add(file);
     const { code } = scanJs(read(file));
-    if (RANGE_AT_RUNTIME.test(code)) return true;
+    out.push({ file, code });
     for (const m of code.matchAll(LOCAL_IMPORT)) {
       const next = resolveModule(file, m[1]);
       if (next) queue.push(next);
     }
   }
-  return false;
+  return out;
+}
+
+/** True when a module reachable from `entries` through local imports builds a range input. */
+function buildsSliderAtRuntime(entries, read) {
+  return reachableModules(entries, read).some(({ code }) => RANGE_AT_RUNTIME.test(code));
+}
+
+const FRAMEWORK = /gps-plus-slam-app-framework/;
+
+/**
+ * True when a prototype page is wired to app code: its HTML or an inline
+ * module names the framework package or loads a module from the package's
+ * `/src/`, or a module it reaches through local imports names the framework
+ * or lies outside every `prototypes/` folder (the app's own source).
+ */
+function wiredPrototype(page, html, read) {
+  const markup = html.replace(HTML_COMMENT, '');
+  if (FRAMEWORK.test(markup) || /\bsrc\s*=\s*["']\/src\//.test(markup)) return true;
+  const entries = entryModules(page, html, read);
+  return reachableModules(entries, read).some(
+    ({ file, code }) => FRAMEWORK.test(code) || !PROTOTYPE.test(file.replaceAll('\\', '/'))
+  );
 }
 
 /** Every slider page that does not install the guard, as "page: reason". */
@@ -344,10 +370,21 @@ describe('every page with a slider installs the page-wide slider guard', () => {
   // could set real app state with its sliders, so it must stop being skipped
   // silently: moving it out of `prototypes/` or guarding it is then a decision.
   it('keeps the skipped prototype pages standalone', () => {
-    const wired = pages
-      .filter((p) => PROTOTYPE.test(p))
-      .filter((p) => /gps-plus-slam-app-framework|\bsrc\s*=\s*["']\/src\//.test(readRepo(p)));
+    const prototypes = pages.filter((p) => PROTOTYPE.test(p));
+    // Non-vacuous: the folder pattern must match the prototype pages at all.
+    expect(prototypes.length).toBeGreaterThan(100);
+    const wired = prototypes.filter((p) => wiredPrototype(p, readRepo(p), readAbs));
     expect(wired).toEqual([]);
+  });
+
+  // The premise check must see a framework import in a module the page
+  // loads, not only in the page's own HTML.
+  it('flags a prototype whose sibling module imports the framework', () => {
+    const page = 'GpsPlusSlamJs_TourViewer/public/prototypes/editor-approach-1-quiet-camera/index.html';
+    const wired = wiredPrototype(page, readRepo(page), (file) =>
+      file.endsWith('approach.js') ? 'import "gps-plus-slam-app-framework/utils/x.js";' : ''
+    );
+    expect(wired).toBe(true);
   });
 
   it('flags a page whose module builds a slider at runtime', () => {
