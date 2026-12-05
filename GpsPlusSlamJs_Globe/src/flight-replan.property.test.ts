@@ -177,13 +177,15 @@ function lowestOfChain(flights: Flight[]): number {
  * replan on the flight in force then (a replanned flight keeps no
  * history), after it on `next`. Each with its bound: `JUMP_SHARE` of the
  * speed, plus the positions' float64 resolution over the step.
- * The step is also small against the time since the previous flight began,
- * as against the time left: a flight from all but rest gathers its speed
- * from nothing (speed growing with the time since its start), so a step
- * reaching back to that start read half the speed before the replan. A
- * replan 0.038 ms after the previous one, both from a landed camera, read
- * as a jump of 1290 % over the measuring step, 15 % over 0.01 ms and 1.8 %
- * over 2 us (a chain of seed 121).
+ * After a flight from rest (one with no join) the step is also small
+ * against the time since that flight began, as against the time left: it
+ * gathers its speed from nothing (speed growing with the time since its
+ * start), so a step reaching back to that start read half the speed before
+ * the replan. A replan 0.038 ms after the previous one, both from a landed
+ * camera, read as a jump of 1290 % over the measuring step, 15 % over
+ * 0.01 ms and 1.8 % over 2 us (a chain of seed 121). A flight with a join
+ * starts at the camera's speed, and there the bound would only shrink the
+ * step until the positions' resolution hid a real jump.
  */
 function velocityJumps(
   flights: Flight[],
@@ -199,7 +201,7 @@ function velocityJumps(
     0.25,
     (next.join?.spanMs ?? 250) / 1_000,
     left / 1_000,
-    since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
+    prev.join === null && since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
   );
   const p = flightCameraAt(next, atMs).position;
   const ahead = flightCameraAt(next, atMs + 501)
@@ -333,15 +335,14 @@ describe("flight replan properties", () => {
         for (const j of jumps.flat()) {
           expect(j.jump, `over ${j.h} ms`).toBeLessThan(j.bound);
         }
-        // As the single replan: never below the lowest start or landing of
-        // the chain's flights, now that a join's floor carries the one of
-        // the join before it on.
+        // As the single replan: never below the first flight's start or
+        // any landing of the chain, now that a join's floor carries the
+        // one of the join before it on. A replanned flight's own start is
+        // the camera where it already was, so it is no bound of its own.
         const floor =
           Math.min(
-            ...flights.flatMap((f) => [
-              flightAt(f.path, 0).altitudeM + f.path.groundM,
-              f.path.landingM + f.path.groundM,
-            ]),
+            flightAt(first.path, 0).altitudeM + first.path.groundM,
+            ...flights.map((f) => f.path.landingM + f.path.groundM),
           ) *
           (1 - 1e-9);
         expect(lowestOfChain(flights)).toBeGreaterThanOrEqual(floor);

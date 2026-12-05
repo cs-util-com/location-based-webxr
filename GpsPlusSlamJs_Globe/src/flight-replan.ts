@@ -89,7 +89,7 @@ interface FlightJoin {
   readonly lnAltitudePerMs: number;
   /**
    * The lowest the correction may take the camera, m: the new landing, or
-   * the lowest the old flight could reach, whichever is lower
+   * a bound on the lowest the old flight could reach, whichever is lower
    * (`joinFloorM`).
    */
   readonly floorM: number;
@@ -445,7 +445,10 @@ export function retargetFlight(
   const landed = atMs >= flight.endsAtMs;
   const start = startFrom(flight, atMs);
   const speed = landed ? 0 : speedAt(flight, atMs);
-  const kept = { ...options, ...keptByReplan(flight, options) };
+  // A duration a caller passed past the type is dropped: the probe that
+  // measures the new path plans without one too.
+  const { durationMs: _ignored, ...asked } = options as PlanOptions;
+  const kept = { ...asked, ...keptByReplan(flight, asked) };
   const timing = replanTiming(flight, atMs, start, target, kept, speed);
   const path = planFlight(flight.ellipsoid, start, target, {
     ...kept,

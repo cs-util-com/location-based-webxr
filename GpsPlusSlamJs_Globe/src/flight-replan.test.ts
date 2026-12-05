@@ -777,17 +777,12 @@ describe("a replan of the same course in a flight's last fraction of a milliseco
   });
 });
 
-describe("a replan back to a place just behind the camera, its short path raised to the least duration (seed 1961166047)", () => {
-  // Why: fast-check found this against the property "starts exactly where
-  // the camera was, with no jump in its velocity". A flight from (0, 0) to
-  // its antipode crosses the pole and settles 2.8 km above the target, and
-  // a replan at 86 % of it names a place 0.12 degrees north, back behind
-  // the camera. The new path is short, so its duration was raised to
-  // `minDurationMs`, which slows its cruise by 26 %; but the ramp to that
-  // cruise had been sized for the cruise before the raise (0.02 % off the
-  // camera's speed), so it lasted 0.15 ms and the camera braked by 24 %
-  // within it: a jump at any frame rate, which the join's 1 ms differences
-  // averaged away.
+/**
+ * The case of seed 1961166047 (below): a flight from (0, 0) to its
+ * antipode, replanned at 86 % of it to a place just behind the camera, a
+ * short path raised to `minDurationMs`.
+ */
+function clampedReplan(): { first: Flight; atMs: number; second: Flight } {
   const pose = orbitPose(WGS84_ELLIPSOID, {
     lat: 1.6605708696528221e-103,
     lng: 2.3396456114358007e-82,
@@ -818,6 +813,21 @@ describe("a replan back to a place just behind the camera, its short path raised
     }),
     { landingM: 8_160.3342873813444 },
   );
+  return { first, atMs, second };
+}
+
+describe("a replan back to a place just behind the camera, its short path raised to the least duration (seed 1961166047)", () => {
+  // Why: fast-check found this against the property "starts exactly where
+  // the camera was, with no jump in its velocity". A flight from (0, 0) to
+  // its antipode crosses the pole and settles 2.8 km above the target, and
+  // a replan at 86 % of it names a place 0.12 degrees north, back behind
+  // the camera. The new path is short, so its duration was raised to
+  // `minDurationMs`, which slows its cruise by 26 %; but the ramp to that
+  // cruise had been sized for the cruise before the raise (0.02 % off the
+  // camera's speed), so it lasted 0.15 ms and the camera braked by 24 %
+  // within it: a jump at any frame rate, which the join's 1 ms differences
+  // averaged away.
+  const { first, atMs, second } = clampedReplan();
   const p = flightCameraAt(first, atMs).position;
   /** The velocity jump across the replan over one-sided steps of `h` ms, relative. */
   const jumpOver = (h: number) => {
@@ -908,6 +918,49 @@ function velocityJump(
 
 /** The steps every pinned replan below is measured over, ms. */
 const STEPS_MS = [1, 0.25, 0.05, 0.01, 0.002];
+
+describe("a replan inside the ramp of a flight raised to the least duration", () => {
+  // Why: a chain's second replan can come while the first, its short path
+  // raised to `minDurationMs`, still ramps down to its slowed cruise and
+  // still carries its join. There the camera's speed is neither the old
+  // path's cruise nor its ramp's, and the chained-replan property met jumps
+  // of up to 17 % in such ramps. The property draws this case only now and
+  // then, so it is pinned here, on the clamped flight of seed 1961166047.
+  const { first, atMs, second } = clampedReplan();
+
+  it("is the case: inside the clamped flight's ramp and join", () => {
+    expect(second.path.durationMs).toBe(FLIGHT_REPLAN.minDurationMs);
+    expect(second.path.cruise?.fromMs).toBeGreaterThan(300);
+    expect(second.join?.spanMs).toBeGreaterThan(300);
+  });
+
+  for (const sinceMs of [50, 150, 300]) {
+    it(`keeps the camera's velocity with the replan ${sinceMs} ms into the ramp`, () => {
+      const at = atMs + sinceMs;
+      const third = retargetFlight(
+        second,
+        at,
+        orbitPose(WGS84_ELLIPSOID, {
+          lat: 2.1793520009439389e-42 + 0.17,
+          lng: 179.99999999999977,
+        }),
+        { landingM: 9 * KM },
+      );
+      // From 0.25 ms down: over 1 ms a one-sided difference reads the
+      // ramp's own braking, not a jump. 150 ms in, the clamped flight
+      // alone, with no replan, reads 5.7 % over 1 ms and the replan 3.2 %,
+      // both falling with the step (0.009 % over 2 us). The velocities the
+      // join reads by first-order differences failed here (2.9 % over
+      // 2 us), and a floor without the old join's term (77 %).
+      for (const h of STEPS_MS.filter((s) => s <= 0.25)) {
+        expect(
+          velocityJump([first, second], third, at, h),
+          `over ${h} ms`,
+        ).toBeLessThan(0.02);
+      }
+    });
+  }
+});
 
 describe("two replans at the same moment (a fix and its landing in one frame)", () => {
   // Why: two replans can come in one frame, or a fraction of a millisecond
@@ -1093,6 +1146,7 @@ describe("a replan in the join of a raised landing, the camera still descending"
     }
   });
 });
+
 describe("the same raised landing, its ground revised at each replan", () => {
   // Why: there the old join's floor is what holds the camera, and a
   // floor carried on along a chain must be taken over to each new path's
@@ -1120,9 +1174,11 @@ describe("the same raised landing, its ground revised at each replan", () => {
 
   it("is the case: the camera descending under both landings, in the raise's join", () => {
     expect(heightM(raised, atMs)).toBeLessThan(6.5 * KM);
-    // Under 6.1 km too, the floor with the old join's lift dropped: else
-    // that floor would not reach the camera, and nothing would tell.
-    expect(heightM(raised, atMs)).toBeLessThan(6.1 * KM);
+    // Under the floor with the old join's lift dropped too: the first
+    // landing over the raise's ground (300 m), read over the last one
+    // (600 m). Else that floor would not reach the camera, and nothing
+    // would tell.
+    expect(heightM(raised, atMs)).toBeLessThan(5.8 * KM - 300 + 600);
     expect(heightM(raised, atMs)).toBeLessThan(heightM(raised, atMs - 1));
     expect(atMs - raiseMs).toBeLessThan(raised.join?.spanMs ?? 0);
   });
@@ -1239,6 +1295,25 @@ describe("a replan's duration", () => {
       durationMs: 4_000,
     });
     expect(asked.path.durationMs).toBe(own.path.durationMs);
+  });
+
+  it("plans with no duration from its caller, even one past the type", () => {
+    // A caller in plain JavaScript can still pass one: the replan must not
+    // plan with it anywhere, not even to measure the new path.
+    const flight = flyFrom(NEW_YORK, BERN);
+    const target = orbitPose(WGS84_ELLIPSOID, BERN);
+    const own = retargetFlight(flight, 7_000, target, { landingM: 2 * KM });
+    const asked = retargetFlight(flight, 7_000, target, {
+      landingM: 2 * KM,
+      // @ts-expect-error a replan's duration is its own
+      durationMs: -1,
+    });
+    expect(asked.path.durationMs).toBe(own.path.durationMs);
+    for (const t of [7_000, 7_100, 9_000, asked.endsAtMs]) {
+      expect(flightCameraAt(asked, t).position).toEqual(
+        flightCameraAt(own, t).position,
+      );
+    }
   });
 });
 

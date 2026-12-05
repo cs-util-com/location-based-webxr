@@ -47,7 +47,8 @@ spanMs, lnAltitudePerMs, floorM, axis, radiansPerMs }`.
   - Its timing is described under "How it works". Its options are a
     flight's without a duration (`ReplanOptions`): the duration follows
     from the camera's speed. A caller's own duration flew a cruise its ramp
-    was not sized for (4 s where the replan's own was 8 s).
+    was not sized for (4 s where the replan's own was 8 s). One passed
+    past the type is dropped before any planning, the probe included.
   - From rest (after the landing) it takes the default duration and has no
     join.
   - RangeError for a time that is not finite, or one before the flight
@@ -86,8 +87,9 @@ The join moves the CAMERA, not the view:
   the old flight could reach, whichever is lower (`joinFloorM`). That
   bound is the old landing, the old path's start (a climb from a landed
   camera starts below both landings; a start before the replan can only
-  lower the floor) and, while the old join lasts, its own floor (a landing raised late in the descent leaves the camera under
-  the new landing, its join still carrying the old descent). Each is
+  lower the floor) and, while the old join lasts, its own floor (a
+  landing raised late in the descent leaves the camera under the new
+  landing, its join still carrying the old descent). Each is
   measured over the new path's surface. With the camera under the two
   landings alone, the floor held it at the new path's own altitude and
   removed the join's whole radial correction: the camera's velocity
@@ -245,12 +247,13 @@ Each one is tested.
   (a fix and then its landing, a landing raised twice), each at a random
   moment of the flight before it, of its join or of its ramp, after a
   first flight of 4, 15 or 40 s (the chained-replan property). The same
-  property holds the camera above the lowest start or landing of the
-  chain's flights, as the single replan's does for its two.
+  property holds the camera above the first flight's start and every
+  landing of the chain, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
-    the single replan's step, also kept small against the time since the
-    previous flight began (a flight from all but rest gathers its speed
-    from nothing), and over each of 0.05, 0.01 and 0.002 ms below it
+    the single replan's step, after a flight from rest (one with no join)
+    also kept small against the time since it began (such a flight
+    gathers its speed from nothing), and over each of 0.05, 0.01 and
+    0.002 ms below it
     (`FINER_STEPS_MS`): a ramp's last microseconds and a velocity matched
     as a mean over 1 ms showed only there.
   - Measured over 1,000 chains for each first duration (about 1,370
@@ -313,9 +316,11 @@ new link mid-flight. The design's own fix comes during the hold.
   landing (each of these two also with the ground revised at each replan:
   the climb binds on the old start, the raised landing on the old join's
   floor and, through the raise's own floor, on the old landing, so a
-  term measured over the wrong surface fails one of them), one at the end of a replanned
-  flight's ramp, one early in a
-  ramp from rest; and a replan takes no duration from its caller.
+  term measured over the wrong surface fails one of them), one at the end
+  of a replanned flight's ramp, one early in a ramp from rest, and one
+  inside the ramp and join of seed 1961166047's clamped flight (from
+  0.25 ms down: over 1 ms that ramp's own braking reads as 5.7 %); and a
+  replan takes no duration from its caller, by its type or past it.
 - `flight-replan.property.test.ts`
 
 ## The target's ground (round-4 plan 2026-10-11-0122 DEC-R4-1)

@@ -67,5 +67,7 @@
   the join matched velocities as means over 1 ms and carried half a step of
   the acceleration (2.2 %). A velocity check names its step, sweeps it
   down to microseconds, and keeps it small against the time each flight
-  has had and has left; a velocity the code matches is a second-order
-  difference.
+  has had and has left, but only where that time biases the reading (the
+  time had matters only for a flight from rest): a step shrunk to 1e-6 ms
+  lets the positions' float64 resolution hide a real jump. A velocity the
+  code matches is a second-order difference.
