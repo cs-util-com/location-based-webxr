@@ -25,17 +25,53 @@ landing page.
   names the two ways location does leave the device (map requests for the
   area you are in, the anchor starter's link).
 
-## Placeholders (visible on purpose)
+## The operator and the contact address
 
-- `[Operator: name and c/o postal address - to be added before this page
-goes live]` (`data-testid="operator-placeholder"`): the operator's name
-  and postal address are added before the page is final. The project name
-  (cs-util.com) and the email (support@cs-util.com) are final.
-- `[Retention: number of days, ...]` (`data-testid="retention-placeholder"`):
-  how long the error service keeps the Recorder's reports, which is an
-  account setting, not code.
-- `[EXIF: to be confirmed]`: whether photos taken by the Tour Viewer carry
-  location metadata, carried over from the Tour Viewer's earlier page.
+- The legal notice says the site is run by its operator, reachable at the
+  contact address `support@csutil.com`, on the csutil.com domain the site
+  runs on; the privacy part points at the operator "reachable through" the
+  notice, since the notice names no one. The operator's name and postal
+  address are not on the page: one sentence says they are given on request
+  to that address.
+- The Recorder's error-report paragraph names no number of days: how long
+  the error service keeps reports is an account setting, not code (as the
+  framework's `utils/sentry-options.ts.md` records). The service deletes
+  reports when that period runs out, whether or not the error was fixed,
+  so the page says they are deleted automatically after the storage period
+  set in the account. The Tour Viewer's and the map demo's paragraphs point at
+  it.
+- No placeholder is left on the page:
+  `tests/repo-config/legal-page.test.js` and `playwright-tests/legal.spec.js`
+  fail on any bracketed marker in the visible text, or when the contact
+  address changes.
+
+## Photos and picture metadata
+
+The Tour Viewer part says which pictures carry location or other EXIF data.
+Where each claim comes from:
+
+- A photo taken with the camera: the frame's RGBA pixels are encoded as a
+  JPEG on a canvas (`GpsPlusSlamJs_TourViewer/src/seams.ts`
+  `encodeRgbaAsJpeg`, through the framework's `rgbaImageToJpegBlob` in
+  `ar/camera-blit-capture.ts`), so the file holds pixels and no metadata.
+- A picture file the creator adds: the draft and the tour keep the file as
+  it came in until the asset shelf swaps in the smaller copy ("a save never
+  waits for a job: it writes the original until the swap",
+  `editor/asset-shelf/asset-shelf.ts.md`). The smaller copy is decoded and
+  re-encoded on a canvas (`editor/asset-shelf/picture-step.ts`,
+  `OffscreenCanvas.convertToBlob`), so it holds no metadata.
+- Pictures kept as they are, with whatever they hold: a GIF (`GIF_KEPT` in
+  `picture-step.ts`), a result that is not smaller or over the cap
+  (`NOT_SMALLER`, `RESULT_TOO_LARGE`), a file a character names
+  (`CHARACTER_KEPT`), and a file the creator chose to keep as the original
+  ("use the original"), all in `asset-shelf.ts`; and a picture whose
+  optimization failed, which keeps the original as well: a file
+  `createImageBitmap` cannot decode ("it could not be read as a picture"
+  in `picture-step.ts`), a browser that cannot write WebP (the same file),
+  a refused swap or a crashed optimizer Worker (`asset-shelf.ts`). The page
+  gives the first two as examples, so its list does not read as closed.
+- `tests/repo-config/legal-page.test.js` holds the page's list to these
+  cases and checks that the named constants and messages still exist.
 
 ## Ready, not in effect: the usage-statistics paragraph
 
@@ -95,7 +131,7 @@ reads device storage or follows visitors across sites needs consent first.
     start it in their entry modules and the city-build workers in their own
     scope (`demo-worker.ts`, `globe-city-worker.ts`); "recent steps" are the
     SDK's default click, navigation and fetch breadcrumbs. The retention is
-    the one project's, so the text points at the Recorder's placeholder;
+    the one project's, so the text points at the Recorder's paragraph;
   - the starter's link carries the marker's position: its
     `url-anchor-state.ts`;
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`
@@ -125,7 +161,7 @@ reads device storage or follows visitors across sites needs consent first.
   the text (a typo fix updates the hash alone).
 - No clause makes the reader responsible for checking the page for
   changes; the "Changes" paragraph promises the order of events instead.
-- The page names no jurisdiction; the placeholders stay generic.
+- The page names no jurisdiction.
 
 ## Open questions (not decided here)
 
@@ -148,10 +184,11 @@ Viewer's old `/tour/legal.html` forwards here.
 ## Tests
 
 - `tests/repo-config/legal-page.test.js` - the date and the visible text
-  change together; every deployed app links `/legal/`; the site build emits
+  change together; the contact address is `support@csutil.com` and no
+  placeholder is shown; every deployed app links `/legal/`; the site build emits
   and exempts the page; the ready usage-statistics paragraph stays a
   marked comment; the Recorder's error-service region matches the
   text.
-- `playwright-tests/legal.spec.js` - the page loads with both sections and
-  its placeholders, the privacy claims held to the code are there, nothing
+- `playwright-tests/legal.spec.js` - the page loads with both sections, the
+  contact address and no placeholder, the privacy claims held to the code are there, nothing
   scrolls sideways on a phone, no console errors.
