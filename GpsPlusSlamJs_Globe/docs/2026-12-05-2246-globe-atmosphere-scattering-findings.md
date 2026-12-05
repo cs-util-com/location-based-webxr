@@ -50,8 +50,10 @@ same view and sun. Nothing in the production atmosphere changed.
   edge instead of a band.
 - **No relief response from orbit.** This is the largest gap: near the terminator no slope catches the
   sun and no peak throws a shadow.
-- **What both share:** the scattering tables, the phase functions and the parameters. The difference
-  is in how the result is put together, not in the physics of the air.
+- **What both share:** the scattering model, the phase functions and the parameters. The difference
+  is in how the result is put together, not in the physics of the air. The prototype rebuilds the
+  tables on the CPU, coarser than the framework's (multiple scattering 32 x 32 from 8 x 8 directions
+  against 128 x 32 from 16 x 16); both of its looks use the same ones.
 
 ## The closer look in the prototype
 
@@ -74,66 +76,95 @@ same view and sun. Nothing in the production atmosphere changed.
 
 ## What it costs
 
-Measured with the page's Measure function in Playwright's Chromium (all numbers in
-milliseconds of GPU time per frame from the GPU timer, median of 7 interleaved batches; the parts are
-added one at a time). The sweep covered 3 views (oblique from 420 km, straight down from 700 km, the
-whole Earth from 35 786 km), sun elevations of 20, 8, 4, 1 and -2 degrees over the Alps, a 412 x 915
-phone viewport at pixel ratios 1, 2 and 2.625 with 8 air samples, a 1280 x 800 desktop viewport with
-12, and CPU throttling 1x and 4x.
+The numbers come from a Playwright script (not committed) that drives the page's own Measure
+function in Chromium. They are milliseconds of GPU time per frame from the GPU timer, the median of 7
+interleaved batches, with the parts added one at a time:
 
-- **Real GPU (a laptop's integrated Intel Iris Xe):**
-  - ground alone: 0.5 ms at pixel ratio 1, 2.1 to 2.5 ms at 2, 3.6 to 5.1 ms at 2.625;
-  - **current air:** +0.02 to 0.04 ms, +0.10 to 0.31 ms, +0.05 to 0.69 ms at those ratios;
-  - **closer air** (no relief): +0.01 to 0.03 ms, +0.04 to 0.19 ms, up to +0.46 ms; never more than
-    the current air beyond the noise of the measurement (about 0.1 ms), and less in the oblique view,
-    because the real shell covers fewer pixels than the 6 times one;
-  - **relief slopes:** up to +0.06 ms, +0.03 to 0.29 ms, up to +0.51 ms;
-  - **relief shadows** (16 steps): +0.03 to 0.55 ms, +0.05 to 2.11 ms, +0.10 to 4.42 ms. The cost
-    follows the share of the screen near the terminator: 8 to 12 % of the screen from the whole-Earth
-    view, 55 % in the oblique view, all of it straight down over the Alps at a sun of 8 or 4 degrees.
-- **Slow GPU stand-in (SwiftShader, the CPU running the shaders, 412 x 915 at ratio 1):** ground alone
-  51 to 102 ms, current air +26 to 90 ms, closer air +25 to 91 ms, slopes +12 to 67 ms, shadows up to
-  +294 ms with the whole screen marched. The absolute values say nothing about a phone; the ratios show
-  how the parts weigh where arithmetic is the bottleneck: the shadow march is the one part that can
-  cost more than the whole air.
-- **Knobs, straight down at a sun of 4 degrees, ratio 2.625 on the real GPU:**
-  - shadow steps 8, 16, 32: +2.5, +4.0, +9.0 ms (linear in the steps);
-  - relief scale 4 instead of 1: no change in cost;
-  - "shadows below" 8 degrees instead of 20: no change here, because at a sun of 4 degrees the whole
-    screen is below either limit; it saves only where the view also shows a higher sun;
-  - in the oblique view, the closer air with the shell 6 times thick costs as much as the current air
-    (+0.46 against +0.34 ms): its advantage comes from the thin shell alone.
-- **Frame times, the task's target (no frame over 50 ms):** the page's own frames over 2.5 s per look
-  at a sun of 4 degrees, in every view and pixel ratio, at 1x and 4x CPU throttling:
-  - real GPU: both looks hold the 60 Hz display (median 16.7 ms); the worst frame was 16.8 ms in most
-    runs, single hitches of 33.3 ms in the current look (twice) and 33.4 ms in the closer look (once),
-    and one of 49.9 ms in the closer look (whole Earth, ratio 2.625, 4x throttle), a view where the two
-    looks cost the same within 0.2 ms; no frame went over 50 ms;
-  - SwiftShader: both looks miss the target (single draws of 77 to 191 ms for the current look, 95 to
-    541 ms for the closer one), as expected from software rendering.
+- the ground alone;
+- the current air;
+- the closer ground light (sun through the air, sky light), still without air;
+- the closer air;
+- the relief slopes;
+- the relief shadows.
+
+The sweep covered:
+
+- 3 views: oblique from 420 km, straight down from 700 km, the whole Earth from 35 786 km;
+- sun elevations of 20, 8, 4, 1 and -2 degrees over the Alps;
+- a 412 x 915 phone viewport at pixel ratios 1, 2 and 2.625 with 8 air samples;
+- a 1280 x 800 desktop viewport with 12 samples;
+- CPU throttling at 1x and 4x.
+
+- **Real GPU (a laptop's integrated Intel Iris Xe)**, at pixel ratios 1, 2 and 2.625:
+  - ground alone: 0.5 to 0.6 ms, 2.0 to 2.3 ms, 3.5 to 4.0 ms;
+  - **current air:** +0.02 to 0.04 ms, +0.09 to 0.18 ms, +0.18 to 0.29 ms;
+  - **closer ground light:** up to +0.03 ms, +0.02 to 0.10 ms, +0.06 to 0.26 ms;
+  - **closer air** on top of it: within 0.01 ms of nothing at every ratio. The march and its tables
+    seem to hide behind the ground's texture reads on this GPU (a guess, not checked with a profiler);
+  - together the closer ground light and air cost no more than the current air in any view, sun and
+    ratio, and 0.1 to 0.2 ms less from orbit and the whole Earth at ratio 2.625;
+  - **relief slopes:** +0.02 to 0.05 ms, +0.05 to 0.20 ms, +0.10 to 0.38 ms;
+  - **relief shadows** (16 steps): +0.02 to 0.53 ms, +0.09 to 2.10 ms, +0.13 to 3.61 ms;
+  - the shadow cost follows how much of the screen lies near the terminator. A CPU estimate counts the
+    sea too, so these shares are upper bounds: up to 9 to 12 % of the screen from the whole-Earth view,
+    up to 55 to 58 % in the oblique view, and all of it straight down over the Alps at a sun of 8 or 4
+    degrees, where the screen is land.
+- **Slow GPU stand-in (SwiftShader, the CPU running the shaders, 412 x 915 at ratio 1):**
+  - ground alone 41 to 93 ms;
+  - current air +28 to 74 ms;
+  - closer ground light up to +5 ms;
+  - closer air +18 to 80 ms;
+  - slopes +7 to 70 ms;
+  - shadows +4 to 265 ms.
+  - The absolute values say nothing about a phone. The ratios show how the parts weigh where arithmetic
+    is the bottleneck, as on many phone GPUs:
+    - the air is no longer free;
+    - straight down, the closer air costs 2 to 9 ms more than the current one;
+    - from orbit and the whole Earth it costs 9 to 31 ms less;
+    - the shadow march is the one part that can cost more than the whole air.
+- **Knobs**, measured straight down at a sun of 4 degrees on the real GPU at ratio 2.625:
+  - shadow steps 8, 16 and 32 cost +1.8, +3.5 and +6.7 ms, close to linear in the steps;
+  - relief scale 4 instead of 1: a little cheaper (+3.0 ms), because more steps end early in a shadow;
+  - "shadows below" at 8 degrees instead of 20 changes nothing here, because at a sun of 4 degrees the
+    whole screen is below either limit; it saves only where the view also shows a higher sun.
+  - In the oblique view the closer air with the shell 6 times thick costs +0.09 ms against the real
+    shell's +0.00: the thin shell is where its saving comes from.
+- **Frame times** (no frame over 50 ms, so that a hitch stays within three display frames at 60 Hz).
+  These are the page's own frames over 2.5 s per look at a sun of 4 degrees, in every view and pixel
+  ratio, at 1x and 4x CPU throttling:
+  - real GPU: both looks hold the 60 Hz display (median 16.7 ms). In this sweep the worst frame was
+    16.8 ms everywhere. An earlier sweep of the same page had single hitches of 33.3 ms in the current
+    look and of 33.4 and 49.9 ms in the closer one, the last from the whole-Earth view, where the two
+    looks cost the same within 0.2 ms. No frame went over 50 ms;
+  - SwiftShader: both looks miss the target, with single draws of 69 to 163 ms for the current look and
+    82 to 480 ms for the closer one, as expected from software rendering.
 - **What CPU throttling does not show:** it slows the page's JavaScript, not the GPU. Both looks are one
   draw call with a few uniforms, so throttling changed nothing measurable. A phone's frame time is set
-  by its GPU, which this setup cannot emulate; the page's Measure and Copy log buttons are there to get
+  by its GPU, which this setup cannot emulate. The page's Measure and Copy log buttons are there to get
   the real numbers from a phone.
 
 ## The verdict, and where it would reverse
 
-- **The closer sky is free.** It costs no more than the current pass in every view, sun and pixel ratio
-  measured, on both the real GPU and SwiftShader. It would reverse only with a shell much thicker than
-  the real one (at 6 times thick it costs the same as the current pass).
-- **The relief slopes are cheap:** one more texture read per pixel, 2 to 11 % of the ground's own cost
+- **The closer sky is free on a desktop-class GPU, and about even on an arithmetic-bound one.** On the
+  laptop GPU the closer ground light and air together cost no more than the current pass in every view,
+  sun and pixel ratio measured. On SwiftShader they cost less from orbit and the whole Earth, and up to
+  about 10 % more of the air's cost straight down. It would turn costly only with a shell much thicker
+  than the real one.
+- **The relief slopes are cheap:** one more texture read per pixel, 2 to 10 % of the ground's own cost
   on the real GPU.
 - **The relief shadows are the expensive part,** and the only one that can break a phone's budget.
-  Their cost is proportional to the steps and to the share of the screen near the terminator. Straight
-  down over the Alps at a low sun, at a phone's full pixel ratio, 16 steps nearly doubled the frame on
-  the laptop GPU (+4.4 ms on 5.1 ms). A mid-range phone GPU is several times slower than this laptop
-  GPU (an estimate, not measured here): at a factor of 6 that is about 25 ms for the shadows alone, so
-  this view at full resolution would miss the 50 ms target together with the rest of the Globe. From
-  the whole-Earth view, where the terminator band is a sliver, the shadows cost the same as the
-  slopes.
+  Their cost is close to proportional to the steps and to the share of the screen near the terminator.
+  - Straight down over the Alps at a low sun, at a phone's full pixel ratio, 16 steps nearly doubled
+    the frame on the laptop GPU (+3.6 ms on 3.9 ms).
+  - A mid-range phone GPU is several times slower than this laptop GPU (an estimate, not measured
+    here). At a factor of 6 that is about 22 ms for the shadows alone, so this view at full resolution
+    would miss the 50 ms target together with the rest of the Globe.
+  - From the whole-Earth view, where the terminator band is a sliver, the shadows cost about as much as
+    the slopes.
 - **Unverified until measured on a phone:** the factor between this laptop GPU and a mid-range phone,
   and whether a phone's GPU timer is available (the Measure button then falls back to the wall clock).
-- **Cheaper shadows if they are wanted:** a horizon map (for each height texel the elevation of the
-  horizon in a few directions toward the sun, computed once per sun azimuth on the CPU or in a small
-  render pass) turns the march into one texture read, the cost of the slopes; or march at half
-  resolution with 8 steps.
+- **Cheaper shadows, if they are wanted:**
+  - a horizon map: for each height texel, the elevation of the horizon in a few directions toward the
+    sun, computed once per sun azimuth on the CPU or in a small render pass. It turns the march into one
+    texture read, the cost of the slopes;
+  - or a march at half resolution with 8 steps.
