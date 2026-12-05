@@ -40,7 +40,11 @@ import type { RootState as LibraryRootState } from 'gps-plus-slam-js';
  * exists (the middleware is passed into `configureStore`).
  */
 export interface CompassOptIn {
-  /** Whether the flag is already set on the current library state. */
+  /**
+   * Whether the flag is already set on the current library state. Reads
+   * `gpsData` only: the listener remembers a `gpsData` reference it found
+   * every flag set on and does not ask again until that reference changes.
+   */
   isSet: (state: LibraryRootState) => boolean;
   /** Dispatch the action that sets the flag (e.g. `setColdStartOverrideEnabled(true)`). */
   apply: (dispatch: (action: UnknownAction) => void) => void;
@@ -63,7 +67,10 @@ export interface CompassOptIn {
  *      keying on the *reference* (not on "a flag is unset") is that it also stops
  *      the effect from re-firing for the SAME gpsData.
  *    - `optIns.some((o) => !o.isSet(s))` keeps the no-op case (all flags already
- *      set) from scheduling an effect at all.
+ *      set) from scheduling an effect at all. The `gpsData` reference it last
+ *      found every flag set on is remembered, and the getter is not read again
+ *      until `gpsData` changes: the same reference cannot unset a flag, and
+ *      most actions (poses at 60 to 90 Hz) leave `gpsData` as it is.
  *    Why the reference guard matters: without it the predicate is purely level-
  *    based, so if an opt-in's `apply` dispatches but `isSet` never flips true
  *    (e.g. consumer/library **version skew** where the action type no longer
@@ -92,14 +99,22 @@ export function createSlamAppStoreListenerMiddleware(
   // predicate from re-firing for the same gpsData (see module doc) while still
   // re-applying when gpsData is recreated (a new reference).
   let lastApplied: unknown = null;
+  // The gpsData reference every opt-in was last found set on, so the getter
+  // runs once per new gpsData instead of on every action.
+  let lastSettled: unknown = null;
   listenerMiddleware.startListening({
     predicate: (_action, currentState): boolean => {
       const s = currentState as LibraryRootState;
-      return (
-        s.gpsData !== null &&
-        s.gpsData !== lastApplied &&
-        readOptIns().some((optIn) => !optIn.isSet(s))
-      );
+      if (
+        s.gpsData === null ||
+        s.gpsData === lastApplied ||
+        s.gpsData === lastSettled
+      ) {
+        return false;
+      }
+      if (readOptIns().some((optIn) => !optIn.isSet(s))) return true;
+      lastSettled = s.gpsData;
+      return false;
     },
     effect: (_action, api): void => {
       const entry = api.getState() as LibraryRootState;

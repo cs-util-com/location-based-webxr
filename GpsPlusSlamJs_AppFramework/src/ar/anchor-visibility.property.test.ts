@@ -395,13 +395,54 @@ function buildPart(
   return object;
 }
 
-function buildScene(spec: SceneSpec): BuiltScene {
+/**
+ * A linear map put between the world and the anchor parent: a turn, a
+ * non-uniform scale, then another turn (a shear when the turns differ).
+ */
+interface ChainStretch {
+  readonly rot: number[];
+  readonly scale: number[];
+  readonly shear: number[];
+}
+
+/**
+ * Evenly spread over [min, max]. `fc.double` is even over the doubles
+ * themselves, most of which lie near 0, so its angles are mostly about 0
+ * and its turns mostly about the axes, where an inverse matrix has zeros
+ * that hide a wrong element.
+ */
+const spread = (min: number, max: number) =>
+  fc
+    .integer({ min: 0, max: 1_000_000 })
+    .map((i) => min + ((max - min) * i) / 1_000_000);
+const spreadEuler = fc.tuple(
+  spread(-Math.PI, Math.PI),
+  spread(-Math.PI, Math.PI),
+  spread(-Math.PI, Math.PI)
+);
+const spreadChainArb = fc.record({
+  rot: spreadEuler,
+  scale: fc.tuple(spread(0.3, 3), spread(0.3, 3), spread(0.3, 3)),
+  shear: spreadEuler,
+});
+
+function buildScene(spec: SceneSpec, chain?: ChainStretch | null): BuiltScene {
   const scene = new THREE.Scene();
   const world = new THREE.Group();
   scene.add(world);
   const parent = new THREE.Group();
   applyTRS(parent, spec.parentPos, spec.parentRot);
-  world.add(parent);
+  if (chain) {
+    const outer = new THREE.Group();
+    applyTRS(outer, [0, 0, 0], chain.rot, chain.scale);
+    const inner = new THREE.Group();
+    applyTRS(inner, [0, 0, 0], chain.shear);
+    world.add(outer);
+    outer.add(inner);
+    inner.add(parent);
+  } else {
+    world.add(parent);
+  }
   const anchor = new THREE.Group();
   applyTRS(anchor, spec.anchorPos, spec.anchorRot);
   parent.add(anchor);
@@ -608,13 +649,17 @@ function spriteDrawn(sprite: THREE.Sprite, view: OracleView): boolean {
 
 function oracleInView(built: BuiltScene): boolean {
   built.scene.updateMatrixWorld(true);
-  const views = oracleViews(built);
+  return drawnUnder(built.anchor, oracleViews(built));
+}
+
+/** Whether three draws any part under `anchor` in any of `views`. */
+function drawnUnder(anchor: THREE.Object3D, views: OracleView[]): boolean {
   let drawn = false;
-  built.anchor.traverse((o) => {
+  anchor.traverse((o) => {
     if (drawn) return;
     const r = o as THREE.Mesh & { isSprite?: boolean };
     if (!r.isMesh && !r.isSprite) return;
-    if (!drawnChain(o, built.anchor)) return;
+    if (!drawnChain(o, anchor)) return;
     drawn = views.some((view) => drawnInView(r, view));
   });
   return drawn;
@@ -661,25 +706,34 @@ describe('anchor-visibility properties', () => {
   it('never a false "out" on a fresh traversal, whatever changed since the cache was built', () => {
     let drawn = 0;
     let runs = 0;
+    // A stretched chain above the parent in part of the runs: every bound
+    // carried into the anchor's or the parent's frame then rests on the
+    // stretch of an inverse world matrix, which a rigid chain keeps at 1.
     fc.assert(
-      fc.property(sceneArb(48), marginArb, (spec, marginDeg) => {
-        const built = buildScene(spec);
-        const cache = createAnchorBoundsCache();
-        predicate(built, cache, false); // build at the bind pose
-        built.mutateLive();
-        built.mutateStructure();
-        runs += 1;
-        const truth = oracleInView(built);
-        if (truth) drawn += 1;
-        const said = predicate(built, cache, true, marginDeg);
-        expect(truth && !said, 'a drawn subtree tested out').toBe(false);
-      }),
+      fc.property(
+        sceneArb(48),
+        fc.option(spreadChainArb, { nil: null }),
+        marginArb,
+        (spec, chain, marginDeg) => {
+          const built = buildScene(spec, chain);
+          const cache = createAnchorBoundsCache();
+          predicate(built, cache, false); // build at the bind pose
+          built.mutateLive();
+          built.mutateStructure();
+          runs += 1;
+          const truth = oracleInView(built);
+          if (truth) drawn += 1;
+          const said = predicate(built, cache, true, marginDeg);
+          expect(truth && !said, 'a drawn subtree tested out').toBe(false);
+        }
+      ),
       { numRuns: 150 }
     );
     // Not vacuous: a fair share of the scenes draw something. Measured over
-    // 24 random seeds: 26-50 of 150 drawn (mean 37, sd about 5); the floor
-    // of 10 % sits 4 sd below the mean and still fails a generator that has
-    // stopped drawing.
+    // 24 fast-check seeds with the chain drawn: 31-50 of 150 drawn (mean 39,
+    // sd about 4), and 31-49 (mean 38) in the cache property below; the
+    // floor of 10 % sits 6 sd below the mean and still fails a generator
+    // that has stopped drawing.
     expect(drawn).toBeGreaterThan(runs * NON_VACUOUS_SHARE);
   });
 
@@ -688,18 +742,24 @@ describe('anchor-visibility properties', () => {
     let runs = 0;
     // Bones posed and scaled, morph influences, visibility toggled: all
     // after the build, none announced. At most 24 parts, so no merging.
+    // Above the parent, a stretched chain in part of the runs, as above.
     fc.assert(
-      fc.property(sceneArb(24), marginArb, (spec, marginDeg) => {
-        const built = buildScene(spec);
-        const cache = createAnchorBoundsCache();
-        predicate(built, cache, false, marginDeg);
-        built.mutateLive();
-        runs += 1;
-        const truth = oracleInView(built);
-        if (truth) drawn += 1;
-        const said = predicate(built, cache, false, marginDeg);
-        expect(truth && !said, 'a drawn subtree tested out').toBe(false);
-      }),
+      fc.property(
+        sceneArb(24),
+        fc.option(spreadChainArb, { nil: null }),
+        marginArb,
+        (spec, chain, marginDeg) => {
+          const built = buildScene(spec, chain);
+          const cache = createAnchorBoundsCache();
+          predicate(built, cache, false, marginDeg);
+          built.mutateLive();
+          runs += 1;
+          const truth = oracleInView(built);
+          if (truth) drawn += 1;
+          const said = predicate(built, cache, false, marginDeg);
+          expect(truth && !said, 'a drawn subtree tested out').toBe(false);
+        }
+      ),
       { numRuns: 150 }
     );
     expect(drawn).toBeGreaterThan(runs * NON_VACUOUS_SHARE);
@@ -767,12 +827,69 @@ describe('anchor-visibility properties', () => {
   });
 
   it('a rigid move of everything above the anchor parent and the camera leaves the answer unchanged', () => {
+    // Why: the answer is computed in the anchor's parent frame, so moving
+    // the world above it must not change it, for a rigid chain and for one
+    // with non-uniform scale or shear between the world and the parent.
     fc.assert(
-      fc.property(sceneArb(12), vec3(5000), euler, (spec, pos, rot) => {
-        const [before, after] = answersAroundRigidMove(spec, pos, rot);
-        expect(after).toBe(before);
-      }),
+      fc.property(
+        sceneArb(12),
+        fc.option(spreadChainArb, { nil: null }),
+        vec3(5000),
+        euler,
+        (spec, chain, pos, rot) => {
+          const [before, after] = answersAroundRigidMove(spec, pos, rot, chain);
+          expect(after).toBe(before);
+        }
+      ),
       { numRuns: 100 }
+    );
+  });
+
+  describe('where a part leaves the view does not move when the world turns above a stretched parent', () => {
+    // Why these tests matter: every bound carried into the anchor's (or a
+    // merge root's) frame is scaled by a stretch bound of the inverse world
+    // matrix. Taken from its columns, that bound turns with the world: under
+    // a parent scaled (1, 2, 1), a turn putting the parent's y axis along
+    // (1, 1, 1) / sqrt(3) raises it from 1 to about 1.118, so the sphere
+    // grew and the camera position at which the part leaves the view moved.
+    // A boolean flip needs a part right at a side plane, which random
+    // scenes rarely make, so each case bisects that position instead: one
+    // per path that carries a world radius into a frame.
+    const turned = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1, 1, 1).normalize()
+    );
+    it.each(Object.entries(STRETCH_PARTS))('%s', (_name, add) => {
+      const before = leavingEdge(add, new THREE.Quaternion());
+      const after = leavingEdge(add, turned);
+      expect(after).toBeCloseTo(before, 9);
+    });
+  });
+
+  it('a part is in where it is last drawn, under a stretched chain above the parent', () => {
+    // Why this test matters: under a stretched chain each of these parts
+    // reaches the view only through the stretch bound of an inverse world
+    // matrix, and the properties above meet that bound only where a random
+    // part happens to sit at a side plane, which is rare: they stay green
+    // with the bound halved, or with one element of it read from the wrong
+    // place (e[7] for e[6]). Here the camera sits where three last draws
+    // the part, found by bisection, with that side plane facing where the
+    // frame stretches most, and a thin sprite leaving along its long side
+    // leaves the sphere almost no slack: a bound short by 0.5 % fails, and
+    // so does that wrong element.
+    fc.assert(
+      fc.property(
+        spreadChainArb,
+        spreadEuler,
+        fc.constantFrom(...Object.keys(EDGE_PARTS)),
+        spread(-Math.PI, Math.PI),
+        (chain, worldRot, name, roll) => {
+          expect(inAtLastDrawn(EDGE_PARTS[name]!, chain, worldRot, roll)).toBe(
+            true
+          );
+        }
+      ),
+      { numRuns: 300 }
     );
   });
 
@@ -873,9 +990,10 @@ const RIGID_SKINNED_CASE: SceneSpec = {
 function answersAroundRigidMove(
   spec: SceneSpec,
   pos: number[],
-  rot: number[]
+  rot: number[],
+  chain: ChainStretch | null = null
 ): [boolean, boolean] {
-  const built = buildScene(spec);
+  const built = buildScene(spec, chain);
   weightsSummingToOne(built.scene);
   built.mutateLive();
   const before = predicate(built, createAnchorBoundsCache(), false);
@@ -900,4 +1018,200 @@ function weightsSummingToOne(root: THREE.Object3D): void {
       weights.setXY(i, 1 - f, f);
     }
   });
+}
+
+/**
+ * The camera's x offset at which `add`'s part leaves its view, with the
+ * world turned by `turn` above a parent scaled (1, 2, 1). The camera sits
+ * in the world, looking along -z at the anchor 5 m ahead; sliding it along
+ * x takes the part out through the left side plane, so the answer is in
+ * below the returned offset and out above it (both ends are checked).
+ */
+function leavingEdge(
+  add: (anchor: THREE.Object3D) => void,
+  turn: THREE.Quaternion
+): number {
+  const scene = new THREE.Scene();
+  const world = new THREE.Group();
+  world.position.set(30, -12, 7);
+  world.quaternion.copy(turn);
+  scene.add(world);
+  const parent = new THREE.Group();
+  parent.scale.set(1, 2, 1);
+  world.add(parent);
+  const anchor = new THREE.Group();
+  anchor.position.set(0, 0, -5);
+  parent.add(anchor);
+  add(anchor);
+  weightsSummingToOne(scene);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  world.add(camera);
+  const inAt = (x: number): boolean => {
+    camera.position.x = x;
+    scene.updateMatrixWorld(true);
+    const view = updateAnchorView(createAnchorView(), camera);
+    return isAnchorInView(view, anchor, {
+      marginDeg: 0,
+      cache: createAnchorBoundsCache(),
+      nowMs: 0,
+    });
+  };
+  let lo = 0;
+  let hi = 60;
+  expect([inAt(lo), inAt(hi)]).toEqual([true, false]);
+  for (let i = 0; i < 64; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (inAt(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * One part per path that carries a world radius into a frame through the
+ * stretch of an inverse world matrix: the anchor's frame (skinned part,
+ * world-scaled sprite), the parent's (constant-size sprite), a merge root's
+ * and the cap merge.
+ */
+const STRETCH_PARTS: Record<string, (anchor: THREE.Object3D) => void> = {
+  'a skinned part': (anchor) => anchor.add(posedSkinnedPart()),
+  'a world-scaled sprite': (anchor) => anchor.add(sprite(true, 0.8)),
+  'a constant-size sprite': (anchor) => anchor.add(sprite(false, 0.05)),
+  'a skinned part under a merge root': (anchor) =>
+    anchor.add(mergeRootOf(posedSkinnedPart())),
+  'a sprite under a merge root': (anchor) =>
+    anchor.add(mergeRootOf(sprite(true, 0.8))),
+  'sprites merged over the sphere cap': (anchor) => {
+    for (let i = 0; i < 40; i += 1) {
+      const s = sprite(true, 0.3);
+      s.position.set((i % 8) * 0.1, Math.floor(i / 8) * 0.1, 0);
+      anchor.add(s);
+    }
+  },
+};
+
+/**
+ * The answer at the camera offset where three last draws `add`'s part,
+ * with `chain` (a turn, a non-uniform scale, a turn) between a world turned
+ * by `worldRot` and the anchor parent. The camera, outside the world, looks
+ * at the anchor from 5 m with its left side plane turned as below and
+ * rolled by `roll` about that plane's normal; sliding it along its x axis
+ * takes the part out through that plane.
+ * The drawn edge is bisected over [0, 60] with three's own drawing (both
+ * ends are checked).
+ */
+function inAtLastDrawn(
+  add: (anchor: THREE.Object3D) => void,
+  chain: ChainStretch,
+  worldRot: number[],
+  roll: number
+): boolean {
+  const scene = new THREE.Scene();
+  const world = new THREE.Group();
+  applyTRS(world, [30, -12, 7], worldRot);
+  scene.add(world);
+  const outer = new THREE.Group();
+  applyTRS(outer, [0, 0, 0], chain.rot, chain.scale);
+  const inner = new THREE.Group();
+  applyTRS(inner, [0, 0, 0], chain.shear);
+  const parent = new THREE.Group();
+  world.add(outer);
+  outer.add(inner);
+  inner.add(parent);
+  const anchor = new THREE.Group();
+  anchor.position.set(0, 0, -5);
+  parent.add(anchor);
+  add(anchor);
+  weightsSummingToOne(scene);
+  const camera = new THREE.PerspectiveCamera(10, 1, 0.1, 100);
+  scene.add(camera);
+  scene.updateMatrixWorld(true);
+  // The left side plane faces the world direction the parent's frame
+  // stretches most (the top eigenvector of M^T M, M the inverse of the
+  // parent's world matrix), where a short stretch bound shows first.
+  const m = new THREE.Matrix3().setFromMatrix4(parent.matrixWorld).invert();
+  const g = m.clone().transpose().multiply(m);
+  const worst = new THREE.Vector3(1, 0.3, 0.2);
+  for (let i = 0; i < 200; i += 1) worst.applyMatrix3(g).normalize();
+  const half = THREE.MathUtils.degToRad(camera.fov / 2);
+  const leftNormal = new THREE.Vector3(Math.cos(half), 0, -Math.sin(half));
+  camera.quaternion
+    .setFromUnitVectors(leftNormal, worst)
+    .premultiply(new THREE.Quaternion().setFromAxisAngle(worst, roll));
+  const target = new THREE.Vector3().setFromMatrixPosition(anchor.matrixWorld);
+  const place = (x: number): void => {
+    camera.position.set(x, 0, 5).applyQuaternion(camera.quaternion).add(target);
+    scene.updateMatrixWorld(true);
+  };
+  const drawnAt = (x: number): boolean => {
+    place(x);
+    return drawnUnder(anchor, [
+      {
+        frustum: new THREE.Frustum().setFromProjectionMatrix(
+          camera.projectionMatrix
+        ),
+        worldToView: camera.matrixWorld.clone().invert(),
+        layers: camera.layers.mask,
+      },
+    ]);
+  };
+  let lo = 0;
+  let hi = 60;
+  expect([drawnAt(lo), drawnAt(hi)]).toEqual([true, false]);
+  for (let i = 0; i < 40; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (drawnAt(mid)) lo = mid;
+    else hi = mid;
+  }
+  place(lo);
+  return isAnchorInView(updateAnchorView(createAnchorView(), camera), anchor, {
+    marginDeg: 0,
+    cache: createAnchorBoundsCache(),
+    nowMs: 0,
+  });
+}
+
+/**
+ * The parts above and two thin sprites, whose sphere hugs what three draws
+ * when they leave along their long side: a sprite's sphere is its half
+ * diagonal, a third over its half width at the (1, 0.6) shape above.
+ */
+const EDGE_PARTS: Record<string, (anchor: THREE.Object3D) => void> = {
+  ...STRETCH_PARTS,
+  'a thin world-scaled sprite': (anchor) => anchor.add(thinSprite(true, 0.8)),
+  'a thin constant-size sprite': (anchor) =>
+    anchor.add(thinSprite(false, 0.05)),
+};
+
+function thinSprite(attenuation: boolean, size: number): THREE.Sprite {
+  const s = sprite(attenuation, size);
+  s.scale.set(size, size * 0.001, 1);
+  return s;
+}
+
+/** The posed skinned part of the seed case, its bones scaled unevenly. */
+function posedSkinnedPart(): THREE.SkinnedMesh {
+  const spec = RIGID_SKINNED_CASE.parts[0] as Extract<
+    PartSpec,
+    { kind: 'skinned' }
+  >;
+  const { mesh, pose } = skinnedPart(spec);
+  pose();
+  return mesh;
+}
+
+function sprite(attenuation: boolean, size: number): THREE.Sprite {
+  const s = new THREE.Sprite(
+    new THREE.SpriteMaterial({ sizeAttenuation: attenuation })
+  );
+  s.scale.set(size, size * 0.6, 1);
+  return s;
+}
+
+function mergeRootOf(child: THREE.Object3D): THREE.Group {
+  const root = new THREE.Group();
+  root.rotation.set(0.3, -0.5, 0.2);
+  root.add(child);
+  mergeForAnchorBounds(root);
+  return root;
 }
