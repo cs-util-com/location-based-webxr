@@ -223,7 +223,9 @@ import {
   DEFAULT_ZOOM,
   type LeafletMapOverlayOptions,
 } from './leaflet-map-overlay';
-import type { MapData } from './map-data';
+import { buildMapData, type MapData } from './map-data';
+import { mat4, quat } from 'gl-matrix';
+import type { Matrix4, Quaternion } from 'gps-plus-slam-js';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -1047,7 +1049,7 @@ describe('LeafletMapOverlay', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 11. Heading-up rotation (2026-06-29 plan)
+  // 11. Heading-up rotation
   // ---------------------------------------------------------------------------
 
   describe('heading-up rotation', () => {
@@ -1055,8 +1057,8 @@ describe('LeafletMapOverlay', () => {
      * Azimuth (deg, [0,360)) of the map's north edge (local +Y) in world space,
      * in the same atan2(x,−z) convention as `viewAzimuthDeg` / `headingUpQuat`.
      * Tests assert on this so they exercise the real CSS3DObject orientation.
-     * The applied yaw is `headingUpQuat(viewAzimuth − heading)`, so the north
-     * edge azimuth equals `(viewAzimuth − heading) mod 360`.
+     * In heading-up mode the north edge azimuth equals the scene azimuth of
+     * true north (`MapData.trueNorthAzimuthDeg`).
      */
     function northEdgeAzDeg(obj: THREE.Object3D): number {
       const d = new THREE.Vector3(0, 1, 0).applyQuaternion(obj.quaternion);
@@ -1094,73 +1096,77 @@ describe('LeafletMapOverlay', () => {
       return { overlay, parent, camera };
     }
 
-    // Why: default is north-up — heading-up must not engage unless opted in, so
-    // the CSS3DObject keeps the baseline tilt regardless of camera / heading.
+    /** Alignment (AR-NUE to world NUE) that adds `yawDeg` to every bearing. */
+    function alignmentWithYaw(yawDeg: number): Matrix4 {
+      // A rotation about NUE up by -yaw maps AR North (1,0,0) to
+      // (cos yaw, 0, sin yaw), i.e. world bearing `yaw`.
+      const m = mat4.fromYRotation(mat4.create(), (-yawDeg * Math.PI) / 180);
+      m[12] = 5; // a translation, which a direction must ignore
+      m[14] = -3;
+      return Array.from(m) as unknown as Matrix4;
+    }
+
+    /** NUE odometry rotation of a camera looking at AR-frame bearing `azDeg`. */
+    function nueRotationFacing(azDeg: number): Quaternion {
+      const q = quat.setAxisAngle(
+        quat.create(),
+        [0, 1, 0],
+        (-azDeg * Math.PI) / 180
+      );
+      return [q[0], q[1], q[2], q[3]];
+    }
+
+    /**
+     * True bearing that the map shows straight ahead of the camera: the camera's
+     * scene azimuth measured from the map's north edge.
+     */
+    function shownHeadingDeg(map: THREE.Object3D, camera: THREE.Camera) {
+      const d = camera.getWorldDirection(new THREE.Vector3());
+      const viewAz = (Math.atan2(d.x, -d.z) * 180) / Math.PI;
+      const deg = viewAz - northEdgeAzDeg(map);
+      return ((deg % 360) + 360) % 360;
+    }
+
+    function circularDiffDeg(a: number, b: number): number {
+      const d = (((a - b) % 360) + 360) % 360;
+      return Math.min(d, 360 - d);
+    }
+
+    // Why: default is north-up: heading-up must not engage unless opted in, so
+    // the CSS3DObject keeps the baseline tilt whatever true north is.
     it('stays north-up (azimuth 0) when heading-up is disabled (default)', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(false);
-      aimCamera(camera, 50);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera);
+      const { overlay, parent } = showOverlayWithParent(false);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+      overlay.updatePosition(1);
 
       expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(0, 3);
       overlay.dispose();
     });
 
-    // Why (the bug fix): the applied yaw is camera-RELATIVE. With the camera
-    // looking north (az 0) and heading 90, the north edge azimuth must be
-    // (0 − 90) = 270 — NOT 90. Using the absolute heading was the double-count.
-    it('applies (viewAzimuth − heading): camera north + heading 90 → 270°', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 0);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera); // first sample snaps the heading
+    // Why: the map's north edge must point at true north in the scene; the live
+    // camera the map is composited through then turns it heading-up on screen.
+    it('yaws the north edge to the scene azimuth of true north', () => {
+      const { overlay, parent } = showOverlayWithParent(true);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+      overlay.updatePosition(1); // first sample snaps
 
       expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(270, 2);
       overlay.dispose();
     });
 
-    // Why (the crux of the fix): when the camera azimuth equals the heading, the
-    // GPS↔scene offset cancels to zero local yaw — the camera alone provides the
-    // heading-up appearance. This is exactly what the old absolute-heading code
-    // could not do (it would have over-rotated to 90°).
-    it('cancels to baseline when camera azimuth equals the heading', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 90);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera);
-
-      expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(0, 2);
-      overlay.dispose();
-    });
-
-    // Why: for a FIXED heading, turning the head must rotate the map by exactly
-    // the camera delta (the camera term tracks the head live, no lag) — this is
-    // what keeps "forward" up at every heading, not just one.
-    it('tracks the live camera azimuth 1:1 for a fixed heading', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 30 });
-
-      aimCamera(camera, 0);
-      overlay.updatePosition(1, camera);
-      const az0 = northEdgeAzDeg(parent.children[0]); // (0 − 30) = 330
-
-      aimCamera(camera, 50);
-      overlay.updatePosition(1, camera);
-      const az1 = northEdgeAzDeg(parent.children[0]); // (50 − 30) = 20
-
-      const delta = ((az1 - az0 + 540) % 360) - 180; // shortest signed delta
-      expect(delta).toBeCloseTo(50, 2); // exactly the camera turn
-      overlay.dispose();
-    });
-
-    // Why: with no camera (e.g. before the render camera exists) heading-up must
-    // be a safe no-op — the map keeps the baseline tilt.
-    it('is a no-op when no camera is provided', () => {
+    // Why: the user heading in MapData is the heading at the last GPS fix and
+    // stays still between fixes; steering the map with it is what kept the map
+    // on a stale heading. Only true north may steer the map.
+    it('is not steered by the per-fix user heading', () => {
       const { overlay, parent } = showOverlayWithParent(true);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1); // no camera arg
+      overlay.render({
+        ...sampleMapData(),
+        userHeadingDeg: 90,
+        trueNorthAzimuthDeg: 40,
+      });
+      overlay.updatePosition(1);
 
-      expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(0, 3);
+      expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(40, 2);
       overlay.dispose();
     });
 
@@ -1171,53 +1177,53 @@ describe('LeafletMapOverlay', () => {
     // the frame loop without gating on `isVisible()` (the framework is a library)
     // would waste work and rotate a detached object. Assert the hidden no-op.
     it('is a no-op when the map is hidden (honors the not-shown contract)', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 0);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera);
+      const { overlay, parent } = showOverlayWithParent(true);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+      overlay.updatePosition(1);
       const css = parent.children[0] as THREE.Object3D; // the CSS3DObject
       const before = css.quaternion.clone();
 
       overlay.hide(); // detaches the CSS3DObject but keeps the field non-null
 
-      // Turning the head + updating while hidden must NOT touch the quaternion.
-      aimCamera(camera, 90);
-      overlay.updatePosition(1, camera);
+      // A new true north + updating while hidden must NOT touch the quaternion.
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 90 });
+      overlay.updatePosition(1);
       expect(css.quaternion.equals(before)).toBe(true);
       overlay.dispose();
     });
 
-    // Why: when the heading becomes undefined (camera near-vertical), the map
-    // must HOLD its last orientation, not snap to north.
-    it('holds the last orientation when the target heading becomes null', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 0);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera);
+    // Why: when true north becomes unknown (null, or a hand-built MapData that
+    // carries none), the map must HOLD its last orientation, not snap to north.
+    it('holds the last orientation when true north becomes null or missing', () => {
+      const { overlay, parent } = showOverlayWithParent(true);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+      overlay.updatePosition(1);
       const held = northEdgeAzDeg(parent.children[0]);
 
-      overlay.render({ ...sampleMapData(), userHeadingDeg: null });
-      overlay.updatePosition(1, camera);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: null });
+      overlay.updatePosition(1);
+      expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(held, 3);
 
+      overlay.render(sampleMapData());
+      overlay.updatePosition(1);
       expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(held, 3);
       overlay.dispose();
     });
 
-    // Why (PR #131 review): a non-finite heading (NaN/Infinity) must be treated
-    // exactly like `null` — held, never forwarded. Without normalization at the
-    // render() boundary, NaN flows through the heading smoothing into
+    // Why: a non-finite true north (NaN/Infinity) must be treated exactly like
+    // `null`: held, never forwarded. Without normalization at the render()
+    // boundary, NaN flows through the smoothing into
     // `cssObject.quaternion.set(...)`, writing a quaternion full of NaN that
     // corrupts the CSS3D transform instead of degrading gracefully.
     for (const bad of [NaN, Infinity, -Infinity]) {
-      it(`holds the last orientation (no NaN quaternion) when userHeadingDeg is ${bad}`, () => {
-        const { overlay, parent, camera } = showOverlayWithParent(true);
-        aimCamera(camera, 0);
-        overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-        overlay.updatePosition(1, camera);
+      it(`holds the last orientation (no NaN quaternion) when trueNorthAzimuthDeg is ${bad}`, () => {
+        const { overlay, parent } = showOverlayWithParent(true);
+        overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+        overlay.updatePosition(1);
         const held = northEdgeAzDeg(parent.children[0]);
 
-        overlay.render({ ...sampleMapData(), userHeadingDeg: bad });
-        overlay.updatePosition(1, camera);
+        overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: bad });
+        overlay.updatePosition(1);
 
         const cssObject = parent.children[0] as THREE.Object3D;
         const q = cssObject.quaternion;
@@ -1230,58 +1236,55 @@ describe('LeafletMapOverlay', () => {
       });
     }
 
-    // Why: the heading is smoothed — snap on the first sample, then lerp toward
-    // subsequent ~1 Hz targets. With the camera fixed, a small dt must move the
-    // heading only PART of the way (so the north edge moves partway).
-    it('snaps the first heading sample then lerps partway', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 0);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 0 });
-      overlay.updatePosition(0.001, camera); // snap: (0 − 0) = 0
+    // Why: a new alignment can move true north; the map must ease toward it
+    // (snap on the first sample, then lerp), not jump at every GPS fix.
+    it('snaps the first true-north sample then lerps partway', () => {
+      const { overlay, parent } = showOverlayWithParent(true);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 0 });
+      overlay.updatePosition(0.001); // snap
       expect(northEdgeAzDeg(parent.children[0])).toBeCloseTo(0, 2);
 
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(0.016, camera); // heading lerps toward 90
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 90 });
+      overlay.updatePosition(0.016); // lerps toward 90
 
-      // north edge azimuth = (0 − partwayHeading); partwayHeading ∈ (0, 90).
       const az = northEdgeAzDeg(parent.children[0]);
-      expect(az).toBeGreaterThan(270); // = 360 − partway
-      expect(az).toBeLessThan(360);
+      expect(az).toBeGreaterThan(0);
+      expect(az).toBeLessThan(90);
       overlay.dispose();
     });
 
-    // Why (the regression guard for the whole bug class): across the FULL input
-    // space, the applied yaw must be camera-RELATIVE — north-edge azimuth =
-    // (viewAzimuth − heading) — and, crucially, the heading line (drawn at
-    // `heading` inside the divIcon) must land at the camera-forward azimuth so
-    // the live camera projects it to screen-up at EVERY heading. The original bug
-    // (absolute heading) failed this everywhere except one heading; a sign/rate
-    // regression in either the rotation or the line would break the second
-    // assertion. `dt = 1` clamps the lerp alpha to 1, so the heading snaps to the
-    // target each iteration (one reused overlay, no per-run churn).
-    it('property: north-edge = viewAzimuth − heading, and the heading line lands at camera-forward (→ up)', () => {
-      const circDiff = (a: number, b: number): number => {
-        const d = (((a - b) % 360) + 360) % 360;
-        return Math.min(d, 360 - d);
-      };
+    // Why (the regression guard for the whole bug class): for ANY camera pose
+    // and alignment yaw, with the map data built the way the app builds it, the
+    // bearing the map shows ahead of the camera must equal the user heading of
+    // that pose, and the heading line (drawn at `userHeadingDeg` inside the
+    // divIcon) must land at the camera-forward azimuth, which the live camera
+    // projects to screen-up. A sign or frame error in true north, the yaw or the
+    // line breaks one of the two. `dt = 1` clamps the lerp alpha to 1, so the
+    // yaw snaps to the target each iteration (one reused overlay).
+    it('property: the map shows the live heading ahead of the camera, and the heading line lands at camera-forward (→ up)', () => {
       const { overlay, parent, camera } = showOverlayWithParent(true);
       expect(() =>
         fc.assert(
           fc.property(
             fc.double({ min: 0, max: 359.999, noNaN: true }),
-            fc.double({ min: 0, max: 359.999, noNaN: true }),
-            (viewAz, heading) => {
+            fc.double({ min: -180, max: 180, noNaN: true }),
+            (viewAz, alignYaw) => {
               aimCamera(camera, viewAz);
-              overlay.render({ ...sampleMapData(), userHeadingDeg: heading });
-              overlay.updatePosition(1, camera);
+              const data = buildMapData({
+                odometryRotations: [nueRotationFacing(viewAz)],
+                alignmentMatrix: alignmentWithYaw(alignYaw),
+              });
+              overlay.render({ ...sampleMapData(), ...data });
+              overlay.updatePosition(1);
 
-              const ne = northEdgeAzDeg(parent.children[0]);
-              const wantNe = (((viewAz - heading) % 360) + 360) % 360;
-              // Tiles: north edge is rotated camera-relative.
-              if (circDiff(ne, wantNe) > 0.5) return false;
-              // Line: north-edge + its DOM angle (= heading) = the camera-forward
-              // azimuth, which the live camera projects to screen-up.
-              return circDiff(ne + heading, viewAz) <= 0.5;
+              const heading = data.userHeadingDeg;
+              if (typeof heading !== 'number') return false;
+              const map = parent.children[0];
+              if (circularDiffDeg(shownHeadingDeg(map, camera), heading) > 0.5)
+                return false;
+              return (
+                circularDiffDeg(northEdgeAzDeg(map) + heading, viewAz) <= 0.5
+              );
             }
           ),
           { numRuns: 50 }
@@ -1290,12 +1293,50 @@ describe('LeafletMapOverlay', () => {
       overlay.dispose();
     });
 
+    // Why this test matters: a heading sample arrives only with a GPS fix, and
+    // indoors fixes can be 10 s apart. Between fixes the user keeps turning, so
+    // a heading-up map must turn with the live camera instead of holding the
+    // heading of the last fix (which looked like the map spinning at the next
+    // fix). The map data is built the way the app builds it, from the fix's
+    // odometry rotation and the alignment, so the whole chain is covered.
+    it('turns with the live camera between GPS fixes instead of holding the fix heading', () => {
+      const alignmentMatrix = alignmentWithYaw(30); // world = AR bearing + 30
+      const { overlay, parent, camera } = showOverlayWithParent(true);
+      const fix = (azimuthsDeg: number[]) =>
+        buildMapData({
+          rawGpsPath: [{ lat: 50.0, lng: 8.0 }],
+          odometryRotations: azimuthsDeg.map(nueRotationFacing),
+          alignmentMatrix,
+        });
+
+      aimCamera(camera, 0);
+      overlay.render(fix([0]));
+      overlay.updatePosition(1);
+      expect(shownHeadingDeg(parent.children[0], camera)).toBeCloseTo(30, 1);
+
+      // The user turns 90 degrees right over several frames; no fix arrives.
+      for (let az = 10; az <= 90; az += 10) {
+        aimCamera(camera, az);
+        overlay.updatePosition(0.016);
+      }
+      expect(
+        circularDiffDeg(shownHeadingDeg(parent.children[0], camera), 120)
+      ).toBeLessThan(1);
+
+      // The next fix agrees with the live pose, so the map does not jump.
+      overlay.render(fix([0, 90]));
+      overlay.updatePosition(0.016);
+      expect(
+        circularDiffDeg(shownHeadingDeg(parent.children[0], camera), 120)
+      ).toBeLessThan(1);
+      overlay.dispose();
+    });
+
     // Why: toggling off mid-session must return the map to north-up immediately.
     it('snaps back to north-up when disabled at runtime', () => {
-      const { overlay, parent, camera } = showOverlayWithParent(true);
-      aimCamera(camera, 0);
-      overlay.render({ ...sampleMapData(), userHeadingDeg: 90 });
-      overlay.updatePosition(1, camera);
+      const { overlay, parent } = showOverlayWithParent(true);
+      overlay.render({ ...sampleMapData(), trueNorthAzimuthDeg: 270 });
+      overlay.updatePosition(1);
       expect(northEdgeAzDeg(parent.children[0])).not.toBeCloseTo(0, 1);
 
       overlay.setHeadingUpEnabled(false);

@@ -12,8 +12,9 @@ fixed north-up baseline. See the
 - `headingUpQuat(azimuthDeg: number): [x, y, z, w]`
   - Input: the in-plane yaw to apply, in degrees, in the atan2(x,−z) azimuth
     convention (0° = the map's north edge points along world −Z; +90° = +X).
-    **The consumer passes `viewAzimuth − userHeading`, NOT the absolute heading**
-    (see the camera-relative note below). Any range is accepted (`deg` ≡ `deg+360`).
+    **The consumer passes the scene azimuth of true north
+    (`MapData.trueNorthAzimuthDeg`), NOT the user heading** (see the
+    camera-relative note below). Any range is accepted (`deg` ≡ `deg+360`).
   - Output: a unit quaternion `yaw(−azimuthDeg about +Y) · tilt(−π/2 about +X)`.
   - `azimuthDeg = 0` returns the baseline tilt-only orientation (north-up).
   - No error modes — pure numeric function, no allocation per call beyond the
@@ -32,16 +33,18 @@ fixed north-up baseline. See the
   invariant — the map stays flat and only spins in-plane.
 - The map's parent (`CameraFollower`) is rotation-identity, so object-local axes
   equal world axes; the yaw is about true world up.
-- **Camera-relative (the 2026-06-29 fix):** the minimap is world-locked but is
-  composited through the **live head-tracked camera** (`css3dManager.render(scene,
-camera)`), so the camera already rotates the map's on-screen appearance as the
-  user turns. The local yaw must therefore be `viewAzimuth − userHeading`, not the
-  absolute heading. Using the absolute heading double-counts the camera and leaks
-  the GPS↔scene **alignment-yaw** offset in (the camera lives in the raw AR frame;
-  the alignment is applied to `arWorldGroup`, not the camera) — the symptom was
-  "only points forward at one heading (~the alignment yaw), wrong elsewhere".
-  Subtracting the live camera azimuth cancels the camera's contribution exactly
-  (no lag) and removes the offset.
+- **Camera-relative:** the minimap is world-locked but is composited through the
+  **live head-tracked camera** (`css3dManager.render(scene, camera)`), so the
+  camera already rotates the map's on-screen appearance as the user turns. The
+  local yaw is therefore the scene azimuth of true north (the camera lives in
+  the raw AR frame; the alignment is applied to `arWorldGroup`, not the camera),
+  never the absolute user heading, which double-counts the camera and is right
+  at only one heading. A camera at scene azimuth `a` then sees bearing
+  `a − trueNorth` ahead, the live heading, with no lag. The older form
+  `viewAzimuth − userHeading` equals true north only at the GPS fix that
+  produced the heading; between fixes it fed each camera turn into the yaw.
+- `viewAzimuthDeg` stays as the public statement of the scene azimuth
+  convention; the live overlay no longer reads the camera.
 - **Sign:** axis + magnitude are test-pinned; the _perceived_ turn direction was
   **device-verified correct with `YAW_SIGN = -1`** (2026-06-29). `YAW_SIGN`
   remains the single knob to flip if a future frame/convention change inverts it.
@@ -49,16 +52,12 @@ camera)`), so the camera already rotates the map's on-screen appearance as the
 ## Examples
 
 ```ts
-import { headingUpQuat, viewAzimuthDeg } from './heading-up-rotation';
-camera.updateMatrixWorld();
-const viewAz = viewAzimuthDeg(camera.matrixWorld.elements);
-// Heading undefined (null) → HOLD the last orientation: do NOT update the
-// quaternion. (Using `userHeadingDeg ?? viewAz` would compute `viewAz - viewAz
-// = 0` and wrongly snap the map back to north-up — that violates the live
-// overlay's `updatePosition` contract, which returns early when the heading is
-// null.)
-if (userHeadingDeg !== null) {
-  cssObject.quaternion.set(...headingUpQuat(viewAz - userHeadingDeg));
+import { headingUpQuat } from './heading-up-rotation';
+// True north unknown (null, before the first alignment): HOLD the last
+// orientation, do not snap the map back to north-up.
+const north = mapData.trueNorthAzimuthDeg;
+if (typeof north === 'number') {
+  cssObject.quaternion.set(...headingUpQuat(north));
 }
 ```
 

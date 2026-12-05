@@ -54,9 +54,10 @@ const _out = quat.create();
  * Quaternion (`[x, y, z, w]`) for the `CSS3DObject`: the baseline −π/2 tilt plus
  * an in-plane yaw of `azimuthDeg` about world-up.
  *
- * `azimuthDeg` is the yaw to apply, NOT a heading: the consumer passes
- * `viewAzimuth(camera) − userHeading` (camera-relative — see the file header and
- * `viewAzimuthDeg`). `azimuthDeg = 0` returns the baseline tilt-only orientation
+ * `azimuthDeg` is the yaw to apply, NOT a heading: the consumer passes the
+ * scene azimuth of true north (`MapData.trueNorthAzimuthDeg`), so the live
+ * camera sees the live heading ahead (see `viewAzimuthDeg` for the camera
+ * side). `azimuthDeg = 0` returns the baseline tilt-only orientation
  * (north-up); the map's north edge ends up pointing along scene azimuth
  * `azimuthDeg` (atan2(x, −z) convention).
  *
@@ -81,10 +82,12 @@ export function headingUpQuat(
  * rotation-identity) but it is composited through the **live head-tracked
  * camera**, so the camera already rotates the map's on-screen appearance as the
  * user turns. The map's local heading-up yaw must therefore be expressed
- * RELATIVE to the camera, not in absolute GPS-north terms — otherwise the
+ * RELATIVE to the camera, not in absolute GPS-north terms, otherwise the
  * camera's rotation is double-counted and the result is only correct at a single
- * heading (the difference being the GPS↔scene alignment yaw). The consumer rolls
- * the alignment offset out by feeding `headingUpQuat(viewAzimuth − userHeading)`.
+ * heading (the difference being the GPS↔scene alignment yaw). For a fresh
+ * heading `viewAzimuth − userHeading` is the scene azimuth of true north, which
+ * the live overlay now feeds directly: it depends only on the alignment, so it
+ * stays right between GPS fixes while the camera turns.
  *
  * @param matrixWorldElements The camera's `matrixWorld.elements` (column-major).
  *   The camera looks down its local −Z, so world-forward = −(3rd column).

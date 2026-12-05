@@ -484,7 +484,7 @@ H3-based proximity matching for GPS-anchored points.
   - `createGpsCompassCubes()` — Cardinal direction indicator cubes.
   - `createTextSprite(options)` — Canvas-backed text sprite.
   - `createCss3dRendererManager()` — CSS3D renderer for HTML-in-3D overlays.
-  - `LeafletMapOverlay` — 2D Leaflet map integrated via CSS3D into a 3D scene (needs the optional `leaflet` peer).
+  - `LeafletMapOverlay` — 2D Leaflet map integrated via CSS3D into a 3D scene (needs the optional `leaflet` peer). In heading-up mode, `updatePosition(dt)` turns the map so its north edge points at true north in the scene (`MapData.trueNorthAzimuthDeg`, from the alignment); seen through the live camera, the map then shows the live view direction ahead, also between GPS fixes.
   - `buildMapData(input)` / `drawMapData(map, data, options)` / `addAccuracyCircles(...)` — Shared trajectory model and drawing routine (raw GPS, fused path, alignment snapshots, per-event accuracy circles).
   - `createPerfStatsOverlay(options)` — Shared Stats.js FPS/MS/MB panel row.
 - **Camera & housekeeping**

@@ -49,5 +49,6 @@ const sessionCallbacks: ArSessionCallbacks = {
 `create-ar-frame-tick.test.ts` (fake timers) pins: seconds-not-milliseconds
 `dt` across successive ticks; no-throw on a fully empty record; pickup of a
 resource created after the tick was built; the lerper still advancing with no
-camera; the map reprojecting only while visible and receiving the live camera;
-and the follower's `(camera, dt)` argument order.
+camera; the map reprojecting only while visible and receiving only `dt` (the
+heading-up map yaws to true north and reads no camera); and the follower's
+`(camera, dt)` argument order.

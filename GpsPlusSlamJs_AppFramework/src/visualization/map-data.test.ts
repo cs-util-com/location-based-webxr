@@ -19,7 +19,10 @@ import { buildMapData } from './map-data';
 import { computeFusedPath } from '../utils/fused-path';
 import type { Matrix4, Quaternion, Vector3 } from 'gps-plus-slam-js';
 import type { RawGpsSample } from '../types/geo-types';
-import { computeUserHeadingDeg } from '../utils/user-heading';
+import {
+  computeTrueNorthAzimuthDeg,
+  computeUserHeadingDeg,
+} from '../utils/user-heading';
 
 // ============================================================================
 // Fixtures
@@ -238,6 +241,22 @@ describe('buildMapData', () => {
       });
       expect(data.userHeadingDeg).toBe(expected);
       expect(data.userHeadingDeg).toBeCloseTo(0, 3); // identity camera → North
+    });
+  });
+
+  // The heading-up map yaws to true north every frame, so buildMapData must
+  // carry it from the alignment alone, with or without a rotation. The math
+  // is pinned by user-heading.test.ts; here only the wiring.
+  describe('trueNorthAzimuthDeg', () => {
+    it('is null without an alignment matrix', () => {
+      expect(buildMapData({}).trueNorthAzimuthDeg).toBeNull();
+    });
+
+    it('comes from the alignment matrix, even before the first rotation', () => {
+      const data = buildMapData({ alignmentMatrix: IDENTITY_MAT4 });
+      expect(data.trueNorthAzimuthDeg).toBe(
+        computeTrueNorthAzimuthDeg(IDENTITY_MAT4)
+      );
     });
   });
 });

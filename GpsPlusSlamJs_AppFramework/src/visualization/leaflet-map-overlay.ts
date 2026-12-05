@@ -34,7 +34,7 @@ import type { LatLong } from 'gps-plus-slam-js';
 import { VIS_COLORS } from './vis-colors';
 import type { MapData } from './map-data';
 import { drawMapData } from './map-overlay-draw';
-import { headingUpQuat, viewAzimuthDeg } from './heading-up-rotation';
+import { headingUpQuat } from './heading-up-rotation';
 import { clampedAlpha, DEFAULT_LERP_RATE, lerpAngleDeg } from './lerp-utils';
 import { createLogger } from '../utils/logger';
 
@@ -155,14 +155,14 @@ export class LeafletMapOverlay {
   private gpsPosition: LatLong | null = null;
   private visible = false;
 
-  // Heading-up rotation state. When enabled, the CSS3DObject is yawed each
-  // frame so `currentHeadingDeg` (smoothed toward the ~1 Hz `targetHeadingDeg`)
-  // points up. `null` current = not yet sampled (snap on first update); `null`
-  // target = heading undefined (hold the last orientation). See the 2026-06-29
-  // heading-up plan.
+  // Heading-up rotation state. When enabled, the CSS3DObject's north edge is
+  // yawed each frame to `currentNorthAzDeg`, smoothed toward the scene azimuth
+  // of true north that the latest alignment gives (`targetNorthAzDeg`, updated
+  // at GPS fixes). `null` current = not yet sampled (snap on first update);
+  // `null` target = no alignment yet (hold the last orientation).
   private headingUp: boolean;
-  private targetHeadingDeg: number | null = null;
-  private currentHeadingDeg: number | null = null;
+  private targetNorthAzDeg: number | null = null;
+  private currentNorthAzDeg: number | null = null;
 
   // Leaflet state
   private mapContainer: HTMLDivElement | null = null;
@@ -288,15 +288,16 @@ export class LeafletMapOverlay {
    */
   render(data: MapData): void {
     this.latestMapData = data;
-    // Cache the heading-up rotation target (~1 Hz). `updatePosition` smooths
-    // the actual map yaw toward it each frame. Absent/undefined OR non-finite
-    // (NaN/Infinity) → null = the heading is currently undefined (hold the last
-    // orientation). Normalizing non-finite values here keeps a bad sample from
-    // smoothing a NaN into `cssObject.quaternion.set(...)` downstream.
-    this.targetHeadingDeg =
-      typeof data.userHeadingDeg === 'number' &&
-      Number.isFinite(data.userHeadingDeg)
-        ? data.userHeadingDeg
+    // Cache the heading-up rotation target (it changes only with the
+    // alignment, at GPS fixes). `updatePosition` smooths the actual map yaw
+    // toward it each frame. Absent/undefined OR non-finite (NaN/Infinity) →
+    // null = no true north yet (hold the last orientation). Normalizing
+    // non-finite values here keeps a bad sample from smoothing a NaN into
+    // `cssObject.quaternion.set(...)` downstream.
+    this.targetNorthAzDeg =
+      typeof data.trueNorthAzimuthDeg === 'number' &&
+      Number.isFinite(data.trueNorthAzimuthDeg)
+        ? data.trueNorthAzimuthDeg
         : null;
     if (this.leafletMap) {
       this.drawTrajectory();
@@ -398,7 +399,7 @@ export class LeafletMapOverlay {
   setHeadingUpEnabled(enabled: boolean): void {
     this.headingUp = enabled;
     if (!enabled) {
-      this.currentHeadingDeg = null;
+      this.currentNorthAzDeg = null;
       // Restore the north-up baseline tilt (no yaw).
       this.cssObject?.rotation.set(-Math.PI / 2, 0, 0);
     }
@@ -414,55 +415,47 @@ export class LeafletMapOverlay {
    * Three.js scene-graph propagation (the CSS3DObject is a child of the parent),
    * so this only sets the in-plane yaw.
    *
-   * The minimap is world-locked but composited through the **live head-tracked
-   * camera**, so the camera already rotates the map's on-screen appearance as
-   * the user turns. The local yaw must therefore be expressed RELATIVE to the
-   * camera — `headingUpQuat(viewAzimuth − userHeading)` — otherwise the camera's
-   * rotation is double-counted and the GPS↔scene alignment offset leaks in (the
-   * map then only points forward at a single heading). `userHeading` is smoothed
-   * toward the latest ~1 Hz target; `viewAzimuth` is read live from the camera
-   * each frame so the projection cancels exactly (no lag).
+   * The minimap is world-locked (its parent never rotates) and composited
+   * through the **live head-tracked camera**, so the camera itself turns the
+   * map on screen as the user turns. Yawing the map's north edge to true north
+   * in the scene (`MapData.trueNorthAzimuthDeg`) is therefore all heading-up
+   * needs: the bearing shown straight ahead is the live camera azimuth minus
+   * that, i.e. the live camera pose rotated into the world by the alignment, on
+   * every frame. The heading of the last GPS fix is NOT used here: it holds
+   * still between fixes (seconds apart indoors) while the user keeps turning.
    *
-   * A no-op when heading-up is disabled, the map is not shown, the camera is
-   * absent, or the heading is undefined (the last orientation is held).
+   * A no-op when heading-up is disabled, the map is not shown, or there is no
+   * true north yet (the last orientation is held).
    *
-   * @param dtSeconds Seconds since the previous frame (drives heading smoothing).
-   * @param camera The live render camera (the same one compositing the CSS3D
-   *   overlay). Required for heading-up; omitted callers leave the map as-is.
+   * @param dtSeconds Seconds since the previous frame (drives the smoothing of
+   *   true north when a new alignment arrives).
    */
-  updatePosition(dtSeconds = 0, camera?: THREE.Camera): void {
+  updatePosition(dtSeconds = 0): void {
     // `hide()` only detaches the CSS3DObject (`removeCssObject`) — it never nulls
     // `cssObject` — so `!this.cssObject` alone does not honor the documented
     // "no-op when the map is not shown" contract. Guard on `visible` too, or a
     // frame loop that keeps calling this while hidden wastes per-frame work and
     // rotates a detached object.
-    if (!this.headingUp || !this.visible || !this.cssObject || !camera) {
+    if (!this.headingUp || !this.visible || !this.cssObject) {
       return;
     }
-    const target = this.targetHeadingDeg;
+    const target = this.targetNorthAzDeg;
     if (target === null) {
-      // Heading undefined (e.g. camera near-vertical / before first solve):
-      // hold the current orientation rather than snapping to north.
+      // No alignment yet: hold the current orientation rather than snapping.
       return;
     }
-    if (this.currentHeadingDeg === null) {
+    if (this.currentNorthAzDeg === null) {
       // First sample — snap so the map doesn't spin up from north on show.
-      this.currentHeadingDeg = target;
+      this.currentNorthAzDeg = target;
     } else {
       const alpha = clampedAlpha(DEFAULT_LERP_RATE, dtSeconds);
-      this.currentHeadingDeg = lerpAngleDeg(
-        this.currentHeadingDeg,
+      this.currentNorthAzDeg = lerpAngleDeg(
+        this.currentNorthAzDeg,
         target,
         alpha
       );
     }
-    // Live camera azimuth (raw, not smoothed) so the camera's own on-screen
-    // rotation cancels exactly; the smoothed heading removes the alignment offset.
-    camera.updateMatrixWorld();
-    const viewAz = viewAzimuthDeg(camera.matrixWorld.elements);
-    this.cssObject.quaternion.set(
-      ...headingUpQuat(viewAz - this.currentHeadingDeg)
-    );
+    this.cssObject.quaternion.set(...headingUpQuat(this.currentNorthAzDeg));
   }
 
   // -------------------------------------------------------------------------
@@ -477,8 +470,8 @@ export class LeafletMapOverlay {
     this.latestMapData = null;
     this.trajectoryLayers = [];
     this.namedMarkers = [];
-    this.targetHeadingDeg = null;
-    this.currentHeadingDeg = null;
+    this.targetNorthAzDeg = null;
+    this.currentNorthAzDeg = null;
 
     this.cssObject = null;
 

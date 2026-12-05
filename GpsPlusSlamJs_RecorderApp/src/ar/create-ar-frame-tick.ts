@@ -50,10 +50,9 @@ export function createArFrameTick({
     // Issue #14: the map overlay is created lazily on the first toggle, and
     // its reprojection is the most expensive step here — skip it while hidden.
     if (resources.mapOverlay?.isVisible()) {
-      // Pass the live render camera so heading-up rotation is computed
-      // relative to where the user is actually looking (the same camera the
-      // CSS3D overlay is composited through). See the 2026-06-29 plan.
-      resources.mapOverlay.updatePosition(dt, camera ?? undefined);
+      // No camera needed: the heading-up map yaws to true north and the live
+      // camera it is composited through turns it on screen.
+      resources.mapOverlay.updatePosition(dt);
     }
   };
 }

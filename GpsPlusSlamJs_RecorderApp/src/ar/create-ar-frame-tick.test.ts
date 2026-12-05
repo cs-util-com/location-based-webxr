@@ -121,9 +121,9 @@ describe('createArFrameTick', () => {
     visible = true;
     vi.advanceTimersByTime(16);
     tick();
-    // The live render camera must be forwarded so heading-up rotation is
-    // computed against what the user is actually looking through.
-    expect(updatePosition).toHaveBeenCalledWith(0.016, camera);
+    // Only the frame time is forwarded: the heading-up map yaws to true north
+    // and needs no camera (the overlay's updatePosition takes no camera).
+    expect(updatePosition).toHaveBeenCalledWith(0.016);
   });
 
   // Why this matters: the follower gets the camera positionally; swapping the

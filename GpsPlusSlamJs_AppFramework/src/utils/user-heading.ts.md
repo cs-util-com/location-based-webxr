@@ -17,6 +17,20 @@ alignment matrix. Feeds the live/replay map overlay's view-direction line
     metres (the same matrix `computeFusedPath` applies to positions).
   - Returns a bearing in `[0, 360)`, or `null` when undefined.
 - `UserHeadingInput` — the input interface above.
+- `computeTrueNorthAzimuthDeg(alignmentMatrix?): number | null`
+  - The azimuth of true north in the AR scene, `[0, 360)`, in the scene
+    convention `atan2(x, -z)` (the same numbers as the AR-NUE bearing
+    `atan2(East, North)`, since `webxrToNUE` maps scene `x` to East and `-z` to
+    North). It is the negated world bearing of AR North under the alignment,
+    computed with `computeUserHeadingDeg` and an identity rotation.
+  - `null` when the matrix is missing, degenerate or non-finite (the same
+    guards as `computeUserHeadingDeg`).
+  - Contract: for any camera pose, heading = AR-frame bearing of the camera −
+    this azimuth. The heading-up map yaws its north edge here, so the bearing it
+    shows ahead of the live camera is the live heading between GPS fixes too,
+    while this value only changes with the alignment. Exact for an alignment
+    that rotates about the vertical; a residual tilt in the alignment changes it
+    only to second order in the tilt angle.
 
 ## Invariants & assumptions
 
@@ -83,6 +97,12 @@ computeUserHeadingDeg({
   (no rotation / no matrix / near-vertical), non-finite-input degradation to
   `null` (NaN/±Infinity in the quaternion or matrix, incl. the translation
   column), plus property tests (range `[0,360)` and yaw-equivariance).
+  `computeTrueNorthAzimuthDeg`: null without a matrix or for a non-finite one,
+  0 under identity and 270 when AR North maps to world East, and the property
+  heading = AR bearing − true north azimuth for any pose and alignment yaw.
+- [`leaflet-map-overlay.test.ts`](../visualization/leaflet-map-overlay.test.ts)
+  drives the overlay with `buildMapData` output and a turning camera: the map
+  shows the live heading between GPS fixes.
 - Consumed via `buildMapData` ([`map-data.test.ts`](../visualization/map-data.test.ts))
   and rendered via `drawMapData`
   ([`map-overlay-draw.test.ts`](../visualization/map-overlay-draw.test.ts)).
