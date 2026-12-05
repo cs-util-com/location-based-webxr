@@ -5,8 +5,11 @@
 Pure-function reconciler that keeps a `THREE.Scene` in sync with a list of
 GPS-anchored marker items, reusing the same `THREE.Mesh` instance across
 calls for items whose id is unchanged. Replaces the framework's old
-stateful `GpsAnchoredMeshManager` class (see P2 in
-the csharp features not yet ported notes).
+stateful `GpsAnchoredMeshManager` class.
+
+It lives in the recorder, not the framework: its only caller is the
+recorder's reference-point visualizer, and reference points are a recorder
+concept the framework does not model.
 
 ## Public API
 
@@ -68,14 +71,6 @@ Coverage: create, replace, update-in-place, remove-gone-ids, shared
 resources reused across calls, distinct resources per (color, radius),
 empty-input cleanup, idempotent update on unchanged coords, and
 duplicate-id deduplication (no orphaned meshes).
-
-## Design
-
-- The design moves from stateful "manager" classes to reconcilers: it
-  replaces the framework's old `GpsAnchoredMeshManager` class.
-- It lives in the recorder, not the framework: its only caller is the
-  recorder's reference-point visualizer, and reference points are a
-  recorder concept the framework does not model.
 
 ## Related docs
 

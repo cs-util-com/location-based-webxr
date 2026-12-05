@@ -1,9 +1,9 @@
 /**
  * The speed dust: dust that streaks past the camera very fast, tied to the
  * speed in metres per second. It replaced a world-fixed dust that clumped
- * over the city when the camera zoomed back out. Off by default; during a flight the streaks pour
- * outward from where the camera is heading; a stopped or placed camera
- * draws nothing.
+ * over the city when the camera zoomed back out. Off by default; during a
+ * flight the streaks pour outward from where the camera is heading; a
+ * stopped or placed camera draws nothing.
  */
 import { expect, test } from "@playwright/test";
 

@@ -13,10 +13,9 @@ import {
 } from './codec-dictionary';
 
 /**
- * The QR payload-compression benchmark:
- * the EXECUTABLE DOCUMENTATION of the payload decision. After the decision this file
- * is TRIMMED to the winners plus their baselines — the full A0–A7 matrix
- * (including deflate/gzip/base45, all pruned) and the original H1–H5
+ * The QR payload-compression benchmark: the EXECUTABLE DOCUMENTATION of the
+ * payload decision, trimmed to the winners plus their baselines - the full
+ * A0–A7 matrix (including deflate/gzip/base45, all pruned) and the original H1–H5
  * verdicts live in the results doc
  * `2026-07-05-2027-qr-payload-compression-benchmark-results.md`.
  *
