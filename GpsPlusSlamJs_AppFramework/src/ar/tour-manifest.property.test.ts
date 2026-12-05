@@ -50,15 +50,18 @@ const tourDescriptionArbitrary = fc.option(
 );
 
 /**
- * Per-station children caps for generated manifests (measured 1.3-1.4 s for
- * the file, 2.2-2.3 s with Vitest startup across three runs, while exercising
- * multi-story serialization):
+ * Per-station children caps for generated manifests, chosen to keep this file
+ * cheap while exercising multi-story serialization (measured 4.4-5.9 s with
+ * Vitest startup over 7 of 8 runs on a desktop under load from other test
+ * runs, one outlier at 9.8 s):
  * - `maxStories: 2` keeps 0, 1 and 2 stories per station so stations with two
  *   stories reach `serializeTourManifest`, while giving up 3+ stories per
  *   station.
- * - `maxFreeBlocks: 3` keeps 0 to 3 free blocks interleaved with stories and
+ * - `maxFreeBlocks: 6` keeps 0 to 6 free blocks interleaved with stories and
  *   draws enough free blocks across `MANIFEST_RUNS` manifests to hit every
- *   world view, while giving up 4+ free blocks per station.
+ *   world view (the coverage check below), while giving up 7+ free blocks per
+ *   station. Free blocks have no children, so they are the cheap dimension to
+ *   spend on that coverage.
  * - `maxStoryChildren: 2` keeps empty stories, single-child stories and
  *   two-child stories mixing blocks, choices and quizzes, while giving up
  *   longer stories of 3+ children (`tour-story.property.test.ts` covers longer
@@ -68,7 +71,7 @@ const tourDescriptionArbitrary = fc.option(
  */
 const MANIFEST_CHILDREN_SIZE = {
   maxStories: 2,
-  maxFreeBlocks: 3,
+  maxFreeBlocks: 6,
   maxStoryChildren: 2,
 } as const;
 
@@ -127,14 +130,18 @@ describe('tour manifest (properties)', () => {
   // collected over the runs, the generator reaches every block kind, every
   // story child kind, free blocks, stations with two stories and every world
   // view (were it to miss one, every claim above would silently skip it).
-  // Unseeded, so every run draws new manifests: with `MANIFEST_CHILDREN_SIZE`,
-  // the estimated chance that one run of `MANIFEST_RUNS` manifests misses at
-  // least one world view is ~0.03% (~1 in 3,600), by a union bound over the
-  // 29 distinct world views assuming uniform draws of 1-4 stations, 0-3 free
-  // blocks per station, 7 kinds and each kind's world views (rarest are the
-  // 6 picture-only views at 1/56 per free block). Re-measure this when a
-  // block kind gains a world view. Each claim carries its own failure
-  // message.
+  // Unseeded, so every run draws new manifests, and the world-view check can
+  // fail by chance. By a union bound over the 29 distinct world views (the
+  // rarest are the 6 picture-only views, 1/56 per free block of 7 kinds), one
+  // run of `MANIFEST_RUNS` manifests misses a view with a chance between about
+  // 1 in 90 million (uniform draws: 7.5 free blocks per manifest) and about
+  // 1 in 3 million: fast-check's default bias draws fewer free blocks
+  // (measured 6.5 per manifest) and spreads them unevenly, and at 75
+  // manifests, where the model predicts 0.09 %, 1,000 seeded runs measured
+  // 0.2 %. With `maxFreeBlocks: 3` the same measurement gave 8.5 % at 75
+  // manifests, about 1 in 1,000 per run at 150. Re-measure this when a block
+  // kind gains a world view or a cap changes. Each claim carries its own
+  // failure message.
   it('every manifest the writer accepts: identity, idempotent parse, a byte fixed point, stations and card images kept; the generator reaches every kind and world view', () => {
     // The generator's free views must be exactly the format's (a long
     // text's lectern and reading sign once went untested because the
