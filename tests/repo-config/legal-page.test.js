@@ -65,8 +65,8 @@ function visibleText(html) {
  * the new hash the failure prints. For a typo fix, update only the hash.
  */
 const PINNED = {
-  date: '2026-11-16',
-  sha256: 'df970b08fe683a0048e3805195f2d64168de6e227305e59e879889b6c1405288',
+  date: '2026-12-05',
+  sha256: 'e2c91890c9c98d36cd933be156a062dbc00e85bb335023645ae5fbcc9ebbca7b',
 };
 
 describe('the legal page date and text', () => {
@@ -119,16 +119,20 @@ describe('the legal page date and text', () => {
     expect(visibleText(PAGE)).toMatch(/no usage statistics/);
   });
 
-  it('keeps both sections, the contact address and the marked operator placeholder until it is filled in', () => {
+  it('keeps both sections and the contact address, and shows no placeholder', () => {
+    // Why: the page is live, so a bracketed "[Operator: ...]" or
+    // "[Retention: ...]" marker tells every visitor the notice is unfinished,
+    // and the contact address must be the one on the csutil.com domain the
+    // site runs on. The operator's name and postal address are given on
+    // request instead of on the page.
     expect(PAGE).toContain('id="notice"');
     expect(PAGE).toContain('id="privacy"');
-    expect(visibleText(PAGE)).toContain('support@cs-util.com');
-    // The operator line stays VISIBLY marked as missing rather than guessed.
-    // Filling it in is a deliberate edit of this check as well: replace it
-    // with one that the placeholder is gone.
-    expect(PAGE).toMatch(
-      /<span class="placeholder" data-testid="operator-placeholder"\s*>\[Operator: [^\]]+\]<\/span/
-    );
+    const text = visibleText(PAGE);
+    expect(text).toContain('support@csutil.com');
+    expect(PAGE).not.toContain('support@cs-util.com');
+    expect(PAGE).not.toMatch(/class="placeholder"|data-testid="(operator|retention)-placeholder"/);
+    expect(text).not.toMatch(/\[(Operator|Retention):/);
+    expect(text).toContain("The operator's name and postal address are given on request");
   });
 });
 

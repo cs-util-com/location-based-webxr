@@ -24,7 +24,6 @@
         --card: #1b1b20;
         --card-border: #34343c;
         --link: #9db8ff;
-        --mark: #facc15;
       }
 
       @media (prefers-color-scheme: light) {
@@ -37,7 +36,6 @@
           --card: #fff;
           --card-border: #ddd9d2;
           --link: #2954cc;
-          --mark: #a16207;
         }
       }
 
@@ -131,18 +129,6 @@
         margin-bottom: 0;
       }
 
-      .placeholder {
-        display: inline;
-        /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix to repeat the border on each line of a wrapped placeholder. */
-        -webkit-box-decoration-break: clone;
-        box-decoration-break: clone;
-        padding: 2px 6px;
-        border: 1px dashed var(--mark);
-        border-radius: 4px;
-        color: var(--mark);
-        font-weight: 600;
-      }
-
       .updated {
         margin-top: 36px;
         color: var(--muted);
@@ -164,14 +150,14 @@
         <div class="card" data-testid="operator">
           <p>This website, gps.csutil.com, and the apps on it are run by:</p>
           <address>
-            <span class="placeholder" data-testid="operator-placeholder"
-              >[Operator: name and c/o postal address - to be added before this
-              page goes live]</span
-            ><br />
             Project: cs-util.com<br />
             Email:
-            <a href="mailto:support@cs-util.com">support@cs-util.com</a>
+            <a href="mailto:support@csutil.com">support@csutil.com</a>
           </address>
+          <p>
+            The operator's name and postal address are given on request to this
+            email address.
+          </p>
         </div>
         <h3>Tours are made by their creators.</h3>
         <p>
@@ -206,8 +192,8 @@
         <p>
           Responsible for this website and the data described here: the operator
           named in the <a href="#notice">legal notice</a> above (<a
-            href="mailto:support@cs-util.com"
-            >support@cs-util.com</a
+            href="mailto:support@csutil.com"
+            >support@csutil.com</a
           >).
         </p>
 
@@ -400,12 +386,10 @@
             app tells Sentry not to store your IP address; the address still
             reaches Sentry with the connection. For one page load in ten, the
             app also sends the timings of the page load and of its network
-            requests, with the same removals. Reports are kept for
-            <span class="placeholder" data-testid="retention-placeholder"
-              >[Retention: number of days, to be confirmed in the error service
-              account before this page goes live]</span
-            >. Error reporting stores nothing on your device. We rely on our
-            legitimate interest in an app that works.
+            requests, with the same removals. Reports are kept only as long as
+            needed to fix the errors they report. Error reporting stores nothing
+            on your device. We rely on our legitimate interest in an app that
+            works.
           </li>
         </ul>
 
@@ -512,7 +496,7 @@
              agree. The date is not set at build time: a build changes
              nothing a reader is told. -->
         <p class="updated" data-testid="last-updated">
-          Last updated: 2026-11-16.
+          Last updated: 2026-12-05.
         </p>
       </section>
     </main>

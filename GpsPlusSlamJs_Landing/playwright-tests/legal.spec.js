@@ -4,8 +4,8 @@ import { test, expect } from "./e2e-test.js";
 /**
  * Why these tests matter: /legal/ is the one legal notice and privacy page
  * for every app on the site, and every app links it. It must load on its own
- * (no script, no external file), show both sections with the operator
- * placeholder still visibly marked rather than guessed, and keep the claims
+ * (no script, no external file), show both sections with the contact
+ * address and no unfinished placeholder, and keep the claims
  * that were held to the code: the Tour Viewer's storage claims (no offline
  * copy of the app, the clear control by its real name, the trust records as
  * a visit history), the Recorder's error reports, the 3-day log retention,
@@ -13,7 +13,7 @@ import { test, expect } from "./e2e-test.js";
  * scrolling, and it must not print a console error.
  */
 
-test("the legal page loads with both sections, the operator placeholder and the claims held to the code @pr", async ({
+test("the legal page loads with both sections, the contact address, no placeholder and the claims held to the code @pr", async ({
   page,
 }) => {
   /** @type {string[]} */
@@ -26,12 +26,15 @@ test("the legal page loads with both sections, the operator placeholder and the 
   await page.goto("/legal/index.html#privacy");
   await expect(page.locator("#notice h2")).toHaveText("Legal notice");
   await expect(page.locator("#privacy h2")).toHaveText("Privacy");
-  await expect(page.getByTestId("operator-placeholder")).toBeVisible();
-  await expect(page.getByTestId("operator-placeholder")).toContainText(
-    "to be added before this page goes live",
-  );
+  await expect(page.locator(".placeholder")).toHaveCount(0);
   const notice = page.locator("#notice");
-  await expect(notice).toContainText("support@cs-util.com");
+  await expect(notice).toContainText("support@csutil.com");
+  await expect(notice).toContainText(
+    "The operator's name and postal address are given on request",
+  );
+  await expect(page.getByTestId("error-reports")).not.toContainText(
+    "[Retention",
+  );
   await expect(notice).toContainText("Tours are made by their creators.");
 
   const privacy = page.locator("#privacy");

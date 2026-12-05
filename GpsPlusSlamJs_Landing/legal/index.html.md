@@ -25,17 +25,22 @@ landing page.
   names the two ways location does leave the device (map requests for the
   area you are in, the anchor starter's link).
 
-## Placeholders (visible on purpose)
+## The operator and the contact address
 
-- `[Operator: name and c/o postal address - to be added before this page
-goes live]` (`data-testid="operator-placeholder"`): the operator's name
-  and postal address are added before the page is final. The project name
-  (cs-util.com) and the email (support@cs-util.com) are final.
-- `[Retention: number of days, ...]` (`data-testid="retention-placeholder"`):
-  how long the error service keeps the Recorder's reports, which is an
-  account setting, not code.
-- `[EXIF: to be confirmed]`: whether photos taken by the Tour Viewer carry
-  location metadata, carried over from the Tour Viewer's earlier page.
+- The legal notice names the project (cs-util.com) and the contact address
+  `support@csutil.com`, on the csutil.com domain the site runs on. The
+  operator's name and postal address are not on the page: one sentence says
+  they are given on request to that address.
+- The Recorder's error-report paragraph names no number of days: how long
+  the error service keeps reports is an account setting, not code, so the
+  page says they are kept only as long as needed to fix the errors they
+  report. The Tour Viewer's and the map demo's paragraphs point at it.
+- No styled placeholder is left on the page, and
+  `tests/repo-config/legal-page.test.js` and `playwright-tests/legal.spec.js`
+  fail if one comes back or the old address returns.
+- One unstyled bracket remains, `[EXIF: to be confirmed]`: whether photos
+  taken by the Tour Viewer carry location metadata, carried over from the
+  Tour Viewer's earlier page.
 
 ## Ready, not in effect: the usage-statistics paragraph
 
@@ -95,7 +100,7 @@ reads device storage or follows visitors across sites needs consent first.
     start it in their entry modules and the city-build workers in their own
     scope (`demo-worker.ts`, `globe-city-worker.ts`); "recent steps" are the
     SDK's default click, navigation and fetch breadcrumbs. The retention is
-    the one project's, so the text points at the Recorder's placeholder;
+    the one project's, so the text points at the Recorder's paragraph;
   - the starter's link carries the marker's position: its
     `url-anchor-state.ts`;
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`
@@ -125,7 +130,7 @@ reads device storage or follows visitors across sites needs consent first.
   the text (a typo fix updates the hash alone).
 - No clause makes the reader responsible for checking the page for
   changes; the "Changes" paragraph promises the order of events instead.
-- The page names no jurisdiction; the placeholders stay generic.
+- The page names no jurisdiction.
 
 ## Open questions (not decided here)
 
@@ -148,10 +153,11 @@ Viewer's old `/tour/legal.html` forwards here.
 ## Tests
 
 - `tests/repo-config/legal-page.test.js` - the date and the visible text
-  change together; every deployed app links `/legal/`; the site build emits
+  change together; the contact address is `support@csutil.com` and no
+  placeholder is shown; every deployed app links `/legal/`; the site build emits
   and exempts the page; the ready usage-statistics paragraph stays a
   marked comment; the Recorder's error-service region matches the
   text.
-- `playwright-tests/legal.spec.js` - the page loads with both sections and
-  its placeholders, the privacy claims held to the code are there, nothing
+- `playwright-tests/legal.spec.js` - the page loads with both sections, the
+  contact address and no placeholder, the privacy claims held to the code are there, nothing
   scrolls sideways on a phone, no console errors.
