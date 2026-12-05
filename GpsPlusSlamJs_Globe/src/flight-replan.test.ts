@@ -947,17 +947,27 @@ describe("a replan inside the ramp of a flight raised to the least duration", ()
         { landingM: 9 * KM },
       );
       // From 0.25 ms down: over 1 ms a one-sided difference reads the
-      // ramp's own braking, not a jump. 150 ms in, the clamped flight
-      // alone, with no replan, reads 5.7 % over 1 ms and the replan 3.2 %,
-      // both falling with the step (0.009 % over 2 us). The velocities the
-      // join reads by first-order differences failed here (2.9 % over
-      // 2 us), and a floor without the old join's term (77 %).
+      // camera's own acceleration (about a x h), not a jump. Here that is
+      // the join's: it carries the old descent, and about 160 ms in the
+      // camera bottoms out (its altitude least, its speed low, its
+      // velocity turning from the descent to the climb). 150 ms in, the
+      // clamped flight alone, with no replan, reads 5.7 % over 1 ms (its
+      // path without the join 0.08 %) and the replan 3.2 %, both falling
+      // with the step (0.009 % over 2 us). The velocities the join reads
+      // by first-order differences failed here (2.9 % over 2 us), and a
+      // floor without the old join's term (77 %).
       for (const h of STEPS_MS.filter((s) => s <= 0.25)) {
         expect(
           velocityJump([first, second], third, at, h),
           `over ${h} ms`,
         ).toBeLessThan(0.02);
       }
+      // Over 1 ms, against that baseline: the flight alone, measured the
+      // same way across the same moment.
+      const alone = velocityJump([first, second], second, at, 1);
+      expect(velocityJump([first, second], third, at, 1)).toBeLessThan(
+        alone + 0.02,
+      );
     });
   }
 });
@@ -1300,16 +1310,15 @@ describe("a replan's duration", () => {
   // The options a replan computes itself (its duration, its start speed,
   // its ramp and whether it brakes). A caller in plain JavaScript can
   // still pass one: the replan must not plan with it anywhere, not even
-  // to measure the new path. The first four carry a value `planFlight`
-  // refuses, which that measuring threw for; `brake` carries one it
-  // accepts (nothing validates it, and the measuring never reads it), so
-  // that case states the contract rather than pinning a throw.
+  // to measure the new path. Each carries a value `planFlight` refuses,
+  // which that measuring threw for. (`brake` has no such value: nothing
+  // validates it and the measuring never reads it, so a case for it could
+  // not fail; the type test below covers it.)
   const owned = [
     { durationMs: -1 },
     { startSpeed: -1 },
     { rampMs: -1 },
     { rampFromShare: 1.5 },
-    { brake: true },
   ];
   for (const stray of owned) {
     it(`plans with none of its own options from its caller, even past the type: ${JSON.stringify(stray)}`, () => {

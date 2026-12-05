@@ -131,6 +131,80 @@ const chain = fc.record({
   later: fc.array(later, { minLength: 1, maxLength: 2 }),
 });
 
+type Chain = typeof chain extends fc.Arbitrary<infer T> ? T : never;
+
+/**
+ * Chains every run checks, besides the drawn ones. The first two read as
+ * jumps before the step took the time left from the flight it reads (two
+ * replans at the moment a first flight lands, its last instant braking
+ * hard): 3.4 times the bound over 0.25 ms, each (seeds 516 and 520).
+ * The third replans at a first flight's very start (share 0), then a
+ * fraction of a millisecond later: the camera gathers its speed from that
+ * start, and the step stays small against the time since.
+ */
+const CHAIN_EXAMPLES: [Chain][] = [
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 0, lng: 0 },
+        startKm: 3_000,
+        landingM: 1_000,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [{ shiftDeg: 0, newLandingM: 1_000, within: "flight", share: 0 }],
+    },
+  ],
+  [
+    {
+      first: {
+        from: { lat: 0.009053825808519067, lng: 0 },
+        to: { lat: 0, lng: 0 },
+        startKm: 3_000,
+        landingM: 1_000,
+        newLandingM: 1_829.948892486934,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        {
+          shiftDeg: 0.06984719986170017,
+          newLandingM: 1_000,
+          within: "flight",
+          share: 0.999983,
+        },
+        {
+          shiftDeg: 0.01,
+          newLandingM: 5_327.369432728272,
+          within: "flight",
+          share: 0,
+        },
+      ],
+    },
+  ],
+  [
+    {
+      first: {
+        from: { lat: 10, lng: 20 },
+        to: { lat: 11, lng: 21 },
+        startKm: 20_000,
+        landingM: 2_000,
+        newLandingM: 3_000,
+        shiftDeg: 0.5,
+        share: 0,
+      },
+      firstDurationMs: FIRST_DURATION_MS,
+      later: [
+        { shiftDeg: 0.2, newLandingM: 2_500, within: "ramp", share: 1e-4 },
+      ],
+    },
+  ],
+];
+
 /** The span of `flight` a later replan's `within` names, ms from its start. */
 function windowMs(flight: Flight, within: "flight" | "join" | "ramp"): number {
   const span =
@@ -171,37 +245,67 @@ function lowestOfChain(flights: Flight[]): number {
 }
 
 /**
+ * The last moment a chain's camera was at rest, ms: the start of its first
+ * flight (a press starts from the hover) or of the last flight replanned
+ * after its predecessor landed. A replan at the very start of a flight
+ * from rest (share 0) also starts from rest, at that same moment, so it
+ * needs no case of its own; a replan with a join can start from rest, so
+ * the join says nothing about it.
+ */
+function restMs(flights: Flight[]): number {
+  return Math.max(
+    ...flights
+      .filter(
+        (f, i) =>
+          i === 0 || f.startedAtMs >= (flights[i - 1] as Flight).endsAtMs,
+      )
+      .map((f) => f.startedAtMs),
+  );
+}
+
+/**
  * The velocity jump across the replan `next` of a chain at `atMs`, as the
  * single replan's property measures it, over its step and each smaller one
  * of a sweep down to 2 microseconds: one-sided differences, before the
  * replan on the flight in force then (a replanned flight keeps no
  * history), after it on `next`. Each with its bound: `JUMP_SHARE` of the
  * speed, plus the positions' float64 resolution over the step.
- * After a flight from rest (one with no join) the step is also small
- * against the time since that flight began, as against the time left: it
- * gathers its speed from nothing (speed growing with the time since its
- * start), so a step reaching back to that start read half the speed before
- * the replan. A replan 0.038 ms after the previous one, both from a landed
- * camera, read as a jump of 1290 % over the measuring step, 15 % over
- * 0.01 ms and 1.8 % over 2 us (a chain of seed 121). A flight with a join
- * starts at the camera's speed, and there the bound would only shrink the
- * step until the positions' resolution hid a real jump.
+ * The step is also small against the time since the camera was last at
+ * rest (`restMs`), as against the time left: from rest the camera gathers
+ * its speed from nothing (speed growing with the time since), so a step
+ * reaching back to that moment read half the speed before the replan. A
+ * replan 0.038 ms after the previous one, both from a landed camera, read
+ * as a jump of 1290 % over the measuring step, 15 % over 0.01 ms and 1.8 %
+ * over 2 us (a chain of seed 121). Measured from the previous flight's own
+ * start instead, the bound shrank the step for every chain, also where
+ * the camera was long under way, until the positions' resolution could
+ * hide a real jump.
  */
 function velocityJumps(
   flights: Flight[],
   next: Flight,
   atMs: number,
 ): { h: number; jump: number; bound: number }[] {
-  const prev = flights.at(-2) as Flight;
-  const left = Math.max(prev.endsAtMs - atMs, 1e-3);
-  // As the time left, at least 1e-3 ms; at the previous replan's own
-  // moment the step reads the flight before it.
-  const since = atMs - prev.startedAtMs;
+  // The flight the step reads before the replan: the last one begun
+  // before it. A replan at the previous one's own moment reads the flight
+  // before both: the time left was taken from the previous one instead,
+  // and a step of 0.25 ms read the hard braking of a flight's last
+  // instant (a first flight landing at the very moment two replans began)
+  // as a jump.
+  const before =
+    flights
+      .slice(0, -1)
+      .filter((f) => f.startedAtMs < atMs)
+      .at(-1) ?? flights[0];
+  const left = Math.max(before.endsAtMs - atMs, 1e-3);
+  // As the time left, at least 1e-3 ms; at the very moment of rest the
+  // step reads the flight before it.
+  const since = atMs - restMs(flights.slice(0, -1));
   const step = Math.min(
     0.25,
     (next.join?.spanMs ?? 250) / 1_000,
     left / 1_000,
-    prev.join === null && since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
+    since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
   );
   const p = flightCameraAt(next, atMs).position;
   const ahead = flightCameraAt(next, atMs + 501)
@@ -347,7 +451,7 @@ describe("flight replan properties", () => {
           (1 - 1e-9);
         expect(lowestOfChain(flights)).toBeGreaterThanOrEqual(floor);
       }),
-      { numRuns: 50 },
+      { numRuns: 50, examples: CHAIN_EXAMPLES },
     );
   });
 });

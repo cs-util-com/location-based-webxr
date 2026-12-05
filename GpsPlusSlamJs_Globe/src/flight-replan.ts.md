@@ -256,10 +256,13 @@ Each one is tested.
   property holds the camera above the first flight's start and every
   landing of the chain, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
-    the single replan's step, after a flight from rest (one with no join)
-    also kept small against the time since it began (such a flight
-    gathers its speed from nothing), and over each of 0.05, 0.01 and
-    0.002 ms below it
+    the single replan's step (its time left taken on the flight the step
+    reads, the one begun before the replan), also kept small against the
+    time since the
+    camera was last at rest (the first flight's start, or that of the
+    last flight replanned after a landing: from rest the camera gathers
+    its speed from nothing), and over each of 0.05, 0.01 and 0.002 ms
+    below it
     (`FINER_STEPS_MS`): a ramp's last microseconds and a velocity matched
     as a mean over 1 ms showed only there.
   - Measured over 1,000 chains for each first duration (about 1,370
@@ -325,8 +328,11 @@ new link mid-flight. The design's own fix comes during the hold.
   term measured over the wrong surface fails one of them), one at the end
   of a replanned flight's ramp, one early in a ramp from rest, and one
   inside the ramp and join of seed 1961166047's clamped flight (from
-  0.25 ms down: over 1 ms that ramp's own braking reads as 5.7 %); and a
-  replan takes no duration from its caller, by its type or past it.
+  0.25 ms down: over 1 ms the join's own acceleration, the camera
+  bottoming out of the old descent, reads as 5.7 %, and over 1 ms the
+  replan is held to that baseline); and a replan takes none of the
+  options it computes itself from its caller (its duration, start speed,
+  ramp and whether it brakes), by its type and past it.
 - `flight-replan.property.test.ts`
 
 ## The target's ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
