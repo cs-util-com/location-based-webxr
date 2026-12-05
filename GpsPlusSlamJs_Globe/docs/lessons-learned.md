@@ -70,5 +70,4 @@
   small against that flight's time left and the time since the camera was
   last at rest, the moment the speed grows from (not since any replan: a
   step shrunk to 1e-6 ms lets the positions' float64 resolution hide a
-  real jump). A velocity
-  the code matches is a second-order difference.
+  real jump). A velocity the code matches is a second-order difference.
