@@ -180,6 +180,11 @@
         place-items: center;
         background: rgb(17 24 39 / 78%);
       }
+      /* In a short viewer the hint would cover the walk; the mode
+         switch alone stays. */
+      .short-viewer #hint {
+        display: none;
+      }
       .mode-bar {
         position: absolute;
         left: 50%;
@@ -850,11 +855,32 @@
           ctx.lineWidth = 7;
           ctx.lineJoin = 'round';
           ctx.strokeStyle = '#2563eb';
+          // The path breaks where tracking was lost; the gap is drawn
+          // dashed in amber with a dot at each end, as in the 3D view.
+          const gapEnd = new Set(gaps.map((g) => g.b));
           ctx.beginPath();
           walk.samples.forEach((p, i) =>
-            i ? ctx.lineTo(X(p.x), Z(p.z)) : ctx.moveTo(X(p.x), Z(p.z))
+            i && !gapEnd.has(i)
+              ? ctx.lineTo(X(p.x), Z(p.z))
+              : ctx.moveTo(X(p.x), Z(p.z))
           );
           ctx.stroke();
+          ctx.strokeStyle = ctx.fillStyle = '#f59e0b';
+          ctx.setLineDash([14, 10]);
+          for (const g of gaps) {
+            const a = walk.samples[g.a],
+              b = walk.samples[g.b];
+            ctx.beginPath();
+            ctx.moveTo(X(a.x), Z(a.z));
+            ctx.lineTo(X(b.x), Z(b.z));
+            ctx.stroke();
+            for (const q of [a, b]) {
+              ctx.beginPath();
+              ctx.arc(X(q.x), Z(q.z), 9, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.setLineDash([]);
         }
       }
 
@@ -966,6 +992,9 @@
         document.querySelector('.seg').hidden = true;
         $('btn-fit').hidden = true;
         $('app').classList.add('no-3d');
+        // "Show" flies the 3D view to a place; without it there is nowhere
+        // to fly, so the checks only state the facts.
+        document.querySelectorAll('.check .go').forEach((g) => g.remove());
         const note = document.createElement('div');
         note.className = 'fallback-note';
         note.textContent =
@@ -1268,42 +1297,91 @@
         const MAX_POLAR = THREE.MathUtils.degToRad(62);
         let W = 1,
           H = 1;
-        function fitView(tilt) {
-          const c = box.getCenter(new THREE.Vector3());
-          const sz = box.getSize(new THREE.Vector3());
+        // Places a camera for a view: orbit around the target on the
+        // ground, with the up vector kept defined in the top view.
+        function placeCamera(cam, v) {
+          const polar = Math.max(0.0001, clamp(v.tilt, 0, 1) * MAX_POLAR);
+          const sy = Math.sin(v.yaw),
+            cy = Math.cos(v.yaw);
+          const sp = Math.sin(polar),
+            cp = Math.cos(polar);
+          cam.position.set(
+            v.tx + v.dist * sp * sy,
+            v.dist * cp,
+            v.tz + v.dist * sp * cy
+          );
+          cam.up.set(-cp * sy, sp, -cp * cy);
+          cam.lookAt(v.tx, 0, v.tz);
+        }
+        // The view that frames the whole walk at this tilt and turn: the
+        // path, at the height it has at that tilt, is projected and the
+        // target and distance corrected until it fills the viewer above
+        // the mode bar, with a margin. A few passes settle it.
+        const fitCam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 2000);
+        const fitStep = Math.max(1, Math.floor(walk.samples.length / 600));
+        const fitPts = walk.samples.filter(
+          (_, i) => i % fitStep === 0 || i === walk.samples.length - 1
+        );
+        const fitV = new THREE.Vector3();
+        function fitView(
+          tilt,
+          yaw = tilt > 0.5 ? (view.tilt > 0.5 ? view.yaw : -0.45) : 0
+        ) {
+          const M = 16;
+          const barTop =
+            document.querySelector('.mode-bar').getBoundingClientRect().top -
+            viewer.getBoundingClientRect().top;
+          const left = -1 + (2 * M) / W,
+            right = 1 - (2 * M) / W,
+            top = 1 - (2 * M) / H,
+            bottom = 1 - (2 * clamp(barTop - M, H * 0.3, H - M)) / H;
+          const ly = Math.max(0.001, smooth(0, 1, tilt));
           const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-          const aspect = W / H;
-          // The mode bar covers the bottom ~80 px; keep the walk above it.
-          const usable = Math.max(0.5, (H - 90) / H);
-          const need = Math.max(sz.z / usable, sz.x / aspect) * 0.62;
-          return {
-            tx: c.x,
-            tz: c.z + (tilt > 0.5 ? 4 : 2),
-            yaw: tilt > 0.5 ? view.yaw || -0.45 : 0,
-            tilt,
-            dist: (need / tan) * (tilt > 0.5 ? 1.05 : 1),
-          };
+          const cp = Math.cos(clamp(tilt, 0, 1) * MAX_POLAR);
+          const sy = Math.sin(yaw),
+            cy = Math.cos(yaw);
+          const c = box.getCenter(new THREE.Vector3());
+          const v = { tx: c.x, tz: c.z, yaw, tilt, dist: 60 };
+          fitCam.aspect = W / H;
+          fitCam.updateProjectionMatrix();
+          for (let k = 0; k < 10; k++) {
+            placeCamera(fitCam, v);
+            fitCam.updateMatrixWorld();
+            let x0 = Infinity,
+              x1 = -Infinity,
+              y0 = Infinity,
+              y1 = -Infinity;
+            for (const p of fitPts) {
+              fitV.set(p.x, p.y * ly, p.z).project(fitCam);
+              x0 = Math.min(x0, fitV.x);
+              x1 = Math.max(x1, fitV.x);
+              y0 = Math.min(y0, fitV.y);
+              y1 = Math.max(y1, fitV.y);
+            }
+            // Move the target by the route's offset from the region's
+            // centre (screen right, and screen up along the ground), then
+            // scale the distance by how much the route over- or
+            // underfills the region.
+            const hy = v.dist * tan,
+              hx = (hy * W) / H;
+            const dx = ((x0 + x1) / 2 - (left + right) / 2) * hx,
+              dy = (((y0 + y1) / 2 - (top + bottom) / 2) * hy) / cp;
+            v.tx += dx * cy - dy * sy;
+            v.tz += -dx * sy - dy * cy;
+            v.dist *= Math.max(
+              (x1 - x0) / (right - left),
+              (y1 - y0) / (top - bottom)
+            );
+          }
+          return v;
         }
 
         let lastTilt = -1;
-        const upVec = new THREE.Vector3();
         const tiltEl = document.querySelector('.seg');
         const appEl = $('app');
         function applyView() {
           const tl = clamp(view.tilt, 0, 1);
-          const polar = Math.max(0.0001, tl * MAX_POLAR);
-          const sy = Math.sin(view.yaw),
-            cy = Math.cos(view.yaw);
-          const sp = Math.sin(polar),
-            cp = Math.cos(polar);
-          camera.position.set(
-            view.tx + view.dist * sp * sy,
-            view.dist * cp,
-            view.tz + view.dist * sp * cy
-          );
-          upVec.set(-cp * sy, sp, -cp * cy);
-          camera.up.copy(upVec);
-          camera.lookAt(view.tx, 0, view.tz);
+          placeCamera(camera, view);
           if (tl !== lastTilt) {
             lastTilt = tl;
             const e = smooth(0, 1, tl);
@@ -1371,6 +1449,7 @@
           const r = viewer.getBoundingClientRect();
           W = Math.max(1, r.width);
           H = Math.max(1, r.height);
+          appEl.classList.toggle('short-viewer', H < 260);
           renderer.setSize(W, H, false);
           camera.aspect = W / H;
           camera.updateProjectionMatrix();
@@ -1567,7 +1646,7 @@
           animateTo({ ...fitView(0) })
         );
         $('btn-3d').addEventListener('click', () =>
-          animateTo({ ...fitView(1), yaw: view.tilt > 0.5 ? view.yaw : -0.45 })
+          animateTo(fitView(1))
         );
         $('btn-fit').addEventListener('click', () =>
           animateTo(fitView(view.tilt > 0.5 ? 1 : 0))
@@ -1628,6 +1707,33 @@
               : gl.getParameter(gl.RENDERER);
           },
           ready: () => lapsBuilt >= LAPS,
+          // The route's on-screen extent in viewer pixels, and the top of
+          // the mode bar, for the framing checks.
+          routeBox() {
+            applyView();
+            camera.updateMatrixWorld();
+            const r = viewer.getBoundingClientRect();
+            const bar = document.querySelector('.mode-bar');
+            const box = {
+              minX: Infinity,
+              maxX: -Infinity,
+              minY: Infinity,
+              maxY: -Infinity,
+              W,
+              H,
+            };
+            for (const p of walk.samples) {
+              v3.set(p.x, p.y * lift.scale.y, p.z).project(camera);
+              const x = ((v3.x + 1) / 2) * W,
+                y = ((1 - v3.y) / 2) * H;
+              box.minX = Math.min(box.minX, x);
+              box.maxX = Math.max(box.maxX, x);
+              box.minY = Math.min(box.minY, y);
+              box.maxY = Math.max(box.maxY, y);
+            }
+            box.barTop = bar.getBoundingClientRect().top - r.top;
+            return box;
+          },
         };
       }
     </script>
