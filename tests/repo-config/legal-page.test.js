@@ -66,7 +66,7 @@ function visibleText(html) {
  */
 const PINNED = {
   date: '2026-12-05',
-  sha256: 'e2c91890c9c98d36cd933be156a062dbc00e85bb335023645ae5fbcc9ebbca7b',
+  sha256: 'f684dbd4eeea5b44624f7bdac984b135a914e8ab6dce7e0d95fd79b572e969a9',
 };
 
 describe('the legal page date and text', () => {
@@ -226,6 +226,20 @@ describe("the page's error-report paragraphs match the configuration", () => {
     const region = sentry.match(/\.ingest\.([a-z]+)\.sentry\.io\//)?.[1];
     expect(region, 'the DSN names no data region').toBeDefined();
     expect(visibleText(PAGE)).toContain(`Sentry's ${region?.toUpperCase()} data region`);
+  });
+
+  // Why this matters: the error service deletes reports when the storage
+  // period of the account runs out, not when an error is fixed, so the page
+  // must state that rule (the framework's sentry-options.ts.md says the same)
+  // rather than a purpose the service does not apply. The Tour Viewer's and
+  // the map demo's paragraphs point at this sentence.
+  it('says reports are kept for the storage period set in the error service account', () => {
+    expect(read('GpsPlusSlamJs_AppFramework/src/utils/sentry-options.ts.md')).toContain(
+      'Retention is set in the Sentry account'
+    );
+    const text = visibleText(PAGE);
+    expect(text).toContain('Reports are deleted automatically after the storage period set in our Sentry account.');
+    expect(text).not.toMatch(/kept only as long as needed to fix/);
   });
 
   // Why this matters: the Tour Viewer and the map demo are used by visitors.

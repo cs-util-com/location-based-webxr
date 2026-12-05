@@ -32,9 +32,12 @@ landing page.
   operator's name and postal address are not on the page: one sentence says
   they are given on request to that address.
 - The Recorder's error-report paragraph names no number of days: how long
-  the error service keeps reports is an account setting, not code, so the
-  page says they are kept only as long as needed to fix the errors they
-  report. The Tour Viewer's and the map demo's paragraphs point at it.
+  the error service keeps reports is an account setting, not code
+  (`utils/sentry-options.ts.md` of the framework), and the service deletes
+  them when that period runs out, whether or not the error was fixed. So
+  the page says they are deleted automatically after the storage period set
+  in the account. The Tour Viewer's and the map demo's paragraphs point at
+  it.
 - No styled placeholder is left on the page, and
   `tests/repo-config/legal-page.test.js` and `playwright-tests/legal.spec.js`
   fail if one comes back or the old address returns.
