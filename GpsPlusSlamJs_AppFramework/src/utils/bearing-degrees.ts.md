@@ -14,7 +14,9 @@ The framework's **one** bearing normalizer.
   `a − b` in `(−180, 180]`; exactly opposite bearings give `+180`. Built on
   `normalizeBearingDeg`, so it inherits the contract below. Added 2026-09-04
   in place of two unnamed copies (the recorder's `yaw-churn.ts`, the
-  framework's `lerp-utils.ts`) that disagreed at the boundary.
+  framework's `lerp-utils.ts`) that disagreed at the boundary. The Tour
+  Viewer's `angleDiffDeg(a, b)` (`editor3d/gizmo-maths.ts`), the turn from
+  `a` to `b`, is `bearingDeltaDeg(b, a)` and so takes the same `+180` end.
 
 ## Invariants & assumptions
 
