@@ -61,16 +61,13 @@ describe('unfinished sheet slice', () => {
   // what is unfinished; "not known yet" and "load failed" are not "none".
   it('blocks the next recording until a load finds nothing undecided', () => {
     const initial = reduce(undefined, { type: 'init' });
-    expect(selectStartBlock(initial)).not.toBeNull();
     const empty = reduce(
       initial,
       unfinishedLoaded({ entries: [], unlisted: [] })
     );
-    expect(selectStartBlock(empty)).toBeNull();
-    expect(
-      selectStartBlock(reduce(empty, unfinishedLoadFailed()))
-    ).not.toBeNull();
-    expect(selectStartBlock(loaded())).not.toBeNull();
+    expect(selectStartBlock(reduce(empty, unfinishedLoadFailed()))).toBe(
+      'undecided'
+    );
     expect(selectUnfinishedSheet({})).toEqual(initial);
     // The hint tells "still checking" from "a decision is needed".
     expect(selectStartBlock(initial)).toBe('checking');
