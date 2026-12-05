@@ -82,11 +82,11 @@ The join moves the CAMERA, not the view:
   centre.
 - The radial part is a rate of change of the altitude's logarithm.
 - The radial part never takes the camera below `floorM` (unless the path
-  itself is lower there): the new landing, or the lowest the old flight
-  could reach from the replan on, whichever is lower (`joinFloorM`). That
-  reach is the old landing, the old path's start (a climb from a landed
-  camera starts below both landings) and, while the old join lasts, its
-  own floor (a landing raised late in the descent leaves the camera under
+  itself is lower there): the new landing, or a lower bound on the lowest
+  the old flight could reach, whichever is lower (`joinFloorM`). That
+  bound is the old landing, the old path's start (a climb from a landed
+  camera starts below both landings; a start before the replan can only
+  lower the floor) and, while the old join lasts, its own floor (a landing raised late in the descent leaves the camera under
   the new landing, its join still carrying the old descent). Each is
   measured over the new path's surface. With the camera under the two
   landings alone, the floor held it at the new path's own altitude and
@@ -310,8 +310,10 @@ new link mid-flight. The design's own fix comes during the hold.
   the chained-replan property and its step sweep found, each measured over
   steps from 1 ms down to 2 us: two replans at the same moment, a replan
   during a climb from below both landings, one in the join of a raised
-  landing (each of these two also with the ground revised at each replan,
-  which kills each of the floor's terms measured over the wrong surface), one at the end of a replanned
+  landing (each of these two also with the ground revised at each replan:
+  the climb binds on the old start, the raised landing on the old join's
+  floor and, through the raise's own floor, on the old landing, so a
+  term measured over the wrong surface fails one of them), one at the end of a replanned
   flight's ramp, one early in a
   ramp from rest; and a replan takes no duration from its caller.
 - `flight-replan.property.test.ts`

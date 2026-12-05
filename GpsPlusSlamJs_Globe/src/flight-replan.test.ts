@@ -1120,6 +1120,9 @@ describe("the same raised landing, its ground revised at each replan", () => {
 
   it("is the case: the camera descending under both landings, in the raise's join", () => {
     expect(heightM(raised, atMs)).toBeLessThan(6.5 * KM);
+    // Under 6.1 km too, the floor with the old join's lift dropped: else
+    // that floor would not reach the camera, and nothing would tell.
+    expect(heightM(raised, atMs)).toBeLessThan(6.1 * KM);
     expect(heightM(raised, atMs)).toBeLessThan(heightM(raised, atMs - 1));
     expect(atMs - raiseMs).toBeLessThan(raised.join?.spanMs ?? 0);
   });
