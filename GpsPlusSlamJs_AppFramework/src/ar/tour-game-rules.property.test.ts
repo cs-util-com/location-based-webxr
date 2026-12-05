@@ -39,38 +39,48 @@ const ANY_NAME = fc.constantFrom('a', 'b', 'c', 'x', 'y', 'zz');
 
 const keep = fc.constantFrom('collectible' as const, 'round' as const);
 
-const game: fc.Arbitrary<TourGame> = fc
-  .record({
-    labels: fc.subarray([...LABEL_IDS]),
-    counters: fc.subarray([...COUNTER_IDS]),
-    keeps: fc.array(keep, { minLength: 5, maxLength: 5 }),
-    secret: fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
-    floors: fc.array(fc.integer({ min: -3, max: 3 }), {
-      minLength: 2,
-      maxLength: 2,
-    }),
-    above: fc.array(fc.integer({ min: 0, max: 4 }), {
-      minLength: 2,
-      maxLength: 2,
-    }),
-  })
-  .map(({ labels, counters, keeps, secret, floors, above }) => ({
-    labels: labels.map((id, i) => ({
-      id,
-      name: id.toUpperCase(),
-      keep: keeps[i]!,
-      secret: secret[i]!,
-    })),
-    counters: counters.map((id, i) => ({
-      id,
-      name: id.toUpperCase(),
-      keep: keeps[3 + i]!,
-      start: floors[i]! + above[i]!,
-      floor: floors[i]!,
-      secret: secret[3 + i]!,
-    })),
-    stations: [],
-  }));
+function makeGame(
+  minCounters: number,
+  visibleFirstCounter: boolean
+): fc.Arbitrary<TourGame> {
+  return fc
+    .record({
+      labels: fc.subarray([...LABEL_IDS]),
+      counters: fc.subarray([...COUNTER_IDS], { minLength: minCounters }),
+      keeps: fc.array(keep, { minLength: 5, maxLength: 5 }),
+      secret: fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
+      floors: fc.array(fc.integer({ min: -3, max: 3 }), {
+        minLength: 2,
+        maxLength: 2,
+      }),
+      above: fc.array(fc.integer({ min: 0, max: 4 }), {
+        minLength: 2,
+        maxLength: 2,
+      }),
+    })
+    .map(({ labels, counters, keeps, secret, floors, above }) => ({
+      labels: labels.map((id, i) => ({
+        id,
+        name: id.toUpperCase(),
+        keep: keeps[i]!,
+        secret: secret[i]!,
+      })),
+      counters: counters.map((id, i) => ({
+        id,
+        name: id.toUpperCase(),
+        keep: keeps[3 + i]!,
+        start: floors[i]! + above[i]!,
+        floor: floors[i]!,
+        secret: visibleFirstCounter && i === 0 ? false : secret[3 + i]!,
+      })),
+      stations: [],
+    }));
+}
+
+const game: fc.Arbitrary<TourGame> = makeGame(0, false);
+/** A random game with at least one visible counter, so valid quiz costs
+ *  can grey a quiz instead of hiding it behind a secret or missing counter. */
+const visibleCounterGame: fc.Arbitrary<TourGame> = makeGame(1, true);
 
 /** Mostly a name of the right kind (the game may still not declare it),
  *  sometimes any name: noisy enough to reach the refusal paths, well-formed
@@ -106,6 +116,36 @@ const effect: fc.Arbitrary<TourGameEffect> = fc.oneof(
 
 const effects = fc.array(effect, { maxLength: 3 });
 
+type ValidEffectSpec = readonly [kind: number, index: number, neg: number];
+
+const validEffectSpec: fc.Arbitrary<ValidEffectSpec> = fc.tuple(
+  fc.integer({ min: 0, max: 4 }),
+  fc.integer({ min: 0, max: 5 }),
+  fc.integer({ min: -5, max: -1 })
+);
+
+/** Map generated specs onto ids `g` actually declares, steering costs to
+ *  visible counters so greyed quizzes are reached reliably alongside the
+ *  noisy generator. */
+function validEffectsFor(
+  g: TourGame,
+  specs: readonly ValidEffectSpec[]
+): TourGameEffect[] {
+  const visible = g.counters.filter((c) => !c.secret);
+  const out: TourGameEffect[] = [];
+  for (const [kind, index, neg] of specs) {
+    if (kind === 0 && g.labels.length > 0) {
+      out.push({ set: g.labels[index % g.labels.length]!.id });
+    } else if (kind === 1 && g.labels.length > 0) {
+      out.push({ clear: g.labels[index % g.labels.length]!.id });
+    } else if (visible.length > 0) {
+      const counter = visible[index % visible.length]!;
+      out.push({ add: counter.id, by: kind === 2 ? -neg : neg });
+    }
+  }
+  return out;
+}
+
 type Action =
   | {
       kind: 'choose';
@@ -133,6 +173,44 @@ const action: fc.Arbitrary<Action> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.constant({ kind: 'round' as const }) }
+);
+
+type QuizCase = readonly [
+  game: TourGame,
+  before: Action[],
+  correct: TourGameEffect[],
+  wrong: TourGameEffect[],
+];
+
+/** Mixes noisy uncoupled quizzes (undeclared names, invalid numbers, secret
+ *  counters) with well-formed quizzes on visible counters so greyed, split
+ *  and merged-need states are exercised reliably in every run. */
+const quizCase: fc.Arbitrary<QuizCase> = fc.oneof(
+  {
+    weight: 2,
+    arbitrary: fc.tuple(
+      game,
+      fc.array(action, { maxLength: 10 }),
+      effects,
+      effects
+    ),
+  },
+  {
+    weight: 1,
+    arbitrary: fc
+      .tuple(
+        visibleCounterGame,
+        fc.array(action, { maxLength: 5 }),
+        fc.array(validEffectSpec, { maxLength: 3 }),
+        fc.array(validEffectSpec, { maxLength: 3 })
+      )
+      .map(([g, before, cSpecs, wSpecs]): QuizCase => [
+        g,
+        before,
+        validEffectsFor(g, cSpecs),
+        validEffectsFor(g, wSpecs),
+      ]),
+  }
 );
 
 function step(g: TourGame, s: TourGameRunState, a: Action): TourGameRunState {
@@ -330,64 +408,58 @@ describe('tour game rules - properties', () => {
     expect(greyed).toBeGreaterThan(0);
   });
 
-  // A quiz - a typed input box or a choice of answers - is one thing for
-  // two possible outcomes: offered only when both could be paid, and a
-  // greyed quiz's needs must be exactly what makes both payable. Its
-  // answers are accepted or refused together, right and wrong alike:
-  // where only one outcome could be paid on its own (the case counted as
-  // `split`), refusing just the other would show which answer is right;
-  // where both are blocked at different prices (`priced`), the refusal
-  // must carry the same reason for either answer.
+  // Why this test matters: a quiz - a typed input box or a choice of
+  // answers - is one thing for two possible outcomes: offered only when
+  // both could be paid, and a greyed quiz's needs must be exactly what
+  // makes both payable. Its answers are accepted or refused together,
+  // right and wrong alike: where only one outcome could be paid on its
+  // own (the case counted as `split`), refusing just the other would show
+  // which answer is right; where both are blocked at different prices
+  // (`priced`), the refusal must carry the same reason for either answer.
   it('offers and accepts a quiz only as a whole, with needs that are exact', () => {
     let greyed = 0;
     let split = 0;
     let priced = 0;
     fc.assert(
-      fc.property(
-        game,
-        fc.array(action, { maxLength: 10 }),
-        effects,
-        effects,
-        (g, before, correct, wrong) => {
-          const s = reached(g, before);
-          const outcomes = { correct, wrong };
-          const both = (at: TourGameRunState) =>
-            answerQuiz(g, at, outcomes, true).ok &&
-            answerQuiz(g, at, outcomes, false).ok;
-          const alone = [correct, wrong].map(
-            (fx) => optionDisplay(g, s, { effects: fx }).shown === 'available'
-          );
-          if (alone[0] !== alone[1]) split += 1;
-          const reasons = [correct, wrong].map((fx) =>
-            JSON.stringify(availability(g, s, { effects: fx }))
-          );
-          if (!alone[0] && !alone[1] && reasons[0] !== reasons[1]) {
-            priced += 1;
-          }
-          // Refused alike down to the reason: a refusal that named each
-          // answer's own price would still tell them apart.
-          const right = answerQuiz(g, s, outcomes, true);
-          const wrongAnswer = answerQuiz(g, s, outcomes, false);
-          expect(right.ok).toBe(wrongAnswer.ok);
-          expect(right.ok ? null : right).toEqual(
-            wrongAnswer.ok ? null : wrongAnswer
-          );
-          const shown = quizDisplay(g, s, outcomes);
-          expect(shown.shown === 'available').toBe(both(s));
-          const needs = shown.shown === 'greyed' ? shown.needs : [];
-          if (needs.length > 0) greyed += 1;
-          expect(needs.length === 0 || both(meeting(s, needs))).toBe(true);
-          const partial = needs.map((_, k) =>
-            both(
-              meeting(
-                s,
-                needs.filter((__, j) => j !== k)
-              )
-            )
-          );
-          expect(partial.filter(Boolean)).toEqual([]);
+      fc.property(quizCase, ([g, before, correct, wrong]) => {
+        const s = reached(g, before);
+        const outcomes = { correct, wrong };
+        const both = (at: TourGameRunState) =>
+          answerQuiz(g, at, outcomes, true).ok &&
+          answerQuiz(g, at, outcomes, false).ok;
+        const alone = [correct, wrong].map(
+          (fx) => optionDisplay(g, s, { effects: fx }).shown === 'available'
+        );
+        if (alone[0] !== alone[1]) split += 1;
+        const reasons = [correct, wrong].map((fx) =>
+          JSON.stringify(availability(g, s, { effects: fx }))
+        );
+        if (!alone[0] && !alone[1] && reasons[0] !== reasons[1]) {
+          priced += 1;
         }
-      ),
+        // Refused alike down to the reason: a refusal that named each
+        // answer's own price would still tell them apart.
+        const right = answerQuiz(g, s, outcomes, true);
+        const wrongAnswer = answerQuiz(g, s, outcomes, false);
+        expect(right.ok).toBe(wrongAnswer.ok);
+        expect(right.ok ? null : right).toEqual(
+          wrongAnswer.ok ? null : wrongAnswer
+        );
+        const shown = quizDisplay(g, s, outcomes);
+        expect(shown.shown === 'available').toBe(both(s));
+        const needs = shown.shown === 'greyed' ? shown.needs : [];
+        if (needs.length > 0) greyed += 1;
+        expect(needs.length === 0 || both(meeting(s, needs))).toBe(true);
+        const partial = needs.map((_, k) =>
+          both(
+            meeting(
+              s,
+              needs.filter((__, j) => j !== k)
+            )
+          )
+        );
+        expect(partial.filter(Boolean)).toEqual([]);
+      }),
       { numRuns: 400 }
     );
     expect(greyed).toBeGreaterThan(0);
