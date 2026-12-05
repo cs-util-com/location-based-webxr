@@ -1,8 +1,7 @@
 /**
- * The speed dust (round-3 plan 2026-10-08-2345 D1; the owner, 2026-10-08:
- * "dust that streaks past the camera very fast, tied to the speed in metres
- * per second"). It replaced a world-fixed dust that clumped over the city
- * when he zoomed back out. Off by default; during a flight the streaks pour
+ * The speed dust: dust that streaks past the camera very fast, tied to the
+ * speed in metres per second. It replaced a world-fixed dust that clumped
+ * over the city when the camera zoomed back out. Off by default; during a flight the streaks pour
  * outward from where the camera is heading; a stopped or placed camera
  * draws nothing.
  */

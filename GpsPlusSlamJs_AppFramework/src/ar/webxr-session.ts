@@ -266,9 +266,7 @@ export function extractPoseFromViewer(
  * `startCameraFrameCapture({ captureSize })`.
  *
  * (Declared above the handle factory because the factory runs at module
- * evaluation — a later `const` would still be in its temporal dead zone.)
- *
- * @see the qr size accuracy and thin demo plan (WS-C)
+ * evaluation - a later `const` would still be in its temporal dead zone.)
  */
 export const DEFAULT_CAMERA_FRAME_CAPTURE_SIZE = 1024;
 

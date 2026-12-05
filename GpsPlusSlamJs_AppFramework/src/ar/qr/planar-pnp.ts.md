@@ -5,8 +5,7 @@
 OpenCV-free implementation of `qr-pose.ts`'s injected `SolvePnpSquare` for a
 centered planar square (the `SOLVEPNP_IPPE_SQUARE` case). Synchronous, no WASM,
 no worker, no async load — the OpenCV-free `SolvePnpSquare` (it replaced the
-removed `opencv-pnp.ts`). See the
-the planar pnp homography no opencv plan.
+removed `opencv-pnp.ts`).
 
 ## Public API
 

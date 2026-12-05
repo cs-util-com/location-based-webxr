@@ -13,8 +13,8 @@ import {
 } from './codec-dictionary';
 
 /**
- * P4/P5 of the QR payload-compression benchmark:
- * the EXECUTABLE DOCUMENTATION of the payload decision. After P5 this file
+ * The QR payload-compression benchmark:
+ * the EXECUTABLE DOCUMENTATION of the payload decision. After the decision this file
  * is TRIMMED to the winners plus their baselines — the full A0–A7 matrix
  * (including deflate/gzip/base45, all pruned) and the original H1–H5
  * verdicts live in the results doc

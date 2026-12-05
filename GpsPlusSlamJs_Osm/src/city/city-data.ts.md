@@ -70,7 +70,7 @@ missingTiles, missingHeights, elapsedMs }`, never rejects.
   - `landingProgress` counts only what the first delivery needs, the
     heights and the first rings' tiles, and reaches 1 once those were
     tried while the outer rings may still load: what a flight paces on
-    (on a cold arrival at Lucerne on 2026-10-13 the public
+    (on one cold arrival the public
     servers refused for 209 s and the outer ring held the landing).
     It equals `progress` when the first rings are every ring; an abort
     freezes it too.

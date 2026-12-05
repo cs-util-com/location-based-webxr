@@ -1,8 +1,7 @@
 /**
  * AbsoluteOrientationSensor capture (Generic Sensor API).
  *
- * Phase 1 of the AbsoluteOrientationSensor plan:
- * passive instrumentation that fuses accelerometer + gyroscope + magnetometer
+ * Passive instrumentation that fuses accelerometer + gyroscope + magnetometer
  * into an Earth-referenced (ENU) quaternion, captured per GPS event as an
  * independent north reference. No production behaviour change.
  *

@@ -6,10 +6,11 @@ the globe lab's `dust=1`.
 
 The first dust (2026-10-08, a world-fixed
 field, `globe-space-dust.ts`) was buggy and ugly: it clumped over
-the city when he zoomed back out (a box that grows with the altitude never
-wrapped a single point) and carried no sense of speed (its screen motion
-was speed over altitude, nearly constant on a logarithmic descent). He
-asked for a screen-space effect tied to the speed in metres per second.
+the city when the camera zoomed back out (a box that grows with the
+altitude never wrapped a single point) and carried no sense of speed (its
+screen motion was speed over altitude, nearly constant on a logarithmic
+descent). The replacement is a screen-space effect tied to the speed in
+metres per second.
 
 ## Public API
 

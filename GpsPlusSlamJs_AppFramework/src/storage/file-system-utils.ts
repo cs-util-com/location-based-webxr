@@ -38,8 +38,7 @@ export function formatFrameFilename(index: number): string {
  * recordings. Renamed from {@link LEGACY_SESSION_IMAGES_DIR} so an exported ZIP
  * is a textbook COLMAP tree (`images/frame-NNNNNN.jpg` next to `sparse/0/`).
  * Both the OPFS write path and the recorder's persisted `imageFile` value must
- * use THIS constant so a recording stays self-consistent (COLMAP export plan
- * Q5, the colmap export plan).
+ * use THIS constant so a recording stays self-consistent.
  */
 export const SESSION_IMAGES_DIR = 'images';
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The packed depth sample of scan pass S2:
+The packed depth sample:
 a recorded `recording/recordDepthSample` action whose point grid is written
 as bytes inside the action's JSON, about 17-18 times smaller per sample than
 the JSON form, and read back to exactly the points the JSON form gave.
@@ -43,7 +43,7 @@ the JSON form, and read back to exactly the points the JSON form gave.
     `rgb`.
     A depth of -0 is written as 0, as JSON writes it.
 - **Old readers.** `points: []` stays in the packed payload, so a reader
-  built before S2 sees a sample with no depth: every consumer copes (the
+  built before the packed form sees a sample with no depth: every consumer copes (the
   occupancy grid loops zero times, the depth-grid lookup degrades, the QR
   size from depth needs 3 points).
 - **The writer reads only.** The store holds the payload by reference and

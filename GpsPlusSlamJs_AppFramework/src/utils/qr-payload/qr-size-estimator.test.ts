@@ -8,9 +8,9 @@ import {
 } from './qr-size-estimator';
 
 /**
- * P1 of the QR payload-compression benchmark plan.
+ * The first step of the QR payload-compression benchmark.
  *
- * The estimator is the benchmark's *metric* — every later phase (P2–P5)
+ * The estimator is the benchmark's *metric* - every later step
  * ranks candidates by its output, so these tests pin it against hand-derived
  * spec values AND against the `qrcode` npm package as an independent oracle
  * (decision D6: strict version equality, no tolerance band).

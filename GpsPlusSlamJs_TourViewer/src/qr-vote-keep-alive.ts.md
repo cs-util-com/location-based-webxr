@@ -2,16 +2,12 @@
 
 ## Purpose
 
-The scanned code's keep-alive (Tour Viewer authoring plan
-the tour viewer authoring recording anchoring and editing plan
-§3.2, milestone M2b; owner decisions D8/D9): from a scan's FIRST voted lock
+The scanned code's keep-alive: from a scan's FIRST voted lock
 on, re-vote after every device GPS fix from the stable pose of the code's
 latest voted lock, so the code holds the alignment for about two minutes
 after its last lock and then hands it back to GPS gradually. During the
 scan's own burst (the budget's 10 voted locks, ~1.25 s) its rings ride
-along with the lock votes; after it they are the code's only votes. (The
-docs once said "after the budget is spent".)
-The schedule is the measured one.
+along with the lock votes; after it they are the code's only votes.
 Pure: every time is an argument.
 
 ## Public API

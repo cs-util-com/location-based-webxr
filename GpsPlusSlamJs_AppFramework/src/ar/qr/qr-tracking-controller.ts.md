@@ -1,7 +1,6 @@
 # qr-tracking-controller.ts
 
-**Purpose:** The reusable orchestration "brain" of the QR demonstrator —
-Phase 6 of the QR-code detection & tracking plan.
+**Purpose:** The reusable orchestration "brain" of the QR demonstrator.
 Wires front-end → level fetch → pose solve → GPS-vote bridge at a throttled,
 coalesced cadence and exposes an async-status state machine for the UI.
 
@@ -139,4 +138,4 @@ imageHeight, intrinsics }`, eight fields (seven until M3b b3; the line
   [qr-level.ts.md](qr-level.ts.md), [qr-gps-vote.ts.md](qr-gps-vote.ts.md),
   [detection-scheduler.ts.md](detection-scheduler.ts.md), and optionally
   [qr-occupancy-check.ts.md](qr-occupancy-check.ts.md). Consumed by the Recorder
-  demonstrator (Phase 6c).
+  demonstrator.

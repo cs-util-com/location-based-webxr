@@ -131,8 +131,7 @@ export interface CompassDebugOptions {
   /**
    * 2026-07-19 field-test combo (`setCompassExperimentEnabled`): rotation
    * prior + trust tolerance 15° + C′ compass-guided pair selection. The combo
-   * lives in the library; this is a single boolean. Default OFF. See the
-   * private repo's compass-experiment recorder enablement plan.
+   * lives in the library; this is a single boolean. Default OFF.
    */
   experiment: boolean;
   /**

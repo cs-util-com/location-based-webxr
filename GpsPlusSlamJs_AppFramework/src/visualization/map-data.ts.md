@@ -25,9 +25,7 @@ This model owns only the genuinely-shared SLAM/GPS trajectory layers. **Referenc
 points are a recorder concept and are NOT modelled here** — the recorder draws
 them via its own [`ui/draw-ref-point-markers.ts`](../../../GpsPlusSlamJs_RecorderApp/src/ui/draw-ref-point-markers.ts)
 helper, keeping the framework ref-point-agnostic and the dependency direction
-(recorder → framework) intact. See the
-Phase 3 plan
-§ Step 5.
+(recorder → framework) intact.
 
 ## Invariants & assumptions
 

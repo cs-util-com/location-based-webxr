@@ -69,13 +69,19 @@ resources reused across calls, distinct resources per (color, radius),
 empty-input cleanup, idempotent update on unchanged coords, and
 duplicate-id deduplication (no orphaned meshes).
 
+## Design
+
+- The design moves from stateful "manager" classes to reconcilers: it
+  replaces the framework's old `GpsAnchoredMeshManager` class.
+- It lives in the recorder, not the framework: its only caller is the
+  recorder's reference-point visualizer, and reference points are a
+  recorder concept the framework does not model.
+
 ## Related docs
 
-- [`ref-point-visualizer.ts`](ref-point-visualizer.ts.md) — the only
+- [`ref-point-visualizer.ts`](ref-point-visualizer.ts.md) - the only
   current caller; rewritten to hold one handle map per colour.
-- The design moves from stateful "manager" classes to reconcilers.
-- It lives in the recorder, not the framework.
-- GpsAnchor port plan -
+- [`gps-anchor.ts`](../../../GpsPlusSlamJs_AppFramework/src/visualization/gps-anchor.ts.md) -
   the single-object counterpart for cases where the user cares about
   visual stability (`'snap-when-offscreen'` UX) rather than bulk-mesh
   efficiency.

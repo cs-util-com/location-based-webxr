@@ -1,7 +1,6 @@
 # qr-pose.ts
 
-**Purpose:** Pure, device-free, OpenCV-free pose math for QR-code 3D tracking —
-Phase 1 of the QR-code detection & tracking plan.
+**Purpose:** Pure, device-free, OpenCV-free pose math for QR-code 3D tracking.
 It turns the 4 detected QR corners (pixels) into the QR's rigid pose in
 raw-WebXR/"odom" space, so every later phase (the GPS-vote bridge, the
 occupancy self-check, the on-device verification gate) shares one set of
@@ -123,5 +122,5 @@ if (solution) placeUnderArWorldGroup(solution.qrPoseWorld);
 - The injected `SolvePnpSquare` is implemented by the pure-JS
   [planar-pnp.ts.md](planar-pnp.ts.md) (`PlanarPnpSquare`, IPPE) — synchronous,
   no OpenCV/WASM/worker.
-- `qrPoseWorld` feeds the synthetic GPS-vote bridge (Phase 5) and the occupancy
-  plausibility self-check (Phase 4).
+- `qrPoseWorld` feeds the synthetic GPS-vote bridge and the occupancy
+  plausibility self-check.
