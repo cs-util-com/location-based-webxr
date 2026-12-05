@@ -45,10 +45,16 @@ spanMs, lnAltitudePerMs, floorM, axis, radiansPerMs }`.
   - It starts at the camera's speed, measured by a difference over
     `differenceWindow` (see "Velocities" below).
   - Its timing is described under "How it works". Its options are a
-    flight's without a duration (`ReplanOptions`): the duration follows
-    from the camera's speed. A caller's own duration flew a cruise its ramp
-    was not sized for (4 s where the replan's own was 8 s). One passed
-    past the type is dropped before any planning, the probe included.
+    flight's without those it computes itself (`ReplanOptions`): the
+    duration and the ramp follow from the camera's speed, which is the
+    start speed, and the timing says whether it brakes. A caller's own
+    duration flew a cruise its ramp was not sized for (4 s where the
+    replan's own was 8 s). One of these passed past the type is dropped
+    before any planning, the probe included (it threw for a value
+    `planFlight` refuses). The others (`settleFactor`, `viewLandingM`, the
+    beta and landing angle, `groundM`) are honoured; `settleLength` is
+    honoured for a new place; for the same destination the old flight's
+    settle is kept (at most the new path's length).
   - From rest (after the landing) it takes the default duration and has no
     join.
   - RangeError for a time that is not finite, or one before the flight

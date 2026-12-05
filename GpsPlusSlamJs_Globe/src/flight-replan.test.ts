@@ -1297,22 +1297,60 @@ describe("a replan's duration", () => {
     expect(asked.path.durationMs).toBe(own.path.durationMs);
   });
 
-  it("plans with no duration from its caller, even one past the type", () => {
-    // A caller in plain JavaScript can still pass one: the replan must not
-    // plan with it anywhere, not even to measure the new path.
+  // The options a replan computes itself (its duration, its start speed,
+  // its ramp and whether it brakes), each with a value `planFlight`
+  // refuses. A caller in plain JavaScript can still pass one: the replan
+  // must not plan with it anywhere, not even to measure the new path,
+  // which threw for each.
+  const owned = [
+    { durationMs: -1 },
+    { startSpeed: -1 },
+    { rampMs: -1 },
+    { rampFromShare: 1.5 },
+    { brake: true },
+  ];
+  for (const stray of owned) {
+    it(`plans with none of its own options from its caller, even past the type: ${JSON.stringify(stray)}`, () => {
+      const flight = flyFrom(NEW_YORK, BERN);
+      const target = orbitPose(WGS84_ELLIPSOID, BERN);
+      const own = retargetFlight(flight, 7_000, target, { landingM: 2 * KM });
+      const asked = retargetFlight(flight, 7_000, target, {
+        landingM: 2 * KM,
+        ...(stray as object),
+      });
+      expect(asked.path.durationMs).toBe(own.path.durationMs);
+      for (const t of [7_000, 7_100, 9_000, asked.endsAtMs]) {
+        expect(flightCameraAt(asked, t).position).toEqual(
+          flightCameraAt(own, t).position,
+        );
+      }
+    });
+  }
+
+  it("takes none of its own options by its type", () => {
+    // The type check (typecheck:tests) is the test: each option below is
+    // an error at the call site. At run time each is dropped.
     const flight = flyFrom(NEW_YORK, BERN);
     const target = orbitPose(WGS84_ELLIPSOID, BERN);
     const own = retargetFlight(flight, 7_000, target, { landingM: 2 * KM });
-    const asked = retargetFlight(flight, 7_000, target, {
-      landingM: 2 * KM,
-      // @ts-expect-error a replan's duration is its own
-      durationMs: -1,
-    });
-    expect(asked.path.durationMs).toBe(own.path.durationMs);
-    for (const t of [7_000, 7_100, 9_000, asked.endsAtMs]) {
-      expect(flightCameraAt(asked, t).position).toEqual(
-        flightCameraAt(own, t).position,
-      );
+    const asked = [
+      retargetFlight(flight, 7_000, target, {
+        landingM: 2 * KM,
+        // @ts-expect-error a replan's start speed is the camera's
+        startSpeed: 1,
+      }),
+      // @ts-expect-error a replan's ramp is its own
+      retargetFlight(flight, 7_000, target, { landingM: 2 * KM, rampMs: 1 }),
+      retargetFlight(flight, 7_000, target, {
+        landingM: 2 * KM,
+        // @ts-expect-error a replan's ramp is its own
+        rampFromShare: 0.5,
+      }),
+      // @ts-expect-error a replan brakes as its timing says
+      retargetFlight(flight, 7_000, target, { landingM: 2 * KM, brake: true }),
+    ];
+    for (const f of asked) {
+      expect(f.path.durationMs).toBe(own.path.durationMs);
     }
   });
 });
