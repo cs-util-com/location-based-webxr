@@ -21,6 +21,8 @@ indexed obstacles without repeating the cell-scan loop.
 
 ## Tests
 
+- `test-utils/obstacle-index.test.ts` (same instance across N cells yields one
+  entry with N cells; distinct instances sharing a feature key stay separate).
 - Used by `nav/obstacles.test.ts` (whole-obstacle comparison under
   `clipWaterTo`, plus feature-membership checks),
   `testdata/sites/site-invented-roof-obstacles.test.ts` (per-feature height
