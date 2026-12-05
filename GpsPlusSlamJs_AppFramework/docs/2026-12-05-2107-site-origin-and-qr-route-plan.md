@@ -109,7 +109,7 @@ The production code holds `gps.csutil.com` in these places. They fall into four 
   - A deploy check in `scripts/build-site.mjs` runs it against the built `dist-site/index.html`, so a deploy that lost the forward fails before it goes live. This is the precedent of `scripts/splat-csp-deploy.mjs`.
   - A SiteWorker test runs it if the edge route of milestone 5 is built.
 
-### The SiteWorker edge route (conditional, milestone 5)
+### The SiteWorker edge route (milestone 5, dropped)
 
 - `GpsPlusSlamJs_SiteWorker/src/qr-launch-forward.ts`: `qrLaunchForward(request): Response | null`.
   - It applies to GET and HEAD with pathname exactly `/` and `searchParams.has("qr")`.
@@ -124,7 +124,7 @@ The production code holds `gps.csutil.com` in these places. They fall into four 
 
 ### What Landing keeps
 
-- **Without milestone 5 (recommended default):** the Landing script stays the one implementation, tested in the fast gate and at deploy. Its comment drops the private references (`index.html:55-60`) and states the duty in public terms. Landing `README.md` and `index.html.md` gain a section "Permanent duty: the `?qr=` forward".
+- **Without milestone 5 (chosen):** the Landing script stays the one implementation, tested in the fast gate and at deploy. Its comment drops the private references (`index.html:55-60`) and states the duty in public terms. Landing `README.md` and `index.html.md` gain a section "Permanent duty: the `?qr=` forward".
 - **With milestone 5:** the script stays unchanged as the fallback. It still serves the Landing dev server and every e2e run, and it catches a later edit that drops `/` from `run_worker_first`. Both executors run the same case table, so the two cannot drift. It is never removed: it costs six lines and guards a permanent duty.
 
 ## 3. Milestones
@@ -197,9 +197,9 @@ Each is one pull request, far below 100 files. The order keeps `/?qr=` working a
   - The OsmTiles change is a rename inside the same comparison. It ships with the next manual `wrangler deploy` of OsmTiles, which this plan does not trigger.
 - **Rollout:** any time after milestone 2.
 
-### Milestone 5 (conditional): the SiteWorker edge route
+### Milestone 5 (dropped): the SiteWorker edge route
 
-- **Gate:** build only if the account is on a Workers plan without the daily cap, or if it is decided that printed codes may share the worker's request budget. Otherwise drop it: after milestone 1 the forward is already tested where it is served, and the edge route would add a failure mode.
+- **Gate:** not built. Printed codes must not share the worker's request budget, so the forward stays in the Landing script, tested where it is served by milestone 1; the section stays as the record of the option and why it was dropped.
 - **What it changes** (about 7 files):
   - `qr-launch-forward.ts`, with sidecar and test.
   - `site-worker.ts`, with sidecar and test.
@@ -265,7 +265,7 @@ Each is one pull request, far below 100 files. The order keeps `/?qr=` working a
 
 ## 6. Open questions for the reviewer
 
-- **Is the account on Workers Free or Paid?** It decides milestone 5.
+- **Is the account on Workers Free or Paid?** It decides milestone 5. Answered: milestone 5 is not built, on either Workers plan. Printed codes must not share the request budget of the Drive proxy, so the Landing script stays the one implementation of the forward, tested by milestone 1.
   - Paid removes the `429` exposure.
   - Free makes milestone 5 a trade of availability for structure. The recommendation is then to drop it.
 - **Should `QR_LAUNCH_HOSTS` also accept `gps-plus-slam.csutil.workers.dev`?** No code was printed with it, as far as the code shows (every printer uses the default base), but a hand-made code could have been. The grow-only rule makes adding it cheap and removing it later impossible.
@@ -279,8 +279,8 @@ Each is one pull request, far below 100 files. The order keeps `/?qr=` working a
 - Milestone 2: about 10 files, about 250 lines.
 - Milestone 3: about 14 files; about 150 lines added and about 150 removed (net near zero).
 - Milestone 4: about 6 files, about 150 lines.
-- Milestone 5 (conditional): about 7 files, about 250 lines, plus the preview probe.
-- Total: 4 pull requests (5 with the conditional one), about 40 to 47 files, about 1 000 to 1 250 lines including tests and sidecars. No migration and no change to any printed string.
+- Milestone 5 (dropped): about 7 files, about 250 lines, plus the preview probe.
+- Total: 4 pull requests (milestone 5 dropped), about 40 to 47 files, about 1 000 to 1 250 lines including tests and sidecars. No migration and no change to any printed string.
 
 ## Related plans
 
