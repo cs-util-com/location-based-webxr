@@ -1,6 +1,6 @@
 # A skinned sphere under a scaled anchor chain - followup
 
-Status: open. Filed 2026-12-04.
+Status: done (radius fix); centre fix not taken, see Outcome. Filed 2026-12-04.
 
 ## What happens
 
@@ -33,3 +33,27 @@ Status: open. Filed 2026-12-04.
   is the same for every turn `R`.
 - Test first: a rigid-move case under a parent with non-uniform scale,
   turned as in the example, that fails before the fix.
+
+## Outcome
+
+- Radius: done. `inverseFrameStretch` bounds an inverse world matrix from
+  the Gram matrix of its rows, the same for every turn above the chain. The
+  column bound was used in more places than the skinned sphere, and all of
+  them now take the row bound: the anchor frame (world-scaled sprites and
+  skinned parts), the parent frame (constant-size sprites), a merge root's
+  frame and the cap merge. Each path has a test in
+  `anchor-visibility.property.test.ts` that bisects where a part leaves the
+  view under a parent scaled (1, 2, 1), before and after a world turn; all
+  six moved before the change (by 0.03 to 2.5 m), none moves now. The
+  rigid-move property now also draws chains with non-uniform scale and
+  shear.
+- Centre: not taken. With the row bound the box's ball radii no longer turn
+  with the world, so dropping the factor changes no invariance; it only
+  changes how tight the sphere is. Measured with the leaving edge seen from
+  200 m, 200 random skinned parts per chain: under a uniformly scaled chain
+  dropping it made the sphere looser (up to 32.5 % at scale 10, 8.3 % at
+  scale 2, 2 % at 0.5, never tighter by more than 1.4 %), under random
+  non-uniform scale (0.3 to 3 per axis) the ratio ranged 0.841 to 1.026
+  (mean 0.996). Without the factor bone positions (scaled into the frame)
+  and ball radii (not scaled) are out of proportion, which a uniform scale
+  shows plainly. The factor stays, with a comment saying why.

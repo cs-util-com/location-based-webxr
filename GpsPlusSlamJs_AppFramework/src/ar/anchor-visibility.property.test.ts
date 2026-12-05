@@ -395,13 +395,35 @@ function buildPart(
   return object;
 }
 
-function buildScene(spec: SceneSpec): BuiltScene {
+/**
+ * A linear map put between the world and the anchor parent: a turn, a
+ * non-uniform scale, then another turn (a shear when the turns differ).
+ */
+interface ChainStretch {
+  readonly rot: number[];
+  readonly scale: number[];
+  readonly shear: number[];
+}
+
+const chainArb = fc.record({ rot: euler, scale: scale3, shear: euler });
+
+function buildScene(spec: SceneSpec, chain?: ChainStretch | null): BuiltScene {
   const scene = new THREE.Scene();
   const world = new THREE.Group();
   scene.add(world);
   const parent = new THREE.Group();
   applyTRS(parent, spec.parentPos, spec.parentRot);
-  world.add(parent);
+  if (chain) {
+    const outer = new THREE.Group();
+    applyTRS(outer, [0, 0, 0], chain.rot, chain.scale);
+    const inner = new THREE.Group();
+    applyTRS(inner, [0, 0, 0], chain.shear);
+    world.add(outer);
+    outer.add(inner);
+    inner.add(parent);
+  } else {
+    world.add(parent);
+  }
   const anchor = new THREE.Group();
   applyTRS(anchor, spec.anchorPos, spec.anchorRot);
   parent.add(anchor);
@@ -767,13 +789,61 @@ describe('anchor-visibility properties', () => {
   });
 
   it('a rigid move of everything above the anchor parent and the camera leaves the answer unchanged', () => {
+    // Why: the answer is computed in the anchor's parent frame, so moving
+    // the world above it must not change it, for a rigid chain and for one
+    // with non-uniform scale or shear between the world and the parent.
     fc.assert(
-      fc.property(sceneArb(12), vec3(5000), euler, (spec, pos, rot) => {
-        const [before, after] = answersAroundRigidMove(spec, pos, rot);
-        expect(after).toBe(before);
-      }),
+      fc.property(
+        sceneArb(12),
+        fc.option(chainArb, { nil: null }),
+        vec3(5000),
+        euler,
+        (spec, chain, pos, rot) => {
+          const [before, after] = answersAroundRigidMove(spec, pos, rot, chain);
+          expect(after).toBe(before);
+        }
+      ),
       { numRuns: 100 }
     );
+  });
+
+  describe('where a part leaves the view does not move when the world turns above a stretched parent', () => {
+    // Why these tests matter: every bound carried into the anchor's (or a
+    // merge root's) frame is scaled by a stretch bound of the inverse world
+    // matrix. Taken from its columns, that bound turns with the world: under
+    // a parent scaled (1, 2, 1), a turn putting the parent's y axis along
+    // (1, 1, 1) / sqrt(3) raises it from 1 to about 1.118, so the sphere
+    // grew and the camera position at which the part leaves the view moved.
+    // A boolean flip needs a part right at a side plane, which random
+    // scenes rarely make, so each case bisects that position instead: one
+    // per path that carries a world radius into a frame.
+    const turned = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1, 1, 1).normalize()
+    );
+    const parts: Record<string, (anchor: THREE.Object3D) => void> = {
+      'a skinned part': (anchor) => anchor.add(posedSkinnedPart()),
+      'a world-scaled sprite': (anchor) => anchor.add(sprite(true, 0.8)),
+      'a constant-size sprite': (anchor) => anchor.add(sprite(false, 0.05)),
+      'a skinned part under a merge root': (anchor) =>
+        anchor.add(mergeRootOf(posedSkinnedPart())),
+      'a sprite under a merge root': (anchor) =>
+        anchor.add(mergeRootOf(sprite(true, 0.8))),
+      'sprites merged over the sphere cap': (anchor) => {
+        for (let i = 0; i < 40; i += 1) {
+          const s = sprite(true, 0.3);
+          s.position.set((i % 8) * 0.1, Math.floor(i / 8) * 0.1, 0);
+          anchor.add(s);
+        }
+      },
+    };
+    for (const [name, add] of Object.entries(parts)) {
+      it(name, () => {
+        const before = leavingEdge(add, new THREE.Quaternion());
+        const after = leavingEdge(add, turned);
+        expect(after).toBeCloseTo(before, 9);
+      });
+    }
   });
 
   it('a rigid move leaves a posed skinned part answered the same (seed -1063494343)', () => {
@@ -873,9 +943,10 @@ const RIGID_SKINNED_CASE: SceneSpec = {
 function answersAroundRigidMove(
   spec: SceneSpec,
   pos: number[],
-  rot: number[]
+  rot: number[],
+  chain: ChainStretch | null = null
 ): [boolean, boolean] {
-  const built = buildScene(spec);
+  const built = buildScene(spec, chain);
   weightsSummingToOne(built.scene);
   built.mutateLive();
   const before = predicate(built, createAnchorBoundsCache(), false);
@@ -900,4 +971,78 @@ function weightsSummingToOne(root: THREE.Object3D): void {
       weights.setXY(i, 1 - f, f);
     }
   });
+}
+
+/**
+ * The camera's x offset at which `add`'s part leaves its view, with the
+ * world turned by `turn` above a parent scaled (1, 2, 1). The camera sits
+ * in the world, looking along -z at the anchor 5 m ahead; sliding it along
+ * x takes the part out through the left side plane, so the answer is in
+ * below the returned offset and out above it (both ends are checked).
+ */
+function leavingEdge(
+  add: (anchor: THREE.Object3D) => void,
+  turn: THREE.Quaternion
+): number {
+  const scene = new THREE.Scene();
+  const world = new THREE.Group();
+  world.position.set(30, -12, 7);
+  world.quaternion.copy(turn);
+  scene.add(world);
+  const parent = new THREE.Group();
+  parent.scale.set(1, 2, 1);
+  world.add(parent);
+  const anchor = new THREE.Group();
+  anchor.position.set(0, 0, -5);
+  parent.add(anchor);
+  add(anchor);
+  weightsSummingToOne(scene);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  world.add(camera);
+  const inAt = (x: number): boolean => {
+    camera.position.x = x;
+    scene.updateMatrixWorld(true);
+    const view = updateAnchorView(createAnchorView(), camera);
+    return isAnchorInView(view, anchor, {
+      marginDeg: 0,
+      cache: createAnchorBoundsCache(),
+      nowMs: 0,
+    });
+  };
+  let lo = 0;
+  let hi = 60;
+  expect([inAt(lo), inAt(hi)]).toEqual([true, false]);
+  for (let i = 0; i < 64; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (inAt(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The posed skinned part of the seed case, its bones scaled unevenly. */
+function posedSkinnedPart(): THREE.SkinnedMesh {
+  const spec = RIGID_SKINNED_CASE.parts[0] as Extract<
+    PartSpec,
+    { kind: 'skinned' }
+  >;
+  const { mesh, pose } = skinnedPart(spec);
+  pose();
+  return mesh;
+}
+
+function sprite(attenuation: boolean, size: number): THREE.Sprite {
+  const s = new THREE.Sprite(
+    new THREE.SpriteMaterial({ sizeAttenuation: attenuation })
+  );
+  s.scale.set(size, size * 0.6, 1);
+  return s;
+}
+
+function mergeRootOf(child: THREE.Object3D): THREE.Group {
+  const root = new THREE.Group();
+  root.rotation.set(0.3, -0.5, 0.2);
+  root.add(child);
+  mergeForAnchorBounds(root);
+  return root;
 }
