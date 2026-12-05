@@ -1,4 +1,5 @@
 # `angleDiffDeg` and the framework's `bearingDeltaDeg`: one quantity, two boundaries
+nStatus: done.
 
 - **What:** `src/editor3d/gizmo-maths.ts` keeps its own signed bearing
   difference, `angleDiffDeg(a, b)`, in [-180, 180). The framework's
@@ -18,3 +19,9 @@
 - **Suggested change:** make `angleDiffDeg(a, b)` return
   `bearingDeltaDeg(b, a)` (or call that directly at its two callers), update
   the boundary assertions and both sidecars.
+- **Done:** `angleDiffDeg(a, b)` returns `bearingDeltaDeg(b, a)`; its
+  export and signature stay, as the property tests and the two callers use
+  it. The half-turn assertions in `gizmo-maths.test.ts` changed with it
+  (-180 to +180, written first and seen failing), and a new case pins a
+  half-turn bend at +max (it was -max) and a half-turn heading (unchanged).
+  Both sidecars say a half turn lands on +180.
