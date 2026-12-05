@@ -1,0 +1,1967 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1220" />
+    <title>Recording result in 3D, variant C: replay</title>
+    <!--
+      Throwaway prototype, variant C of the Recorder's result screen in 3D:
+      the camera flies along the walk on its own, a timeline can be scrubbed,
+      and the point cloud, photo spots, the tracking gap and the loop
+      closures appear as the walk passes them. Synthetic data only, made in
+      code below. Not wired into the app; every action is faked.
+      URL parameters: ?walk=150|1000|5000 (metres), ?autoplay=0.
+    -->
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --card: rgba(15, 23, 42, 0.88);
+        --line: rgba(148, 163, 184, 0.22);
+        --text: #f1f5f9;
+        --muted: #a5b4c8;
+        --path: #22d3ee;
+        --ok: #a3e635;
+        --warn: #fbbf24;
+        --bad: #f87171;
+        --green: #16a34a;
+        --blue: #2563eb;
+        --safe-b: env(safe-area-inset-bottom, 0px);
+        --safe-t: env(safe-area-inset-top, 0px);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.35 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        overflow: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+      }
+      #c {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      #nogl {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+        text-align: center;
+        color: var(--muted);
+      }
+      #nogl[hidden] {
+        display: none;
+      }
+      .card {
+        position: fixed;
+        background: var(--card);
+        border: 1px solid var(--line);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        z-index: 2;
+      }
+
+      /* Summary card at the top: the verdict at a glance. */
+      #top {
+        top: calc(8px + var(--safe-t));
+        left: 8px;
+        right: 8px;
+        border-radius: 16px;
+        padding: 10px 12px 10px;
+      }
+      .head {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .head > div {
+        flex: 1;
+        min-width: 0;
+      }
+      h1 {
+        font-size: 1.15rem;
+        margin: 0;
+        line-height: 1.25;
+      }
+      .sub {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      .icon-btn {
+        width: 44px;
+        height: 44px;
+        margin: -4px -4px 0 0;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        font-size: 1.5rem;
+        line-height: 1;
+      }
+      .icon-btn:active {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0 8px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px 3px 8px;
+        border-radius: 999px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .chip::before {
+        content: '';
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .chip.ok {
+        color: var(--ok);
+      }
+      .chip.warn {
+        color: var(--warn);
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        margin: 0;
+      }
+      .stats div {
+        min-width: 0;
+      }
+      .stats dt {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      .stats dd {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* Bottom sheet: replay controls under the thumb, then the actions. */
+      #sheet {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        border-radius: 18px 18px 0 0;
+        border-bottom: 0;
+        padding: 10px 12px calc(10px + var(--safe-b));
+      }
+      .cap-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+      }
+      #caption {
+        flex: 1;
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #caption.photo {
+        color: var(--warn);
+      }
+      #caption.gap {
+        color: var(--bad);
+      }
+      #caption.loop {
+        color: var(--ok);
+      }
+      .link-btn {
+        border: 0;
+        background: transparent;
+        color: var(--path);
+        font-weight: 700;
+        padding: 6px 4px 6px 10px;
+        min-height: 40px;
+      }
+      .tl-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .play {
+        flex: none;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        border: 0;
+        background: var(--path);
+        color: #04202a;
+        display: grid;
+        place-items: center;
+      }
+      .play svg {
+        width: 26px;
+        height: 26px;
+      }
+      .scrub {
+        position: relative;
+        flex: 1;
+        height: 48px;
+      }
+      .track {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        top: 50%;
+        height: 10px;
+        margin-top: -5px;
+        border-radius: 5px;
+        background: rgba(148, 163, 184, 0.28);
+      }
+      .fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        border-radius: 5px;
+        background: var(--path);
+      }
+      .mk {
+        position: absolute;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+      .mk.photo {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--warn);
+        top: -6px;
+      }
+      .mk.loop {
+        width: 11px;
+        height: 11px;
+        background: var(--ok);
+        transform: translate(-50%, -50%) rotate(45deg);
+        top: 16px;
+      }
+      .mk.gap {
+        height: 14px;
+        background: var(--bad);
+        transform: translateY(-50%);
+        border-radius: 2px;
+        min-width: 5px;
+      }
+      #range {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        -webkit-appearance: none;
+        appearance: none;
+        touch-action: none;
+      }
+      #range::-webkit-slider-runnable-track {
+        background: transparent;
+        height: 48px;
+      }
+      #range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 28px;
+        height: 28px;
+        margin-top: 10px;
+        border-radius: 50%;
+        background: #fff;
+        border: 5px solid var(--path);
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+      }
+      #range::-moz-range-track {
+        background: transparent;
+      }
+      #range::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #fff;
+        border: 5px solid var(--path);
+      }
+      .view-btn {
+        flex: none;
+        width: 64px;
+        height: 48px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.06);
+        font-weight: 700;
+        font-size: 0.95rem;
+      }
+      .tl-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 0 0 0 66px;
+        margin: -2px 74px 8px 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .legend {
+        display: flex;
+        gap: 10px;
+        white-space: nowrap;
+      }
+      .legend i {
+        font-style: normal;
+      }
+      .lg-photo {
+        color: var(--warn);
+      }
+      .lg-loop {
+        color: var(--ok);
+      }
+      .lg-gap {
+        color: var(--bad);
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+      }
+      .act {
+        min-height: 58px;
+        border: 0;
+        border-radius: 14px;
+        background: #334155;
+        font-weight: 700;
+        font-size: 0.95rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 6px 4px;
+        line-height: 1.15;
+      }
+      .act svg {
+        width: 22px;
+        height: 22px;
+      }
+      .act.primary {
+        background: var(--green);
+      }
+      .act.blue {
+        background: var(--blue);
+      }
+      .act:active,
+      .play:active,
+      .view-btn:active {
+        filter: brightness(1.2);
+      }
+
+      /* More menu (logs, and the prototype's own controls). */
+      #menu {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        background: rgba(2, 6, 23, 0.55);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+      #menu[hidden] {
+        display: none;
+      }
+      .menu-card {
+        width: 100%;
+        max-width: 520px;
+        background: #111a2e;
+        border: 1px solid var(--line);
+        border-radius: 18px 18px 0 0;
+        padding: 8px 12px calc(12px + var(--safe-b));
+      }
+      .menu-card button,
+      .menu-card a {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 52px;
+        border: 0;
+        background: transparent;
+        text-align: left;
+        font-size: 1.05rem;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--line);
+        color: var(--text);
+        text-decoration: none;
+      }
+      .menu-card h2 {
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin: 14px 8px 4px;
+        font-weight: 600;
+      }
+      .proto-row {
+        display: flex;
+        gap: 6px;
+        padding: 0 4px;
+      }
+      .proto-row a {
+        flex: 1;
+        justify-content: center;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        min-height: 44px;
+      }
+      .proto-row a[aria-current='true'] {
+        border-color: var(--path);
+        color: var(--path);
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        top: 40%;
+        transform: translate(-50%, -50%);
+        max-width: min(90vw, 420px);
+        background: #e2e8f0;
+        color: #0f172a;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-weight: 600;
+        z-index: 6;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s;
+      }
+      #toast.show {
+        opacity: 1;
+      }
+
+      /* Phone in landscape: one column on the right, the 3D view on the left. */
+      @media (orientation: landscape) and (max-height: 540px) {
+        #top {
+          top: 6px;
+          right: 6px;
+          left: auto;
+          width: 360px;
+          padding: 8px 10px;
+        }
+        .chips {
+          margin: 4px 0;
+        }
+        .stats dd {
+          font-size: 1.1rem;
+        }
+        #sheet {
+          left: auto;
+          right: 6px;
+          bottom: 6px;
+          width: 360px;
+          border-radius: 16px;
+          border-bottom: 1px solid var(--line);
+          padding: 6px 10px 8px;
+        }
+        .legend {
+          display: none;
+        }
+        .act {
+          min-height: 48px;
+          flex-direction: row;
+          gap: 6px;
+        }
+        .act svg {
+          display: none;
+        }
+      }
+      /* Desktop: the same cards, floating and narrower. */
+      @media (min-width: 900px) and (min-height: 541px) {
+        #top {
+          right: auto;
+          width: 400px;
+          top: 16px;
+          left: 16px;
+        }
+        #sheet {
+          left: 50%;
+          right: auto;
+          bottom: 16px;
+          width: 560px;
+          transform: translateX(-50%);
+          border-radius: 18px;
+          border-bottom: 1px solid var(--line);
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="c" aria-label="3D replay of the recorded walk"></canvas>
+      <div id="nogl" hidden>
+        <p>
+          This phone cannot draw the 3D view. The recording is saved: share it
+          or open it in the editor.
+        </p>
+      </div>
+    </div>
+
+    <header id="top" class="card">
+      <div class="head">
+        <div>
+          <h1>Walk recorded</h1>
+          <p class="sub" id="when">Today, 14:32 · saved on this phone</p>
+        </div>
+        <button id="more" class="icon-btn" aria-label="More actions">⋯</button>
+      </div>
+      <div class="chips">
+        <span class="chip ok" id="chip-loop">Loop closed</span>
+        <span class="chip warn" id="chip-gap">1 gap</span>
+      </div>
+      <dl class="stats">
+        <div>
+          <dt>Time</dt>
+          <dd id="s-time">-</dd>
+        </div>
+        <div>
+          <dt>Distance</dt>
+          <dd id="s-dist">-</dd>
+        </div>
+        <div>
+          <dt>Photos</dt>
+          <dd id="s-photos">-</dd>
+        </div>
+        <div>
+          <dt>Points</dt>
+          <dd id="s-points">-</dd>
+        </div>
+      </dl>
+    </header>
+
+    <section id="sheet" class="card" aria-label="Replay and actions">
+      <div class="cap-row">
+        <p id="caption" aria-live="polite">Replaying your walk</p>
+        <button id="skip" class="link-btn">Skip</button>
+      </div>
+      <div class="tl-row">
+        <button id="play" class="play" aria-label="Pause replay"></button>
+        <div class="scrub">
+          <div class="track">
+            <div class="fill" id="fill"></div>
+            <div id="marks"></div>
+          </div>
+          <input
+            id="range"
+            type="range"
+            min="0"
+            max="1000"
+            step="1"
+            value="0"
+            aria-label="Position in the walk"
+          />
+        </div>
+        <button id="view" class="view-btn" aria-pressed="false">Top</button>
+      </div>
+      <div class="tl-meta">
+        <span id="t-now">0:00</span>
+        <span class="legend"
+          ><i class="lg-photo">● photo</i><i class="lg-loop">◆ loop</i
+          ><i class="lg-gap">▬ gap</i></span
+        >
+        <span id="t-end">0:00</span>
+      </div>
+      <div class="actions">
+        <button id="a-share" class="act primary">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 15V3M7 8l5-5 5 5" />
+            <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+          </svg>
+          Share
+        </button>
+        <button id="a-editor" class="act">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+          </svg>
+          Open editor
+        </button>
+        <button id="a-new" class="act blue">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+          </svg>
+          Record again
+        </button>
+      </div>
+    </section>
+
+    <div id="menu" hidden>
+      <div class="menu-card" role="dialog" aria-label="More actions">
+        <button data-toast="Prototype: this would open the full log.">
+          View full logs
+        </button>
+        <button data-toast="Prototype: the log would be copied.">
+          Copy log
+        </button>
+        <button data-toast="No errors or warnings in this recording.">
+          Errors and warnings: none
+        </button>
+        <h2>Prototype only: walk length</h2>
+        <div class="proto-row" id="walk-links"></div>
+        <button id="menu-close" style="justify-content: center; border: 0">
+          Close
+        </button>
+      </div>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { Line2 } from 'three/addons/lines/Line2.js';
+      import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+      import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+
+      const TAU = Math.PI * 2;
+      const params = new URLSearchParams(location.search);
+      const WALKS = [150, 1000, 5000];
+      const walkM = WALKS.includes(Number(params.get('walk')))
+        ? Number(params.get('walk'))
+        : 150;
+      const reduceMotion = matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      ).matches;
+      const autoplay = params.get('autoplay') !== '0' && !reduceMotion;
+      const $ = (id) => document.getElementById(id);
+
+      // ---------------------------------------------------------------
+      // Synthetic recording: a loop with an out-and-back spur, one
+      // tracking gap, slow drift, photos, two loop closures and a point
+      // cloud seen from the walk. Seeded, so every load looks the same.
+      // ---------------------------------------------------------------
+      function mulberry32(seed) {
+        return function () {
+          seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function makeRecording(L) {
+        const rng = mulberry32(20261205 + L);
+        const DS = 0.25;
+        const M = 2048;
+        const unit = [];
+        const cum = [0];
+        for (let k = 0; k <= M; k++) {
+          const a = (k / M) * TAU;
+          const r =
+            1 +
+            0.16 * Math.sin(3 * a + 0.6) +
+            0.07 * Math.sin(5 * a + 1.9) +
+            (L > 300 ? 0.035 * Math.sin(23 * a + 0.3) : 0);
+          unit.push([Math.cos(a) * r * 1.3, Math.sin(a) * r * 0.8]);
+          if (k > 0) {
+            const p = unit[k - 1];
+            cum.push(
+              cum[k - 1] + Math.hypot(unit[k][0] - p[0], unit[k][1] - p[1])
+            );
+          }
+        }
+        const spurLen = Math.min(14, L * 0.08);
+        const loopLen = L - 2 * spurLen;
+        const sc = loopLen / cum[M];
+        const loopAt = (s) => {
+          const u = Math.min(cum[M], Math.max(0, s / sc));
+          let lo = 0;
+          let hi = M;
+          while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (cum[mid] <= u) lo = mid;
+            else hi = mid;
+          }
+          const f = (u - cum[lo]) / (cum[hi] - cum[lo] || 1);
+          return [
+            (unit[lo][0] + (unit[hi][0] - unit[lo][0]) * f) * sc,
+            (unit[lo][1] + (unit[hi][1] - unit[lo][1]) * f) * sc,
+          ];
+        };
+
+        // Route polyline every ~DS metres: loop, spur out and back, loop.
+        const route = [];
+        const sSpur = 0.3 * loopLen;
+        for (let s = 0; s < sSpur; s += DS) route.push(loopAt(s));
+        const base = loopAt(sSpur);
+        const nxt = loopAt(sSpur + 1);
+        let tx = nxt[0] - base[0];
+        let tz = nxt[1] - base[1];
+        const tl = Math.hypot(tx, tz) || 1;
+        tx /= tl;
+        tz /= tl;
+        let nx = tz;
+        let nz = -tx;
+        if (nx * base[0] + nz * base[1] < 0) {
+          nx = -nx;
+          nz = -nz;
+        }
+        for (let s = 0; s < spurLen; s += DS) {
+          const side = 0.3 * Math.sin((s / spurLen) * Math.PI);
+          route.push([
+            base[0] + nx * s + tx * side,
+            base[1] + nz * s + tz * side,
+          ]);
+        }
+        for (let s = spurLen; s > 0; s -= DS) {
+          const side = 1.0 * Math.sin((s / spurLen) * Math.PI);
+          route.push([
+            base[0] + nx * s + tx * side,
+            base[1] + nz * s + tz * side,
+          ]);
+        }
+        for (let s = sSpur; s <= loopLen; s += DS) route.push(loopAt(s));
+        const routeLen = (route.length - 1) * DS;
+        const routeAt = (d) => {
+          const f = Math.min(route.length - 1.0001, Math.max(0, d / DS));
+          const i = Math.floor(f);
+          const g = f - i;
+          return [
+            route[i][0] + (route[i + 1][0] - route[i][0]) * g,
+            route[i][1] + (route[i + 1][1] - route[i][1]) * g,
+          ];
+        };
+
+        // Walk it at a varying pace, one sample every DT seconds.
+        const DT = 0.2;
+        const xs = [];
+        const zs = [];
+        const ds = [];
+        let d = 0;
+        let t = 0;
+        while (d < routeLen) {
+          const p = routeAt(d);
+          xs.push(p[0]);
+          zs.push(p[1]);
+          ds.push(d);
+          const v =
+            1.35 * (1 + 0.12 * Math.sin(t / 6.5) + 0.06 * Math.sin(t / 2.1));
+          d += v * DT;
+          t += DT;
+        }
+        const n = xs.length;
+        const T = (n - 1) * DT;
+        const iEntry = ds.findIndex((x) => x >= sSpur);
+        const iExit = ds.findIndex((x) => x >= sSpur + 2 * spurLen);
+
+        // Tracking gap of 6 s after the spur; after it the pose jumps
+        // sideways and is pulled back over about half a minute.
+        const GAP_S = 6;
+        const g0 = Math.round((0.58 * T) / DT);
+        const g1 = g0 + Math.round(GAP_S / DT);
+        const lost = new Uint8Array(n);
+        for (let i = g0; i < g1; i++) lost[i] = 1;
+        for (let i = 0; i < n; i++) {
+          const f = ds[i] / routeLen;
+          xs[i] += f * 0.62 + 0.12 * f * Math.sin(ds[i] / 23);
+          zs[i] += f * 0.48 + 0.1 * f * Math.cos(ds[i] / 31);
+          if (i >= g1) {
+            const k = 1.3 * Math.exp(-((i - g1) * DT) / 30);
+            xs[i] += k * 0.8;
+            zs[i] -= k * 0.6;
+          }
+        }
+        for (let i = g0; i < g1; i++) {
+          const f = (i - (g0 - 1)) / (g1 - (g0 - 1));
+          xs[i] = xs[g0 - 1] + (xs[g1] - xs[g0 - 1]) * f;
+          zs[i] = zs[g0 - 1] + (zs[g1] - zs[g0 - 1]) * f;
+        }
+
+        // Smoothed tangents and left normals.
+        const txs = new Float32Array(n);
+        const tzs = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const a = Math.max(0, i - 3);
+          const b = Math.min(n - 1, i + 3);
+          let x = xs[b] - xs[a];
+          let z = zs[b] - zs[a];
+          const l = Math.hypot(x, z);
+          if (l < 1e-6) {
+            x = i ? txs[i - 1] : 1;
+            z = i ? tzs[i - 1] : 0;
+          } else {
+            x /= l;
+            z /= l;
+          }
+          txs[i] = x;
+          tzs[i] = z;
+        }
+
+        // Photos: evenly spread, never inside the gap.
+        const nP = Math.max(5, Math.min(60, Math.round(L / 30)));
+        const photos = [];
+        for (let k = 0; k < nP; k++) {
+          let i = Math.round(
+            (((k + 0.5) / nP) * T + (rng() - 0.5) * (T / nP) * 0.5) / DT
+          );
+          i = Math.max(0, Math.min(n - 1, i));
+          if (lost[i]) i = g1 + 5;
+          photos.push({ i, t: i * DT, side: rng() < 0.5 ? 1 : -1 });
+        }
+        photos.sort((a, b) => a.i - b.i);
+
+        // Loop closures: the spur's return, and the end meeting the start.
+        const closures = [
+          { a: iEntry, b: iExit },
+          { a: 0, b: n - 1 },
+        ].map((c) => ({
+          ...c,
+          t: c.b * DT,
+          dist: Math.hypot(xs[c.b] - xs[c.a], zs[c.b] - zs[c.a]),
+        }));
+
+        // Point cloud: facades, ground texture and trees, each point
+        // revealed when the walker first saw it (a few metres ahead).
+        const N = Math.round(L * 28);
+        const pos = new Float32Array(N * 3);
+        const col = new Float32Array(N * 3);
+        const rev = new Float32Array(N);
+        const trees = [];
+        for (let i = 0; i < n; i += Math.round(9 / (1.35 * DT))) {
+          if (lost[i]) continue;
+          const side = (trees.length & 1) * 2 - 1;
+          trees.push({
+            i,
+            side,
+            x: xs[i] + -tzs[i] * side * 4.6,
+            z: zs[i] + txs[i] * side * 4.6,
+          });
+        }
+        const cFacadeLo = new THREE.Color(0x475569);
+        const cFacadeHi = new THREE.Color(0xa5f3fc);
+        const cGround = new THREE.Color(0x64748b);
+        const cTree = new THREE.Color(0x86efac);
+        const cTrunk = new THREE.Color(0x8b7355);
+        const tmp = new THREE.Color();
+        for (let p = 0; p < N; p++) {
+          const r = rng();
+          let x;
+          let y;
+          let z;
+          let i;
+          if (r < 0.8 || !trees.length) {
+            do i = Math.floor(rng() * n);
+            while (lost[i]);
+            const side = rng() < 0.5 ? 1 : -1;
+            const fwd = 2 + rng() * 7;
+            const facade = r < 0.55;
+            const lat = facade
+              ? 6 + 2.5 * rng() + 0.8 * Math.sin(ds[i] / 9)
+              : 1.1 + rng() * 4.5;
+            x = xs[i] + txs[i] * fwd - tzs[i] * side * lat;
+            z = zs[i] + tzs[i] * fwd + txs[i] * side * lat;
+            if (facade) {
+              const h = 3.2 + 2.6 * (0.5 + 0.5 * Math.sin(ds[i] / 17 + side));
+              y = rng() * h;
+              tmp.copy(cFacadeLo).lerp(cFacadeHi, y / 6);
+            } else {
+              y = rng() * 0.12;
+              tmp.copy(cGround);
+            }
+          } else {
+            const tr = trees[Math.floor(rng() * trees.length)];
+            i = tr.i;
+            if (rng() < 0.15) {
+              x = tr.x + (rng() - 0.5) * 0.3;
+              z = tr.z + (rng() - 0.5) * 0.3;
+              y = rng() * 2.6;
+              tmp.copy(cTrunk);
+            } else {
+              const u = rng() * TAU;
+              const v = Math.acos(2 * rng() - 1);
+              const rr = Math.cbrt(rng()) * 1.7;
+              x = tr.x + rr * Math.sin(v) * Math.cos(u);
+              z = tr.z + rr * Math.sin(v) * Math.sin(u);
+              y = 3.8 + rr * Math.cos(v) * 0.8;
+              tmp.copy(cTree);
+            }
+          }
+          const shade = 0.82 + 0.3 * rng();
+          pos[p * 3] = x;
+          pos[p * 3 + 1] = y;
+          pos[p * 3 + 2] = z;
+          col[p * 3] = tmp.r * shade;
+          col[p * 3 + 1] = tmp.g * shade;
+          col[p * 3 + 2] = tmp.b * shade;
+          rev[p] = Math.max(0, i * DT - 2 + rng() * 1.5);
+        }
+
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (let i = 0; i < n; i++) {
+          minX = Math.min(minX, xs[i]);
+          maxX = Math.max(maxX, xs[i]);
+          minZ = Math.min(minZ, zs[i]);
+          maxZ = Math.max(maxZ, zs[i]);
+        }
+        const cx = (minX + maxX) / 2;
+        const cz = (minZ + maxZ) / 2;
+        let R = 0;
+        for (let i = 0; i < n; i++)
+          R = Math.max(R, Math.hypot(xs[i] - cx, zs[i] - cz));
+        R += 5;
+
+        return {
+          L: routeLen,
+          DT,
+          n,
+          T,
+          xs,
+          zs,
+          ds,
+          txs,
+          tzs,
+          lost,
+          g0,
+          g1,
+          GAP_S,
+          photos,
+          closures,
+          N,
+          pos,
+          col,
+          rev,
+          center: [cx, cz],
+          R,
+        };
+      }
+
+      const rec = makeRecording(walkM);
+
+      // ---------------------------------------------------------------
+      // Formatting and the static text.
+      // ---------------------------------------------------------------
+      const fmtTime = (s) => {
+        s = Math.max(0, Math.round(s));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const ss = String(s % 60).padStart(2, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+      };
+      const fmtDist = (m) =>
+        m >= 1000
+          ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km`
+          : `${Math.round(m)} m`;
+      const fmtCount = (c) =>
+        c >= 10000
+          ? `${Math.round(c / 1000)}k`
+          : c >= 1000
+            ? `${(c / 1000).toFixed(1)}k`
+            : String(c);
+      const fmtM = (m) => `${m.toFixed(1)} m`;
+
+      const endClosure = rec.closures[1];
+      $('s-time').textContent = fmtTime(rec.T);
+      $('s-dist').textContent = fmtDist(rec.L);
+      $('s-photos').textContent = String(rec.photos.length);
+      $('s-points').textContent = fmtCount(rec.N);
+      $('chip-loop').textContent =
+        `Start and end met · ${fmtM(endClosure.dist)}`;
+      $('chip-gap').textContent = `1 tracking gap · ${rec.GAP_S} s`;
+      $('t-end').textContent = fmtTime(rec.T);
+
+      const links = $('walk-links');
+      for (const w of WALKS) {
+        const a = document.createElement('a');
+        const q = new URLSearchParams(location.search);
+        q.set('walk', String(w));
+        a.href = `?${q}`;
+        a.textContent = fmtDist(w);
+        a.setAttribute('aria-current', String(w === walkM));
+        links.append(a);
+      }
+
+      // Replay speed: a whole walk replays in 20 to 60 seconds.
+      const replaySeconds = Math.min(60, Math.max(20, rec.T / 5));
+      const speed = rec.T / replaySeconds;
+
+      // Events shown as captions and as marks on the timeline.
+      const tGapA = (rec.g0 - 1) * rec.DT;
+      const tGapB = rec.g1 * rec.DT;
+      const gapJump = Math.hypot(
+        rec.xs[rec.g1] - rec.xs[rec.g0 - 1],
+        rec.zs[rec.g1] - rec.zs[rec.g0 - 1]
+      );
+      const events = [
+        ...rec.photos.map((p, k) => ({
+          t: p.t,
+          kind: 'photo',
+          text: `Photo ${k + 1} taken here`,
+        })),
+        {
+          t: tGapA,
+          kind: 'gap',
+          text: `Tracking lost here for ${rec.GAP_S} s`,
+        },
+        {
+          t: tGapB,
+          kind: 'gap',
+          text: 'Tracking back, pulled into line soon after',
+        },
+        {
+          t: rec.closures[0].t,
+          kind: 'loop',
+          text: `Place recognised again · ${fmtM(rec.closures[0].dist)} apart`,
+        },
+        {
+          t: rec.T,
+          kind: 'loop',
+          text: `Back at the start · loop closed (${fmtM(endClosure.dist)})`,
+        },
+      ].sort((a, b) => a.t - b.t);
+
+      const marks = $('marks');
+      const pct = (t) => `${(t / rec.T) * 100}%`;
+      const gapMark = document.createElement('div');
+      gapMark.className = 'mk gap';
+      gapMark.style.left = pct(tGapA);
+      gapMark.style.width = `${((tGapB - tGapA) / rec.T) * 100}%`;
+      marks.append(gapMark);
+      for (const p of rec.photos) {
+        const m = document.createElement('div');
+        m.className = 'mk photo';
+        m.style.left = pct(p.t);
+        marks.append(m);
+      }
+      for (const c of rec.closures) {
+        const m = document.createElement('div');
+        m.className = 'mk loop';
+        m.style.left = pct(c.t);
+        marks.append(m);
+      }
+
+      // ---------------------------------------------------------------
+      // Toasts, menu and faked actions.
+      // ---------------------------------------------------------------
+      let toastTimer = 0;
+      function toast(text) {
+        const el = $('toast');
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+      $('a-share').onclick = () =>
+        toast('Prototype: this would open the share sheet with the zip.');
+      $('a-editor').onclick = () =>
+        toast('Prototype: this would open the walk in the editor.');
+      $('a-new').onclick = () =>
+        toast('Prototype: this would start a new recording.');
+      $('more').onclick = () => ($('menu').hidden = false);
+      $('menu-close').onclick = () => ($('menu').hidden = true);
+      $('menu').onclick = (e) => {
+        if (e.target === $('menu')) $('menu').hidden = true;
+        const msg = e.target.closest('[data-toast]')?.dataset.toast;
+        if (msg) {
+          $('menu').hidden = true;
+          toast(msg);
+        }
+      };
+
+      // ---------------------------------------------------------------
+      // Replay state.
+      // ---------------------------------------------------------------
+      const state = {
+        t: reduceMotion ? rec.T : 0,
+        playing: false,
+        mode: 'follow', // 'follow' (chase camera, overview at the end) or 'top'
+        yaw: 0,
+        zoom: 1,
+        scrubbing: false,
+        dirty: true,
+      };
+      const ended = () => state.t >= rec.T - 1e-6;
+
+      const ICONS = {
+        play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>',
+        pause:
+          '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1"/><rect x="14" y="4" width="4.5" height="16" rx="1"/></svg>',
+        replay:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
+      };
+      let lastIcon = '';
+      function syncButtons() {
+        const icon = state.playing ? 'pause' : ended() ? 'replay' : 'play';
+        if (icon !== lastIcon) {
+          lastIcon = icon;
+          $('play').innerHTML = ICONS[icon];
+          $('play').setAttribute(
+            'aria-label',
+            icon === 'pause'
+              ? 'Pause replay'
+              : icon === 'replay'
+                ? 'Replay the walk'
+                : 'Play replay'
+          );
+          $('skip').textContent = ended() ? 'Replay' : 'Skip';
+        }
+        $('view').textContent = state.mode === 'top' ? '3D' : 'Top';
+        $('view').setAttribute('aria-pressed', String(state.mode === 'top'));
+      }
+
+      function play() {
+        if (ended()) state.t = 0;
+        state.playing = true;
+        state.dirty = true;
+        syncButtons();
+      }
+      function pause() {
+        state.playing = false;
+        state.dirty = true;
+        syncButtons();
+      }
+      $('play').onclick = () => (state.playing ? pause() : play());
+      $('skip').onclick = () => {
+        if (ended()) play();
+        else {
+          state.t = rec.T;
+          pause();
+        }
+      };
+      $('view').onclick = () => {
+        state.mode = state.mode === 'top' ? 'follow' : 'top';
+        state.yaw = 0;
+        state.zoom = 1;
+        state.dirty = true;
+        syncButtons();
+      };
+      const range = $('range');
+      range.addEventListener('input', () => {
+        state.scrubbing = true;
+        state.playing = false;
+        state.t = (Number(range.value) / 1000) * rec.T;
+        state.dirty = true;
+        syncButtons();
+      });
+      range.addEventListener('change', () => (state.scrubbing = false));
+      range.addEventListener('pointerup', () => (state.scrubbing = false));
+
+      // ---------------------------------------------------------------
+      // Three.js scene.
+      // ---------------------------------------------------------------
+      const canvas = $('c');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          powerPreference: 'high-performance',
+        });
+      } catch (err) {
+        console.warn('WebGL unavailable', err);
+      }
+      if (!renderer) {
+        $('nogl').hidden = false;
+        canvas.hidden = true;
+        syncButtons();
+        throw new Error(
+          'No WebGL: the 3D replay is off, the actions still work.'
+        );
+      }
+      // Two device pixels per CSS pixel are as sharp as a phone needs; three
+      // would cost more than twice the fill work for no visible gain.
+      const PR = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(PR);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1220);
+      const camera = new THREE.PerspectiveCamera(50, 1, 0.3, rec.R * 30);
+      const [CX, CZ] = rec.center;
+      const ws = Math.max(1, rec.R / 45); // world scale for marks and the chase camera
+
+      // Ground grid.
+      const cell = rec.R > 400 ? 100 : rec.R > 120 ? 25 : 5;
+      const gridSize = Math.ceil((rec.R * 2.4) / cell) * cell;
+      const grid = new THREE.GridHelper(
+        gridSize,
+        gridSize / cell,
+        0x1e2b44,
+        0x16203a
+      );
+      grid.position.set(CX, -0.02, CZ);
+      scene.add(grid);
+
+      // Path ribbon, drawn up to the replay time with a draw range.
+      const n = rec.n;
+      const halfW = Math.max(0.7, rec.R / 45) / 2;
+      const rPos = new Float32Array(n * 2 * 3);
+      const rCol = new Float32Array(n * 2 * 3);
+      const cA = new THREE.Color(0x67e8f9);
+      const cB = new THREE.Color(0x3b82f6);
+      const cTmp = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        const nx = -rec.tzs[i];
+        const nz = rec.txs[i];
+        rPos.set(
+          [
+            rec.xs[i] + nx * halfW,
+            0.03,
+            rec.zs[i] + nz * halfW,
+            rec.xs[i] - nx * halfW,
+            0.03,
+            rec.zs[i] - nz * halfW,
+          ],
+          i * 6
+        );
+        cTmp.copy(cA).lerp(cB, i / (n - 1));
+        rCol.set(
+          [cTmp.r, cTmp.g, cTmp.b, cTmp.r * 0.75, cTmp.g * 0.75, cTmp.b * 0.75],
+          i * 6
+        );
+      }
+      const idx = [];
+      const idxAt = new Uint32Array(n);
+      for (let i = 0; i < n - 1; i++) {
+        idxAt[i] = idx.length;
+        if (!rec.lost[i] && !rec.lost[i + 1]) {
+          const a = 2 * i;
+          idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+      idxAt[n - 1] = idx.length;
+      const ribbonGeo = new THREE.BufferGeometry();
+      ribbonGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+      ribbonGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+      ribbonGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      const ribbon = new THREE.Mesh(
+        ribbonGeo,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      ribbon.frustumCulled = false;
+      scene.add(ribbon);
+
+      // Point cloud: one draw call; the shader hides points not seen yet
+      // and lets fresh ones flash and grow.
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(rec.pos, 3));
+      pGeo.setAttribute('color', new THREE.BufferAttribute(rec.col, 3));
+      pGeo.setAttribute('aT', new THREE.BufferAttribute(rec.rev, 1));
+      const pUniforms = {
+        uTime: { value: 0 },
+        uSpeed: { value: speed },
+        uScale: { value: 500 },
+        uSize: { value: 0.2 * Math.sqrt(ws) },
+      };
+      const points = new THREE.Points(
+        pGeo,
+        new THREE.ShaderMaterial({
+          uniforms: pUniforms,
+          vertexShader: /* glsl */ `
+            attribute float aT;
+            uniform float uTime, uSpeed, uScale, uSize;
+            varying vec3 vColor;
+            void main() {
+              float age = (uTime - aT) / uSpeed;
+              if (age < 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+              float grow = clamp(age / 0.4, 0.0, 1.0);
+              float flash = exp(-age * 2.2);
+              vColor = mix(color, vec3(1.0, 0.97, 0.8), flash * 0.85);
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              gl_PointSize = clamp(uSize * uScale / -mv.z, 2.0, 12.0) * (0.3 + 0.7 * grow) * (1.0 + flash);
+              gl_Position = projectionMatrix * mv;
+            }`,
+          fragmentShader: /* glsl */ `
+            varying vec3 vColor;
+            void main() {
+              vec2 c = gl_PointCoord - 0.5;
+              if (dot(c, c) > 0.25) discard;
+              gl_FragColor = vec4(vColor, 1.0);
+            }`,
+          vertexColors: true,
+        })
+      );
+      points.frustumCulled = false;
+      scene.add(points);
+
+      // Fat lines for the gap and the loop closures.
+      const lineMats = [];
+      function fatLine(ptsXYZ, color, width, dashed) {
+        const geo = new LineGeometry();
+        geo.setPositions(ptsXYZ);
+        const mat = new LineMaterial({
+          color,
+          linewidth: width,
+          dashed,
+          dashSize: 0.8 * ws,
+          gapSize: 0.6 * ws,
+          depthTest: false,
+          transparent: true,
+        });
+        lineMats.push(mat);
+        const line = new Line2(geo, mat);
+        if (dashed) line.computeLineDistances();
+        line.renderOrder = 5;
+        line.frustumCulled = false;
+        scene.add(line);
+        return line;
+      }
+      const SEG = 24;
+      function lerpPts(ax, az, bx, bz, lift) {
+        const out = [];
+        for (let k = 0; k <= SEG; k++) {
+          const f = k / SEG;
+          out.push(
+            ax + (bx - ax) * f,
+            0.15 + lift * Math.sin(f * Math.PI),
+            az + (bz - az) * f
+          );
+        }
+        return out;
+      }
+      const ga = rec.g0 - 1;
+      const gb = rec.g1;
+      const gapLine = fatLine(
+        lerpPts(rec.xs[ga], rec.zs[ga], rec.xs[gb], rec.zs[gb], 0),
+        0xf87171,
+        5,
+        true
+      );
+      const closureLines = rec.closures.map((c) =>
+        fatLine(
+          lerpPts(
+            rec.xs[c.b],
+            rec.zs[c.b],
+            rec.xs[c.a],
+            rec.zs[c.a],
+            2.5 * ws + c.dist * 0.6
+          ),
+          0xa3e635,
+          5,
+          false
+        )
+      );
+
+      // Sprites drawn on canvases: photo pins and short labels. They keep a
+      // fixed size on screen (sizeAttenuation off) so they read at any zoom.
+      const sprites = [];
+      function makeSprite(draw, wPx, hPx) {
+        const cv = document.createElement('canvas');
+        cv.width = wPx * 3;
+        cv.height = hPx * 3;
+        const g = cv.getContext('2d');
+        g.scale(3, 3);
+        draw(g);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: tex,
+            sizeAttenuation: false,
+            depthTest: false,
+            transparent: true,
+          })
+        );
+        sp.renderOrder = 10;
+        sp.userData.px = [wPx, hPx];
+        sprites.push(sp);
+        scene.add(sp);
+        return sp;
+      }
+      function roundRect(g, x, y, w, h, r) {
+        g.beginPath();
+        g.roundRect(x, y, w, h, r);
+      }
+      function labelSprite(text, color) {
+        const g0 = document.createElement('canvas').getContext('2d');
+        g0.font = '700 15px system-ui, sans-serif';
+        const w = Math.ceil(g0.measureText(text).width) + 20;
+        return makeSprite(
+          (g) => {
+            roundRect(g, 1, 1, w - 2, 26, 13);
+            g.fillStyle = 'rgba(11,18,32,0.9)';
+            g.fill();
+            g.strokeStyle = color;
+            g.lineWidth = 2;
+            g.stroke();
+            g.fillStyle = color;
+            g.font = '700 15px system-ui, sans-serif';
+            g.textBaseline = 'middle';
+            g.fillText(text, 10, 14.5);
+          },
+          w,
+          28
+        );
+      }
+      const photoSprites = rec.photos.map((p, k) => {
+        const sp = makeSprite(
+          (g) => {
+            roundRect(g, 2, 2, 28, 28, 8);
+            g.fillStyle = '#fbbf24';
+            g.fill();
+            g.fillStyle = '#1f1300';
+            roundRect(g, 7, 11, 18, 13, 3);
+            g.fill();
+            g.fillRect(12, 8, 8, 4);
+            g.fillStyle = '#fbbf24';
+            g.beginPath();
+            g.arc(16, 17.5, 3.6, 0, TAU);
+            g.fill();
+          },
+          32,
+          32
+        );
+        sp.position.set(rec.xs[p.i], 2.6 * Math.sqrt(ws), rec.zs[p.i]);
+        sp.center.set(0.5, 0);
+        return sp;
+      });
+      const stemGeo = new THREE.BufferGeometry();
+      const stemArr = new Float32Array(rec.photos.length * 6);
+      rec.photos.forEach((p, k) =>
+        stemArr.set(
+          [
+            rec.xs[p.i],
+            0,
+            rec.zs[p.i],
+            rec.xs[p.i],
+            2.6 * Math.sqrt(ws),
+            rec.zs[p.i],
+          ],
+          k * 6
+        )
+      );
+      stemGeo.setAttribute('position', new THREE.BufferAttribute(stemArr, 3));
+      const stems = new THREE.LineSegments(
+        stemGeo,
+        new THREE.LineBasicMaterial({ color: 0xfbbf24 })
+      );
+      scene.add(stems);
+
+      const startLabel = labelSprite('Start', '#a3e635');
+      startLabel.position.set(rec.xs[0], 1.2 * ws, rec.zs[0]);
+      startLabel.center.set(0.5, 0);
+      const gapLabel = labelSprite(`Gap ${rec.GAP_S} s`, '#f87171');
+      gapLabel.position.set(
+        (rec.xs[ga] + rec.xs[gb]) / 2,
+        1.2 * ws,
+        (rec.zs[ga] + rec.zs[gb]) / 2
+      );
+      gapLabel.center.set(0.5, 0);
+      const loopLabels = rec.closures.map((c, k) => {
+        const sp = labelSprite(
+          k === 1
+            ? `Loop closed ${fmtM(c.dist)}`
+            : `Seen again ${fmtM(c.dist)}`,
+          '#a3e635'
+        );
+        sp.position.set(
+          (rec.xs[c.a] + rec.xs[c.b]) / 2,
+          2.5 * ws + c.dist * 0.6 + 0.6 * ws,
+          (rec.zs[c.a] + rec.zs[c.b]) / 2
+        );
+        sp.center.set(0.5, 0);
+        return sp;
+      });
+      // The end label sits just past the start label so the two never overlap.
+      loopLabels[1].center.set(0.5, -1.25);
+
+      // The walker: a dot and a ring on the ground.
+      const head = new THREE.Group();
+      const headDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 20, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      headDot.position.y = 0.9;
+      const headRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.15, 40).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.9,
+          depthTest: false,
+        })
+      );
+      headRing.position.y = 0.06;
+      headRing.renderOrder = 4;
+      head.add(headDot, headRing);
+      scene.add(head);
+
+      // Pulses where something happened, sized in replay time.
+      const pulseEvents = [
+        { t: 0, i: 0, color: 0xa3e635 },
+        { t: tGapA, i: ga, color: 0xf87171 },
+        { t: tGapB, i: gb, color: 0xf87171 },
+        ...rec.closures.flatMap((c) => [
+          { t: c.t, i: c.a, color: 0xa3e635 },
+          { t: c.t, i: c.b, color: 0xa3e635 },
+        ]),
+      ].map((p) => {
+        const m = new THREE.Mesh(
+          new THREE.RingGeometry(0.8, 1.0, 40).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            color: p.color,
+            transparent: true,
+            depthTest: false,
+          })
+        );
+        m.position.set(rec.xs[p.i], 0.08, rec.zs[p.i]);
+        m.renderOrder = 4;
+        m.visible = false;
+        scene.add(m);
+        return { ...p, mesh: m };
+      });
+
+      // ---------------------------------------------------------------
+      // Layout: the 3D view is framed in the part of the screen the cards
+      // leave free, by shifting the projection centre (setViewOffset).
+      // ---------------------------------------------------------------
+      let W = 1;
+      let H = 1;
+      let tanFit = 0.4;
+      let ppu = 500; // CSS px per world unit at distance 1
+      function visibleRect() {
+        let l = 0;
+        let t = 0;
+        let r = W;
+        let b = H;
+        for (const el of [$('top'), $('sheet')]) {
+          const q = el.getBoundingClientRect();
+          if (q.width > W * 0.6 || (q.left < W / 2 && q.right > W / 2)) {
+            if (q.top + q.height / 2 < H / 2) t = Math.max(t, q.bottom);
+            else b = Math.min(b, q.top);
+          } else if (q.left >= W / 2) r = Math.min(r, q.left);
+          else l = Math.max(l, q.right);
+        }
+        if (b - t < H * 0.25) {
+          t = 0;
+          b = H;
+        }
+        if (r - l < W * 0.3) {
+          l = 0;
+          r = W;
+        }
+        return { l, t, r, b };
+      }
+      function applyLayout() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        renderer.setSize(W, H, false);
+        const rc = visibleRect();
+        const cx = (rc.l + rc.r) / 2;
+        const cy = (rc.t + rc.b) / 2;
+        const fullW = 2 * Math.max(cx, W - cx);
+        const fullH = 2 * Math.max(cy, H - cy);
+        camera.aspect = fullW / fullH;
+        camera.setViewOffset(
+          fullW,
+          fullH,
+          fullW / 2 - cx,
+          fullH / 2 - cy,
+          W,
+          H
+        );
+        camera.updateProjectionMatrix();
+        const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        tanFit = Math.min(
+          (tv * (rc.b - rc.t)) / fullH,
+          (tv * (rc.r - rc.l)) / fullH
+        );
+        ppu = fullH / (2 * tv);
+        pUniforms.uScale.value = ppu * PR;
+        for (const m of lineMats) m.resolution.set(W, H);
+        for (const sp of sprites)
+          sp.scale.set(sp.userData.px[0] / ppu, sp.userData.px[1] / ppu, 1);
+        state.dirty = true;
+      }
+      window.addEventListener('resize', applyLayout);
+      new ResizeObserver(applyLayout).observe($('sheet'));
+
+      // ---------------------------------------------------------------
+      // Camera: chase the walker while replaying, an angled overview at the
+      // end, a straight top view on request. One finger turns, two zoom.
+      // ---------------------------------------------------------------
+      const camPos = new THREE.Vector3();
+      const camTgt = new THREE.Vector3();
+      const wantPos = new THREE.Vector3();
+      const wantTgt = new THREE.Vector3();
+      const v1 = new THREE.Vector3();
+      const fitDist = () => rec.R / Math.sin(Math.atan(tanFit));
+      const OVERVIEW_YAW = -0.6;
+      function sampleAt(t) {
+        const f = Math.min(n - 1, Math.max(0, t / rec.DT));
+        const i = Math.min(n - 2, Math.floor(f));
+        return { i, g: f - i };
+      }
+      function headingAt(i) {
+        const a = Math.max(0, i - 15);
+        const b = Math.min(n - 1, i + 15);
+        let x = rec.xs[b] - rec.xs[a];
+        let z = rec.zs[b] - rec.zs[a];
+        const l = Math.hypot(x, z) || 1;
+        return [x / l, z / l];
+      }
+      function desiredPose() {
+        if (state.mode === 'top') {
+          const d = fitDist() * state.zoom;
+          wantTgt.set(CX, 0, CZ);
+          wantPos
+            .set(
+              Math.sin(state.yaw) * d * 0.02,
+              d,
+              Math.cos(state.yaw) * d * 0.02
+            )
+            .add(wantTgt);
+        } else if (ended() && !state.scrubbing) {
+          const d = fitDist() * 1.02 * state.zoom;
+          const a = OVERVIEW_YAW + state.yaw;
+          const e = THREE.MathUtils.degToRad(50);
+          wantTgt.set(CX, 0, CZ);
+          wantPos
+            .set(
+              Math.sin(a) * Math.cos(e),
+              Math.sin(e),
+              Math.cos(a) * Math.cos(e)
+            )
+            .multiplyScalar(d)
+            .add(wantTgt);
+        } else {
+          const { i, g } = sampleAt(state.t);
+          const hx = rec.xs[i] + (rec.xs[i + 1] - rec.xs[i]) * g;
+          const hz = rec.zs[i] + (rec.zs[i + 1] - rec.zs[i]) * g;
+          const [fx, fz] = headingAt(i);
+          const k = ws * Math.pow(Math.max(1, speed / 5), 0.5) * state.zoom;
+          const back = 20 * k;
+          const up = 13 * k;
+          const c = Math.cos(state.yaw);
+          const s = Math.sin(state.yaw);
+          const ox = -fx * back;
+          const oz = -fz * back;
+          wantTgt.set(hx + fx * 3 * ws, 0, hz + fz * 3 * ws);
+          wantPos.set(hx + ox * c - oz * s, up, hz + ox * s + oz * c);
+        }
+      }
+      const pointers = new Map();
+      let pinch0 = 0;
+      let zoom0 = 1;
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
+          zoom0 = state.zoom;
+        }
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        if (pointers.size === 1) {
+          state.yaw -= (e.clientX - p.x) * 0.007;
+          state.dirty = true;
+        }
+        p.x = e.clientX;
+        p.y = e.clientY;
+        if (pointers.size === 2 && pinch0 > 0) {
+          const [a, b] = [...pointers.values()];
+          state.zoom = THREE.MathUtils.clamp(
+            (zoom0 * pinch0) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+            0.3,
+            2.5
+          );
+          state.dirty = true;
+        }
+      });
+      const endPointer = (e) => {
+        pointers.delete(e.pointerId);
+        pinch0 = 0;
+      };
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          state.zoom = THREE.MathUtils.clamp(
+            state.zoom * Math.exp(e.deltaY * 0.001),
+            0.3,
+            2.5
+          );
+          state.dirty = true;
+        },
+        { passive: false }
+      );
+      canvas.addEventListener('dblclick', () => {
+        state.yaw = 0;
+        state.zoom = 1;
+        state.dirty = true;
+      });
+
+      // ---------------------------------------------------------------
+      // Per frame: scene from the replay time, camera easing, captions.
+      // ---------------------------------------------------------------
+      function updateScene() {
+        const t = state.t;
+        const { i, g } = sampleAt(t);
+        ribbonGeo.setDrawRange(
+          0,
+          idxAt[Math.min(n - 1, i + (g > 0.5 ? 1 : 0))]
+        );
+        pUniforms.uTime.value = t;
+        const hx = rec.xs[i] + (rec.xs[i + 1] - rec.xs[i]) * g;
+        const hz = rec.zs[i] + (rec.zs[i + 1] - rec.zs[i]) * g;
+        head.position.set(hx, 0, hz);
+        const s = Math.max(0.6 * ws, camPos.distanceTo(camTgt) * 0.014);
+        head.scale.setScalar(s);
+        const lost = rec.lost[i] === 1;
+        headRing.material.color.setHex(lost ? 0xf87171 : 0x22d3ee);
+        headDot.material.color.setHex(lost ? 0xfca5a5 : 0xffffff);
+        head.visible = !ended() || state.playing;
+
+        rec.photos.forEach((p, k) => {
+          const age = (t - p.t) / speed;
+          const sp = photoSprites[k];
+          sp.visible = age >= 0;
+          const pop = age >= 0 ? easeOutBack(Math.min(1, age / 0.35)) : 0;
+          sp.scale.set((32 / ppu) * pop, (32 / ppu) * pop, 1);
+        });
+        stems.geometry.setDrawRange(
+          0,
+          2 * countWhere(rec.photos, (p) => p.t <= t)
+        );
+
+        gapLine.visible = t >= tGapA;
+        gapLine.geometry.instanceCount = Math.max(
+          1,
+          Math.ceil(
+            THREE.MathUtils.clamp((t - tGapA) / (tGapB - tGapA), 0, 1) * SEG
+          )
+        );
+        gapLabel.visible = t >= tGapB;
+
+        rec.closures.forEach((c, k) => {
+          const age = (t - c.t) / speed;
+          const ln = closureLines[k];
+          ln.visible = age >= 0 || (k === 1 && ended());
+          const f =
+            ended() && k === 1
+              ? Math.min(1, Math.max(age, 0) / 0.8 + (state.playing ? 0 : 1))
+              : THREE.MathUtils.clamp(age / 0.8, 0, 1);
+          ln.geometry.instanceCount = Math.max(1, Math.ceil(f * SEG));
+          loopLabels[k].visible = ln.visible && f >= 1;
+        });
+
+        for (const p of pulseEvents) {
+          const age = (t - p.t) / speed;
+          const on =
+            age >= 0 && age < 1.6 && (state.playing || state.scrubbing);
+          p.mesh.visible = on;
+          if (on) {
+            p.mesh.scale.setScalar(ws * (1 + age * 4));
+            p.mesh.material.opacity = 1 - age / 1.6;
+          }
+        }
+      }
+      const countWhere = (arr, f) =>
+        arr.reduce((a, x) => a + (f(x) ? 1 : 0), 0);
+      const easeOutBack = (x) =>
+        1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
+
+      let lastCaption = '';
+      let lastCaptionKind = '';
+      function updateUI() {
+        const t = state.t;
+        if (!state.scrubbing)
+          range.value = String(Math.round((t / rec.T) * 1000));
+        $('fill').style.width = `${(t / rec.T) * 100}%`;
+        $('t-now').textContent = fmtTime(t);
+        let text = '';
+        let kind = '';
+        for (let k = events.length - 1; k >= 0; k--) {
+          const ev = events[k];
+          if (ev.t <= t + 1e-6) {
+            if (
+              (t - ev.t) / speed < 2.6 ||
+              (ended() && ev.t >= rec.T - 1e-6 && state.playing)
+            ) {
+              text = ev.text;
+              kind = ev.kind;
+            }
+            break;
+          }
+        }
+        if (!text) {
+          const { i } = sampleAt(t);
+          if (ended()) text = 'Whole walk shown · drag to turn it';
+          else if (!state.playing && t === 0)
+            text = 'Press play to replay your walk';
+          else
+            text = `${fmtDist(rec.ds[i])} walked${state.playing ? '' : ' · paused'}`;
+        }
+        if (text !== lastCaption || kind !== lastCaptionKind) {
+          lastCaption = text;
+          lastCaptionKind = kind;
+          $('caption').textContent = text;
+          $('caption').className = kind;
+        }
+      }
+
+      // Frame-time probe for the measurements (kept tiny on purpose).
+      const perf = {
+        frames: [],
+        reset() {
+          this.frames.length = 0;
+        },
+      };
+      window.__proto = {
+        perf,
+        rec: { T: rec.T, n: rec.n, points: rec.N, L: rec.L },
+        seek(t) {
+          state.t = Math.min(rec.T, Math.max(0, t));
+          state.dirty = true;
+          syncButtons();
+        },
+        play,
+        pause,
+        setMode(m) {
+          state.mode = m;
+          state.dirty = true;
+          syncButtons();
+        },
+        get gl() {
+          const gl = renderer.getContext();
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          return ext
+            ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+            : gl.getParameter(gl.RENDERER);
+        },
+      };
+
+      applyLayout();
+      desiredPose();
+      // Start from the overview, so the first thing seen is the whole shape.
+      {
+        const keep = state.t;
+        state.t = rec.T;
+        desiredPose();
+        state.t = keep;
+      }
+      camPos.copy(wantPos);
+      camTgt.copy(wantTgt);
+      syncButtons();
+      updateUI();
+      // Warm-up: draw once with every object visible, so shaders compile and
+      // textures upload now, not mid-replay when the gap or a label first
+      // appears (that cost a 2 s stall at 6x CPU throttling).
+      camera.position.copy(camPos);
+      camera.lookAt(camTgt);
+      scene.traverse((o) => (o.visible = true));
+      renderer.compile(scene, camera);
+      renderer.render(scene, camera);
+      updateScene();
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.1, (now - last) / 1000);
+        perf.frames.push(now - last);
+        if (perf.frames.length > 4000) perf.frames.splice(0, 2000);
+        last = now;
+        if (state.playing) {
+          state.t += dt * speed;
+          if (state.t >= rec.T) {
+            state.t = rec.T;
+            state.playing = false;
+            syncButtons();
+          }
+        }
+        desiredPose();
+        const ease = 1 - Math.exp(-dt * (state.scrubbing ? 10 : 2.6));
+        const moving =
+          camPos.distanceToSquared(wantPos) +
+            camTgt.distanceToSquared(wantTgt) >
+          (rec.R * 1e-4) ** 2;
+        camPos.lerp(wantPos, ease);
+        camTgt.lerp(wantTgt, ease);
+        if (state.playing || state.dirty || moving) {
+          updateScene();
+          updateUI();
+          camera.position.copy(camPos);
+          camera.lookAt(camTgt);
+          renderer.render(scene, camera);
+          state.dirty = false;
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      window.__ready = true;
+      if (autoplay) setTimeout(play, 700);
+    </script>
+  </body>
+</html>
