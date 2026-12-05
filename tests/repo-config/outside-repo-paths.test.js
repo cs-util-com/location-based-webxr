@@ -171,10 +171,14 @@ describe('scanTree', () => {
 describe('the tree', () => {
   /** @type {ReturnType<typeof scanTree>} */
   let hits;
+  /** @type {Set<string>} */
+  let packages;
   // Reads every text file of the tree: seconds on a quiet machine, so the
   // default hook timeout is too tight for one under gate load.
   beforeAll(() => {
-    hits = scanTree(listFiles(repoRoot), repoRoot, readTracked);
+    const files = listFiles(repoRoot);
+    packages = packageFolders(files);
+    hits = scanTree(files, repoRoot, readTracked);
   }, 30_000);
 
   it('spells out no path into another repository or onto a machine', () => {
@@ -185,13 +189,13 @@ describe('the tree', () => {
 
   // Why: the setup file is exempt for outside folder only because the
   // lockfile records its checksum, so its one pointer cannot be edited away.
-  // The exemption is per file, not per line: a second pointer added there
-  // must still fail.
+  // The exemption is per file, not per line: a second pointer added there,
+  // even on the same line, must still fail, so this counts folder names.
   it('lets the setup file keep exactly one pointer at an outside folder', () => {
-    const packages = packageFolders(listFiles(repoRoot));
-    const pointers = readTracked('.pnpmfile.cjs')
-      .split('\n')
-      .filter((line) => outsidePathKinds(line, 'not-exempt.cjs', packages).includes('outside folder'));
+    const folder = new RegExp(`\\b${PRE}_[A-Za-z0-9]+`, 'g');
+    const pointers = [...readTracked('.pnpmfile.cjs').matchAll(folder)]
+      .map(([name]) => name)
+      .filter((name) => !packages.has(name));
     expect(pointers).toHaveLength(1);
   });
 });
