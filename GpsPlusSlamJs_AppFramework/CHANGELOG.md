@@ -34,6 +34,12 @@
   re-exports.
 - **`utils/run-all-then-throw`**: `runAllThenThrow(steps)` runs every
   teardown step and then rethrows the first error.
+- **`utils/drive-proxy-url`** (deep import, moved here from the Tour
+  Viewer): `driveProxyBaseUrl(hostname)` picks the site worker's Drive
+  CORS proxy for a page: its own `/api/drive-proxy` on every deployment,
+  branch and commit previews included, and production's absolute URL on a
+  dev host. The Tour Viewer and the RecorderApp's QR level source use it,
+  so Drive-hosted QR levels now load on a preview.
 
 - **Revisit correction** (experimental): corrects the drift of the raw
   odometry when the camera comes back to a place seen earlier, from the

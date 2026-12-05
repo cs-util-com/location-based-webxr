@@ -296,6 +296,7 @@ export function wireArScene({
     const unsubscribeQrRecording = wireQrRecording({
       store,
       getArWorldGroup,
+      pageHostname: location.hostname,
       qr: options.qr,
       setProducer: (producer) => {
         resources.qrProducer = producer;

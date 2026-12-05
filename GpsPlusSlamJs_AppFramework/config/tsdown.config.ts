@@ -506,6 +506,9 @@ const entryFiles = [
   'src/utils/qr-payload/qr-print-pdf.ts',
   // The one Drive file-id parser, deep-imported by the Tour Viewer.
   'src/utils/drive-file-id.ts',
+  // The one Drive proxy choice per page host, deep-imported by the Tour
+  // Viewer and the Recorder's QR level source.
+  'src/utils/drive-proxy-url.ts',
   // The one copy-to-clipboard-with-feedback sequence (Tour Viewer
   // follow-up F7), deep-imported by the Tour Viewer.
   'src/utils/copy-with-feedback.ts',
