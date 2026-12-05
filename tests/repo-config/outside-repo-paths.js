@@ -41,7 +41,7 @@ const EXEMPT = Object.freeze([
     // The setup file keeps one pointer at the outside document that describes
     // the link: the lockfile records this file's checksum, so an edit here
     // changes the lockfile too.
-    path: /^.pnpmfile.cjs$/,
+    path: /^\.pnpmfile\.cjs$/,
     kinds: ['outside folder'],
     why: 'a file whose checksum the lockfile records',
   },
