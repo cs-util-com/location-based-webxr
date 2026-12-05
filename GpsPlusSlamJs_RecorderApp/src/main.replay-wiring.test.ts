@@ -8,17 +8,65 @@
  * the wiring correctness would only be verifiable via manual E2E testing.
  *
  * Key acceptance criteria tested:
- * - R6: Replay store assigned to module-level store variable
- * - R8: Session browser → zip bytes → startReplayMode data flow
+ * - Session browser → zip bytes → startReplayMode data flow
  * - Replay scenario/session selection populates UI correctly
+ * - During a replay, navigation, the HUD menu and the debug wheel read the
+ *   live store, not the replay controller's
  */
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import './test-utils/main-module-stubs';
 
+// The live store main.ts builds, a replay controller with a store of its
+// own (it replays a recording, so it says it is recording), and what the
+// page handed its views at start-up.
+const { liveStore, replayStore, controller, wired } = vi.hoisted(() => {
+  const storeOf = (isRecording: boolean) => ({
+    dispatch: vi.fn(),
+    getState: vi.fn(() => ({ recording: { isRecording } })),
+    subscribe: vi.fn(() => () => {}),
+  });
+  const replayStore = storeOf(true);
+  const wired: {
+    navigationStore?: () => unknown;
+    menu?: { isRecording: () => boolean };
+    wheel?: { store: unknown };
+    sunCheck?: { store: unknown };
+  } = {};
+  return {
+    liveStore: storeOf(false),
+    replayStore,
+    controller: {
+      getActionCount: vi.fn(() => 3),
+      play: vi.fn(() => Promise.resolve()),
+      getStore: vi.fn(() => replayStore),
+    },
+    wired,
+  };
+});
+
 // Mock all the heavy dependencies to isolate the wiring logic
 vi.mock('./replay/replay-mode', () => ({
-  startReplayMode: vi.fn(),
+  startReplayMode: vi.fn(() => Promise.resolve(controller)),
+}));
+vi.mock('./ui/hud-overflow-menu', () => ({
+  createHudOverflowMenu: vi.fn((deps: { isRecording: () => boolean }) => {
+    wired.menu = deps;
+    return {};
+  }),
+}));
+vi.mock('./ui/hud-debug-wheel', () => ({
+  createDebugWheel: vi.fn((deps: { store: unknown }) => {
+    wired.wheel = deps;
+    return { attach: vi.fn(), setOpen: vi.fn(), showSunCheck: vi.fn() };
+  }),
+}));
+vi.mock('./ar/recorder-sun-check', () => ({
+  createRecorderSunCheck: vi.fn((deps: { store: unknown }) => {
+    wired.sunCheck = deps;
+    return { setEnabled: vi.fn() };
+  }),
+  attachSunCheckToSession: vi.fn(),
 }));
 vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   initReplayScene: vi.fn(),
@@ -92,11 +140,7 @@ vi.mock('./storage/sync-manager', () => ({
   createSyncManager: vi.fn(),
 }));
 vi.mock('./state/recorder-store', () => ({
-  createRecorderStore: vi.fn().mockReturnValue({
-    dispatch: vi.fn(),
-    getState: vi.fn().mockReturnValue({}),
-    subscribe: vi.fn().mockReturnValue(() => {}),
-  }),
+  createRecorderStore: vi.fn(() => liveStore),
   startSession: vi.fn(),
   endSession: vi.fn(),
   add2dImage: vi.fn(),
@@ -169,6 +213,45 @@ import { checkAllPermissions } from 'gps-plus-slam-app-framework/sensors/permiss
 import { stopGpsWatch } from 'gps-plus-slam-app-framework/sensors/gps';
 import { initReplayUI, switchToReplayMode } from './ui/replay-ui';
 import { updateStatus, showUnsupportedPlatformNotice } from './ui/hud';
+import { initNavigation } from './ui/navigation';
+import { startReplayMode } from './replay/replay-mode';
+import { getReadFolderHandle } from './storage/external-file-storage';
+import { listSessionZipsInScenario } from './storage/recording-discovery';
+
+// The debug wheel mounts only with `?debug=1`, read when main.ts starts.
+window.history.replaceState(null, '', '/?debug=1');
+
+/** The replay UI's entry points, as main.ts handed them over. */
+interface ReplayUiCallbacks {
+  onScenarioChange: (name: string) => void;
+  onSessionSelect: (index: number) => void;
+  onStartReplay: (speed: number) => void;
+}
+let replayUi: ReplayUiCallbacks | undefined;
+vi.mocked(initReplayUI).mockImplementation((callbacks) => {
+  replayUi = callbacks;
+});
+vi.mocked(initNavigation).mockImplementation((_handlers, getStore) => {
+  wired.navigationStore = getStore as () => unknown;
+});
+
+/** Start the page on a browser without WebXR, so it enters replay mode. */
+async function startPageInReplayMode(): Promise<ReplayUiCallbacks> {
+  (checkAllPermissions as Mock).mockResolvedValue({
+    webxr: { supported: false },
+    geolocation: { granted: false },
+    camera: { granted: false },
+    deviceOrientation: { granted: false },
+    allMandatoryReady: false,
+  });
+  // Dynamically import main to trigger the main() call (once per file).
+  await import('./main');
+  // 15 s: the dynamic main.ts import above transitively pulls in three.js
+  // and the framework, which under full-suite parallel load alone can take
+  // several seconds; 3 s still timed out spuriously (2026-07-02).
+  await vi.waitFor(() => expect(replayUi).toBeDefined(), { timeout: 15_000 });
+  return replayUi!;
+}
 
 describe('main.ts replay mode wiring', () => {
   beforeEach(() => {
@@ -177,6 +260,9 @@ describe('main.ts replay mode wiring', () => {
     // Set up minimal DOM
     document.body.innerHTML = `
       <div id="app"></div>
+      <div id="hud-pill"><div class="hud-pill-head"></div></div>
+      <div id="hud-info"></div>
+      <div id="status"></div>
       <div id="setup-modal">
         <h1 id="setup-title">Recorder</h1>
       </div>
@@ -192,16 +278,7 @@ describe('main.ts replay mode wiring', () => {
     { timeout: 30_000 },
     async () => {
       // Simulate WebXR not available
-      (checkAllPermissions as Mock).mockResolvedValue({
-        webxr: { supported: false },
-        geolocation: { granted: false },
-        camera: { granted: false },
-        deviceOrientation: { granted: false },
-        allMandatoryReady: false,
-      });
-
-      // Dynamically import main to trigger the main() call
-      await import('./main');
+      await startPageInReplayMode();
 
       // Wait for the async main() to reach its replay branch. Poll for the signal
       // instead of a fixed `setTimeout(100)` — that fixed wait was flaky under
@@ -240,6 +317,52 @@ describe('main.ts replay mode wiring', () => {
       // Bug 5 (SPA audit): GPS warm-up watch must be stopped when entering
       // replay mode to avoid draining battery on mobile devices.
       expect(stopGpsWatch).toHaveBeenCalled();
+    }
+  );
+  // Why this test matters: the recorder keeps one live store and resets it
+  // per recording; a replay builds a store of its own inside the replay
+  // controller. Navigation, the HUD menu's recording check and the debug
+  // wheel are wired at start-up and must keep reading the live store while
+  // a replay plays: the replay's store says it is recording, so a view
+  // pointed at it would show the HUD as recording and send Back into the
+  // recording guard. A replay through the page's own entry points pins it.
+  it(
+    'keeps navigation, the HUD menu and the debug wheel on the live store during a replay',
+    { timeout: 30_000 },
+    async () => {
+      const recording = {
+        getFile: () =>
+          Promise.resolve({
+            arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)),
+          }),
+      };
+      (getReadFolderHandle as Mock).mockReturnValue({
+        getDirectoryHandle: () => Promise.resolve({}),
+      });
+      (listSessionZipsInScenario as Mock).mockResolvedValue([
+        {
+          filename: 'recording-1.zip',
+          date: '2026-01-02',
+          fileHandle: recording,
+        },
+      ]);
+      const ui = await startPageInReplayMode();
+
+      ui.onScenarioChange('park');
+      await vi.waitFor(() =>
+        expect(listSessionZipsInScenario).toHaveBeenCalled()
+      );
+      await Promise.resolve();
+      ui.onSessionSelect(0);
+      ui.onStartReplay(1);
+      await vi.waitFor(() => expect(controller.play).toHaveBeenCalledWith(1));
+      expect(startReplayMode).toHaveBeenCalledTimes(1);
+
+      expect(wired.navigationStore?.()).toBe(liveStore);
+      expect(replayStore.getState().recording.isRecording).toBe(true);
+      expect(wired.menu?.isRecording()).toBe(false);
+      expect(wired.wheel?.store).toBe(liveStore);
+      expect(wired.sunCheck?.store).toBe(liveStore);
     }
   );
 });
