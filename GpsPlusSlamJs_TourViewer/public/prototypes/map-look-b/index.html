@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Map look B: painted canopy over real terrain</title>
+    <!--
+      Prototype B of the painted-miniature map look. Shading first: one terrain
+      mesh, one shader. Forests are a canopy layer whose crowns exist only in the
+      fragment shader (a jittered crown grid inside the OSM forest mask, each
+      crown a lit dome that shades its neighbours); far away they fade to an
+      averaged canopy, so no tree geometry is drawn at any distance. Field
+      parcels, hedges, single trees, water and roads come from OSM, rasterised
+      once into two mask textures. Hill shadow and sky occlusion are baked once
+      from the height grid for a fixed low sun.
+
+      Data: OpenStreetMap through Overpass (the query below; a fixture of its
+      answer ships beside this page, `?live=1` asks Overpass instead) and
+      Mapterhorn height tiles (the Globe's relief source), AWS Terrarium as the
+      fallback. Not wired into the app.
+
+      Parameters: ?view=low|mid|high|top|all, ?az= (view direction, degrees),
+      ?tx=, ?tz= (view target, metres east and south of the centre), ?dpr=,
+      ?aa=0|1, ?mask=1024|2048, ?grid=, ?crowns=0|1, ?density=, ?cell=,
+      ?demz=12|13, ?live=1, ?orbit=1, ?hud=0.
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #c9d3dc;
+        font:
+          13px/1.35 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      #sky {
+        position: fixed;
+        inset: 0;
+        background: linear-gradient(#7f9fc4 0%, #b9c6d2 45%, var(--haze, #d9d6cf) 70%);
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        top: max(8px, env(safe-area-inset-top));
+        left: 8px;
+        max-width: min(92vw, 360px);
+        background: rgba(24, 28, 24, 0.72);
+        color: #f2efe6;
+        border-radius: 10px;
+        padding: 8px 10px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      #hud b {
+        font-weight: 600;
+      }
+      #hud .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      #hud button {
+        font: inherit;
+        color: #1d2118;
+        background: #efe6cf;
+        border: 0;
+        border-radius: 7px;
+        padding: 6px 10px;
+        min-height: 32px;
+      }
+      #stats {
+        font-variant-numeric: tabular-nums;
+        white-space: pre-wrap;
+        margin-top: 4px;
+        font-size: 12px;
+      }
+      #hud.min #stats,
+      #hud.min .row .more {
+        display: none;
+      }
+      #credits {
+        position: fixed;
+        right: 6px;
+        bottom: max(4px, env(safe-area-inset-bottom));
+        max-width: 80vw;
+        text-align: right;
+        font-size: 10.5px;
+        color: #2b2b26;
+        background: rgba(255, 255, 255, 0.6);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      #credits a {
+        color: inherit;
+      }
+      #status {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(24, 28, 24, 0.8);
+        color: #f2efe6;
+        padding: 10px 14px;
+        border-radius: 10px;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="sky"></div>
+    <div id="status">Loading map data...</div>
+    <div id="hud">
+      <b>Map look B</b>: painted canopy, shader crowns
+      <div id="stats"></div>
+      <div class="row">
+        <button id="btn-view" type="button">View: mid</button>
+        <button id="btn-crowns" class="more" type="button">Crowns: on</button>
+        <button id="btn-measure" class="more" type="button">Measure</button>
+        <button id="btn-hide" type="button">Less</button>
+      </div>
+    </div>
+    <div id="credits">
+      Map data ©
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>
+      (ODbL) · Elevation ©
+      <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>
+      (national LiDAR sources, Copernicus GLO-30)
+    </div>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+      // ---------------------------------------------------------------- setup
+      const params = new URLSearchParams(location.search);
+      const num = (k, d) => {
+        const v = Number(params.get(k));
+        return params.has(k) && Number.isFinite(v) ? v : d;
+      };
+      const CFG = {
+        view: params.get("view") ?? "mid",
+        dpr: num("dpr", Math.min(window.devicePixelRatio || 1, 2)),
+        aa: params.get("aa") !== "0",
+        mask: num("mask", 2048) >= 2048 ? 2048 : 1024,
+        grid: Math.max(64, Math.min(512, Math.round(num("grid", 288)))),
+        crowns: params.get("crowns") !== "0",
+        density: Math.max(0, Math.min(2, num("density", 1))),
+        cell: Math.max(3, Math.min(14, num("cell", 6.5))),
+        demz: num("demz", 12) >= 13 ? 13 : 12,
+        live: params.get("live") === "1",
+        orbit: params.get("orbit") === "1",
+        hud: params.get("hud") !== "0",
+      };
+
+      // A 4 km square of a wooded river valley with farmland and villages,
+      // drawn in detail; the height grid reaches 1 km further on every side,
+      // where the ground is generic farmland fading into haze.
+      const LAT0 = 49.252;
+      const LON0 = 9.856;
+      const MASK_HALF = 2000;
+      const TERR_HALF = 3000;
+      const M_LAT = 111320;
+      const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
+      const BBOX = "49.2340,9.8285,49.2700,9.8835";
+      const OVERPASS_QUERY =
+        `[out:json][timeout:120];(` +
+        `way[landuse~"^(farmland|meadow|grass|orchard|vineyard|residential|farmyard|allotments|village_green|cemetery|reservoir|basin)$"](${BBOX});` +
+        `relation[landuse~"^(farmland|meadow|forest)$"](${BBOX});` +
+        `nwr[landuse=forest](${BBOX});` +
+        `nwr[natural~"^(wood|scrub|heath|water|wetland)$"](${BBOX});` +
+        `way[building](${BBOX});way[barrier=hedge](${BBOX});way[natural=tree_row](${BBOX});node[natural=tree](${BBOX});` +
+        `way[waterway~"^(river|stream|canal|ditch)$"](${BBOX});` +
+        `way[highway~"^(primary|secondary|tertiary|unclassified|residential|track|service|path|footway)$"](${BBOX});` +
+        `);out geom qt;`;
+      const HEIGHT_SOURCES = [
+        { url: "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp", name: "Mapterhorn" },
+        { url: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", name: "AWS Terrarium" },
+      ];
+
+      // A low warm afternoon sun from the west-south-west.
+      const SUN_AZ = (245 * Math.PI) / 180;
+      const SUN_EL = (20 * Math.PI) / 180;
+      const TAN_EL = Math.tan(SUN_EL);
+      const SUN = new THREE.Vector3(
+        Math.sin(SUN_AZ) * Math.cos(SUN_EL),
+        Math.sin(SUN_EL),
+        -Math.cos(SUN_AZ) * Math.cos(SUN_EL),
+      );
+      const TREE_H = 18;
+
+      const statusEl = document.getElementById("status");
+      const setStatus = (t) => {
+        statusEl.textContent = t;
+        statusEl.style.display = t ? "" : "none";
+      };
+      const timings = {};
+      const timed = async (name, fn) => {
+        const t0 = performance.now();
+        const r = await fn();
+        timings[name] = Math.round(performance.now() - t0);
+        return r;
+      };
+
+      const toXN = (lat, lon) => [(lon - LON0) * M_LON, (lat - LAT0) * M_LAT];
+      function mulberry32(a) {
+        return () => {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ------------------------------------------------------------- OSM data
+      /** Overpass `out geom` and the fixture share one shape after this. */
+      function normalise(raw) {
+        if (!raw || !Array.isArray(raw.elements)) throw new Error("not an Overpass answer");
+        const flat = (geom) => geom.flatMap((p) => [p.lat, p.lon]);
+        return raw.elements.map((e) => {
+          const out = { type: e.type, tags: e.tags ?? {} };
+          if (e.type === "node") Object.assign(out, { lat: e.lat, lon: e.lon });
+          if (e.type === "way") out.g = e.g ?? (e.geometry ? flat(e.geometry) : []);
+          if (e.type === "relation")
+            out.members = (e.members ?? [])
+              .filter((m) => m.type === undefined || m.type === "way")
+              .map((m) => ({ role: m.role, g: m.g ?? (m.geometry ? flat(m.geometry) : []) }))
+              .filter((m) => m.g.length >= 4);
+          return out;
+        });
+      }
+
+      async function loadOsm() {
+        if (CFG.live) {
+          const res = await fetch("https://overpass-api.de/api/interpreter", {
+            method: "POST",
+            body: new URLSearchParams({ data: OVERPASS_QUERY }),
+          });
+          if (!res.ok) throw new Error(`Overpass answered ${res.status}`);
+          return normalise(await res.json());
+        }
+        const res = await fetch(new URL("osm-fixture.json", import.meta.url));
+        if (!res.ok) throw new Error(`fixture answered ${res.status}`);
+        return normalise(await res.json());
+      }
+
+      const samePt = (a, i, b, j) => Math.abs(a[i] - b[j]) < 1e-7 && Math.abs(a[i + 1] - b[j + 1]) < 1e-7;
+      const isClosed = (g) => g.length >= 8 && samePt(g, 0, g, g.length - 2);
+      function reversed(g) {
+        const out = [];
+        for (let k = g.length - 2; k >= 0; k -= 2) out.push(g[k], g[k + 1]);
+        return out;
+      }
+      /** Joins a multipolygon's member ways into rings by their end points. */
+      function stitch(lines) {
+        const pool = lines.map((l) => l.slice());
+        const rings = [];
+        while (pool.length) {
+          let ring = pool.pop();
+          for (let guard = 0; !isClosed(ring) && guard < 10000; guard++) {
+            let joined = false;
+            for (let i = 0; i < pool.length; i++) {
+              const l = pool[i];
+              const e = ring.length - 2;
+              if (samePt(ring, e, l, 0)) ring = ring.concat(l.slice(2));
+              else if (samePt(ring, e, l, l.length - 2)) ring = ring.concat(reversed(l).slice(2));
+              else if (samePt(ring, 0, l, l.length - 2)) ring = l.concat(ring.slice(2));
+              else if (samePt(ring, 0, l, 0)) ring = reversed(l).concat(ring.slice(2));
+              else continue;
+              pool.splice(i, 1);
+              joined = true;
+              break;
+            }
+            if (!joined) break;
+          }
+          if (isClosed(ring)) rings.push(ring);
+        }
+        return rings;
+      }
+      function ringsOf(el) {
+        if (el.type === "way") return isClosed(el.g) ? [el.g] : [];
+        if (el.type === "relation") return stitch(el.members.map((m) => m.g));
+        return [];
+      }
+
+      function classify(elements) {
+        const f = {
+          forest: [], scrub: [], orchard: [], farmland: [], meadow: [], settlement: [], settlementLow: [],
+          water: [], waterways: [], hedges: [], treeRows: [], trees: [], buildings: [], paved: [], tracks: [],
+        };
+        for (const el of elements) {
+          const t = el.tags;
+          if (el.type === "node") {
+            if (t.natural === "tree") f.trees.push([el.lat, el.lon]);
+            continue;
+          }
+          if (t.building && el.type === "way") f.buildings.push(el);
+          else if (t.landuse === "forest" || t.natural === "wood") f.forest.push(...ringsOf(el));
+          else if (t.natural === "scrub" || t.natural === "heath") f.scrub.push(...ringsOf(el));
+          else if (t.landuse === "orchard" || t.landuse === "vineyard") f.orchard.push(...ringsOf(el));
+          else if (t.landuse === "farmland") f.farmland.push(...ringsOf(el));
+          else if (["meadow", "grass", "village_green"].includes(t.landuse) || t.natural === "wetland")
+            f.meadow.push(...ringsOf(el));
+          else if (t.landuse === "residential" || t.landuse === "farmyard") f.settlement.push(...ringsOf(el));
+          else if (t.landuse === "allotments" || t.landuse === "cemetery") f.settlementLow.push(...ringsOf(el));
+          else if (t.natural === "water" || t.landuse === "reservoir" || t.landuse === "basin")
+            f.water.push(...ringsOf(el));
+          else if (t.waterway && el.type === "way") f.waterways.push(el);
+          else if (t.barrier === "hedge" && el.type === "way") f.hedges.push(el.g);
+          else if (t.natural === "tree_row" && el.type === "way") f.treeRows.push(el.g);
+          else if (t.highway && el.type === "way")
+            (["track", "path", "footway"].includes(t.highway) ? f.tracks : f.paved).push(el);
+        }
+        return f;
+      }
+
+      // --------------------------------------------------------------- heights
+      const tileX = (lon, z) => ((lon + 180) / 360) * 2 ** z;
+      const tileY = (lat, z) => {
+        const r = (lat * Math.PI) / 180;
+        return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
+      };
+
+      async function decodeTile(url) {
+        // a tile host that never answers must not hold the page on "Loading"
+        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+        const bmp = await createImageBitmap(await res.blob());
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.drawImage(bmp, 0, 0);
+        const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+        const h = new Float32Array(bmp.width * bmp.height);
+        for (let k = 0; k < h.length; k++) h[k] = d[k * 4] * 256 + d[k * 4 + 1] + d[k * 4 + 2] / 256 - 32768;
+        return { size: bmp.width, h };
+      }
+
+      async function loadHeightTiles() {
+        const z = CFG.demz;
+        const dLat = TERR_HALF / M_LAT;
+        const dLon = TERR_HALF / M_LON;
+        const x0 = Math.floor(tileX(LON0 - dLon, z));
+        const x1 = Math.floor(tileX(LON0 + dLon, z));
+        const y0 = Math.floor(tileY(LAT0 + dLat, z));
+        const y1 = Math.floor(tileY(LAT0 - dLat, z));
+        const used = new Set();
+        /** Each tile from the first source that answers in time; a tile no source gives fails the load. */
+        const tile = async (x, y) => {
+          for (const src of HEIGHT_SOURCES) {
+            try {
+              const t = await decodeTile(src.url.replace("{z}", z).replace("{x}", x).replace("{y}", y));
+              used.add(src.name);
+              return [`${x}/${y}`, t];
+            } catch (err) {
+              console.warn(`height tile ${z}/${x}/${y} from ${src.name} failed, trying the next source`, err);
+            }
+          }
+          throw new Error(`no height source answered for tile ${z}/${x}/${y}`);
+        };
+        const jobs = [];
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(tile(x, y));
+        const tiles = new Map(await Promise.all(jobs));
+        return { z, source: [...used].join(" + "), tiles, count: jobs.length };
+      }
+
+      function buildHeightGrid(dem) {
+        const N = CFG.grid;
+        const step = (2 * TERR_HALF) / N;
+        const size = dem.tiles.values().next().value.size;
+        const pix = (gx, gy) => {
+          const tx = Math.floor(gx / size);
+          const ty = Math.floor(gy / size);
+          const t = dem.tiles.get(`${tx}/${ty}`);
+          if (!t) return NaN;
+          return t.h[(gy - ty * size) * size + (gx - tx * size)];
+        };
+        const h = new Float32Array((N + 1) * (N + 1));
+        for (let j = 0; j <= N; j++) {
+          const z = -TERR_HALF + j * step;
+          const lat = LAT0 - z / M_LAT;
+          const gy = tileY(lat, dem.z) * size - 0.5;
+          for (let i = 0; i <= N; i++) {
+            const x = -TERR_HALF + i * step;
+            const gx = tileX(LON0 + x / M_LON, dem.z) * size - 0.5;
+            const ix = Math.floor(gx);
+            const iy = Math.floor(gy);
+            const fx = gx - ix;
+            const fy = gy - iy;
+            const a = pix(ix, iy);
+            const b = pix(ix + 1, iy);
+            const c = pix(ix, iy + 1);
+            const d = pix(ix + 1, iy + 1);
+            h[j * (N + 1) + i] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+          }
+        }
+        const ref = h[(N / 2) * (N + 1) + N / 2] || 0;
+        for (let k = 0; k < h.length; k++) h[k] = Number.isFinite(h[k]) ? h[k] - ref : 0;
+        return { N, step, h, ref };
+      }
+
+      function heightAt(grid, x, z) {
+        const { N, step, h } = grid;
+        const gi = Math.min(N, Math.max(0, (x + TERR_HALF) / step));
+        const gj = Math.min(N, Math.max(0, (z + TERR_HALF) / step));
+        const i = Math.min(N - 1, Math.floor(gi));
+        const j = Math.min(N - 1, Math.floor(gj));
+        const fx = gi - i;
+        const fy = gj - j;
+        const r = N + 1;
+        return (
+          (h[j * r + i] * (1 - fx) + h[j * r + i + 1] * fx) * (1 - fy) +
+          (h[(j + 1) * r + i] * (1 - fx) + h[(j + 1) * r + i + 1] * fx) * fy
+        );
+      }
+
+      // ------------------------------------------- baked hill shading (CPU)
+      /** Sun visibility with a soft penumbra and sky occlusion, per grid point. */
+      function bakeHillShading(grid) {
+        const { N, step } = grid;
+        const r = N + 1;
+        const data = new Uint8Array(r * r * 4);
+        const sx = Math.sin(SUN_AZ);
+        const sz = -Math.cos(SUN_AZ);
+        const sample = (gi, gj) => heightAt(grid, gi * step - TERR_HALF, gj * step - TERR_HALF);
+        const dirs = [];
+        for (let a = 0; a < 8; a++) dirs.push([Math.cos((a * Math.PI) / 4), Math.sin((a * Math.PI) / 4)]);
+        const dists = [1, 2, 4, 8, 16];
+        for (let j = 0; j <= N; j++) {
+          for (let i = 0; i <= N; i++) {
+            const h0 = grid.h[j * r + i];
+            let vis = 1;
+            for (let k = 1; k < 140; k++) {
+              const gi = i + sx * k;
+              const gj = j + sz * k;
+              if (gi < 0 || gj < 0 || gi > N || gj > N) break;
+              const d = k * step;
+              const ray = h0 + d * TAN_EL;
+              vis = Math.min(vis, Math.max(0, Math.min(1, (ray - sample(gi, gj)) / (d * 0.06) + 0.5)));
+              if (vis <= 0) break;
+            }
+            let occ = 0;
+            for (const [dx, dz] of dirs) {
+              let m = 0;
+              for (const s of dists) {
+                const gi = i + dx * s;
+                const gj = j + dz * s;
+                if (gi < 0 || gj < 0 || gi > N || gj > N) break;
+                m = Math.max(m, (sample(gi, gj) - h0) / (s * step));
+              }
+              occ += m / Math.sqrt(1 + m * m);
+            }
+            const ao = Math.max(0.35, Math.min(1, 1 - (occ / 8) * 1.4));
+            const row = N - j; // v = 1 is north
+            const o = (row * r + i) * 4;
+            data[o] = Math.round(vis * 255);
+            data[o + 1] = Math.round(ao * 255);
+            data[o + 3] = 255;
+          }
+        }
+        const tex = new THREE.DataTexture(data, r, r, THREE.RGBAFormat);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      // ------------------------------------------------ OSM to mask textures
+      function rasterise(f) {
+        const W = CFG.mask;
+        const S = W / (2 * MASK_HALF);
+        const px = (lat, lon) => {
+          const [x, n] = toXN(lat, lon);
+          return [(x + MASK_HALF) * S, (MASK_HALF - n) * S];
+        };
+        const pathOf = (rings, close) => {
+          const p = new Path2D();
+          for (const g of rings) {
+            for (let k = 0; k < g.length; k += 2) {
+              const [X, Y] = px(g[k], g[k + 1]);
+              if (k) p.lineTo(X, Y);
+              else p.moveTo(X, Y);
+            }
+            if (close) p.closePath();
+          }
+          return p;
+        };
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = W;
+        const g = canvas.getContext("2d", { willReadFrequently: true });
+        const cover = new Uint8Array(W * W * 4);
+        const fields = new Uint8Array(W * W * 4);
+        const clear = (ctx = g) => {
+          ctx.globalCompositeOperation = "source-over";
+          ctx.filter = "none";
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, W, W);
+        };
+        const grey = (v) => `rgb(${v},${v},${v})`;
+        const pack = (into, ch, ctx = g) => {
+          const d = ctx.getImageData(0, 0, W, W).data;
+          for (let y = 0; y < W; y++) {
+            const src = y * W * 4;
+            const dst = (W - 1 - y) * W * 4; // flip: canvas row 0 is north, texture v = 1
+            for (let x = 0; x < W; x++) into[dst + x * 4 + ch] = d[src + x * 4];
+          }
+        };
+        const strokeLines = (lines, widthM, value, cap = "round") => {
+          g.strokeStyle = grey(value);
+          g.lineWidth = Math.max(1, widthM * S);
+          g.lineCap = cap;
+          g.lineJoin = "round";
+          g.stroke(pathOf(lines, false));
+        };
+
+        // canopy: forests, scrub, orchards as rows of trees, hedges, tree rows, single trees
+        clear();
+        g.fillStyle = grey(140);
+        g.fill(pathOf(f.scrub, true), "evenodd");
+        g.fillStyle = grey(255);
+        g.fill(pathOf(f.forest, true), "evenodd");
+        const rnd = mulberry32(7);
+        for (const ring of f.orchard) {
+          const p = pathOf([ring], true);
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let k = 0; k < ring.length; k += 2) {
+            const [X, Y] = px(ring[k], ring[k + 1]);
+            minX = Math.min(minX, X); maxX = Math.max(maxX, X); minY = Math.min(minY, Y); maxY = Math.max(maxY, Y);
+          }
+          g.save();
+          g.clip(p, "evenodd");
+          const stepPx = 9 * S;
+          for (let y = minY; y <= maxY; y += stepPx)
+            for (let x = minX; x <= maxX; x += stepPx) {
+              g.beginPath();
+              g.arc(x + (rnd() - 0.5) * 2 * S, y + (rnd() - 0.5) * 2 * S, (2.6 + rnd()) * S, 0, Math.PI * 2);
+              g.fill();
+            }
+          g.restore();
+        }
+        strokeLines(f.hedges, 4.5, 255);
+        strokeLines(f.treeRows, 7, 255);
+        for (const [lat, lon] of f.trees) {
+          const [X, Y] = px(lat, lon);
+          g.beginPath();
+          g.arc(X, Y, 5 * S, 0, Math.PI * 2);
+          g.fill();
+        }
+        pack(cover, 0);
+
+        // canopy coverage per terrain grid cell, for the canopy's lift
+        const M = Math.round((2 * MASK_HALF) / ((2 * TERR_HALF) / CFG.grid));
+        const small = new OffscreenCanvas(M, M);
+        const sg = small.getContext("2d", { willReadFrequently: true });
+        sg.imageSmoothingQuality = "high";
+        sg.drawImage(canvas, 0, 0, W, W, 0, 0, M, M);
+        const coarse = sg.getImageData(0, 0, M, M).data;
+
+        // baked cast shadows: the canopy, then the buildings, swept away from the sun
+        const shadow = document.createElement("canvas");
+        shadow.width = shadow.height = W;
+        const sh = shadow.getContext("2d", { willReadFrequently: true });
+        clear(sh);
+        const sweep = (src, lengthM) => {
+          sh.globalCompositeOperation = "lighten";
+          const dx = -Math.sin(SUN_AZ) * lengthM * S;
+          const dy = Math.cos(SUN_AZ) * lengthM * S; // canvas y points south
+          for (let k = 1; k <= 10; k++) {
+            sh.filter = `blur(${(0.4 + (k / 10) * lengthM * 0.07 * S).toFixed(2)}px)`;
+            sh.globalAlpha = 1 - (k / 10) * 0.35;
+            sh.drawImage(src, (dx * k) / 10, (dy * k) / 10);
+          }
+          sh.globalAlpha = 1;
+          sh.filter = "none";
+        };
+        sweep(canvas, TREE_H / TAN_EL);
+        clear();
+        g.fillStyle = "#fff";
+        for (const b of f.buildings) g.fill(pathOf([b.g], true));
+        sweep(canvas, 7 / TAN_EL);
+        pack(cover, 3, sh);
+        shadow.width = shadow.height = 1;
+
+        // water
+        clear();
+        g.fillStyle = "#fff";
+        g.fill(pathOf(f.water, true), "evenodd");
+        const ww = { river: 12, canal: 6, stream: 4, ditch: 2.5 };
+        // at least two texels wide, so a ditch does not break into dashes
+        for (const w of f.waterways) strokeLines([w.g], Math.max(1.5 / S, Number(w.tags.width) || ww[w.tags.waterway] || 2), 255);
+        pack(cover, 1);
+
+        // settlement ground
+        clear();
+        g.fillStyle = grey(150);
+        g.fill(pathOf(f.settlementLow, true), "evenodd");
+        g.fillStyle = grey(255);
+        g.fill(pathOf(f.settlement, true), "evenodd");
+        pack(cover, 2);
+
+        // field seed (one random value per parcel) and field kind
+        const seedRnd = mulberry32(42);
+        const seeds = new Map();
+        const seedOf = (ring) => {
+          if (!seeds.has(ring)) seeds.set(ring, 20 + Math.floor(seedRnd() * 235));
+          return seeds.get(ring);
+        };
+        const kinds = [
+          [f.meadow, 85],
+          [f.orchard, 170],
+          [f.farmland, 255],
+        ];
+        clear();
+        for (const [rings] of kinds)
+          for (const ring of rings) {
+            g.fillStyle = grey(seedOf(ring));
+            g.fill(pathOf([ring], true));
+          }
+        pack(fields, 0);
+        clear();
+        for (const [rings, v] of kinds) {
+          g.fillStyle = grey(v);
+          g.fill(pathOf(rings, true), "evenodd");
+        }
+        pack(fields, 1);
+
+        // faint field boundaries
+        clear();
+        g.strokeStyle = "#fff";
+        g.lineWidth = 1.4;
+        g.stroke(pathOf([...f.farmland, ...f.meadow], true));
+        pack(fields, 2);
+
+        // roads and tracks
+        clear();
+        const widths = { primary: 8, secondary: 7, tertiary: 6, unclassified: 4.5, residential: 5, service: 3, track: 2.6, path: 1.3, footway: 1.3 };
+        for (const r of f.tracks) strokeLines([r.g], widths[r.tags.highway] ?? 2, 130, "butt");
+        for (const r of f.paved) strokeLines([r.g], widths[r.tags.highway] ?? 4, 255, "butt");
+        pack(fields, 3);
+        canvas.width = canvas.height = 1;
+
+        const tex = (data) => {
+          const t = new THREE.DataTexture(data, W, W, THREE.RGBAFormat);
+          t.generateMipmaps = true;
+          t.minFilter = THREE.LinearMipmapLinearFilter;
+          t.magFilter = THREE.LinearFilter;
+          t.anisotropy = 4;
+          t.needsUpdate = true;
+          return t;
+        };
+        return { cover: tex(cover), fields: tex(fields), coarse, M, W };
+      }
+
+      // ------------------------------------------------------------ buildings
+      /** Each footprint as its smallest enclosing rectangle with a pitched roof: one merged mesh. */
+      function buildingGeometry(f, grid) {
+        const pos = [];
+        const col = [];
+        const rnd = mulberry32(99);
+        const srgb = (r, g, b) => [r, g, b].map((c) => Math.pow(c, 2.2));
+        const roofsRed = [srgb(0.64, 0.25, 0.15), srgb(0.72, 0.33, 0.19), srgb(0.56, 0.22, 0.16), srgb(0.68, 0.38, 0.24)];
+        const roofsGrey = [srgb(0.42, 0.4, 0.38), srgb(0.33, 0.31, 0.3), srgb(0.5, 0.36, 0.28)];
+        const tri = (a, b, c, color) => {
+          pos.push(...a, ...b, ...c);
+          for (let k = 0; k < 3; k++) col.push(...color);
+        };
+        const quad = (a, b, c, d, color) => {
+          tri(a, b, c, color);
+          tri(a, c, d, color);
+        };
+        for (const b of f.buildings) {
+          const pts = [];
+          for (let k = 0; k + 2 < b.g.length; k += 2) {
+            const [x, n] = toXN(b.g[k], b.g[k + 1]);
+            pts.push([x, -n]);
+          }
+          if (pts.length < 3) continue;
+          let best = null;
+          for (let k = 0; k < pts.length; k++) {
+            const [ax, az] = pts[k];
+            const [bx, bz] = pts[(k + 1) % pts.length];
+            const len = Math.hypot(bx - ax, bz - az);
+            if (len < 0.3) continue;
+            const ux = (bx - ax) / len;
+            const uz = (bz - az) / len;
+            let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+            for (const [x, z] of pts) {
+              const u = x * ux + z * uz;
+              const v = -x * uz + z * ux;
+              u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+            }
+            const area = (u1 - u0) * (v1 - v0);
+            if (!best || area < best.area) best = { area, ux, uz, u0, u1, v0, v1 };
+          }
+          if (!best || best.area < 6) continue;
+          let { ux, uz, u0, u1, v0, v1 } = best;
+          if (u1 - u0 < v1 - v0) {
+            // ridge along the long side
+            [ux, uz] = [-uz, ux];
+            [u0, u1, v0, v1] = [-v1, -v0, u0, u1];
+          }
+          const P = (u, v) => [u * ux - v * uz, u * uz + v * ux];
+          const corners = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+          const hs = corners.map(([x, z]) => heightAt(grid, x, z));
+          const ground = Math.min(...hs) - 1.5;
+          const t = b.tags;
+          const kind = t.building;
+          const small = ["garage", "garages", "shed", "carport", "hut"].includes(kind);
+          const big = best.area > 420 || ["barn", "farm_auxiliary", "industrial", "warehouse", "agricultural"].includes(kind);
+          let wall = small ? 2.6 : big ? 5.5 : 5.6;
+          if (t["building:levels"]) wall = Number(t["building:levels"]) * 2.9 + 0.4 || wall;
+          if (kind === "church") wall = 11;
+          if (t.height && Number(t.height) > 2) wall = Number(t.height) * 0.7;
+          const eave = Math.max(...hs) + wall;
+          const half = (v1 - v0) / 2;
+          const flat = small || t["roof:shape"] === "flat";
+          const pitch = big ? 0.42 : 0.84;
+          const ridge = flat ? eave + 0.3 : eave + half * pitch;
+          const wallCol = srgb(0.86 - rnd() * 0.08, 0.82 - rnd() * 0.08, 0.72 - rnd() * 0.06);
+          const roofCol = big || small ? roofsGrey[Math.floor(rnd() * roofsGrey.length)] : rnd() < 0.88 ? roofsRed[Math.floor(rnd() * roofsRed.length)] : roofsGrey[0];
+          const v3 = ([x, z], y) => [x, y, z];
+          for (let k = 0; k < 4; k++) {
+            const a = corners[k];
+            const c = corners[(k + 1) % 4];
+            quad(v3(a, ground), v3(c, ground), v3(c, eave), v3(a, eave), wallCol);
+          }
+          const o = 0.5;
+          const R = [P(u0 - o, v0 - o), P(u1 + o, v0 - o), P(u1 + o, v1 + o), P(u0 - o, v1 + o)];
+          const m0 = P(u0 - o, (v0 + v1) / 2);
+          const m1 = P(u1 + o, (v0 + v1) / 2);
+          if (flat) {
+            quad(v3(R[0], ridge), v3(R[3], ridge), v3(R[2], ridge), v3(R[1], ridge), roofCol);
+          } else {
+            const ev = eave - o * pitch;
+            quad(v3(R[0], ev), v3(m0, ridge), v3(m1, ridge), v3(R[1], ev), roofCol);
+            quad(v3(R[2], ev), v3(m1, ridge), v3(m0, ridge), v3(R[3], ev), roofCol);
+            tri(v3(corners[3], eave), v3(m0, ridge), v3(corners[0], eave), wallCol);
+            tri(v3(corners[1], eave), v3(m1, ridge), v3(corners[2], eave), wallCol);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute("aCol", new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // --------------------------------------------------------------- shaders
+      const COMMON = /* glsl */ `
+        precision highp float;
+        uniform vec3 uSun; uniform vec2 uSunXZ; uniform float uTanEl;
+        uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform float uFog;
+        uniform float uExposure; uniform float uMaskHalf; uniform float uTerrHalf; uniform float uBakeN;
+        uniform sampler2D uCover; uniform sampler2D uFields; uniform sampler2D uBake;
+        float h12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+        vec2 h22(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); p3+=dot(p3,p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
+        float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
+          return mix(mix(h12(i),h12(i+vec2(1,0)),u.x), mix(h12(i+vec2(0,1)),h12(i+1.),u.x), u.y); }
+        vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+        vec2 maskUv(vec2 p){ return vec2(p.x+uMaskHalf, -p.y+uMaskHalf)/(2.*uMaskHalf); }
+        vec2 bakeUv(vec2 p){ vec2 t=vec2(p.x+uTerrHalf, -p.y+uTerrHalf)/(2.*uTerrHalf); return (t*uBakeN+.5)/(uBakeN+1.); }
+        vec3 finish(vec3 col, vec3 world){
+          float d = length(world - cameraPosition);
+          col = mix(col, uHaze, 1. - exp(-d*uFog));
+          col *= uExposure;
+          col = clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14), 0., 1.);
+          return pow(col, vec3(1./2.2));
+        }
+      `;
+
+      const TERRAIN_VS = /* glsl */ `
+        uniform float uTreeH;
+        attribute float aCanopy;
+        varying vec3 vWorld; varying vec3 vN;
+        void main(){
+          vec3 p = position;
+          p.y += uTreeH * smoothstep(.35, .85, aCanopy);
+          vec4 w = modelMatrix * vec4(p, 1.);
+          vWorld = w.xyz; vN = normal;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }
+      `;
+
+      const TERRAIN_FS = /* glsl */ `
+        ${COMMON}
+        uniform float uCell; uniform float uDensity; uniform float uCrownsOn;
+        varying vec3 vWorld; varying vec3 vN;
+
+        vec3 cropPalette(float c){
+          if(c<.20) return vec3(.38,.53,.18);
+          if(c<.38) return vec3(.47,.59,.21);
+          if(c<.56) return vec3(.80,.70,.35);
+          if(c<.70) return vec3(.87,.79,.48);
+          if(c<.80) return vec3(.63,.63,.28);
+          if(c<.88) return vec3(.88,.80,.31);
+          return vec3(.58,.46,.32);
+        }
+
+        // The tallest crown dome over q (in crown cells); a crown exists where
+        // the canopy mask at its centre says so.
+        float crownAt(vec2 q, float inside, float cFrag, out vec2 off, out float id){
+          vec2 b = floor(q - .5);
+          float best = 0.; off = vec2(0.); id = 0.;
+          for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++){
+            vec2 cell = b + vec2(float(i), float(j));
+            vec2 ctr = cell + .25 + .5*h22(cell);
+            float r = mix(.5, .75, h12(cell + 11.3));
+            float cc = mix(cFrag, texture(uCover, maskUv(ctr*uCell)).r, inside) * uDensity;
+            float exists = step(h12(cell + 5.17), cc*1.12 - .04);
+            vec2 d = (q - ctr)/r;
+            float dome = exists * sqrt(max(0., 1. - dot(d, d)));
+            if (dome > best){ best = dome; off = d; id = h12(cell + 23.9); }
+          }
+          return best;
+        }
+
+        void main(){
+          vec2 p = vWorld.xz;
+          vec2 muv = maskUv(p);
+          float inside = smoothstep(0., .015, min(min(muv.x, 1.-muv.x), min(muv.y, 1.-muv.y)));
+          vec4 cov = texture(uCover, muv);
+          vec4 fld = texture(uFields, muv);
+          // beyond the mapped square: generic parcels and woods in the haze
+          vec2 oc = floor(vec2(p.x/260. + .4*floor(p.y/180.), p.y/180.));
+          float oForest = smoothstep(.56, .62, vnoise(p/480.)*.7 + vnoise(p/140.)*.3);
+          cov = mix(vec4(oForest, 0., 0., 0.), cov, inside);
+          fld = mix(vec4(.08 + .9*h12(oc), 1., 0., 0.), fld, inside);
+
+          float foot = max(length(dFdx(p)), length(dFdy(p)));
+          vec3 N = normalize(vN);
+          vec4 bake = texture(uBake, bakeUv(p));
+          float sunVis = bake.r, ao = bake.g;
+
+          // ground: parcels, strips, crop rows and brush strokes
+          float seed = fld.r, kind = fld.g;
+          float ang = seed*31.4159;
+          vec2 dir = vec2(cos(ang), sin(ang));
+          vec2 perp = vec2(-dir.y, dir.x);
+          float sw = mix(30., 80., h12(vec2(seed*57.3, 1.7)));
+          float s = dot(p, dir)/sw + seed*17.;
+          float crop = h12(vec2(floor(s), seed*131.));
+          vec3 farm = lin(cropPalette(crop));
+          float stripEdge = 1. - smoothstep(0., max(.03, foot*1.2/sw), min(fract(s), 1.-fract(s)));
+          float rowsFade = 1. - smoothstep(.35, 1.4, foot);
+          farm *= 1. + .08*rowsFade*sin(dot(p, dir)*6.2832/2.4);
+          farm *= 1. - .10*stripEdge;
+          vec3 meadow = lin(mix(vec3(.33,.49,.17), vec3(.45,.57,.22), h12(vec2(seed*91.7, 3.1))));
+          vec3 unmapped = lin(vec3(.40,.52,.22));
+          vec3 orchardGround = lin(vec3(.47,.58,.25));
+          float wFarm = smoothstep(.85, .97, kind);
+          float wOrch = smoothstep(.55, .72, kind) * (1. - wFarm);
+          float wMead = smoothstep(.2, .4, kind) * (1. - wFarm - wOrch);
+          vec3 ground = unmapped;
+          ground = mix(ground, meadow, wMead);
+          ground = mix(ground, orchardGround, wOrch);
+          ground = mix(ground, farm, wFarm);
+          float brush = vnoise(vec2(dot(p, dir)/1.4, dot(p, perp)/7.));
+          ground *= mix(1., .9 + .2*brush, rowsFade);
+          ground *= .88 + .24*vnoise(p/38.);
+          vec3 garden = mix(lin(vec3(.40,.53,.24)), lin(vec3(.55,.58,.42)), .5*smoothstep(.55, .8, vnoise(p/9.)));
+          ground = mix(ground, garden, cov.b*.7);
+          ground *= 1. - .22*fld.b;
+          float road = smoothstep(.15, .5, fld.a);
+          ground = mix(ground, mix(lin(vec3(.76,.68,.53)), lin(vec3(.60,.58,.55)), smoothstep(.6, .9, fld.a)), road*.85);
+
+          float wrap = clamp((dot(N, uSun) + .25)/1.25, 0., 1.);
+          vec3 skyLight = uSkyCol * ao * (.6 + .4*N.y);
+          vec3 col = ground * (uSunCol*wrap*sunVis*(1. - .78*cov.a) + skyLight);
+
+          // water: dark river with sky sheen and a soft bank
+          float w = smoothstep(.3, .65, cov.g);
+          vec3 V = normalize(cameraPosition - vWorld);
+          float fres = .04 + .96*pow(1. - max(V.y, 0.), 5.);
+          vec3 water = lin(vec3(.10,.24,.30)) * (uSkyCol*ao*1.3 + uSunCol*.12*sunVis);
+          water = mix(water, lin(vec3(.55,.68,.80))*uSkyCol*1.6, fres*.45);
+          vec3 H = normalize(uSun + V);
+          water += uSunCol * pow(max(dot(H, vec3(0,1,0)), 0.), 220.) * sunVis * .6;
+          col = mix(col, water, w);
+
+          // canopy
+          float c = cov.r * uDensity;
+          vec3 conifer = lin(vec3(.14,.25,.15)), broad = lin(vec3(.25,.37,.14)), light = lin(vec3(.36,.45,.17));
+          vec3 avgLeaf = mix(conifer, broad, .65) * (.8 + .4*vnoise(p/16.)) * (.88 + .24*vnoise(p/70. + 3.));
+          vec3 canAvg = avgLeaf * (uSunCol*wrap*sunVis*.72 + uSkyCol*ao*.75);
+          float canopyAvg = smoothstep(.12, .8, c);
+          float detail = uCrownsOn * (1. - smoothstep(.22*uCell, .75*uCell, foot));
+          if (detail > .01 && c > .02){
+            vec2 q = p/uCell;
+            vec2 off; float id;
+            float dome = crownAt(q, inside, c, off, id);
+            vec2 off2; float id2;
+            float hs = crownAt(q + uSunXZ*.55, inside, c, off2, id2);
+            float selfShade = 1. - .8*smoothstep(0., .2, (hs - dome)*.65 - .55*uTanEl);
+            vec3 nC = normalize(vec3(off.x, dome*1.25 + .08, off.y));
+            vec3 leaf = id < .3 ? conifer : (id > .86 ? light : broad);
+            leaf *= .85 + .3*mix(.5, vnoise(p*.8 + id*40.), 1. - smoothstep(.15, .5, foot));
+            float cwrap = clamp((dot(nC, uSun) + .3)/1.3, 0., 1.);
+            vec3 crown = leaf * (uSunCol*cwrap*sunVis*selfShade + uSkyCol*ao*(.45 + .55*nC.y));
+            crown *= mix(.62, 1., smoothstep(0., .4, dome));
+            float crownMask = smoothstep(0., max(.06, foot/uCell*1.5), dome);
+            vec3 under = lin(vec3(.06,.09,.05)) * (skyLight*.8 + uSunCol*.05);
+            // dark understory only inside closed forest (the 16 m blurred mask), never between orchard trees
+            float closed = smoothstep(.55, .9, textureLod(uCover, muv, 3.).r * inside + oForest * (1. - inside));
+            vec3 near = mix(mix(col, under, smoothstep(.5, .9, c) * closed), crown, crownMask);
+            vec3 far = mix(col, canAvg, canopyAvg);
+            col = mix(far, near, detail);
+          } else {
+            col = mix(col, canAvg, canopyAvg);
+          }
+          // the far edge fades out over the sky behind the canvas (premultiplied alpha)
+          float alpha = 1. - smoothstep(uTerrHalf*.8, uTerrHalf*.97, max(abs(p.x), abs(p.y)));
+          gl_FragColor = vec4(finish(col, vWorld)*alpha, alpha);
+        }
+      `;
+
+      const BUILDING_VS = /* glsl */ `
+        attribute vec3 aCol;
+        varying vec3 vWorld; varying vec3 vN; varying vec3 vCol;
+        void main(){
+          vec4 w = modelMatrix * vec4(position, 1.);
+          vWorld = w.xyz; vN = normal; vCol = aCol;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }
+      `;
+      const BUILDING_FS = /* glsl */ `
+        ${COMMON}
+        varying vec3 vWorld; varying vec3 vN; varying vec3 vCol;
+        void main(){
+          vec3 N = normalize(vN);
+          vec4 bake = texture(uBake, bakeUv(vWorld.xz));
+          float shade = 1. - .5*texture(uCover, maskUv(vWorld.xz)).a;
+          float wrap = clamp((dot(N, uSun) + .15)/1.15, 0., 1.);
+          vec3 col = vCol * (uSunCol*wrap*bake.r*shade + uSkyCol*bake.g*(.65 + .35*N.y));
+          gl_FragColor = vec4(finish(col, vWorld), 1.);
+        }
+      `;
+
+      // ------------------------------------------------------------- the scene
+      const canvas = document.createElement("canvas");
+      document.body.prepend(canvas);
+      document.body.prepend(document.getElementById("sky"));
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: CFG.aa, alpha: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(CFG.dpr);
+      renderer.setClearColor(0x000000, 0);
+      renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, 1, 20, 12000);
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.maxPolarAngle = 1.42;
+      controls.minDistance = 120;
+      controls.maxDistance = 4200;
+      controls.autoRotateSpeed = 0.5;
+
+      const uniforms = {
+        uSun: { value: SUN },
+        uSunXZ: { value: new THREE.Vector2(SUN.x, SUN.z).normalize() },
+        uTanEl: { value: TAN_EL },
+        uSunCol: { value: new THREE.Vector3(1.0, 0.8, 0.58).multiplyScalar(3.1) },
+        uSkyCol: { value: new THREE.Vector3(0.42, 0.52, 0.72).multiplyScalar(0.62) },
+        uHaze: { value: new THREE.Vector3(0.66, 0.7, 0.76) },
+        uFog: { value: 1 / 24000 },
+        uExposure: { value: 1.0 },
+        uMaskHalf: { value: MASK_HALF },
+        uTerrHalf: { value: TERR_HALF },
+        uBakeN: { value: CFG.grid },
+        uCover: { value: null },
+        uFields: { value: null },
+        uBake: { value: null },
+        uCell: { value: CFG.cell },
+        uDensity: { value: CFG.density },
+        uCrownsOn: { value: CFG.crowns ? 1 : 0 },
+        uTreeH: { value: TREE_H },
+      };
+
+      /** The haze colour as the shader shows it, so the sky's horizon matches. */
+      function hazeCss() {
+        const h = uniforms.uHaze.value;
+        const t = (x) => {
+          const c = x * uniforms.uExposure.value;
+          return Math.round(255 * Math.pow(Math.min(1, Math.max(0, (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14))), 1 / 2.2));
+        };
+        return `rgb(${t(h.x)},${t(h.y)},${t(h.z)})`;
+      }
+      document.getElementById("sky").style.setProperty("--haze", hazeCss());
+
+      let grid = null;
+      const VIEWS = {
+        low: { dist: 900, pitch: 11 },
+        mid: { dist: 1300, pitch: 20 },
+        high: { dist: 2700, pitch: 38 },
+        top: { dist: 2600, pitch: 82 },
+        all: { dist: 6400, pitch: 89 },
+      };
+      const VIEW_ORDER = Object.keys(VIEWS);
+      // looking north-north-west up the river valley, the sun ahead on the left
+      const VIEW_AZ = (num("az", 150) * Math.PI) / 180;
+      const VIEW_TARGET = [num("tx", -800), num("tz", 500)];
+      let viewName = VIEWS[CFG.view] ? CFG.view : "mid";
+      function setView(name) {
+        viewName = name;
+        const v = VIEWS[name];
+        const ty = heightAt(grid, VIEW_TARGET[0], VIEW_TARGET[1]);
+        controls.target.set(VIEW_TARGET[0], ty, VIEW_TARGET[1]);
+        const pitch = (v.pitch * Math.PI) / 180;
+        camera.position.set(
+          VIEW_TARGET[0] + Math.sin(VIEW_AZ) * Math.cos(pitch) * v.dist,
+          ty + Math.sin(pitch) * v.dist,
+          VIEW_TARGET[1] - Math.cos(VIEW_AZ) * Math.cos(pitch) * v.dist,
+        );
+        controls.update();
+        document.getElementById("btn-view").textContent = `View: ${name}`;
+      }
+
+      function resize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.fov = w < h ? 58 : 40;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener("resize", resize);
+
+      const memory = { textures: 0, geometry: 0 };
+      async function build() {
+        const [elements, dem] = await Promise.all([timed("osm", loadOsm), timed("heights", loadHeightTiles)]);
+        setStatus("Shaping the land...");
+        const f = await timed("classify", () => classify(elements));
+        grid = await timed("grid", () => buildHeightGrid(dem));
+        const bake = await timed("bake", () => bakeHillShading(grid));
+        setStatus("Painting the fields...");
+        await new Promise((r) => setTimeout(r, 0));
+        const masks = await timed("rasterise", () => rasterise(f));
+        uniforms.uCover.value = masks.cover;
+        uniforms.uFields.value = masks.fields;
+        uniforms.uBake.value = bake;
+
+        const { N, step, h } = grid;
+        const r = N + 1;
+        const pos = new Float32Array(r * r * 3);
+        const canopy = new Float32Array(r * r);
+        for (let j = 0; j <= N; j++)
+          for (let i = 0; i <= N; i++) {
+            const k = j * r + i;
+            const x = -TERR_HALF + i * step;
+            const z = -TERR_HALF + j * step;
+            pos[k * 3] = x;
+            pos[k * 3 + 1] = h[k];
+            pos[k * 3 + 2] = z;
+            const mx = Math.floor((x + MASK_HALF) / step);
+            const my = Math.floor((z + MASK_HALF) / step);
+            if (mx >= 0 && my >= 0 && mx < masks.M && my < masks.M) canopy[k] = masks.coarse[(my * masks.M + mx) * 4] / 255;
+          }
+        const index = new Uint32Array(N * N * 6);
+        let o = 0;
+        for (let j = 0; j < N; j++)
+          for (let i = 0; i < N; i++) {
+            const a = j * r + i;
+            index.set([a, a + r, a + 1, a + 1, a + r, a + r + 1], o);
+            o += 6;
+          }
+        const tgeo = new THREE.BufferGeometry();
+        tgeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        tgeo.setAttribute("aCanopy", new THREE.BufferAttribute(canopy, 1));
+        tgeo.setIndex(new THREE.BufferAttribute(index, 1));
+        tgeo.computeVertexNormals();
+        const terrain = new THREE.Mesh(
+          tgeo,
+          new THREE.ShaderMaterial({ uniforms, vertexShader: TERRAIN_VS, fragmentShader: TERRAIN_FS, extensions: {} }),
+        );
+        scene.add(terrain);
+
+        const bgeo = await timed("buildings", () => buildingGeometry(f, grid));
+        const houses = new THREE.Mesh(bgeo, new THREE.ShaderMaterial({ uniforms, vertexShader: BUILDING_VS, fragmentShader: BUILDING_FS }));
+        scene.add(houses);
+
+        const W = masks.W;
+        memory.textures = Math.round((2 * W * W * 4 * 4) / 3 + r * r * 4);
+        memory.geometry = pos.byteLength + canopy.byteLength + index.byteLength + pos.byteLength + bgeo.attributes.position.array.byteLength * 3;
+        api.data = { heights: dem.source, demZoom: dem.z, heightTiles: dem.count, osm: CFG.live ? "overpass live" : "fixture", buildings: f.buildings.length };
+      }
+
+      // ------------------------------------------------- frame meter and API
+      const frames = [];
+      let longFrames = 0;
+      let lastT = 0;
+      let readyAt = 0;
+      const pct = (arr, q) => {
+        if (!arr.length) return 0;
+        const s = [...arr].sort((a, b) => a - b);
+        return s[Math.min(s.length - 1, Math.floor(q * s.length))];
+      };
+      const api = {
+        ready: false,
+        data: null,
+        config: CFG,
+        timings,
+        lookStats() {
+          const info = renderer.info;
+          return {
+            drawCalls: info.render.calls,
+            triangles: info.render.triangles,
+            textures: info.memory.textures,
+            geometries: info.memory.geometries,
+            textureMB: +(memory.textures / 1048576).toFixed(1),
+            geometryMB: +(memory.geometry / 1048576).toFixed(1),
+            jsHeapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+            drawingBuffer: [renderer.domElement.width, renderer.domElement.height],
+            dpr: CFG.dpr,
+            view: viewName,
+            frameP50: +pct(frames, 0.5).toFixed(1),
+            frameP95: +pct(frames, 0.95).toFixed(1),
+            frameMax: +Math.max(0, ...frames).toFixed(1),
+            longFrames,
+            gpu: (() => {
+              const gl = renderer.getContext();
+              const ext = gl.getExtension("WEBGL_debug_renderer_info");
+              return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+            })(),
+          };
+        },
+        resetMeter() {
+          frames.length = 0;
+          longFrames = 0;
+        },
+        setView,
+        autoOrbit(on) {
+          controls.autoRotate = !!on;
+        },
+        /** Frame time as the page sees it: rAF intervals over `n` frames while orbiting. */
+        async frameTimes(n = 180) {
+          api.resetMeter();
+          await new Promise((res) => {
+            const tick = () => (frames.length >= n ? res() : requestAnimationFrame(tick));
+            requestAnimationFrame(tick);
+          });
+          return { p50: pct(frames, 0.5), p95: pct(frames, 0.95), max: Math.max(...frames), over50: frames.filter((x) => x > 50).length, n: frames.length };
+        },
+        /** The cost of one frame beyond the display cap: each render waits for the GPU (1 px read back). */
+        async renderCost(n = 60, renders = 3) {
+          const gl = renderer.getContext();
+          const px = new Uint8Array(4);
+          const out = [];
+          paused = true;
+          for (let k = 0; k < n; k++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            controls.update();
+            const t0 = performance.now();
+            for (let i = 0; i < renders; i++) {
+              renderer.render(scene, camera);
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            }
+            out.push((performance.now() - t0) / renders);
+          }
+          paused = false;
+          return { p50: pct(out, 0.5), p95: pct(out, 0.95), max: Math.max(...out) };
+        },
+      };
+      window.mapLookB = api;
+      let paused = false;
+
+      const statsEl = document.getElementById("stats");
+      let lastHud = 0;
+      function loop(t) {
+        requestAnimationFrame(loop);
+        if (lastT && api.ready) {
+          const dt = t - lastT;
+          frames.push(dt);
+          if (frames.length > 600) frames.shift();
+          if (dt > 50 && t - readyAt > 1000) longFrames++;
+        }
+        lastT = t;
+        if (paused || !api.ready) return;
+        controls.update();
+        const minY = heightAt(grid, camera.position.x, camera.position.z) + 40;
+        if (camera.position.y < minY) camera.position.y = minY;
+        renderer.render(scene, camera);
+        if (CFG.hud && t - lastHud > 500) {
+          lastHud = t;
+          const s = api.lookStats();
+          statsEl.textContent =
+            `frame p50 ${s.frameP50} ms · p95 ${s.frameP95} · max ${s.frameMax}\n` +
+            `long frames (>50 ms) ${s.longFrames} · ${s.drawCalls} draws · ${(s.triangles / 1000).toFixed(0)}k tris\n` +
+            `textures ${s.textureMB} MB · mesh ${s.geometryMB} MB · dpr ${s.dpr}`;
+        }
+      }
+
+      document.getElementById("btn-view").onclick = () => setView(VIEW_ORDER[(VIEW_ORDER.indexOf(viewName) + 1) % VIEW_ORDER.length]);
+      document.getElementById("btn-crowns").onclick = (e) => {
+        uniforms.uCrownsOn.value = uniforms.uCrownsOn.value ? 0 : 1;
+        e.target.textContent = `Crowns: ${uniforms.uCrownsOn.value ? "on" : "off"}`;
+      };
+      document.getElementById("btn-hide").onclick = (e) => {
+        const hud = document.getElementById("hud");
+        hud.classList.toggle("min");
+        e.target.textContent = hud.classList.contains("min") ? "More" : "Less";
+      };
+      document.getElementById("btn-measure").onclick = async (e) => {
+        e.target.disabled = true;
+        e.target.textContent = "Measuring...";
+        const c = await api.renderCost(60, 3);
+        e.target.textContent = `Render ${c.p50.toFixed(1)} ms (p95 ${c.p95.toFixed(1)})`;
+        e.target.disabled = false;
+      };
+      if (!CFG.hud) document.getElementById("hud").style.display = "none";
+
+      resize();
+      requestAnimationFrame(loop);
+      build()
+        .then(() => {
+          setView(viewName);
+          controls.autoRotate = CFG.orbit;
+          setStatus("");
+          readyAt = performance.now();
+          api.ready = true;
+        })
+        .catch((err) => {
+          console.error(err);
+          setStatus(`Could not load: ${err.message}`);
+          api.error = String(err.message);
+        });
+    </script>
+  </body>
+</html>
