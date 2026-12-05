@@ -133,6 +133,8 @@ Covered by [slam-app-store-listener.test.ts](slam-app-store-listener.test.ts):
 - Reads an opt-ins **getter once per new `gpsData`**: none across 100
   actions that leave `gpsData` as it is after the apply, one for a new
   reference followed by 50 more.
+- An opt-in **added to the getter after the flags settled** is not applied
+  on further actions and is applied at the next `gpsData` change.
 - **Does not dispatch-storm** when an opt-in's `apply` never sets its flag
   (version-skew failure mode): the reference guard converges to at most one apply
   per `gpsData` creation instead of looping forever.

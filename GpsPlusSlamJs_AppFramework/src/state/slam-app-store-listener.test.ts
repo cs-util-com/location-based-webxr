@@ -196,6 +196,31 @@ describe('createSlamAppStoreListenerMiddleware', () => {
     expect(reads - afterApply).toBe(1);
   });
 
+  it('applies an opt-in added in settings at the next gpsData change, not on further actions', async () => {
+    // Why: reading the getter once per gpsData reference means a settings
+    // change made after the flags settled waits for the next gpsData change.
+    // This pins both sides of that: no apply while only other actions run,
+    // and the apply as soon as gpsData changes.
+    let optIns: readonly CompassOptIn[] = [coldOptIn];
+    const { store } = makeStore(() => optIns);
+    const prior = () =>
+      (store.getState() as LibraryRootState).gpsData
+        ?.compassRotationPriorEnabled;
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    await flushEffects();
+    for (let i = 0; i < 20; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+
+    optIns = [coldOptIn, priorOptIn];
+    for (let i = 0; i < 20; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+    expect(prior()).toBeUndefined();
+
+    store.dispatch(setColdStartOverrideEnabled(false));
+    await flushEffects();
+    expect(prior()).toBe(true);
+  });
+
   it('does not dispatch-storm when an opt-in apply never sets its flag (version skew)', async () => {
     // Failure mode: the recorder app and the published `gps-plus-slam` library
     // are versioned independently (see CLAUDE.md). On version skew the consumer's
