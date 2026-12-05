@@ -107,6 +107,8 @@ describe('isExempt', () => {
     expect(isExempt('.pnpmfile.cjs', 'private repository')).toBe(true);
     expect(isExempt('.githooks/pre-commit', 'private repository')).toBe(true);
     expect(isExempt('.githooks/pre-commit', 'outside folder')).toBe(false);
+    // The lockfile records the setup file's checksum, so its one pointer stays.
+    expect(isExempt('.pnpmfile.cjs', 'outside folder')).toBe(true);
     expect(isExempt('.pnpmfile.cjs', 'machine path')).toBe(false);
     expect(isExempt('.githooks/pre-commit', 'library folder')).toBe(false);
   });

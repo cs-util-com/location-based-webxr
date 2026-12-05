@@ -38,6 +38,14 @@ const EXEMPT = Object.freeze([
     why: 'tooling whose job is the local link to a sibling checkout',
   },
   {
+    // The setup file keeps one pointer at the outside document that describes
+    // the link: the lockfile records this file's checksum, so an edit here
+    // changes the lockfile too.
+    path: /^.pnpmfile.cjs$/,
+    kinds: ['outside folder'],
+    why: 'a file whose checksum the lockfile records',
+  },
+  {
     // Made-up package names as input to the peer-folder matcher under test.
     path: /^tests\/repo-config\/ci-affected\.test\.js$/,
     kinds: ['outside folder'],
