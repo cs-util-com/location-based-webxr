@@ -7,7 +7,7 @@ the caller's base weights by it — so the endpoint draw moves away from a host
 that is refusing and back when it recovers.
 
 Owner decision D1, 2026-09-21: adapt rather than re-tune. See
-[the decision record](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-21-1020-osm-latency-owner-decisions-followups.md).
+the decision record.
 
 ## Public API
 

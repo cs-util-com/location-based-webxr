@@ -32,7 +32,7 @@
 //    accepted when the cross-package detector (which could find new ones, at an
 //    unmeasured noise cost) was deliberately not adopted.
 //  - **It sees ONE workspace root.** `git ls-files` runs at the webxr repo
-//    root, so `c:\gps\gps-plus-slam\GpsPlusSlamJs` — the core library, and the
+//    root, so a sibling checkout of the core library, and the
 //    largest single body of code the rule covers — is invisible to it. Making
 //    it cross-root would mean a test in one repository reading another by
 //    hardcoded sibling path, which is the coupling the pnpm-override rule
@@ -53,8 +53,6 @@
 // It is still worth having: every entry below is a unification that was paid
 // for once, and this is what stops it being undone by the next session that
 // does not know the helper exists.
-//
-// See GpsPlusSlamJs_Docs/docs/2026-08-24-0111-helper-unification-plan.md.
 
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
@@ -73,7 +71,7 @@ import { readTracked, repoRoot, trackedFiles } from "./tracked-tree.js";
  * is this checkout — so nothing in the sibling `gps-plus-slam` root is scanned,
  * ever. That root holds the core library and the investigation package, and it
  * is where the rules below were being broken without anything going red. Found
- * 2026-09-22, all in `GpsPlusSlamJs_Investigation`: five hand-rolled
+ * 2026-09-22, all in the private investigation package: five hand-rolled
  * `escapeHtml` copies (rule `shared`), seven `median` definitions in that one
  * package (rule `perPackage`), and an unacknowledged `weightedMedian`. Only the
  * escapers were folded — they carry a character class, which the shared-helper rule names as

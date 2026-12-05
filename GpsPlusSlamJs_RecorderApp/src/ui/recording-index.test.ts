@@ -13,7 +13,7 @@
  * whole folder index.
  *
  * @see ./recording-index.ts
- * @see GpsPlusSlamJs_Docs/docs/2026-06-14-1048-map-centric-recording-browser-and-h3-index-user-feedback.md (D2)
+ * @see the map centric recording browser and h3 index user feedback (D2)
  */
 
 import { describe, it, expect, vi } from 'vitest';

@@ -6,7 +6,7 @@ The frame recorder's phone-readable summary and its paste-able export.
 Pure text and data; the overlay, the Copy (`navigator.clipboard.writeText`)
 and Download buttons and the selectable fallback box are the globe lab's
 (PERF-1). Globe zoom performance plan
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
+the globe zoom frame hitches performance plan
 §4.1 "Usable on a phone" and "The export"; DEC-PERF-1 (the phone is the
 measurement device), DEC-PERF-3 (the target).
 

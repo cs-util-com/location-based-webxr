@@ -6,9 +6,7 @@ The visitor's stations in AR (tour kit plan K4, §4.2, K-D6, K-D9): runs the
 station run from the visitor's position, points the wayfinding HUD at the
 offered stations, writes the station line, offers the labelled "skip, I
 can't get there" (§8 D5), and hands a found station to its story. Plans:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`,
-`GpsPlusSlamJs_Docs/docs/2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` (D9, D16),
-`GpsPlusSlamJs_Docs/docs/2026-10-18-2349-visitor-station-content-at-radius-plan.md`
+the visitor station content at radius plan
 (M1: the present station).
 
 ## Public API
@@ -237,7 +235,7 @@ activateM)` (each tick, each offered station with a distance: the
   M-A: one ±40 m fix after a ±5 m run hid behind the median). Both are
   the framework's one rule (`gps-plus-slam-app-framework/state/position-precision`,
   `precisionOf` here), which the guide adopted in M2 of
-  `GpsPlusSlamJs_Docs/docs/2026-10-19-1345-shared-position-precision-plan.md`
+  the shared position precision plan
   behind a frozen parity oracle (`station-guide.parity.test.ts`).
   **The one change it made (the plan's §12, S3):** a position no code holds
   and no stated accuracy speaks for - without location once a code's trust

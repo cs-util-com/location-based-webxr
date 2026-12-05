@@ -3,7 +3,7 @@
 ## Purpose
 
 The mesh cursor's smoothing in time (mesh-cursor smoothing plan 2026-10-15-0944 in
-`GpsPlusSlamJs_Docs/docs/`): the owner's phone test of the mesh cursor - "it could be a
+the private docs): a phone test of the mesh cursor - "it could be a
 little bit smoother: a little bit more lerping". The ring eases toward each frame's surface
 point with time constants, and jumps instead of gliding when it would have to cross to a
 different surface.

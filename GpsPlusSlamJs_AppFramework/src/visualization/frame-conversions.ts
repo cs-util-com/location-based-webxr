@@ -8,17 +8,15 @@
  * direct child of `arWorldGroup` whose WORLD position must equal a GPS-world
  * point `nue` has to store `alignment⁻¹ · nue` as its LOCAL position —
  * writing raw `nue` double-applies the alignment. Getting this wrong was the
- * alignment-frame bug
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md);
+ * alignment-frame bug;
  * this helper centralises the conversion behind one tested, well-named seam.
  *
  * Design (see the plan
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-nue-to-ar-local-helper-plan.md):
+ * the nue to ar local helper plan):
  *  - **Takes the explicit alignment matrix array**, NOT `Object3D.worldToLocal`.
  *    `worldToLocal` would read the live, mid-lerp `matrixWorld` and break
  *    replay determinism; the explicit target matrix keeps the result a pure
- *    function of its inputs. Full rationale in the review doc
- *    (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-worldtolocal-frame-helper-review.md).
+ *    function of its inputs. Full rationale in the review doc.
  *  - **Positions only.** No pose/quaternion variant exists until a caller
  *    needs one (YAGNI). A GPS-world ROTATION consumer now exists: ar/qr/qr-geo-pose-minting.ts takes the world quaternion directly (see its input docs for the getWorldQuaternion recipe); a conversion helper here is still unneeded because the WEBXR_TO_NUE-parented object already carries the right frame.
  */

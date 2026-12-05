@@ -4,7 +4,7 @@
 
 The keep-or-replace decision for a STORED code, at its visit's settle (UI
 round 1, U3:
-`GpsPlusSlamJs_Docs/docs/2026-10-06-1020-tour-viewer-ui-round-1-plan.md`
+the tour viewer ui round 1 plan
 §7 #3, §8, §9). The settle is where the visit's alignment, its picks and
 the code's sightings still exist. This plans what `code-position-rule.ts`
 decides there and, when the saved position changes, hands the settle a

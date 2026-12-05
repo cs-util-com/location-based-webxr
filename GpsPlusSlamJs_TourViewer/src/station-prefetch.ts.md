@@ -8,7 +8,7 @@ its story starts without "Loading…", and figures are decoded one at a time
 and scaled to a bounded size. DEC-F4 ("find the consumer first, then
 adopt") found its consumer here: the station run measures, every tick, how
 far the visitor is from each offered station. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 

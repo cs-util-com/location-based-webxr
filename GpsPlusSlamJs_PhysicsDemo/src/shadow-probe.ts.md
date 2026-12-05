@@ -59,7 +59,7 @@ setShadowsEnabled(on), remesh(), readRegion(x, y, w, h) }`:
   each pixel over a grey stand-in for the camera image, since the canvas is
   transparent as in AR; so the "Off" skin, whose shadow is alpha only, IS
   measurable now. Before the framework fix Wireframe and Off read 0 at every
-  threshold; see `GpsPlusSlamJs_Docs/docs/2026-09-27-0651-ar-shadows-invisible-skin-findings.md`
+  threshold; see the ar shadows invisible skin findings
   (primary repo). The spec also measures the FIRST occluder of a page load
   (dropdowns set before the recording loads, never changed), with the
   default skin and with Off: the path every other test skipped by switching

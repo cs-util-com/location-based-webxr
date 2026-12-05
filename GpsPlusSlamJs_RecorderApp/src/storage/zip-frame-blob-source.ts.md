@@ -1,7 +1,5 @@
 # zip-frame-blob-source.ts
 
-F3.5a of the [tracking-quality regression & replay-gaps feedback](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
-
 `createZipFrameBlobSource(zipData)` returns a `FrameBlobSource`
 (`(imageFile) => Promise<Blob | null>`) compatible with
 [`wireFrameTileSubscribers`](../visualization/wire-frame-tile-subscribers.ts.md)'s

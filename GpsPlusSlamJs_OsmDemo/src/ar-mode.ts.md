@@ -40,7 +40,7 @@ the two are one decision.
     sampler (`terrainReadout`'s height — the same two gates the HUD's terrain
     line uses).
   - `sunShadow?` - the AR sun shadow prototype (`?sunShadow=1`, plan
-    `GpsPlusSlamJs_Docs/docs/2026-09-23-2343-ar-sun-shadow-prototype-plan.md`
+    the ar sun shadow prototype plan
     §10, M3c; review fixes §11.1). **Absent or false leaves the session as it
     was:** no shadow maps, no props, no casting (the view still re-applies a
     casting of "off" after each rebuild, which writes `castShadow = false`
@@ -69,7 +69,7 @@ the two are one decision.
       and **unmeasurable here**: the estimator's confidence is built from depth
       observations that need motion, so every fixture that reaches an engaged
       state does so by walking. See
-      `GpsPlusSlamJs_Docs/docs/2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`.
+      the ar entry gate fallback may be the normal path followup.
     - **Its absence is also a measurement:** no call in a whole session means
       the estimator never engaged, which is the outcome that followup considers
       most likely.

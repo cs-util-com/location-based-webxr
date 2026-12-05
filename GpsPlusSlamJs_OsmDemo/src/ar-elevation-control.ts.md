@@ -71,7 +71,7 @@ buttons have an accessible name.
 - `ar-mode.ts` — constructs, attaches and disposes this alongside the session.
 - `ar-hud.ts` — the read-only readout that shares the `#ar-root` trap and the
   reasoning about it.
-- `GpsPlusSlamJs_Docs/docs/2026-08-16-1123-ar-elevation-and-compass-controls-plan.md`
+- the ar elevation and compass controls plan
   — the plan and DEC-E1.
 
 - Design system (adoption plan M6b): the control is the `.hud-elevation` plate with two glyph `.btn--icon`s and a `.num` value. The `ar-*` names stay as hooks for the tests and the e2e; the look comes from the vendored `design.css`, and `index.html` keeps only the behavioural rules (pointer-events, line breaks, placement).

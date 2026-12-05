@@ -35,5 +35,3 @@ const sample = captureGpsAnchorSample(arPose, {
 - See [gps-ar-pose-sampler.test.ts](gps-ar-pose-sampler.test.ts).
 
 ## Related docs
-
-- [boundary plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md) — Iter 4.

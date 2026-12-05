@@ -211,7 +211,6 @@ async function streamDirectoryToZip(
 // Per-session ref-point ZIP filtering moved to the recorder app in Iter 3 of
 // the AppFramework / RecorderApp boundary cleanup. Recorder consumers now
 // register a `ZipExportContributor` via `exportSessionAsZip({ contributors })`.
-// See gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
 
 // ============================================================================
 // Public API

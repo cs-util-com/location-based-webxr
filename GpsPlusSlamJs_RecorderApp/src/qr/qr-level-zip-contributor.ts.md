@@ -5,10 +5,6 @@
 One-line: write each fixed QR code's minted anchor into the recording zip as
 `qr/<id>.json`, and report what happened to the ones it refused.
 
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-D (DEC-1).
-
 ## Public API
 
 - `QrAnchorOutcome` — what happened to one code, for the summary screen.

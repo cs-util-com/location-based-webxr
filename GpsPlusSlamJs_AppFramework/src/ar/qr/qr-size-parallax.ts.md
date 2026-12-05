@@ -3,7 +3,7 @@
 ## Purpose
 
 A QR code's printed size from parallax (QR size consensus plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0350-qr-size-consensus-plan.md`, §2, §7,
+the qr size consensus plan, §2, §7,
 S1): the tracker knows every camera position in metres, so views of the code
 from different spots fix its scale without the depth sensor. The size source
 for codes whose size nobody stated, and a check on those whose size a level

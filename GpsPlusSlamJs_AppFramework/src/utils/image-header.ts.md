@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Tour kit K4 review R2 (`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`
+Tour kit K4, second review round (the tour kit stations scenes quiz and signed tours plan
 §14): a page that decodes an image it has not measured can be made to
 allocate gigabytes by a few kilobytes of crafted file. The tour kit reads
 every raster image's size from its header, before any decode, and checks

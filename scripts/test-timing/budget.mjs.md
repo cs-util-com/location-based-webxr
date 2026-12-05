@@ -26,4 +26,4 @@
   ```
 - Caller: [run-gate.mjs](run-gate.mjs) checks each stage **after** its own pass/fail, so a red stage reports its own failure rather than a budget message about work that never finished.
 - Tests: [budget.test.mjs](budget.test.mjs) (examples: boundaries, the "raising it is the wrong first move" wording, malformed inputs, CI skip), [budget.property.test.mjs](budget.property.test.mjs) (never breaches on CI for any stage/budget/duration; off CI breaches ⟺ duration exceeds budget).
-- Background: [2026-08-07-simplify-loop-findings.md](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-07-simplify-loop-findings.md) (why the levers for shrinking this suite are spent) and [2026-08-10-0507-e2e-budget-ci-false-positive-findings.md](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-10-0507-e2e-budget-ci-false-positive-findings.md) (why CI is skipped, with the measurements and the rejected alternatives).
+- Background: the simplify loop findings (why the levers for shrinking this suite are spent) and the e2e budget ci false positive findings (why CI is skipped, with the measurements and the rejected alternatives).

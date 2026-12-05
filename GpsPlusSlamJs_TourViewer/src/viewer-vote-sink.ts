@@ -58,7 +58,7 @@ import {
  * code's votes (the owner's bug, 2026-10-15). Core 1.26.2 does it itself: a
  * solve that stores code votes restarts the cold start's steadiness check,
  * scaled by the odometry reach of that sighting's own votes (those sharing
- * its timestamp; plan `GpsPlusSlamJs/docs/2026-10-15-1246-qr-votes-one-rule-for-every-app-plan.md` §11.6-§11.9). This ring
+ * its timestamp; the qr votes one rule for every app plan §11.6-§11.9). This ring
  * (16 votes, 30 m radius) reaches far past the core's 15 m, so the compass
  * weight is 0 from the first lock, as with the key: the core's sweep found
  * the same heading errors as the key in all 384 viewer cases, to 0.01 deg,

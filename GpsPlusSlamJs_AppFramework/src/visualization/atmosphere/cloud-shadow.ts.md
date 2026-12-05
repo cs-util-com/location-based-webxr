@@ -3,7 +3,7 @@
 ## Purpose
 
 Cloud shadows on three.js's own lit materials (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
+the feedback round 3 plan,
 stream D; DEC-FB3-7): the direct
 light of every directional light is dimmed by the cloud column its ray
 crosses on the way to the fragment ([`cloud-column.ts.md`](cloud-column.ts.md)),

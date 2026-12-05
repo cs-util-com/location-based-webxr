@@ -1,6 +1,6 @@
 /**
  * THE PRECISION PARITY ORACLE (shared position-precision plan
- * GpsPlusSlamJs_Docs/docs/2026-10-19-1345-shared-position-precision-plan.md,
+ * the shared position precision plan,
  * §5 and §12, M2): everything the visitor's station guide shows and decides,
  * tick by tick, on simulated streams, frozen BEFORE the guide judges its
  * position by the framework's shared precision rule

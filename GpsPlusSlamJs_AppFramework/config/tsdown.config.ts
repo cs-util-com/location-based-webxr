@@ -9,7 +9,7 @@ const projectRoot = resolve(__dirname, '..');
 // advertises wildcard subpaths (e.g. `./utils/*` -> `./dist/utils/*.js`) for every
 // public subdirectory, so tsdown must emit a per-file artifact for each public
 // `.ts` source file. See docs:
-//   GpsPlusSlamJs_Docs/docs/2026-04-29-recorder-e2e-import-resolution-failure.md
+//   the recorder e2e import resolution failure notes
 // The list is intentionally explicit (not a glob) so that adding a new public
 // subpath is a deliberate PR-visible change. Keep this list in sync with
 // package.json `exports` and with `src/`.

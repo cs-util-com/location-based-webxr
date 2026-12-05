@@ -6,7 +6,7 @@ The `tourAuthoring/*` actions: what the creator setup dispatches so the
 troubleshooting recording holds each placement, the code measurement and the
 finish WITH the raw inputs they were computed from. Log-only - no reducer
 reads them (the framework's `diagnostics/note` precedent). Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1, M1a.
 
 ## Public API

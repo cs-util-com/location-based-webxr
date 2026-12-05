@@ -6,8 +6,7 @@ The creator's measuring of the code: the QR pipeline an AR entry starts,
 the print-size offer, each detection's sighting, and the automatic
 measurement of the code in view (UI round 1, U3) with the one
 classification the panel's line and the measurement share. Split out of
-`creator-setup.ts` unchanged in the code book refactor plan's M2
-(`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`);
+`creator-setup.ts` unchanged in the code book refactor plan's M2;
 M4 replaces its one code in hand with the code book.
 
 ## Public API

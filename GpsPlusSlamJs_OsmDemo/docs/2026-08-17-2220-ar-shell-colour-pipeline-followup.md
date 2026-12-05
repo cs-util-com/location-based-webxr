@@ -1,7 +1,6 @@
 # The AR building shell bypasses tone mapping and the sRGB encode
 
-**Filed:** 2026-08-17, from the PR #313 review pass
-([report](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/location-based-webxr_pr_review_comments_handled.md)).
+**Filed:** 2026-08-17, from a review pass.
 **Status:** open — needs the owner's eye, not a code decision.
 
 ## The verified fact

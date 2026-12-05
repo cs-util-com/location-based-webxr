@@ -6,7 +6,7 @@ The roof over any footprint, courtyards included: a weighted straight
 skeleton computed by simulating the wavefront. Every wall line moves inwards
 at its own weight; the surface it sweeps is its roof plane. Weight 1 is a
 slope, weight 0 stays put and sweeps a vertical gable. Planned and decided in
-`GpsPlusSlamJs_Docs/docs/2026-11-07-2130-osm-skeleton-roof-and-geometry-review-fixes-plan.md`
+the osm skeleton roof and geometry review fixes plan
 (M2); `roof.ts` is the one production caller and owns the fallback ladder.
 
 ## Public API

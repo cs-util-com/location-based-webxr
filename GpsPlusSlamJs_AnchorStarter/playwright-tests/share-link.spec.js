@@ -9,7 +9,7 @@ import {
  * Tier 1 copy-link (share) e2e for the persistent-anchor starter.
  *
  * Why this suite matters (see
- * GpsPlusSlamJs_Docs/docs/2026-06-01-0447-anchor-starter-e2e-test-plan.md §6 Tier 1):
+ * the anchor starter e2e test plan §6 Tier 1):
  * Once an anchor is saved into `?show=`, the user shares the page link to open
  * the same anchor on another device (decision F1). The copy-link button is the
  * only async-UX affordance in the app that has a real success/failure label

@@ -23,7 +23,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
  * mesh has to reach it.
  *
  * FIXED by the skeleton roof (M2 of
- * `GpsPlusSlamJs_Docs/docs/2026-11-07-2130-osm-skeleton-roof-and-geometry-review-fixes-plan.md`).
+ * the osm skeleton roof and geometry review fixes plan).
  * Until then the hip-over-outline fallback went flat at the eave where a hip
  * line would cross a wall, 29 volumes were short at 1 cm, and this was an
  * `it.fails` beside a pinned list of them. Every rung of the new fallback

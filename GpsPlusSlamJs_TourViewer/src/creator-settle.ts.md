@@ -7,8 +7,7 @@ it, the code's saved position is decided and every object placed in the
 visit gets its geo; plus the refused correction's line, the earlier
 objects' frame choice, the page-side visit log and the summary after
 Finish. Split out of `creator-setup.ts` unchanged in the code book
-refactor plan's M2
-(`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`);
+refactor plan's M2;
 M4 settles every code of the book, not only the one in hand.
 
 ## Public API

@@ -24,7 +24,7 @@ rules itself (`config/.dependency-cruiser.cjs`). Its closure keeps
 imperative resources only - that handle and the one files table, every
 file's bytes by asset id: a photo's picture, a file brought in (Blobs are
 never state). Design:
-`GpsPlusSlamJs_Docs/docs/2026-10-13-0832-tour-desktop-editor-and-scan-data-design.md`
+the tour desktop editor and scan data design
 §9 ("E2 as revised").
 
 ## Public API

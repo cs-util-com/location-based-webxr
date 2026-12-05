@@ -145,8 +145,6 @@ export function isXRCameraLike(value: unknown): value is XRCameraLike {
  *   - pose has no views
  *   - the first view has no `camera` property (camera-access not granted)
  *   - the camera property is not a valid XRCameraLike (zero/NaN dimensions)
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-02-06-bug-camera-frames-black.md
  */
 export function getXrCameraFromPose(
   pose: XRViewerPose | null
@@ -270,13 +268,13 @@ export function extractPoseFromViewer(
  * (Declared above the handle factory because the factory runs at module
  * evaluation — a later `const` would still be in its temporal dead zone.)
  *
- * @see GpsPlusSlamJs_Docs/docs/2026-06-17-1020-qr-size-accuracy-and-thin-demo-plan.md (WS-C)
+ * @see the qr size accuracy and thin demo plan (WS-C)
  */
 export const DEFAULT_CAMERA_FRAME_CAPTURE_SIZE = 1024;
 
 /**
  * Per-session state owned by one AR session — Stages 0–3 of the staged
- * ArSession refactor (see `GpsPlusSlamJs_Docs/docs/2026-07-18-2045-webxr-session-arsession-handle-refactor-plan.md`).
+ * ArSession refactor.
  * A fresh handle is created by `initAR()` (parameterized with this session's
  * crash-isolation options and callbacks struct) and by `resetWebXRState()`
  * (so pre-init and post-teardown reads see well-defined defaults) — replacing
@@ -764,8 +762,6 @@ export interface SessionFeatureOptions {
    * Both flags resolve the **same** cpu-optimized usage — setting both is valid
    * (no conflict, no throw): the grid sampler and the occluder are two consumers
    * of one depth read. Default `false`.
-   *
-   * @see GpsPlusSlamJs_Docs/docs/2026-06-14-0009-webxr-depth-occlusion-plan.md §6/§8
    */
   requestDepthOcclusion?: boolean;
 }
@@ -1191,9 +1187,6 @@ async function startArSession(
  * phone with no magnetometer reports a null `alpha` beside real `beta`/`gamma`,
  * and the library pairs the axes individually so that tilt still corrects while
  * heading cancels.
- *
- * Full reasoning:
- * `GpsPlusSlamJs_Docs/docs/2026-08-31-1620-compass-absence-representable-plan.md`
  */
 function snapshotDeviceOrientation(): DeviceOrientation | null {
   const orientation = getLastDeviceOrientation();

@@ -60,7 +60,7 @@ Hole-aware ear-clipping triangulation of a footprint, in the ENU frame.
     That is the same `relation/72022`-shaped assumption that made ring stitching
     and ear clipping quadratic — a third code path reached by the same class of
     data. See
-    [`2026-08-09-0714-osm-hole-bridging-plan.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-09-0714-osm-hole-bridging-plan.md).
+    the osm hole bridging plan.
 - **Winding is normalised**: outer counter-clockwise, holes clockwise. Real OSM
   rings arrive both ways.
 - **A progress guard forces an ear after two fruitless passes.**

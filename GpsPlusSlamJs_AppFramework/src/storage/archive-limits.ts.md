@@ -7,7 +7,7 @@ gigabytes, or a central directory listing millions of entries) from crashing
 the page that opens it. Pure values and arithmetic; the reads that enforce
 them live in `capped-response-body.ts` (transport) and
 `capped-zip-entries.ts` (entry count, inflated bytes). Tour kit plan K0
-(`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`,
+(the tour kit stations scenes quiz and signed tours plan,
 K-D1 and cold-review finding F1: three SEPARATE caps).
 
 ## Public API

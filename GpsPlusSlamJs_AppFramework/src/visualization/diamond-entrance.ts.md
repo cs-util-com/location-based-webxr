@@ -8,7 +8,7 @@
   marker - `(elapsedMs) → state`, never draw calls - so the canvas drawer,
   a baked frame behind a progress shader or a sprite sheet can present the
   same timeline. Plan:
-  [2026-09-05-2138 HUD diamond entrance animation](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-05-2138-hud-diamond-entrance-animation-plan.md)
+  the hud diamond entrance animation plan
   (DEC-E1, §2, M1).
 - Public API:
   - `DIAMOND_ENTRANCE` - frozen `{ outlineMs: 800, dotDelayMs: 600, dotMs:

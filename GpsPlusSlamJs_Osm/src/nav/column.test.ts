@@ -14,7 +14,7 @@
  * lives with it.
  *
  * @see column.ts.md
- * @see ../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-04-0812-osm-npc-navigation-design.md
+ * @see the osm npc navigation design
  */
 
 import { describe, it, expect } from "vitest";

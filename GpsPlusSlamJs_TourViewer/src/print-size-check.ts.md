@@ -3,7 +3,7 @@
 ## Purpose
 
 The creator's print-size check (QR size consensus plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0350-qr-size-consensus-plan.md`,
+the qr size consensus plan,
 §11-§13, S3a). Printed codes come out smaller than asked when a print
 dialog's fit-to-page shrinks them (the owner's 16 cm print measured
 15.45 cm), and the level then states the wrong size to every visitor. While

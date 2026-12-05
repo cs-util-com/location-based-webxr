@@ -6,8 +6,6 @@
  * package (a fetch keyed at the wrong level silently never hits cache; a score
  * chunk at the wrong level silently blows the frame budget), so the values are
  * stated exactly once, exported as named constants, and asserted in tests.
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-07-28-0624-osm-h3-affordance-index-plan.md §4.4
  */
 
 import {
@@ -50,7 +48,7 @@ import { metresToDegrees } from "./clip.js";
  * this comment is where the next person will look: **asking Overpass for less
  * ground does not make it answer sooner.** Any plan whose speed-up is "fetch a
  * smaller area" is already refuted; see
- * `GpsPlusSlamJs_Docs/docs/2026-08-19-0430-overpass-endpoint-and-resolution-remeasure-results.md`.
+ * the overpass endpoint and resolution remeasure results.
  *
  * **A res-7 tile is ~21 MB of decompressed JSON.** That figure — not the
  * request — is the number to design against; it is why parsing belongs in a
@@ -86,12 +84,12 @@ import { metresToDegrees } from "./clip.js";
  *   distribution better than it did.
  *   **A correction sourced from another comment is not a correction.**
  *
- * See `GpsPlusSlamJs_Docs/docs/2026-08-01-1324-overpass-matrix-sweep-results.md`
+ * See the overpass matrix sweep results
  * §1 for the per-form byte table — it has no latency column at all, and that
  * absence is what the third retraction above turned on —
- * `GpsPlusSlamJs_Docs/docs/2026-08-03-0802-overpass-matrix-sweep-rerun-results.md`
+ * the overpass matrix sweep rerun results
  * §2b for the non-replication finding, and
- * `GpsPlusSlamJs_Docs/docs/2026-08-11-0717-osm-demo-click-path-stage-timing-plan.md`
+ * the osm demo click path stage timing plan
  * §8 for why a stale figure here is a defect rather than untidiness: this
  * comment is the most quotable source for the number, so a plan written from it
  * inherits whatever it says.

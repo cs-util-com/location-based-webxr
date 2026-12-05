@@ -8,7 +8,7 @@ is anchored now and where the user is.
 The demo derived its ENU origin from the user's **current position on every
 publish**, so every vertex in the scene moved whenever the user did. The AR
 framework's origin is the opposite: `setZeroPos` sets `zero` once per session
-and never again (`GpsPlusSlamJs/src/state/gpsDataSlice.ts`), and every GPS
+and never again, and every GPS
 observation is stored relative to it.
 
 Those two cannot share a scene. OSM geometry dropped into AR would shift

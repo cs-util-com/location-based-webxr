@@ -19,8 +19,6 @@
  * Hacker News has no write API at all, so its terminal state is structural
  * rather than a policy choice; Reddit's is a policy choice this project makes
  * deliberately.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /** @typedef {import('./schedule.mjs').ChannelConfig} ChannelConfig */

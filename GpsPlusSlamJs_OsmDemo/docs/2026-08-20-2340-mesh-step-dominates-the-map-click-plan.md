@@ -1,6 +1,6 @@
 # The mesh step is 76 % of a 12.4 s map click — investigation plan
 
-Owner report (`GpsPlusSlamJs_Docs/openTodos.md`), verbatim numbers:
+Field report, verbatim numbers:
 
 ```
 click ring 2: 12400 ms total · mesh 9468 ms (76 %) · queue 2448 ms (20 %)

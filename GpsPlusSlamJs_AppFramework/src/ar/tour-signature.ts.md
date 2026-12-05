@@ -3,7 +3,7 @@
 **Purpose:** `manifest.sig.json` - an Ed25519 signature over the EXACT
 bytes of a tour's `manifest.json` by the key its `author` names as a
 `did:key`, verified with WebCrypto (tour kit plan K1, §4.1, K-D2;
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`).
+the tour kit stations scenes quiz and signed tours plan).
 Key creation, signing and export for creators are K2's.
 
 ## Public API
@@ -64,7 +64,7 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   research named the same three versions.
   - Where Ed25519 is missing (an older browser), `importKey` rejects with
     `NotSupportedError`; that is the `unsupported` path.
-- **The core library's license key** (`GpsPlusSlamJs/src/licensing`) also
+- **The core library's license key** also
   verifies Ed25519, through a bundled library; the tour kit uses WebCrypto
   as the plan decided (K-D2) and adds no dependency.
 

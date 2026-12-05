@@ -3,7 +3,7 @@
 ## Purpose
 
 The pure half of the AR sun shadow prototype (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2343-ar-sun-shadow-prototype-plan.md`,
+the ar sun shadow prototype plan,
 M1). It decides where the shadow-casting sun light goes and its orthographic
 shadow camera, when the shadow map must be re-rendered (the phone's cost
 lives there), how dark the shadow is drawn over the camera image, and below

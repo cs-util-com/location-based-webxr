@@ -3,7 +3,7 @@
 ## Purpose
 
 OsmDemo's pieces of the AR sun shadow prototype (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2343-ar-sun-shadow-prototype-plan.md`,
+the ar sun shadow prototype plan,
 §10, M3):
 
 - the `?sunShadow` switch;

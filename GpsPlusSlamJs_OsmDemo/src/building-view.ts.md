@@ -314,8 +314,6 @@ map scored.
     is to make the mesh checkable by eye — could not show it. It was found in a
     code review instead, and fixed as a breaking change.
   - Adding a debug axis or a north marker closes the loop that let it through.
-    Tracked in
-    `GpsPlusSlamJs_Docs/docs/2026-07-29-0127-osm-perf-round-followups.md`.
 - **The `ResizeObserver` is held in a field and disconnected in `dispose()`.** An
   observer that outlives disposal calls `setSize()` /
   `updateProjectionMatrix()` on a renderer whose GL context has been released.

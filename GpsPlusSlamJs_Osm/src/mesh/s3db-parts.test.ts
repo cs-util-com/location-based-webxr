@@ -22,7 +22,7 @@ import { CORPUS_SITES } from "../places/sites.js";
  *
  * STATUS: written for the investigation of 2026-11-07 as failing proof (the
  * tests marked BUG) in
- * `GpsPlusSlamJs_Docs/docs/2026-11-07-0920-osm-building-geometry-bugs-findings.md`;
+ * the osm building geometry bugs findings;
  * the ones here are green since the fix on branch r1104. PIN tests hold
  * behaviour a fix must keep.
  */

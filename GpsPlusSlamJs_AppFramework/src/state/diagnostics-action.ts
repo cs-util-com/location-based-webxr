@@ -26,7 +26,7 @@
  * dispatched there are dropped until that decision changes. Shipped anyway, at
  * the owner's instruction, so the day the demo records nothing else has to be
  * built. The trade is written up in
- * `GpsPlusSlamJs_Docs/docs/2026-08-23-2335-diagnostic-actions-into-recordings-findings.md`.
+ * the diagnostic actions into recordings findings.
  *
  * **The prefix is the whole contract.** `createPersistenceMiddleware` keeps a
  * whitelist of slice prefixes and drops everything else **silently** — no

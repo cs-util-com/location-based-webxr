@@ -118,7 +118,7 @@ export function wireArScene({
   // Live debug-overlay visibility (recording-options `visualization`, read
   // ONCE here at Enter-AR — toggling mid-session applies on the next
   // Enter-AR, not retroactively; replay is never gated). Finding B / DB-2 of
-  // GpsPlusSlamJs_Docs/docs/2026-06-14-0012-frame-tile-legacy-aspect-and-live-toggle-followup.md.
+  // the frame tile legacy aspect and live toggle followup.
   const viz = options.visualization;
 
   // Perf stats overlay (Step 0 of the 2026-07-03 long-session fps plan).

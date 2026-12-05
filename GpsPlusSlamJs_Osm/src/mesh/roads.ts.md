@@ -4,7 +4,7 @@
 
 Road ribbons (W13, DEC-R2-12 / DEC-R2-13) — the hardest builder in round 2. One
 merged surface per way, draped on terrain. Since M4a of the city objects plan
-(`GpsPlusSlamJs_Docs/docs/2026-11-07-2315-city-objects-and-roofscape-into-library-plan.md`)
+(the city objects and roofscape into library plan)
 each way is one mitred strip rather than a quad per segment plus a disc at every
 vertex, and the classes are stacked by a small lift so a carriageway covers a
 footway crossing it.
@@ -54,7 +54,7 @@ footway crossing it.
   tag → `lanes` × lane width → the class's default lanes × lane width. This is
   the resolution of round 2's last open `[confirm]`, and the oracle is
   `streets-gl` (see
-  `GpsPlusSlamJs_Docs/docs/2026-07-30-1520-streets-gl-road-modelling-findings.md`).
+  the streets gl road modelling findings).
   A flat per-class table cannot tell a two-lane primary from a six-lane one, and
   `lanes` is well-mapped on exactly the classes where width varies most.
 - **A single lane gets 4 m, not 3.** Not a rounding convenience: a one-lane

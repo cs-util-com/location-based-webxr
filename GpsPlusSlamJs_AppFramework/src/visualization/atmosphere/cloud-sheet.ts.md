@@ -3,7 +3,7 @@
 ## Purpose
 
 The fly-through cloud SHEET (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-1010-lookdev-fly-through-cloud-layer-plan.md`,
+the lookdev fly through cloud layer plan,
 owner decision DEC-SUN-16). It puts the dome layer's clouds on real geometry:
 a horizontal disc 2 km up. A camera can then fly up to it, dissolve through
 it, and look down on it, which the sky-dome layer (`cloud-layer.ts`, drawn at

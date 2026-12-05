@@ -76,7 +76,7 @@ Creates a GPS callback function that dispatches combined events.
     owns the dispatch and must record the fix, alone or in a batch.
   - `config.absoluteOrientation` (optional, `'auto'` by default, or
     `'off'`) - the compass cold start (owner decision D30, 2026-10-02,
-    plan `GpsPlusSlamJs_Docs/docs/2026-10-02-1830-compass-cold-start-default-plan.md`).
+    the compass cold start default plan).
     See "Compass cold start by default" below. Any other value throws a
     `TypeError` at creation.
   - `config.onAbsoluteOrientationStatus` (optional) - status of the watch

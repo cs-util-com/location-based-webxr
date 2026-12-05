@@ -5,9 +5,6 @@ name: Publish AppFramework to npm
 # private repo's `gps-plus-slam-js` publish workflow but without the
 # K5/R8 community-key re-signing step (AppFramework has no embedded key).
 #
-# Background: GpsPlusSlamJs_Docs/docs/2026-03-30-separate-public-repo-plan.md
-# §10.3 (Phase F) in the private repo.
-#
 # Authentication: npm Trusted Publishing (OIDC). No long-lived NPM_TOKEN
 # secret. The Trusted Publisher must be registered on npmjs.com →
 # gps-plus-slam-app-framework → Settings → Trusted Publishers with
@@ -80,7 +77,7 @@ jobs:
       # Runs before the real publish so the failed `Publish AppFramework`
       # log captures both sides of any mismatch. Mirrors the identical
       # step in the private repo's publish.yml — see
-      # `GpsPlusSlamJs_Docs/docs_guides/npm-publish-guide.md` §3.3 there.
+      # the npm publish guide §3.3 there.
       #
       # Why this lives here: the npm registry's failure mode for an OIDC
       # authorization mismatch is the misleading

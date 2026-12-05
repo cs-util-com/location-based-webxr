@@ -2,7 +2,7 @@
 
 - Purpose: the relief's tile cache made settable and observable (tour
   editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` §13, milestone
-  G1 step 1c; the G0 spikes' headline finding, `2026-10-17-2320-tour-editor-3d-g0-spikes-results.md`, both in the primary repo's `GpsPlusSlamJs_Docs/docs/`). The library counts each
+  G1 step 1c; the G0 spikes' headline finding (the tour editor 3D G0 spikes results), both in the private docs). The library counts each
   relief tile's bytes as its own copy of the height grid, the imagery
   composed for it and its mesh. With 512 px Mapterhorn heights a tile
   counts about 2.4 times a 256 px AWS one, so the relief's 64 MB filled at

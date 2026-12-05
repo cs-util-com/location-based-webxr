@@ -25,7 +25,7 @@ That belief was wrong: it came from a key **regex** query
 (`nwr[~"^(k1|k2|…)$"~"."]`), which makes Overpass evaluate a regex against every
 key of every element in the bbox. A **union of exact-key statements** over the
 same 32 keys returns a whole res-7 tile at all. See
-`GpsPlusSlamJs_Docs/docs/2026-07-28-1040-overpass-remeasurement-findings.md`.
+the overpass remeasurement findings.
 
 That run also reported 21,847 elements and 28.31 MB, and **both figures are
 retracted** (2026-08-09, N2/W2 — see `src/spatial/resolutions.ts` `FETCH_RES`).

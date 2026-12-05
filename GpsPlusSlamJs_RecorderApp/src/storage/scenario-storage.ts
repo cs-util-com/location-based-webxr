@@ -8,8 +8,6 @@
  * Iter 7 of the AppFramework / RecorderApp boundary migration so the framework
  * never has to know about scenarios.
  *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
- *
  * Directory layout owned here:
  *
  *   /gps-plus-slam/                       (framework root)

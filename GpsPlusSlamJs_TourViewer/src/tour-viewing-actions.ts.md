@@ -6,7 +6,7 @@ The `tourViewing/*` actions: what the VISITOR's pipeline dispatches so the
 `?debug=1` viewer recording holds each scan lock, the votes it cast and each
 placement WITH the inputs they used. Log-only - no reducer reads them (the
 `tourAuthoring/*` and framework `diagnostics/note` precedent). Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1 ("`tourViewing/*`: each scan lock, the votes cast, each placement"), M1b.
 
 ## Public API

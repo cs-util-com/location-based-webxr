@@ -4,7 +4,7 @@
  * Why these tests matter: `buildMapData` is the single source of trajectory
  * data for BOTH the live/replay 3D Leaflet overlay and the 2D summary map
  * (decisions D1–D4 in
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-user-feedback.md).
+ * the unified trajectory map user feedback).
  * Before this builder existed, the two maps were fed by separate code paths
  * and visibly diverged (feedback Findings 1–2). The defining contract is
  * D2: the fused path is ALWAYS recomputed from the latest alignment matrix
@@ -142,7 +142,7 @@ describe('buildMapData', () => {
     // pose whenever an alignment exists; indoors the raw fix freezes while the
     // fused (cyan) path keeps moving. Default chain: explicit (incl. null) →
     // last fusedPath point → last raw fix → null. See
-    // gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md.
+    // the recorder live map user dot fused pose user feedback.
     it('defaults to the LAST fused-path point when the fused path is non-empty', () => {
       const data = buildMapData({
         rawGpsPath: RAW,

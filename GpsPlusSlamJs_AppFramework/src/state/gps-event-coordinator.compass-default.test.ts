@@ -1,7 +1,7 @@
 /**
  * The compass cold start is on by default wherever GPS fixes are fed
  * (owner decision D30, 2026-10-02; plan
- * GpsPlusSlamJs_Docs/docs/2026-10-02-1830-compass-cold-start-default-plan.md).
+ * the compass cold start default plan).
  *
  * Why these tests matter:
  * The core's cold-start yaw override is on by default but abstains silently

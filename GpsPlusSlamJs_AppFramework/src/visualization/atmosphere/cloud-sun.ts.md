@@ -3,7 +3,7 @@
 ## Purpose
 
 The sun through clouds (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
+the feedback round 3 plan,
 stream D; DEC-FB3-6): how the sun
 DISC and the light scattered FORWARD out of a cloud look when a cloud is in
 front of the sun. CPU twins and their GLSL; `SkyAtmosphere` switches them

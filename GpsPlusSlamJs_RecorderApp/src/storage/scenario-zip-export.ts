@@ -10,8 +10,6 @@
  * Carved out of the framework's `storage/zip-export.ts` scenario branch in
  * Iter 7C of the AppFramework / RecorderApp boundary migration so the framework
  * no longer knows about scenarios.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
  */
 
 import {

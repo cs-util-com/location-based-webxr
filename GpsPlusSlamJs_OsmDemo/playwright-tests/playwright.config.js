@@ -124,7 +124,7 @@ export default defineConfig({
   // about a suite whose every test boots a WebGL scene. Removing that work (see
   // the findings docs) would make workers worth having again.
   //
-  // Full findings: GpsPlusSlamJs_Docs/docs/2026-08-02-0455-osm-demo-e2e-suite-speed-findings.md
+  // the osm demo e2e suite speed findings
   // and 2026-08-07-simplify-loop-findings.md (Area 1).
   workers: 1,
   reporter: process.env.CI

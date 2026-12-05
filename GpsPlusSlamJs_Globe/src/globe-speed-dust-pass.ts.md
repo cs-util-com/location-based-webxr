@@ -5,7 +5,7 @@
   from the globe lab (`GpsPlusSlamJs_DesignSystem/labs/globe/`, which
   imports it as `/globe/globe-speed-dust-pass.js`) so the Tour Viewer's
   editor draws the same streaks on its approach. Round-3 plan
-  `GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`, D1;
+  the globe round 3 feedback plan, D1;
   the editor's use: `2026-11-03-0005-tour-editor-r1019-feedback-plan.md`.
 - Public API:
   - `createSpeedDustPass(maxCount = SPEED_DUST_MAX_COUNT)` (4,000, the lab

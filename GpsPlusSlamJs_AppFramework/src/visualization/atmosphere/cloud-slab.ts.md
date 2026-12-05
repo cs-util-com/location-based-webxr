@@ -3,7 +3,7 @@
 ## Purpose
 
 The cloud SLAB (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-1010-lookdev-fly-through-cloud-layer-plan.md`
+the lookdev fly through cloud layer plan
 §11, amended by the review triage §12): the dome layer's clouds as a thin
 volume between 1.8 and 2.2 km, ray-marched per pixel, a third `cloudMode`
 to A/B against the sheet on the look-dev page. The noise sets each column's

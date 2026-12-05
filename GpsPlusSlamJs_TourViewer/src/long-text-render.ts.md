@@ -10,7 +10,7 @@ into the page: the safety holds by construction, not by a sanitizer's
 settings. Also the link guard that asks before a link leaves an AR
 session.
 
-Design: `GpsPlusSlamJs_Docs/docs/2026-10-25-2052-station-blocks-build-plan.md`
+Design: the station blocks build plan
 (B3a) and the station blocks design §5.3 (links) and §5.5 (the allowlist).
 
 ## Public API

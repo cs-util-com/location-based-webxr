@@ -6,7 +6,7 @@ Whole-run frame-interval statistics for the globe lab's frame recorder:
 a fixed-bin histogram for p50 / p95 / p99, exact cumulative counters for
 the hitch thresholds, min / max / mean, and a dropped-frame estimate.
 Globe zoom performance plan
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
+the globe zoom frame hitches performance plan
 §4.1 ("Whole-run statistics"), PERF-0, review Minor 9.
 
 The Recorder's perf samples (`recording/perf-sample-window.ts`) use one

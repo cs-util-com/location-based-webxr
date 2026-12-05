@@ -3,7 +3,7 @@
 ## Purpose
 
 The analytic ground truth for where a directional light's shadow falls
-(W4 AR shadows plan `GpsPlusSlamJs_Docs/docs/2026-09-26-0549-ar-shadows-on-occlusion-mesh-plan.md`,
+(W4 AR the ar shadows on occlusion mesh plan,
 M1). Pure, no three.js, no GPU. The M2 synthetic pixel page (the
 `labs/ar-shadows/` look-dev lab, DEC-PRG-2) places its probe pixels with it and asserts dark
 inside, clear outside. Test-only: it lives in `test-utils/` (reached through

@@ -12,7 +12,7 @@
  * `(elapsedMs) → state`, never `(elapsedMs) → draw calls`, so a canvas
  * (today), a baked frame behind a progress shader or a sprite sheet can
  * present the same timeline. No three, no canvas, no DOM here. Plan:
- * `GpsPlusSlamJs_Docs/docs/2026-09-05-2138-hud-diamond-entrance-animation-plan.md`
+ * the hud diamond entrance animation plan
  * (DEC-E1, §2).
  *
  * The dash length is 180 while the rotated 44 × 44, rx 4 outline measures

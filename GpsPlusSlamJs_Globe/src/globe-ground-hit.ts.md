@@ -3,7 +3,7 @@
 - Purpose: where a ray meets the globe's ground, from the relief's SAMPLED
   heights (tour editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
   §13 "Picking and dragging", G1 step 4; G0 spikes Q2, both in the primary
-  repo's `GpsPlusSlamJs_Docs/docs/`). The relief's own raycast reads the
+  the private docs). The relief's own raycast reads the
   drawn mesh, which the globe's stencil fill blocks and which changes with
   the level of detail; the spike's march over sampled heights was 10-20
   times cheaper, missed none of 40 drags and gave the same height at every

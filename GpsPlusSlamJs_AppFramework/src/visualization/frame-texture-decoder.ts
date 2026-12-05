@@ -1,6 +1,6 @@
 /**
  * Frame texture decoder — F3.5b of
- * [2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
+ * the tracking quality regression and replay gaps user feedback.
  *
  * Decodes a JPEG blob into a `THREE.Texture` via `createImageBitmap`.
  * Compatible with the `decodeTexture` slot of
@@ -8,7 +8,7 @@
  * TourViewer's image planes.
  *
  * **Orientation contract (2026-06-13 fix,
- * [frame-tile-rendering-bugs-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-13-1311-frame-tile-rendering-bugs-user-feedback.md)
+ * the frame tile rendering bugs user feedback
  * Finding 2 / D2):** the returned texture is **upright** — the same way the
  * source JPEG looks in an `<img>`. three.js cannot apply its default
  * `texture.flipY` to an `ImageBitmap` source (the WebGL `UNPACK_FLIP_Y_WEBGL`

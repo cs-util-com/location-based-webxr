@@ -7,7 +7,6 @@
  *
  * Migrated from the framework's hard-coded `streamSessionRefPointsToZip`
  * branch in Iter 3 of the AppFramework / RecorderApp boundary cleanup.
- * See gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';

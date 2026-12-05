@@ -20,7 +20,7 @@ import { parseOverpassJson } from "../model/overpass-parser.js";
  *
  * STATUS: written for the investigation of 2026-11-07 as failing proof of
  * bugs 6 and 7 in
- * `GpsPlusSlamJs_Docs/docs/2026-11-07-0920-osm-building-geometry-bugs-findings.md`;
+ * the osm building geometry bugs findings;
  * green since the fix on branch r1104 (revolved domes, ridged roofs held over
  * their walls). A third test, on the Dresden Frauenkirche's flat lids, was left
  * out: it measured the east span of a part's top vertices, which a `round`

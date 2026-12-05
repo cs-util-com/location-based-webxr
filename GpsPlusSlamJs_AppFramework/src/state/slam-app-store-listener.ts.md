@@ -29,9 +29,6 @@ construction**, with no `queueMicrotask` / re-entrancy guard to hand-maintain.
 
 See the full analysis and plan:
 
-- [`2026-06-28-0751-subscriber-dispatch-persistence-ordering-review.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-0751-subscriber-dispatch-persistence-ordering-review.md)
-- [`2026-06-28-0751-subscriber-dispatch-persistence-ordering-plan.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-0751-subscriber-dispatch-persistence-ordering-plan.md)
-
 ## Public API
 
 - `createSlamAppStoreListenerMiddleware(optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])): Middleware`

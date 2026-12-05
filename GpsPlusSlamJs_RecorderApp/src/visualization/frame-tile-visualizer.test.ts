@@ -1,6 +1,6 @@
 /**
  * Tests for `FrameTileVisualizer` — F3.3 of
- * [2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
+ * the tracking quality regression and replay gaps user feedback.
  *
  * Texture decoding is deliberately not exercised here: the class
  * accepts a pre-built `THREE.Texture` so tests run cleanly under
@@ -8,7 +8,7 @@
  * live in `wireFrameTileSubscribers` (F3.4).
  *
  * Coordinate frame (2026-06-13 fix,
- * [2026-06-12-1628-frame-tile-visualizer-frame-check-followup.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-12-1628-frame-tile-visualizer-frame-check-followup.md)):
+ * the frame tile visualizer frame check followup):
  * `selectFrameTilesInWebXR` emits **raw WebXR** poses, so the
  * visualizer hangs tiles off a `WEBXR_TO_NUE` basis node under the
  * AR-space node (arWorldGroup) — the camera's `alignment × WEBXR_TO_NUE`

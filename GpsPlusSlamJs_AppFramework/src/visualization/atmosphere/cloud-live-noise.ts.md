@@ -3,7 +3,7 @@
 ## Purpose
 
 The clouds' noise evaluated live, per octave (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`,
+the globe round 3 feedback plan,
 N1, DEC-R3-4; the second cold review's items 4, 5, 6 and 15): the
 value-noise fBm the baked 24 km tile holds (`cloud-layer.ts`), but each
 octave with its own rotation, a slightly irrational lacunarity and its own

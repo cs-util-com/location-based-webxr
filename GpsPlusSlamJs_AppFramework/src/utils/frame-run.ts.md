@@ -6,7 +6,7 @@ One frame-recorder run: the whole-run histogram (`frame-histogram.ts`), the
 attribution join (`frame-attribution.ts`) and the worst frames with their
 events, fed by one `endFrame` per frame; plus the idle refresh-rate
 calibration. Globe zoom performance plan
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
+the globe zoom frame hitches performance plan
 §4.1, PERF-0. The globe lab's recorder (PERF-1) is the first caller.
 
 ## Public API

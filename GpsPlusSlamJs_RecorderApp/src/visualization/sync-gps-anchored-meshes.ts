@@ -5,7 +5,7 @@
  * Replaces the framework's old stateful `GpsAnchoredMeshManager` class.
  *
  * Design (see
- * GpsPlusSlamJs_Docs/docs/2026-05-07-csharp-features-not-yet-ported.md
+ * the csharp features not yet ported notes
  * sections P2 and "Next implementation step"):
  *
  * - **Caller owns the handle map** (`Map<id, THREE.Mesh>`). The reconciler

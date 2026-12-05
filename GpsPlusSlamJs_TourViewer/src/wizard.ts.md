@@ -8,8 +8,7 @@ collapsible sections with one open at a time, advanced by the flow's events
 zip download (step 1) and the "open as a visitor" launch link (the tester's
 way into the visitor path).
 
-**SIX steps since polish round M2**
-(`GpsPlusSlamJs_Docs/docs/2026-10-11-0049-tour-viewer-polish-round-plan.md`):
+**SIX steps since polish round M2**:
 1 where the tour lives (`host`, the tiles of `host-picker.ts`), 2 the link
 (`link`, checked by itself, `link-check.ts`), 3 print, 4 hang, 5 create
 (`measure`, "Create the tour" on the page) and 6 done (`done`, the saved

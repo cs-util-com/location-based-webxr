@@ -4,7 +4,7 @@
 
 Two measurement kernels for the D20 recalibration on real recordings
 (Tour Viewer authoring plan 2026-09-28-0953 §3.6; results in
-`GpsPlusSlamJs_Docs/docs/` of the primary repo): the first-order
+the private docs of the primary repo): the first-order
 Gauss-Markov model (per-axis sigma, time constant tau) that best describes a
 real walk's GPS error, and the bearing an alignment gives the AR frame's
 north axis, which is what the compass comparison subtracts. Pure.
@@ -66,7 +66,7 @@ production code does (the moved-code rule no longer reads a compass).
   their low-frequency error (sigma is a lower bound of the error against
   truth), and odometry wander enters the residuals.
 - Not the Investigation's estimator. Its correlation-time census
-  (`GpsPlusSlamJs_Investigation/src/residual-autocorrelation.ts`, output
+  (the private investigation package, output
   `test-results/gps-correlation-time-census.json`) differs by definition, so
   the numbers are comparable in kind, not equal:
   - reference: the core's uniform whole-session batch fit (time weighting

@@ -68,7 +68,7 @@ run and is what surfaced the tie-slack defect above.
       the error actually comes from, and far too small to move a genuine
       decision.
   - **The cross-check now exists** and lives where it had to —
-    `GpsPlusSlamJs_Investigation/src/regression/weighted-median-cross-check.test.ts`,
+    the private investigation package,
     the only package that may reach the core's internals (this one may
     **not**, IP-protection audit §9). It runs in that project's fast
     regression gate.

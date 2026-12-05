@@ -15,8 +15,6 @@
  * user-facing config: the user-facing surface is only enabled / maxAngular /
  * maxLinear / maxWaitMs (plan §5.1). Keeping the stateful policy here (not in a
  * speculative framework-wide service) matches the plan's §4.1 scope note.
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-06-23-2105-blurry-frame-motion-gating-plan.md §4.2-4.4
  */
 
 import { validateOptionFields } from '../utils/validate-option-fields.js';
@@ -77,7 +75,7 @@ export interface MotionFilterConfig {
  * — demoting the (weak-at-scanning-distance) linear signal to a gross-motion
  * safety net and letting the well-behaved angular gate be the primary blur
  * selector. See
- * `GpsPlusSlamJs_Docs/docs/2026-07-02-0117-image-capture-rate-motion-gate-finding.md`.
+ * the image capture rate motion gate finding notes.
  *
  * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning
  * (plan §7). `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.

@@ -7,8 +7,6 @@ creator's found radius exactly as authored (tour editor plan D16: a station
 is reached by its radius alone), the HUD's arrival band around it with the
 same absolute hysteresis convention as the wayfinding HUD's deadband, and
 where the prefetch starts. Plans:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`,
-`GpsPlusSlamJs_Docs/docs/2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` (D16).
 
 ## Public API
 
@@ -36,8 +34,7 @@ where the prefetch starts. Plans:
   default targets, `seams.ts`), `HUD_ARRIVAL_BAND_M` (1.5). The ceiling
   and the "too weak" verdict are the framework's
   (`POSITION_PRECISION_CEILING_M`, `PositionPrecision.tooWeak`); this file
-  had its own copies until M2 of the shared position-precision plan
-  (`GpsPlusSlamJs_Docs/docs/2026-10-19-1345-shared-position-precision-plan.md`).
+  had its own copies until M2 of the shared position-precision plan.
 
 ## Invariants & assumptions
 

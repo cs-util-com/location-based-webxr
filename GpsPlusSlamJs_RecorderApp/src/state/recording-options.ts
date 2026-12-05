@@ -8,7 +8,7 @@
  *
  * The RECORDER owns this catalog (moved out of the framework's `state/` layer
  * on 2026-07-11, G-1 move — see
- * `GpsPlusSlamJs_Docs/docs/2026-07-11-1445-recording-options-altitude-move-plan.md`).
+ * the recording options altitude move plan).
  *
  * **Ownership rule: a group whose TYPE the framework owns is validated by the
  * framework too.** The bounds of `motionFilter.maxAngularVelocity` or
@@ -118,7 +118,7 @@ export interface RecordingOptionsInput {
  * unaffected by the capture-time flag state. Turning the flags off during capture
  * only matters if you want the LIVE app to behave as the GPS-only baseline; it is
  * not required for clean §6a analysis data. See
- * `GpsPlusSlamJs_Docs/docs/2026-06-26-0701-stage0-field-collection-and-enablement.md`
+ * the stage0 field collection and enablement notes
  * (2026-07-01 update).
  */
 export interface CompassDebugOptions {
@@ -216,7 +216,7 @@ export interface ImageCaptureOptions {
    * the capture manager consumes); the recorder destructures `images` and flows
    * the rest, including this group, through the capture seam. Default: enabled.
    * See `ar/capture-motion-gate.ts` and
-   * `GpsPlusSlamJs_Docs/docs/2026-06-23-2105-blurry-frame-motion-gating-plan.md`.
+   * the blurry frame motion gating plan.
    */
   motionFilter: MotionFilterConfig;
   /**
@@ -225,7 +225,7 @@ export interface ImageCaptureOptions {
    * through the same capture seam as `motionFilter`. **Default: enabled**
    * (the framework's `DEFAULT_QUALITY_FILTER`, where the tuning and its
    * limits are stated). See `ar/image-quality.ts` and
-   * `GpsPlusSlamJs_Docs/docs/2026-06-24-1057-image-quality-gate-plan.md`.
+   * the image quality gate plan.
    */
   qualityFilter: QualityFilterConfig;
 }
@@ -284,7 +284,7 @@ export interface OccupancyOptions {
    * depth reading (synthetic-scene investigation — eliminates silhouette-edge
    * churn and noisy occluded-background destruction). One knob, one meaning:
    * "how many observations until the app trusts a voxel". See
-   * `GpsPlusSlamJs_Docs/docs/2026-06-22-2146-occupancy-grid-behind-surface-noise-plan.md`.
+   * the occupancy grid behind surface noise plan.
    */
   minConfidence: number;
   /**
@@ -297,8 +297,6 @@ export interface OccupancyOptions {
    * per-refresh render stall that was the reason to keep it opt-in, so the
    * remembered occluder ships on by the default `'smooth'` mesher. Read once when
    * the mesh is wired (Enter-AR / replay load), like the other occupancy knobs.
-   * See `GpsPlusSlamJs_Docs/docs/2026-06-13-0004-occupancy-mesh-options-plan.md` and
-   * `GpsPlusSlamJs_Docs/docs/2026-07-01-0733-occluder-worker-and-chunked-remesh-plan.md`.
    *
    * **Migration:** this field replaces the former `occlusionMeshEnabled`
    * boolean — `validateOccupancyOptions` maps a persisted
@@ -329,8 +327,8 @@ export interface OccupancyOptions {
    * occluder's mesh); any other value is a harmless no-op. Default **`'off'`**.
    * Read once when the mesh is wired (Enter-AR / replay load), like the other
    * occupancy knobs. See
-   * `GpsPlusSlamJs_Docs/docs/2026-07-02-0611-occluder-debug-viz-styles-plan.md` and
-   * `GpsPlusSlamJs_Docs/docs/2026-06-29-2130-occlusion-debug-viz-and-live-occluder-user-feedback.md`.
+   * the occluder debug viz styles plan and
+   * the occlusion debug viz and live occluder user feedback.
    *
    * **Migration:** this field replaces the former `occluderDebugViz` boolean —
    * `validateOccupancyOptions` maps a persisted `occluderDebugViz: true` onto
@@ -348,7 +346,7 @@ export interface OccupancyOptions {
    * {@link occluderDebugStyle} to actually *see* the mesh shape). Only has an
    * effect when {@link persistentOcclusion} is on. Read once when the mesh is
    * wired (Enter-AR / replay load), like the other occupancy knobs. See
-   * `GpsPlusSlamJs_Docs/docs/2026-06-30-0829-occluder-tuning-followups.md`.
+   * the occluder tuning followups.
    */
   occluderMeshMode: OccluderMeshMode;
   /**
@@ -672,7 +670,7 @@ export const DEPTH_CONSTRAINTS = {
  * cannot overlap captures: `captureInProgress` serialises them and the
  * interval is measured from the actual capture time, so the pipeline
  * self-limits. See
- * GpsPlusSlamJs_Docs/docs/2026-07-10-0802-splat-orbit-capture-rate-finding.md.
+ * the splat orbit capture rate finding notes.
  */
 export const IMAGE_CONSTRAINTS = {
   intervalMs: { min: 250, max: 10000, step: 250 },

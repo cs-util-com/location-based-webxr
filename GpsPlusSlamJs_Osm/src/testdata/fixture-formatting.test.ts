@@ -20,7 +20,7 @@ const TESTDATA_DIR = dirname(fileURLToPath(import.meta.url));
  * The bill: `sites/cologne-cathedral.non-areal.json` was written at 24.9 MB on
  * one line and committed at 41.4 MB across 1 128 493 lines, which alone was
  * 66.6 % of PR #249's diff. See
- * `GpsPlusSlamJs_Docs/docs/2026-08-04-0709-pr-249-diff-weight-audit.md`.
+ * the diff weight audit.
  *
  * This asserts the OUTCOME rather than the config, so it catches any cause —
  * a deleted ignore entry, a new format stage, a hand-edited fixture, or a

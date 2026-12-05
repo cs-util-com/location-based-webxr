@@ -3,7 +3,7 @@
 ## Purpose
 
 The Tour Viewer's write path for a version 5 tour (tour editor plan
-`GpsPlusSlamJs_Docs/docs/2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`,
+the tour editor 3d and desktop entry plan,
 W3, D20, D21). The pages place, move and compare a WORLD view: every pin
 (a short text in its `pin` view), photo (a picture in its `plane` view)
 and placed model with its geo pose, as the framework's `tourObjects`

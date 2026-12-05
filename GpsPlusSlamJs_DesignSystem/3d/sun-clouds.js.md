@@ -3,7 +3,7 @@
 ## Purpose
 
 The look-dev page's probes of the clouds in front of the sun (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
+the feedback round 3 plan,
 stream D): where the framework's CPU twins put the clouds, so a smoke test
 picks a sky with a cloud of a known thickness in front of the sun (or over
 a ground point) and measures the shader against the no-effect baseline at

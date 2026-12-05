@@ -55,7 +55,7 @@ somewhere it can still be read after the session is over.
   back"_ — so its diagnostics are dropped. It ships anyway, at the owner's
   instruction, so that nothing else has to be built the day that demo records.
   The trade-off is written up in
-  `GpsPlusSlamJs_Docs/docs/2026-08-23-2335-diagnostic-actions-into-recordings-findings.md`.
+  the diagnostic actions into recordings findings.
 
 ## Example
 
