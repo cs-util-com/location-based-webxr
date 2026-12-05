@@ -3588,6 +3588,10 @@ describe('Enter AR start block', () => {
     answerFirst({ entries: [], unlisted: [] });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(showToast).not.toHaveBeenCalled();
+    // The end of the dropped reload leaves the running one shared: a tap
+    // now starting a third load would drop the second one in turn.
+    await handleStartTapForTesting();
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(2);
 
     answerSecond({ entries: [], unlisted: [] });
     await vi.waitFor(() =>
