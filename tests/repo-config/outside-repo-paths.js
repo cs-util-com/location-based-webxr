@@ -31,9 +31,10 @@ const EXEMPT = Object.freeze([
   },
   {
     // The opt-in link to a sibling checkout of the core library is what
-    // these two files are for: one sets it up, the other refuses to commit it.
+    // these two files are for: one sets it up, the other refuses to commit
+    // it. They name the library's sibling folder and the checkout it sits in.
     path: /^(\.pnpmfile\.cjs|\.githooks\/pre-commit)$/,
-    kinds: 'all',
+    kinds: ['outside folder', 'private repository'],
     why: 'tooling whose job is the local link to a sibling checkout',
   },
   {
@@ -50,11 +51,21 @@ const EXEMPT = Object.freeze([
     why: 'machine paths as test input',
   },
   {
-    // The opt-in recording tests read their data from a sibling checkout:
-    // the path is what the test resolves, not a place a reader is sent to.
-    path: /\.recordings\.test\.ts$/,
+    // The opt-in tests that read recordings from the sibling checkout's
+    // recordings folders: the path is what the test resolves, not a place a
+    // reader is sent to. Each file is named; a new one is added here.
+    path: new RegExp(
+      `^${PREFIX}_(` +
+        [
+          String.raw`TourViewer/src/(code-displacement|qr-hold-replay)\.recordings`,
+          String.raw`TourViewer/src/tour-recording\.field`,
+          String.raw`AppFramework/src/state/tracking-quality\.field-recordings`,
+          String.raw`RecorderApp/src/state/occupancy-(mesh-recording|mesh-smooth-coverage|param-sweep)\.integration`,
+        ].join('|') +
+        String.raw`)\.test\.ts$`
+    ),
     kinds: ['private repository'],
-    why: 'the data folder an opt-in test reads',
+    why: 'the recordings folder an opt-in test reads',
   },
   {
     // A pull-request link into the private repository, as input to the
@@ -95,11 +106,10 @@ const PREFIXED_FOLDER = new RegExp(`\\b${PREFIX}_[A-Za-z0-9]+`, 'g');
 // with `../`, the folder under the workspace root of a developer machine, or
 // the repository on GitHub. The same name is also the apps' own OPFS folder
 // (`gps-plus-slam/sessions/`), which is why the bare name with a slash is not
-// a hit. Its recordings folders (`TestDataJs*`) are where the opt-in
-// recording tests read their data from, so a path to them is not a hit
-// either.
+// a hit, unless one of the checkout's recordings folders (`TestDataJs*`)
+// follows it.
 const PRIVATE_REPO =
-  /(?:\.\.[\\/]+|(?<![\w-])gps[\\/]+|cs-util-com\/)gps-plus-slam(?![\w-])(?![\\/]+TestDataJs)/i;
+  /(?:\.\.[\\/]+|(?<![\w-])gps[\\/]+|cs-util-com\/)gps-plus-slam(?![\w-])|(?<![\w-])gps-plus-slam[\\/]+TestDataJs/i;
 // The core library's own folder as a path: it lives in the private
 // repository, so a path into it cannot be opened here. The bare name (the
 // library's name in prose) is fine.
@@ -169,8 +179,11 @@ export function scanTree(files, root, read = (file) => readFileSync(resolve(root
   for (const file of files) {
     if (BINARY.test(file) || /(^|\/)pnpm-lock\.yaml$/.test(file)) continue;
     const absolute = resolve(root, file);
-    // A tracked file deleted but not yet staged is still listed.
-    if (!existsSync(absolute) || statSync(absolute).size > MAX_BYTES) continue;
+    // A tracked file deleted but not yet staged is still listed, and an
+    // untracked nested repository is listed as its folder (`inner/`).
+    if (!existsSync(absolute)) continue;
+    const stat = statSync(absolute);
+    if (!stat.isFile() || stat.size > MAX_BYTES) continue;
     const text = read(file);
     if (text.includes('\0')) continue;
     text.split('\n').forEach((line, index) => {

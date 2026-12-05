@@ -43,6 +43,8 @@ describe('outsidePathKinds', () => {
     [`a ${PRIVATE}/${PRE}/scripts/x.mjs copy`, 'library folder'],
     [`run \`cd ../${PRIVATE} && pnpm test\``, 'private repository'],
     [`[issue](https://github.com/cs-util-com/${PRIVATE}/issues/1)`, 'private repository'],
+    [`a recording in \`../${PRIVATE}/TestDataJs-Other/x.zip\``, 'private repository'],
+    [`the fixture \`${PRIVATE}/TestDataJs/2099-01-01.zip\``, 'private repository'],
     [`cd ${DRIVE}gps\\location-based-webxr`, 'machine path'],
     [`GLOBE_SHOTS_DIR=${DRIVE}gps/shots/before`, 'machine path'],
   ])('%s is a hit of kind %s', (line, kind) => {
@@ -56,7 +58,6 @@ describe('outsidePathKinds', () => {
     [`node_modules/${PRIVATE}-js/dist/index.js`],
     [`the app's OPFS folder \`${PRIVATE}/sessions/\``],
     [`const LOCK_PREFIX = "${PRIVATE}/tour-viewer/";`],
-    [`a recording in \`../${PRIVATE}/TestDataJs-Other/x.zip\``],
     [`the gate slot \`${DRIVE.replace('/', '\\')}gps\\.e2e-slots\\gate\``],
     [`a texture at \`${DRIVE}Users/artist/tex/wood.png\``],
     [`[the package](../src/index.ts)`],
@@ -93,11 +94,20 @@ describe('isExempt', () => {
     expect(isExempt('scripts/test-timing/machine-slot.queue.test.mjs', 'machine path')).toBe(true);
     expect(isExempt('scripts/test-timing/wait-gate.test.mjs', 'machine path')).toBe(true);
     expect(isExempt('scripts/test-timing/machine-slot.queue.test.mjs', 'private repository')).toBe(false);
-    expect(isExempt('pkg/src/qr.recordings.test.ts', 'private repository')).toBe(true);
-    expect(isExempt('pkg/src/qr.recordings.test.ts', 'machine path')).toBe(false);
+    const recordings = `${PRE}_TourViewer/src/qr-hold-replay.recordings.test.ts`;
+    expect(isExempt(recordings, 'private repository')).toBe(true);
+    expect(isExempt(recordings, 'machine path')).toBe(false);
+    expect(isExempt(`${PRE}_TourViewer/src/new.recordings.test.ts`, 'private repository')).toBe(false);
     expect(isExempt('pkg/src/a.test.ts', 'machine path')).toBe(false);
     expect(isExempt('pkg/labs/a.spec.mjs', 'private repository')).toBe(false);
     expect(isExempt('pkg/src/a.test.ts', 'outside folder')).toBe(false);
+  });
+
+  it('exempts the sibling-checkout tooling for the two kinds it names only', () => {
+    expect(isExempt('.pnpmfile.cjs', 'private repository')).toBe(true);
+    expect(isExempt('.githooks/pre-commit', 'outside folder')).toBe(true);
+    expect(isExempt('.pnpmfile.cjs', 'machine path')).toBe(false);
+    expect(isExempt('.githooks/pre-commit', 'library folder')).toBe(false);
   });
 
   it('exempts the made-up folder names of the peer-folder test only', () => {
@@ -129,6 +139,26 @@ describe('scanTree', () => {
 
       const hits = scanTree(listFiles(dir), dir);
       expect(formatHits(hits)).toBe(`${PRE}_Osm/a.ts:2  outside folder`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Why: git lists an untracked nested repository (an agent worktree, a
+  // scratch clone) as one folder entry. Reading it as a file threw and took
+  // the whole repo-config gate down for anyone gating in that checkout.
+  it('skips an untracked nested repository instead of crashing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'outside-repo-paths-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      mkdirSync(join(dir, 'inner'));
+      execFileSync('git', ['init', '-q'], { cwd: join(dir, 'inner') });
+      writeFileSync(join(dir, 'inner', 'a.md'), `see ${PRE}_Docs/docs/x.md\n`);
+      writeFileSync(join(dir, 'b.md'), 'fine\n');
+
+      const files = listFiles(dir);
+      expect(files).toContain('inner/');
+      expect(scanTree(files, dir)).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
