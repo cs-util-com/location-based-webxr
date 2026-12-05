@@ -17,7 +17,10 @@
 //   a dependency or a served edge). Only that `..` spelling is seen: a read
 //   resolved from the repo root (`new URL('GpsPlusSlamJs_X/...', rootUrl)`)
 //   is not, and needs an edge added by hand; nor is an import by package
-//   name or alias followed;
+//   name or alias followed, nor a module a page loads by `<script src>` or
+//   an import map (the Tour Viewer's pages load /src/main.ts and
+//   /src/editor/edit-main.ts): a src/ module on such a page that reads a
+//   peer needs its edge checked by hand too;
 // - a reader's root stage sits in a matrix entry that runs browser stages,
 //   so a read edge would run the reader's browser specs too;
 // - a change to the workflows, a local action or scripts/ changes the run itself;
@@ -80,9 +83,11 @@ const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[
 const TYPE_ONLY = /\b(?:import|export)\s+type\s[^;'"]*?\bfrom\s*['"][^'"]*['"]/g;
 // Comments, which load nothing: a JSDoc `{import('./x.js').T}` or a
 // commented-out import. Only a comment that opens at a line's start or after
-// whitespace or `;(=,` counts, so `'src/**/*.ts'` and `'https://...'` in a
-// string survive (build-lookdev.mjs strips its sources the same way).
-const COMMENTS = /(^|[\s;(=,])(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)/gm;
+// whitespace or `;(=,[{` counts, so `'src/**/*.ts'` and `'https://...'` in a
+// string survive (build-lookdev.mjs strips its sources the same way). Not
+// after `.`: a `'./*'` glob string would lose the code after it, while a cast
+// after a spread (`.../** @type ... */ (x)`) only names a type in vain.
+const COMMENTS = /(^|[\s;(=,[{])(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)/gm;
 
 /**
  * The file a relative import names, as TypeScript and Node resolve it: the
@@ -306,7 +311,8 @@ describe('code files read only packages the selector links', () => {
     it('accepts a read edge for a helper a spec names only in a comment', () => {
       const files = {
         'GpsPlusSlamJs_P/playwright-tests/a.spec.mjs':
-          "/** @type {import('../src/helper.js').Dir} */\nconst x = /** @type {import('../src/helper.js').Dir} */ (y);\n// import { dir } from '../src/helper.js';\n",
+          "/** @type {import('../src/helper.js').Dir} */\nconst x = /** @type {import('../src/helper.js').Dir} */ (y);\n// import { dir } from '../src/helper.js';\n" +
+          "const k = MAP[/** @type {import('../src/helper.js').K} */ (key)];\nconst t = `${/** @type {import('../src/helper.js').T} */ (v)}`;\n",
         'GpsPlusSlamJs_P/src/helper.ts': HELPER,
       };
       expect(fixture(files, READ_EDGE)).toEqual([]);
