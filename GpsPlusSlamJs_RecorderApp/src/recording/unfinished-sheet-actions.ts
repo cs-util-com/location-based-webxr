@@ -57,6 +57,7 @@ import {
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
+import { selectRecordingCounter } from '../state/recording-counter';
 import type { SessionFolderRef } from '../storage/session-folders';
 import type {
   CompleteOutcome,
@@ -131,7 +132,9 @@ export const ZIP_UNCHANGED =
 
 interface SheetStore {
   dispatch(action: { type: string }): unknown;
-  getState(): unknown;
+  /** `refresh` reads the recording counter: a store without it is refused
+   *  here rather than at the first load. */
+  getState(): Parameters<typeof selectRecordingCounter>[0];
 }
 
 /** A recording's folders, as a completion needs them. */
@@ -1097,6 +1100,9 @@ export function createUnfinishedSheetActions(
     }
   }
 
+  /** How many loads `refresh` started; the newest one's answer decides. */
+  let loadsStarted = 0;
+
   async function checkSpace(): Promise<void> {
     try {
       const estimate = await deps.estimate();
@@ -1108,6 +1114,30 @@ export function createUnfinishedSheetActions(
 
   async function refresh(): Promise<void> {
     const store = deps.getStore();
+    const resets = (): number => selectRecordingCounter(store.getState());
+    // Only the newest load decides. The reset at a new recording makes the
+    // list unknown again (that recording may leave an incomplete zip), so
+    // an answer read before it counts for nothing; and of two overlapping
+    // loads (a refused Start reloads while the setup screen's load runs)
+    // the older read the list first, so its answer must not overwrite the
+    // newer one's, nor bring back a card decided in between.
+    const before = resets();
+    const load = ++loadsStarted;
+    const stale = (): boolean => {
+      if (resets() !== before) {
+        log.info(
+          'Dropped a load of the unfinished recordings from before a reset'
+        );
+        return true;
+      }
+      if (load !== loadsStarted) {
+        log.info(
+          'Dropped a load of the unfinished recordings: a newer one runs'
+        );
+        return true;
+      }
+      return false;
+    };
     store.dispatch(unfinishedLoadStarted());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<'timeout'>((resolve) => {
@@ -1115,6 +1145,7 @@ export function createUnfinishedSheetActions(
     });
     try {
       const found = await Promise.race([deps.load(), timeout]);
+      if (stale()) return;
       if (found === 'timeout') {
         log.warn(
           `Loading the unfinished recordings took over ${LOAD_TIMEOUT_MS} ms`
@@ -1129,6 +1160,7 @@ export function createUnfinishedSheetActions(
         );
       }
     } catch (err) {
+      if (stale()) return;
       log.warn('Could not load the unfinished recordings:', err);
       store.dispatch(unfinishedLoadFailed());
       return;
@@ -1170,7 +1202,9 @@ export function createUnfinishedSheetActions(
     } catch (err) {
       // `releaseUnfinished` never rejects: this guards a release dep that
       // breaks that contract. The zip is written and verified, so the
-      // write's "unchanged" failure line would be false.
+      // write's "unchanged" failure line would be false; the advice about
+      // the zips on the phone ("Keep both", "saved over the old zip") holds
+      // however the release ended.
       log.error(`Freeing the browser copy of ${card.key} failed:`, err);
       store.dispatch(
         cardSettled({
@@ -1178,7 +1212,7 @@ export function createUnfinishedSheetActions(
           phase: 'open',
           notice: {
             kind: 'warn',
-            text: `The zip is complete in ${outcome.fileName}: keep it. Freeing the browser copy failed, so it may be partly removed; use Accept loss to delete the rest.`,
+            text: `${writtenZipText(card, outcome, target)} Freeing the browser copy failed, so it may be partly removed: keep ${outcome.fileName}, and use Accept loss to delete the rest.`,
           },
         })
       );

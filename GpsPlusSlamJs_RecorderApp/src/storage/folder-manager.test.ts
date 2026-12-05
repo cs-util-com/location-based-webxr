@@ -924,12 +924,13 @@ describe('createFolderManager', () => {
       expect(result.refPointCount).toBe(1);
     });
 
-    it('lazy recovery resolves the scenario via the recording contextTag after the store swap (regression pin, round-3 feedback)', async () => {
-      // Why: same store-swap hazard as the post-indexing refresh — during a
-      // recording the fresh store's scenario slice is empty and the selection
-      // lives only in sessionMetadata.contextTag. Without the shared
-      // resolver, the lazy recovery looked up the '' bucket and recovered
-      // nothing.
+    it('lazy recovery resolves the scenario via the recording contextTag when the scenario slice is empty (regression pin)', async () => {
+      // Why: same hazard as the post-indexing refresh. A recording's own
+      // scenario is its sessionMetadata.contextTag. When Start Recording
+      // built a new store, that store's scenario slice was empty, and
+      // without the shared resolver the lazy recovery looked up the ''
+      // bucket and recovered nothing. The reset that replaced the new store
+      // keeps the slice; the empty slice stays here as the worst case.
       const def: RefPointDefinition = {
         id: 'cell-a',
         name: 'cell-a',
@@ -1411,13 +1412,14 @@ describe('createFolderManager', () => {
      * Round-3 field report (2026-07-05): the user started a RECORDING while
      * the indexing pass was still running and no ref points ever appeared —
      * despite the "Recovered N…" toast. Root cause: handleStartRecording
-     * swaps in a FRESH store whose `scenario` slice is empty (the selection
-     * travels only via the session metadata's `contextTag`, Issue #12), so a
-     * refresh that reads `scenario.currentScenarioName` from the CURRENT
-     * store silently early-returns after the swap. The refresh must fall
-     * back to the recording metadata's `contextTag`.
+     * built a new store whose `scenario` slice was empty (the selection
+     * travelled only via the session metadata's `contextTag`), so a refresh
+     * that read `scenario.currentScenarioName` from the current store
+     * silently returned early. The reset that replaced the new store keeps
+     * the slice; the refresh still falls back to the recording metadata's
+     * `contextTag`, pinned here with the empty slice as the worst case.
      */
-    it('refreshes via the recording metadata contextTag after a mid-pass store swap (recording started while indexing)', async () => {
+    it('refreshes via the recording metadata contextTag when a recording starts mid-pass with an empty scenario slice', async () => {
       const def = mkDef('cell-a');
       let resolveIndex!: (v: ReturnType<typeof indexResult>) => void;
       vi.mocked(indexRefPointDefinitionsFromFolder).mockImplementation(
@@ -1450,7 +1452,7 @@ describe('createFolderManager', () => {
         expect(indexRefPointDefinitionsFromFolder).toHaveBeenCalled()
       );
 
-      // Recording starts mid-pass: fresh store, EMPTY scenario slice, the
+      // Recording starts mid-pass: EMPTY scenario slice, the
       // scenario carried only in recording.sessionMetadata.contextTag.
       const recordingStore = {
         getState: () => ({

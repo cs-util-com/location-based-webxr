@@ -8,7 +8,7 @@
  * The fused pose must be what votes, only once stable, at the level's
  * printed size (a wrong size moves a still code with the camera and reads
  * as motion), per detection (so a recording replays the same gate), and
- * never across a store swap or a tracking restart. The fixture is a real
+ * never across a new recording's reset or a tracking restart. The fixture is a real
  * slice fed with rendered corners plus 1 px of corner noise: at that noise
  * the newest view's single-frame solve is 1-8 deg off (upper median over
  * 3 deg) while the fused one stays under 2.5 deg (probed over 200 seeds,
@@ -122,7 +122,7 @@ function walk(
     dispatch(action: { type: string }) {
       state = qrDetectedReducer(state, action);
     },
-    swapToEmptyStore() {
+    resetQrSlice() {
       state = qrDetectedReducer(undefined, { type: '@@INIT' });
     },
   };
@@ -236,8 +236,8 @@ describe('createQrFusedVotes', () => {
   });
 
   // Plan §72 #1: the level is fetched once per AR session, often before
-  // Start Recording; the new store's trackers must still get its size.
-  it('keeps the level sizes across a store swap and starts fresh trackers', () => {
+  // Start Recording; the trackers after its reset must still get its size.
+  it('keeps the level sizes across a new recording and starts fresh trackers', () => {
     const w = walk({ sizeM: 0.25 });
     const { v } = votes(w);
     v.noteLevelSize('A', 0.25);
@@ -246,7 +246,7 @@ describe('createQrFusedVotes', () => {
       v.onRecorded('A');
     }
     expect(v.resolveStablePose('A')).not.toBeNull();
-    w.swapToEmptyStore();
+    w.resetQrSlice();
     v.resetForStore();
     expect(v.resolveStablePose('A')).toBeNull();
     for (let i = 0; i < 8; i++) {
@@ -258,9 +258,10 @@ describe('createQrFusedVotes', () => {
   });
 
   // A tracker reads its code's size once, when created; only a fresh one
-  // per store sees what is known now. Without the reset the old tracker
-  // would judge the new store's walk at the size it started with.
-  it('builds fresh trackers for the new store, which read the size again', () => {
+  // per recording sees what is known now. Without the reset the old
+  // tracker would judge the new recording's walk at the size it started
+  // with.
+  it('builds fresh trackers for a new recording, which read the size again', () => {
     const w = walk({ sizeM: 0.25 });
     const { v } = votes(w);
     v.noteLevelSize('A', 0.16); // a wrong size first: the walk reads as motion
@@ -270,7 +271,7 @@ describe('createQrFusedVotes', () => {
     }
     expect(v.resolveStablePose('A')).toBeNull();
     v.noteLevelSize('A', 0.25);
-    w.swapToEmptyStore();
+    w.resetQrSlice();
     v.resetForStore();
     for (let i = 0; i < 8; i++) {
       w.record();
