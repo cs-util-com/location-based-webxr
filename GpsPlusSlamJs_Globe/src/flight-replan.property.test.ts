@@ -140,7 +140,10 @@ type Chain = typeof chain extends fc.Arbitrary<infer T> ? T : never;
  * hard): 3.4 times the bound over 0.25 ms, each (seeds 516 and 520).
  * The third replans at a first flight's very start (share 0), then a
  * fraction of a millisecond later: the camera gathers its speed from that
- * start, and the step stays small against the time since.
+ * start, and the step stays small against the time since. The fourth
+ * is the first two a hair off that moment (a replan 4 us before the
+ * landing, the next 1e-6 into its ramp): the step still reads the first
+ * flight's last instant, so its time left counts too.
  */
 const CHAIN_EXAMPLES: [Chain][] = [
   [
@@ -201,6 +204,21 @@ const CHAIN_EXAMPLES: [Chain][] = [
       later: [
         { shiftDeg: 0.2, newLandingM: 2_500, within: "ramp", share: 1e-4 },
       ],
+    },
+  ],
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 0, lng: 0 },
+        startKm: 3_000,
+        landingM: 1_000,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 0.999999,
+      },
+      firstDurationMs: 4_000,
+      later: [{ shiftDeg: 0, newLandingM: 1_000, within: "ramp", share: 1e-6 }],
     },
   ],
 ];
@@ -286,18 +304,19 @@ function velocityJumps(
   next: Flight,
   atMs: number,
 ): { h: number; jump: number; bound: number }[] {
-  // The flight the step reads before the replan: the last one begun
-  // before it. A replan at the previous one's own moment reads the flight
-  // before both: the time left was taken from the previous one instead,
-  // and a step of 0.25 ms read the hard braking of a flight's last
-  // instant (a first flight landing at the very moment two replans began)
-  // as a jump.
-  const before =
-    flights
-      .slice(0, -1)
-      .filter((f) => f.startedAtMs < atMs)
-      .at(-1) ?? flights[0];
-  const left = Math.max(before.endsAtMs - atMs, 1e-3);
+  // The time left is the least of the flights the step can read before
+  // the replan: each begun before it and in force within the longest
+  // step. Taken from the previous flight alone, a replan at or a hair
+  // after the previous one's moment read the flight before both, and a
+  // step of 0.25 ms read the hard braking of its last instant (a first
+  // flight landing at the very moment two replans began) as a jump.
+  const earlier = flights.slice(0, -1);
+  const read = earlier.filter(
+    (f, i) =>
+      f.startedAtMs < atMs &&
+      (earlier[i + 1]?.startedAtMs ?? Infinity) > atMs - 0.25,
+  );
+  const left = Math.max(Math.min(...read.map((f) => f.endsAtMs)) - atMs, 1e-3);
   // As the time left, at least 1e-3 ms; at the very moment of rest the
   // step reads the flight before it.
   const since = atMs - restMs(flights.slice(0, -1));

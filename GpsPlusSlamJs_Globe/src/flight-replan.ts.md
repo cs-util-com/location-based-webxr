@@ -248,7 +248,14 @@ Each one is tested.
     a 1 km landing the join's floor also stops its correction (0.077 m/ms
     against a bound of 0.0038). And a replan exactly at the landing (from
     rest, a step of 1e-6 ms) can start 5-8 float64 units from the landed
-    camera against the check's 4. Neither is decided yet.
+    camera against the check's 4. Neither is decided yet. The chained
+    property can meet the same noise: two replans in a first flight's last
+    0.4 ms (to the same place and landing, the second 1e-5 into the
+    first's 1 ms ramp) leave the camera all but at rest, and its positions
+    on the three flights differ by about 10 float64 units against the
+    check's 4 (1.7 times the bound; the jump grows as 1/h, so it is
+    rounding, not motion). A draw that close to a landing is rare, and it
+    is left open with the rest.
 - The velocity is also continuous across chains of two or three replans
   (a fix and then its landing, a landing raised twice), each at a random
   moment of the flight before it, of its join or of its ramp, after a
@@ -256,8 +263,8 @@ Each one is tested.
   property holds the camera above the first flight's start and every
   landing of the chain, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
-    the single replan's step (its time left taken on the flight the step
-    reads, the one begun before the replan), also kept small against the
+    the single replan's step (its time left the least of the flights the
+    step can read before the replan), also kept small against the
     time since the
     camera was last at rest (the first flight's start, or that of the
     last flight replanned after a landing: from rest the camera gathers
