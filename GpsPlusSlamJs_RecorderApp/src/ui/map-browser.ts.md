@@ -6,7 +6,6 @@ The map-centric recording browser: a **full-bleed Leaflet map with floating over
 
 This is the thin Leaflet/DOM layer over the pure, unit-tested `map-browser-index.ts`. It is covered by Playwright e2e (`playwright-tests/map-browser.spec.js`), per the repo convention that Leaflet views are e2e- not unit-tested.
 
-
 ## Public API
 
 - `MapBrowserOptions` — `{ recordings?: readonly RecordingCoverage[]; onPlayTour: (r) => void; onClose?: () => void; onBackfill?: () => Promise<BackfillResult> }`. `recordings` is **optional** (defaults to empty) so the progressive flow can mount the browser before any coverage exists and stream it in. `onBackfill` opts the browser into the one-time in-zip coverage backfill (Slice B / B1).

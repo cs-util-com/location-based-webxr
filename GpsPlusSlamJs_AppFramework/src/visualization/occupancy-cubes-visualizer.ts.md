@@ -4,7 +4,6 @@
 
 Renders the AR-space occupancy grid as one `THREE.InstancedMesh` of debug cubes — the TS equivalent of the Unity debug cubes in `ArCursorOnDepthSurface.cs`. Refreshed by `wireOccupancyGridSubscribers` at the depth-sample interval (`depth.intervalMs`, default 1000 ms; was a fixed ~1 Hz before Issue A); draws every occupied cell while under the instance cap. **Over the cap**, draws the cells **nearest the viewer** when `refresh` is given a `viewerPose` (Issue B1), falling back to a random subset when no pose is supplied or it is non-finite. Per-cell **camera RGB color** when the grid carries one (Iter 8 voxel coloring); height-based ramp as the fallback.
 
-
 ## Public API
 
 - **`new OccupancyCubesVisualizer(arSpaceNode, options?)`** — `arSpaceNode` is the node that receives the alignment matrix (`arWorldGroup` live, `replaySceneState.arWorldGroup` in replay), injected (never `getArWorldGroup()` inside the class). Options: `maxInstances` (default 2000), `minObservations` (default 1, forwarded to `getOccupiedCells` as the noise filter), `cubeSizeM` (rendered cube edge length, default 0.025 — deliberately much smaller than the 0.15 m grid cell so voxels stay readable; field-tuned down from the initial 0.1 after on-device review), `rng` (default `Math.random`; injected for deterministic tests).

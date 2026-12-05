@@ -17,4 +17,3 @@ pnpm test           # full gate: format, lint, checks, typecheck, unit, e2e
 pnpm run test:unit  # vitest only
 pnpm run test:e2e   # Playwright (desktop simulator, real HUD)
 ```
-

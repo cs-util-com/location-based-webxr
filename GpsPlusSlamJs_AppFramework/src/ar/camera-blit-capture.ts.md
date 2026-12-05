@@ -4,7 +4,6 @@
 
 Reads WebXR **opaque** camera textures (protected GPU buffers where plain `readPixels`/`toBlob` return black) by blitting them onto a fullscreen quad into an intermediate `WebGLRenderTarget` and reading that back. Used for the periodic JPEG frame captures and, since Iter 8, for the per-depth-sample RGB voxel colors.
 
-
 ## Public API
 
 - `rgbaImageToJpegBlob(frame: RgbaFrame, quality): Promise<Blob | null>` -

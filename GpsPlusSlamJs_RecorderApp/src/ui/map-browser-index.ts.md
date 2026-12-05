@@ -4,7 +4,6 @@
 
 Pure logic for the map-centric recording browser, kept free of Leaflet/DOM so it is fully unit-testable. Decides the H3 clustering resolution for a map zoom, groups recordings into the tiles they cross, answers "which tours cross this tile?", and applies the D5 name-search filter. The Leaflet wiring on top (`map-browser.ts`) is thin and covered by Playwright e2e.
 
-
 ## Public API
 
 - `leafletZoomToH3Res(zoom): number` — map a Leaflet zoom to an H3 resolution for clustering. Floored, clamped to `[0, H3_RESOLUTION]`; a non-finite zoom degrades to the coarsest resolution (0). Monotonic non-decreasing in zoom (finer tiles as you zoom in).
