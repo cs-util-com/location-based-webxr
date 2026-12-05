@@ -8,7 +8,8 @@
  * - it lands exactly at the new place and altitude;
  * - it never goes below the lowest of the start and the two landings.
  * A replanned flight is replanned again (a fix, then its landing; a landing
- * raised twice), so the velocity check also runs over chains of replans.
+ * raised twice), so the velocity and floor checks also run over chains of
+ * replans (a join's floor carries the one of the join before it on).
  */
 
 import fc from "fast-check";
@@ -18,6 +19,7 @@ import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
 
 import { orbitPose } from "./globe-camera.js";
 import { obliqueCamera } from "./oblique-camera.js";
+import { flightAt } from "./flight-path.js";
 import { unitShare } from "./test-utils/arbitraries.js";
 import {
   flightCameraAt,
@@ -140,6 +142,34 @@ function windowMs(flight: Flight, within: "flight" | "join" | "ramp"): number {
   return span > 0 ? span : flight.endsAtMs - flight.startedAtMs;
 }
 
+/** The flight of a chain in force at `t` (a replanned flight keeps no history). */
+function inForce(flights: Flight[], t: number): Flight {
+  return (
+    flights.filter((f) => f.startedAtMs <= t).at(-1) ?? (flights[0] as Flight)
+  );
+}
+
+/**
+ * The lowest the camera goes over a chain, m over the WGS84 surface (an
+ * altitude is over its path's own surface, lifted by its ground): sampled
+ * evenly, and densely after each replan, where a join acts.
+ */
+function lowestOfChain(flights: Flight[]): number {
+  const endMs = (flights.at(-1) as Flight).endsAtMs;
+  const times = [
+    ...Array.from({ length: 601 }, (_, i) => (i * endMs) / 600),
+    ...flights.flatMap((f) =>
+      [0, 0.25, 1, 10, 100, 500, 1_000].map((d) => f.startedAtMs + d),
+    ),
+  ].filter((t) => t <= endMs);
+  return Math.min(
+    ...times.map((t) => {
+      const f = inForce(flights, t);
+      return flightFrameAt(f, t).altitudeM + f.path.groundM;
+    }),
+  );
+}
+
 /**
  * The velocity jump across the replan `next` of a chain at `atMs`, as the
  * single replan's property measures it, over its step and each smaller one
@@ -160,8 +190,6 @@ function velocityJumps(
   next: Flight,
   atMs: number,
 ): { h: number; jump: number; bound: number }[] {
-  const inForce = (t: number): Flight =>
-    flights.filter((f) => f.startedAtMs <= t).at(-1) ?? (flights[0] as Flight);
   const prev = flights.at(-2) as Flight;
   const left = Math.max(prev.endsAtMs - atMs, 1e-3);
   // As the time left, at least 1e-3 ms; at the previous replan's own
@@ -180,7 +208,7 @@ function velocityJumps(
   return [step, ...FINER_STEPS_MS.filter((h) => h < step)].map((h) => {
     const before = p
       .clone()
-      .sub(flightCameraAt(inForce(atMs - h), atMs - h).position)
+      .sub(flightCameraAt(inForce(flights, atMs - h), atMs - h).position)
       .divideScalar(h);
     const after = flightCameraAt(next, atMs + h)
       .position.sub(p)
@@ -279,7 +307,7 @@ describe("flight replan properties", () => {
     );
   });
 
-  it("keeps the camera's velocity across chains of two or three replans", () => {
+  it("keeps the camera's velocity across chains of two or three replans, never below their starts and landings", () => {
     fc.assert(
       fc.property(chain, (c) => {
         const { first, second, atMs } = setUp(c.first, c.firstDurationMs);
@@ -305,6 +333,18 @@ describe("flight replan properties", () => {
         for (const j of jumps.flat()) {
           expect(j.jump, `over ${j.h} ms`).toBeLessThan(j.bound);
         }
+        // As the single replan: never below the lowest start or landing of
+        // the chain's flights, now that a join's floor carries the one of
+        // the join before it on.
+        const floor =
+          Math.min(
+            ...flights.flatMap((f) => [
+              flightAt(f.path, 0).altitudeM + f.path.groundM,
+              f.path.landingM + f.path.groundM,
+            ]),
+          ) *
+          (1 - 1e-9);
+        expect(lowestOfChain(flights)).toBeGreaterThanOrEqual(floor);
       }),
       { numRuns: 50 },
     );

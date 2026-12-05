@@ -129,7 +129,10 @@ Implemented in `replanTiming` (CF2 review finding 1):
     camera's speed carries the join's correction too, a gap the tail is
     not sized for: a replan in a ramp's last millisecond ramped a gap of
     several percent in what was left of it, and the camera's velocity
-    jumped by up to 6.8 % over a 2 us step;
+    jumped by up to 6.8 % over a 2 us step. A replanned flight's ramp (at
+    most `FLIGHT_PATH.rampMs`) always ends inside its join (`joinMs`), so
+    today only a first flight's ramp is continued: a replan that changes
+    nothing in a replanned flight's ramp ramps the gap afresh;
   - otherwise it lasts the speed gap's share of `FLIGHT_PATH.rampMs`, and
     is none when the speeds already match;
   - when the duration is clamped (below), the clamp changes the cruise
@@ -191,6 +194,10 @@ divided by how much the camera there rises with the landing.
   280 m; the 10 km start over a ridge under itself gets 2,100 m; a level
   pan over the plateau gets the 2,205 m that lifts its second half (the
   part the landing governs) clear.
+- The join's floor (above) may lie below the new path, down to the old
+  path's start in a climb from a landed camera: a height the camera held
+  and the old flight cleared. Nothing checks a join against the ground
+  under it; `clearedLandingM` clears paths.
 - Known gaps, to settle before it is wired (the R1 re-review): ridges that
   straddle the 0.5 cut are partly cleared (200 m from a 10 km start 70 km
   out; 246-279 m elsewhere), and ground under the first stretch of a low
@@ -237,7 +244,9 @@ Each one is tested.
 - The velocity is also continuous across chains of two or three replans
   (a fix and then its landing, a landing raised twice), each at a random
   moment of the flight before it, of its join or of its ramp, after a
-  first flight of 4, 15 or 40 s (the chained-replan property).
+  first flight of 4, 15 or 40 s (the chained-replan property). The same
+  property holds the camera above the lowest start or landing of the
+  chain's flights, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
     the single replan's step, also kept small against the time since the
     previous flight began (a flight from all but rest gathers its speed
@@ -301,7 +310,9 @@ new link mid-flight. The design's own fix comes during the hold.
   the chained-replan property and its step sweep found, each measured over
   steps from 1 ms down to 2 us: two replans at the same moment, a replan
   during a climb from below both landings, one in the join of a raised
-  landing, one at the end of a replanned flight's ramp, one early in a
+  landing (also with the ground revised at each replan, which kills a
+  floor measured over the wrong surface), one at the end of a replanned
+  flight's ramp, one early in a
   ramp from rest; and a replan takes no duration from its caller.
 - `flight-replan.property.test.ts`
 

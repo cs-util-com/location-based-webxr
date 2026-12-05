@@ -88,8 +88,9 @@ interface FlightJoin {
   readonly spanMs: number;
   readonly lnAltitudePerMs: number;
   /**
-   * The lowest the correction may take the camera, m: the lower of its
-   * altitude at the replan and the new landing.
+   * The lowest the correction may take the camera, m: the new landing, or
+   * the lowest the old flight could reach, whichever is lower
+   * (`joinFloorM`).
    */
   readonly floorM: number;
   readonly axis: THREE.Vector3 | null;
@@ -250,7 +251,7 @@ function joinFrom(old: Flight, atMs: number, path: FlightPath): FlightJoin {
   const vOld = velocityAtEnd(
     (t) => flightCameraAt(old, t).position,
     w,
-    w.toMs === atMs,
+    w.backward,
   );
   const dtNew = Math.max(1e-4, Math.min(1, path.durationMs / 1000));
   const vNew = velocityAtEnd(
@@ -277,14 +278,15 @@ function joinFrom(old: Flight, atMs: number, path: FlightPath): FlightJoin {
 
 /**
  * The lowest a replan's join may take the camera (`FlightJoin.floorM`):
- * the new landing, or the lowest the old flight could reach from `atMs`
- * on, so a replan never takes the camera lower than its flight would have
- * gone. That is the old landing, the old path's start (a climb from a
+ * the new landing, or the lowest the old flight could reach, whichever is
+ * lower, so a replan never takes the camera lower than its flight would
+ * have gone. That is the old landing, the old path's start (a climb from a
  * landed camera starts below both landings) and, while the old join
  * lasts, its own floor (a replan in the join of a raised landing, the
- * camera still carrying the old descent). Each over the new path's
- * surface: a revised ground moves the surface the altitudes are measured
- * from.
+ * camera still carrying the old descent). The old start lies before
+ * `atMs`, so it can only lower the floor: a bound on the reach, not the
+ * reach from `atMs` on. Each over the new path's surface: a revised
+ * ground moves the surface the altitudes are measured from.
  * With the camera under the two landings alone, the floor held it at the
  * new path's own altitude and removed the join's whole radial correction:
  * the camera's velocity jumped by up to 70 % at the replan (the
@@ -326,12 +328,14 @@ function speedAt(flight: Flight, nowMs: number): number {
 }
 
 /**
- * The step for a velocity by a backward difference at `nowMs`: small
- * against the time the flight has left (a replan in its last milliseconds
- * brakes hard, and a 1 ms difference misread that by about 5 %), never
- * past its start, and above the positions' rounding (1e-4 ms moves a
- * camera at 1 m/ms by 0.1 mm, against 1e-9 m of float64 at the Earth's
- * radius).
+ * The step for a velocity by a difference at `nowMs` (`differenceWindow`
+ * says which way): small against the time the flight has left (a replan
+ * in its last milliseconds brakes hard, and a 1 ms difference misread that
+ * by about 5 %), never past its start, and above the positions' rounding.
+ * 1e-4 ms moves a camera at 1 m/ms by 0.1 mm, against 1e-9 m of float64 at
+ * the Earth's radius; the second-order difference (`velocityAtEnd`, its
+ * points half a step apart, weights 1, 4 and 3) carries 8 times that
+ * rounding over the step instead of 2, still 1e-8 m against 1e-4 m.
  */
 function differenceStepMs(flight: Flight, nowMs: number): number {
   const left = Math.max(flight.endsAtMs - nowMs, 0);
@@ -340,9 +344,10 @@ function differenceStepMs(flight: Flight, nowMs: number): number {
 }
 
 /**
- * The times a velocity at `nowMs` is taken between: backward over
- * `differenceStepMs`, or forward over it where that would reach before the
- * start of a replanned flight (one with a join). A replanned flight keeps
+ * The times a velocity at `nowMs` is taken between, and which way:
+ * backward over `differenceStepMs` (`nowMs` its end), or forward over it
+ * (`nowMs` its start) where that would reach before the start of a
+ * replanned flight (one with a join). A replanned flight keeps
  * no history, so before its start it answers its first frame at rest; a
  * replan at its start or a fraction of a millisecond after (two replans in
  * one frame) read a speed of 0 and stopped the camera dead. A flight from
@@ -351,11 +356,11 @@ function differenceStepMs(flight: Flight, nowMs: number): number {
 function differenceWindow(
   flight: Flight,
   nowMs: number,
-): { fromMs: number; toMs: number } {
+): { fromMs: number; toMs: number; backward: boolean } {
   const dt = differenceStepMs(flight, nowMs);
   return flight.join && nowMs - dt < flight.startedAtMs
-    ? { fromMs: nowMs, toMs: nowMs + dt }
-    : { fromMs: nowMs - dt, toMs: nowMs };
+    ? { fromMs: nowMs, toMs: nowMs + dt, backward: false }
+    : { fromMs: nowMs - dt, toMs: nowMs, backward: true };
 }
 
 /**

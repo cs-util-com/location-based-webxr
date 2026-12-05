@@ -992,6 +992,59 @@ describe("a replan during a climb from below both landings", () => {
   });
 });
 
+describe("the same climb, its ground revised at each replan", () => {
+  // Why: each replan may name its own ground (a revised one, or a new
+  // target's), and a path's altitudes are measured over its own surface,
+  // lifted by that ground. The join's floor takes the old flight's
+  // altitudes over to the new surface. Measured over the wrong one (no
+  // lift, or a lift of the wrong sign), the floor sat 300 m off and the
+  // camera's velocity jumped by 3.2 % at the replan.
+  const low = flyFrom(ZURICH, BERN, KM);
+  const climb = retargetFlight(
+    low,
+    low.endsAtMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.25, lng: BERN.lng }),
+    { landingM: 0.9 * KM, groundM: 300 },
+  );
+  const atMs = low.endsAtMs + 700;
+  const higher = retargetFlight(
+    climb,
+    atMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.263, lng: BERN.lng }),
+    { landingM: 9.1 * KM, groundM: 600 },
+  );
+  /** Over the WGS84 surface: an altitude over the path's own, plus its ground. */
+  const heightM = (f: Flight, t: number) =>
+    flightFrameAt(f, t).altitudeM + f.path.groundM;
+
+  it("is the case: the camera under both landings, the ground raised twice", () => {
+    expect(heightM(climb, atMs)).toBeLessThan(
+      Math.min(
+        climb.path.landingM + climb.path.groundM,
+        higher.path.landingM + higher.path.groundM,
+      ),
+    );
+    expect([low, climb, higher].map((f) => f.path.groundM)).toEqual([
+      0, 300, 600,
+    ]);
+  });
+
+  it("keeps the camera's velocity at any step down to 2 microseconds", () => {
+    for (const h of STEPS_MS) {
+      expect(
+        velocityJump([low, climb], higher, atMs, h),
+        `over ${h} ms`,
+      ).toBeLessThan(0.02);
+    }
+  });
+
+  it("never takes the camera below the climb's start", () => {
+    for (let t = atMs; t <= higher.endsAtMs; t += 5) {
+      expect(heightM(higher, t)).toBeGreaterThanOrEqual(KM * (1 - 1e-12));
+    }
+  });
+});
+
 describe("a replan in the join of a raised landing, the camera still descending", () => {
   // Why: a landing raised late in the descent leaves the camera under the
   // new landing, its join still carrying the old descent down towards the
