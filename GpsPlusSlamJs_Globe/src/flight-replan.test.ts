@@ -1093,6 +1093,52 @@ describe("a replan in the join of a raised landing, the camera still descending"
     }
   });
 });
+describe("the same raised landing, its ground revised at each replan", () => {
+  // Why: there the old join's floor is what holds the camera, and a
+  // floor carried on along a chain must be taken over to each new path's
+  // surface. With the ground revised at each replan (0, 300 m, 600 m),
+  // that floor measured over the wrong surface (its lift dropped) stopped
+  // the descent at the replan: a jump of 127 %.
+  const first = flyFrom(ZURICH, BERN, 5.8 * KM);
+  const raiseMs = 0.9375 * first.endsAtMs;
+  const raised = retargetFlight(
+    first,
+    raiseMs,
+    orbitPose(WGS84_ELLIPSOID, BERN),
+    { landingM: 7.3 * KM, groundM: 300 },
+  );
+  const atMs = raiseMs + 100;
+  const again = retargetFlight(
+    raised,
+    atMs,
+    orbitPose(WGS84_ELLIPSOID, { lat: BERN.lat + 0.0127, lng: BERN.lng }),
+    { landingM: 5.9 * KM, groundM: 600 },
+  );
+  /** Over the WGS84 surface: an altitude over the path's own, plus its ground. */
+  const heightM = (f: Flight, t: number) =>
+    flightFrameAt(f, t).altitudeM + f.path.groundM;
+
+  it("is the case: the camera descending under both landings, in the raise's join", () => {
+    expect(heightM(raised, atMs)).toBeLessThan(6.5 * KM);
+    expect(heightM(raised, atMs)).toBeLessThan(heightM(raised, atMs - 1));
+    expect(atMs - raiseMs).toBeLessThan(raised.join?.spanMs ?? 0);
+  });
+
+  it("keeps the camera's velocity at any step down to 2 microseconds", () => {
+    for (const h of STEPS_MS) {
+      expect(
+        velocityJump([first, raised], again, atMs, h),
+        `over ${h} ms`,
+      ).toBeLessThan(0.02);
+    }
+  });
+
+  it("never takes the camera below the first landing", () => {
+    for (let t = atMs; t <= again.endsAtMs; t += 5) {
+      expect(heightM(again, t)).toBeGreaterThanOrEqual(5.8 * KM * (1 - 1e-12));
+    }
+  });
+});
 
 describe("a replan at the end of a replanned flight's ramp", () => {
   // Why: a replan still ramping to the same cruise flies on the old

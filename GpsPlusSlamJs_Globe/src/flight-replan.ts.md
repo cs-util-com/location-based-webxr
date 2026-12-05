@@ -310,8 +310,8 @@ new link mid-flight. The design's own fix comes during the hold.
   the chained-replan property and its step sweep found, each measured over
   steps from 1 ms down to 2 us: two replans at the same moment, a replan
   during a climb from below both landings, one in the join of a raised
-  landing (also with the ground revised at each replan, which kills a
-  floor measured over the wrong surface), one at the end of a replanned
+  landing (each of these two also with the ground revised at each replan,
+  which kills each of the floor's terms measured over the wrong surface), one at the end of a replanned
   flight's ramp, one early in a
   ramp from rest; and a replan takes no duration from its caller.
 - `flight-replan.property.test.ts`
