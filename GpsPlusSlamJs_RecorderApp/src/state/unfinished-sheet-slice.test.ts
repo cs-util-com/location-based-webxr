@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import {
   autoFreeEnded,
   autoFreeStarted,
@@ -57,6 +58,26 @@ function loaded(): UnfinishedSheetState {
 }
 
 describe('unfinished sheet slice', () => {
+  // Why this test matters: the reset at a new recording drops every load
+  // still running (its answer counts for nothing). A sheet left
+  // `checking` after it would show Retry as "Checking…" and disabled with
+  // no load running; the list is unknown again, so Start stays blocked as
+  // `checking` until the next load answers.
+  it('makes the list unknown at the reset, with no load counted as running', () => {
+    const running = reduce(loaded(), unfinishedLoadStarted());
+    expect(running.checking).toBe(true);
+    const s = reduce(running, resetSlamAppState());
+    expect(s.checking).toBe(false);
+    expect(s.loaded).toBe(false);
+    expect(s.cards).toEqual(running.cards);
+    expect(selectStartBlock(s)).toBe('undecided');
+    expect(
+      selectStartBlock(
+        reduce(reduce(undefined, unfinishedLoadStarted()), resetSlamAppState())
+      )
+    ).toBe('checking');
+  });
+
   // Why this test matters: Start must stay blocked until a load has said
   // what is unfinished; "not known yet" and "load failed" are not "none".
   it('blocks the next recording until a load finds nothing undecided', () => {
@@ -107,7 +128,7 @@ describe('unfinished sheet slice', () => {
       'deleting',
       'open',
     ]);
-    expect(selectStartBlock(s)).not.toBeNull();
+    expect(selectStartBlock(s)).toBe('undecided');
     expect(reduce(s, writeStarted(keyC))).toBe(s);
     expect(reduce(s, lossStarted([keyC]))).toBe(s);
     expect(reduce(s, dialogOpened({ kind: 'guide', key: keyC })).dialog).toBe(

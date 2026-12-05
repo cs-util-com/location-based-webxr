@@ -491,6 +491,8 @@ describe('unfinished sheet actions', () => {
 
       expect(selectStartBlock(t.sheet())).toBe('checking');
       expect(t.sheet().loadFailed).toBe(false);
+      // No load runs any more, so Retry is not shown as checking.
+      expect(t.sheet().checking).toBe(false);
       expect(t.sheet().cards).toEqual([]);
       expect(t.deps.countFolder).not.toHaveBeenCalled();
 

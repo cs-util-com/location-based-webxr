@@ -8,8 +8,7 @@
  * the wiring correctness would only be verifiable via manual E2E testing.
  *
  * Key acceptance criteria tested:
- * - R6: Replay store assigned to module-level store variable
- * - R8: Session browser → zip bytes → startReplayMode data flow
+ * - Session browser → zip bytes → startReplayMode data flow
  * - Replay scenario/session selection populates UI correctly
  * - During a replay, navigation, the HUD menu and the debug wheel read the
  *   live store, not the replay controller's

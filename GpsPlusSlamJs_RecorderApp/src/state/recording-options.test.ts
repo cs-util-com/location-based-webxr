@@ -967,10 +967,10 @@ describe('recording-options', () => {
     });
 
     // Why these tests matter: this mapping was an inline conditional
-    // where main.ts built its store and was UNTESTED (settings-clarity
-    // follow-up §3.4/§4.1c). The load-bearing rule: the vote weight is forwarded ONLY
-    // when a rotation prior can consume it (experiment or Stage C on) — a
-    // Stage-0-only session must not record a dead setCompassVoteWeight action.
+    // where main.ts built its store and was UNTESTED. The load-bearing
+    // rule: the vote weight is forwarded ONLY when a rotation prior can
+    // consume it (experiment or Stage C on); a Stage-0-only session must
+    // not record a dead setCompassVoteWeight action.
     describe('compassStoreOptions', () => {
       it('maps each flag 1:1 onto the store option names', () => {
         expect(

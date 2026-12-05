@@ -39,7 +39,7 @@ again after each store reset.
     - a decided, writing or deleting card the load no longer finds stays; an open one goes;
     - sets `loaded` and clears `loadFailed`, `checking` and `failedAgain`.
   - `unfinishedLoadStarted()`: sets `checking`.
-  - `resetSlamAppState()` (the framework's store reset; the slice is on the recorder's keep-list): keeps the cards and clears `loaded`, so `selectStartBlock` is `'checking'` again until the next `unfinishedLoaded`, as in a new store. A recording since the last load may have left an unfinished zip.
+  - `resetSlamAppState()` (the framework's store reset; the slice is on the recorder's keep-list): keeps the cards and clears `loaded`, so `selectStartBlock` is `'checking'` again until the next `unfinishedLoaded`, as in a new store (`'undecided'` while a kept card still waits for a decision). A recording since the last load may have left an unfinished zip. It also clears `checking`: a load still running is dropped at the reset, so none counts as running and Retry is not left showing "Checking…".
   - `unfinishedLoadFailed()`: sets `loadFailed`, clears `checking`, and sets `failedAgain` when the load before had failed too.
   - `cardStatsFound({ key, images, bytes })`.
   - `writeStarted(key)`: an open card becomes `writing`, one attempt at a time; clears `zipMatch` (a write attempt can change the folder, so a card freed by a match must be matched again after any write attempt) and closes the dialog.

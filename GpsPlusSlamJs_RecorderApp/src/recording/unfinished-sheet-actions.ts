@@ -132,7 +132,9 @@ export const ZIP_UNCHANGED =
 
 interface SheetStore {
   dispatch(action: { type: string }): unknown;
-  getState(): unknown;
+  /** `refresh` reads the recording counter: a store without it is refused
+   *  here rather than at the first load. */
+  getState(): Parameters<typeof selectRecordingCounter>[0];
 }
 
 /** A recording's folders, as a completion needs them. */
@@ -1112,10 +1114,7 @@ export function createUnfinishedSheetActions(
 
   async function refresh(): Promise<void> {
     const store = deps.getStore();
-    const resets = (): number =>
-      selectRecordingCounter(
-        store.getState() as Parameters<typeof selectRecordingCounter>[0]
-      );
+    const resets = (): number => selectRecordingCounter(store.getState());
     // Only the newest load decides. The reset at a new recording makes the
     // list unknown again (that recording may leave an incomplete zip), so
     // an answer read before it counts for nothing; and of two overlapping

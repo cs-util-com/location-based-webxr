@@ -814,8 +814,12 @@ const unfinishedSheetSlice = createSlice({
     // The store reset keeps the cards but makes the list unknown again, as
     // a new store's was: a recording may have left an unfinished zip since
     // the last load, so Start stays blocked until the next load answers.
+    // Every load still running is dropped at the reset (its answer counts
+    // for nothing), so none counts as running: Retry is not left showing
+    // "Checking…" with no load behind it.
     builder.addCase(resetSlamAppState, (state) => {
       state.loaded = false;
+      state.checking = false;
     });
   },
 });

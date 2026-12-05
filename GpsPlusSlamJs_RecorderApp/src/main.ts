@@ -1323,7 +1323,12 @@ function refuseBlockedStart(what: string): string | null {
   if (block === 'checking') {
     log.warn(`${what} refused: the incomplete zips are still being checked`);
     showError(UNFINISHED_CHECKING_HINT);
-    void reloadAfterRefusal(what);
+    // A tap while the reload runs shares it: a load of its own would drop
+    // the running one (only the newest load decides), so taps faster than
+    // a load would never get an answer.
+    refusedStartReload ??= reloadAfterRefusal(what).finally(() => {
+      refusedStartReload = null;
+    });
     return UNFINISHED_CHECKING_HINT;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
@@ -1331,10 +1336,13 @@ function refuseBlockedStart(what: string): string | null {
   return UNFINISHED_HINT;
 }
 
+/** The reload a refused start runs; null when none runs. */
+let refusedStartReload: Promise<void> | null = null;
+
 /** Load the list again after `what` was refused while it was checked, and
  *  say how that ended: the start may be tapped again, or a zip needs a
  *  decision first. A load dropped by a reset in between says nothing; the
- *  load after that reset decides. */
+ *  load after that reset decides. Never rejects. */
 async function reloadAfterRefusal(what: string): Promise<void> {
   const actions = unfinishedSheetActions;
   if (actions === null) return;

@@ -3505,6 +3505,47 @@ describe('Enter AR start block', () => {
   });
 
   /**
+   * Why this test matters: a user taps a refused Start again while the
+   * reload still runs. Each tap starting a load of its own would drop the
+   * one before (only the newest load decides), so taps faster than a load
+   * would never get an answer, and the "tap again" toast would show once
+   * per tap. The taps share the reload that runs.
+   */
+  it('shares one reload between Start taps refused while it runs', async () => {
+    const { showRecordingControls, showError } = await import('./ui/hud');
+    const { UNFINISHED_CHECKING_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
+    const { handleStartTapForTesting } = await import('./main');
+    setCurrentScenarioName('TestScenario');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    let answer!: (found: { entries: []; unlisted: [] }) => void;
+    vi.mocked(loadUnfinishedRecordings).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+
+    await handleStartTapForTesting();
+    await handleStartTapForTesting();
+    expect(showRecordingControls).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenLastCalledWith(UNFINISHED_CHECKING_HINT);
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+
+    answer({ entries: [], unlisted: [] });
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'The check for incomplete zips is done: tap Start again.',
+        { severity: 'info' }
+      )
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+  });
+
+  /**
    * Why this test matters: Start is a tap of its own. A Start button left
    * on screen (a stale AR screen, a new recording's reset) must not begin
    * a recording while an incomplete zip waits for a decision.
