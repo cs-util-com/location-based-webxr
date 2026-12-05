@@ -127,35 +127,3 @@ export function computeUserHeadingDeg(input: UserHeadingInput): number | null {
   const deg = Math.atan2(east, north) * RAD_TO_DEG;
   return normalizeBearingDeg(deg);
 }
-
-/** An identity camera rotation: its forward is AR-frame North. */
-const IDENTITY_ROTATION: Quaternion = [0, 0, 0, 1];
-
-/**
- * Azimuth of true geographic north in the AR scene, in degrees `[0, 360)`, or
- * `null` before the first alignment or for a degenerate or non-finite matrix.
- *
- * The azimuth uses the scene convention `atan2(x, −z)`, which equals the AR-NUE
- * bearing `atan2(East, North)` because `webxrToNUE` maps scene `x` to East and
- * `−z` to North. A camera at scene azimuth `a` therefore faces true bearing
- * `a − trueNorthAzimuth`: the live camera pose rotated into the world by the
- * alignment. The heading-up map yaws its north edge to this azimuth, so the
- * bearing it shows ahead of the camera follows the live camera every frame,
- * while this value only changes when the alignment does (at a GPS fix).
- *
- * It is the negated world bearing of AR North under the alignment: exact for an
- * alignment that rotates about the vertical, which is what the production
- * solver fits (`ignoreYAxisForRotation`). For a level camera a residual tilt of
- * the alignment moves the shown heading only to second order (under 1 degree
- * at 10 degrees of tilt, pinned by a property test); for a pitched camera the
- * error grows to first order in the tilt.
- */
-export function computeTrueNorthAzimuthDeg(
-  alignmentMatrix?: Matrix4 | null
-): number | null {
-  const arNorthBearing = computeUserHeadingDeg({
-    odometryRotation: IDENTITY_ROTATION,
-    alignmentMatrix: alignmentMatrix ?? null,
-  });
-  return arNorthBearing === null ? null : normalizeBearingDeg(-arNorthBearing);
-}

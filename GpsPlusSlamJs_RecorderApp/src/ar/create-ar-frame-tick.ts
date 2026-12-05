@@ -50,9 +50,10 @@ export function createArFrameTick({
     // Issue #14: the map overlay is created lazily on the first toggle, and
     // its reprojection is the most expensive step here — skip it while hidden.
     if (resources.mapOverlay?.isVisible()) {
-      // No camera needed: the heading-up map yaws to true north and the live
-      // camera it is composited through turns it on screen.
-      resources.mapOverlay.updatePosition(dt);
+      // No camera or frame time needed: the heading-up map points its north
+      // edge at true north of the scene, and the live camera it is composited
+      // through turns it on screen.
+      resources.mapOverlay.updatePosition();
     }
   };
 }

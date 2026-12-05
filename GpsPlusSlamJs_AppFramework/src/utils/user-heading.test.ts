@@ -21,12 +21,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { mat4, quat, vec3 } from 'gl-matrix';
+import { quat, vec3 } from 'gl-matrix';
 import fc from 'fast-check';
-import {
-  computeTrueNorthAzimuthDeg,
-  computeUserHeadingDeg,
-} from './user-heading';
+import { computeUserHeadingDeg } from './user-heading';
 import type { Matrix4, Quaternion } from 'gps-plus-slam-js';
 
 // Identity alignment: AR-NUE axes already equal world NUE (North/Up/East).
@@ -279,121 +276,6 @@ describe('computeUserHeadingDeg — properties', () => {
             const expectedDeg = (delta * 180) / Math.PI;
             // Magnitude matches Δ regardless of the rotation's sign convention.
             return Math.abs(Math.abs(circ) - expectedDeg) < 0.5;
-          }
-        )
-      )
-    ).not.toThrow();
-  });
-});
-
-describe('computeTrueNorthAzimuthDeg', () => {
-  // Why: the heading-up map yaws its north edge to this azimuth every frame;
-  // without an alignment there is no true north, and the map must hold.
-  it('is null without an alignment matrix', () => {
-    expect(computeTrueNorthAzimuthDeg(null)).toBeNull();
-    expect(computeTrueNorthAzimuthDeg(undefined)).toBeNull();
-  });
-
-  // Why: a bad sample must degrade to "unknown", never a NaN map yaw.
-  it('is null for a non-finite alignment matrix', () => {
-    const bad: number[] = [...IDENTITY_MAT4];
-    bad[0] = NaN;
-    expect(computeTrueNorthAzimuthDeg(bad as unknown as Matrix4)).toBeNull();
-  });
-
-  // Why: under the identity alignment AR North is true north (azimuth 0), and
-  // an alignment that maps AR North to world East puts true north at the AR
-  // scene's West (270), so the sign of the inversion is pinned.
-  it('is 0 under identity and 270 when AR North is world East', () => {
-    expect(computeTrueNorthAzimuthDeg(IDENTITY_MAT4)).toBeCloseTo(0, 9);
-    expect(computeTrueNorthAzimuthDeg(ALIGN_NORTH_TO_EAST)).toBeCloseTo(270, 9);
-  });
-
-  // Why (the contract the heading-up map rests on): for any camera pose and any
-  // alignment about the vertical, the true heading equals the camera's AR-frame
-  // bearing minus true north's azimuth. So a map whose north edge sits at that
-  // azimuth shows the live heading ahead of the live camera, between GPS fixes
-  // too, without the per-fix heading.
-  it('property: heading = AR bearing of the camera − true north azimuth', () => {
-    expect(() =>
-      fc.assert(
-        fc.property(
-          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-          fc.double({ min: -Math.PI / 2.2, max: Math.PI / 2.2, noNaN: true }),
-          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-          (yaw, pitch, alignYaw) => {
-            const rotation = quatForwardTo([
-              Math.cos(pitch) * Math.cos(yaw),
-              Math.sin(pitch),
-              Math.cos(pitch) * Math.sin(yaw),
-            ]);
-            const m = mat4.fromYRotation(mat4.create(), alignYaw);
-            m[12] = 7; // translation must not matter
-            const alignmentMatrix = Array.from(m) as unknown as Matrix4;
-
-            const heading = computeUserHeadingDeg({
-              odometryRotation: rotation,
-              alignmentMatrix,
-            });
-            const arBearing = computeUserHeadingDeg({
-              odometryRotation: rotation,
-              alignmentMatrix: IDENTITY_MAT4,
-            });
-            const north = computeTrueNorthAzimuthDeg(alignmentMatrix);
-            if (heading === null || arBearing === null || north === null) {
-              return false;
-            }
-            const d = (((arBearing - north - heading) % 360) + 360) % 360;
-            return Math.min(d, 360 - d) < 1e-6;
-          }
-        )
-      )
-    ).not.toThrow();
-  });
-
-  // Why: the production solver aligns about the vertical only, but a residual
-  // tilt must not throw a level camera's shown heading far off. A tilt by e
-  // moves the azimuth of a horizontal direction by at most about e^2/4 rad
-  // (0.44 degrees at e = 10 degrees); the camera bearing and true north can
-  // each move that much, so their difference stays within 1 degree.
-  it('property: a level camera is off by under 1 degree with up to 10 degrees of alignment tilt', () => {
-    const maxTilt = (10 * Math.PI) / 180;
-    expect(() =>
-      fc.assert(
-        fc.property(
-          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-          fc.double({ min: -maxTilt, max: maxTilt, noNaN: true }),
-          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-          (yaw, alignYaw, tilt, tiltAxisAz) => {
-            const rotation = quatForwardTo([Math.cos(yaw), 0, Math.sin(yaw)]);
-            const tiltAxis: vec3 = [
-              Math.cos(tiltAxisAz),
-              0,
-              Math.sin(tiltAxisAz),
-            ];
-            const tiltM = mat4.fromRotation(mat4.create(), tilt, tiltAxis);
-            const m = mat4.multiply(
-              mat4.create(),
-              tiltM,
-              mat4.fromYRotation(mat4.create(), alignYaw)
-            );
-            const alignmentMatrix = Array.from(m) as unknown as Matrix4;
-
-            const heading = computeUserHeadingDeg({
-              odometryRotation: rotation,
-              alignmentMatrix,
-            });
-            const arBearing = computeUserHeadingDeg({
-              odometryRotation: rotation,
-              alignmentMatrix: IDENTITY_MAT4,
-            });
-            const north = computeTrueNorthAzimuthDeg(alignmentMatrix);
-            if (heading === null || arBearing === null || north === null) {
-              return false;
-            }
-            const d = (((arBearing - north - heading) % 360) + 360) % 360;
-            return Math.min(d, 360 - d) < 1;
           }
         )
       )

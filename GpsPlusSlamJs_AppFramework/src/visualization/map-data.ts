@@ -30,10 +30,7 @@
 
 import type { LatLong, Matrix4, Quaternion, Vector3 } from 'gps-plus-slam-js';
 import { computeFusedPath } from '../utils/fused-path';
-import {
-  computeTrueNorthAzimuthDeg,
-  computeUserHeadingDeg,
-} from '../utils/user-heading';
+import { computeUserHeadingDeg } from '../utils/user-heading';
 import type { GpsCoord, RawGpsSample } from '../types/geo-types';
 
 // ============================================================================
@@ -70,16 +67,6 @@ export interface MapData {
    * value is treated by `drawMapData` exactly like null (no line).
    */
   userHeadingDeg?: number | null;
-  /**
-   * Azimuth of true north in the AR scene (degrees `[0, 360)`, the
-   * `atan2(x, −z)` scene convention), or null before the first alignment.
-   * The heading-up map yaws its north edge to it, so the heading the map shows
-   * follows the live camera between GPS fixes (see `computeTrueNorthAzimuthDeg`).
-   *
-   * Optional for the same reason as `userHeadingDeg`; `buildMapData` always
-   * sets it, and a missing value is treated like null (the map holds its yaw).
-   */
-  trueNorthAzimuthDeg?: number | null;
 }
 
 /**
@@ -156,10 +143,9 @@ export function buildMapData(input: MapDataInput): MapData {
 
   const rotations = input.odometryRotations ?? [];
   const latestRotation = rotations[rotations.length - 1] ?? null;
-  const alignmentMatrix = input.alignmentMatrix ?? null;
   const userHeadingDeg = computeUserHeadingDeg({
     odometryRotation: latestRotation,
-    alignmentMatrix,
+    alignmentMatrix: input.alignmentMatrix ?? null,
   });
 
   return {
@@ -168,6 +154,5 @@ export function buildMapData(input: MapDataInput): MapData {
     fusedPath,
     alignmentSnapshots,
     userHeadingDeg,
-    trueNorthAzimuthDeg: computeTrueNorthAzimuthDeg(alignmentMatrix),
   };
 }

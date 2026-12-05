@@ -25,8 +25,8 @@ renderers cannot diverge again.
      Returns `{ layers, bounds }`.
 - `DrawMapDataOptions`: `{ showUserPosition?: boolean; showUserHeading?:
 boolean }`. `showUserPosition` defaults off; `showUserHeading` defaults on,
-  and the heading-up overlay turns it off (its map turns with the live camera
-  while the line holds the heading of the last GPS fix).
+  and the heading-up overlay turns it off (there straight ahead on the map is
+  the live heading, while the line holds the heading of the last GPS fix).
 - `DrawnMapData` — `{ layers: L.Layer[]; bounds: L.LatLngBounds }`.
 - (internal) `USER_HEADING_LINE_LENGTH_PX = 28` — fixed pixel length of the
   heading line; module-private styling detail, not exported.

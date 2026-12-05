@@ -14,7 +14,7 @@ plan in
 
 - `buildMapData(input: MapDataInput): MapData` — pure; no Leaflet/Three deps.
 - `interface MapData` — `{ userPosition, rawGpsPath, fusedPath,
-alignmentSnapshots, userHeadingDeg?, trueNorthAzimuthDeg? }`.
+alignmentSnapshots, userHeadingDeg? }`.
 - `interface MapDataInput` — all fields optional; array fields are read-only.
   Includes `odometryRotations` (NUE quaternions) — its LATEST entry drives
   `userHeadingDeg`.
@@ -55,14 +55,6 @@ helper, keeping the framework ref-point-agnostic and the dependency direction
   `null` (no line). See
   [2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md).
 
-- **`trueNorthAzimuthDeg`:** the azimuth of true north in the AR scene, from
-  [`computeTrueNorthAzimuthDeg`](../utils/user-heading.ts) over the
-  `alignmentMatrix` alone (no rotation needed), or `null` before the first
-  alignment. The heading-up map yaws to it, so it turns with the live camera
-  between GPS fixes; `userHeadingDeg` is the heading at the last fix and only
-  draws the heading line. Optional on `MapData` for the same reason as
-  `userHeadingDeg`; `buildMapData` always sets it.
-
 ## Examples
 
 ```ts
@@ -81,8 +73,7 @@ const data = buildMapData({
 - [map-data.test.ts](map-data.test.ts) — pass-through, defensive copy, empty
   input, D2 recompute/snap, null matrix/zeroRef, the full `userPosition`
   default chain (fused tip → raw fix → null; explicit value/null wins), and
-  `userHeadingDeg` wiring (latest rotation + matrix; null cases), and
-  `trueNorthAzimuthDeg` wiring (from the matrix alone; null without one).
+  `userHeadingDeg` wiring (latest rotation + matrix; null cases).
 - [map-data.property.test.ts](map-data.property.test.ts) — properties: for any
   rigid alignment matrix and odometry array, `fusedPath` equals
   `computeFusedPath` with one point per odometry position (guards against

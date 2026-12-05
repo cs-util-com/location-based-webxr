@@ -102,8 +102,9 @@ export interface DrawMapDataOptions {
   showUserPosition?: boolean;
   /**
    * Draw the view-direction line on the user marker when `userHeadingDeg` is
-   * set. On by default. The heading-up overlay turns it off: its map turns
-   * with the live camera, while the line holds the heading of the last GPS fix.
+   * set. On by default. The heading-up overlay turns it off: there straight
+   * ahead on the map is the live heading, while the line holds the heading of
+   * the last GPS fix.
    */
   showUserHeading?: boolean;
 }

@@ -121,9 +121,9 @@ describe('createArFrameTick', () => {
     visible = true;
     vi.advanceTimersByTime(16);
     tick();
-    // Only the frame time is forwarded: the heading-up map yaws to true north
-    // and needs no camera (the overlay's updatePosition takes no camera).
-    expect(updatePosition).toHaveBeenCalledWith(0.016);
+    // Nothing is forwarded: the heading-up map points at true north of the
+    // scene and needs neither the camera nor the frame time.
+    expect(updatePosition).toHaveBeenCalledWith();
   });
 
   // Why this matters: the follower gets the camera positionally; swapping the

@@ -12,9 +12,8 @@ fixed north-up baseline. See the
 - `headingUpQuat(azimuthDeg: number): [x, y, z, w]`
   - Input: the in-plane yaw to apply, in degrees, in the atan2(x,−z) azimuth
     convention (0° = the map's north edge points along world −Z; +90° = +X).
-    **The consumer passes the scene azimuth of true north
-    (`MapData.trueNorthAzimuthDeg`), NOT the user heading** (see the
-    camera-relative note below). Any range is accepted (`deg` ≡ `deg+360`).
+    **The live overlay passes the scene azimuth of true north at the scene
+    root (90), NOT the user heading** (see the camera-relative note below). Any range is accepted (`deg` ≡ `deg+360`).
   - Output: a unit quaternion `yaw(−azimuthDeg about +Y) · tilt(−π/2 about +X)`.
   - `azimuthDeg = 0` returns the baseline tilt-only orientation (north-up).
   - No error modes — pure numeric function, no allocation per call beyond the
@@ -36,15 +35,17 @@ fixed north-up baseline. See the
 - **Camera-relative:** the minimap is world-locked but is composited through the
   **live head-tracked camera** (`css3dManager.render(scene, camera)`), so the
   camera already rotates the map's on-screen appearance as the user turns. The
-  local yaw is therefore the scene azimuth of true north (the camera lives in
-  the raw AR frame; the alignment is applied to `arWorldGroup`, not the camera),
-  never the absolute user heading, which double-counts the camera and is right
-  at only one heading. A camera at scene azimuth `a` then sees bearing
-  `a − trueNorth` ahead, the live heading, with no lag. The older form
-  `viewAzimuth − userHeading` equals true north only at the GPS fix that
-  produced the heading; between fixes it fed each camera turn into the yaw.
+  scene root, where the map's follower sits, is the GPS-world NUE frame
+  (X = North, Z = East). The camera sits under `arWorldGroup` (the alignment)
+  and the WebXR basis change, so its world pose already includes the
+  alignment. True north at the scene root is therefore +X, azimuth 90,
+  constant. A camera with true heading `h` has scene azimuth `h + 90` and sees
+  bearing `h` ahead on a map yawed to 90, with no lag. The user heading is
+  never the yaw: it double-counts the camera. The older form
+  `viewAzimuth − userHeading` equals 90 only at the GPS fix that produced the
+  heading; between fixes it fed each camera turn into the yaw.
 - `viewAzimuthDeg` stays as the public statement of the scene azimuth
-  convention; the live overlay no longer reads the camera.
+  convention; the live overlay does not read the camera.
 - **Sign:** axis + magnitude are test-pinned; the _perceived_ turn direction was
   **device-verified correct with `YAW_SIGN = -1`** (2026-06-29). `YAW_SIGN`
   remains the single knob to flip if a future frame/convention change inverts it.
@@ -53,12 +54,8 @@ fixed north-up baseline. See the
 
 ```ts
 import { headingUpQuat } from './heading-up-rotation';
-// True north unknown (null, before the first alignment): HOLD the last
-// orientation, do not snap the map back to north-up.
-const north = mapData.trueNorthAzimuthDeg;
-if (typeof north === 'number') {
-  cssObject.quaternion.set(...headingUpQuat(north));
-}
+// Heading-up: the map's north edge at true north of the scene root (+X).
+cssObject.quaternion.set(...headingUpQuat(90));
 ```
 
 ## Tests

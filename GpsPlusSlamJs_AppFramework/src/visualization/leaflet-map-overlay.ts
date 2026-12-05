@@ -35,7 +35,6 @@ import { VIS_COLORS } from './vis-colors';
 import type { MapData } from './map-data';
 import { drawMapData } from './map-overlay-draw';
 import { headingUpQuat } from './heading-up-rotation';
-import { clampedAlpha, DEFAULT_LERP_RATE, lerpAngleDeg } from './lerp-utils';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('LeafletMapOverlay');
@@ -94,6 +93,14 @@ const MIN_ZOOM = 0;
 
 /** Maximum allowed zoom level */
 const MAX_ZOOM = 19;
+
+/**
+ * Scene azimuth (atan2(x, −z) convention) of geographic north at the scene
+ * root, where the map's follower sits. The scene root is the GPS-world NUE
+ * frame (X = North, Y = Up, Z = East) and the camera reaches it through the
+ * alignment, so true north there is +X, azimuth 90, whatever the alignment.
+ */
+const TRUE_NORTH_SCENE_AZIMUTH_DEG = 90;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -155,14 +162,12 @@ export class LeafletMapOverlay {
   private gpsPosition: LatLong | null = null;
   private visible = false;
 
-  // Heading-up rotation state. When enabled, the CSS3DObject's north edge is
-  // yawed each frame to `currentNorthAzDeg`, smoothed toward the scene azimuth
-  // of true north that the latest alignment gives (`targetNorthAzDeg`, updated
-  // at GPS fixes). `null` current = not yet sampled (snap on first update);
-  // `null` target = no alignment yet (hold the last orientation).
+  // Heading-up rotation state. When enabled, the CSS3DObject's north edge
+  // points at true north of the scene root. The orientation is constant, so it
+  // is written once (`headingUpApplied`) and reset when the baseline returns
+  // or a new CSS3DObject is made.
   private headingUp: boolean;
-  private targetNorthAzDeg: number | null = null;
-  private currentNorthAzDeg: number | null = null;
+  private headingUpApplied = false;
 
   // Leaflet state
   private mapContainer: HTMLDivElement | null = null;
@@ -288,17 +293,6 @@ export class LeafletMapOverlay {
    */
   render(data: MapData): void {
     this.latestMapData = data;
-    // Cache the heading-up rotation target (it changes only with the
-    // alignment, at GPS fixes). `updatePosition` smooths the actual map yaw
-    // toward it each frame. Absent/undefined OR non-finite (NaN/Infinity) →
-    // null = no true north yet (hold the last orientation). Normalizing
-    // non-finite values here keeps a bad sample from smoothing a NaN into
-    // `cssObject.quaternion.set(...)` downstream.
-    this.targetNorthAzDeg =
-      typeof data.trueNorthAzimuthDeg === 'number' &&
-      Number.isFinite(data.trueNorthAzimuthDeg)
-        ? data.trueNorthAzimuthDeg
-        : null;
     if (this.leafletMap) {
       this.drawTrajectory();
     }
@@ -401,7 +395,7 @@ export class LeafletMapOverlay {
     const changed = this.headingUp !== enabled;
     this.headingUp = enabled;
     if (!enabled) {
-      this.currentNorthAzDeg = null;
+      this.headingUpApplied = false;
       // Restore the north-up baseline tilt (no yaw).
       this.cssObject?.rotation.set(-Math.PI / 2, 0, 0);
     }
@@ -420,47 +414,37 @@ export class LeafletMapOverlay {
    * Three.js scene-graph propagation (the CSS3DObject is a child of the parent),
    * so this only sets the in-plane yaw.
    *
-   * The minimap is world-locked (its parent never rotates) and composited
-   * through the **live head-tracked camera**, so the camera itself turns the
-   * map on screen as the user turns. Yawing the map's north edge to true north
-   * in the scene (`MapData.trueNorthAzimuthDeg`) is therefore all heading-up
-   * needs: the bearing shown straight ahead is the live camera azimuth minus
-   * that, i.e. the live camera pose rotated into the world by the alignment, on
-   * every frame. The heading of the last GPS fix is NOT used here: it holds
-   * still between fixes (seconds apart indoors) while the user keeps turning.
+   * The minimap is world-locked (its parent sits at the scene root with
+   * identity rotation) and composited through the **live head-tracked
+   * camera**, which reaches the scene root through the alignment. Pointing the
+   * map's north edge at true north of the scene root is therefore all
+   * heading-up needs: whatever lies ahead of the user on the map lies ahead of
+   * the camera on screen, on every frame, between GPS fixes too. The heading of
+   * the last fix is NOT used: it holds still between fixes while the user keeps
+   * turning. Before the first alignment the scene root is the odometry frame,
+   * so north points the way the session started; the alignment, once it
+   * arrives, turns the camera, not the map.
    *
-   * A no-op when heading-up is disabled, the map is not shown, or there is no
-   * true north yet (the last orientation is held).
-   *
-   * @param dtSeconds Seconds since the previous frame (drives the smoothing of
-   *   true north when a new alignment arrives).
+   * The orientation is constant, so it is written on the first call after the
+   * map is shown and skipped afterwards. A no-op when heading-up is disabled or
+   * the map is not shown.
    */
-  updatePosition(dtSeconds = 0): void {
-    // `hide()` only detaches the CSS3DObject (`removeCssObject`) — it never nulls
-    // `cssObject` — so `!this.cssObject` alone does not honor the documented
-    // "no-op when the map is not shown" contract. Guard on `visible` too, or a
-    // frame loop that keeps calling this while hidden wastes per-frame work and
-    // rotates a detached object.
-    if (!this.headingUp || !this.visible || !this.cssObject) {
+  updatePosition(): void {
+    // `hide()` only detaches the CSS3DObject (`removeCssObject`), it never nulls
+    // `cssObject`, so guard on `visible` too: a frame loop that keeps calling
+    // this while hidden must not rotate a detached object.
+    if (
+      this.headingUpApplied ||
+      !this.headingUp ||
+      !this.visible ||
+      !this.cssObject
+    ) {
       return;
     }
-    const target = this.targetNorthAzDeg;
-    if (target === null) {
-      // No alignment yet: hold the current orientation rather than snapping.
-      return;
-    }
-    if (this.currentNorthAzDeg === null) {
-      // First sample — snap so the map doesn't spin up from north on show.
-      this.currentNorthAzDeg = target;
-    } else {
-      const alpha = clampedAlpha(DEFAULT_LERP_RATE, dtSeconds);
-      this.currentNorthAzDeg = lerpAngleDeg(
-        this.currentNorthAzDeg,
-        target,
-        alpha
-      );
-    }
-    this.cssObject.quaternion.set(...headingUpQuat(this.currentNorthAzDeg));
+    this.cssObject.quaternion.set(
+      ...headingUpQuat(TRUE_NORTH_SCENE_AZIMUTH_DEG)
+    );
+    this.headingUpApplied = true;
   }
 
   // -------------------------------------------------------------------------
@@ -475,8 +459,7 @@ export class LeafletMapOverlay {
     this.latestMapData = null;
     this.trajectoryLayers = [];
     this.namedMarkers = [];
-    this.targetNorthAzDeg = null;
-    this.currentNorthAzDeg = null;
+    this.headingUpApplied = false;
 
     this.cssObject = null;
 
@@ -576,6 +559,7 @@ export class LeafletMapOverlay {
     this.mapContainer.style.top = '';
 
     this.cssObject = new CSS3DObject(this.mapContainer);
+    this.headingUpApplied = false;
 
     // Scale: the DOM element is mapSizePx pixels wide, but should appear
     // as worldSize meters in 3D space. CSS3DRenderer maps 1 px = 1 unit,
@@ -623,10 +607,10 @@ export class LeafletMapOverlay {
    * {@link drawMapData} routine, removing any layers from the previous draw.
    *
    * The user marker's heading line is drawn in north-up mode only. It holds
-   * the heading of the last GPS fix relative to the map's north edge; in
-   * heading-up mode the map turns with the live camera between fixes, so the
-   * line would point where the user faced at the fix rather than ahead. There,
-   * straight ahead on the map already is the heading.
+   * the heading of the last GPS fix relative to the map's north edge. In
+   * heading-up mode straight ahead on the map already is the live heading, so
+   * the line would only point where the user faced at the fix, lagging every
+   * turn between fixes.
    */
   private drawTrajectory(): void {
     if (!this.leafletMap || !this.latestMapData) {
