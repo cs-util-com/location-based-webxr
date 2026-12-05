@@ -55,7 +55,9 @@ export const CI_SERVED_BY = Object.freeze({
  * static checks and unit tests): not its browser lanes, which no such read
  * reaches, and not its dependents, which do not read the package.
  * `tests/repo-config/ci-affected.test.js` fails on a code file that reads a
- * peer through no dependency, served edge or entry here.
+ * peer through no dependency, served edge or entry here, on such a read by a
+ * file the Playwright stages load, and on a reader whose root stage sits in a
+ * matrix entry that runs browser stages.
  * - RecorderApp: TourViewer's recorder-walk-folders.test.ts walks the
  *   recorder's source for its zip contributors.
  * - PhysicsDemo: TourViewer's creator-finish and capture-geo-join tests

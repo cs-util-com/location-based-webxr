@@ -10,14 +10,23 @@
 // - a folder the design system serves by path is no manifest dependency;
 // - a code file (tests included) reaching into `../GpsPlusSlamJs_<X>`
 //   reads a package it may not declare; a read edge (CI_READ_BY) runs the
-//   reader's unit-test stage only, so it counts for no Playwright file. Only
-//   that `..` spelling is seen: a read resolved from the repo root
-//   (`new URL('GpsPlusSlamJs_X/...', rootUrl)`) is not, and needs an edge
-//   added by hand. A helper under src/ that a Playwright spec imports and
-//   that reads a peer passes as a unit-test read here, yet runs in the
-//   browser stages: it needs a dependency or a served edge, not a read edge;
+//   reader's unit-test stage only, so it counts for no file the Playwright
+//   stages load: a file under playwright-tests/, a Playwright config, a
+//   `*.spec.*` anywhere, and every file one of them reaches by relative
+//   import, in its own package or another (a src/ helper a spec imports needs
+//   a dependency or a served edge). Only that `..` spelling is seen: a read
+//   resolved from the repo root (`new URL('GpsPlusSlamJs_X/...', rootUrl)`)
+//   is not, and needs an edge added by hand; nor is an import by package
+//   name or alias followed, nor a module a page loads by `<script src>` or
+//   an import map (the Tour Viewer's pages load /src/main.ts and
+//   /src/editor/edit-main.ts): a src/ module on such a page that reads a
+//   peer needs its edge checked by hand too;
+// - a reader's root stage sits in a matrix entry that runs browser stages,
+//   so a read edge would run the reader's browser specs too;
 // - a change to the workflows, a local action or scripts/ changes the run itself;
 // - a job no single package reaches would never run once selection is on.
+
+import { posix } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -45,6 +54,129 @@ const run = (changed) => affected({ changed, packages, stageOf, jobs: CI_JOBS })
 
 /** @param {{ scripts: string }} entry */
 const scriptList = (entry) => entry.scripts.trim().split(/\s+/);
+
+// `../GpsPlusSlamJs_X` and `join(here, '..', 'GpsPlusSlamJs_X')`, by the whole name.
+const PEER = /\.\.(?:\/|['"]\s*,\s*['"])(GpsPlusSlamJs_[A-Za-z0-9]+)/g;
+/** @param {string} text */
+const peersOf = (text) => [...text.matchAll(PEER)].map((m) => m[1]);
+
+// Every tracked code file, tests included: a test that reads another
+// package's files by path breaks on a change there, and runs only when
+// the selector links the two.
+const CODE = /\.(?:[cm]?[jt]s|json)$/;
+
+/**
+ * A file the Playwright stages load: anything under playwright-tests/, a
+ * Playwright config, and a spec named `*.spec.*` anywhere (the design system
+ * keeps its 3d/ and labs/ specs beside their pages).
+ *
+ * @param {string} rel - a path inside a package, or repo-relative
+ */
+const isPlaywright = (rel) =>
+  rel.split('/').includes('playwright-tests') ||
+  /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel) ||
+  /\.spec\.[cm]?[jt]s$/.test(rel);
+
+// `from './x'`, `import './x'` and `import('./x')`: the relative imports only.
+const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[^'"]+)['"]/g;
+// `import type ... from '...'` and `export type ... from '...'`: erased before the code runs.
+const TYPE_ONLY = /\b(?:import|export)\s+type\s[^;'"]*?\bfrom\s*['"][^'"]*['"]/g;
+// Comments, which load nothing: a JSDoc `{import('./x.js').T}` or a
+// commented-out import. Only a comment that opens at a line's start or after
+// whitespace or `;(=,[{` counts, so `'src/**/*.ts'` and `'https://...'` in a
+// string survive (build-lookdev.mjs strips its sources the same way). Not
+// after `.`: a `'./*'` glob string would lose the code after it, while a cast
+// after a spread (`.../** @type ... */ (x)`) only names a type in vain.
+const COMMENTS = /(^|[\s;(=,[{])(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)/gm;
+
+/**
+ * The file a relative import names, as TypeScript and Node resolve it: the
+ * path itself, a `.js` spelling of a `.ts` file, or an extension or index
+ * file added; null when none is tracked.
+ *
+ * @param {string} from - the importing file, repo-relative
+ * @param {string} spec - the relative specifier
+ * @param {ReadonlySet<string>} tracked
+ * @returns {string | null}
+ */
+function resolveImport(from, spec, tracked) {
+  const target = posix.normalize(posix.join(posix.dirname(from), spec));
+  const stem = target.replace(/\.[cm]?js$/, '');
+  const candidates = [
+    target,
+    `${stem}.ts`,
+    `${stem}.mts`,
+    `${stem}.cts`,
+    `${target}.ts`,
+    `${target}.js`,
+    `${target}.mjs`,
+    `${target}/index.ts`,
+    `${target}/index.js`,
+  ];
+  return candidates.find((c) => tracked.has(c)) ?? null;
+}
+
+/**
+ * The files the Playwright stages load: every Playwright file and every file
+ * they reach through relative imports (not type-only ones, not in comments),
+ * at any depth and across packages (the design system's specs import other
+ * packages' sources).
+ *
+ * @param {readonly string[]} files - every package's tracked files, repo-relative
+ * @param {(file: string) => string} read
+ * @returns {Set<string>}
+ */
+function browserFiles(files, read) {
+  const tracked = new Set(files);
+  const reached = new Set(files.filter((f) => CODE.test(f) && isPlaywright(f)));
+  const queue = [...reached];
+  while (queue.length > 0) {
+    const file = /** @type {string} */ (queue.pop());
+    for (const [, spec] of read(file).replace(COMMENTS, '$1').replace(TYPE_ONLY, '').matchAll(RELATIVE_IMPORT)) {
+      const target = resolveImport(file, spec, tracked);
+      if (target && CODE.test(target) && !reached.has(target)) {
+        reached.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return reached;
+}
+
+/**
+ * Each read of a peer package by path that the selector does not link: by a
+ * manifest dependency, a served edge, or (for a file outside the browser
+ * stages) a read edge. A file a Playwright file imports runs in those stages
+ * too, so a read edge counts for it no more than for the spec.
+ *
+ * @param {object} input
+ * @param {{ dir: string }} input.pkg
+ * @param {readonly string[]} input.files - the package's tracked files, repo-relative
+ * @param {(file: string) => string} input.read
+ * @param {ReadonlySet<string>} input.browser - browserFiles() of the whole tree
+ * @param {ReadonlySet<string>} input.known - every package dir
+ * @param {ReadonlySet<string>} input.depDirs - the dirs of the package's manifest dependencies
+ * @param {Readonly<Record<string, string>>} input.servedBy - CI_SERVED_BY
+ * @param {Readonly<Record<string, readonly string[]>>} input.readBy - CI_READ_BY
+ * @returns {string[]} one line per unlinked read
+ */
+function unlinkedReads({ pkg, files, read, browser, known, depDirs, servedBy, readBy }) {
+  /** @type {string[]} */
+  const found = [];
+  for (const file of files) {
+    const rel = file.slice(pkg.dir.length + 1);
+    if (!CODE.test(rel)) continue;
+    for (const peer of peersOf(read(file))) {
+      if (peer === pkg.dir || !known.has(peer)) continue;
+      const linked =
+        depDirs.has(peer) ||
+        servedBy[peer] === pkg.dir ||
+        (!browser.has(file) && (readBy[peer] ?? []).includes(pkg.dir));
+      if (!linked) found.push(`${file} reads ../${peer}`);
+    }
+  }
+  return found;
+}
 
 describe('every package is reachable by the selector', () => {
   it.each(packages.map((p) => [p.dir, p]))('%s has exactly one root stage and a matrix entry', (_dir, pkg) => {
@@ -75,36 +207,225 @@ describe('every folder the design system serves is a served edge', () => {
 });
 
 describe('code files read only packages the selector links', () => {
-  // `../GpsPlusSlamJs_X` and `join(here, '..', 'GpsPlusSlamJs_X')`, by the whole name.
-  const PEER = /\.\.(?:\/|['"]\s*,\s*['"])(GpsPlusSlamJs_[A-Za-z0-9]+)/g;
-
   it('finds a peer by relative path and by path segments, by its whole name', () => {
-    const peers = (/** @type {string} */ text) => [...text.matchAll(PEER)].map((m) => m[1]);
-    expect(peers(`import x from '../GpsPlusSlamJs_Globe/src/a.js';`)).toEqual(['GpsPlusSlamJs_Globe']);
-    expect(peers(`join(here, "..", "GpsPlusSlamJs_Osm3D", "src")`)).toEqual(['GpsPlusSlamJs_Osm3D']);
-    expect(peers(`path.join(root, '..' , 'GpsPlusSlamJs_Osm')`)).toEqual(['GpsPlusSlamJs_Osm']);
+    expect(peersOf(`import x from '../GpsPlusSlamJs_Globe/src/a.js';`)).toEqual(['GpsPlusSlamJs_Globe']);
+    expect(peersOf(`join(here, "..", "GpsPlusSlamJs_Osm3D", "src")`)).toEqual(['GpsPlusSlamJs_Osm3D']);
+    expect(peersOf(`path.join(root, '..' , 'GpsPlusSlamJs_Osm')`)).toEqual(['GpsPlusSlamJs_Osm']);
   });
-  // Every tracked code file, tests included: a test that reads another
-  // package's files by path breaks on a change there, and runs only when
-  // the selector links the two.
-  const CODE = /\.(?:[cm]?js|ts|json)$/;
-  const isPlaywright = (/** @type {string} */ rel) =>
-    rel.split('/').includes('playwright-tests') || /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel);
 
+  // Why: a spec the folder rule misses runs in the browser stages yet passed
+  // as a unit-test read; the design system keeps its specs beside its pages.
+  it('counts a Playwright spec outside playwright-tests/ as a Playwright file', () => {
+    expect(isPlaywright('3d/pages.fast.spec.mjs')).toBe(true);
+    expect(isPlaywright('labs/globe/globe-look.smoke.spec.mjs')).toBe(true);
+    expect(isPlaywright('playwright-tests/helpers/x.ts')).toBe(true);
+    expect(isPlaywright('playwright.config.ts')).toBe(true);
+    expect(isPlaywright('src/spec-format.ts')).toBe(false);
+    expect(isPlaywright('src/a.test.ts')).toBe(false);
+  });
+
+  // Why: a read edge runs the reader's unit-test stage only, so a Playwright
+  // file, or a src/ helper it imports, that reads a peer by path is a break no
+  // run on that peer ever sees. Each case plants one such read.
+  describe('a read reached from a Playwright file needs a dependency or a served edge', () => {
+    /**
+     * @param {Record<string, string>} files - path -> text
+     * @param {Record<string, readonly string[]>} readBy
+     */
+    const fixture = (files, readBy) =>
+      unlinkedReads({
+        pkg: { dir: 'GpsPlusSlamJs_P' },
+        files: Object.keys(files).filter((file) => file.startsWith('GpsPlusSlamJs_P/')),
+        read: (file) => files[file],
+        browser: browserFiles(Object.keys(files), (file) => files[file]),
+        known: new Set(['GpsPlusSlamJs_P', 'GpsPlusSlamJs_Q', 'GpsPlusSlamJs_R']),
+        depDirs: new Set(),
+        servedBy: {},
+        readBy,
+      });
+    const READ_EDGE = { GpsPlusSlamJs_Q: ['GpsPlusSlamJs_P'] };
+    const HELPER = "export const dir = '../GpsPlusSlamJs_Q/fixtures';\n";
+
+    it('accepts a read edge for a unit test', () => {
+      expect(fixture({ 'GpsPlusSlamJs_P/src/a.test.ts': HELPER }, READ_EDGE)).toEqual([]);
+    });
+
+    it('rejects a read edge for a spec named *.spec.* outside playwright-tests/', () => {
+      expect(fixture({ 'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs': HELPER }, READ_EDGE)).toEqual([
+        'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs reads ../GpsPlusSlamJs_Q',
+      ]);
+    });
+
+    it('rejects a read edge for a src/ helper a Playwright spec imports, through any depth of relative imports', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts': "import { b } from '../src/b.js';\n",
+        'GpsPlusSlamJs_P/src/b.ts': "export { dir as b } from './helper';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    it('accepts the same helper when only unit tests import it', () => {
+      const files = {
+        'GpsPlusSlamJs_P/src/b.test.ts': "import { dir } from './helper.ts';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([]);
+    });
+
+    // Why: the design system's specs import other packages' sources, so a
+    // helper of one package can run in another package's browser stages.
+    it("rejects a read edge for a helper that another package's spec imports", () => {
+      const files = {
+        'GpsPlusSlamJs_R/labs/a.smoke.spec.mjs': "import { dir } from '../../GpsPlusSlamJs_P/src/helper.ts';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: `import type` and `export type` are erased before the code runs,
+    // so a helper reached only that way never loads in the browser stages.
+    it('accepts a read edge for a helper a spec imports only as a type', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts':
+          "import type { Dir } from '../src/helper.js';\nexport type { Dir as D } from '../src/helper.js';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([]);
+    });
+
+    // Why: Playwright loads `.mts` modules too; a guard blind to them lets
+    // a spec or a module between spec and helper hide a read.
+    it('follows a spec and a module in .mts', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.mts': "import { b } from '../src/b.mjs';\n",
+        'GpsPlusSlamJs_P/src/b.mts': "export { dir as b } from './helper.js';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: in a .js or .mjs spec a JSDoc `{import('./x.js').T}` is the only
+    // way to name a type, and a commented-out import is no import: neither
+    // loads the helper.
+    it('accepts a read edge for a helper a spec names only in a comment', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.mjs':
+          "/** @type {import('../src/helper.js').Dir} */\nconst x = /** @type {import('../src/helper.js').Dir} */ (y);\n// import { dir } from '../src/helper.js';\n" +
+          "const k = MAP[/** @type {import('../src/helper.js').K} */ (key)];\nconst t = `${/** @type {import('../src/helper.js').T} */ (v)}`;\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([]);
+    });
+
+    // Why: comment stripping must not eat code: a glob string holds `/*`, and
+    // a URL string holds `//`.
+    it('still follows an import after a glob string and on a line with a URL', () => {
+      const glob = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts':
+          "const g = 'src/**/*.ts';\nimport { dir } from '../src/helper.js'; /* end */\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(glob, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+      const url = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts':
+          "const u = 'https://x.test'; const m = import('../src/helper.js');\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(url, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: an import that resolves to no file ends the walk, so a read below
+    // it would take a read edge.
+    it.each([
+      ["'../src/helper'", 'helper.mts'],
+      ["'../src/helper'", 'helper.cts'],
+      ["'../src/helper.cjs'", 'helper.cts'],
+    ])('resolves %s to %s', (spec, name) => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts': `import { dir } from ${spec};\n`,
+        [`GpsPlusSlamJs_P/src/${name}`]: HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([`GpsPlusSlamJs_P/src/${name} reads ../GpsPlusSlamJs_Q`]);
+    });
+
+    it('rejects a read through no edge at all', () => {
+      expect(fixture({ 'GpsPlusSlamJs_P/src/a.test.ts': HELPER }, {})).toEqual([
+        'GpsPlusSlamJs_P/src/a.test.ts reads ../GpsPlusSlamJs_Q',
+      ]);
+    });
+  });
+
+  const known = new Set(packages.map((p) => p.dir));
+  const dirOfName = new Map(packages.map((p) => [p.name, p.dir]));
+  const browser = browserFiles(
+    packages.flatMap((p) => trackedFiles(`${p.dir}/*`)),
+    readTracked
+  );
   it.each(packages.map((p) => [p.dir, p]))('%s', (_dir, pkg) => {
-    const byName = new Map(packages.map((p) => [p.dir, p.name]));
-    for (const file of trackedFiles(`${pkg.dir}/*`)) {
-      const rel = file.slice(pkg.dir.length + 1);
-      if (!CODE.test(rel)) continue;
-      for (const [, peer] of readTracked(file).matchAll(PEER)) {
-        if (peer === pkg.dir || !byName.has(peer)) continue;
-        const linked =
-          pkg.deps.includes(byName.get(peer)) ||
-          CI_SERVED_BY[peer] === pkg.dir ||
-          (!isPlaywright(rel) && (CI_READ_BY[peer] ?? []).includes(pkg.dir));
-        expect(linked, `${file} reads ../${peer}`).toBe(true);
-      }
-    }
+    const found = unlinkedReads({
+      pkg,
+      files: trackedFiles(`${pkg.dir}/*`),
+      read: readTracked,
+      browser,
+      known,
+      depDirs: new Set(pkg.deps.map((name) => dirOfName.get(name)).filter(Boolean)),
+      servedBy: CI_SERVED_BY,
+      readBy: CI_READ_BY,
+    });
+    expect(found).toEqual([]);
+  });
+});
+
+/**
+ * The readers (CI_READ_BY) whose root stage would run browser stages too: a
+ * read edge runs the reader's root stage for its unit tests, so that stage
+ * must sit only in matrix entries that skip browser stages.
+ *
+ * @param {Readonly<Record<string, readonly string[]>>} readBy
+ * @param {Readonly<Record<string, string>>} stages - package dir -> root stage
+ * @param {readonly import('../../scripts/ci/jobs.mjs').CiJob[]} jobs
+ * @returns {string[]} reader dirs, sorted
+ */
+function readersWithBrowserStages(readBy, stages, jobs) {
+  const readers = [...new Set(Object.values(readBy).flat())].sort();
+  return readers.filter((reader) => {
+    const holders = jobs.filter((e) => !e.dir && scriptList(e).includes(stages[reader]));
+    return holders.length === 0 || holders.some((e) => e.skip_browser !== '1');
+  });
+}
+
+// Why: a read edge stands for a unit-test read only. Were the reader's stage
+// in an entry that runs browser stages, every change to the read package
+// would run the reader's browser specs as well, and the selection would cost
+// what a dependency costs while promising less. Only an entry marked
+// `skip_browser` counts: one that merely installs no browsers would run the
+// browser stage of a package it holds the day that package gains one. Since
+// ci-jobs.test.js lets only a laned package's gate skip browser stages, a
+// reader is a laned package today; a reader of another kind needs its gate
+// moved to an entry of its own that skips them.
+describe("a reader's root stage skips browser stages", () => {
+  it('holds for every read edge', () => {
+    expect(Object.keys(CI_READ_BY).length).toBeGreaterThan(0);
+    expect(readersWithBrowserStages(CI_READ_BY, stageOf, CI_JOBS)).toEqual([]);
+  });
+
+  it('flags a reader whose entry stops skipping browser stages', () => {
+    const tour = stageOf.GpsPlusSlamJs_TourViewer;
+    const planted = CI_JOBS.map((e) => (scriptList(e).includes(tour) ? { ...e, skip_browser: undefined } : e));
+    expect(readersWithBrowserStages(CI_READ_BY, stageOf, planted)).toEqual(['GpsPlusSlamJs_TourViewer']);
+  });
+
+  it('flags a reader whose stage shares an entry with browser stages, and one with no stage in the matrix', () => {
+    const jobs = [
+      { job: 'unit', scripts: 'test:a', skip_browser: '1', timeout: 30 },
+      { job: 'browser', scripts: 'test:b test:c', browsers: true, timeout: 30 },
+      { job: 'plain', scripts: 'test:d', timeout: 30 },
+      { job: 'lane', dir: 'D', scripts: 'test:e2e', lane: 'x', browsers: true, timeout: 30 },
+    ];
+    const stages = { A: 'test:a', B: 'test:b', D: 'test:d', E: 'test:e' };
+    const readBy = { C: ['A', 'B', 'D', 'E'] };
+    expect(readersWithBrowserStages(readBy, stages, jobs)).toEqual(['B', 'D', 'E']);
   });
 });
 

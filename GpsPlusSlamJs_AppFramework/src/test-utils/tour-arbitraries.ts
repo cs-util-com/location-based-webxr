@@ -909,6 +909,14 @@ function withTourUniqueChildIds(
   return unique;
 }
 
+const stationTitleArbitrary = fc.option(fc.stringMatching(/^[A-Za-z]{1,12}$/), {
+  nil: undefined,
+});
+const tourTitleArbitrary = fc.option(fc.stringMatching(/^[A-Za-z ]{1,20}$/), {
+  nil: undefined,
+});
+const tourOrderArbitrary = fc.constantFrom('fixed', 'any');
+
 /**
  * A `tour.json` (a JSON record) of one to four stations, each with
  * generated children ({@link tourStationChildrenArbitrary}), child ids
@@ -922,26 +930,23 @@ export function tourManifestArbitrary(
     maxStoryChildren: 4,
   }
 ): fc.Arbitrary<Record<string, unknown>> {
+  const childrenArbitrary = tourStationChildrenArbitrary(size);
+  const stationRecord = (index: number) =>
+    fc.record({
+      children: childrenArbitrary,
+      geo: geoArbitrary,
+      title: stationTitleArbitrary,
+      index: fc.constant(index),
+    });
   return fc
     .integer({ min: 1, max: 4 })
     .chain((n) =>
       fc.record({
         stations: fc.tuple(
-          ...Array.from({ length: n }, (_, i) =>
-            fc.record({
-              children: tourStationChildrenArbitrary(size),
-              geo: geoArbitrary,
-              title: fc.option(fc.stringMatching(/^[A-Za-z]{1,12}$/), {
-                nil: undefined,
-              }),
-              index: fc.constant(i),
-            })
-          )
+          ...Array.from({ length: n }, (_, i) => stationRecord(i))
         ),
-        order: fc.constantFrom('fixed', 'any'),
-        title: fc.option(fc.stringMatching(/^[A-Za-z ]{1,20}$/), {
-          nil: undefined,
-        }),
+        order: tourOrderArbitrary,
+        title: tourTitleArbitrary,
       })
     )
     .map(({ stations, order, title }) => {
