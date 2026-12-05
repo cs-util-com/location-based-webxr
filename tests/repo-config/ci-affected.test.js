@@ -78,6 +78,11 @@ const isPlaywright = (rel) =>
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[^'"]+)['"]/g;
 // `import type ... from '...'` and `export type ... from '...'`: erased before the code runs.
 const TYPE_ONLY = /\b(?:import|export)\s+type\s[^;'"]*?\bfrom\s*['"][^'"]*['"]/g;
+// Comments, which load nothing: a JSDoc `{import('./x.js').T}` or a
+// commented-out import. Only a comment that opens at a line's start or after
+// whitespace or `;(=,` counts, so `'src/**/*.ts'` and `'https://...'` in a
+// string survive (build-lookdev.mjs strips its sources the same way).
+const COMMENTS = /(^|[\s;(=,])(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)/gm;
 
 /**
  * The file a relative import names, as TypeScript and Node resolve it: the
@@ -96,6 +101,7 @@ function resolveImport(from, spec, tracked) {
     target,
     `${stem}.ts`,
     `${stem}.mts`,
+    `${stem}.cts`,
     `${target}.ts`,
     `${target}.js`,
     `${target}.mjs`,
@@ -107,8 +113,9 @@ function resolveImport(from, spec, tracked) {
 
 /**
  * The files the Playwright stages load: every Playwright file and every file
- * they reach through relative imports (not type-only ones), at any depth and
- * across packages (the design system's specs import other packages' sources).
+ * they reach through relative imports (not type-only ones, not in comments),
+ * at any depth and across packages (the design system's specs import other
+ * packages' sources).
  *
  * @param {readonly string[]} files - every package's tracked files, repo-relative
  * @param {(file: string) => string} read
@@ -120,7 +127,7 @@ function browserFiles(files, read) {
   const queue = [...reached];
   while (queue.length > 0) {
     const file = /** @type {string} */ (queue.pop());
-    for (const [, spec] of read(file).replace(TYPE_ONLY, '').matchAll(RELATIVE_IMPORT)) {
+    for (const [, spec] of read(file).replace(COMMENTS, '$1').replace(TYPE_ONLY, '').matchAll(RELATIVE_IMPORT)) {
       const target = resolveImport(file, spec, tracked);
       if (target && CODE.test(target) && !reached.has(target)) {
         reached.add(target);
@@ -291,6 +298,49 @@ describe('code files read only packages the selector links', () => {
         'GpsPlusSlamJs_P/src/helper.ts': HELPER,
       };
       expect(fixture(files, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: in a .js or .mjs spec a JSDoc `{import('./x.js').T}` is the only
+    // way to name a type, and a commented-out import is no import: neither
+    // loads the helper.
+    it('accepts a read edge for a helper a spec names only in a comment', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.mjs':
+          "/** @type {import('../src/helper.js').Dir} */\nconst x = /** @type {import('../src/helper.js').Dir} */ (y);\n// import { dir } from '../src/helper.js';\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([]);
+    });
+
+    // Why: comment stripping must not eat code: a glob string holds `/*`, and
+    // a URL string holds `//`.
+    it('still follows an import after a glob string and on a line with a URL', () => {
+      const glob = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts':
+          "const g = 'src/**/*.ts';\nimport { dir } from '../src/helper.js'; /* end */\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(glob, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+      const url = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts':
+          "const u = 'https://x.test'; const m = import('../src/helper.js');\n",
+        'GpsPlusSlamJs_P/src/helper.ts': HELPER,
+      };
+      expect(fixture(url, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/helper.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: an import that resolves to no file ends the walk, so a read below
+    // it would take a read edge.
+    it.each([
+      ["'../src/helper'", 'helper.mts'],
+      ["'../src/helper'", 'helper.cts'],
+      ["'../src/helper.cjs'", 'helper.cts'],
+    ])('resolves %s to %s', (spec, name) => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.ts': `import { dir } from ${spec};\n`,
+        [`GpsPlusSlamJs_P/src/${name}`]: HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([`GpsPlusSlamJs_P/src/${name} reads ../GpsPlusSlamJs_Q`]);
     });
 
     it('rejects a read through no edge at all', () => {
