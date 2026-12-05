@@ -3,7 +3,10 @@
 Status: open. The heading-up map now turns with the live camera between GPS
 fixes. The thin view-direction line on the user dot still shows the heading of
 the last fix, so heading-up mode no longer draws it; north-up mode still draws
-it, and there it holds still between fixes.
+it, and there it holds still between fixes. Heading-up is the recorder's
+default (`headingUpMap: true`), so the default live minimap now carries no
+explicit heading cue beyond the map's own orientation. That makes the
+suggested fix below the one that brings a heading cue back to the default map.
 
 ## What is there
 
