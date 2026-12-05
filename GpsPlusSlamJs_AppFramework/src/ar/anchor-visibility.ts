@@ -86,7 +86,7 @@ interface FrustumSet {
   frusta: THREE.Frustum[];
   /** Each view's eye in the parent frame. */
   eyes: THREE.Vector3[];
-  /** Largest stretch of the parent's world matrix and of its inverse, for eye-scaled sprites. */
+  /** Largest stretch of the parent's world matrix and of its inverse (`inverseFrameStretch`), for eye-scaled sprites. */
   parentStretch: number;
   parentInvStretch: number;
 }
@@ -312,7 +312,7 @@ export function isAnchorInView(
   const pose = options.atLocal ?? anchor.matrix;
   const poseStretch = maxStretch(pose);
   scratchInvAnchor.copy(anchor.matrixWorld).invert();
-  const invStretch = maxStretch(scratchInvAnchor);
+  const invStretch = inverseFrameStretch(scratchInvAnchor);
   // The three agree here, filled together, for every skinned entry below.
   anchorFrame.matrix = anchor.matrixWorld;
   anchorFrame.inverseStretch = invStretch;
@@ -590,18 +590,53 @@ function skinnedSphereInAnchor(entry: SkinnedEntry): void {
 
 /**
  * Upper bound of the largest stretch (spectral norm) of `m`'s linear part:
- * the square root of the Gershgorin bound of its Gram matrix. Exact when the
- * columns are orthogonal (no shear); never below the true value, unlike the
- * largest column length, which a sheared matrix exceeds.
+ * the square root of the Gershgorin bound of the Gram matrix of its columns.
+ * Exact when the columns are orthogonal (no shear); never below the true
+ * value, unlike the largest column length, which a sheared matrix exceeds.
+ * For a world matrix `R X` (R the turn above a chain X) the columns' Gram
+ * matrix is `X^T X`, the same for every R.
  */
 function maxStretch(m: THREE.Matrix4): number {
   const e = m.elements;
-  const g00 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
-  const g11 = e[4] * e[4] + e[5] * e[5] + e[6] * e[6];
-  const g22 = e[8] * e[8] + e[9] * e[9] + e[10] * e[10];
-  const g01 = Math.abs(e[0] * e[4] + e[1] * e[5] + e[2] * e[6]);
-  const g02 = Math.abs(e[0] * e[8] + e[1] * e[9] + e[2] * e[10]);
-  const g12 = Math.abs(e[4] * e[8] + e[5] * e[9] + e[6] * e[10]);
+  return gramStretch(e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]);
+}
+
+/**
+ * The same bound for the inverse of a world matrix, taken from the Gram
+ * matrix of its rows (a matrix and its transpose share their spectral norm).
+ * The inverse of `R X` is `X^-1 R^T`, whose rows' Gram matrix `X^-1 X^-T`
+ * is the same for every turn R above the chain, while its columns' Gram
+ * matrix `R X^-T X^-1 R^T` turns with R: for a chain with non-uniform scale
+ * or shear the column bound changes when the world above it turns (from 1
+ * to about 1.118 for a parent scaled (1, 2, 1)), and every sphere carried
+ * into the frame with it. Tightness is unchanged where it matters: for a
+ * rotation times a uniform scale both Grams are `I/s^2`, and for a scale with
+ * only turns above it the row bound is exact while the column bound reads up
+ * to about 16.5 % over; under a general shear the two are equal on average.
+ */
+function inverseFrameStretch(inverse: THREE.Matrix4): number {
+  const e = inverse.elements;
+  return gramStretch(e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]);
+}
+
+/** Square root of the Gershgorin bound of the Gram matrix of vectors a, b, c. */
+function gramStretch(
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number
+): number {
+  const g00 = ax * ax + ay * ay + az * az;
+  const g11 = bx * bx + by * by + bz * bz;
+  const g22 = cx * cx + cy * cy + cz * cz;
+  const g01 = Math.abs(ax * bx + ay * by + az * bz);
+  const g02 = Math.abs(ax * cx + ay * cy + az * cz);
+  const g12 = Math.abs(bx * cx + by * cy + bz * cz);
   return Math.sqrt(Math.max(g00 + g01 + g02, g11 + g01 + g12, g22 + g02 + g12));
 }
 
@@ -640,7 +675,7 @@ function frustumSetFor(
     parent.updateWorldMatrix(true, false);
     scratchParentInv.copy(parent.matrixWorld).invert();
     set.parentStretch = maxStretch(parent.matrixWorld);
-    set.parentInvStretch = maxStretch(scratchParentInv);
+    set.parentInvStretch = inverseFrameStretch(scratchParentInv);
   }
   const marginRad = THREE.MathUtils.degToRad(marginDeg);
   for (let k = 0; k < view.viewCount; k += 1) {
@@ -1043,7 +1078,7 @@ function mergeRootSphere(root: THREE.Object3D): MergeRootSphere {
   const frame: BoxFrame = {
     matrix: root.matrixWorld,
     inverse: invRoot,
-    inverseStretch: maxStretch(invRoot),
+    inverseStretch: inverseFrameStretch(invRoot),
   };
   root.traverse((object) => {
     if (!isRenderable(object)) return;
@@ -1170,7 +1205,7 @@ function capEntries(
   const fixed: BoundEntry[] = [];
   const clusters: Cluster[] = [];
   const invAnchor = new THREE.Matrix4().copy(anchor.matrixWorld).invert();
-  const invStretch = maxStretch(invAnchor);
+  const invStretch = inverseFrameStretch(invAnchor);
   scratchInvAnchor.copy(invAnchor);
   for (const entry of entries) {
     if (!isMergeable(entry)) {
@@ -1499,8 +1534,8 @@ const skinG = new THREE.Matrix4();
 
 /**
  * A frame that turns with the subtree (the anchor's or a merge root's
- * world matrix), its inverse and the inverse's `maxStretch`, all in the
- * caller's hands already. The three must agree (`inverse` the inverse of
+ * world matrix), its inverse and the inverse's `inverseFrameStretch`, all
+ * in the caller's hands already. The three must agree (`inverse` the inverse of
  * `matrix`, `inverseStretch` its stretch); a mismatch puts the sphere in
  * the wrong frame without an error, so each caller fills them in one place.
  */
@@ -1517,12 +1552,13 @@ interface BoxFrame {
  *
  * The centre is the middle of a box around the bones' balls taken along the
  * axes of `frame` (the anchor's or the merge root's), not the world's:
- * that frame turns with the subtree, so a rigid move of everything above it
- * picks the same centre and the same sphere, for an anchor chain without
- * non-uniform scale or shear (the property's chain is rigid). With one,
- * `inverseStretch` (a Gershgorin bound, exact only for a similarity) changes
- * as the chain turns, and the centre and radius with it; the bound stays
- * conservative, it only moves. A box along the world axes
+ * that frame turns with the subtree, and `inverseStretch` is the same for
+ * every turn above it, so a rigid move of everything above it picks the
+ * same centre and the same sphere, also for a chain with non-uniform scale
+ * or shear. The balls enter the box scaled by `inverseStretch` like the
+ * positions, so the two stay in proportion under a scaled chain: without
+ * it the sphere came out up to a third larger under a chain scaled 10
+ * (200 random skinned parts). A box along the world axes
  * turned with the world and gave a sphere up to a fifth larger or smaller
  * (measured over random scenes). Any centre bounds, as the radius is
  * measured from it.
