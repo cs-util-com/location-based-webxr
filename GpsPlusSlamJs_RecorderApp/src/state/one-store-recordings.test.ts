@@ -335,10 +335,10 @@ describe('one store for every recording', () => {
     'saves the same actions as a store per recording ($compass.name; $script.name)',
     async ({ compass, script }) => {
       // Why this test matters: the recorder resets its one store where it
-      // built a new one. A recording is only worth what its saved actions replay to, so the
-      // second recording must save exactly what it saved with its own
-      // store: the same actions and payloads, the compass opt-ins included,
-      // numbered from 1 again.
+      // built a new one. A recording is only worth what its saved actions
+      // replay to, so the second recording must save exactly what it saved
+      // with its own store: the same actions and payloads, the compass
+      // opt-ins included, numbered from 1 again.
       const swap = await recordWithStorePerRecording(compass.debug, script);
       const one = await recordWithOneStore(compass.debug, script);
 

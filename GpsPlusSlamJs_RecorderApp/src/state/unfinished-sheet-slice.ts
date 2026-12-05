@@ -855,15 +855,6 @@ export function selectUnfinishedSheet(state: {
   return state.unfinishedSheet ?? initialState;
 }
 
-/**
- * Whether the next recording must wait: a card still needs a decision, or
- * nothing is known yet (no load finished, or the last one failed). Fails
- * closed: not knowing blocks.
- */
-export function selectStartBlocked(state: UnfinishedSheetState): boolean {
-  return selectStartBlock(state) !== null;
-}
-
 /** Why the next recording waits: `checking` until the first load answers,
  *  `undecided` while a card needs a decision or the load failed; null
  *  when it may start. */

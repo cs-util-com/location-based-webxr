@@ -22,7 +22,6 @@ import {
   selectShownCards,
   selectSpaceShortfall,
   selectStartBlock,
-  selectStartBlocked,
   selectUnfinishedSheet,
   sheetClosed,
   spaceChecked,
@@ -62,16 +61,16 @@ describe('unfinished sheet slice', () => {
   // what is unfinished; "not known yet" and "load failed" are not "none".
   it('blocks the next recording until a load finds nothing undecided', () => {
     const initial = reduce(undefined, { type: 'init' });
-    expect(selectStartBlocked(initial)).toBe(true);
+    expect(selectStartBlock(initial)).not.toBeNull();
     const empty = reduce(
       initial,
       unfinishedLoaded({ entries: [], unlisted: [] })
     );
-    expect(selectStartBlocked(empty)).toBe(false);
-    expect(selectStartBlocked(reduce(empty, unfinishedLoadFailed()))).toBe(
-      true
-    );
-    expect(selectStartBlocked(loaded())).toBe(true);
+    expect(selectStartBlock(empty)).toBeNull();
+    expect(
+      selectStartBlock(reduce(empty, unfinishedLoadFailed()))
+    ).not.toBeNull();
+    expect(selectStartBlock(loaded())).not.toBeNull();
     expect(selectUnfinishedSheet({})).toEqual(initial);
     // The hint tells "still checking" from "a decision is needed".
     expect(selectStartBlock(initial)).toBe('checking');
@@ -111,7 +110,7 @@ describe('unfinished sheet slice', () => {
       'deleting',
       'open',
     ]);
-    expect(selectStartBlocked(s)).toBe(true);
+    expect(selectStartBlock(s)).not.toBeNull();
     expect(reduce(s, writeStarted(keyC))).toBe(s);
     expect(reduce(s, lossStarted([keyC]))).toBe(s);
     expect(reduce(s, dialogOpened({ kind: 'guide', key: keyC })).dialog).toBe(
@@ -232,7 +231,7 @@ describe('unfinished sheet slice', () => {
     for (const key of [keyA, keyB, keyC]) {
       s = reduce(s, cardSettled({ key, phase: 'lost', notice: ok }));
     }
-    expect(selectStartBlocked(s)).toBe(false);
+    expect(selectStartBlock(s)).toBeNull();
     expect(
       reduce(s, cardSettled({ key: keyA, phase: 'open', notice: ok }))
     ).toBe(s);
