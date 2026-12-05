@@ -36,11 +36,14 @@ See the full analysis and plan:
 
 - `createSlamAppStoreListenerMiddleware(optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])): Middleware`
   Returns the RTK listener middleware. A getter is read each time the
-  listener decides what to apply (the factory's `readCompassOptions`). Register it via `.prepend(...)` in the
+  listener decides what to apply (the factory's `readCompassOptions`): once
+  per new `gpsData` reference, not per action, and by the effect when it
+  applies. A settings change therefore reaches the next `gpsData` change (the
+  next GPS update or a new recording), not the very next action. Register it via `.prepend(...)` in the
   store factory (prepend is required so the effect dispatches **outside** the
   trigger's `next()`).
 - `CompassOptIn` — `{ isSet, apply }`:
-  - `isSet(state: LibraryRootState): boolean` — whether the flag has already been **DECIDED**, not whether it equals the caller's requested value. See the "value enforcer" invariant below: writing this as `flag === myValue` makes the middleware fight the action stream, which breaks replay.
+  - `isSet(state: LibraryRootState): boolean` — whether the flag has already been **DECIDED**, not whether it equals the caller's requested value. It reads `gpsData` only: a `gpsData` reference found with every flag set is not asked again. See the "value enforcer" invariant below: writing this as `flag === myValue` makes the middleware fight the action stream, which breaks replay.
   - `apply(dispatch): void` — dispatches the action that sets the flag
     (e.g. `dispatch(setColdStartOverrideEnabled(true))`). It receives a bound
     `dispatch` rather than closing over the store, so descriptors can be built
@@ -90,10 +93,14 @@ See the full analysis and plan:
   2026-07-26 is **always** — the cold-start opt-in is unconditional
   (`recordWhenFalse`), so the old "zero per-action predicate overhead when nothing
   is requested" path is gone. Every store, replay stores included, now runs the
-  predicate on **every action for the life of the store** — there is no
-  short-circuit once the flags are decided, because the `s.gpsData !== lastApplied`
-  term stays true forever and it is the `some(...)` term that goes false. What stops
-  after the flags are decided is the _effect_, not the predicate.
+  predicate on **every action for the life of the store**. Once the flags are
+  decided it costs three reference comparisons: the predicate remembers the
+  `gpsData` reference it last found every flag set on (`lastSettled`) and
+  reads the opt-ins (a getter's included) again only for a new reference. The
+  same reference cannot unset a flag, since state is immutable and `isSet`
+  reads `gpsData` only. Before this, the `s.gpsData !== lastApplied` term
+  stayed true after the first GPS update past the apply, so the getter ran on
+  every action, poses at 60 to 90 Hz included.
 
 ## Examples
 
@@ -123,6 +130,9 @@ Covered by [slam-app-store-listener.test.ts](slam-app-store-listener.test.ts):
   reset, modelled with a root reducer that resets `gpsData` to `null`).
 - Does nothing when no opt-in is requested, and does not fire before `gpsData`
   exists.
+- Reads an opt-ins **getter once per new `gpsData`**: none across 100
+  actions that leave `gpsData` as it is after the apply, one for a new
+  reference followed by 50 more.
 - **Does not dispatch-storm** when an opt-in's `apply` never sets its flag
   (version-skew failure mode): the reference guard converges to at most one apply
   per `gpsData` creation instead of looping forever.
