@@ -74,6 +74,7 @@ import {
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
+import { selectRecordingCounter } from './state/recording-counter';
 import {
   selectStartBlock,
   selectUnfinishedSheet,
@@ -586,6 +587,7 @@ export function resetMainState(): void {
   folderManager.reset();
   replayHandlers.reset();
   setSaveLocationSelected(false);
+  refusedStartReload = null;
 }
 
 /**
@@ -1325,10 +1327,16 @@ function refuseBlockedStart(what: string): string | null {
     showError(UNFINISHED_CHECKING_HINT);
     // A tap while the reload runs shares it: a load of its own would drop
     // the running one (only the newest load decides), so taps faster than
-    // a load would never get an answer.
-    refusedStartReload ??= reloadAfterRefusal(what).finally(() => {
-      refusedStartReload = null;
-    });
+    // a load would never get an answer. A store reset since that reload
+    // started makes its answer count for nothing, so a tap after the reset
+    // starts a reload of its own.
+    const counter = selectRecordingCounter(store.getState());
+    if (refusedStartReload?.counter !== counter) {
+      const promise = reloadAfterRefusal(what).finally(() => {
+        if (refusedStartReload?.promise === promise) refusedStartReload = null;
+      });
+      refusedStartReload = { promise, counter };
+    }
     return UNFINISHED_CHECKING_HINT;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
@@ -1336,8 +1344,10 @@ function refuseBlockedStart(what: string): string | null {
   return UNFINISHED_HINT;
 }
 
-/** The reload a refused start runs; null when none runs. */
-let refusedStartReload: Promise<void> | null = null;
+/** The reload a refused start runs and the recording counter it started
+ *  at; null when none runs. */
+let refusedStartReload: { promise: Promise<void>; counter: number } | null =
+  null;
 
 /** Load the list again after `what` was refused while it was checked, and
  *  say how that ended: the start may be tapped again, or a zip needs a

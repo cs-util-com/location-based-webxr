@@ -3543,6 +3543,59 @@ describe('Enter AR start block', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+
+    // Once the reload ended, the next refused tap loads again: a reload
+    // kept as running after its end would leave Start refused for good.
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    await handleStartTapForTesting();
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * Why this test matters: a Start that passed and then failed after its
+   * store reset leaves the list unknown, with the reload from before that
+   * reset still running. Its answer counts for nothing after the reset, so
+   * a tap that joined it would get no answer and no load would run. A tap
+   * after a reset starts a reload of its own.
+   */
+  it('starts a new reload for a Start tap refused after a store reset', async () => {
+    const { loadUnfinishedRecordings } =
+      await import('./recording/unfinished-recordings-app');
+    const { handleStartTapForTesting } = await import('./main');
+    setCurrentScenarioName('TestScenario');
+    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
+    let answerFirst!: (found: { entries: []; unlisted: [] }) => void;
+    let answerSecond!: (found: { entries: []; unlisted: [] }) => void;
+    vi.mocked(loadUnfinishedRecordings)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerFirst = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerSecond = resolve;
+          })
+      );
+
+    await handleStartTapForTesting();
+    mockState.recordingCounter = { value: 1 };
+    await handleStartTapForTesting();
+    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(2);
+
+    answerFirst({ entries: [], unlisted: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(showToast).not.toHaveBeenCalled();
+
+    answerSecond({ entries: [], unlisted: [] });
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'The check for incomplete zips is done: tap Start again.',
+        { severity: 'info' }
+      )
+    );
   });
 
   /**
