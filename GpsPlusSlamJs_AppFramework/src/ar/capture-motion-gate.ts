@@ -76,8 +76,8 @@ export interface MotionFilterConfig {
  * safety net and letting the well-behaved angular gate be the primary blur
  * selector.
  *
- * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning
- * (plan §7). `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.
+ * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning.
+ * `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.
  */
 export const DEFAULT_MOTION_FILTER: MotionFilterConfig = {
   enabled: true,
