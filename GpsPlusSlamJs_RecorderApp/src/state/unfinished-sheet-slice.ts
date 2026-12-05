@@ -814,8 +814,12 @@ const unfinishedSheetSlice = createSlice({
     // The store reset keeps the cards but makes the list unknown again, as
     // a new store's was: a recording may have left an unfinished zip since
     // the last load, so Start stays blocked until the next load answers.
+    // Every load still running is dropped at the reset (its answer counts
+    // for nothing), so none counts as running: Retry is not left showing
+    // "Checking…" with no load behind it.
     builder.addCase(resetSlamAppState, (state) => {
       state.loaded = false;
+      state.checking = false;
     });
   },
 });
@@ -853,15 +857,6 @@ export function selectUnfinishedSheet(state: {
   unfinishedSheet?: UnfinishedSheetState;
 }): UnfinishedSheetState {
   return state.unfinishedSheet ?? initialState;
-}
-
-/**
- * Whether the next recording must wait: a card still needs a decision, or
- * nothing is known yet (no load finished, or the last one failed). Fails
- * closed: not knowing blocks.
- */
-export function selectStartBlocked(state: UnfinishedSheetState): boolean {
-  return selectStartBlock(state) !== null;
 }
 
 /** Why the next recording waits: `checking` until the first load answers,

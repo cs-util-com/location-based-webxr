@@ -62,7 +62,10 @@ import {
 } from './ui/session-export-view';
 import { selectSessionExport } from './state/session-export-slice';
 import { wireUnfinishedSheet } from './ui/unfinished-sheet';
-import { createUnfinishedSheetActions } from './recording/unfinished-sheet-actions';
+import {
+  createUnfinishedSheetActions,
+  type UnfinishedSheetActions,
+} from './recording/unfinished-sheet-actions';
 import { completeZip } from './recording/complete-zip';
 import {
   bindRecordingActive,
@@ -71,9 +74,9 @@ import {
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
+import { selectRecordingCounter } from './state/recording-counter';
 import {
   selectStartBlock,
-  selectStartBlocked,
   selectUnfinishedSheet,
 } from './state/unfinished-sheet-slice';
 import { pickedZipHandles } from './storage/picked-zip-handles';
@@ -81,7 +84,11 @@ import { createColmapZipContributorFromSessionFolder } from './colmap/colmap-zip
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
 import { requestPersistentStorage } from './storage/storage-space';
-import { setUnfinishedBlock, UNFINISHED_HINT } from './ui/hud-enter-ar-gate';
+import {
+  setUnfinishedBlock,
+  UNFINISHED_CHECKING_HINT,
+  UNFINISHED_HINT,
+} from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
@@ -580,6 +587,7 @@ export function resetMainState(): void {
   folderManager.reset();
   replayHandlers.reset();
   setSaveLocationSelected(false);
+  refusedStartReload = null;
 }
 
 /**
@@ -940,10 +948,12 @@ function unfinishedSheetRoots() {
   };
 }
 
+/** The unfinished-zips sheet's actions; the Start guard reloads the list
+ *  through them. Null until the sheet is wired. */
+let unfinishedSheetActions: UnfinishedSheetActions | null = null;
+
 /** Wire the unfinished-zips sheet to the store and the Enter AR gate. */
 function wireUnfinishedRecordingsSheet(): void {
-  const roots = unfinishedSheetRoots();
-  if (roots === null) return;
   const actions = createUnfinishedSheetActions({
     getStore: () => store,
     load: loadUnfinishedRecordings,
@@ -979,6 +989,9 @@ function wireUnfinishedRecordingsSheet(): void {
     estimate: async () => navigator.storage?.estimate?.(),
     win: window,
   });
+  unfinishedSheetActions = actions;
+  const roots = unfinishedSheetRoots();
+  if (roots === null) return;
   wireUnfinishedSheet(
     store,
     roots,
@@ -1296,27 +1309,78 @@ async function handleRequestPermissions(): Promise<void> {
 /**
  * The start block's own guard: the disabled button and the sheet's backdrop
  * are the UI, this is the rule. A recording may not start while an
- * incomplete zip waits for a decision or the list is not known yet. True,
- * logged and shown, when `what` is refused.
+ * incomplete zip waits for a decision or the list is not known yet. The
+ * hint shown when `what` is refused (logged too), null when it may start.
+ *
+ * While the list is not known (`checking`) the guard shows that and loads
+ * it again: a start that failed after its reset (the recording folder did
+ * not open, or a later step threw) leaves the list unknown with no load
+ * running, and only a load can tell whether that start left an incomplete
+ * zip. Moving the reset after the folder opened would not cover a start
+ * that fails later, so the block stays and the reload lifts it.
  */
-function refuseBlockedStart(what: string): boolean {
-  if (!selectStartBlocked(selectUnfinishedSheet(store.getState()))) {
-    return false;
+function refuseBlockedStart(what: string): string | null {
+  const block = selectStartBlock(selectUnfinishedSheet(store.getState()));
+  if (block === null) return null;
+  if (block === 'checking') {
+    log.warn(`${what} refused: the incomplete zips are still being checked`);
+    showError(UNFINISHED_CHECKING_HINT);
+    // A tap while the reload runs shares it: a load of its own would drop
+    // the running one (only the newest load decides), so taps faster than
+    // a load would never get an answer. A store reset since that reload
+    // started makes its answer count for nothing, so a tap after the reset
+    // starts a reload of its own.
+    const counter = selectRecordingCounter(store.getState());
+    if (refusedStartReload?.counter !== counter) {
+      const promise = reloadAfterRefusal(what).finally(() => {
+        if (refusedStartReload?.promise === promise) refusedStartReload = null;
+      });
+      refusedStartReload = { promise, counter };
+    }
+    return UNFINISHED_CHECKING_HINT;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
   showError(UNFINISHED_HINT);
-  return true;
+  return UNFINISHED_HINT;
+}
+
+/** The reload a refused start runs and the recording counter it started
+ *  at; null when none runs. */
+let refusedStartReload: { promise: Promise<void>; counter: number } | null =
+  null;
+
+/** Load the list again after `what` was refused while it was checked, and
+ *  say how that ended: the start may be tapped again, or a zip needs a
+ *  decision first. A load dropped by a reset in between says nothing; the
+ *  load after that reset decides. Never rejects. */
+async function reloadAfterRefusal(what: string): Promise<void> {
+  const actions = unfinishedSheetActions;
+  if (actions === null) return;
+  try {
+    await actions.refresh();
+  } catch (err) {
+    log.warn('Reloading the incomplete zips failed:', err);
+  }
+  const block = selectStartBlock(selectUnfinishedSheet(store.getState()));
+  if (block === null) {
+    showToast(`The check for incomplete zips is done: tap ${what} again.`, {
+      severity: 'info',
+    });
+  } else if (block === 'undecided') {
+    showError(UNFINISHED_HINT);
+  }
 }
 
 /** Enter AR; rejects when refused, so the HUD keeps the setup screen. */
 async function handleEnterAR(): Promise<void> {
-  if (refuseBlockedStart('Enter AR')) throw new Error(UNFINISHED_HINT);
+  const refused = refuseBlockedStart('Enter AR');
+  if (refused !== null) throw new Error(refused);
   await enterAr();
 }
 
 /** The Start tap: refused like Enter AR while the start is blocked. */
 async function handleStartTap(): Promise<void> {
-  if (refuseBlockedStart('Start')) return;
+  if (refuseBlockedStart('Start') !== null) return;
   await recordingSessionHandlers.handleStartRecording();
 }
 

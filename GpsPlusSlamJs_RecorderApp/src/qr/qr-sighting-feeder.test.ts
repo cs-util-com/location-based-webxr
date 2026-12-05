@@ -201,7 +201,7 @@ describe('createQrSightingFeeder - the alignment at mint time (D28 revised)', ()
   });
 
   it('forgets the codes and their alignments on reset', () => {
-    // Why this test matters: a Start Recording store swap discards the
+    // Why this test matters: the reset at Start Recording discards the
     // sightings (they are not in the recorded stream); a frozen alignment
     // from before it must go with them.
     const { live, feeder } = liveFeeder();

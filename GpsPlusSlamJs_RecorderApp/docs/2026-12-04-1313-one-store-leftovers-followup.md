@@ -1,9 +1,9 @@
 # One store for every recording: leftovers - followup
 
-Status: open. Filed 2026-12-04.
+Status: done. Filed 2026-12-04, closed 2026-12-05: every item below is fixed.
 
 The Recorder keeps one live store and resets it per recording
-([plan](2026-12-04-1144-one-store-plan.md)). These loose ends stay open.
+([plan](2026-12-04-1144-one-store-plan.md)). These were its loose ends; each section ends with what closed it.
 
 ## Test comments still describe the store swap
 
@@ -20,6 +20,10 @@ out of date:
 
 Suggested fix: reword them to "a new recording" or "the reset".
 
+Done: their names and comments now speak of the reset at a new recording;
+where a store built per recording explains an old regression, they say so
+in the past tense.
+
 ## Replay reading the live store is untested
 
 During a replay, navigation, the HUD menu and the debug wheel read the live
@@ -29,6 +33,11 @@ no store setter), but no test drives a replay through `main.ts` and checks
 what those views read. Suggested fix: a main wiring test with a mocked
 replay controller and a replay entry point, asserting that the navigation
 getter and the HUD menu's recording check read the live store.
+
+Done: `src/main.replay-wiring.test.ts` starts a replay through the replay
+UI's callbacks with a mocked replay controller whose store says it is
+recording, and checks that the navigation getter, the HUD menu's recording
+check, the debug wheel and its sun check read the live store.
 
 ## A load started before a reset can answer after it
 
@@ -46,6 +55,10 @@ packaging, and the Start tap checks the block again. Suggested fix: read
 counter moved. Test: a pending load, a reset, then the load resolves; the
 block stays `checking`.
 
+Done as suggested: `refresh` drops an answer (a list, a failure or the
+time limit) from a load that started before the latest reset; tests in
+`unfinished-sheet-actions.test.ts`.
+
 ## A failed start leaves Start refused with the wrong hint
 
 `handleStartRecording` resets the store before it opens the recording
@@ -56,9 +69,17 @@ A store built at the same point behaved the same way before. Suggested fix:
 when the block is `checking`, show the checking hint
 (`UNFINISHED_CHECKING_HINT`) or start a reload.
 
+Done with both: the Start guard in `main.ts` shows the checking hint and
+loads the list again, then says to tap again or asks for a decision. The
+reset stays before the folder opens: a start can also fail at a later
+step, and only a load can tell whether it left an incomplete zip.
+
 ## arSpaceCorrection is not covered by the keep-list check
 
 The equivalence test checks that every slice off the designed keep-list
 equals a new store's after the reset, but its script never fills
 `arSpaceCorrection`, so a mistaken keep of that slice passes. Suggested fix:
 dispatch one `relocalizationObserved` in the script's `record()`.
+
+Done: the script records one relocalization, and the check fails when the
+keep-list keeps `arSpaceCorrection`.
