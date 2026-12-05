@@ -837,13 +837,11 @@ describe('anchor-visibility properties', () => {
         }
       },
     };
-    for (const [name, add] of Object.entries(parts)) {
-      it(name, () => {
-        const before = leavingEdge(add, new THREE.Quaternion());
-        const after = leavingEdge(add, turned);
-        expect(after).toBeCloseTo(before, 9);
-      });
-    }
+    it.each(Object.entries(parts))('%s', (_name, add) => {
+      const before = leavingEdge(add, new THREE.Quaternion());
+      const after = leavingEdge(add, turned);
+      expect(after).toBeCloseTo(before, 9);
+    });
   });
 
   it('a rigid move leaves a posed skinned part answered the same (seed -1063494343)', () => {
