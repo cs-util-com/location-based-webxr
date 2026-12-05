@@ -1,6 +1,9 @@
 # North-up map: north edge points West, not true north - followup
 
-Status: open.
+Status: open. This describes the recorder's set-up, where the map's parent is
+the position-only `CameraFollower` at the scene root. With the default parent
+(the camera) the map turns with the head instead; see the
+[parent frame note](2026-12-06-0130-heading-up-map-parent-frame-followup.md).
 
 ## What is there
 
