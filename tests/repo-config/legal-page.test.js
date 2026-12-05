@@ -66,7 +66,7 @@ function visibleText(html) {
  */
 const PINNED = {
   date: '2026-12-05',
-  sha256: 'f684dbd4eeea5b44624f7bdac984b135a914e8ab6dce7e0d95fd79b572e969a9',
+  sha256: '07aab187ff5cc4e6e46ed50357e1d43e244a90159846603227ce0d2768464aaa',
 };
 
 describe('the legal page date and text', () => {
@@ -120,18 +120,18 @@ describe('the legal page date and text', () => {
   });
 
   it('keeps both sections and the contact address, and shows no placeholder', () => {
-    // Why: the page is live, so a bracketed "[Operator: ...]" or
-    // "[Retention: ...]" marker tells every visitor the notice is unfinished,
-    // and the contact address must be the one on the csutil.com domain the
-    // site runs on. The operator's name and postal address are given on
-    // request instead of on the page.
+    // Why: the page is live, so any bracketed marker such as "[Operator: ...]"
+    // tells every visitor the text is unfinished, and the contact address
+    // must be the one on the csutil.com domain the site runs on (cs-util.com
+    // is not a domain of this site). The operator's name and postal address
+    // are given on request instead of on the page.
     expect(PAGE).toContain('id="notice"');
     expect(PAGE).toContain('id="privacy"');
     const text = visibleText(PAGE);
     expect(text).toContain('support@csutil.com');
-    expect(PAGE).not.toContain('support@cs-util.com');
+    expect(PAGE).not.toContain('cs-util.com');
     expect(PAGE).not.toMatch(/class="placeholder"|data-testid="(operator|retention)-placeholder"/);
-    expect(text).not.toMatch(/\[(Operator|Retention):/);
+    expect(text).not.toMatch(/\[[^\]]*\]/);
     expect(text).toContain("The operator's name and postal address are given on request");
   });
 });
@@ -230,16 +230,16 @@ describe("the page's error-report paragraphs match the configuration", () => {
 
   // Why this matters: the error service deletes reports when the storage
   // period of the account runs out, not when an error is fixed, so the page
-  // must state that rule (the framework's sentry-options.ts.md says the same)
-  // rather than a purpose the service does not apply. The Tour Viewer's and
-  // the map demo's paragraphs point at this sentence.
+  // must state that rule rather than a purpose the service does not apply.
+  // The framework's sentry-options.ts.md records that the retention is an
+  // account setting, not code. The Tour Viewer's and the map demo's
+  // paragraphs point at this sentence.
   it('says reports are kept for the storage period set in the error service account', () => {
     expect(read('GpsPlusSlamJs_AppFramework/src/utils/sentry-options.ts.md')).toContain(
       'Retention is set in the Sentry account'
     );
     const text = visibleText(PAGE);
     expect(text).toContain('Reports are deleted automatically after the storage period set in our Sentry account.');
-    expect(text).not.toMatch(/kept only as long as needed to fix/);
   });
 
   // Why this matters: the Tour Viewer and the map demo are used by visitors.

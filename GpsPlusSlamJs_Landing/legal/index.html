@@ -150,7 +150,6 @@
         <div class="card" data-testid="operator">
           <p>This website, gps.csutil.com, and the apps on it are run by:</p>
           <address>
-            Project: cs-util.com<br />
             Email:
             <a href="mailto:support@csutil.com">support@csutil.com</a>
           </address>
@@ -350,7 +349,13 @@
           file you opened, so if that file is the one you host (for example in a
           synced Google Drive folder), the walk is public too. "Move the debug
           data out" in the editor's "Done editing" dialog takes it out of the
-          tour file. Photos are saved as new images [EXIF: to be confirmed].
+          tour file. A photo you take with the camera is saved as a new image
+          that holds no location or other EXIF data. A picture file you add
+          keeps what it holds, which can include where and when a photo was
+          taken, until the editor has made it smaller: the smaller copy is a new
+          image without that data. A picture the editor keeps as it is keeps
+          whatever it holds: an animated GIF, one that would not get smaller, a
+          character's picture, or one you chose to keep as the original.
         </p>
 
         <h3 id="privacy-recorder">Recorder (/recorder/)</h3>

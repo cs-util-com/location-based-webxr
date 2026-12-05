@@ -27,23 +27,42 @@ landing page.
 
 ## The operator and the contact address
 
-- The legal notice names the project (cs-util.com) and the contact address
-  `support@csutil.com`, on the csutil.com domain the site runs on. The
-  operator's name and postal address are not on the page: one sentence says
-  they are given on request to that address.
+- The legal notice names the contact address `support@csutil.com`, on the
+  csutil.com domain the site runs on. The operator's name and postal
+  address are not on the page: one sentence says they are given on request
+  to that address.
 - The Recorder's error-report paragraph names no number of days: how long
-  the error service keeps reports is an account setting, not code
-  (`utils/sentry-options.ts.md` of the framework), and the service deletes
-  them when that period runs out, whether or not the error was fixed. So
-  the page says they are deleted automatically after the storage period set
-  in the account. The Tour Viewer's and the map demo's paragraphs point at
+  the error service keeps reports is an account setting, not code (as the
+  framework's `utils/sentry-options.ts.md` records). The service deletes
+  reports when that period runs out, whether or not the error was fixed,
+  so the page says they are deleted automatically after the storage period
+  set in the account. The Tour Viewer's and the map demo's paragraphs point at
   it.
-- No styled placeholder is left on the page, and
+- No placeholder is left on the page:
   `tests/repo-config/legal-page.test.js` and `playwright-tests/legal.spec.js`
-  fail if one comes back or the old address returns.
-- One unstyled bracket remains, `[EXIF: to be confirmed]`: whether photos
-  taken by the Tour Viewer carry location metadata, carried over from the
-  Tour Viewer's earlier page.
+  fail on any bracketed marker in the visible text, or when the contact
+  address changes.
+
+## Photos and picture metadata
+
+The Tour Viewer part says which pictures carry location or other EXIF data.
+Where each claim comes from:
+
+- A photo taken with the camera: the frame's RGBA pixels are encoded as a
+  JPEG on a canvas (`GpsPlusSlamJs_TourViewer/src/seams.ts`
+  `encodeRgbaAsJpeg`, through the framework's `rgbaImageToJpegBlob` in
+  `ar/camera-blit-capture.ts`), so the file holds pixels and no metadata.
+- A picture file the creator adds: the draft and the tour keep the file as
+  it came in until the asset shelf swaps in the smaller copy ("a save never
+  waits for a job: it writes the original until the swap",
+  `editor/asset-shelf/asset-shelf.ts.md`). The smaller copy is decoded and
+  re-encoded on a canvas (`editor/asset-shelf/picture-step.ts`,
+  `OffscreenCanvas.convertToBlob`), so it holds no metadata.
+- Pictures kept as they are, with whatever they hold: a GIF (`GIF_KEPT` in
+  `picture-step.ts`), a result that is not smaller or over the cap
+  (`NOT_SMALLER`, `RESULT_TOO_LARGE`), a file a character names
+  (`CHARACTER_KEPT`), and a file the creator chose to keep as the original
+  ("use the original"), all in `asset-shelf.ts`.
 
 ## Ready, not in effect: the usage-statistics paragraph
 

@@ -26,14 +26,12 @@ test("the legal page loads with both sections, the contact address, no placehold
   await page.goto("/legal/index.html#privacy");
   await expect(page.locator("#notice h2")).toHaveText("Legal notice");
   await expect(page.locator("#privacy h2")).toHaveText("Privacy");
-  await expect(page.locator(".placeholder")).toHaveCount(0);
+  // No bracketed marker such as "[EXIF: ...]" is left anywhere on the page.
+  await expect(page.locator("main")).not.toContainText(/\[[^\]]*\]/);
   const notice = page.locator("#notice");
   await expect(notice).toContainText("support@csutil.com");
   await expect(notice).toContainText(
     "The operator's name and postal address are given on request",
-  );
-  await expect(page.getByTestId("error-reports")).not.toContainText(
-    "[Retention",
   );
   await expect(notice).toContainText("Tours are made by their creators.");
 
