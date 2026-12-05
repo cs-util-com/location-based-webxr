@@ -1298,10 +1298,12 @@ describe("a replan's duration", () => {
   });
 
   // The options a replan computes itself (its duration, its start speed,
-  // its ramp and whether it brakes), each with a value `planFlight`
-  // refuses. A caller in plain JavaScript can still pass one: the replan
-  // must not plan with it anywhere, not even to measure the new path,
-  // which threw for each.
+  // its ramp and whether it brakes). A caller in plain JavaScript can
+  // still pass one: the replan must not plan with it anywhere, not even
+  // to measure the new path. The first four carry a value `planFlight`
+  // refuses, which that measuring threw for; `brake` carries one it
+  // accepts (nothing validates it, and the measuring never reads it), so
+  // that case states the contract rather than pinning a throw.
   const owned = [
     { durationMs: -1 },
     { startSpeed: -1 },
