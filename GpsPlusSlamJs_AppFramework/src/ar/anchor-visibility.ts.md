@@ -360,7 +360,7 @@ renderer.setAnimationLoop((time) => {
   0.5 % fails there). Chain angles and scales are spread evenly over their
   range, as `fc.double` puts most angles near 0. A
   non-vacuity floor checks that at least 10 % of the scenes draw something
-  (measured 17-33 % over 24 seeds). Random views rarely graze a part's edge,
+  (measured 21-33 % over 24 seeds, chains drawn). Random views rarely graze a part's edge,
   so these properties are a safety net; the edge cases are pinned by the unit
   tests.
 - `anchor-visibility.perf.test.ts`: operation counts (no traversal on a

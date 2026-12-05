@@ -730,9 +730,10 @@ describe('anchor-visibility properties', () => {
       { numRuns: 150 }
     );
     // Not vacuous: a fair share of the scenes draw something. Measured over
-    // 24 random seeds: 26-50 of 150 drawn (mean 37, sd about 5); the floor
-    // of 10 % sits 4 sd below the mean and still fails a generator that has
-    // stopped drawing.
+    // 24 fast-check seeds with the chain drawn: 31-50 of 150 drawn (mean 39,
+    // sd about 4), and 31-49 (mean 38) in the cache property below; the
+    // floor of 10 % sits 6 sd below the mean and still fails a generator
+    // that has stopped drawing.
     expect(drawn).toBeGreaterThan(runs * NON_VACUOUS_SHARE);
   });
 
