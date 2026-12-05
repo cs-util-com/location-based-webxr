@@ -27,8 +27,10 @@ landing page.
 
 ## The operator and the contact address
 
-- The legal notice names the contact address `support@csutil.com`, on the
-  csutil.com domain the site runs on. The operator's name and postal
+- The legal notice says the site is run by its operator, reachable at the
+  contact address `support@csutil.com`, on the csutil.com domain the site
+  runs on; the privacy part points at the operator "reachable through" the
+  notice, since the notice names no one. The operator's name and postal
   address are not on the page: one sentence says they are given on request
   to that address.
 - The Recorder's error-report paragraph names no number of days: how long
@@ -62,7 +64,14 @@ Where each claim comes from:
   `picture-step.ts`), a result that is not smaller or over the cap
   (`NOT_SMALLER`, `RESULT_TOO_LARGE`), a file a character names
   (`CHARACTER_KEPT`), and a file the creator chose to keep as the original
-  ("use the original"), all in `asset-shelf.ts`.
+  ("use the original"), all in `asset-shelf.ts`; and a picture whose
+  optimization failed, which keeps the original as well: a file
+  `createImageBitmap` cannot decode ("it could not be read as a picture"
+  in `picture-step.ts`), a browser that cannot write WebP (the same file),
+  a refused swap or a crashed optimizer Worker (`asset-shelf.ts`). The page
+  gives the first two as examples, so its list does not read as closed.
+- `tests/repo-config/legal-page.test.js` holds the page's list to these
+  cases and checks that the named constants and messages still exist.
 
 ## Ready, not in effect: the usage-statistics paragraph
 

@@ -66,7 +66,7 @@ function visibleText(html) {
  */
 const PINNED = {
   date: '2026-12-05',
-  sha256: '07aab187ff5cc4e6e46ed50357e1d43e244a90159846603227ce0d2768464aaa',
+  sha256: 'c816b1fe7441fbd6ebbfc9b100b0968d4f4c50eb67c6e843cc52648209a1f3f7',
 };
 
 describe('the legal page date and text', () => {
@@ -133,6 +133,35 @@ describe('the legal page date and text', () => {
     expect(PAGE).not.toMatch(/class="placeholder"|data-testid="(operator|retention)-placeholder"/);
     expect(text).not.toMatch(/\[[^\]]*\]/);
     expect(text).toContain("The operator's name and postal address are given on request");
+    // The notice gives a contact, not a name, so no sentence may say it names
+    // the operator.
+    expect(text).toContain('are run by its operator, reachable at:');
+    expect(text).toContain('the operator reachable through the legal notice above');
+  });
+
+  // Why this matters: an added picture file keeps its location and other EXIF
+  // data in the tour whenever the editor does not swap in its re-encoded
+  // copy. The page lists those cases, so each must stay named, and the list
+  // must not read as closed while a failed optimization also keeps the file.
+  it('names every way an added picture keeps the metadata it came with', () => {
+    const step = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/picture-step.ts');
+    const shelf = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-shelf.ts');
+    expect(step).toContain('export const GIF_KEPT');
+    expect(step).toContain('it could not be read as a picture');
+    for (const word of ['NOT_SMALLER', 'RESULT_TOO_LARGE', 'CHARACTER_KEPT', 'useOriginal(']) {
+      expect(shelf).toContain(word);
+    }
+    const text = visibleText(PAGE);
+    for (const phrase of [
+      'until the editor has made it smaller',
+      'an animated GIF',
+      'one whose smaller copy would not be small enough',
+      "a character's picture",
+      'one you chose to keep as the original',
+      'or one the editor could not make smaller',
+    ]) {
+      expect(text, `the page no longer says "${phrase}"`).toContain(phrase);
+    }
   });
 });
 
