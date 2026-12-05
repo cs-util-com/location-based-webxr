@@ -105,8 +105,7 @@ export interface QualityFilterConfig {
  * (owner decision).** The thresholds are no longer placeholders: they come from
  * a benchmark against 156 hand-labelled frames (51 blurry / 63 blurry-a-bit /
  * 42 sharp) from `2026-07-11_12-44-13utc`, replayed through this gate across
- * k = 0.10–1.20 — see
- * the image blur benchmark findings and followups.
+ * k = 0.10–1.20.
  *
  * What that benchmark measured, and what it did not:
  *

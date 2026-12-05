@@ -5,9 +5,7 @@
 Tiny per-frame callback registry that lets components (alignment-lerper,
 camera-follower, future `GpsAnchor` steady-state, …) plug into the WebXR
 session's single `renderer.setAnimationLoop(...)` hook without each one
-needing its own access to the loop. Designed in
-the ecs migration plan
-to satisfy P4 of the C# port survey.
+needing its own access to the loop.
 
 ## Public API
 

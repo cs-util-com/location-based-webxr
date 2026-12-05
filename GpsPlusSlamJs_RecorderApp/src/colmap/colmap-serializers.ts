@@ -1,8 +1,7 @@
 /**
  * COLMAP `sparse/0/` Text Serializers
  *
- * Pure string builders for the three COLMAP model files (export plan Iter 2,
- * the colmap export plan §5):
+ * Pure string builders for the three COLMAP model files:
  *  - `cameras.txt` — one shared `PINHOLE` camera.
  *  - `images.txt`  — two lines per image: the world-to-camera pose, then an
  *    EMPTY keypoint line (we have no 2D feature detections — plan Q1/§2.2).

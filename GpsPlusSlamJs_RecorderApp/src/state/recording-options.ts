@@ -669,8 +669,7 @@ export const DEPTH_CONSTRAINTS = {
  * (50–150+ frames/object). An interval faster than the readback+encode path
  * cannot overlap captures: `captureInProgress` serialises them and the
  * interval is measured from the actual capture time, so the pipeline
- * self-limits. See
- * the splat orbit capture rate finding notes.
+ * self-limits.
  */
 export const IMAGE_CONSTRAINTS = {
   intervalMs: { min: 250, max: 10000, step: 250 },

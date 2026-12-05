@@ -1,6 +1,6 @@
 # The AR building shell bypasses tone mapping and the sRGB encode
 
-**Filed:** 2026-08-17, from a review pass.
+**Filed:** 2026-08-17.
 **Status:** open — needs the owner's eye, not a code decision.
 
 ## The verified fact

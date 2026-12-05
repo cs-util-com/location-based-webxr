@@ -994,16 +994,14 @@ export class AffordanceIndex {
    * sentence most likely to convince a reader that an index already exists.
    *
    * The sweep is defensible on cost — measured at ~1.1 ms across a res-7 tile's
-   * features, so a tree "saves ~1 ms per move"
-   * (the osm spatial index design §1) -
-   * and NOT defensible on capability: the same doc reframes the index as a
+   * features, so a tree "saves ~1 ms per move" -
+   * and NOT defensible on capability: the index design reframes the index as a
    * requirement for AR frame-loop queries, which this shape cannot answer at
    * all. That index was planned (`…2026-08-10-0634-osm-spatial-index-build-plan.md`
    * §1 proposed `flatbush` as a runtime dependency); the supporting modules
    * landed and the index did not, so `flatbush` is only a devDependency, used
    * by tests and benchmarks, nothing of it is bundled, and `package.json` has
-   * no `dependencies` block. See
-   * the osm spatial structure review findings.
+   * no `dependencies` block.
    *
    * The ~21,800 this used to quote is RETRACTED (2026-08-09) — see
    * `resolutions.ts` FETCH_RES, which withdraws the 21,847-element figure, and

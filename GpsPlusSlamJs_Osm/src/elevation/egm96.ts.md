@@ -39,9 +39,8 @@ import.
     / 0.24 m · 0.25° → 2.64 MB, 0.49 m / 0.11 m. Error falls **second-order**, so
     the 2°→1° note above understates what a finer grid buys. **0.25° is the end
     of the road for this encoding** — its 0.03 m global mean IS the decimetre
-    quantisation floor. Full reasoning and the recommendation (170 KB while the
-    demo is European, 677 KB if it goes global) in
-    the egm96 grid resolution findings.
+    quantisation floor. The recommendation: 170 KB while the
+    demo is European, 677 KB if it goes global.
 - **A truncated payload throws rather than degrading.** Interpolating smoothly
   over zeros is the silent failure this whole area exists to prevent.
 - **`atob` rather than `Buffer`**, so it works unchanged in the browser, in a

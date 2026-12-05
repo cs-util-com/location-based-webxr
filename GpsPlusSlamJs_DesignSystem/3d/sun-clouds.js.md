@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The look-dev page's probes of the clouds in front of the sun (round-3 plan
-the feedback round 3 plan,
-stream D): where the framework's CPU twins put the clouds, so a smoke test
+The look-dev page's probes of the clouds in front of the sun: where the framework's CPU twins put the clouds, so a smoke test
 picks a sky with a cloud of a known thickness in front of the sun (or over
 a ground point) and measures the shader against the no-effect baseline at
 the same pixels. Page-side test support only; the model lives in the

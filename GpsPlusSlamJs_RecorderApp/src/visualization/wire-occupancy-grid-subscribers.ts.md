@@ -4,7 +4,6 @@
 
 Wires the AR-space occupancy grid (framework `OccupancyGrid`) to the recorder store: observes `state.recording.latestDepthSample` by reference comparison, folds each new depth sample into the injected grid, and refreshes the injected cube visualizer on a throttle. The throttle delay is supplied by the call sites as `refreshIntervalMs`, sourced from `depth.intervalMs` so the cube view tracks the sample cadence instead of a fixed ~1 Hz (Issue A). Also remembers the **latest sample's head pose** and forwards it to `visualizer.refresh(grid, viewerPose)` so an over-cap refresh can draw the cells nearest the user. Follows `wire-frame-tile-subscribers.ts` (action stream = persisted source of truth, grid = derived state outside Redux) and starts each recording empty by following the recording counter (`followRecordings` in `state/recording-counter.ts`).
 
-the depth occupancy grid port plan §3/Iter 4; refresh cadence + viewer pose pass-through: the occupancy cubes rendering cadence and locality plan (Issues A + B1).
 
 ## Public API
 

@@ -55,7 +55,3 @@ const same = cache.get('frames/frame-000001.jpg'); // === blob
   cap) only while the frame tiles are on and clears it when they are torn
   down; [main.ts](../main.ts) fills it from the capture handler through
   `resources.liveFrameBlobs`.
-- Step 7 of
-  the collapse refpoint and frame slices plan
-  and review §E of
-  the listener middleware and opfs state review.

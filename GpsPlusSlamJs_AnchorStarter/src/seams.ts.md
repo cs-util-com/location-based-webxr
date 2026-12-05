@@ -3,8 +3,7 @@
 - **Purpose:** A single, side-effect-free indirection that lets the Playwright
   e2e suite inject AR/GPS fakes into the otherwise glue-only `main.ts`. It reads
   the framework/marker functions from an optional `window.__anchorStarterSeams`
-  override, falling back to the real imports. See
-  the e2e test plan §5/§8.
+  override, falling back to the real imports.
 - **Public API:**
   - `interface AnchorStarterSeams` — the set of framework/marker functions a fake
     may override (`checkWebXRSupport`, `checkGeolocationPermission`, `initAR`,

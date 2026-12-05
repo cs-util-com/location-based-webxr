@@ -10,9 +10,7 @@ file so other apps can save in place; its sidecar holds the rules of the
 pickers, the same-file check, the write and the lock). This module keeps
 what is the tour's: its words, its lock family, its accept list, its size
 cap and the zip's tail check. Page-free: the page passes the window and
-the lock manager. Design: the M6 design doc §9, "E2b - the build plan,
-re-cut" and its cold review;
-the move: the editor on the full globe plan.
+the lock manager.
 
 ## Public API
 

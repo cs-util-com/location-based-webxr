@@ -21,7 +21,7 @@ Redux Toolkit slice for recorder session management. Extracted from inline code 
 - `startSession` resets `actionCount`, `failedWriteCount` and `latestDepthSample` — each session starts clean.
 - `recordDepthSample` stores only the **latest** sample (`latestDepthSample`) so subscribers can observe new samples via reference comparison (occupancy-grid wiring, see the 2026-06-11 port plan); the action payload is persisted by `persistence-middleware.ts` for replay and stays **raw WebXR / conversion-free**. No sample history is kept in state.
 - `recordWriteFailure` is the only action tracking persistence errors. It is **excluded** from persistence by the middleware to prevent recursion.
-- This slice is scenario-agnostic. The currently-selected scenario name lives in the recorder app's [`scenario-slice`](../../../GpsPlusSlamJs_RecorderApp/src/state/scenario-slice.ts.md) and is read by the recorder when stamping `SessionMetadata` (Iter 1D of the boundary migration)..
+- This slice is scenario-agnostic. The currently-selected scenario name lives in the recorder app's [`scenario-slice`](../../../GpsPlusSlamJs_RecorderApp/src/state/scenario-slice.ts.md) and is read by the recorder when stamping `SessionMetadata` (it moved there when the framework and the recorder app were split).
 
 ## Examples
 

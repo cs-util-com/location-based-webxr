@@ -73,11 +73,8 @@ duplicate-id deduplication (no orphaned meshes).
 
 - [`ref-point-visualizer.ts`](ref-point-visualizer.ts.md) — the only
   current caller; rewritten to hold one handle map per colour.
-- survey § P2 -
-  the design rationale for moving from stateful "manager" classes to
-  reconcilers.
-- boundary analysis Iter 4+ -
-  why this lives in the recorder, not the framework.
+- The design moves from stateful "manager" classes to reconcilers.
+- It lives in the recorder, not the framework.
 - GpsAnchor port plan -
   the single-object counterpart for cases where the user cares about
   visual stability (`'snap-when-offscreen'` UX) rather than bulk-mesh

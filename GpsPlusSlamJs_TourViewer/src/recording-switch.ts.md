@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The hidden recording switch on the visitor's start page (QR-first plan
-§8, M1c, the qr first alignment field study plan):
+The hidden recording switch on the visitor's start page:
 five taps on the tour's name within three seconds reload the page with the
 debug readout (`debug=1`) and the troubleshooting recording asked for
 (`record=1`), so a field test can be recorded after a scan with any QR app.

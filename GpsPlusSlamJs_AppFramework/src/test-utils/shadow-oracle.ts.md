@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The analytic ground truth for where a directional light's shadow falls
-(W4 AR the ar shadows on occlusion mesh plan,
-M1). Pure, no three.js, no GPU. The M2 synthetic pixel page (the
-`labs/ar-shadows/` look-dev lab, DEC-PRG-2) places its probe pixels with it and asserts dark
+The analytic ground truth for where a directional light's shadow falls.
+Pure, no three.js, no GPU. The synthetic pixel page (the
+`labs/ar-shadows/` look-dev lab) places its probe pixels with it and asserts dark
 inside, clear outside. Test-only: it lives in `test-utils/` (reached through
 the `./test-utils/*` subpath) and is re-exported by no barrel, so it stays
 off the package's root export surface.

@@ -11,9 +11,6 @@
  * Uses subscribeToSelector for selective change detection — callbacks only
  * fire when the specific state slice they care about actually changes.
  * This replaces the manual lastX tracking variables from the original design.
- *
- * @see the replay mode notes Issue 2, Risk R2
- * @see the architecture observations consolidated §1
  */
 
 import type { LatLong, Matrix4, Vector3, Quaternion } from 'gps-plus-slam-js';

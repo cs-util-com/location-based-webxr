@@ -1,8 +1,7 @@
 /**
  * Wire the `FrameTileVisualizer` to the recorder store.
  *
- * Background, F3.4 from the tracking quality regression and replay gaps user feedback:
- * subscribes to the captured frames in the recorder store; for every
+ * Subscribes to the captured frames in the recorder store; for every
  * newly observed `imageFile`, fetches its blob from the injected
  * `blobSource`, applies a minimum-size threshold to skip broken/empty
  * frames, decodes the blob into a `THREE.Texture` via the injected

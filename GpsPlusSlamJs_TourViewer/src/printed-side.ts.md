@@ -5,9 +5,7 @@
 The printed side length's field (`#author-size`) in centimetres (polish
 round M0b, A15: "0.16 m" read as a strange number for a poster). Every
 reader works in metres - the pose solve's unit - so the field's text is
-read and written here and nowhere else. Plan:
-the tour viewer polish round plan
-(M0b).
+read and written here and nowhere else.
 
 ## Public API
 

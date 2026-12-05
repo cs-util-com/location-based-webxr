@@ -9,8 +9,6 @@
  * GPS zero reference point. We then convert NUE to lat/lng for Leaflet.
  *
  * Internal coordinate convention: X=North, Y=Up, Z=East (right-handed).
- *
- * @see the user feedback Issue #4b
  */
 
 import { vec3, mat4 } from 'gl-matrix';

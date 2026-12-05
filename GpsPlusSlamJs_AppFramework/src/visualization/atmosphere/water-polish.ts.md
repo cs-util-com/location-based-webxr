@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The water polish (round-3 plan
-the feedback round 3 plan,
-stream W; DEC-FB3-9): six cheap shading tricks ON TOP of a wave set, each
+The water polish: six cheap shading tricks ON TOP of a wave set, each
 behind its own switch, so each can be judged alone against the unpolished
 water. `WaterSurface` (`water-surface-material.ts`) takes the switches as
 `new WaterSurface({ polish })`.

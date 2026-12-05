@@ -111,7 +111,5 @@ disposeReplayScene();
 
 ## References
 
-- the replay mode notes - Issue 4 (scene setup), Issue 5 (camera controls), Risk R1 (historical: the R1 setter injection described there was removed by the 2026-07-11 surface-reduction plan, step 2), R5
-- the webxr session surface reduction plan - step 2: replay owns its scene
 - [ar-scene-hierarchy.ts](ar-scene-hierarchy.ts) — `createSceneHierarchy()`, the scene-graph builder replay shares with live AR. Replay no longer imports `webxr-session.ts` at all: the builder was extracted so the desktop path stops pulling in the live-session singleton, XR frame loop and capture subsystems.
 - [gps-event-markers.ts](../visualization/gps-event-markers.ts) — `setSceneSource()` (how scene-reading visualizers are pointed at the replay scene)

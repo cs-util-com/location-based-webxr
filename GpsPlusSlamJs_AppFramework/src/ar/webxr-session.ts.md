@@ -212,7 +212,7 @@ Unit tests in `webxr-session.test.ts` cover:
 - Null-safety regression test
 - DOM overlay root binding
 - `hit-test` is off by default and added as an _optional_ feature only when `requestHitTest: true`
-- `depth-sensing` (cpu-optimized) is requested when **either** `enableDepthSensingFeature` **or** `requestDepthOcclusion` is set - requested exactly once when both are, with no conflict/throw (grid sampler + live occluder are two consumers of one cpu-optimized stream). Live-occluder Iter 1, the webxr depth occlusion plan §6/§8.
+- `depth-sensing` (cpu-optimized) is requested when **either** `enableDepthSensingFeature` **or** `requestDepthOcclusion` is set - requested exactly once when both are, with no conflict/throw (grid sampler + live occluder are two consumers of one cpu-optimized stream).
 
 **`extractPoseFromViewer()`:**
 

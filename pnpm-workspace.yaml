@@ -40,11 +40,10 @@ allowBuilds:
   workerd: false
 
 # Supply-chain embargo (decided 2026-07-09): keep pnpm 11's default 24 h
-# minimumReleaseAge for
-# third-party packages (written explicitly for self-documentation), but
-# exclude our own packages so the AppFramework's `gps-plus-slam-js: ^x.y.z`
-# range resolves immediately after a core publish instead of being blocked
-# for a day (coordinated-release flow).
+# minimumReleaseAge for third-party packages (written explicitly for
+# self-documentation), but exclude our own packages so the AppFramework's
+# `gps-plus-slam-js: ^x.y.z` range resolves immediately after a core publish
+# instead of being blocked for a day (coordinated-release flow).
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - gps-plus-slam-js

@@ -10,8 +10,6 @@
  * - extractActionTimestamp explicitly returns null for depthSample
  *   (uses performance.now, not epoch ms — Risk R4)
  * - Max delay clamp prevents hanging on stale recordings
- *
- * @see the replay mode notes Issue 2 (Option D), Issue 3
  */
 
 import type { ReducersMapObject } from '@reduxjs/toolkit';

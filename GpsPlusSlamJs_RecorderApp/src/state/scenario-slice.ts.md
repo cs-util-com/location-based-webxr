@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Recorder-app Redux slice owning the currently-selected scenario name. Carved out of the framework's `recording-slice` in Iter 1D of the AppFramework / RecorderApp boundary migration so the framework's recording lifecycle has nothing scenario-specific in it.
+Recorder-app Redux slice owning the currently-selected scenario name. Carved out of the framework's `recording-slice` when the AppFramework / RecorderApp boundary was drawn, so the framework's recording lifecycle has nothing scenario-specific in it.
 
 ## Public API
 

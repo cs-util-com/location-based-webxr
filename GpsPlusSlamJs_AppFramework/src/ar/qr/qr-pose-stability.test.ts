@@ -8,8 +8,7 @@
  * hypothesis nor the planar-PnP (IPPE) 2-fold ambiguity is assumed. These tests
  * are executable documentation of the two failure modes; they intentionally do
  * NOT fix anything. The fix ships once an on-device run disambiguates which
- * cause the tester actually saw — see
- * the qr axis jump step0 findings and next notes.
+ * cause the tester actually saw.
  *
  * Both are reproduced with no device: a known pose is forward-projected to
  * detector pixels and fed back through the production pipeline.

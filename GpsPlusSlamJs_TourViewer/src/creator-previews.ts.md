@@ -6,7 +6,7 @@ The creator's previews of the tour's objects in AR: each object rendered by
 id, rigid when placed in the running visit and from geo otherwise, inside
 the earlier visits' frame that a sighting of the code moves; and the bytes
 of photos a Finish took out of the placed list. Split out of
-`creator-setup.ts` unchanged in the code book refactor plan's M2,
+`creator-setup.ts` unchanged,
 with the photo decoder injectable so a node test can see which bytes a
 photo is decoded from.
 

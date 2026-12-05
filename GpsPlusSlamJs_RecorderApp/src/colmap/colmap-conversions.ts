@@ -2,8 +2,7 @@
  * COLMAP Coordinate + Intrinsics Conversions
  *
  * Pure math turning the recorder's persisted WebXR data into the conventions
- * COLMAP's `sparse/0/` text files expect (occupancy/COLMAP export plan Iter 1,
- * the colmap export plan §2.3).
+ * COLMAP's `sparse/0/` text files expect.
  * No THREE scene graph, no DOM, no Redux — mirrors the discipline of
  * `depth-unprojection.ts` / `frame-conversions.ts` (one tested seam owning the
  * axis/sign conventions).

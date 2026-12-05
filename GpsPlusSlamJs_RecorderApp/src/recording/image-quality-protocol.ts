@@ -8,7 +8,6 @@
  *
  * @see ./image-quality-client.ts
  * @see ./image-quality.worker.ts
- * @see the image quality gate plan §3
  */
 
 import type { QualityFilterConfig } from 'gps-plus-slam-app-framework/ar/image-quality';

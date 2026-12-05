@@ -20,10 +20,8 @@ import { CORPUS_SITES } from "../places/sites.js";
  * modelled spire, a part's own colour, and a building cut in two by a window.
  * Each test here names the building in the corpus that shows it.
  *
- * STATUS: written for the investigation of 2026-11-07 as failing proof (the
- * tests marked BUG) in
- * the osm building geometry bugs findings;
- * the ones here are green since the fix on branch r1104. PIN tests hold
+ * STATUS: written on 2026-11-07 as failing proof (the tests marked BUG);
+ * the ones here are green since their fix. PIN tests hold
  * behaviour a fix must keep.
  */
 

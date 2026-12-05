@@ -6,8 +6,7 @@ The creator's on-device draft (second testing session, F13): the crash-safe
 copy of a tour's authoring work and its offer when the tour is opened
 again. (Until code book plan M6 it also kept the move prompt's answers; a
 meta that still carries them restores, the answers unread.)
-Split out of `creator-setup.ts` unchanged in the code book refactor plan's
-M2.
+Split out of `creator-setup.ts` unchanged.
 
 ## Public API
 

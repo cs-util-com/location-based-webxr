@@ -1,16 +1,14 @@
 /**
- * The M2 AR foundation of the QR-pose loop: pure view mapping for the AR
+ * The AR foundation of the QR-pose loop: pure view mapping for the AR
  * entry button, the `enable()` configuration both modes share, and the
- * on-running runtime start (session → alignment → camera capture). Plan:
- * gps-plus-slam the private docs
- * `relocalization-plan.md` §3 M2.
+ * on-running runtime start (session → alignment → camera capture).
  *
- * Both modes are deliberately IDENTICAL down here (QD-5/delta #7): QR
+ * Both modes are deliberately IDENTICAL down here: QR
  * detection needs camera frames everywhere, so camera access + texture
  * acquisition are ON in viewer AND author mode (v1 authoring takes the
  * printed size as an input, which dissolved the per-mode depth split, so
  * the QR pipelines never need depth). Author mode only changes labels here;
- * the pipelines diverge in M3/M4. Depth is asked for by the hooks alone
+ * the pipelines diverge later. Depth is asked for by the hooks alone
  * (`onDepthSample`): every CREATOR entry has them by default - the mesh
  * cursor's depth at the mesh density (polish round M5, a creator default
  * since 2026-10-15; `?mesh=0` drops it) - and an entry the troubleshooting

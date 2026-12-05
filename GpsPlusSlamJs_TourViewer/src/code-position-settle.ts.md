@@ -2,10 +2,7 @@
 
 ## Purpose
 
-The keep-or-replace decision for a STORED code, at its visit's settle (UI
-round 1, U3:
-the tour viewer ui round 1 plan
-§7 #3, §8, §9). The settle is where the visit's alignment, its picks and
+The keep-or-replace choice for a STORED code, at its visit's settle. The settle is where the visit's alignment, its picks and
 the code's sightings still exist. This plans what `code-position-rule.ts`
 decides there and, when the saved position changes, hands the settle a
 measurement of the code, so the existing re-mint path (`planVisitSettle`,

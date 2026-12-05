@@ -13,7 +13,6 @@
  * one action, which is exactly what this file exists to prevent.
  *
  * @see osm-view-slice.ts.md
- * @see the osm demo feedback round 1 plan §2.1, W1
  */
 
 import { describe, it, expect } from 'vitest';

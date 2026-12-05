@@ -2,9 +2,7 @@
 
 ## Purpose
 
-Cloud shadows on three.js's own lit materials (round-3 plan
-the feedback round 3 plan,
-stream D; DEC-FB3-7): the direct
+Cloud shadows on three.js's own lit materials: the direct
 light of every directional light is dimmed by the cloud column its ray
 crosses on the way to the fragment ([`cloud-column.ts.md`](cloud-column.ts.md)),
 one noise read (two texture reads) per light and pixel, no shadow map. The

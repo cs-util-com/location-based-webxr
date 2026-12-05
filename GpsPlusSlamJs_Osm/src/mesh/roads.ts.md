@@ -51,10 +51,8 @@ footway crossing it.
   (roads back among the builders that can run over a delta, on real
   fixtures).
 - **Width comes from LANES, not from the highway class.** Precedence: `width`
-  tag → `lanes` × lane width → the class's default lanes × lane width. This is
-  the resolution of round 2's last open `[confirm]`, and the oracle is
-  `streets-gl` (see
-  the streets gl road modelling findings).
+  tag → `lanes` × lane width → the class's default lanes × lane width. The oracle is
+  `streets-gl`.
   A flat per-class table cannot tell a two-lane primary from a six-lane one, and
   `lanes` is well-mapped on exactly the classes where width varies most.
 - **A single lane gets 4 m, not 3.** Not a rounding convenience: a one-lane

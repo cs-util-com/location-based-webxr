@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Compares the native `BarcodeDetector` corners with zxing's on the same frame, to answer "Cause A" on a phone: are native corners in SYMBOL order (like zxing's) or sorted by IMAGE position? See the qr axis jump step0 findings and next notes.
+Compares the native `BarcodeDetector` corners with zxing's on the same frame, to answer "Cause A" on a phone: are native corners in SYMBOL order (like zxing's) or sorted by IMAGE position?
 
 ## Public API
 

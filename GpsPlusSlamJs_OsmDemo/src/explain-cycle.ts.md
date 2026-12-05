@@ -40,8 +40,7 @@ after the user has moved on and reporting failures without discarding the map.
     collapsed header through `revealForError()`. `main.ts` re-explains the
     still-selected cell on **every** `snapshotReady` and one widening publishes
     three, so a user who moved with a stale cell selected lost rings 2 and 3 and
-    saw `Failed: details panel: …` where the counts belong. Raised in review on
-    #265.
+    saw `Failed: details panel: …` where the counts belong.
   - **A routine state that reaches a global channel will be acted on by whoever
     reads that channel.** The generalised form of the above, and the reason
     `unavailable` is a callback of this module rather than one more action.

@@ -1,6 +1,6 @@
 # `isBridgeCrossing` ships unwired — bridge routing is red
 
-**Filed:** 2026-08-17, from a review pass.
+**Filed:** 2026-08-17.
 
 > ## ✅ RESOLVED the same day — owner chose "wire it now"
 >

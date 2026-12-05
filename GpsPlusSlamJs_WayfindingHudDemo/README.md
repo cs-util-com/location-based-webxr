@@ -18,4 +18,3 @@ pnpm run test:unit  # vitest only
 pnpm run test:e2e   # Playwright (desktop simulator, real HUD)
 ```
 
-Design/decision history: the wayfinding hud demo app plan and the HUD graduation plan referenced there.

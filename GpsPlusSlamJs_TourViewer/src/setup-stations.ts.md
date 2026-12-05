@@ -4,10 +4,7 @@
 
 The setup page's stations (polish round M2b, the owner's chosen L5 look):
 the six wizard steps as stations along a tour route on a map. Pure: the
-open step in, what the station row and the map show out. Plan:
-the tour viewer polish round plan
-("M2b - the L5 look"); verdict P8, P11 in
-`2026-10-11-1155-tour-viewer-prototype-verdict-user-feedback.md`.
+open step in, what the station row and the map show out.
 
 ## Public API
 

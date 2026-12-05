@@ -10,8 +10,8 @@ latest voted lock, so the code holds the alignment for about two minutes
 after its last lock and then hands it back to GPS gradually. During the
 scan's own burst (the budget's 10 voted locks, ~1.25 s) its rings ride
 along with the lock votes; after it they are the code's only votes. (The
-docs said "after the budget is spent" until the M2b review, #7.)
-The schedule is the one measured in M0b/M0c.
+docs once said "after the budget is spent".)
+The schedule is the measured one.
 Pure: every time is an argument.
 
 ## Public API

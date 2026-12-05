@@ -33,7 +33,6 @@ pnpm bench
 
 - [ref-points-slice.ts.md](ref-points-slice.ts.md) — the slice under measurement
 - [../../config/vitest.bench.config.ts.md](../../config/vitest.bench.config.ts.md) — the bench harness config
-- the bench infra plan - plan and decisions
 
 ## Tests
 

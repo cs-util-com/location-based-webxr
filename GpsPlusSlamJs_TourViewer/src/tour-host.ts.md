@@ -6,9 +6,7 @@ Where the tour lives (polish round M2, the owner's A6/A7): the host a
 creator picks in step 1 (Google Drive, Dropbox, OneDrive, GitHub, their own
 server), that host's own upload-and-link steps, and the stored choice the
 later steps read (the replace steps after Finish, whether the starter zip is
-offered). Plan:
-the tour viewer polish round plan
-(§2a M2).
+offered).
 
 ## Public API
 

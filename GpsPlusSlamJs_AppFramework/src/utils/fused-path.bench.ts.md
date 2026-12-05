@@ -32,7 +32,6 @@ pnpm bench
 
 - [fused-path.ts](fused-path.ts) / [fused-path.ts.md](fused-path.ts.md) — the code under measurement
 - [../../config/vitest.bench.config.ts.md](../../config/vitest.bench.config.ts.md) — the bench harness config
-- the bench infra plan - plan and decisions
 
 ## Tests
 

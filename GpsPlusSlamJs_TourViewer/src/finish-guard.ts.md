@@ -2,9 +2,8 @@
 
 ## Purpose
 
-The creator's save cannot be forgotten (UI round 1, U2:
-the tour viewer ui round 1 plan;
-owner decision 2026-10-06: one big tapped Save, and a warning before
+The creator's save cannot be forgotten (chosen 2026-10-06: one big tapped
+Save, and a warning before
 leaving unsaved - not an automatic download, which would name repeat saves
 "name (1).zip" and break Drive's same-name Replace). Pure rules over what
 the page knows.

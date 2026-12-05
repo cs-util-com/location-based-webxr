@@ -5,8 +5,7 @@
  * `PlaneGeometry`, per-tile `MeshBasicMaterial` with the frame's image
  * as its texture).
  *
- * Part of F3 of the tracking quality regression and replay gaps user feedback:
- * gives the operator a visible 3D breadcrumb of what the camera
+ * Gives the operator a visible 3D breadcrumb of what the camera
  * already captured along the recording path so they can spot bad
  * tracking quality during live recording and audit coverage during
  * replay.

@@ -79,5 +79,5 @@ zero and non-finite.
   `up: 0` is a guarded invariant against double-counting the geoid.
 - the ar elevation and compass controls plan
   — the plan and DEC-E1.
-- the altitude offset from elevation data review
-  — the estimator that would eventually replace this manual nudge.
+- An altitude offset estimated from elevation data would eventually
+  replace this manual nudge.

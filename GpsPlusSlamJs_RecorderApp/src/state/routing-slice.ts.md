@@ -12,8 +12,8 @@ pattern; apps that don't need a `'setup' → 'ar' → 'recording' → 'summary'`
 flow can compose their own slice (or skip Redux routing entirely) via
 `createSlamAppStore`'s `extraReducers` seam.
 
-Moved out of the framework in Iter 1 of the AppFramework / RecorderApp
-boundary migration plan.
+Moved out of the framework when the AppFramework / RecorderApp
+boundary was drawn.
 
 ## Public API
 

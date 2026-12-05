@@ -2,11 +2,8 @@
 
 ## Purpose
 
-Screen-space ambient occlusion on the look-dev page's **desktop tier**
-(round-3 plan
-the feedback round 3 plan,
-stream C; round-2 plan `2026-09-26-2055-owner-feedback-round-2-plan.md`,
-M2e). It is three's own `GTAOPass`, with three page changes:
+Screen-space ambient occlusion on the look-dev page's **desktop tier**.
+It is three's own `GTAOPass`, with three page changes:
 
 - **The sky, the clouds and every other transparent or depth-less object
   stay out of the AO's normal/depth pass.** three hides only points and

@@ -32,8 +32,8 @@
 //    accepted when the cross-package detector (which could find new ones, at an
 //    unmeasured noise cost) was deliberately not adopted.
 //  - **It sees ONE workspace root.** `git ls-files` runs at the webxr repo
-//    root, so a sibling checkout of the core library, and the
-//    largest single body of code the rule covers — is invisible to it. Making
+//    root, so a sibling checkout of the core library (the largest single
+//    body of code the rule covers) is invisible to it. Making
 //    it cross-root would mean a test in one repository reading another by
 //    hardcoded sibling path, which is the coupling the pnpm-override rule
 //    exists to keep out of CI. The rule still applies there; this guard does

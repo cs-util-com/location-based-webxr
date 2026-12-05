@@ -6,8 +6,8 @@ The creator's measuring of the code: the QR pipeline an AR entry starts,
 the print-size offer, each detection's sighting, and the automatic
 measurement of the code in view (UI round 1, U3) with the one
 classification the panel's line and the measurement share. Split out of
-`creator-setup.ts` unchanged in the code book refactor plan's M2;
-M4 replaces its one code in hand with the code book.
+`creator-setup.ts` unchanged; its one code in hand is to become the code
+book.
 
 ## Public API
 

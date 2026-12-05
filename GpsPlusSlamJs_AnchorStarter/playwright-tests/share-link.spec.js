@@ -8,10 +8,9 @@ import {
 /**
  * Tier 1 copy-link (share) e2e for the persistent-anchor starter.
  *
- * Why this suite matters (see
- * the anchor starter e2e test plan §6 Tier 1):
+ * Why this suite matters:
  * Once an anchor is saved into `?show=`, the user shares the page link to open
- * the same anchor on another device (decision F1). The copy-link button is the
+ * the same anchor on another device. The copy-link button is the
  * only async-UX affordance in the app that has a real success/failure label
  * flip and a timed revert. These tests pin both outcomes plus the revert,
  * under a clock paused once the anchor is saved, so nothing waits out the 2 s

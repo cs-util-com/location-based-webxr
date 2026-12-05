@@ -4,7 +4,6 @@
 
 Renders the AR-space occupancy grid as one `THREE.InstancedMesh` of debug cubes — the TS equivalent of the Unity debug cubes in `ArCursorOnDepthSurface.cs`. Refreshed by `wireOccupancyGridSubscribers` at the depth-sample interval (`depth.intervalMs`, default 1000 ms; was a fixed ~1 Hz before Issue A); draws every occupied cell while under the instance cap. **Over the cap**, draws the cells **nearest the viewer** when `refresh` is given a `viewerPose` (Issue B1), falling back to a random subset when no pose is supplied or it is non-finite. Per-cell **camera RGB color** when the grid carries one (Iter 8 voxel coloring); height-based ramp as the fallback.
 
-the depth occupancy grid port plan §3/Iter 5; AR-space reparenting + cube size in Iter 7; RGB coloring in Iter 8. Refresh cadence + viewer-local over-cap selection: the occupancy cubes rendering cadence and locality plan (Issues A + B1).
 
 ## Public API
 
@@ -22,7 +21,7 @@ the depth occupancy grid port plan §3/Iter 5; AR-space reparenting + cube size 
 ## Invariants & Assumptions
 
 1. One `InstancedMesh` for all cubes — per-refresh cost is O(drawn cells), no per-cell scene objects.
-2. **Coordinate chain:** the grid's cells/centers are **raw WebXR** coordinates, but `arSpaceNode`'s local space is AR-odometry **NUE** - so the mesh node itself carries the constant `WEBXR_TO_NUE` basis change as its local matrix (`matrixAutoUpdate = false`), mirroring `webxr-session.ts`'s `basisChangeNode` for the camera. Cube world pose = `alignment × WEBXR_TO_NUE × cellCenter`, the same chain as the camera. Parenting at the scene root (the original Iter 5 mistake) leaves the cubes East/North-swapped and detached from the alignment - see the hit-test-reticle entry in the lessons learned notes.
+2. **Coordinate chain:** the grid's cells/centers are **raw WebXR** coordinates, but `arSpaceNode`'s local space is AR-odometry **NUE** - so the mesh node itself carries the constant `WEBXR_TO_NUE` basis change as its local matrix (`matrixAutoUpdate = false`), mirroring `webxr-session.ts`'s `basisChangeNode` for the camera. Cube world pose = `alignment × WEBXR_TO_NUE × cellCenter`, the same chain as the camera. Parenting at the scene root (an earlier mistake) leaves the cubes East/North-swapped and detached from the alignment.
 3. `frustumCulled = false` — instances spread across the room; per-mesh culling would blink them out.
 4. Coloring (Iter 8): `grid.getCellColor(cell)` (0–255 averaged camera color, normalized to 0–1 via `setRGB`) when non-null; otherwise the HSL height ramp blue (≤ −1 m) → red (≥ 3 m) over cell height (raw WebXR Y; Up is Y in both frames). The fallback keeps rgb-off recordings and pre-Iter-8 replays rendering exactly as before.
 5. Defensive: out-of-range injected `rng` values skip a pick instead of crashing; a **non-finite** `viewerPose.cameraPos` (tracking glitch) falls back to the random subset rather than ranking by `NaN`.

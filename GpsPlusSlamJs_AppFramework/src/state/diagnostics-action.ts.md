@@ -54,8 +54,6 @@ somewhere it can still be read after the session is over.
   real backend here would start writing GPS actions to OPFS behind the user's
   back"_ — so its diagnostics are dropped. It ships anyway, at the owner's
   instruction, so that nothing else has to be built the day that demo records.
-  The trade-off is written up in
-  the diagnostic actions into recordings findings.
 
 ## Example
 

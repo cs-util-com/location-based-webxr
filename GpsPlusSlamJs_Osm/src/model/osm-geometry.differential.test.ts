@@ -19,7 +19,7 @@
  *    all not to test against it.
  *
  * @see osm-geometry.ts.md
- * @see the osm h3 affordance index plan §4.2.1
+ * @see the osm h3 affordance index plan
  */
 
 import { describe, it, expect } from "vitest";

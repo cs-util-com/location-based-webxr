@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The sun through clouds (round-3 plan
-the feedback round 3 plan,
-stream D; DEC-FB3-6): how the sun
+The sun through clouds: how the sun
 DISC and the light scattered FORWARD out of a cloud look when a cloud is in
 front of the sun. CPU twins and their GLSL; `SkyAtmosphere` switches them
 (`configure({ sunThroughClouds })`, off by default).

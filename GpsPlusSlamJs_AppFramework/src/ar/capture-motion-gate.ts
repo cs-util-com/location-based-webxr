@@ -74,8 +74,7 @@ export interface MotionFilterConfig {
  * clears steady and brisk walking while still deferring genuine lunges/jogging
  * — demoting the (weak-at-scanning-distance) linear signal to a gross-motion
  * safety net and letting the well-behaved angular gate be the primary blur
- * selector. See
- * the image capture rate motion gate finding notes.
+ * selector.
  *
  * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning
  * (plan §7). `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.

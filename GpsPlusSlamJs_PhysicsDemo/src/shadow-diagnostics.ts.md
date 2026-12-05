@@ -60,5 +60,3 @@ mapAllocated, balls, now, startedAtMs })`: `tick(visibilityState)` once
   real renderer: `playwright-tests/replay-shadows.spec.js` (first-load cases
   read "rx S1N?D1" from the diagnostics line). No test reproduces the
   owner's bug; the replay's first load is healthy.
-- Record: the ar shadows first visit findings
-  (primary repo).

@@ -5,8 +5,8 @@
 Recorder-owned **scenario** layer for OPFS storage: a named bucket grouping
 multiple recordings of the same place, laid out as
 `gps-plus-slam/scenarios/{name}/recording-{ts}/…`. Carved out of the framework's
-`storage/file-system.ts` in **Iter 7** of the AppFramework ↔ RecorderApp
-boundary migration
+`storage/file-system.ts` when the AppFramework ↔ RecorderApp
+boundary was drawn,
 so the framework no longer owns any scenario concept. It composes the
 framework's _generic_ OPFS primitives — the framework never imports from the
 recorder.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Pure target feed for the wayfinding HUD (F2): maps the app's single anchor marker to the framework HUD's `getTargets()` contract - the marker's **world** position while visible, no targets otherwise. See the wayfinding hud framework graduation plan (slice 4) and [main.ts](main.ts.md) for the wiring.
+Pure target feed for the wayfinding HUD: maps the app's single anchor marker to the framework HUD's `getTargets()` contract - the marker's **world** position while visible, no targets otherwise. See [main.ts](main.ts.md) for the wiring.
 
 ## Public API
 

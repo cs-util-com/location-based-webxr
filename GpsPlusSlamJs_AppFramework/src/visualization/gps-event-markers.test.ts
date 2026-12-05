@@ -297,7 +297,7 @@ describe('GpsEventVisualizer', () => {
   //   ellipsoid (zero or NaN axis).
   // - The cyan fused / red snapshot markers must remain a uniform fixed-size
   //   sphere regardless of the new accuracy argument.
-  describe('addGpsEvent accuracy-aware ellipsoid (§3)', () => {
+  describe('addGpsEvent accuracy-aware ellipsoid', () => {
     const setupZero = () => {
       visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });
     };

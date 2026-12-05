@@ -39,5 +39,4 @@ import.meta.url), { type:'module' })`) and wraps it. NOT unit-tested.
   fails open + short-circuits later calls; unknown-id verdict ignored.
 
 - **Related docs:** `image-quality.worker.ts.md`, `image-quality-protocol.ts.md`,
-  `recording-session-handlers.ts.md`,
-  the image quality gate plan (§3, §8).
+  `recording-session-handlers.ts.md`.

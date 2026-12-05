@@ -8,8 +8,7 @@ import {
 /**
  * Tier 1 placement-flow e2e for the persistent-anchor starter.
  *
- * Why this suite matters (see
- * the anchor starter e2e test plan §6 Tier 1):
+ * Why this suite matters:
  * Tier 0 can only prove the desktop capability gate. With the DEV seam faked
  * (real WebXR/GPS are absent in Playwright Chromium), these tests cover the
  * actual application flow a real user walks through: boot → onboarding

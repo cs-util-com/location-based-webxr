@@ -22,9 +22,6 @@
  *   - orbit (default): OrbitControls — click-drag orbit + scroll zoom
  *   - fps: Drag-based mouse look + WASD — left-click-drag rotates camera,
  *     WASD moves, Space/Shift for vertical movement (Issue 6)
- *
- * @see the replay mode notes Issue 4, Issue 5, Risk R1, R5
- * @see the user feedback Issue 5
  */
 
 import * as THREE from 'three';

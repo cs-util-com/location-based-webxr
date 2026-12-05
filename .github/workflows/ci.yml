@@ -115,8 +115,8 @@ jobs:
           # the framework at the lower floor and an unrun floor is an
           # untested promise. This pin is therefore load-bearing for
           # consumers too - moving it means moving the published floor
-          # (asserted by published-engines-floor.test.ts in the private
-          # the private investigation package). Matches publish.yml/.nvmrc.
+          # (a test in the core library asserts it). Matches
+          # publish.yml/.nvmrc.
           node-version: "26"
           cache: "pnpm"
 

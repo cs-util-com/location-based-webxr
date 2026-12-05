@@ -3,8 +3,7 @@ import { expect } from "@playwright/test";
 /**
  * Tier 1 e2e fakes for the persistent-anchor starter.
  *
- * Why this file exists (see
- * the anchor starter e2e test plan §5–§6):
+ * Why this file exists:
  * Playwright Chromium has no WebXR and no real GPS, so the *application flow*
  * (boot → guidance → soft-gated placement → `?show=` round-trip → copy-link)
  * cannot be exercised against real sensors. Instead of mocking individual

@@ -575,9 +575,8 @@ describe("the feature count on the click line", () => {
   /**
    * Why these tests matter: this is the ONE measurement the perf ledger says
    * would settle the unexplained 1.5 s / 9.5 s gap between what a build
-   * extrapolates to and what a slow click actually costs
-   *. The recipe was written down
-   * on 2026-08-15 and never implemented: surface the merged-feature count beside
+   * extrapolates to and what a slow click actually costs. The recipe was
+   * written down on 2026-08-15 and never implemented: surface the merged-feature count beside
    * `tilesHeld`, then click as `tilesHeld` climbs 1 -> 7 and record
    * `(tilesHeld, featuresHeld, meshMs)`.
    *

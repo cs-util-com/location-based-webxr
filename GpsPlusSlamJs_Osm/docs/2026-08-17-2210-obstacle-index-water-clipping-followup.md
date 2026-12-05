@@ -1,6 +1,6 @@
 # Water is indexed unclipped in production — follow-up
 
-**Filed:** 2026-08-17, from a review pass.
+**Filed:** 2026-08-17.
 **Status:** open — needs an owner decision, not just an implementation.
 
 ## What is true today

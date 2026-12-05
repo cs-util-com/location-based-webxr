@@ -1359,7 +1359,7 @@ const deviceRotation = eulerToQuaternion(
 
 ### Phase 7: Replay Mode
 
-See the detailed implementation checklist in the replay mode.md#implementation checklist notes. Covers: WebXR detection → REPLAY_SETUP, session browser UI, replay scene, replay engine, store wiring, and unit tests.
+The implementation covers: WebXR detection → REPLAY_SETUP, session browser UI, replay scene, replay engine, store wiring, and unit tests.
 
 ---
 

@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The visitor's AR status as ONE plain sentence (UI round 1, U1:
-the tour viewer ui round 1 plan;
-usability review F1, F5, F15). It replaces, for a visitor without
+The visitor's AR status as ONE plain sentence. It replaces, for a visitor without
 `?debug=1`, the technical line (`arStatusLine` in `tour-flow.ts`: "Visitor
 mode - AR running · 412 camera frames · Relocalizing - 2 of 3 vote
 batches. Pose error 1.3 px."), which stays for the creator and for a

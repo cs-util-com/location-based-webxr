@@ -122,10 +122,7 @@ export default defineConfig({
   //
   // Do NOT read this as "parallelism is bad here forever" — it is a statement
   // about a suite whose every test boots a WebGL scene. Removing that work (see
-  // the findings docs) would make workers worth having again.
-  //
-  // the osm demo e2e suite speed findings
-  // and 2026-08-07-simplify-loop-findings.md (Area 1).
+  // the suite's speed measurements) would make workers worth having again.
   workers: 1,
   reporter: process.env.CI
     ? [["github"], ["json", { outputFile: "../test-results/results.json" }]]

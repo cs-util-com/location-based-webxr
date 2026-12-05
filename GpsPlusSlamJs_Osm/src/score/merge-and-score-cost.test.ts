@@ -58,7 +58,6 @@
  * is a ceiling rather than a typical figure.
  *
  * @see affordance-index.ts.md
- * @see the derive growth over a walk findings
  */
 
 import { describe, expect, it } from "vitest";

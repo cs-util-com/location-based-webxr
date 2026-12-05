@@ -1,6 +1,5 @@
 /**
- * Test seam (DEV-only) — see
- * the anchor starter e2e test plan §5 (Option A).
+ * Test seam (DEV-only).
  *
  * The starter is glue-only: `main.ts` imports the AR/GPS framework functions
  * and calls them inside `startAr()` / `main()`. In a desktop Playwright browser

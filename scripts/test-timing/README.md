@@ -2,10 +2,8 @@
 
 This directory is a **copy of the library pilot** at
 the core library's `scripts/test-timing/`, adapted for this
-workspace's multi-package layout (owner decision 2026-07-21, see
-the test gate speedup plan §6 in the
-sibling repo). The planned npm extraction ("Phase 2" of the library's
-`docs/2026-07-02-0208-test-timing-history-plan.md`) supersedes this copy —
+workspace's multi-package layout (chosen 2026-07-21). A planned npm extraction
+will supersede this copy:
 when that package exists, both repos consume it and this directory disappears.
 
 Until then, treat the **library pilot as upstream**: fix pure-module bugs

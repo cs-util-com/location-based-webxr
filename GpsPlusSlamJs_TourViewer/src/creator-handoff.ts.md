@@ -4,12 +4,8 @@
 
 The rebuilt zip's hand-off after a Finish: the Finish saves the zip by
 itself and the one button left saves it again, the result line, and the
-"replace the hosted file" steps a save earns (the 2026-10-08 field test,
-F4; owner decisions D-F4a, D-F4b). Split out of `creator-setup.ts` in the
-code book refactor plan's M2;
-the automatic save is in
-the tour recording field test 2 findings
-§8.
+"replace the hosted file" steps a save earns (the 2026-10-08 field test).
+Split out of `creator-setup.ts`.
 
 ## Public API
 

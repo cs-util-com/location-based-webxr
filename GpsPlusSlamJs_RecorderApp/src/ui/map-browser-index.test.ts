@@ -10,7 +10,7 @@
  * and covered by Playwright e2e.
  *
  * @see ./map-browser-index.ts
- * @see the map centric recording browser and h3 index user feedback (D3/D5)
+ * @see the map centric recording browser and h3 index user feedback
  */
 
 import { describe, it, expect } from 'vitest';

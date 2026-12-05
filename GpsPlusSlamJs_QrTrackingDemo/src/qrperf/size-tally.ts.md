@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The `?qrperf` size section (QR size consensus plan
-the qr size consensus plan, §7-§8,
-S2): per run, the code's printed size from parallax (the framework's
+The `?qrperf` size section: per run, the code's printed size from parallax (the framework's
 `estimateQrSizeFromParallax`) beside its size from depth, and a flag when
 they part by a 2x-class margin. Log only: nothing acts on it yet - which
 source to trust is chosen after field logs show which one is biased.

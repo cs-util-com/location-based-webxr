@@ -21,8 +21,7 @@ import {
 export const CACHE_DIR =
   process.env.D20_REAL_CACHE ?? path.join(os.tmpdir(), "d20-real-walks");
 
-/** Where a recording was taken, by the folder it is filed in (the
- *  Investigation's filing rule, the private docs 2026-07-28-1903). */
+/** Where a recording was taken, by the folder it is filed in. */
 export type Place = "outdoor" | "indoor" | "mixed" | "other";
 
 /** One device fix of a replayed walk. */

@@ -4,9 +4,7 @@
   (`globe-speed-dust.ts`) drawn as streaks pouring past the camera. Moved
   from the globe lab (`GpsPlusSlamJs_DesignSystem/labs/globe/`, which
   imports it as `/globe/globe-speed-dust-pass.js`) so the Tour Viewer's
-  editor draws the same streaks on its approach. Round-3 plan
-  the globe round 3 feedback plan, D1;
-  the editor's use: `2026-11-03-0005-tour-editor-r1019-feedback-plan.md`.
+  editor draws the same streaks on its approach.
 - Public API:
   - `createSpeedDustPass(maxCount = SPEED_DUST_MAX_COUNT)` (4,000, the lab
     panel's `dustCount` maximum) holds a field of `maxCount` seeds and

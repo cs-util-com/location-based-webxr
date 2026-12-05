@@ -168,8 +168,7 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
       which this shape cannot answer at all. A `flatbush` index was planned to
       ship as the package's first runtime dependency; the supporting modules
       (`geometry-overlap`, `bbox-overlap`, `ring-overlap`, the bench) landed and
-      the index did not. See
-      the 2026-08-13 review findings.
+      the index did not.
   - **No oversize guard, unlike `buildFeatureIndex`.** What keeps a
     continental-extent feature finite here is the clip to the batch's selection
     box, not a budget. Measured on the `beach` fixture (the entire North Sea as

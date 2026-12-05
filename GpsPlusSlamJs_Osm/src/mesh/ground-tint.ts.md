@@ -4,12 +4,9 @@
 
 The land-use ground tint: which mapped area paints which class into the
 ground, in which colour and order, rasterised into a class index over the
-build window. A port of the O2 painted-ground prototype the owner chose
-(`GpsPlusSlamJs_DesignSystem/labs/city-look/o2-painted-ground/`), built as
-the city objects plan's M3,
-with its colours from a colour scheme (OSM demo colour schemes plan
-the osm demo colour schemes plan,
-section 4.3). `three/ground-tint.ts` draws it.
+build window. A port of the O2 painted-ground prototype
+(`GpsPlusSlamJs_DesignSystem/labs/city-look/o2-painted-ground/`), with its
+colours from a colour scheme. `three/ground-tint.ts` draws it.
 
 ## Public API
 

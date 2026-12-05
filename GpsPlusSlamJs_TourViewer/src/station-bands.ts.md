@@ -34,7 +34,7 @@ where the prefetch starts. Plans:
   default targets, `seams.ts`), `HUD_ARRIVAL_BAND_M` (1.5). The ceiling
   and the "too weak" verdict are the framework's
   (`POSITION_PRECISION_CEILING_M`, `PositionPrecision.tooWeak`); this file
-  had its own copies until M2 of the shared position-precision plan.
+  had its own copies until they were shared.
 
 ## Invariants & assumptions
 

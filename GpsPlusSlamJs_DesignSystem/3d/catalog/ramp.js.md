@@ -1,7 +1,6 @@
 # catalog/ramp.js - catalog entries
 
-- Purpose: round-3 plan,
-  DEC-FB3-1: the twelve white and gold roughness spheres that floated beside
+- Purpose: the twelve white and gold roughness spheres that floated beside
   the city since the first look-dev page (`stand-in-scene.js` `swatches()`,
   removed), folded into the catalog as one labelled row, so the page has one
   set of spheres at one spacing, shown and hidden with the catalog.

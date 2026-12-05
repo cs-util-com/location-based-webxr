@@ -1,8 +1,7 @@
 # Landmark fixtures
 
-Five Overpass extracts around landmark churches, captured on 2026-11-07 for the
-investigation in
-the osm building geometry bugs findings.
+Five Overpass extracts around landmark churches, captured on 2026-11-07 for an
+investigation of building geometry bugs.
 
 - **Licence:** OpenStreetMap data, ODbL 1.0, (c) OpenStreetMap contributors,
   https://www.openstreetmap.org/copyright. Each file repeats this in its

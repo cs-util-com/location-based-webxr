@@ -94,7 +94,7 @@ entirely after confirming they were only transitively pulled in.
   ignored because knip cannot trace them through their own configs.
 - **GpsPlusSlamJs_MinimalExample** — `gps-plus-slam-js` is in
   `dependencies` to demonstrate the install path (anonymous npm
-  registry resolution, see §C9 in the public-repo plan)
+  registry resolution)
   even though `main.ts` only imports from
   `gps-plus-slam-app-framework`. Ignored to keep that dependency
   declaration honest.

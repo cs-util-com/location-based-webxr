@@ -18,10 +18,8 @@ import { parseOverpassJson } from "../model/overpass-parser.js";
  * Munich Frauenkirche and a courtyard block under a giant gabled roof next to it.
  * Fixtures and their provenance: `../testdata/landmarks/README.md`.
  *
- * STATUS: written for the investigation of 2026-11-07 as failing proof of
- * bugs 6 and 7 in
- * the osm building geometry bugs findings;
- * green since the fix on branch r1104 (revolved domes, ridged roofs held over
+ * STATUS: written on 2026-11-07 as failing proof of two bugs; green since
+ * their fix (revolved domes, ridged roofs held over
  * their walls). A third test, on the Dresden Frauenkirche's flat lids, was left
  * out: it measured the east span of a part's top vertices, which a `round`
  * barrel's ridge legitimately has, so it failed nine correct barrels.

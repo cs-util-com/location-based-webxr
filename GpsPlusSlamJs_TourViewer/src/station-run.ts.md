@@ -5,10 +5,7 @@
 The visitor's station run (tour kit plan K4, §4.2, §8 D5): each station's
 state, which stations the order preset offers, the labelled "skip, I can't
 get there", and when to suggest it. Pure; the caller supplies the clock,
-the distances and the scene ends. Plans:
-the tour kit stations scenes quiz and signed tours plan,
-the tour editor 3d and desktop entry plan (D16: arrival
-by the radius alone).
+the distances and the scene ends. Arrival is by the radius alone.
 
 ## Public API
 

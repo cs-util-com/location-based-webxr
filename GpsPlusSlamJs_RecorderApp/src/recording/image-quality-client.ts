@@ -17,7 +17,6 @@
  *
  * @see ./image-quality-protocol.ts
  * @see ./image-quality.worker.ts
- * @see the image quality gate plan §3, §8
  */
 
 import type {

@@ -24,10 +24,6 @@ empty area, which is the worst failure mode this package deals in.
 
 ## The contract: exact, zero tolerance
 
-Decision 12.2 in the osm spatial index build cost plan
-(named rather than linked: it lives in the sibling `gps-plus-slam` repo, and a
-relative path across repo roots breaks on any other checkout layout).
-
 - A **point** overlaps when it is inside the query.
 - A **line** overlaps when it enters or crosses the query.
 - An **area** overlaps when it shares area — delegated to `polygonsOverlap`.

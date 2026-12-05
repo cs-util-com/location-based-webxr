@@ -1,8 +1,7 @@
 /**
  * Pose-motion helpers — stateless angular/linear velocity from two AR poses.
  *
- * The capture motion gate (blurry-frame skipping, see
- * the blurry frame motion gating plan §4.1)
+ * The capture motion gate (blurry-frame skipping)
  * rejects frames whose device motion is too fast to yield a sharp image. Motion
  * is derived from consecutive WebXR poses — cheaper than any image-content
  * metric because it needs no GPU readback.

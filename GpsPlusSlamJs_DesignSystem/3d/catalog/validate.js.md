@@ -1,8 +1,6 @@
 # catalog/validate.js - the material catalog's validator
 
-- Purpose: W5 material catalog plan
-  (the material catalog plan), M1.
-  Checks the catalog's entries before the page builds them, so the failures
+- Purpose: checks the catalog's entries before the page builds them, so the failures
   three never reports are caught by `node --test`.
 - Public API:
   - `CATEGORIES` - the categories, in grid order.

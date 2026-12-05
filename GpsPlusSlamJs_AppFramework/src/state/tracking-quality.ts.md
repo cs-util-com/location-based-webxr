@@ -183,8 +183,7 @@ store.subscribe(() => {
   assertions are derived from `DEFAULT_TRACKING_QUALITY_OPTIONS`, never
   hardcoded** (`TRANSLATION_FAIL_M`, `ROTATION_FAIL_DEG` = warn × 4) — a
   hardcoded literal there went stale once when the upstream alignment improved
-  and the fixture's measured value moved; see the
-  F6 recalibration followup.
+  and the fixture's measured value moved.
 - Corpus sweep (Phase A (c)): exercised in the downstream analysis
   harness — 5 tests replaying the full recording corpus (§6.1 sweep,
   compass perturbation, anti-validation).

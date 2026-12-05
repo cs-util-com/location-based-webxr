@@ -76,8 +76,7 @@ jobs:
       # list npm has actually saved for `gps-plus-slam-app-framework`.
       # Runs before the real publish so the failed `Publish AppFramework`
       # log captures both sides of any mismatch. Mirrors the identical
-      # step in the private repo's publish.yml — see
-      # the npm publish guide §3.3 there.
+      # step in the core library's publish workflow.
       #
       # Why this lives here: the npm registry's failure mode for an OIDC
       # authorization mismatch is the misleading

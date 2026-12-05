@@ -92,7 +92,5 @@ const payload = selectLastRestartedPayload(store.getState());
 
 ## Related
 
-- the tracking state slice port plan - port plan and sub-step roadmap.
-- the csharp features not yet ported notes - survey doc, P2 step 2.
 - [create-slam-app-store.ts](create-slam-app-store.ts) — mounts `trackingReducer` under `state.tracking`.
 - [recording-slice.ts](recording-slice.ts.md) — sibling slice following the same pattern.

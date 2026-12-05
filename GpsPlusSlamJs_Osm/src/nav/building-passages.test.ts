@@ -19,7 +19,6 @@
  * rest of the same building stays solid.
  *
  * @see building-passages.ts.md
- * @see the osm demo eighth testing session user feedback §4
  */
 
 import { describe, expect, it } from "vitest";

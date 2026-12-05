@@ -4,8 +4,7 @@ Connects frame-tile data to the `FrameTileVisualizer` (F3.3).
 
 ## Data source
 
-As of Step 3 of the collapse refpoint and frame slices plan
-the wirer reads from the framework selector
+The wirer reads from the framework selector
 `selectFrameTilesInWebXR(state)` instead of the recorder-local
 `state.framesInScene.frames` mirror. The selector pulls
 `state.gpsData.odometryPath.points` (the library's NUE-stored frames)

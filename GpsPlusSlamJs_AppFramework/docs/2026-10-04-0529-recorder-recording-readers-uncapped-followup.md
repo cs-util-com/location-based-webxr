@@ -1,9 +1,8 @@
 # The Recorder's recording readers inflate without the K0 caps - followup
 
-Status: done (2026-12-02, see "What changed" at the end). Filed 2026-10-04 from the K0 milestone review of the tour kit
-(finding R10; the tour kit stations scenes quiz and signed tours plan
-in the primary repo, §10). The review's verdict was "fix what the Tour
-Viewer reaches, file the rest"; this is the rest.
+Status: done (2026-12-02, see "What changed" at the end). Filed 2026-10-04 while the tour kit was built.
+The tour kit work fixed what the Tour Viewer reaches and filed the rest;
+this is the rest.
 
 ## What K0 capped, and what it did not reach
 
