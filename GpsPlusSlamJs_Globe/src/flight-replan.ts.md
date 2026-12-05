@@ -272,10 +272,12 @@ Each one is tested.
     of 0.05, 0.01 and 0.002 ms below the step (`FINER_STEPS_MS`): a ramp's
     last microseconds and a velocity matched as a mean over 1 ms showed
     only there.
-  - Measured over 1,000 chains for each first duration (about 1,370
-    replans each, those above the float64 resolution): at most 1.3 % over
-    the property's step (a 4 s first flight; 0.46 % for 15 and 40 s) and
-    at most 0.45 % over 0.05-0.002 ms. Before the fixes above: up to 176 %
+  - Measured under the step above over 2,000 chains for each first
+    duration, drawn as the property draws them (about 4,900 replans each,
+    4,350 to 4,660 of them where the float64 resolution is under 1 % of
+    the speed): at most 0.82 % over the property's step (a 4 s
+    first flight; 0.80 % for 15 s, 0.65 % for 40 s) and at most 0.70 % over
+    0.05-0.002 ms, none over the bound. Before the fixes above: up to 176 %
     at the same moment, 115 % under a raised landing, 6.8 % at a ramp's
     end, 2.2 % in a ramp from rest.
 - The view keeps turning across a replan (its turn rate within 20 %): the

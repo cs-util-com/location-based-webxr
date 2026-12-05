@@ -68,6 +68,7 @@
   the acceleration (2.2 %). A velocity check names its step, sweeps it
   down to microseconds, keeps it within the flight it reads, and keeps it
   small against that flight's time left and the time since the camera was
-  last at rest, the moment the speed grows from (not since any replan: a step shrunk to 1e-6 ms
-  lets the positions' float64 resolution hide a real jump). A velocity
+  last at rest, the moment the speed grows from (not since any replan: a
+  step shrunk to 1e-6 ms lets the positions' float64 resolution hide a
+  real jump). A velocity
   the code matches is a second-order difference.
