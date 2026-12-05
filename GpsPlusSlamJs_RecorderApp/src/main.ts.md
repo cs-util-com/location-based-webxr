@@ -181,7 +181,7 @@ import './main';
   - Progress tracking (frame/action counters)
   - Reference point deduplication (imported + scenario)
   - The revisit correction log: an Enter AR without the correction forgets the earlier session's log
-  - The start block: Enter AR rejects and the Start tap starts nothing while an incomplete zip waits for a decision, each with the shown reason; while the list is being checked each shows that and reloads it, and the reload's end says to tap again or asks for a decision (`Enter AR start block`); `ui/hud.test.ts` pins that a rejected Enter AR keeps the setup screen and Start hidden
+  - The start block: Enter AR rejects and the Start tap starts nothing while an incomplete zip waits for a decision, each with the shown reason; while the list is being checked each shows that and reloads it, and the reload's end says to tap again, or asks for a decision when it finds a zip to decide or fails (`Enter AR start block`); `ui/hud.test.ts` pins that a rejected Enter AR keeps the setup screen and Start hidden
   - **Soft reset** (Issue 4): tests for `resetForNewRecording()`:
     - Calls all cleanup functions (hideSessionSummary, resetForNewSession, etc.)
     - Resets the one store

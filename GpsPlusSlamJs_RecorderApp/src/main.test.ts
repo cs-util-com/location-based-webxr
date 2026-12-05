@@ -11,7 +11,15 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  type Mock,
+} from 'vitest';
 import type { GpsCoord } from 'gps-plus-slam-app-framework/types/geo-types';
 import type * as StoreModule from './state/recorder-store';
 import type * as UnfinishedAppModule from './recording/unfinished-recordings-app';
@@ -3422,6 +3430,7 @@ describe('Enter AR start block', () => {
       loaded: true,
       loadFailed: false,
       checking: false,
+      cards: [],
     };
     resetMainState();
   });
@@ -3526,31 +3535,57 @@ describe('Enter AR start block', () => {
    * Why this test matters: a retry of Start after a failed start meets the
    * unknown list. It stays refused (the failed start may have left an
    * incomplete zip), shows the checking hint, and the reload decides: a
-   * zip found by it brings the decision hint, not a "tap again".
+   * zip found by it, or a load that fails, brings the decision hint, not
+   * a "tap again".
    */
-  it('reloads the list on a Start refused while checking, and asks for a decision when the reload finds one', async () => {
-    const { showRecordingControls, showError } = await import('./ui/hud');
-    const { UNFINISHED_CHECKING_HINT, UNFINISHED_HINT } =
-      await import('./ui/hud-enter-ar-gate');
-    const { loadUnfinishedRecordings } =
-      await import('./recording/unfinished-recordings-app');
-    const { handleStartTapForTesting } = await import('./main');
-    setCurrentScenarioName('TestScenario');
-    mockState.unfinishedSheet = { ...mockState.unfinishedSheet, loaded: false };
-    vi.mocked(loadUnfinishedRecordings).mockRejectedValueOnce(
-      new Error('storage failed')
-    );
+  it.each([
+    {
+      ends: 'finds a zip to decide',
+      answer: (load: Mock) =>
+        load.mockResolvedValueOnce({
+          entries: [
+            {
+              scenarioName: 'park',
+              sessionName: 'recording-1000',
+              recordedAt: 5000,
+              fileName: 'a.zip',
+            },
+          ],
+          unlisted: [],
+        }),
+    },
+    {
+      ends: 'fails',
+      answer: (load: Mock) =>
+        load.mockRejectedValueOnce(new Error('storage failed')),
+    },
+  ])(
+    'reloads the list on a Start refused while checking, and asks for a decision when the reload $ends',
+    async ({ answer }) => {
+      const { showRecordingControls, showError } = await import('./ui/hud');
+      const { UNFINISHED_CHECKING_HINT, UNFINISHED_HINT } =
+        await import('./ui/hud-enter-ar-gate');
+      const { loadUnfinishedRecordings } =
+        await import('./recording/unfinished-recordings-app');
+      const { handleStartTapForTesting } = await import('./main');
+      setCurrentScenarioName('TestScenario');
+      mockState.unfinishedSheet = {
+        ...mockState.unfinishedSheet,
+        loaded: false,
+      };
+      answer(vi.mocked(loadUnfinishedRecordings));
 
-    await handleStartTapForTesting();
-    expect(showRecordingControls).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith(UNFINISHED_CHECKING_HINT);
-    expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
+      await handleStartTapForTesting();
+      expect(showRecordingControls).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenCalledWith(UNFINISHED_CHECKING_HINT);
+      expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(1);
 
-    await vi.waitFor(() =>
-      expect(showError).toHaveBeenLastCalledWith(UNFINISHED_HINT)
-    );
-    expect(showToast).not.toHaveBeenCalled();
-    await handleStartTapForTesting();
-    expect(showRecordingControls).not.toHaveBeenCalled();
-  });
+      await vi.waitFor(() =>
+        expect(showError).toHaveBeenLastCalledWith(UNFINISHED_HINT)
+      );
+      expect(showToast).not.toHaveBeenCalled();
+      await handleStartTapForTesting();
+      expect(showRecordingControls).not.toHaveBeenCalled();
+    }
+  );
 });

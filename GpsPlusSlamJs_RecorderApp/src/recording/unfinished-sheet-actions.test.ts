@@ -503,6 +503,54 @@ describe('unfinished sheet actions', () => {
     }
   );
 
+  // Why this test matters: a refused Start reloads the list while the
+  // setup screen's load may still run, so two loads overlap. Only the
+  // newest decides: an older one that answers last read the list before
+  // the newer one, so it must not put back a card the newer list no
+  // longer holds (one the user decided in between), nor set the retry
+  // state.
+  it.each([
+    {
+      ends: 'with a list',
+      settle: (answer: Settle) =>
+        answer.resolve({
+          entries: [{ ...A, recordedAt: 5000, fileName: 'a.zip' }],
+          unlisted: [],
+        }),
+    },
+    {
+      ends: 'with an error',
+      settle: (answer: Settle) => answer.reject(new Error('opfs')),
+    },
+  ])(
+    'drops an older overlapping load that ends $ends after the newer one',
+    async ({ settle }) => {
+      const answers: Settle[] = [];
+      const t = setup({
+        load: vi.fn(
+          () =>
+            new Promise<Awaited<ReturnType<UnfinishedSheetDeps['load']>>>(
+              (resolve, reject) => {
+                answers.push({ resolve, reject });
+              }
+            )
+        ),
+      });
+      const older = t.actions.refresh();
+      const newer = t.actions.refresh();
+      answers[1]!.resolve({ entries: [], unlisted: [] });
+      await newer;
+      expect(selectStartBlock(t.sheet())).toBeNull();
+
+      settle(answers[0]!);
+      await older;
+
+      expect(t.sheet().cards).toEqual([]);
+      expect(t.sheet().loadFailed).toBe(false);
+      expect(selectStartBlock(t.sheet())).toBeNull();
+    }
+  );
+
   // Why this test matters: a load from before the reset that runs into its
   // time limit after it says nothing about the list since the reset, so it
   // must not set the retry state either.

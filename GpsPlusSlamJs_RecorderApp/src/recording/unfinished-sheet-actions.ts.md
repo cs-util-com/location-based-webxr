@@ -25,6 +25,7 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
     - then reads free space from `estimate` into `spaceChecked` (the slice's `selectSpaceShortfall` computes the shortfall from the undecided cards); a completion and an accepted loss refresh the free-space reading;
     - a failed load sets `loadFailed`, and so does a load that has not answered after `LOAD_TIMEOUT_MS` (15 s: the load lists folders and reads one small file, so this long means it hangs; without the limit Enter AR would wait with no way on). Never rejects.
     - an answer (a list, a failure or the time limit) from a load that started before the store's latest reset counts for nothing: `refresh` reads the recording counter before the load and drops the answer when the counter moved, so a load from the setup screen that answers after a new recording's reset neither lifts the Start block nor sets `loadFailed`. The load started after the reset decides.
+    - of two overlapping loads (a refused Start reloads while the setup screen's load runs) only the newest decides: an older answer that comes after a newer load started is dropped the same way, so it cannot overwrite the newer list or bring back a card decided in between.
   - `complete(key, target)`:
     - calls `completeZip` with the recording's folder, the handle kept at Start (the target for `same-file`, the carry-over source for `new-file`), the zip's name, the refPoints contributor and `prepare`;
     - the folder and the kept handle are read at once, and the handle is already recalled when the guide opened, so the picker opens while the click's user activation lasts;
@@ -97,7 +98,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 
 `unfinished-sheet-actions.test.ts` covers:
 
-- load and count, and failing closed; a load from before a reset that answers after it (with a list, with an error, or at its time limit) leaves the Start block `checking`, and the load after the reset lifts it;
+- load and count, and failing closed; a load from before a reset that answers after it (with a list, with an error, or at its time limit) leaves the Start block `checking`, and the load after the reset lifts it; an older overlapping load that answers after the newer one (with a list or an error) changes nothing;
 - the space check over the undecided cards only;
 - the release proof, a refused release, and the pointer to Accept loss when `session.json` can never be rebuilt;
 - a release that fails, over the real `loadUnfinished` and `releaseUnfinished` on a fake browser storage: a delete that fails partway after the mark settles the card `done` with the true text (never "was kept"), and the next load removes the rest; a failed mark keeps the "was kept" text and the folder; a new file's advice on which zips to keep stays in that text; a free and a loss cut short after the mark settle as freed and as lost with the true text; a free over the real storage whose delete fails partway after the mark leaves the list as freed, and the next load removes the rest;

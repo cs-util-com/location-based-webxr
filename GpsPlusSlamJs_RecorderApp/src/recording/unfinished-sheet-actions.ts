@@ -1098,6 +1098,9 @@ export function createUnfinishedSheetActions(
     }
   }
 
+  /** How many loads `refresh` started; the newest one's answer decides. */
+  let loadsStarted = 0;
+
   async function checkSpace(): Promise<void> {
     try {
       const estimate = await deps.estimate();
@@ -1113,17 +1116,28 @@ export function createUnfinishedSheetActions(
       selectRecordingCounter(
         store.getState() as Parameters<typeof selectRecordingCounter>[0]
       );
-    // The reset at a new recording makes the list unknown again (that
-    // recording may leave an incomplete zip). An answer read before it says
-    // nothing about the list since, so it counts for nothing: the load
-    // started after the reset decides.
+    // Only the newest load decides. The reset at a new recording makes the
+    // list unknown again (that recording may leave an incomplete zip), so
+    // an answer read before it counts for nothing; and of two overlapping
+    // loads (a refused Start reloads while the setup screen's load runs)
+    // the older read the list first, so its answer must not overwrite the
+    // newer one's, nor bring back a card decided in between.
     const before = resets();
+    const load = ++loadsStarted;
     const stale = (): boolean => {
-      if (resets() === before) return false;
-      log.info(
-        'Dropped a load of the unfinished recordings from before a reset'
-      );
-      return true;
+      if (resets() !== before) {
+        log.info(
+          'Dropped a load of the unfinished recordings from before a reset'
+        );
+        return true;
+      }
+      if (load !== loadsStarted) {
+        log.info(
+          'Dropped a load of the unfinished recordings: a newer one runs'
+        );
+        return true;
+      }
+      return false;
     };
     store.dispatch(unfinishedLoadStarted());
     let timer: ReturnType<typeof setTimeout> | undefined;
