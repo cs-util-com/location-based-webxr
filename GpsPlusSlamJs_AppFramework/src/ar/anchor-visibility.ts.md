@@ -168,8 +168,9 @@ through the `ar` barrel.
     the sphere, also for a chain with non-uniform scale or shear (a box along
     the world axes turned with the world). The balls enter that box scaled by
     the frame's inverse stretch like the bone positions, which keeps the two in
-    proportion under a scaled chain: without it the sphere came out up to a
-    third larger under a chain scaled 10 (200 random skinned parts); weight sums in
+    proportion under a scaled chain: without it the sphere came out larger,
+    measured over 200 random skinned parts under a chain scaled 10 uniformly
+    and seen from 200 m, by 2.3 % on average and up to 32.5 %; weight sums in
     `[min, max]` scale it about the origin of `matrixWorld * bindMatrixInverse`,
     which is then applied. Assumes non-negative weights (as glTF requires); a
     negative weight is clamped to 0. A weight on a bone index outside the
@@ -196,12 +197,15 @@ through the `ar` barrel.
   (1 to about 1.118 for a parent scaled (1, 2, 1)), and every sphere carried
   into that frame changed with it. The row bound is no looser where it
   matters. For a rotation times a uniform scale both Grams are `I/s^2`, so
-  rigid and uniformly scaled chains are unchanged. Measured over 200 random
-  chains with axis scales log-uniform in [1/3, 3] and 50 random turns each: for
-  a scale with only turns above it the row bound is exact, while the column
-  bound read 1.083 times the exact norm on average (up to 1.165); for a
-  general shear (turn, scale, turn) the row bound read 0.999 times the column
-  one on average (0.88 to 1.15).
+  rigid and uniformly scaled chains are unchanged. For a scale with only turns
+  above it the row bound is exact, while the column bound is at most
+  `sqrt((1 + sqrt(3)) / 2)`, about 1.169 times the exact norm, for any scales
+  (the Gershgorin row sum of a turned rank-one Gram peaks at
+  `(1 + sqrt(3)) / 2`). Measured over 200 random chains with axis scales
+  log-uniform in [1/3, 3] and 50 random turns each: the column bound read
+  1.083 times the exact norm on average and up to 1.165 for such a scale;
+  for a general shear (turn, scale, turn) the row bound read 0.999 times the
+  column one on average (0.88 to 1.15).
 - **Margin.** Only the x/y rows of the projection change, via the side
   tangents, so near, far and the depth convention stay. A widened side angle
   is clamped at 89.5 deg, and a side already past that stays as it is, so a
@@ -340,15 +344,21 @@ renderer.setAnimationLoop((time) => {
   view frustum), on a fresh traversal after live and structural changes and
   from the cache after live changes, over random subtrees (sheared groups,
   sprites, instanced meshes, morphed boxes, posed, scaled and morphed skinned
-  meshes, merge roots, sheared instances) and random XR views at a margin of
-  0, 5 or a random [0, 30) deg; a part just inside any side plane of any view
+  meshes, merge roots, sheared instances), rigid or below a chain with
+  non-uniform scale and shear, and random XR views at a margin of 0, 5 or a
+  random [0, 30) deg; a part just inside any side plane of any view
   at any margin; parent-frame invariance, over rigid chains and chains with
   non-uniform scale and shear, with the counterexample of seed -1063494343
   written out (a skinned sphere that changed under a world turn); and, under
   a parent scaled (1, 2, 1), the camera offset at which a part leaves the
   view, bisected before and after a world turn, which must not move: a
   skinned part, a world-scaled and a constant-size sprite, a skinned part
-  and a sprite under a merge root, and sprites merged over the cap. A
+  and a sprite under a merge root, and sprites merged over the cap; and, under
+  a random chain with non-uniform scale and shear, each of those parts and
+  two thin sprites is in at the camera offset where three last draws it, the
+  side plane facing where the frame stretches most (a stretch bound short by
+  0.5 % fails there). Chain angles and scales are spread evenly over their
+  range, as `fc.double` puts most angles near 0. A
   non-vacuity floor checks that at least 10 % of the scenes draw something
   (measured 17-33 % over 24 seeds). Random views rarely graze a part's edge,
   so these properties are a safety net; the edge cases are pinned by the unit

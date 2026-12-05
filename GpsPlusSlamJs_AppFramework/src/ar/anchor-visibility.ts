@@ -611,8 +611,10 @@ function maxStretch(m: THREE.Matrix4): number {
  * to about 1.118 for a parent scaled (1, 2, 1)), and every sphere carried
  * into the frame with it. Tightness is unchanged where it matters: for a
  * rotation times a uniform scale both Grams are `I/s^2`, and for a scale with
- * only turns above it the row bound is exact while the column bound reads up
- * to about 16.5 % over; under a general shear the two are equal on average.
+ * only turns above it the row bound is exact while the column bound reads at
+ * most `sqrt((1 + sqrt(3)) / 2)`, about 1.169 times the exact norm, for any
+ * scales. Under a general shear the two were equal on average (measured; the
+ * parameters are in the sidecar's Stretch section).
  */
 function inverseFrameStretch(inverse: THREE.Matrix4): number {
   const e = inverse.elements;
@@ -1557,8 +1559,9 @@ interface BoxFrame {
  * same centre and the same sphere, also for a chain with non-uniform scale
  * or shear. The balls enter the box scaled by `inverseStretch` like the
  * positions, so the two stay in proportion under a scaled chain: without
- * it the sphere came out up to a third larger under a chain scaled 10
- * (200 random skinned parts). A box along the world axes
+ * it the sphere came out larger, measured over 200 random skinned parts
+ * under a chain scaled 10 uniformly and seen from 200 m: by 2.3 % on
+ * average and up to 32.5 %. A box along the world axes
  * turned with the world and gave a sphere up to a fifth larger or smaller
  * (measured over random scenes). Any centre bounds, as the radius is
  * measured from it.
