@@ -1187,9 +1187,6 @@ async function startArSession(
  * phone with no magnetometer reports a null `alpha` beside real `beta`/`gamma`,
  * and the library pairs the axes individually so that tilt still corrects while
  * heading cancels.
- *
- * Full reasoning:
- * the compass absence representable plan
  */
 function snapshotDeviceOrientation(): DeviceOrientation | null {
   const orientation = getLastDeviceOrientation();

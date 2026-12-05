@@ -50,8 +50,7 @@
  * is also where regrowth is authored. Making CI enforce it properly would mean
  * letting CI record its own median — and given a 1.6x spread on identical work,
  * a CI ceiling loose enough not to be a noise alarm would sit near 1000 s and
- * catch almost nothing. Full reasoning and the rejected alternatives:
- * the e2e budget ci false positive findings.
+ * catch almost nothing.
  *
  * The cost is real and worth stating: the alarm now exists only on the machine
  * that runs the full local gate. If that habit lapses, the guard lapses with it

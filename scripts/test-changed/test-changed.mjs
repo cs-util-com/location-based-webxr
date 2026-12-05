@@ -266,7 +266,7 @@ if (names.length === 0 && linkOverride) {
   console.error(
     'test-changed: ✖ no webxr package changed, but the gps-plus-slam-js link: override is active.\n' +
       '  A library change is invisible here, so this run would prove almost nothing.\n' +
-      '  Run `pnpm run test:changed --all`, or the library tests in its own checkout if only the library changed.'
+      '  Run `pnpm run test:changed --all`, or `pnpm test` in the library checkout if only the library changed.'
   );
   process.exit(2);
 }

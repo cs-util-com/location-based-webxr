@@ -18,7 +18,6 @@
 // zlib-compresses every blob, so the 41.4 MB file was always ~6.5 MB in `.git`.
 // Confusing the two is what made "just gzip the fixtures" look like a fix worth
 // 8x when it was worth 20 %.
-//
 
 import { resolve } from 'node:path';
 import { statSync } from 'node:fs';
