@@ -126,7 +126,9 @@ The sweep covered:
     is the bottleneck, as on many phone GPUs:
     - the air is no longer free;
     - straight down, the closer air costs 2 to 9 ms more than the current one;
-    - from orbit and the whole Earth it costs 9 to 31 ms less;
+    - from orbit and the whole Earth it costs 9 to 31 ms less. Part of that gap is plausibly the current
+      look's second grade, run on the CPU over the whole screen, rather than its march (not measured);
+      straight down the same bias works against the closer air, so the 2 to 9 ms there is a lower bound;
     - the shadow march is the one part that can cost more than the whole air.
 - **Knobs**, measured straight down at a sun of 4 degrees on the real GPU at ratio 2.625:
   - shadow steps 8, 16 and 32 cost +1.8, +3.5 and +6.7 ms, close to linear in the steps;
