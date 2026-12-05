@@ -1,5 +1,6 @@
 # `angleDiffDeg` and the framework's `bearingDeltaDeg`: one quantity, two boundaries
-nStatus: done.
+
+Status: done.
 
 - **What:** `src/editor3d/gizmo-maths.ts` keeps its own signed bearing
   difference, `angleDiffDeg(a, b)`, in [-180, 180). The framework's
