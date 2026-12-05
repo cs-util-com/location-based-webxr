@@ -99,10 +99,16 @@ The sweep covered:
   - ground alone: 0.5 to 0.6 ms, 2.0 to 2.3 ms, 3.5 to 4.0 ms;
   - **current air:** +0.02 to 0.04 ms, +0.09 to 0.18 ms, +0.18 to 0.29 ms;
   - **closer ground light:** up to +0.03 ms, +0.02 to 0.10 ms, +0.06 to 0.26 ms;
-  - **closer air** on top of it: within 0.01 ms of nothing at every ratio. The march and its tables
-    seem to hide behind the ground's texture reads on this GPU (a guess, not checked with a profiler);
+  - **closer air** on top of it: within 0.01 ms of nothing at every ratio;
+  - the two air lines are not the same quantity. The current look grades and encodes its air on its
+    own and adds it over the graded ground, so its line also holds a second full-screen grade; the
+    closer look grades once, and its line holds the march alone. Both march the same 8 or 12 samples
+    per ray. How much of the current air's +0.18 to 0.29 ms is that second grade was not measured, so
+    these lines do not show that one march is cheaper than the other;
   - together the closer ground light and air cost no more than the current air in any view, sun and
-    ratio, and 0.1 to 0.2 ms less from orbit and the whole Earth at ratio 2.625;
+    ratio, and 0.1 to 0.2 ms less from orbit and the whole Earth at ratio 2.625. This compares whole
+    looks (the current look against the closer one without relief), so it holds however the split
+    above falls;
   - **relief slopes:** +0.02 to 0.05 ms, +0.05 to 0.20 ms, +0.10 to 0.38 ms;
   - **relief shadows** (16 steps): +0.02 to 0.53 ms, +0.09 to 2.10 ms, +0.13 to 3.61 ms;
   - the shadow cost follows how much of the screen lies near the terminator. A CPU estimate counts the
@@ -147,7 +153,8 @@ The sweep covered:
 
 - **The closer sky is free on a desktop-class GPU, and about even on an arithmetic-bound one.** On the
   laptop GPU the closer ground light and air together cost no more than the current pass in every view,
-  sun and pixel ratio measured. On SwiftShader they cost less from orbit and the whole Earth, and up to
+  sun and pixel ratio measured. This rests on the whole looks, not on the air lines, which
+  differ by a second grade. On SwiftShader they cost less from orbit and the whole Earth, and up to
   about 10 % more of the air's cost straight down. It would turn costly only with a shell much thicker
   than the real one.
 - **The relief slopes are cheap:** one more texture read per pixel, 2 to 10 % of the ground's own cost
