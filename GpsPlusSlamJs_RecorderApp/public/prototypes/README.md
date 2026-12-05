@@ -18,6 +18,8 @@ the chosen one and the others, as inspiration for later work.
   3D (path, point cloud, photo spots, tracking gap, loop closures) as an
   orbit view under a compact summary card; `screenshots/` holds its look at
   phone portrait, phone landscape and desktop sizes.
+- `result-3d-b/` - the result screen after a recording stops, shown in 3D:
+  it opens on the 2D map of the walk and tilts into 3D with a swipe up.
 - `result-3d-c/` - the same screen as a replay: the camera flies along the
   walk, a timeline scrubs it, and the point cloud, photo spots, the gap and
   the loop closures appear as the walk passes them, ending in an overview;
