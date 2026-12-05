@@ -25,8 +25,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
 - `KEY_STEPS` - nudge 0.1 m (Shift 1 m), turn 5 degrees (Shift 15), lift
   0.1 m (Shift 1 m).
 - `norm360(deg)` (the framework's `normalizeBearingDeg`: [0, 360), an
-  in-range value exactly), `angleDiffDeg(a, b)` (signed, in [-180, 180):
-  a half turn is -180, where the framework's `bearingDeltaDeg` gives +180),
+  in-range value exactly), `angleDiffDeg(a, b)` (the signed turn from `a`
+  to `b`: the framework's `bearingDeltaDeg(b, a)`, in (-180, 180], so a
+  half turn lands on +180),
   `compassDeg(from, to)` (a bearing in degrees clockwise from north; world
   x east, z south).
 - `gizmoLayout(subject, metresPerPx)` -> `GizmoLayout`. The subject is a
@@ -121,7 +122,8 @@ sceneKey({
 ## Tests
 
 `gizmo-maths.test.ts`: `norm360` returns an in-range heading exactly
-and wraps the rest; `viewHeightAtOneM` at 50, 60 and 90 degrees; the layout for a station, a turning item, a model and a facing pin (no knob, no stalk); the
+and wraps the rest; `angleDiffDeg` across 0 and at a half turn (+180 either
+way), and a half-turn sweep of the bend (+max) and the heading; `viewHeightAtOneM` at 50, 60 and 90 degrees; the layout for a station, a turning item, a model and a facing pin (no knob, no stalk); the
 minimum sizes, and the move disc's touch size swept over camera
 distances of 5-300 m; the hit order, one case per thing under a press
 (the body, the disc, the disc under the body, the knob, a dot, another
@@ -145,7 +147,8 @@ edge it touches; null for no finite footprint), and a locked station's layout (d
   tiller), none when locked. `handleAt` takes it as `bend` with the turn
   knob's grip. `bentDeg(b0, from, to, snap, max)`: the knob follows the
   pointer, so the bend grows by the sweep; whole degrees, 5 with Shift,
-  within +-max.
+  within +-max. A sweep of exactly half a turn has no direction and counts
+  as +180, so it clamps to +max.
 - With a target (`pointsTo`) the arrow runs toward it, not along the
   heading, so the knob's resting spot reads against the heading; the drag
   is a sweep and writes the right bend either way.

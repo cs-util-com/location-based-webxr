@@ -1,0 +1,1889 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Recording result in 3D - A: Orbit view</title>
+    <style>
+      :root {
+        --bg: #0b1016;
+        --card: rgba(17, 24, 33, 0.95);
+        --line: rgba(148, 163, 184, 0.22);
+        --text: #f1f5f9;
+        --muted: #b6c2d1;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --cyan: #2dd4bf;
+        --violet: #c084fc;
+        --blue: #60a5fa;
+        --primary: #16a34a;
+        --card-h: 0px;
+        --card-w: 0px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.4 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+        user-select: none;
+      }
+      #scene canvas {
+        display: block;
+      }
+      #scene-status {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 40%;
+        text-align: center;
+        color: var(--muted);
+        font-size: 17px;
+        pointer-events: none;
+      }
+
+      /* Labels that follow points of the scene. */
+      .tag {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translate(-50%, calc(-100% - 10px));
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        background: rgba(11, 16, 22, 0.82);
+        border: 1px solid var(--line);
+        will-change: transform;
+      }
+      .tag.start {
+        color: var(--green);
+      }
+      .tag.end {
+        color: var(--violet);
+      }
+      .tag.gap {
+        color: var(--amber);
+        border-color: rgba(251, 191, 36, 0.5);
+      }
+      .tag[hidden] {
+        display: none;
+      }
+
+      /* Top bar: title on the left, compass on the right. */
+      .topbar {
+        position: fixed;
+        top: calc(10px + env(safe-area-inset-top));
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        pointer-events: none;
+      }
+      .topbar > * {
+        pointer-events: auto;
+      }
+      .title-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(11, 16, 22, 0.78);
+        border: 1px solid var(--line);
+        font-weight: 600;
+        font-size: 16px;
+      }
+      .title-pill .muted {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .round {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 1px solid var(--line);
+        background: rgba(17, 24, 33, 0.9);
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+      .round:active {
+        background: rgba(51, 65, 85, 0.95);
+      }
+      .round svg {
+        width: 24px;
+        height: 24px;
+      }
+      #compass svg {
+        width: 30px;
+        height: 30px;
+        transition: none;
+      }
+
+      /* Floating controls, above the card in portrait. */
+      .fabs {
+        position: fixed;
+        right: 12px;
+        bottom: calc(var(--card-h) + 12px);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .fab-label {
+        position: absolute;
+        right: 60px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        background: rgba(11, 16, 22, 0.82);
+        padding: 3px 9px;
+        border-radius: 8px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      #btn-view {
+        position: relative;
+      }
+
+      .hint {
+        position: fixed;
+        left: 50%;
+        top: calc(70px + env(safe-area-inset-top));
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(11, 16, 22, 0.85);
+        border: 1px solid var(--line);
+        font-size: 15px;
+        white-space: nowrap;
+        pointer-events: none;
+        transition: opacity 0.6s;
+      }
+      .hint.gone {
+        opacity: 0;
+      }
+
+      /* The summary card. */
+      .card {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 72vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 4px 16px calc(14px + env(safe-area-inset-bottom));
+        background: var(--card);
+        border-top: 1px solid var(--line);
+        border-radius: 22px 22px 0 0;
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(10px);
+      }
+      .handle {
+        display: block;
+        width: 100%;
+        height: 26px;
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      .handle::before {
+        content: '';
+        display: block;
+        width: 44px;
+        height: 5px;
+        margin: 8px auto;
+        border-radius: 3px;
+        background: rgba(148, 163, 184, 0.55);
+      }
+      .verdict {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .verdict-icon {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+      }
+      .verdict-icon svg {
+        width: 26px;
+        height: 26px;
+      }
+      .verdict.good .verdict-icon {
+        background: rgba(52, 211, 153, 0.16);
+        color: var(--green);
+      }
+      .verdict.warn .verdict-icon {
+        background: rgba(251, 191, 36, 0.16);
+        color: var(--amber);
+      }
+      .verdict h1 {
+        margin: 0;
+        font-size: 21px;
+        line-height: 1.2;
+      }
+      .verdict p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0 2px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 6px 14px 6px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(30, 41, 59, 0.8);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .chip svg {
+        width: 18px;
+        height: 18px;
+      }
+      .chip.ok {
+        color: var(--green);
+      }
+      .chip.warn {
+        color: var(--amber);
+        border-color: rgba(251, 191, 36, 0.45);
+      }
+      .chip .go {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin: 12px 0;
+      }
+      .stat {
+        text-align: center;
+        padding: 8px 2px;
+        border-radius: 12px;
+        background: rgba(30, 41, 59, 0.65);
+      }
+      .stat b {
+        display: block;
+        font-size: 21px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+      }
+      .stat span {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .btn {
+        white-space: nowrap;
+        min-height: 52px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: rgba(51, 65, 85, 0.75);
+        font-size: 17px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 0 10px;
+      }
+      .btn svg {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+      .btn.primary {
+        grid-column: 1 / -1;
+        background: var(--primary);
+        border-color: transparent;
+      }
+      .btn:active {
+        filter: brightness(1.2);
+      }
+      .details {
+        margin-top: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      .details[hidden] {
+        display: none;
+      }
+      .details h2 {
+        font-size: 15px;
+        color: var(--muted);
+        font-weight: 600;
+        margin: 6px 0 8px;
+      }
+      .layers {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .layer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 46px;
+        padding: 0 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: rgba(30, 41, 59, 0.65);
+        font-size: 15px;
+        text-align: left;
+      }
+      .layer[aria-pressed='false'] {
+        opacity: 0.5;
+      }
+      .layer[aria-pressed='false'] .sw {
+        background: transparent !important;
+      }
+      .sw {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 2px solid currentColor;
+      }
+      .more-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .more-row .btn {
+        font-size: 16px;
+        min-height: 48px;
+        background: transparent;
+      }
+      .proto {
+        margin-top: 14px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px dashed rgba(148, 163, 184, 0.4);
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .proto a {
+        color: var(--text);
+        margin-right: 10px;
+        display: inline-block;
+        padding: 4px 0;
+      }
+      .proto a[aria-current='true'] {
+        font-weight: 700;
+        text-decoration: none;
+        color: var(--green);
+      }
+      .verdict p:empty {
+        display: none;
+      }
+      .foot {
+        margin: 10px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      /* Photo preview, above the card. */
+      .photo {
+        position: fixed;
+        left: 12px;
+        bottom: calc(var(--card-h) + 14px);
+        width: min(300px, calc(100vw - 88px));
+        border-radius: 16px;
+        overflow: hidden;
+        background: #111821;
+        border: 1px solid var(--line);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+      .photo[hidden] {
+        display: none;
+      }
+      .photo canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+      }
+      .photo .cap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 6px 6px 14px;
+        font-size: 15px;
+      }
+      .photo .round {
+        width: 44px;
+        height: 44px;
+      }
+
+      .toast {
+        position: fixed;
+        top: calc(72px + env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100vw - 32px);
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: #e2e8f0;
+        color: #0f172a;
+        font-size: 15px;
+        font-weight: 600;
+        opacity: 0;
+        transition: opacity 0.25s;
+        pointer-events: none;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+
+      /* Wider than tall (phone landscape, desktop): the card becomes a
+         side panel and the scene keeps the rest. */
+      @media (orientation: landscape) {
+        .card {
+          top: calc(68px + env(safe-area-inset-top));
+          left: calc(12px + env(safe-area-inset-left));
+          bottom: 12px;
+          right: auto;
+          width: 380px;
+          max-height: none;
+          border: 1px solid var(--line);
+          border-radius: 20px;
+          padding-bottom: 14px;
+        }
+        .handle {
+          display: none;
+        }
+        .verdict {
+          margin-top: 10px;
+        }
+        .fabs {
+          bottom: 16px;
+          right: calc(16px + env(safe-area-inset-right));
+        }
+        .hint {
+          left: calc(var(--card-w) + (100vw - var(--card-w)) / 2);
+        }
+        .photo {
+          left: calc(var(--card-w) + 12px);
+          bottom: 16px;
+        }
+      }
+      @media (orientation: landscape) and (max-height: 500px) {
+        .card {
+          top: calc(64px + env(safe-area-inset-top));
+          bottom: 8px;
+          width: 340px;
+        }
+        .fabs {
+          flex-direction: row;
+          bottom: 10px;
+        }
+        .fab-label {
+          display: none;
+        }
+      }
+      /* Short landscape (a phone on its side): the card drops the title
+         bar and tightens so the actions stay on screen without scrolling. */
+      @media (orientation: landscape) and (max-height: 500px) {
+        .title-pill {
+          display: none;
+        }
+        .card {
+          top: calc(8px + env(safe-area-inset-top));
+          padding-top: 2px;
+        }
+        .verdict h1 {
+          font-size: 18px;
+        }
+        .verdict-icon {
+          width: 36px;
+          height: 36px;
+        }
+        .chips {
+          margin-top: 8px;
+        }
+        .chip {
+          min-height: 38px;
+          font-size: 14px;
+        }
+        .stats {
+          margin: 8px 0;
+        }
+        .stat {
+          padding: 4px 2px;
+        }
+        .stat b {
+          font-size: 18px;
+        }
+        .btn {
+          min-height: 46px;
+          font-size: 16px;
+        }
+        .actions .btn:not(.primary) svg {
+          display: none;
+        }
+        .hint {
+          top: calc(14px + env(safe-area-inset-top));
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="scene" aria-label="3D view of the recorded walk"></div>
+    <div id="scene-status">Building 3D view...</div>
+    <div id="tags"></div>
+
+    <div class="topbar">
+      <div class="title-pill">
+        Saved on this device <span class="muted" id="when"></span>
+      </div>
+      <button
+        class="round"
+        id="compass"
+        aria-label="Turn the view to face north"
+        title="Face north"
+      >
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+          <path d="M15 3 L20 15 L15 13 L10 15 Z" fill="#f87171" />
+          <path d="M15 27 L20 15 L15 17 L10 15 Z" fill="#cbd5e1" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="hint" id="hint"></div>
+
+    <div class="fabs">
+      <button class="round" id="btn-view" aria-label="Top view">
+        <span class="fab-label" id="view-label">Top view</span>
+        <svg
+          id="view-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        ></svg>
+      </button>
+      <button class="round" id="btn-fit" aria-label="Show the whole walk">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path
+            d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div class="photo" id="photo" hidden>
+      <canvas id="photo-canvas" width="320" height="200"></canvas>
+      <div class="cap">
+        <span id="photo-cap"></span>
+        <button class="round" id="photo-close" aria-label="Close photo">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6 6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <section class="card" id="card" aria-label="Recording summary">
+      <button
+        class="handle"
+        id="handle"
+        aria-expanded="false"
+        aria-controls="details"
+        aria-label="Show more details"
+      ></button>
+      <div class="verdict" id="verdict">
+        <div class="verdict-icon" id="verdict-icon" aria-hidden="true"></div>
+        <div>
+          <h1 id="verdict-title"></h1>
+          <p id="verdict-sub"></p>
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="stats">
+        <div class="stat"><b id="s-duration"></b><span>Duration</span></div>
+        <div class="stat"><b id="s-distance"></b><span>Distance</span></div>
+        <div class="stat"><b id="s-photos"></b><span>Photos</span></div>
+        <div class="stat"><b id="s-points"></b><span>Points</span></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" data-fake="Share sheet would open">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Save or share
+        </button>
+        <button class="btn" data-fake="Would go back to the setup screen">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3" fill="currentColor" />
+          </svg>
+          New recording
+        </button>
+        <button class="btn" data-fake="Would open this recording in the editor">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Open in editor
+        </button>
+      </div>
+
+      <div class="details" id="details" hidden>
+        <h2>Show in the view</h2>
+        <div class="layers" id="layers"></div>
+        <div class="more-row">
+          <button class="btn" data-fake="Log copied (prototype)">
+            Copy log
+          </button>
+          <button class="btn" data-fake="Would show the full logs">
+            Full logs
+          </button>
+        </div>
+        <div class="proto" id="proto"></div>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+      // ---------------------------------------------------------------
+      // Synthetic recording. Everything below is made up in code from a
+      // fixed seed, so every load shows the same walk. Query parameters:
+      //   ?case=gap|clean|open  one tracking gap (default), no gap, or a
+      //                         walk whose start and end did not meet
+      //   ?scale=1..20          a walk N times as long, with N times the
+      //                         points and photos, to check long recordings
+      // ---------------------------------------------------------------
+      const params = new URLSearchParams(location.search);
+      const CASES = ['gap', 'clean', 'open'];
+      const CASE = CASES.includes(params.get('case'))
+        ? params.get('case')
+        : 'gap';
+      const SCALE = Math.min(
+        20,
+        Math.max(1, Math.round(Number(params.get('scale')) || 1))
+      );
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a = (a + 0x6d2b79f5) >>> 0;
+          let t = a;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32(7 + SCALE);
+
+      const STEP = 0.5; // metres between path samples
+      const WALK_SPEED = 1.25; // metres per second
+      const PHOTO_PAUSE = 4; // seconds standing still per photo
+
+      function makeWalk() {
+        const target = 150 * SCALE;
+        const shape = (th) =>
+          1 + 0.3 * Math.cos(2 * th) + 0.07 * Math.sin(3 * th + 0.6);
+        const at = (th, R) => {
+          const r = R * shape(th);
+          return [r * Math.cos(th), r * Math.sin(th)];
+        };
+        // Perimeter at R = 1, then scale R so the loop is `target` long.
+        const M = 4000;
+        let per = 0;
+        let prev = at(0, 1);
+        for (let k = 1; k <= M; k++) {
+          const p = at((2 * Math.PI * k) / M, 1);
+          per += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+          prev = p;
+        }
+        const R = target / per;
+        // Where the walker stops, short of the start: about 1.3 m for a
+        // closed loop, about 8 m for the "open" case.
+        const shortBy = CASE === 'open' ? 8 : 1.3;
+        const endTheta = 2 * Math.PI - shortBy / (R * shape(0));
+
+        const raw = [];
+        let s = 0;
+        let next = 0;
+        prev = at(0, R);
+        const fine = M * SCALE;
+        for (let k = 0; k <= fine; k++) {
+          const th = (endTheta * k) / fine;
+          const p = at(th, R);
+          s += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+          prev = p;
+          if (s >= next) {
+            raw.push({ x: p[0], z: -p[1], s });
+            next += STEP;
+          }
+        }
+
+        // A gentle wobble sideways and a slight slope, so it reads as a walk.
+        const ph = [rand() * 6, rand() * 6, rand() * 6];
+        const n = raw.length;
+        for (let i = 0; i < n; i++) {
+          const a = raw[Math.max(0, i - 1)];
+          const b = raw[Math.min(n - 1, i + 1)];
+          let tx = b.x - a.x;
+          let tz = b.z - a.z;
+          const tl = Math.hypot(tx, tz) || 1;
+          tx /= tl;
+          tz /= tl;
+          const w =
+            0.35 * Math.sin(raw[i].s / 7 + ph[0]) +
+            0.18 * Math.sin(raw[i].s / 2.3 + ph[1]);
+          raw[i].x += -tz * w;
+          raw[i].z += tx * w;
+          raw[i].y = 0.5 * Math.sin((2 * Math.PI * raw[i].s) / target + ph[2]);
+          raw[i].tx = tx;
+          raw[i].tz = tz;
+        }
+
+        // Tracking gap: 7 m without poses at 38 % of the walk; after it
+        // the path resumes with a small jump that fades out over ~20 m.
+        let gap = null;
+        if (CASE === 'gap') {
+          const g0 = Math.floor(0.38 * n);
+          const g1 = g0 + Math.round(7 / STEP);
+          gap = { from: g0, to: g1 };
+          const jx = 0.9;
+          const jz = -0.6;
+          for (let i = g1; i < n; i++) {
+            const f = Math.exp(-(raw[i].s - raw[g1].s) / 18);
+            raw[i].x += jx * f;
+            raw[i].z += jz * f;
+          }
+        }
+
+        // Photo spots, spread along the walk and never in the gap.
+        const photoCount = 5 * SCALE;
+        const photos = [];
+        for (let k = 0; k < photoCount; k++) {
+          let i = Math.floor(((k + 0.15 + rand() * 0.6) / photoCount) * n);
+          i = Math.min(n - 2, Math.max(1, i));
+          if (gap && i >= gap.from - 4 && i <= gap.to + 4) i = gap.to + 50;
+          photos.push(i);
+        }
+        photos.sort((a, b) => a - b);
+
+        // Time stamps: walking speed plus a pause at each photo.
+        let pauses = 0;
+        let pk = 0;
+        for (let i = 0; i < n; i++) {
+          while (pk < photos.length && photos[pk] <= i) {
+            pauses += PHOTO_PAUSE;
+            pk++;
+          }
+          raw[i].t = raw[i].s / WALK_SPEED + pauses;
+        }
+
+        // Loop closures: where the tracking recognised a place it had
+        // seen before. The end meets the start, and one link across.
+        const loops = [];
+        if (CASE !== 'open') loops.push([n - 1, 2]);
+        let best = null;
+        for (let i = Math.floor(0.12 * n); i < 0.3 * n; i += 2) {
+          for (let j = Math.floor(0.6 * n); j < 0.9 * n; j += 2) {
+            const d = Math.hypot(raw[i].x - raw[j].x, raw[i].z - raw[j].z);
+            if (!best || d < best.d) best = { i, j, d };
+          }
+        }
+        loops.push([best.i, best.j]);
+
+        const length = raw[n - 1].s;
+        const endGap = Math.hypot(
+          raw[n - 1].x - raw[0].x,
+          raw[n - 1].z - raw[0].z
+        );
+        return { pts: raw, gap, photos, loops, length, endGap };
+      }
+
+      function makeCloud(walk, count) {
+        const { pts, gap } = walk;
+        const n = pts.length;
+        const tracked = [];
+        for (let i = 0; i < n; i++) {
+          if (!gap || i < gap.from || i > gap.to) tracked.push(i);
+        }
+        // Outward normal: away from the centre of the walk.
+        let cx = 0;
+        let cz = 0;
+        for (const p of pts) {
+          cx += p.x;
+          cz += p.z;
+        }
+        cx /= n;
+        cz /= n;
+        const pos = new Float32Array(count * 3);
+        const col = new Float32Array(count * 3);
+        const low = new THREE.Color('#4b6584');
+        const high = new THREE.Color('#e2ecf7');
+        const ground = new THREE.Color('#3a4656');
+        const tmp = new THREE.Color();
+        for (let k = 0; k < count; k++) {
+          const p = pts[tracked[Math.floor(rand() * tracked.length)]];
+          let nx = -p.tz;
+          let nz = p.tx;
+          if (nx * (p.x - cx) + nz * (p.z - cz) < 0) {
+            nx = -nx;
+            nz = -nz;
+          }
+          const r = rand();
+          let off;
+          let h;
+          if (r < 0.58) {
+            // Facades on the outside of the loop.
+            off = 5 + 1.6 * Math.sin(p.s / 23) + rand() * 1.2;
+            h = Math.pow(rand(), 1.5) * 8;
+          } else if (r < 0.82) {
+            // Trees and objects in the middle.
+            off = -(3.5 + rand() * 4);
+            h = Math.pow(rand(), 0.8) * 4.5;
+          } else {
+            off = (rand() - 0.5) * 6;
+            h = 0;
+          }
+          const along = (rand() - 0.5) * 0.9;
+          pos[k * 3] = p.x + nx * off + p.tx * along;
+          pos[k * 3 + 1] = p.y + h + (h === 0 ? -0.05 : 0);
+          pos[k * 3 + 2] = p.z + nz * off + p.tz * along;
+          if (h === 0) tmp.copy(ground);
+          else tmp.copy(low).lerp(high, Math.min(1, h / 7));
+          col[k * 3] = tmp.r;
+          col[k * 3 + 1] = tmp.g;
+          col[k * 3 + 2] = tmp.b;
+        }
+        return { pos, col, count };
+      }
+
+      const walk = makeWalk();
+      const cloud = makeCloud(walk, 4000 * SCALE);
+
+      // ---------------------------------------------------------------
+      // Summary card
+      // ---------------------------------------------------------------
+      const $ = (id) => document.getElementById(id);
+      const fmtTime = (sec) => {
+        const m = Math.floor(sec / 60);
+        const s = Math.round(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+      };
+      const pts = walk.pts;
+      const last = pts.length - 1;
+      const gapSeconds = walk.gap
+        ? Math.round(pts[walk.gap.to].t - pts[walk.gap.from].t)
+        : 0;
+      const loopClosed = CASE !== 'open';
+
+      $('when').textContent = '· 14:32';
+      $('s-duration').textContent = fmtTime(pts[last].t);
+      $('s-distance').textContent =
+        walk.length >= 1000
+          ? `${(walk.length / 1000).toFixed(1)} km`
+          : `${Math.round(walk.length)} m`;
+      $('s-photos').textContent = String(walk.photos.length);
+      $('s-points').textContent =
+        cloud.count >= 10000
+          ? `${Math.round(cloud.count / 1000)}k`
+          : cloud.count.toLocaleString('en-US');
+
+      const ICON = {
+        check:
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+        warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>',
+        top: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M15 4v16M4 9h16M4 15h16" stroke-width="1.4"/>',
+        cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" stroke-linejoin="round"/>',
+      };
+
+      const warnNow = CASE !== 'clean';
+      $('verdict').className = `verdict ${warnNow ? 'warn' : 'good'}`;
+      $('verdict-icon').innerHTML = warnNow ? ICON.warn : ICON.check;
+      if (CASE === 'gap') {
+        $('verdict-title').textContent = 'Good, with one short gap';
+        $('verdict-sub').textContent = '';
+      } else if (CASE === 'clean') {
+        $('verdict-title').textContent = 'Good recording';
+        $('verdict-sub').textContent = '';
+      } else {
+        $('verdict-title').textContent = 'Start and end did not meet';
+        $('verdict-sub').textContent =
+          'Fine to keep. Next time, end where you started.';
+      }
+
+      const chips = [];
+      if (walk.gap) {
+        chips.push({
+          cls: 'warn',
+          icon: ICON.warn,
+          text: `Gap · ${gapSeconds} s`,
+          focus: 'gap',
+        });
+      } else {
+        chips.push({ cls: 'ok', icon: ICON.check, text: 'Tracking held' });
+      }
+      if (loopClosed) {
+        chips.push({
+          cls: 'ok',
+          icon: ICON.check,
+          text: 'Loop closed',
+          focus: 'start',
+        });
+      } else {
+        chips.push({
+          cls: 'warn',
+          icon: ICON.warn,
+          text: `Ends ${Math.round(walk.endGap)} m apart`,
+          focus: 'start',
+        });
+      }
+      $('chips').innerHTML = chips
+        .map(
+          (c) =>
+            `<button class="chip ${c.cls}" ${c.focus ? `data-focus="${c.focus}"` : 'disabled'}>${c.icon}${c.text}${c.focus ? '<span class="go" aria-hidden="true">›</span>' : ''}</button>`
+        )
+        .join('');
+
+      // Prototype switches: other synthetic recordings.
+      const link = (key, value, label) => {
+        const q = new URLSearchParams(location.search);
+        q.set(key, value);
+        const cur = (key === 'case' ? CASE : String(SCALE)) === String(value);
+        return `<a href="?${q}" aria-current="${cur}">${label}</a>`;
+      };
+      $('proto').innerHTML =
+        `Prototype data: ${link('case', 'gap', 'One gap')}${link('case', 'clean', 'Clean')}${link('case', 'open', 'Ends apart')}<br>` +
+        `Length: ${link('scale', 1, '150 m')}${link('scale', 10, '1.5 km')}${link('scale', 20, '3 km')}`;
+
+      const toastEl = $('toast');
+      let toastTimer = 0;
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+      document
+        .querySelectorAll('[data-fake]')
+        .forEach((b) =>
+          b.addEventListener('click', () => toast(b.dataset.fake))
+        );
+
+      const card = $('card');
+      const details = $('details');
+      $('handle').addEventListener('click', () => {
+        const open = details.hidden;
+        details.hidden = !open;
+        $('handle').setAttribute('aria-expanded', String(open));
+        $('handle').setAttribute(
+          'aria-label',
+          open ? 'Show fewer details' : 'Show more details'
+        );
+        // The free area changed size: lay out at once and fit the walk.
+        if (window.__ready) {
+          dismissHint();
+          layout();
+          fitAll();
+        }
+      });
+
+      const hint = $('hint');
+      hint.textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Drag to turn · double-tap, slide to zoom'
+        : 'Drag to turn · scroll to zoom';
+
+      // ---------------------------------------------------------------
+      // 3D scene. Built one frame after the card, so the summary is on
+      // screen at once even when a long walk takes a moment to build.
+      // ---------------------------------------------------------------
+      const host = $('scene');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+      } catch (err) {
+        $('scene-status').textContent =
+          '3D view is not available on this device.';
+        throw err;
+      }
+      // Pixel ratio capped at 2, and lowered in steps of 0.5 (to 1 at
+      // least) when frames stay slow while the view moves, so a weak GPU
+      // gets a softer image instead of a stuttering one.
+      let pixelRatio = Math.min(devicePixelRatio, 2);
+      renderer.setPixelRatio(pixelRatio);
+      host.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#0b1016');
+      const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 5000);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.12;
+      controls.enablePan = true;
+      controls.screenSpacePanning = false;
+      controls.rotateSpeed = 0.9;
+      controls.maxPolarAngle = THREE.MathUtils.degToRad(84);
+      controls.minDistance = 6;
+      controls.touches = {
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      };
+
+      scene.add(new THREE.HemisphereLight('#dbeafe', '#1e293b', 1.6));
+      const sun = new THREE.DirectionalLight('#ffffff', 1.5);
+      sun.position.set(30, 60, 20);
+      scene.add(sun);
+
+      const layers = {
+        path: new THREE.Group(),
+        cloud: new THREE.Group(),
+        photos: new THREE.Group(),
+        loops: new THREE.Group(),
+        gap: new THREE.Group(),
+      };
+      Object.values(layers).forEach((g) => scene.add(g));
+
+      const v3 = (p, lift = 0) => new THREE.Vector3(p.x, p.y + lift, p.z);
+      const LIFT = 0.3;
+
+      // Bounds of the walk.
+      const box = new THREE.Box3();
+      pts.forEach((p) => box.expandByPoint(v3(p)));
+      const centre = box.getCenter(new THREE.Vector3());
+      const radius = box.getSize(new THREE.Vector3()).length() / 2;
+
+      function buildScene() {
+        // Ground: a soft dark disc and a faint 5 m grid.
+        const gc = document.createElement('canvas');
+        gc.width = gc.height = 256;
+        const g2 = gc.getContext('2d');
+        const grad = g2.createRadialGradient(128, 128, 10, 128, 128, 128);
+        grad.addColorStop(0, 'rgba(36,48,64,1)');
+        grad.addColorStop(0.7, 'rgba(24,33,45,0.8)');
+        grad.addColorStop(1, 'rgba(11,16,22,0)');
+        g2.fillStyle = grad;
+        g2.fillRect(0, 0, 256, 256);
+        const groundY = box.min.y - 0.1;
+        const disc = new THREE.Mesh(
+          new THREE.CircleGeometry(radius * 1.8, 64),
+          new THREE.MeshBasicMaterial({
+            map: new THREE.CanvasTexture(gc),
+            transparent: true,
+            depthWrite: false,
+          })
+        );
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.set(centre.x, groundY - 0.02, centre.z);
+        scene.add(disc);
+        const gridSize = Math.ceil((radius * 2.6) / 10) * 10;
+        const grid = new THREE.GridHelper(
+          gridSize,
+          gridSize / 5,
+          '#334155',
+          '#1f2a37'
+        );
+        grid.material.transparent = true;
+        grid.material.opacity = 0.45;
+        grid.position.set(centre.x, groundY, centre.z);
+        scene.add(grid);
+
+        // Path: a tube coloured from blue (start) to violet (end).
+        const cStart = new THREE.Color('#60a5fa');
+        const cEnd = new THREE.Color('#c084fc');
+        const pathMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.45,
+          metalness: 0.05,
+        });
+        const segs = walk.gap
+          ? [
+              [0, walk.gap.from],
+              [walk.gap.to, last],
+            ]
+          : [[0, last]];
+        const total = walk.length;
+        for (const [a, b] of segs) {
+          const vs = [];
+          for (let i = a; i <= b; i++) vs.push(v3(pts[i], LIFT));
+          const curve = new THREE.CatmullRomCurve3(vs);
+          curve.arcLengthDivisions = vs.length * 2;
+          const tubular = Math.max(8, vs.length);
+          const radial = 8;
+          const geo = new THREE.TubeGeometry(
+            curve,
+            tubular,
+            0.32 * Math.sqrt(SCALE),
+            radial
+          );
+          const colors = new Float32Array(geo.attributes.position.count * 3);
+          const c = new THREE.Color();
+          for (let i = 0; i <= tubular; i++) {
+            const s = pts[a].s + (i / tubular) * (pts[b].s - pts[a].s);
+            c.copy(cStart).lerp(cEnd, s / total);
+            for (let j = 0; j <= radial; j++) {
+              const k = (i * (radial + 1) + j) * 3;
+              colors[k] = c.r;
+              colors[k + 1] = c.g;
+              colors[k + 2] = c.b;
+            }
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          layers.path.add(new THREE.Mesh(geo, pathMat));
+        }
+
+        // Start and end pins.
+        const pin = (p, color) => {
+          const g = new THREE.Group();
+          const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+          const stem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
+            mat
+          );
+          stem.position.y = 1.2;
+          const head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.45, 20, 12),
+            mat
+          );
+          head.position.y = 2.6;
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.6, 0.85, 32),
+            new THREE.MeshBasicMaterial({
+              color,
+              transparent: true,
+              opacity: 0.7,
+              side: THREE.DoubleSide,
+            })
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.05;
+          g.add(stem, head, ring);
+          g.position.copy(v3(p));
+          layers.path.add(g);
+        };
+        pin(pts[0], '#34d399');
+        pin(pts[last], '#c084fc');
+
+        // Tracking gap: amber dashes across the jump.
+        if (walk.gap) {
+          const a = v3(pts[walk.gap.from], LIFT);
+          const b = v3(pts[walk.gap.to], LIFT);
+          const dir = b.clone().sub(a);
+          const len = dir.length();
+          dir.normalize();
+          const dashMat = new THREE.MeshBasicMaterial({ color: '#fbbf24' });
+          const dashes = Math.max(3, Math.round(len / 1.1));
+          const dashLen = (len / dashes) * 0.55;
+          const dashGeo = new THREE.CylinderGeometry(0.22, 0.22, dashLen, 8);
+          const q = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            dir
+          );
+          for (let k = 0; k < dashes; k++) {
+            const m = new THREE.Mesh(dashGeo, dashMat);
+            m.position.copy(a).addScaledVector(dir, ((k + 0.5) / dashes) * len);
+            m.quaternion.copy(q);
+            layers.gap.add(m);
+          }
+          const mark = new THREE.Mesh(
+            new THREE.RingGeometry(1.2, 1.5, 40),
+            new THREE.MeshBasicMaterial({
+              color: '#fbbf24',
+              transparent: true,
+              opacity: 0.6,
+              side: THREE.DoubleSide,
+            })
+          );
+          mark.rotation.x = -Math.PI / 2;
+          mark.position.copy(a.clone().add(b).multiplyScalar(0.5));
+          mark.position.y -= LIFT - 0.05;
+          layers.gap.add(mark);
+        }
+
+        // Loop closures: raised cyan arcs between the two places.
+        const loopMat = new THREE.MeshBasicMaterial({
+          color: '#2dd4bf',
+          transparent: true,
+          opacity: 0.85,
+        });
+        for (const [i, j] of walk.loops) {
+          const a = v3(pts[i], LIFT);
+          const b = v3(pts[j], LIFT);
+          const d = a.distanceTo(b);
+          const mid = a.clone().add(b).multiplyScalar(0.5);
+          mid.y += Math.max(2.5, d * 0.35);
+          const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+          layers.loops.add(
+            new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.12, 6), loopMat)
+          );
+          for (const p of [a, b]) {
+            const dot = new THREE.Mesh(
+              new THREE.SphereGeometry(0.3, 12, 8),
+              loopMat
+            );
+            dot.position.copy(p);
+            layers.loops.add(dot);
+          }
+        }
+
+        // Point cloud.
+        const cg = new THREE.BufferGeometry();
+        cg.setAttribute('position', new THREE.BufferAttribute(cloud.pos, 3));
+        cg.setAttribute('color', new THREE.BufferAttribute(cloud.col, 3));
+        layers.cloud.add(
+          new THREE.Points(
+            cg,
+            new THREE.PointsMaterial({
+              size: 0.28,
+              vertexColors: true,
+              sizeAttenuation: true,
+              transparent: true,
+              opacity: 0.9,
+            })
+          )
+        );
+
+        // Photo spots: round badges that keep their size on screen.
+        const pc = document.createElement('canvas');
+        pc.width = pc.height = 128;
+        const p2 = pc.getContext('2d');
+        p2.fillStyle = 'rgba(0,0,0,0.35)';
+        p2.beginPath();
+        p2.arc(64, 68, 58, 0, Math.PI * 2);
+        p2.fill();
+        p2.fillStyle = '#f8fafc';
+        p2.beginPath();
+        p2.arc(64, 64, 56, 0, Math.PI * 2);
+        p2.fill();
+        p2.fillStyle = '#0f172a';
+        p2.beginPath();
+        p2.roundRect(30, 46, 68, 46, 9);
+        p2.fill();
+        p2.fillRect(50, 38, 28, 12);
+        p2.fillStyle = '#f8fafc';
+        p2.beginPath();
+        p2.arc(64, 69, 15, 0, Math.PI * 2);
+        p2.fill();
+        p2.fillStyle = '#0f172a';
+        p2.beginPath();
+        p2.arc(64, 69, 9, 0, Math.PI * 2);
+        p2.fill();
+        const photoTex = new THREE.CanvasTexture(pc);
+        photoTex.colorSpace = THREE.SRGBColorSpace;
+        const photoMat = new THREE.SpriteMaterial({
+          map: photoTex,
+          sizeAttenuation: false,
+          depthTest: false,
+        });
+        const stemMat = new THREE.LineBasicMaterial({
+          color: '#e2e8f0',
+          transparent: true,
+          opacity: 0.6,
+        });
+        walk.photos.forEach((i) => {
+          const base = v3(pts[i], LIFT);
+          const top = base.clone();
+          top.y += 2.4;
+          const sp = new THREE.Sprite(photoMat);
+          sp.position.copy(top);
+          sp.renderOrder = 5;
+          const stem = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([base, top]),
+            stemMat
+          );
+          layers.photos.add(sp, stem);
+          photoSpots.push({ index: i, pos: top, sprite: sp, stem });
+        });
+      }
+
+      const photoSpots = [];
+
+      // Photo badges that would overlap an earlier one on screen are
+      // hidden, so a long walk zoomed out shows a readable subset.
+      const placed = [];
+      function declutterPhotos() {
+        if (!layers.photos.visible) return;
+        placed.length = 0;
+        const minGap = 40;
+        for (const spot of photoSpots) {
+          tmpV.copy(spot.pos).project(camera);
+          const x = ((tmpV.x + 1) / 2) * W;
+          const y = ((1 - tmpV.y) / 2) * H;
+          let free = tmpV.z <= 1;
+          for (let k = 0; free && k < placed.length; k += 2) {
+            if (
+              Math.abs(placed[k] - x) < minGap &&
+              Math.abs(placed[k + 1] - y) < minGap
+            ) {
+              free = false;
+            }
+          }
+          spot.sprite.visible = free;
+          spot.stem.visible = free;
+          if (free) placed.push(x, y);
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // Labels in the page that follow scene points.
+      // ---------------------------------------------------------------
+      const tagsHost = $('tags');
+      const tags = [];
+      function addTag(text, cls, pos) {
+        const el = document.createElement('div');
+        el.className = `tag ${cls}`;
+        el.textContent = text;
+        tagsHost.appendChild(el);
+        const t = { el, pos, layer: null };
+        tags.push(t);
+        return t;
+      }
+      if (loopClosed) {
+        addTag('Start · End', 'start', v3(pts[0]).setY(pts[0].y + 3.2));
+      } else {
+        addTag('Start', 'start', v3(pts[0]).setY(pts[0].y + 3.2));
+        // Below its pin, so it never covers the Start label.
+        addTag('End', 'end', v3(pts[last]).setY(pts[last].y + 0.3)).below =
+          true;
+      }
+      if (walk.gap) {
+        const g = v3(pts[walk.gap.from])
+          .add(v3(pts[walk.gap.to]))
+          .multiplyScalar(0.5);
+        g.y += 1.2;
+        addTag(`Tracking lost · ${gapSeconds} s`, 'gap', g).layer = 'gap';
+      }
+
+      // ---------------------------------------------------------------
+      // Layout: the card covers the bottom (portrait) or the left side
+      // (landscape); the camera's view offset keeps the walk centred in
+      // the part of the screen the card leaves free.
+      // ---------------------------------------------------------------
+      const landscape = matchMedia('(orientation: landscape)');
+      let W = 1;
+      let H = 1;
+      let coverBottom = 0;
+      let coverLeft = 0;
+      const TOP_BAR = 64;
+
+      function layout() {
+        W = innerWidth;
+        H = innerHeight;
+        const r = card.getBoundingClientRect();
+        if (landscape.matches) {
+          coverLeft = r.right;
+          coverBottom = 0;
+        } else {
+          coverLeft = 0;
+          coverBottom = Math.max(0, H - r.top);
+        }
+        document.documentElement.style.setProperty(
+          '--card-h',
+          `${coverBottom}px`
+        );
+        document.documentElement.style.setProperty(
+          '--card-w',
+          `${coverLeft}px`
+        );
+        renderer.setSize(W, H);
+        const fullW = W + coverLeft;
+        const fullH = H + coverBottom - TOP_BAR / 2;
+        camera.aspect = fullW / fullH;
+        // Shift the image so the centre of projection sits in the middle
+        // of the free area (below the top bar, beside or above the card).
+        camera.setViewOffset(fullW, fullH, 0, coverBottom - TOP_BAR / 2, W, H);
+        camera.updateProjectionMatrix();
+        // Photo badges: about 44 px on screen.
+        const px = 36;
+        const s = ((px / H) * 2) / camera.projectionMatrix.elements[5];
+        layers.photos.children.forEach((o) => {
+          if (o.isSprite) o.scale.set(s, s, 1);
+        });
+        requestRender();
+      }
+
+      function fitDistance(r) {
+        const fullH = H + coverBottom - TOP_BAR / 2;
+        const visW = W - coverLeft - 80;
+        const visH = H - coverBottom - TOP_BAR - 20;
+        const halfTan =
+          (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) *
+            Math.max(120, Math.min(visW, visH))) /
+          fullH;
+        return r / halfTan;
+      }
+
+      // ---------------------------------------------------------------
+      // Render on demand: a frame only while something moves, so a
+      // finished view costs nothing and a long walk never keeps the
+      // phone busy.
+      // ---------------------------------------------------------------
+      let rafId = 0;
+      let anim = null;
+      function requestRender() {
+        if (!rafId) rafId = requestAnimationFrame(frame);
+      }
+      const tmpV = new THREE.Vector3();
+      let movingSince = 0;
+      let slowFrames = 0;
+      function frame(now) {
+        rafId = 0;
+        if (movingSince) {
+          slowFrames = now - movingSince > 40 ? slowFrames + 1 : 0;
+          if (slowFrames >= 6 && pixelRatio > 1) {
+            pixelRatio = Math.max(1, pixelRatio - 0.5);
+            renderer.setPixelRatio(pixelRatio);
+            slowFrames = 0;
+          }
+        }
+        let more = false;
+        if (anim) more = stepAnim(now) || more;
+        if (controls.update()) more = true;
+        declutterPhotos();
+        renderer.render(scene, camera);
+        updateTags();
+        updateChrome();
+        movingSince = more ? now : 0;
+        if (more) requestRender();
+      }
+      function updateTags() {
+        for (const t of tags) {
+          const visible = !t.layer || layers[t.layer].visible;
+          tmpV.copy(t.pos).project(camera);
+          if (!visible || tmpV.z > 1 || Math.abs(tmpV.x) > 1.1) {
+            t.el.hidden = true;
+            continue;
+          }
+          t.el.hidden = false;
+          const x = ((tmpV.x + 1) / 2) * W;
+          const y = ((1 - tmpV.y) / 2) * H;
+          // Hidden under the top bar and the card.
+          if (y < 64 || y > H - coverBottom - 8 || x < coverLeft + 8) {
+            t.el.hidden = true;
+            continue;
+          }
+          const dy = t.below ? '10px' : 'calc(-100% - 6px)';
+          t.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${dy})`;
+        }
+      }
+
+      const compassSvg = document.querySelector('#compass svg');
+      const viewBtn = $('btn-view');
+      let lastTop = null;
+      function updateChrome() {
+        const az = controls.getAzimuthalAngle();
+        compassSvg.style.transform = `rotate(${az}rad)`;
+        const top = controls.getPolarAngle() < 0.25;
+        if (top !== lastTop) {
+          lastTop = top;
+          $('view-icon').innerHTML = top ? ICON.cube : ICON.top;
+          $('view-label').textContent = top ? '3D view' : 'Top view';
+          viewBtn.setAttribute('aria-label', top ? '3D view' : 'Top view');
+        }
+      }
+
+      // Camera moves: target, distance, polar and azimuth eased together.
+      const ease = (t) =>
+        t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const reduceMotion = matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      ).matches;
+      function flyTo({ target, distance, polar, azimuth }, ms = 700) {
+        const off = camera.position.clone().sub(controls.target);
+        const from = new THREE.Spherical().setFromVector3(off);
+        const to = new THREE.Spherical(
+          distance ?? from.radius,
+          polar ?? from.phi,
+          azimuth ?? from.theta
+        );
+        let dTheta = to.theta - from.theta;
+        dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
+        anim = {
+          t0: performance.now(),
+          ms: reduceMotion ? 1 : ms,
+          from,
+          dTheta,
+          to,
+          tFrom: controls.target.clone(),
+          tTo: (target ?? controls.target).clone(),
+        };
+        requestRender();
+      }
+      const sph = new THREE.Spherical();
+      function stepAnim(now) {
+        const k = Math.min(1, (now - anim.t0) / anim.ms);
+        const e = ease(k);
+        controls.target.lerpVectors(anim.tFrom, anim.tTo, e);
+        sph.set(
+          anim.from.radius + (anim.to.radius - anim.from.radius) * e,
+          Math.max(0.0001, anim.from.phi + (anim.to.phi - anim.from.phi) * e),
+          anim.from.theta + anim.dTheta * e
+        );
+        camera.position.setFromSpherical(sph).add(controls.target);
+        camera.lookAt(controls.target);
+        if (k >= 1) {
+          anim = null;
+          return false;
+        }
+        return true;
+      }
+
+      const VIEW_3D = { polar: 0.98, azimuth: -0.55 };
+      const groundCentre = () =>
+        new THREE.Vector3(centre.x, box.min.y, centre.z);
+      function fitAll(view = {}) {
+        flyTo({
+          target: groundCentre(),
+          distance: fitDistance(radius * 0.9),
+          ...view,
+        });
+      }
+
+      // ---------------------------------------------------------------
+      // Input: one finger turns (OrbitControls). One-finger zoom: double
+      // tap and slide up or down; a double tap without sliding zooms in.
+      // Two fingers pinch and pan; a mouse wheel zooms.
+      // ---------------------------------------------------------------
+      let hintTimer = setTimeout(() => hint.classList.add('gone'), 6000);
+      const dismissHint = () => {
+        clearTimeout(hintTimer);
+        hint.classList.add('gone');
+      };
+      controls.addEventListener('change', requestRender);
+      controls.addEventListener('start', () => {
+        anim = null;
+        dismissHint();
+      });
+
+      let lastTap = { t: 0, x: 0, y: 0 };
+      let press = null;
+      let zoomDrag = null;
+      host.addEventListener(
+        'pointerdown',
+        (e) => {
+          press = {
+            t: performance.now(),
+            x: e.clientX,
+            y: e.clientY,
+            id: e.pointerId,
+          };
+          const isDouble =
+            e.pointerType !== 'mouse' &&
+            press.t - lastTap.t < 320 &&
+            Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
+          if (isDouble) {
+            anim = null;
+            controls.enabled = false;
+            zoomDrag = {
+              y: e.clientY,
+              dist: camera.position.distanceTo(controls.target),
+              moved: false,
+            };
+            host.setPointerCapture(e.pointerId);
+            dismissHint();
+          }
+        },
+        { capture: true }
+      );
+      host.addEventListener('pointermove', (e) => {
+        if (!zoomDrag) return;
+        const dy = e.clientY - zoomDrag.y;
+        if (Math.abs(dy) > 6) zoomDrag.moved = true;
+        const d = THREE.MathUtils.clamp(
+          zoomDrag.dist * Math.exp(-dy * 0.009),
+          controls.minDistance,
+          controls.maxDistance
+        );
+        const off = camera.position.clone().sub(controls.target).setLength(d);
+        camera.position.copy(controls.target).add(off);
+        requestRender();
+      });
+      const endPress = (e) => {
+        if (zoomDrag) {
+          if (!zoomDrag.moved) {
+            flyTo(
+              {
+                distance: Math.max(controls.minDistance, zoomDrag.dist * 0.55),
+              },
+              350
+            );
+          }
+          zoomDrag = null;
+          controls.enabled = true;
+          lastTap = { t: 0, x: 0, y: 0 };
+          press = null;
+          return;
+        }
+        if (!press || e.type !== 'pointerup') {
+          press = null;
+          return;
+        }
+        const quick = performance.now() - press.t < 300;
+        const still = Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10;
+        if (quick && still) {
+          lastTap = { t: performance.now(), x: e.clientX, y: e.clientY };
+          tapAt(e.clientX, e.clientY);
+        }
+        press = null;
+      };
+      host.addEventListener('pointerup', endPress);
+      host.addEventListener('pointercancel', endPress);
+
+      // Tap a photo badge: show the photo and bring the spot closer.
+      function tapAt(x, y) {
+        if (!layers.photos.visible) return;
+        let best = null;
+        photoSpots.forEach((spot, k) => {
+          if (!spot.sprite.visible) return;
+          tmpV.copy(spot.pos).project(camera);
+          if (tmpV.z > 1) return;
+          const sx = ((tmpV.x + 1) / 2) * W;
+          const sy = ((1 - tmpV.y) / 2) * H;
+          const d = Math.hypot(sx - x, sy - y);
+          if (d < 34 && (!best || d < best.d)) best = { d, k };
+        });
+        if (best) showPhoto(best.k);
+      }
+
+      const photoBox = $('photo');
+      function showPhoto(k) {
+        const spot = photoSpots[k];
+        drawFakePhoto($('photo-canvas'), k);
+        $('photo-cap').textContent =
+          `Photo ${k + 1} of ${photoSpots.length} · ${fmtTime(pts[spot.index].t)}`;
+        photoBox.hidden = false;
+        flyTo({
+          target: spot.pos.clone().setY(pts[spot.index].y),
+          distance: 40,
+        });
+      }
+      $('photo-close').addEventListener('click', () => {
+        photoBox.hidden = true;
+      });
+
+      // A made-up photo: sky, facades and a path, tinted per spot.
+      function drawFakePhoto(cv, k) {
+        const r = mulberry32(100 + k);
+        const c = cv.getContext('2d');
+        const w = cv.width;
+        const h = cv.height;
+        const sky = c.createLinearGradient(0, 0, 0, h * 0.6);
+        const hue = 195 + r() * 30;
+        sky.addColorStop(0, `hsl(${hue} 55% 62%)`);
+        sky.addColorStop(1, `hsl(${hue} 45% 82%)`);
+        c.fillStyle = sky;
+        c.fillRect(0, 0, w, h);
+        let x = -10;
+        while (x < w) {
+          const bw = 40 + r() * 70;
+          const bh = 50 + r() * 80;
+          c.fillStyle = `hsl(${20 + r() * 30} ${15 + r() * 20}% ${45 + r() * 25}%)`;
+          c.fillRect(x, h * 0.62 - bh, bw, bh);
+          c.fillStyle = 'rgba(30,41,59,0.45)';
+          for (let wy = h * 0.62 - bh + 10; wy < h * 0.62 - 14; wy += 18) {
+            for (let wx = x + 8; wx < x + bw - 10; wx += 16)
+              c.fillRect(wx, wy, 8, 10);
+          }
+          x += bw + 4;
+        }
+        c.fillStyle = '#6b7280';
+        c.fillRect(0, h * 0.62, w, h);
+        c.fillStyle = '#9ca3af';
+        c.beginPath();
+        c.moveTo(w * 0.42, h * 0.62);
+        c.lineTo(w * 0.58, h * 0.62);
+        c.lineTo(w * 0.9, h);
+        c.lineTo(w * 0.1, h);
+        c.fill();
+      }
+
+      // Buttons.
+      viewBtn.addEventListener('click', () => {
+        dismissHint();
+        if (controls.getPolarAngle() < 0.25) fitAll(VIEW_3D);
+        else fitAll({ polar: 0.0001, azimuth: 0 });
+      });
+      $('btn-fit').addEventListener('click', () => {
+        dismissHint();
+        fitAll();
+      });
+      $('compass').addEventListener('click', () => flyTo({ azimuth: 0 }));
+      $('chips').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-focus]');
+        if (!b) return;
+        dismissHint();
+        if (b.dataset.focus === 'gap') {
+          layers.gap.visible = true;
+          syncLayerButtons();
+          const g = v3(pts[walk.gap.from])
+            .add(v3(pts[walk.gap.to]))
+            .multiplyScalar(0.5);
+          flyTo({ target: g, distance: 45, polar: 0.9 });
+        } else {
+          flyTo({ target: v3(pts[0]), distance: 45, polar: 0.9 });
+        }
+      });
+
+      const LAYERS = [
+        ['path', 'Walked path', '#a78bfa'],
+        ['cloud', 'Point cloud', '#cbd5e1'],
+        ['photos', 'Photos', '#f8fafc'],
+        ['loops', 'Loop closures', '#2dd4bf'],
+      ];
+      if (walk.gap) LAYERS.push(['gap', 'Tracking gap', '#fbbf24']);
+      $('layers').innerHTML = LAYERS.map(
+        ([key, label, color]) =>
+          `<button class="layer" data-layer="${key}" aria-pressed="true" style="color:${color}"><span class="sw" style="background:${color}"></span><span style="color:var(--text)">${label}</span></button>`
+      ).join('');
+      function syncLayerButtons() {
+        document.querySelectorAll('[data-layer]').forEach((b) => {
+          b.setAttribute(
+            'aria-pressed',
+            String(layers[b.dataset.layer].visible)
+          );
+        });
+      }
+      $('layers').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-layer]');
+        if (!b) return;
+        const g = layers[b.dataset.layer];
+        g.visible = !g.visible;
+        if (b.dataset.layer === 'photos' && !g.visible) photoBox.hidden = true;
+        syncLayerButtons();
+        requestRender();
+      });
+
+      new ResizeObserver(layout).observe(card);
+      addEventListener('resize', layout);
+      landscape.addEventListener('change', layout);
+
+      // Build after the card has painted, then open with a short move
+      // from the top view (the 2D map the user knows) into 3D.
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          const t0 = performance.now();
+          buildScene();
+          window.__buildMs = performance.now() - t0;
+          $('scene-status').remove();
+          layout();
+          controls.target.copy(groundCentre());
+          camera.position
+            .setFromSpherical(
+              new THREE.Spherical(fitDistance(radius * 0.9), 0.0001, 0)
+            )
+            .add(controls.target);
+          camera.lookAt(controls.target);
+          requestRender();
+          setTimeout(() => fitAll(VIEW_3D), reduceMotion ? 0 : 350);
+          window.__ready = true;
+        }, 0)
+      );
+
+      // Hooks for the frame-time check (read-only).
+      window.__proto = {
+        controls,
+        camera,
+        renderer,
+        requestRender,
+        showPhoto,
+        pixelRatio: () => pixelRatio,
+      };
+    </script>
+  </body>
+</html>
