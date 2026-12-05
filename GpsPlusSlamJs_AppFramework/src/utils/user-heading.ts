@@ -144,8 +144,11 @@ const IDENTITY_ROTATION: Quaternion = [0, 0, 0, 1];
  * while this value only changes when the alignment does (at a GPS fix).
  *
  * It is the negated world bearing of AR North under the alignment: exact for an
- * alignment that rotates about the vertical, and off only to second order in
- * any residual tilt of the alignment.
+ * alignment that rotates about the vertical, which is what the production
+ * solver fits (`ignoreYAxisForRotation`). For a level camera a residual tilt of
+ * the alignment moves the shown heading only to second order (under 1 degree
+ * at 10 degrees of tilt, pinned by a property test); for a pitched camera the
+ * error grows to first order in the tilt.
  */
 export function computeTrueNorthAzimuthDeg(
   alignmentMatrix?: Matrix4 | null

@@ -19,10 +19,14 @@ renderers cannot diverge again.
   2. fused SLAM+GPS polyline;
   3. alignment-snapshot polyline;
   4. optional user-position marker (`options.showUserPosition`) — a dot plus,
-     when `MapData.userHeadingDeg` is a finite bearing, a thin view-direction
-     line rotated to that absolute (true-north) heading.
+     when `MapData.userHeadingDeg` is a finite bearing and
+     `options.showUserHeading` is not `false`, a thin view-direction line
+     rotated to that absolute (true-north) heading.
      Returns `{ layers, bounds }`.
-- `DrawMapDataOptions` — `{ showUserPosition?: boolean }` (default off).
+- `DrawMapDataOptions`: `{ showUserPosition?: boolean; showUserHeading?:
+boolean }`. `showUserPosition` defaults off; `showUserHeading` defaults on,
+  and the heading-up overlay turns it off (its map turns with the live camera
+  while the line holds the heading of the last GPS fix).
 - `DrawnMapData` — `{ layers: L.Layer[]; bounds: L.LatLngBounds }`.
 - (internal) `USER_HEADING_LINE_LENGTH_PX = 28` — fixed pixel length of the
   heading line; module-private styling detail, not exported.
@@ -69,4 +73,5 @@ if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
 - [map-overlay-draw.test.ts](map-overlay-draw.test.ts) — draw order, per-layer
   styles/coordinates, bounds accumulation, returned layers, the optional user
   marker, and the heading line (rotated when `userHeadingDeg` is set, dot-only
-  when null/absent), against a recording Leaflet mock.
+  when null/absent or when `showUserHeading` is false), against a recording
+  Leaflet mock.

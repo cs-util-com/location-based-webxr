@@ -15,7 +15,8 @@
  *   2. the fused (SLAM+GPS) polyline;
  *   3. the alignment-snapshot polyline;
  *   4. (optional) a user-position marker — a dot plus, when `userHeadingDeg`
- *      is set, a thin view-direction line rotated to that true-north bearing.
+ *      is set and `showUserHeading` is not false, a thin view-direction line
+ *      rotated to that true-north bearing.
  *
  * SCOPE: this module draws only the genuinely-shared SLAM/GPS trajectory
  * layers. Reference-point markers are a RECORDER concept and are drawn by the
@@ -68,11 +69,19 @@ const USER_HEADING_LINE_LENGTH_PX = 28;
  * dot and rotated by CSS, so North (0°) points up and the line keeps a fixed
  * pixel length regardless of map zoom. A null/undefined/non-finite heading
  * yields the dot alone (Finding 2: fallback when the camera is near-vertical or
- * before the first alignment solve).
+ * before the first alignment solve). `showHeading = false` also yields the dot
+ * alone.
  */
-function buildUserMarkerHtml(headingDeg: number | null | undefined): string {
+function buildUserMarkerHtml(
+  headingDeg: number | null | undefined,
+  showHeading: boolean
+): string {
   const dot = `<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:${USER_POSITION_COLOR};width:14px;height:14px;border-radius:50%;border:2px solid white;"></div>`;
-  if (typeof headingDeg !== 'number' || !Number.isFinite(headingDeg)) {
+  if (
+    !showHeading ||
+    typeof headingDeg !== 'number' ||
+    !Number.isFinite(headingDeg)
+  ) {
     return dot;
   }
   const line = `<div style="position:absolute;left:50%;top:50%;transform:rotate(${headingDeg}deg);"><div class="map-overlay-user-heading" style="position:absolute;left:-1px;bottom:0;width:2px;height:${USER_HEADING_LINE_LENGTH_PX}px;background:${USER_POSITION_COLOR};"></div></div>`;
@@ -91,6 +100,12 @@ export interface DrawMapDataOptions {
    * default — the summary map shows the path only; the live overlay opts in.
    */
   showUserPosition?: boolean;
+  /**
+   * Draw the view-direction line on the user marker when `userHeadingDeg` is
+   * set. On by default. The heading-up overlay turns it off: its map turns
+   * with the live camera, while the line holds the heading of the last GPS fix.
+   */
+  showUserHeading?: boolean;
 }
 
 /** Result of {@link drawMapData}: the created layers and accumulated bounds. */
@@ -180,7 +195,10 @@ export function drawMapData(
   if (options.showUserPosition && data.userPosition) {
     const icon = L.divIcon({
       className: 'map-overlay-user-position',
-      html: buildUserMarkerHtml(data.userHeadingDeg),
+      html: buildUserMarkerHtml(
+        data.userHeadingDeg,
+        options.showUserHeading !== false
+      ),
       iconSize: [18, 18],
       iconAnchor: [9, 9],
     });

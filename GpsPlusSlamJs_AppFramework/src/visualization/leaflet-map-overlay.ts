@@ -394,14 +394,19 @@ export class LeafletMapOverlay {
    * Enable/disable heading-up rotation at runtime (e.g. from a settings flag
    * read at Enter-AR). When disabled, the map snaps back to the north-up
    * baseline immediately. Position follows the parent via the scene graph, so
-   * this only governs the in-plane yaw.
+   * this governs the in-plane yaw, plus the heading line on the user marker,
+   * which is drawn in north-up mode only (see `drawTrajectory`).
    */
   setHeadingUpEnabled(enabled: boolean): void {
+    const changed = this.headingUp !== enabled;
     this.headingUp = enabled;
     if (!enabled) {
       this.currentNorthAzDeg = null;
       // Restore the north-up baseline tilt (no yaw).
       this.cssObject?.rotation.set(-Math.PI / 2, 0, 0);
+    }
+    if (changed) {
+      this.drawTrajectory();
     }
   }
 
@@ -616,6 +621,12 @@ export class LeafletMapOverlay {
   /**
    * Redraw the trajectory layers from {@link latestMapData} via the shared
    * {@link drawMapData} routine, removing any layers from the previous draw.
+   *
+   * The user marker's heading line is drawn in north-up mode only. It holds
+   * the heading of the last GPS fix relative to the map's north edge; in
+   * heading-up mode the map turns with the live camera between fixes, so the
+   * line would point where the user faced at the fix rather than ahead. There,
+   * straight ahead on the map already is the heading.
    */
   private drawTrajectory(): void {
     if (!this.leafletMap || !this.latestMapData) {
@@ -626,6 +637,7 @@ export class LeafletMapOverlay {
     }
     this.trajectoryLayers = drawMapData(this.leafletMap, this.latestMapData, {
       showUserPosition: true,
+      showUserHeading: !this.headingUp,
     }).layers;
   }
 

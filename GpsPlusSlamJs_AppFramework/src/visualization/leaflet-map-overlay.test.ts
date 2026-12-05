@@ -1170,6 +1170,52 @@ describe('LeafletMapOverlay', () => {
       overlay.dispose();
     });
 
+    /** HTML of the user-position divIcon from the latest draw. */
+    function lastUserIconHtml(): string {
+      const opts = vi.mocked(L.divIcon).mock.calls.at(-1)?.[0] as {
+        html?: string;
+      };
+      return String(opts.html);
+    }
+
+    // Why: the heading line is drawn relative to the map's north edge with the
+    // heading of the last GPS fix. While the heading-up map turns with the live
+    // camera, that line would point where the user faced at the fix, not ahead
+    // (90 degrees off after a quarter turn between fixes). Heading-up mode
+    // therefore draws the dot without the line: straight ahead is the heading.
+    it('draws the user dot without the per-fix heading line', () => {
+      const { overlay } = showOverlayWithParent(true);
+      vi.mocked(L.divIcon).mockClear();
+      overlay.render({
+        ...sampleMapData(),
+        userHeadingDeg: 123,
+        trueNorthAzimuthDeg: 40,
+      });
+
+      expect(lastUserIconHtml()).not.toContain('map-overlay-user-heading');
+      overlay.dispose();
+    });
+
+    // Why: the line must come back (and go away) when the mode is switched at
+    // runtime, without waiting for the next GPS fix to redraw the marker.
+    it('redraws the heading line when heading-up is switched at runtime', () => {
+      const { overlay } = showOverlayWithParent(true);
+      overlay.render({
+        ...sampleMapData(),
+        userHeadingDeg: 123,
+        trueNorthAzimuthDeg: 40,
+      });
+
+      vi.mocked(L.divIcon).mockClear();
+      overlay.setHeadingUpEnabled(false);
+      expect(lastUserIconHtml()).toContain('rotate(123');
+
+      vi.mocked(L.divIcon).mockClear();
+      overlay.setHeadingUpEnabled(true);
+      expect(lastUserIconHtml()).not.toContain('map-overlay-user-heading');
+      overlay.dispose();
+    });
+
     // Why: `updatePosition` documents itself as "a no-op when ... the map is not
     // shown", but `hide()` only DETACHES the CSS3DObject (`removeCssObject`) — it
     // never nulls the field — so the old guard (which checked only `cssObject`)
@@ -1256,12 +1302,10 @@ describe('LeafletMapOverlay', () => {
     // Why (the regression guard for the whole bug class): for ANY camera pose
     // and alignment yaw, with the map data built the way the app builds it, the
     // bearing the map shows ahead of the camera must equal the user heading of
-    // that pose, and the heading line (drawn at `userHeadingDeg` inside the
-    // divIcon) must land at the camera-forward azimuth, which the live camera
-    // projects to screen-up. A sign or frame error in true north, the yaw or the
-    // line breaks one of the two. `dt = 1` clamps the lerp alpha to 1, so the
-    // yaw snaps to the target each iteration (one reused overlay).
-    it('property: the map shows the live heading ahead of the camera, and the heading line lands at camera-forward (→ up)', () => {
+    // that pose. A sign or frame error in true north or the yaw breaks it.
+    // `dt = 1` clamps the lerp alpha to 1, so the yaw snaps to the target each
+    // iteration (one reused overlay).
+    it('property: the map shows the heading of the camera pose ahead of the camera', () => {
       const { overlay, parent, camera } = showOverlayWithParent(true);
       expect(() =>
         fc.assert(
@@ -1280,10 +1324,8 @@ describe('LeafletMapOverlay', () => {
               const heading = data.userHeadingDeg;
               if (typeof heading !== 'number') return false;
               const map = parent.children[0];
-              if (circularDiffDeg(shownHeadingDeg(map, camera), heading) > 0.5)
-                return false;
               return (
-                circularDiffDeg(northEdgeAzDeg(map) + heading, viewAz) <= 0.5
+                circularDiffDeg(shownHeadingDeg(map, camera), heading) <= 0.5
               );
             }
           ),

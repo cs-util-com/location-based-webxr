@@ -350,4 +350,53 @@ describe('computeTrueNorthAzimuthDeg', () => {
       )
     ).not.toThrow();
   });
+
+  // Why: the production solver aligns about the vertical only, but a residual
+  // tilt must not throw a level camera's shown heading far off. A tilt by e
+  // moves the azimuth of a horizontal direction by at most about e^2/4 rad
+  // (0.44 degrees at e = 10 degrees); the camera bearing and true north can
+  // each move that much, so their difference stays within 1 degree.
+  it('property: a level camera is off by under 1 degree with up to 10 degrees of alignment tilt', () => {
+    const maxTilt = (10 * Math.PI) / 180;
+    expect(() =>
+      fc.assert(
+        fc.property(
+          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
+          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
+          fc.double({ min: -maxTilt, max: maxTilt, noNaN: true }),
+          fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
+          (yaw, alignYaw, tilt, tiltAxisAz) => {
+            const rotation = quatForwardTo([Math.cos(yaw), 0, Math.sin(yaw)]);
+            const tiltAxis: vec3 = [
+              Math.cos(tiltAxisAz),
+              0,
+              Math.sin(tiltAxisAz),
+            ];
+            const tiltM = mat4.fromRotation(mat4.create(), tilt, tiltAxis);
+            const m = mat4.multiply(
+              mat4.create(),
+              tiltM,
+              mat4.fromYRotation(mat4.create(), alignYaw)
+            );
+            const alignmentMatrix = Array.from(m) as unknown as Matrix4;
+
+            const heading = computeUserHeadingDeg({
+              odometryRotation: rotation,
+              alignmentMatrix,
+            });
+            const arBearing = computeUserHeadingDeg({
+              odometryRotation: rotation,
+              alignmentMatrix: IDENTITY_MAT4,
+            });
+            const north = computeTrueNorthAzimuthDeg(alignmentMatrix);
+            if (heading === null || arBearing === null || north === null) {
+              return false;
+            }
+            const d = (((arBearing - north - heading) % 360) + 360) % 360;
+            return Math.min(d, 360 - d) < 1;
+          }
+        )
+      )
+    ).not.toThrow();
+  });
 });

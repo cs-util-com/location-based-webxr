@@ -29,8 +29,11 @@ alignment matrix. Feeds the live/replay map overlay's view-direction line
     this azimuth. The heading-up map yaws its north edge here, so the bearing it
     shows ahead of the live camera is the live heading between GPS fixes too,
     while this value only changes with the alignment. Exact for an alignment
-    that rotates about the vertical; a residual tilt in the alignment changes it
-    only to second order in the tilt angle.
+    that rotates about the vertical, which the production solver fits
+    (`ignoreYAxisForRotation`). With a residual tilt in the alignment, a level
+    camera's shown heading moves only to second order (under 1 degree at 10
+    degrees of tilt); a pitched camera's moves to first order (about 12 degrees
+    at 50 degrees of pitch and 10 degrees of tilt).
 
 ## Invariants & assumptions
 
@@ -99,7 +102,9 @@ computeUserHeadingDeg({
   column), plus property tests (range `[0,360)` and yaw-equivariance).
   `computeTrueNorthAzimuthDeg`: null without a matrix or for a non-finite one,
   0 under identity and 270 when AR North maps to world East, and the property
-  heading = AR bearing − true north azimuth for any pose and alignment yaw.
+  heading = AR bearing − true north azimuth for any pose and alignment yaw,
+  and for a level camera within 1 degree under up to 10 degrees of alignment
+  tilt.
 - [`leaflet-map-overlay.test.ts`](../visualization/leaflet-map-overlay.test.ts)
   drives the overlay with `buildMapData` output and a turning camera: the map
   shows the live heading between GPS fixes.

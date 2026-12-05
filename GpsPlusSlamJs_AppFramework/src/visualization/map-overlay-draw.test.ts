@@ -285,6 +285,19 @@ describe('drawMapData', () => {
       const html = String(divIconCalls[0]!.options.html);
       expect(html).not.toContain('map-overlay-user-heading');
     });
+
+    // Why: a caller that cannot keep the line current (the heading-up overlay,
+    // whose map turns every frame while the heading changes only at GPS fixes)
+    // must be able to draw the dot without the stale line.
+    it('draws the dot only when showUserHeading is false', () => {
+      drawMapData(
+        mapStub,
+        emptyMapData({ userPosition: { lat: 9, lng: 10 }, userHeadingDeg: 90 }),
+        { showUserPosition: true, showUserHeading: false }
+      );
+      const html = String(divIconCalls[0]!.options.html);
+      expect(html).not.toContain('map-overlay-user-heading');
+    });
   });
 
   it('skips empty slices without creating layers', () => {
