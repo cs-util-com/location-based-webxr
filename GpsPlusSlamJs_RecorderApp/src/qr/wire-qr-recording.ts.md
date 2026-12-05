@@ -72,6 +72,9 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   fused stable pose, each resolved level's size reaches the fused votes, each
   recorded raw detection is evaluated, a new recording (not the first attach)
   starts fresh trackers.
+- `wire-qr-recording-proxy.test.ts` - the level source gets the page's own
+  proxy on a branch preview, a commit preview and production, and
+  production's on a dev host.
 
 ## Related
 
@@ -124,6 +127,12 @@ would mean the first recording of the loop recorded nothing at all.
   and the HUD.
 - `onLevelState` — what a code's level lookup did, routed to the HUD so a
   code the session cannot use says so instead of being silent.
+- `pageHostname` (required) - the page's `location.hostname`, injected so
+  the tests need no DOM. In level mode it picks the Drive proxy the level
+  source calls, through the framework's `utils/drive-proxy-url`: the page's
+  own `/api/drive-proxy` on production and on every branch or commit
+  preview (production's proxy refuses those origins by its CORS rule), and
+  production's absolute URL on a dev host, which has no `/api`.
 
 (The module header's note about the clock domain is the authority: the record
 is stamped **epoch ms** - the frame's capture time - shared with the depth

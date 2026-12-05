@@ -25,6 +25,8 @@ session negotiation and the user-facing status/error paths.
   - `store: RecorderStore`: the live store, reset at each new recording.
   - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
     `wireQrRecording` as `onCaptureTiming`, for the perf samples.
+  - `wireQrRecording` gets `pageHostname: location.hostname`, which picks
+    the Drive proxy its QR level fetches use.
 
 Error modes: gated blocks go through `scope.wire(name, enabled, factory)`,
 which swallows a factory throw as a warning — a failed block is skipped and

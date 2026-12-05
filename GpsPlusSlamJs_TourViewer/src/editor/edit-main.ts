@@ -137,7 +137,7 @@ import {
   linkHostedName,
   linkOpenErrorText,
 } from "./editor-link.js";
-import { driveProxyBaseUrl } from "../drive-proxy-url.js";
+import { driveProxyBaseUrl } from "gps-plus-slam-app-framework/utils/drive-proxy-url";
 import {
   createEditorDraft,
   restoredLine,

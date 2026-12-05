@@ -517,6 +517,7 @@ A curated, framework-blessed surface over the closed-source `gps-plus-slam-js`, 
 - `geodesicAngleRad(a, b)` — Great-circle angle between two points.
 - `formatFileSize(bytes)` / `listFormatter(items)` — Human-readable sizes and comma/and lists.
 - `validateOptionFields(spec, values)` — Validation for persisted option catalogs.
+- `driveProxyBaseUrl(hostname)` (deep import `…/utils/drive-proxy-url`): the Drive CORS proxy a page calls, its own `/api/drive-proxy` on every deployment and production's on a dev host.
 
 ### `types/` — Shared Type Definitions
 
