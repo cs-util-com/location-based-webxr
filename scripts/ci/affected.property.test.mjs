@@ -53,7 +53,7 @@ describe('affected properties', () => {
     );
   });
 
-  it('selects every dependent, every server and every reader of a selected package', () => {
+  it('selects every dependent, every server and every reader of a selected package, and runs each reader stage', () => {
     fc.assert(
       fc.property(changes, (changed) => {
         const result = run(changed);
@@ -66,10 +66,16 @@ describe('affected properties', () => {
         for (const [served, server] of Object.entries(CI_SERVED_BY)) {
           if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
         }
+        // A reader counts only when its root stage is in the run: a name in
+        // `readers` whose stage no job runs tests nothing.
         const reading = new Set(result.readers);
+        const running = new Set(result.jobs.flatMap((j) => j.scripts));
         for (const [read, readers] of Object.entries(CI_READ_BY)) {
           for (const reader of readers) {
-            if (selected.has(read)) expect(selected.has(reader) || reading.has(reader), `${read} read by ${reader}`).toBe(true);
+            if (!selected.has(read)) continue;
+            expect(selected.has(reader) || reading.has(reader), `${read} read by ${reader}`).toBe(true);
+            if (!reading.has(reader)) continue;
+            expect(running.has(stageOf[reader]), `${reader} stage ${stageOf[reader]}`).toBe(true);
           }
         }
       })
