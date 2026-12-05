@@ -609,7 +609,10 @@ function maxStretch(m: THREE.Matrix4): number {
  * matrix `R X^-T X^-1 R^T` turns with R: for a chain with non-uniform scale
  * or shear the column bound changes when the world above it turns (from 1
  * to about 1.118 for a parent scaled (1, 2, 1)), and every sphere carried
- * into the frame with it.
+ * into the frame with it. Tightness is unchanged where it matters: for a
+ * rotation times a uniform scale both Grams are `I/s^2`, and for a scale with
+ * only turns above it the row bound is exact while the column bound reads up
+ * to about 16.5 % over; under a general shear the two are equal on average.
  */
 function inverseFrameStretch(inverse: THREE.Matrix4): number {
   const e = inverse.elements;

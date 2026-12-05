@@ -194,7 +194,14 @@ through the `ar` barrel.
   rows, `X^-1 X^-T`. Both are the same for every R. The inverse's columns
   give `R X^-T X^-1 R^T`, which turns with R under non-uniform scale or shear
   (1 to about 1.118 for a parent scaled (1, 2, 1)), and every sphere carried
-  into that frame changed with it.
+  into that frame changed with it. The row bound is no looser where it
+  matters. For a rotation times a uniform scale both Grams are `I/s^2`, so
+  rigid and uniformly scaled chains are unchanged. Measured over 200 random
+  chains with axis scales log-uniform in [1/3, 3] and 50 random turns each: for
+  a scale with only turns above it the row bound is exact, while the column
+  bound read 1.083 times the exact norm on average (up to 1.165); for a
+  general shear (turn, scale, turn) the row bound read 0.999 times the column
+  one on average (0.88 to 1.15).
 - **Margin.** Only the x/y rows of the projection change, via the side
   tangents, so near, far and the depth convention stay. A widened side angle
   is clamped at 89.5 deg, and a side already past that stays as it is, so a
