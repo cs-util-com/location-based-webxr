@@ -182,4 +182,16 @@ describe('the tree', () => {
     // states in plain words and drop the path (`outside-repo-paths.js.md`).
     expect(formatHits(hits)).toBe('');
   });
+
+  // Why: the setup file is exempt for outside folder only because the
+  // lockfile records its checksum, so its one pointer cannot be edited away.
+  // The exemption is per file, not per line: a second pointer added there
+  // must still fail.
+  it('lets the setup file keep exactly one pointer at an outside folder', () => {
+    const packages = packageFolders(listFiles(repoRoot));
+    const pointers = readTracked('.pnpmfile.cjs')
+      .split('\n')
+      .filter((line) => outsidePathKinds(line, 'not-exempt.cjs', packages).includes('outside folder'));
+    expect(pointers).toHaveLength(1);
+  });
 });
