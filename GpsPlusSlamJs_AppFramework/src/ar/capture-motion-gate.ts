@@ -13,8 +13,8 @@
  *
  * The window size and glitch ceilings are INTERNAL constants, deliberately not
  * user-facing config: the user-facing surface is only enabled / maxAngular /
- * maxLinear / maxWaitMs (plan §5.1). Keeping the stateful policy here (not in a
- * speculative framework-wide service) matches the plan's §4.1 scope note.
+ * maxLinear / maxWaitMs. The stateful policy stays here rather than in a
+ * speculative framework-wide service.
  */
 
 import { validateOptionFields } from '../utils/validate-option-fields.js';
@@ -63,7 +63,7 @@ export interface MotionFilterConfig {
 }
 
 /**
- * Default motion-filter configuration. Enabled by default (plan §1).
+ * Default motion-filter configuration. Enabled by default.
  *
  * `maxLinearVelocity` was raised `0.5 → 2.5` m/s on 2026-07-02 after a
  * 5-recording field analysis: at 0.5 m/s (~⅓ of a ~1.4 m/s walking pace) the
