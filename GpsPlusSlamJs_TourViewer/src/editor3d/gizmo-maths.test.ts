@@ -717,14 +717,22 @@ describe("the drag maths", () => {
     expect(compassDeg(o, { x: -1, z: 0 })).toBeCloseTo(-90, 9);
     expect(angleDiffDeg(350, 10)).toBeCloseTo(20, 9);
     expect(angleDiffDeg(10, 350)).toBeCloseTo(-20, 9);
-    // Why: the documented range is [-180, 180); a half turn either way
-    // reads as -180, never +180. The framework's `bearingDeltaDeg` gives
-    // +180 for the same quantity, so swapping this helper for it (see the
-    // follow-up note in docs/) flips the boundary: pinned here so that
-    // shows up as a red test rather than a silent change.
-    expect(angleDiffDeg(0, 180)).toBe(-180);
-    expect(angleDiffDeg(180, 0)).toBe(-180);
+    // Why: the turn is the framework's `bearingDeltaDeg(b, a)`, in
+    // (-180, 180], so a half turn either way reads as +180, never -180.
+    // Pinned so a local copy with the other boundary shows up as red.
+    expect(angleDiffDeg(0, 180)).toBe(180);
+    expect(angleDiffDeg(180, 0)).toBe(180);
     expect(angleDiffDeg(0, 179)).toBe(179);
+    expect(angleDiffDeg(0, 181)).toBe(-179);
+  });
+
+  it("a half-turn sweep bends to +max and turns a heading by half a turn", () => {
+    // Why: a half turn has no signed direction, so a bend swept by exactly
+    // half a turn clamps to the end the shared helper's boundary picks
+    // (+180, so +max); a heading wraps and lands on one bearing either way.
+    expect(bentDeg(0, 0, 180, false, 60)).toBe(60);
+    expect(bentDeg(0, 180, 0, false, 60)).toBe(60);
+    expect(turnedHeadingDeg(30, 0, 180, false)).toBe(210);
   });
 
   it("turns by the knob's sweep to whole degrees, or 15 with Shift", () => {

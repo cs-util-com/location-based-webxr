@@ -17,7 +17,10 @@
  *
  * @see gizmo-maths.ts.md
  */
-import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
+import {
+  bearingDeltaDeg,
+  normalizeBearingDeg,
+} from "gps-plus-slam-app-framework/utils/bearing-degrees";
 import type { LinearRing } from "../placement/placement-rows.js";
 
 /**
@@ -278,15 +281,14 @@ export function norm360(deg: number): number {
 }
 
 /**
- * The signed turn from bearing `a` to bearing `b`, in [-180, 180): a
- * half turn reads as -180. A half turn has no signed direction, so each
- * knob caller is indifferent to the end it lands on: a heading wraps
- * (`heading ± 180` is one bearing), and a bend is already discontinuous
- * there under either convention. The framework's `bearingDeltaDeg` returns
- * +180 there instead (see the follow-up note in `docs/`).
+ * The signed turn from bearing `a` to bearing `b`, in (-180, 180]: the
+ * framework's `bearingDeltaDeg(b, a)`, so a half turn reads as +180. A half
+ * turn has no signed direction, so each knob caller is indifferent to the
+ * end it lands on: a heading wraps (`heading ± 180` is one bearing), and a
+ * bend swept by exactly half a turn clamps to +max.
  */
 export function angleDiffDeg(a: number, b: number): number {
-  return ((((b - a + 540) % 360) + 360) % 360) - 180;
+  return bearingDeltaDeg(b, a);
 }
 
 /** The bearing of `to` seen from `from` (degrees clockwise from north). */

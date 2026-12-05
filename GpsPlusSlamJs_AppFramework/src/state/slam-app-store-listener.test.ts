@@ -66,7 +66,9 @@ const priorOptIn: CompassOptIn = {
  * resets `gpsData` to `null` on `test/reset`, reproducing the store-swap /
  * origin-reset recreation that the real library has no in-slice action for.
  */
-function makeStore(optIns: readonly CompassOptIn[]): {
+function makeStore(
+  optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])
+): {
   store: ReturnType<typeof configureStore>;
   log: string[];
 } {
@@ -162,6 +164,61 @@ describe('createSlamAppStoreListenerMiddleware', () => {
     store.dispatch({ type: 'test/noop' });
     await flushEffects();
     expect(log.filter((t) => t === COLD)).toHaveLength(0);
+  });
+
+  it('reads the opt-ins getter once per new gpsData, not on every action', async () => {
+    // Why: the predicate runs on every action, poses at 60 to 90 Hz
+    // included, and a getter (the RecorderApp builds a fresh options object
+    // per call) was read on each one once the flags were set, for nothing:
+    // the same gpsData reference cannot unset a flag. It must still be read
+    // again for a new gpsData, so a settings change reaches the next apply.
+    let reads = 0;
+    const { store } = makeStore(() => {
+      reads += 1;
+      return [coldOptIn];
+    });
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    await flushEffects();
+    expect(
+      (store.getState() as LibraryRootState).gpsData?.coldStartOverrideEnabled
+    ).toBe(true);
+
+    const afterApply = reads;
+    for (let i = 0; i < 100; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+    expect(reads - afterApply).toBe(0);
+
+    // A new gpsData reference (another flag set) is read once, then the
+    // burst after it reads nothing again.
+    store.dispatch(setCompassRotationPriorEnabled(true));
+    for (let i = 0; i < 50; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+    expect(reads - afterApply).toBe(1);
+  });
+
+  it('applies an opt-in added in settings at the next gpsData change, not on further actions', async () => {
+    // Why: reading the getter once per gpsData reference means a settings
+    // change made after the flags settled waits for the next gpsData change.
+    // This pins both sides of that: no apply while only other actions run,
+    // and the apply as soon as gpsData changes.
+    let optIns: readonly CompassOptIn[] = [coldOptIn];
+    const { store } = makeStore(() => optIns);
+    const prior = () =>
+      (store.getState() as LibraryRootState).gpsData
+        ?.compassRotationPriorEnabled;
+    store.dispatch(setZeroPos({ lat: 1, lon: 2 }));
+    await flushEffects();
+    for (let i = 0; i < 20; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+
+    optIns = [coldOptIn, priorOptIn];
+    for (let i = 0; i < 20; i++) store.dispatch({ type: 'test/pose' });
+    await flushEffects();
+    expect(prior()).toBeUndefined();
+
+    store.dispatch(setColdStartOverrideEnabled(false));
+    await flushEffects();
+    expect(prior()).toBe(true);
   });
 
   it('does not dispatch-storm when an opt-in apply never sets its flag (version skew)', async () => {
