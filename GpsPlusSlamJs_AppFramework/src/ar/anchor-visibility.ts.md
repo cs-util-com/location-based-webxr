@@ -89,7 +89,10 @@ through the `ar` barrel.
   answer (a property test over rigid chains and chains with non-uniform scale
   and shear) for skin weights that sum to one: every stretch bound of an
   inverse world matrix is the same for every turn above the chain (see
-  Stretch). three.js skins
+  Stretch). This holds in exact arithmetic: in floats the subtree's centres
+  round-trip through the inverse anchor matrix, so a part within rounding of
+  a side plane, or a cap merge between two nearly tied pairs (ties go by
+  index), can still answer differently after a turn. three.js skins
   about the world origin, so a vertex whose weights sum to s draws (s - 1) * t
   away from where a move by t carries it: a part with other weight sums really
   moves, and its sphere with it. The "never a false out" properties keep the
