@@ -493,6 +493,12 @@ wired into its logic: every interaction is faked.
     short pale-yellow pillar at the nearest hidden egg.
   - `quiz-r5-3-character-guides/` - a tap on the character's name asks her;
     she says which way to turn, and a second ask lights a pillar.
+- `map-look-a/` - a look for the map, variant A, geometry first: a 6 km
+  rural square from an OpenStreetMap snapshot and elevation tiles, woods
+  filled with instanced tree crowns (flat stand-ins far away), painted
+  field parcels and soft sun shadows baked from the heights, trees and
+  houses. Switches for view, density and shadows are in its notes;
+  `window.__mapLook.sample(ms)` returns frame, CPU and GPU times.
 
 **Kept, the chosen and the unchosen** (decided 2026-10-11 evening): another
 developer may prefer a variant that was not chosen and ask their own
