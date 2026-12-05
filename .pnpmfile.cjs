@@ -20,9 +20,6 @@
  *
  *   Remove-Item Env:LOCAL_CORE; pnpm install   # back to npm registry
  *
- * Documented in:
- *   GpsPlusSlamJs_Docs/docs/2026-03-30-separate-public-repo-plan.md §3.4 + §5.4 Recipe A
- *
  * Safety:
  *   - This file is committed but inert by default — CI and external
  *     contributors run plain `pnpm install` and never see the override.

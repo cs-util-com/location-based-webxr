@@ -103,9 +103,10 @@ describe('isExempt', () => {
     expect(isExempt('pkg/src/a.test.ts', 'outside folder')).toBe(false);
   });
 
-  it('exempts the sibling-checkout tooling for the two kinds it names only', () => {
+  it('exempts the sibling-checkout tooling for the private repository only', () => {
     expect(isExempt('.pnpmfile.cjs', 'private repository')).toBe(true);
-    expect(isExempt('.githooks/pre-commit', 'outside folder')).toBe(true);
+    expect(isExempt('.githooks/pre-commit', 'private repository')).toBe(true);
+    expect(isExempt('.githooks/pre-commit', 'outside folder')).toBe(false);
     expect(isExempt('.pnpmfile.cjs', 'machine path')).toBe(false);
     expect(isExempt('.githooks/pre-commit', 'library folder')).toBe(false);
   });

@@ -32,9 +32,9 @@ const EXEMPT = Object.freeze([
   {
     // The opt-in link to a sibling checkout of the core library is what
     // these two files are for: one sets it up, the other refuses to commit
-    // it. They name the library's sibling folder and the checkout it sits in.
+    // it. They name the checkout the library's sibling folder sits in.
     path: /^(\.pnpmfile\.cjs|\.githooks\/pre-commit)$/,
-    kinds: ['outside folder', 'private repository'],
+    kinds: ['private repository'],
     why: 'tooling whose job is the local link to a sibling checkout',
   },
   {
