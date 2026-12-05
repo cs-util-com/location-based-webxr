@@ -1,0 +1,1635 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Recording result in 3D - map to 3D</title>
+    <style>
+      /* Colours follow the Recorder's Tailwind palette (gray-800 panels,
+         green-600 primary, blue-600 secondary) so the page reads like the app. */
+      :root {
+        --bg: #0b1020;
+        --panel: #111827;
+        --panel-2: #1f2937;
+        --line: #374151;
+        --text: #f9fafb;
+        --muted: #9ca3af;
+        --green: #16a34a;
+        --green-text: #4ade80;
+        --blue: #2563eb;
+        --amber: #f59e0b;
+        --teal: #2dd4bf;
+        --violet: #a78bfa;
+        --safe-b: env(safe-area-inset-bottom, 0px);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--panel);
+        color: var(--text);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .app {
+        display: grid;
+        grid-template:
+          'head' auto
+          'view' 1fr
+          'sheet' auto / 1fr;
+        height: 100dvh;
+      }
+      header {
+        grid-area: head;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      .head-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .overline {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      h1 {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .verdict-badge {
+        flex: none;
+        padding: 6px 10px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        background: rgb(22 163 74 / 20%);
+        color: var(--green-text);
+        border: 1px solid rgb(74 222 128 / 40%);
+      }
+      .verdict-badge.warn {
+        background: rgb(245 158 11 / 18%);
+        color: #fcd34d;
+        border-color: rgb(252 211 77 / 40%);
+      }
+
+      /* ---- the viewer ---- */
+      .viewer {
+        grid-area: view;
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        background: #ece7dd;
+      }
+      .viewer canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      .legend {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        display: grid;
+        gap: 4px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.2;
+        background: rgb(17 24 39 / 78%);
+        color: var(--text);
+        pointer-events: none;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sw {
+        display: inline-block;
+        width: 18px;
+        height: 5px;
+        border-radius: 3px;
+      }
+      .sw.path {
+        background: linear-gradient(90deg, #22c55e, #38bdf8, #a78bfa);
+      }
+      .sw.gap {
+        background: repeating-linear-gradient(
+          90deg,
+          var(--amber) 0 5px,
+          transparent 5px 8px
+        );
+      }
+      .sw.loop {
+        background: var(--teal);
+      }
+      .sw.photo {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #c026d3;
+      }
+      .sw.pts {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: radial-gradient(#7dd3fc 30%, transparent 32%) 0 0 / 5px 5px;
+      }
+      .legend .pts-row {
+        display: none;
+      }
+      .is-3d .legend .pts-row {
+        display: flex;
+      }
+      .icon-btn {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        border: 0;
+        display: grid;
+        place-items: center;
+        background: rgb(17 24 39 / 78%);
+      }
+      .mode-bar {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .hint {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text);
+        background: rgb(17 24 39 / 85%);
+        pointer-events: none;
+        animation: bob 1.6s ease-in-out infinite;
+        white-space: nowrap;
+      }
+      .hint[hidden] {
+        display: none;
+      }
+      @keyframes bob {
+        50% {
+          transform: translateY(-6px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hint {
+          animation: none;
+        }
+      }
+      .seg {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 200px;
+        height: 52px;
+        padding: 4px;
+        border-radius: 999px;
+        background: rgb(17 24 39 / 88%);
+        box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+      }
+      .seg-thumb {
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: calc(50% - 4px);
+        height: 44px;
+        border-radius: 999px;
+        background: var(--blue);
+        transform: translateX(calc(var(--tilt, 0) * 100%));
+      }
+      .seg button {
+        position: relative;
+        z-index: 1;
+        border: 0;
+        background: none;
+        font-size: 17px;
+        font-weight: 700;
+        border-radius: 999px;
+      }
+      .card {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(340px, calc(100% - 20px));
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border-radius: 14px;
+        background: var(--panel);
+        box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+      }
+      .card[hidden] {
+        display: none;
+      }
+      .card canvas[hidden],
+      .icon-btn[hidden],
+      .seg[hidden],
+      .no-3d .legend,
+      .card-open .legend {
+        display: none;
+      }
+      .card canvas {
+        width: 96px;
+        height: 64px;
+        border-radius: 8px;
+        flex: none;
+      }
+      .card-text {
+        flex: 1;
+        font-size: 15px;
+      }
+      .card-text strong {
+        display: block;
+        font-size: 16px;
+      }
+      .card-close {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--panel-2);
+        font-size: 20px;
+      }
+      .busy {
+        position: absolute;
+        right: 10px;
+        top: 66px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 14px;
+        background: rgb(17 24 39 / 85%);
+      }
+      .busy[hidden] {
+        display: none;
+      }
+      .fallback-note {
+        position: absolute;
+        inset: auto 10px 80px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 15px;
+        background: rgb(17 24 39 / 90%);
+      }
+
+      /* ---- the sheet ---- */
+      .sheet {
+        grid-area: sheet;
+        padding: 12px 16px calc(12px + var(--safe-b));
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        display: grid;
+        gap: 10px;
+        overflow-y: auto;
+      }
+      .checks {
+        display: grid;
+        gap: 6px;
+      }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 46px;
+        width: 100%;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--panel-2);
+        text-align: left;
+        font-size: 16px;
+      }
+      .check .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        flex: none;
+        background: var(--green-text);
+      }
+      .check.warn .dot {
+        background: var(--amber);
+      }
+      .check .go {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        text-align: center;
+      }
+      .stat b {
+        display: block;
+        font-size: 22px;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 8px;
+      }
+      .btn {
+        min-height: 52px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 12px;
+        font-size: 17px;
+        font-weight: 600;
+        background: #4b5563;
+      }
+      .btn.primary {
+        grid-column: 1 / -1;
+        background: var(--green);
+      }
+      .btn.secondary {
+        background: var(--blue);
+      }
+      .btn.more {
+        width: 52px;
+        padding: 0;
+        font-size: 22px;
+      }
+      .proto {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .proto a {
+        color: #93c5fd;
+        margin-left: 6px;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        width: min(420px, calc(100% - 32px));
+        padding: 12px 14px;
+        border-radius: 12px;
+        font-size: 15px;
+        background: #030712;
+        border: 1px solid var(--line);
+        box-shadow: 0 6px 24px rgb(0 0 0 / 50%);
+        z-index: 10;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+
+      /* Landscape phone and desktop: the view on the left, the sheet as a
+         side column, so the 3D view keeps the full height. */
+      @media (orientation: landscape) and (max-height: 560px),
+        (min-width: 900px) {
+        .app {
+          grid-template:
+            'view head' auto
+            'view sheet' 1fr / 1fr minmax(320px, 380px);
+        }
+        header,
+        .sheet {
+          border-left: 1px solid var(--line);
+        }
+        .sheet {
+          border-top: 0;
+          align-content: start;
+        }
+      }
+      @media (orientation: landscape) and (max-height: 560px) {
+        header {
+          padding: 6px 12px;
+        }
+        .sheet {
+          padding-top: 8px;
+          gap: 8px;
+        }
+        .check {
+          min-height: 44px;
+          font-size: 15px;
+        }
+        .btn {
+          min-height: 46px;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header>
+        <div class="head-text">
+          <div class="overline">Recording complete</div>
+          <h1 id="title">2026-12-05_14-32-10</h1>
+        </div>
+        <div class="verdict-badge" id="badge">Looks good</div>
+      </header>
+
+      <main class="viewer" id="viewer">
+        <div class="legend" aria-hidden="true">
+          <span><i class="sw path"></i>Your path, start to end</span>
+          <span><i class="sw gap"></i>Tracking lost</span>
+          <span><i class="sw loop"></i>Walk met itself</span>
+          <span><i class="sw photo"></i>Photo</span>
+          <span class="pts-row"><i class="sw pts"></i>Points tracked</span>
+        </div>
+        <button class="icon-btn" id="btn-fit" aria-label="Show the whole walk">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+              fill="none"
+              stroke="#f9fafb"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <div class="busy" id="busy" hidden></div>
+        <div class="card" id="card" hidden>
+          <canvas id="card-img" width="192" height="128"></canvas>
+          <div class="card-text" id="card-text"></div>
+          <button class="card-close" id="card-close" aria-label="Close">
+            &times;
+          </button>
+        </div>
+        <div class="mode-bar">
+          <div class="hint" id="hint">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 20V5M6 11l6-6 6 6"
+                fill="none"
+                stroke="#f9fafb"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span id="hint-text">Swipe up to tilt into 3D</span>
+          </div>
+          <div class="seg" role="group" aria-label="View">
+            <span class="seg-thumb"></span>
+            <button id="btn-map" aria-pressed="true">Map</button>
+            <button id="btn-3d" aria-pressed="false">3D</button>
+          </div>
+        </div>
+      </main>
+
+      <section class="sheet" aria-label="Recording result">
+        <div class="checks" id="checks"></div>
+        <div class="stats">
+          <div class="stat"><b id="st-dur">-</b><span>Duration</span></div>
+          <div class="stat"><b id="st-dist">-</b><span>Distance</span></div>
+          <div class="stat"><b id="st-photos">-</b><span>Photos</span></div>
+          <div class="stat"><b id="st-points">-</b><span>Points</span></div>
+        </div>
+        <div class="actions">
+          <button
+            class="btn primary"
+            data-toast="Opens the share sheet with the recording zip, or saves it to a folder."
+          >
+            Save and share
+          </button>
+          <button
+            class="btn secondary"
+            data-toast="Goes back to the setup screen for a new recording."
+          >
+            New recording
+          </button>
+          <button class="btn" data-toast="Opens this recording in the editor.">
+            Open in editor
+          </button>
+          <button
+            class="btn more"
+            aria-label="More: logs"
+            data-toast="More: View full logs, Copy log."
+          >
+            &#8943;
+          </button>
+        </div>
+        <div class="proto">
+          Prototype data:
+          <a href="?walk=short">150 m walk</a>
+          <a href="?walk=long">2 h walk</a>
+          <a href="?nogl=1">no 3D</a>
+        </div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { Line2 } from 'three/addons/lines/Line2.js';
+      import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+      import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+
+      // ------------------------------------------------------------------
+      // Synthetic data. A walk around one invented city block (about 146 m,
+      // with a detour into a courtyard and back), one tracking gap with a
+      // jump on the far street, two places where the walk met itself, six
+      // photos and a point cloud on the block's walls. Nothing here comes
+      // from a real recording or a real place.
+      // ------------------------------------------------------------------
+      const params = new URLSearchParams(location.search);
+      const LONG = params.get('walk') === 'long';
+      const LAPS = LONG ? 44 : 1;
+
+      function rng(seed) {
+        return () => {
+          seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = rng(7);
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smooth = (a, b, v) => {
+        const t = clamp((v - a) / (b - a), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      // The street rises 1.8 m from west to east, so the 3D view has height.
+      const ground = (x) => 0.05 * clamp(x + 18, 0, 36);
+
+      // One lap: street centre lines of a 36 x 24 m block, x east, z south.
+      const ROUTE = [
+        [-10, 12],
+        [-18, 12],
+        [-18, -12],
+        [18, -12],
+        [18, 12],
+        [0.8, 12],
+        [0.8, 1],
+        [-0.8, 1],
+        [-0.8, 12],
+        [-14, 12],
+      ];
+      const STEP = 0.5; // metres between samples
+      const SPEED = 1.15; // walking speed in m/s
+      const GAP = [50, 58]; // arc length of the tracking gap on the far street
+      const PHOTO_AT = [16, 26, 44, 84, 106, 136];
+
+      function densify(route) {
+        const pts = [];
+        let s = 0;
+        for (let i = 0; i < route.length - 1; i++) {
+          const [x1, z1] = route[i];
+          const [x2, z2] = route[i + 1];
+          const len = Math.hypot(x2 - x1, z2 - z1);
+          const n = Math.max(1, Math.round(len / STEP));
+          for (let k = 0; k < n; k++) {
+            const f = k / n;
+            pts.push({
+              x: lerp(x1, x2, f),
+              z: lerp(z1, z2, f),
+              s: s + f * len,
+            });
+          }
+          s += len;
+        }
+        const [xe, ze] = route[route.length - 1];
+        pts.push({ x: xe, z: ze, s });
+        // Round the corners like a person walks them.
+        return pts.map((p, i) => {
+          let sx = 0,
+            sz = 0,
+            c = 0;
+          for (
+            let j = Math.max(0, i - 4);
+            j <= Math.min(pts.length - 1, i + 4);
+            j++
+          ) {
+            sx += pts[j].x;
+            sz += pts[j].z;
+            c++;
+          }
+          return { x: sx / c, z: sz / c, s: p.s };
+        });
+      }
+
+      function buildWalk() {
+        const base = densify(ROUTE);
+        const samples = []; // {x,y,z,t}
+        const photos = [];
+        const closures = [];
+        let t = 0;
+        for (let lap = 0; lap < LAPS; lap++) {
+          const ox = LONG ? (rand() - 0.5) * 0.6 : 0;
+          const oz = LONG ? (rand() - 0.5) * 0.6 : 0;
+          const ph1 = rand() * 6,
+            ph2 = rand() * 6;
+          const hasGap = lap === 0 || lap % 9 === 5;
+          const lapStart = samples.length;
+          let courtIn = -1,
+            courtOut = -1,
+            startRef = -1,
+            endRef = -1;
+          let photoIdx = 0;
+          let prevS = 0;
+          for (const p of base) {
+            const ds = p.s - prevS;
+            prevS = p.s;
+            t += ds / SPEED;
+            if (hasGap && p.s > GAP[0] && p.s < GAP[1]) continue;
+            // After the gap, tracking came back 0.9 m off and pulled in again.
+            const jump =
+              hasGap && p.s >= GAP[1]
+                ? 0.9 * (1 - smooth(GAP[1], GAP[1] + 22, p.s))
+                : 0;
+            const n =
+              0.22 * Math.sin(p.s * 0.21 + ph1) +
+              0.12 * Math.sin(p.s * 0.53 + ph2);
+            const x = p.x + ox + n * 0.7;
+            const z = p.z + oz + n * 0.7 + jump;
+            samples.push({ x, y: ground(x) + 1.3, z, t });
+            const idx = samples.length - 1;
+            if (photoIdx < PHOTO_AT.length && p.s >= PHOTO_AT[photoIdx]) {
+              if (!LONG || lap % 4 === 0) {
+                photos.push({ i: idx, t, n: photos.length + 1 });
+                t += 6; // standing still for the photo
+                samples.push({ x, y: ground(x) + 1.3, z, t });
+              }
+              photoIdx++;
+            }
+            if (
+              courtIn < 0 &&
+              Math.abs(p.x - 0.8) < 0.3 &&
+              Math.abs(p.z - 6) < 0.3
+            )
+              courtIn = idx;
+            if (
+              courtOut < 0 &&
+              Math.abs(p.x + 0.8) < 0.3 &&
+              Math.abs(p.z - 6) < 0.3
+            )
+              courtOut = idx;
+            if (startRef < 0 && p.x < -11.8 && p.z > 11.5 && p.s < 10)
+              startRef = idx;
+            if (p.s > 130 && Math.abs(p.x + 12) < 0.3) endRef = idx;
+          }
+          if (courtIn >= 0 && courtOut >= 0)
+            closures.push({ a: courtIn, b: courtOut, label: 'courtyard' });
+          if (lap === 0) closures.firstStart = startRef;
+          if (lap === LAPS - 1 && closures.firstStart >= 0 && endRef >= 0)
+            closures.push({
+              a: closures.firstStart,
+              b: endRef,
+              label: 'start and end',
+            });
+          void lapStart;
+        }
+        return { samples, photos, closures: closures.slice() };
+      }
+
+      const walk = buildWalk();
+
+      // Derived facts: gaps, distance, duration.
+      const gaps = [];
+      let distance = 0;
+      for (let i = 1; i < walk.samples.length; i++) {
+        const a = walk.samples[i - 1],
+          b = walk.samples[i];
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (b.t - a.t > 3 && d > 2)
+          gaps.push({ a: i - 1, b: i, sec: b.t - a.t });
+        else distance += d;
+      }
+      const duration = walk.samples.at(-1).t - walk.samples[0].t;
+
+      // Walls of the invented 3 x 3 block grid; the centre block has a
+      // passage and a courtyard. Each wall: x1, z1, x2, z2, height.
+      const walls = [];
+      const hrand = rng(3);
+      for (let i = -1; i <= 1; i++) {
+        for (let j = -1; j <= 1; j++) {
+          const cx = i * 36,
+            cz = j * 24,
+            h = 8 + hrand() * 8;
+          const x0 = cx - 13,
+            x1 = cx + 13,
+            z0 = cz - 7,
+            z1 = cz + 7;
+          walls.push(
+            [x0, z0, x1, z0, h],
+            [x1, z0, x1, z1, h],
+            [x0, z1, x0, z0, h]
+          );
+          if (i === 0 && j === 0) {
+            walls.push([x1, z1, 2.5, z1, h], [-2.5, z1, x0, z1, h]);
+            walls.push([2.5, 7, 2.5, 3, h], [-2.5, 3, -2.5, 7, h]);
+            walls.push(
+              [-5, -4, 5, -4, h],
+              [5, -4, 5, 3, h],
+              [-5, 3, -5, -4, h]
+            );
+            walls.push([5, 3, 2.5, 3, h], [-2.5, 3, -5, 3, h]);
+          } else {
+            walls.push([x1, z1, x0, z1, h]);
+          }
+        }
+      }
+
+      // Candidate wall points a phone could have seen: within 13 m of a
+      // tracked sample of the first lap.
+      function cloudCandidates() {
+        const firstLap = walk.samples.filter(
+          (_, i) => i % 3 === 0 && walk.samples[i].t < duration / LAPS + 1
+        );
+        const seen = (x, z) =>
+          firstLap.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 169);
+        const out = [];
+        const r = rng(11);
+        for (const [x1, z1, x2, z2, h] of walls) {
+          const len = Math.hypot(x2 - x1, z2 - z1);
+          const n = Math.round(len * h * 1.0);
+          for (let k = 0; k < n; k++) {
+            const u = r();
+            const x = lerp(x1, x2, u),
+              z = lerp(z1, z2, u);
+            if (!seen(x, z)) continue;
+            const v = h * Math.pow(r(), 1.5);
+            out.push(x, ground(x) + v, z, v / 16);
+          }
+        }
+        for (let i = 0; i < firstLap.length; i++) {
+          const p = firstLap[i];
+          for (let k = 0; k < 2; k++) {
+            const x = p.x + (r() - 0.5) * 8,
+              z = p.z + (r() - 0.5) * 8;
+            out.push(x, ground(x) + 0.02, z, -1);
+          }
+        }
+        return out;
+      }
+
+      // ------------------------------------------------------------------
+      // The flat map: an invented street plan drawn once into a texture.
+      // ------------------------------------------------------------------
+      const MAP_W = 130,
+        MAP_H = 100,
+        PX = 10;
+      function drawMap(ctx, withPath) {
+        ctx.fillStyle = '#ece7dd';
+        ctx.fillRect(0, 0, MAP_W * PX, MAP_H * PX);
+        const X = (x) => (x + MAP_W / 2) * PX,
+          Z = (z) => (z + MAP_H / 2) * PX;
+        ctx.fillStyle = '#ffffff';
+        for (let i = -2; i <= 2; i++)
+          ctx.fillRect(X(i * 36 + 18 - 5), 0, 10 * PX, MAP_H * PX);
+        for (let j = -2; j <= 2; j++)
+          ctx.fillRect(0, Z(j * 24 + 12 - 5), MAP_W * PX, 10 * PX);
+        for (let i = -1; i <= 1; i++) {
+          for (let j = -1; j <= 1; j++) {
+            const park = i === 1 && j === 1;
+            ctx.fillStyle = park ? '#cfe3c1' : '#dcd4c6';
+            ctx.strokeStyle = park ? '#b4d1a2' : '#c9bfae';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(X(i * 36 - 13), Z(j * 24 - 7), 26 * PX, 14 * PX, 6);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = '#f5f1ea';
+        ctx.fillRect(X(-2.5), Z(3), 5 * PX, 4 * PX);
+        ctx.fillRect(X(-5), Z(-4), 10 * PX, 7 * PX);
+        if (withPath) {
+          ctx.lineWidth = 7;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = '#2563eb';
+          ctx.beginPath();
+          walk.samples.forEach((p, i) =>
+            i ? ctx.lineTo(X(p.x), Z(p.z)) : ctx.moveTo(X(p.x), Z(p.z))
+          );
+          ctx.stroke();
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Page text from the data.
+      // ------------------------------------------------------------------
+      const $ = (id) => document.getElementById(id);
+      const fmtDur = (s) => {
+        s = Math.round(s);
+        const h = Math.floor(s / 3600),
+          m = Math.floor((s % 3600) / 60),
+          r = s % 60;
+        return h
+          ? `${h} h ${String(m).padStart(2, '0')}`
+          : `${m}:${String(r).padStart(2, '0')}`;
+      };
+      const fmtNum = (n) => n.toLocaleString('en-US').replace(/,/g, ' ');
+      $('st-dur').textContent = fmtDur(duration);
+      $('st-dist').textContent =
+        distance >= 1000
+          ? `${(distance / 1000).toFixed(1)} km`
+          : `${Math.round(distance)} m`;
+      $('st-photos').textContent = String(walk.photos.length);
+
+      const gapSec = gaps.reduce((a, g) => a + g.sec, 0);
+      const badge = $('badge');
+      if (gaps.length) {
+        badge.textContent =
+          gapSec < 15 && gaps.length === 1
+            ? 'Good, 1 short gap'
+            : `Check ${gaps.length} gaps`;
+        badge.classList.add('warn');
+      }
+      const checks = [];
+      checks.push(
+        gaps.length
+          ? {
+              warn: true,
+              text:
+                gaps.length === 1
+                  ? `Tracking lost once, for ${Math.round(gaps[0].sec)} s`
+                  : `Tracking lost ${gaps.length} times, ${Math.round(gapSec)} s in all`,
+              focus: 'gap',
+            }
+          : { warn: false, text: 'Tracking held the whole walk', focus: null }
+      );
+      const startEnd = walk.closures.find((c) => c.label === 'start and end');
+      checks.push(
+        startEnd
+          ? {
+              warn: false,
+              text:
+                walk.closures.length === 2
+                  ? 'Start and end met, and the courtyard'
+                  : `Walk met itself ${walk.closures.length} times`,
+              focus: 'loop',
+            }
+          : { warn: true, text: 'Start and end did not meet', focus: null }
+      );
+      $('checks').innerHTML = checks
+        .map(
+          (c, i) =>
+            `<button class="check${c.warn ? ' warn' : ''}" data-i="${i}"><i class="dot"></i>${c.text}${c.focus ? '<span class="go">Show</span>' : ''}</button>`
+        )
+        .join('');
+
+      // ------------------------------------------------------------------
+      // Actions are faked: a toast says what the real screen would do.
+      // ------------------------------------------------------------------
+      let toastTimer = 0;
+      function toast(text) {
+        const el = $('toast');
+        el.textContent = `Prototype: ${text}`;
+        el.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (el.hidden = true), 2600);
+      }
+      document
+        .querySelectorAll('[data-toast]')
+        .forEach((b) =>
+          b.addEventListener('click', () => toast(b.dataset.toast))
+        );
+
+      // ------------------------------------------------------------------
+      // Without WebGL: the 2D map with the path, never a blank screen.
+      // ------------------------------------------------------------------
+      const viewer = $('viewer');
+      if (matchMedia('(pointer: fine)').matches)
+        $('hint-text').textContent = 'Drag up to tilt into 3D';
+      let renderer = null;
+      if (!params.has('nogl')) {
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: 'high-performance',
+          });
+        } catch {
+          renderer = null;
+        }
+      }
+      if (!renderer) {
+        const c = document.createElement('canvas');
+        c.width = MAP_W * PX;
+        c.height = MAP_H * PX;
+        drawMap(c.getContext('2d'), true);
+        c.style.objectFit = 'cover';
+        viewer.prepend(c);
+        $('hint').hidden = true;
+        document.querySelector('.seg').hidden = true;
+        $('btn-fit').hidden = true;
+        $('app').classList.add('no-3d');
+        const note = document.createElement('div');
+        note.className = 'fallback-note';
+        note.textContent =
+          'This phone cannot show 3D here, so this is the map of your walk.';
+        viewer.append(note);
+        $('st-points').textContent = '-';
+      } else {
+        start3d(renderer);
+      }
+
+      function start3d(renderer) {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        viewer.prepend(renderer.domElement);
+        renderer.domElement.setAttribute(
+          'aria-label',
+          'Map and 3D view of the walk'
+        );
+
+        const scene = new THREE.Scene();
+        const MAP_BG = new THREE.Color('#ece7dd');
+        const NIGHT = new THREE.Color('#0b1020');
+        scene.background = MAP_BG.clone();
+        const FOV = 40;
+        const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 2000);
+
+        // Map plane: the same map stays underfoot in 3D, dimmed to a ground.
+        const mapCanvas = document.createElement('canvas');
+        mapCanvas.width = MAP_W * PX;
+        mapCanvas.height = MAP_H * PX;
+        drawMap(mapCanvas.getContext('2d'), false);
+        const mapTex = new THREE.CanvasTexture(mapCanvas);
+        mapTex.colorSpace = THREE.SRGBColorSpace;
+        mapTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        const mapMat = new THREE.MeshBasicMaterial({
+          map: mapTex,
+          depthWrite: false,
+        });
+        const mapMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(MAP_W, MAP_H),
+          mapMat
+        );
+        mapMesh.rotation.x = -Math.PI / 2;
+        mapMesh.renderOrder = -1;
+        scene.add(mapMesh);
+
+        // Everything with height lives in `lift`, whose y scale is the tilt:
+        // flat on the map, standing in space in 3D.
+        const lift = new THREE.Group();
+        scene.add(lift);
+
+        // The path: a casing line under a colour line that runs from green
+        // (start) through blue to violet (end). One segment per tracked run,
+        // so a gap breaks the line.
+        const runs = [];
+        let runStart = 0;
+        for (const g of gaps) {
+          runs.push([runStart, g.a]);
+          runStart = g.b;
+        }
+        runs.push([runStart, walk.samples.length - 1]);
+        const total = walk.samples.length - 1;
+        const cStart = new THREE.Color('#22c55e'),
+          cMid = new THREE.Color('#38bdf8'),
+          cEnd = new THREE.Color('#a78bfa');
+        const lineMats = [];
+        const casingMat = new LineMaterial({ color: 0xffffff, linewidth: 9 });
+        const pathMat = new LineMaterial({ vertexColors: true, linewidth: 5 });
+        lineMats.push(casingMat, pathMat);
+        const tmp = new THREE.Color();
+        for (const [a, b] of runs) {
+          if (b - a < 1) continue;
+          const pos = [],
+            col = [];
+          for (let i = a; i <= b; i++) {
+            const p = walk.samples[i];
+            pos.push(p.x, p.y, p.z);
+            const f = i / total;
+            tmp
+              .copy(f < 0.5 ? cStart : cMid)
+              .lerp(f < 0.5 ? cMid : cEnd, f < 0.5 ? f * 2 : f * 2 - 1);
+            col.push(tmp.r, tmp.g, tmp.b);
+          }
+          const g1 = new LineGeometry();
+          g1.setPositions(pos);
+          const casing = new Line2(g1, casingMat);
+          casing.renderOrder = 1;
+          const g2 = new LineGeometry();
+          g2.setPositions(pos);
+          g2.setColors(col);
+          const line = new Line2(g2, pathMat);
+          line.renderOrder = 2;
+          lift.add(casing, line);
+        }
+
+        // Gaps: a dashed amber jump across the missing stretch.
+        const gapMat = new LineMaterial({
+          color: 0xf59e0b,
+          linewidth: 4,
+          dashed: true,
+          dashSize: 1.2,
+          gapSize: 0.8,
+        });
+        lineMats.push(gapMat);
+        for (const g of gaps) {
+          const a = walk.samples[g.a],
+            b = walk.samples[g.b];
+          const geo = new LineGeometry();
+          geo.setPositions([a.x, a.y, a.z, b.x, b.y, b.z]);
+          const l = new Line2(geo, gapMat);
+          l.computeLineDistances();
+          l.renderOrder = 3;
+          lift.add(l);
+        }
+
+        // Loop closures: a teal arc between the two moments that matched.
+        const loopMat = new LineMaterial({ color: 0x2dd4bf, linewidth: 4 });
+        lineMats.push(loopMat);
+        // Nothing in the scene writes depth, so the lines draw in render
+        // order: the colour line always on its casing, never z-fighting.
+        lineMats.forEach((m) => {
+          m.depthTest = false;
+          m.depthWrite = false;
+        });
+        for (const c of walk.closures) {
+          const a = walk.samples[c.a],
+            b = walk.samples[c.b];
+          const pos = [];
+          for (let k = 0; k <= 16; k++) {
+            const f = k / 16;
+            pos.push(
+              lerp(a.x, b.x, f),
+              lerp(a.y, b.y, f) + Math.sin(f * Math.PI) * 2.2,
+              lerp(a.z, b.z, f)
+            );
+          }
+          const geo = new LineGeometry();
+          geo.setPositions(pos);
+          const l = new Line2(geo, loopMat);
+          l.renderOrder = 3;
+          lift.add(l);
+        }
+
+        // Point cloud, built in slices so a long recording never freezes
+        // the page: the map and the path are there from the first frame.
+        const cand = cloudCandidates();
+        const perLap = cand.length / 4;
+        const cap = Math.ceil(perLap * LAPS);
+        const cPos = new Float32Array(cap * 3),
+          cCol = new Float32Array(cap * 3);
+        const cGeo = new THREE.BufferGeometry();
+        cGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+        cGeo.setAttribute('color', new THREE.BufferAttribute(cCol, 3));
+        cGeo.setDrawRange(0, 0);
+        // Round dots, so the walls read as surfaces and not as noise.
+        const dot = document.createElement('canvas');
+        dot.width = dot.height = 32;
+        const dg = dot.getContext('2d');
+        dg.fillStyle = '#fff';
+        dg.beginPath();
+        dg.arc(16, 16, 14, 0, Math.PI * 2);
+        dg.fill();
+        const cMat = new THREE.PointsMaterial({
+          // Dots stay about 2.2 CSS px on a phone, larger on a 1x screen.
+          size: Math.max(3.2, 2.2 * renderer.getPixelRatio()),
+          map: new THREE.CanvasTexture(dot),
+
+          sizeAttenuation: false,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+        });
+        const cloud = new THREE.Points(cGeo, cMat);
+        lift.add(cloud);
+        let cCount = 0;
+        const low = new THREE.Color('#38bdf8'),
+          high = new THREE.Color('#e0e7ff'),
+          gnd = new THREE.Color('#64748b');
+        const cr = rng(19);
+        function addLap(lap) {
+          const keep = LONG ? 0.25 : 1; // later laps add fewer new points
+          for (let k = 0; k < cand.length; k += 4) {
+            if (lap > 0 && cr() > keep) continue;
+            if (cCount >= cap) break;
+            const j = (lap > 0 ? 0.08 : 0.04) * (cr() - 0.5);
+            cPos[cCount * 3] = cand[k] + j;
+            cPos[cCount * 3 + 1] = cand[k + 1] + j;
+            cPos[cCount * 3 + 2] = cand[k + 2] + j;
+            if (cand[k + 3] < 0) tmp.copy(gnd);
+            else tmp.copy(low).lerp(high, clamp(cand[k + 3], 0, 1));
+            tmp.multiplyScalar(0.8 + cr() * 0.25);
+            cCol.set([tmp.r, tmp.g, tmp.b], cCount * 3);
+            cCount++;
+          }
+        }
+        let lapsBuilt = 0;
+        const busy = $('busy');
+        function buildSlice() {
+          const t0 = performance.now();
+          while (lapsBuilt < LAPS && performance.now() - t0 < 8)
+            addLap(lapsBuilt++);
+          cGeo.setDrawRange(0, cCount);
+          cGeo.attributes.position.needsUpdate = true;
+          cGeo.attributes.color.needsUpdate = true;
+          cGeo.computeBoundingSphere();
+          $('st-points').textContent = fmtNum(cCount);
+          if (lapsBuilt < LAPS) {
+            busy.hidden = false;
+            busy.textContent = `Adding points ${Math.round((100 * lapsBuilt) / LAPS)} %`;
+            setTimeout(buildSlice, 0);
+          } else {
+            busy.hidden = true;
+          }
+          requestRender();
+        }
+
+        // Markers drawn as constant-size pins that sit on the lifted path.
+        function pinTexture(fill, glyph) {
+          const c = document.createElement('canvas');
+          c.width = 96;
+          c.height = 120;
+          const g = c.getContext('2d');
+          g.fillStyle = fill;
+          g.strokeStyle = '#ffffff';
+          g.lineWidth = 7;
+          g.beginPath();
+          g.arc(48, 46, 38, Math.PI * 0.8, Math.PI * 2.2);
+          g.lineTo(48, 114);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#ffffff';
+          g.font = 'bold 42px system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(glyph, 48, 48);
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          return tex;
+        }
+        const pins = [];
+        function addPin(tex, p, kind, data, px = 34) {
+          const s = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: tex,
+              depthTest: false,
+              sizeAttenuation: false,
+            })
+          );
+          s.center.set(0.5, 0);
+          s.renderOrder = 10;
+          scene.add(s);
+          pins.push({ s, p, kind, data, px });
+        }
+        const texPhoto = pinTexture('#c026d3', '◉');
+        const texGap = pinTexture('#d97706', '!');
+        const texLoop = pinTexture('#0d9488', '↻');
+        const texStart = pinTexture('#16a34a', '▶');
+        const texEnd = pinTexture('#7c3aed', '■');
+        addPin(texStart, walk.samples[0], 'start', null, 38);
+        addPin(texEnd, walk.samples.at(-1), 'end', null, 38);
+        walk.photos.forEach((ph) =>
+          addPin(texPhoto, walk.samples[ph.i], 'photo', ph)
+        );
+        gaps.forEach((g) => {
+          const a = walk.samples[g.a],
+            b = walk.samples[g.b];
+          addPin(
+            texGap,
+            { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 },
+            'gap',
+            g,
+            38
+          );
+        });
+        walk.closures.forEach((c) => {
+          const a = walk.samples[c.a],
+            b = walk.samples[c.b];
+          addPin(
+            texLoop,
+            {
+              x: (a.x + b.x) / 2,
+              y: (a.y + b.y) / 2 + 2.2,
+              z: (a.z + b.z) / 2,
+            },
+            'loop',
+            c
+          );
+        });
+
+        // --------------------------------------------------------------
+        // The view: target on the ground, yaw, tilt (0 = map, 1 = 3D) and
+        // distance. The tilt drives the camera AND the scene: the height
+        // scale, the point cloud's fade and the map's dimming.
+        // --------------------------------------------------------------
+        let box = new THREE.Box3();
+        walk.samples.forEach((p) =>
+          box.expandByPoint(new THREE.Vector3(p.x, 0, p.z))
+        );
+        const view = { tx: 0, tz: 0, yaw: 0, tilt: 0, dist: 60 };
+        const MAX_POLAR = THREE.MathUtils.degToRad(62);
+        let W = 1,
+          H = 1;
+        function fitView(tilt) {
+          const c = box.getCenter(new THREE.Vector3());
+          const sz = box.getSize(new THREE.Vector3());
+          const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+          const aspect = W / H;
+          // The mode bar covers the bottom ~80 px; keep the walk above it.
+          const usable = Math.max(0.5, (H - 90) / H);
+          const need = Math.max(sz.z / usable, sz.x / aspect) * 0.62;
+          return {
+            tx: c.x,
+            tz: c.z + (tilt > 0.5 ? 4 : 2),
+            yaw: tilt > 0.5 ? view.yaw || -0.45 : 0,
+            tilt,
+            dist: (need / tan) * (tilt > 0.5 ? 1.05 : 1),
+          };
+        }
+
+        let lastTilt = -1;
+        const upVec = new THREE.Vector3();
+        const tiltEl = document.querySelector('.seg');
+        const appEl = $('app');
+        function applyView() {
+          const tl = clamp(view.tilt, 0, 1);
+          const polar = Math.max(0.0001, tl * MAX_POLAR);
+          const sy = Math.sin(view.yaw),
+            cy = Math.cos(view.yaw);
+          const sp = Math.sin(polar),
+            cp = Math.cos(polar);
+          camera.position.set(
+            view.tx + view.dist * sp * sy,
+            view.dist * cp,
+            view.tz + view.dist * sp * cy
+          );
+          upVec.set(-cp * sy, sp, -cp * cy);
+          camera.up.copy(upVec);
+          camera.lookAt(view.tx, 0, view.tz);
+          if (tl !== lastTilt) {
+            lastTilt = tl;
+            const e = smooth(0, 1, tl);
+            lift.scale.y = Math.max(0.001, e);
+            mapMesh.position.y = -0.05;
+            mapMat.color.setScalar(lerp(1, 0.26, e));
+            scene.background.copy(MAP_BG).lerp(NIGHT, e);
+            casingMat.color.setRGB(
+              lerp(1, 0.05, e),
+              lerp(1, 0.07, e),
+              lerp(1, 0.14, e)
+            );
+            cMat.opacity = smooth(0.12, 0.7, tl) * 0.9;
+            cloud.visible = cMat.opacity > 0.01;
+            pins.forEach((pin) =>
+              pin.s.position.set(
+                pin.p.x,
+                pin.p.y * lift.scale.y + 0.05,
+                pin.p.z
+              )
+            );
+            tiltEl.style.setProperty('--tilt', tl.toFixed(3));
+            const is3d = tl > 0.5;
+            appEl.classList.toggle('is-3d', is3d);
+            $('btn-map').setAttribute('aria-pressed', String(!is3d));
+            $('btn-3d').setAttribute('aria-pressed', String(is3d));
+            if (tl > 0.25) $('hint').hidden = true;
+          }
+        }
+
+        let anim = null;
+        function animateTo(to, ms = 850) {
+          const from = { ...view };
+          let dy = (to.yaw ?? view.yaw) - from.yaw;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          anim = {
+            from,
+            to: { ...from, ...to, yaw: from.yaw + dy },
+            t0: performance.now(),
+            ms,
+          };
+          requestRender();
+        }
+        function stepAnim(now) {
+          const f = clamp((now - anim.t0) / anim.ms, 0, 1);
+          const e = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
+          for (const k of Object.keys(view))
+            view[k] = lerp(anim.from[k], anim.to[k], e);
+          if (f >= 1) anim = null;
+        }
+
+        let raf = 0;
+        function requestRender() {
+          if (!raf) raf = requestAnimationFrame(frame);
+        }
+        function frame(now) {
+          raf = 0;
+          if (anim) stepAnim(now);
+          applyView();
+          renderer.render(scene, camera);
+          if (anim) requestRender();
+        }
+
+        function resize() {
+          const r = viewer.getBoundingClientRect();
+          W = Math.max(1, r.width);
+          H = Math.max(1, r.height);
+          renderer.setSize(W, H, false);
+          camera.aspect = W / H;
+          camera.updateProjectionMatrix();
+          lineMats.forEach((m) => m.resolution.set(W, H));
+          const k = 2 / (H * camera.projectionMatrix.elements[5]);
+          pins.forEach((pin) =>
+            pin.s.scale.set(pin.px * k * 0.8, pin.px * k, 1)
+          );
+          requestRender();
+        }
+        // The first slice of points; the rest follow between frames.
+        buildSlice();
+        let fitted = false;
+        new ResizeObserver(() => {
+          resize();
+          if (!fitted) {
+            fitted = true;
+            Object.assign(view, fitView(0));
+          }
+          requestRender();
+        }).observe(viewer);
+
+        // --------------------------------------------------------------
+        // One-hand gestures: one finger up/down tilts between the map and
+        // 3D, one finger sideways turns the view; two fingers pinch and
+        // pan; a double tap shows the whole walk; a tap opens a marker.
+        // --------------------------------------------------------------
+        const el = renderer.domElement;
+        const ptrs = new Map();
+        let pinch = null,
+          downAt = null,
+          lastTap = 0;
+        function panBy(dx, dy) {
+          const k =
+            (2 * view.dist * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / H;
+          const sy = Math.sin(view.yaw),
+            cy = Math.cos(view.yaw);
+          view.tx += (-dx * cy - dy * sy) * k;
+          view.tz += (dx * sy - dy * cy) * k;
+        }
+        el.addEventListener('pointerdown', (e) => {
+          el.setPointerCapture(e.pointerId);
+          ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          anim = null;
+          if (ptrs.size === 1)
+            downAt = {
+              x: e.clientX,
+              y: e.clientY,
+              t: performance.now(),
+              moved: 0,
+            };
+          if (ptrs.size === 2) {
+            const [a, b] = [...ptrs.values()];
+            pinch = {
+              d: Math.hypot(a.x - b.x, a.y - b.y),
+              mx: (a.x + b.x) / 2,
+              my: (a.y + b.y) / 2,
+            };
+            downAt = null;
+          }
+        });
+        el.addEventListener('pointermove', (e) => {
+          const p = ptrs.get(e.pointerId);
+          if (!p) return;
+          const dx = e.clientX - p.x,
+            dy = e.clientY - p.y;
+          p.x = e.clientX;
+          p.y = e.clientY;
+          if (ptrs.size === 1) {
+            if (downAt) downAt.moved += Math.abs(dx) + Math.abs(dy);
+            if (e.buttons & 2 || e.shiftKey) panBy(dx, dy);
+            else {
+              view.tilt = clamp(view.tilt - dy / (H * 0.45), 0, 1);
+              view.yaw -= (dx / W) * Math.PI;
+            }
+          } else if (ptrs.size === 2 && pinch) {
+            const [a, b] = [...ptrs.values()];
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            const mx = (a.x + b.x) / 2,
+              my = (a.y + b.y) / 2;
+            view.dist = clamp((view.dist * pinch.d) / Math.max(d, 1), 8, 400);
+            panBy(mx - pinch.mx, my - pinch.my);
+            pinch = { d, mx, my };
+          }
+          requestRender();
+        });
+        function endPtr(e) {
+          if (!ptrs.delete(e.pointerId)) return;
+          if (ptrs.size < 2) pinch = null;
+          if (ptrs.size === 0 && downAt) {
+            const quick =
+              performance.now() - downAt.t < 350 && downAt.moved < 10;
+            if (quick) {
+              const now = performance.now();
+              if (now - lastTap < 320) {
+                lastTap = 0;
+                animateTo(fitView(view.tilt > 0.5 ? 1 : 0));
+              } else {
+                lastTap = now;
+                pick(e.clientX, e.clientY);
+              }
+            }
+            // A barely tilted view snaps back to the clean map.
+            if (view.tilt > 0 && view.tilt < 0.08)
+              animateTo({ tilt: 0, yaw: 0 }, 300);
+          }
+          if (ptrs.size === 0) downAt = null;
+        }
+        el.addEventListener('pointerup', endPtr);
+        el.addEventListener('pointercancel', endPtr);
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
+        el.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            view.dist = clamp(view.dist * Math.exp(e.deltaY * 0.0012), 8, 400);
+            requestRender();
+          },
+          { passive: false }
+        );
+
+        // Tap picking in screen space, against the pins' tips.
+        const v3 = new THREE.Vector3();
+        function pick(cx, cy) {
+          const r = el.getBoundingClientRect();
+          let best = null,
+            bestD = 30;
+          for (const pin of pins) {
+            v3.copy(pin.s.position).project(camera);
+            const sx = ((v3.x + 1) / 2) * r.width + r.left;
+            const sy = ((1 - v3.y) / 2) * r.height + r.top - pin.px * 0.55;
+            const d = Math.hypot(sx - cx, sy - cy);
+            if (d < bestD) {
+              bestD = d;
+              best = pin;
+            }
+          }
+          if (best) showCard(best);
+        }
+
+        function photoImage(n) {
+          const c = $('card-img'),
+            g = c.getContext('2d');
+          const r = rng(100 + n);
+          const sky = g.createLinearGradient(0, 0, 0, 128);
+          sky.addColorStop(0, `hsl(${200 + r() * 20} 60% 70%)`);
+          sky.addColorStop(1, '#e5e7eb');
+          g.fillStyle = sky;
+          g.fillRect(0, 0, 192, 128);
+          for (let x = -10; x < 192; x += 30 + r() * 30) {
+            const h = 40 + r() * 60,
+              w = 30 + r() * 40;
+            g.fillStyle = `hsl(${20 + r() * 30} ${15 + r() * 20}% ${45 + r() * 25}%)`;
+            g.fillRect(x, 128 - h, w, h);
+            g.fillStyle = 'rgb(255 255 255 / 45%)';
+            for (let y = 128 - h + 8; y < 118; y += 14)
+              for (let wx = x + 5; wx < x + w - 8; wx += 12)
+                g.fillRect(wx, y, 6, 8);
+          }
+          g.fillStyle = '#6b7280';
+          g.fillRect(0, 118, 192, 10);
+        }
+        function showCard(pin) {
+          const card = $('card'),
+            text = $('card-text');
+          const at = (s) => fmtDur(s - walk.samples[0].t);
+          if (pin.kind === 'photo') {
+            photoImage(pin.data.n);
+            $('card-img').hidden = false;
+            text.innerHTML = `<strong>Photo ${pin.data.n} of ${walk.photos.length}</strong>${at(pin.data.t)} into the walk`;
+          } else {
+            $('card-img').hidden = true;
+            const t = {
+              gap: () =>
+                `<strong>Tracking lost for ${Math.round(pin.data.sec)} s</strong>at ${at(walk.samples[pin.data.a].t)}; the path jumps here`,
+              loop: () =>
+                `<strong>Walk met itself</strong>${pin.data.label}: ${at(walk.samples[pin.data.a].t)} and ${at(walk.samples[pin.data.b].t)} matched`,
+              start: () => '<strong>Start</strong>0:00',
+              end: () => `<strong>End</strong>${fmtDur(duration)}`,
+            }[pin.kind];
+            text.innerHTML = t();
+          }
+          card.hidden = false;
+          appEl.classList.add('card-open');
+        }
+        $('card-close').addEventListener('click', () => {
+          $('card').hidden = true;
+          appEl.classList.remove('card-open');
+        });
+
+        // Buttons: the two modes, the whole walk, and the result checks
+        // that fly to the place they talk about.
+        $('btn-map').addEventListener('click', () =>
+          animateTo({ ...fitView(0) })
+        );
+        $('btn-3d').addEventListener('click', () =>
+          animateTo({ ...fitView(1), yaw: view.tilt > 0.5 ? view.yaw : -0.45 })
+        );
+        $('btn-fit').addEventListener('click', () =>
+          animateTo(fitView(view.tilt > 0.5 ? 1 : 0))
+        );
+        $('checks').addEventListener('click', (e) => {
+          const b = e.target.closest('.check');
+          if (!b) return;
+          const c = checks[Number(b.dataset.i)];
+          const pin = pins.find((p) => p.kind === c.focus);
+          if (!pin) return;
+          animateTo({
+            tx: pin.p.x,
+            tz: pin.p.z + 3,
+            tilt: 0.85,
+            dist: 34,
+            yaw: view.tilt > 0.5 ? view.yaw : -0.35,
+          });
+          showCard(pin);
+        });
+
+        // A hook for the frame-time measurement: turns and tilts the view
+        // on every frame for `ms` and returns the frame intervals.
+        window.__resultProto = {
+          measure(ms = 5000) {
+            return new Promise((resolve) => {
+              const deltas = [];
+              let last = performance.now();
+              const end = last + ms;
+              const step = (now) => {
+                deltas.push(now - last);
+                last = now;
+                view.yaw += 0.012;
+                view.tilt = 0.55 + 0.45 * Math.sin(now / 700);
+                applyView();
+                renderer.render(scene, camera);
+                if (now < end) requestAnimationFrame(step);
+                else {
+                  const d = deltas.slice(3).sort((a, b) => a - b);
+                  const avg = d.reduce((a, b) => a + b, 0) / d.length;
+                  resolve({
+                    frames: d.length,
+                    avgMs: +avg.toFixed(1),
+                    p95Ms: +d[Math.floor(d.length * 0.95)].toFixed(1),
+                    maxMs: +d.at(-1).toFixed(1),
+                    over50: d.filter((x) => x > 50).length,
+                    points: cCount,
+                  });
+                }
+              };
+              requestAnimationFrame(step);
+            });
+          },
+          gl() {
+            const gl = renderer.getContext();
+            const ext = gl.getExtension('WEBGL_debug_renderer_info');
+            return ext
+              ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+              : gl.getParameter(gl.RENDERER);
+          },
+          ready: () => lapsBuilt >= LAPS,
+        };
+      }
+    </script>
+  </body>
+</html>

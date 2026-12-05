@@ -14,3 +14,5 @@ the chosen one and the others, as inspiration for later work.
   stops a new recording while an earlier recording's zip on the phone is
   missing data the browser still holds (complete it, save a complete copy,
   or accept the loss on purpose).
+- `result-3d-b/` - the result screen after a recording stops, shown in 3D:
+  it opens on the 2D map of the walk and tilts into 3D with a swipe up.
