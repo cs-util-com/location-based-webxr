@@ -263,15 +263,15 @@ Each one is tested.
   property holds the camera above the first flight's start and every
   landing of the chain, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
-    the single replan's step (its time left the least of the flights the
-    step can read before the replan), also kept small against the
-    time since the
-    camera was last at rest (the first flight's start, or that of the
-    last flight replanned after a landing: from rest the camera gathers
-    its speed from nothing), and over each of 0.05, 0.01 and 0.002 ms
-    below it
-    (`FINER_STEPS_MS`): a ramp's last microseconds and a velocity matched
-    as a mean over 1 ms showed only there.
+    the single replan's step, taken on the flight the step reads before
+    the replan (the last one begun before it): within that flight's own
+    start and small against its time left. It is also kept small against
+    the time since the camera was last at rest (the first flight's start,
+    or that of the last flight replanned after a landing: from rest the
+    camera gathers its speed from nothing). The same bound holds over each
+    of 0.05, 0.01 and 0.002 ms below the step (`FINER_STEPS_MS`): a ramp's
+    last microseconds and a velocity matched as a mean over 1 ms showed
+    only there.
   - Measured over 1,000 chains for each first duration (about 1,370
     replans each, those above the float64 resolution): at most 1.3 % over
     the property's step (a 4 s first flight; 0.46 % for 15 and 40 s) and

@@ -142,8 +142,8 @@ type Chain = typeof chain extends fc.Arbitrary<infer T> ? T : never;
  * fraction of a millisecond later: the camera gathers its speed from that
  * start, and the step stays small against the time since. The fourth
  * is the first two a hair off that moment (a replan 4 us before the
- * landing, the next 1e-6 into its ramp): the step still reads the first
- * flight's last instant, so its time left counts too.
+ * landing, the next 1e-6 into its ramp): the step stays within the second
+ * flight's start, so it never reaches the first flight's last instant.
  */
 const CHAIN_EXAMPLES: [Chain][] = [
   [
@@ -304,26 +304,27 @@ function velocityJumps(
   next: Flight,
   atMs: number,
 ): { h: number; jump: number; bound: number }[] {
-  // The time left is the least of the flights the step can read before
-  // the replan: each begun before it and in force within the longest
-  // step. Taken from the previous flight alone, a replan at or a hair
-  // after the previous one's moment read the flight before both, and a
-  // step of 0.25 ms read the hard braking of its last instant (a first
-  // flight landing at the very moment two replans began) as a jump.
+  // The flight the step reads before the replan: the last one begun
+  // before it (a replan at the previous one's own moment reads the flight
+  // before both). The step stays within that flight's own start, so it
+  // never reads the flight before it: a step of 0.25 ms read the hard
+  // braking of a landing flight's last instant (a first flight landing at
+  // the very moment two replans began) as a jump. The time left is that
+  // flight's alone; taken from a flight the step does not read, whose
+  // clock had run out, it shrank the step to the floor, where the reading
+  // is float64 noise.
   const earlier = flights.slice(0, -1);
-  const read = earlier.filter(
-    (f, i) =>
-      f.startedAtMs < atMs &&
-      (earlier[i + 1]?.startedAtMs ?? Infinity) > atMs - 0.25,
-  );
-  const left = Math.max(Math.min(...read.map((f) => f.endsAtMs)) - atMs, 1e-3);
+  const read = earlier.filter((f) => f.startedAtMs < atMs).at(-1) ?? earlier[0];
+  const reach = atMs - read.startedAtMs;
+  const left = Math.max(read.endsAtMs - atMs, 1e-3);
   // As the time left, at least 1e-3 ms; at the very moment of rest the
   // step reads the flight before it.
-  const since = atMs - restMs(flights.slice(0, -1));
+  const since = atMs - restMs(earlier);
   const step = Math.min(
     0.25,
     (next.join?.spanMs ?? 250) / 1_000,
     left / 1_000,
+    reach > 0 ? reach : Infinity,
     since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
   );
   const p = flightCameraAt(next, atMs).position;
