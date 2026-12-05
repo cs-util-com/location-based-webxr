@@ -39,6 +39,7 @@ The guard is the search: `pnpm run test:repo-config tests/repo-config/outside-re
 
 - `isExempt(file, kind)` - true when the file is not read for that kind.
 - `packageFolders(files)` - the root folders with the package prefix, from a repo-relative file list.
+- `outsideFolderNames(text, packages)` - the prefixed folder names in a text that are not packages here, one per occurrence: the outside-folder matcher, shared with the setup-file pointer count.
 - `outsidePathKinds(text, file, packages)` - the kinds one line carries, each at most once, in a fixed order.
 - `listFiles(root)` - tracked plus untracked, not-ignored files, repo-relative.
 - `scanTree(files, root, read?)` - every hit as `{ file, line, kinds }`.

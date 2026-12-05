@@ -20,6 +20,7 @@ import {
   formatHits,
   isExempt,
   listFiles,
+  outsideFolderNames,
   outsidePathKinds,
   packageFolders,
   scanTree,
@@ -192,10 +193,6 @@ describe('the tree', () => {
   // The exemption is per file, not per line: a second pointer added there,
   // even on the same line, must still fail, so this counts folder names.
   it('lets the setup file keep exactly one pointer at an outside folder', () => {
-    const folder = new RegExp(`\\b${PRE}_[A-Za-z0-9]+`, 'g');
-    const pointers = [...readTracked('.pnpmfile.cjs').matchAll(folder)]
-      .map(([name]) => name)
-      .filter((name) => !packages.has(name));
-    expect(pointers).toHaveLength(1);
+    expect(outsideFolderNames(readTracked('.pnpmfile.cjs'), packages)).toHaveLength(1);
   });
 });

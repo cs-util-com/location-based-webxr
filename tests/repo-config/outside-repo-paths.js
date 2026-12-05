@@ -131,6 +131,20 @@ const MACHINE_PATH = /(?<![\w])[A-Za-z]:[\\/]+gps(?=[\\/])(?![\\/]+\.e2e-slots)/
 const CLIMB = /\]\(((?:\.\.\/)+)/g;
 
 /**
+ * The folder names with the package prefix in `text` that are not one of
+ * this repository's packages: each is an outside-folder pointer.
+ *
+ * @param {string} text
+ * @param {ReadonlySet<string>} packages from `packageFolders`
+ * @returns {string[]} the names, one per occurrence
+ */
+export function outsideFolderNames(text, packages) {
+  return [...text.matchAll(PREFIXED_FOLDER)]
+    .map(([name]) => name)
+    .filter((name) => !packages.has(name));
+}
+
+/**
  * The kinds of outside path one line of `file` carries.
  *
  * @param {string} text the line
@@ -143,9 +157,7 @@ export function outsidePathKinds(text, file, packages) {
   const add = (kind) => {
     if (!kinds.includes(kind) && !isExempt(file, kind)) kinds.push(kind);
   };
-  for (const [name] of text.matchAll(PREFIXED_FOLDER)) {
-    if (!packages.has(name)) add('outside folder');
-  }
+  if (outsideFolderNames(text, packages).length > 0) add('outside folder');
   if (PRIVATE_REPO.test(text)) add('private repository');
   if (LIBRARY_FOLDER.test(text)) add('library folder');
   if (MACHINE_PATH.test(text)) add('machine path');
