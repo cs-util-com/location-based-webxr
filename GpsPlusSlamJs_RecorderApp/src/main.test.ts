@@ -3581,7 +3581,7 @@ describe('Enter AR start block', () => {
       );
 
     await handleStartTapForTesting();
-    mockState.recordingCounter = { value: 1 };
+    (mockState as Record<string, unknown>).recordingCounter = { value: 1 };
     await handleStartTapForTesting();
     expect(loadUnfinishedRecordings).toHaveBeenCalledTimes(2);
 
