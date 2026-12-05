@@ -47,8 +47,10 @@ maxStoryChildren?, maxFolders? })` - a valid version 5 children list
   every id it put where (stories, story blocks, top-level blocks, folder
   blocks, folders, all), the oracle for the walkers' properties.
 - `tourManifestArbitrary(size?)` - a valid version 5 `tour.json` record
-  of one to four stations, each with a generated children list (the size as
-  for `tourStationChildrenArbitrary`), child ids unique across the tour (an
+  of one to four stations, each with a generated children list (same
+  `TourStationChildrenSize` options as `tourStationChildrenArbitrary`,
+  defaulting to `{ maxStories: 2, maxFreeBlocks: 3, maxStoryChildren: 4 }`
+  with `maxFolders` defaulting to `0`), child ids unique across the tour (an
   id another station already uses is renamed, and the gotos naming it with
   it), order `fixed` or `any`, assets `TOUR_ARBITRARY_ASSETS`.
 

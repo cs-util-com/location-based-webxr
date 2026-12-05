@@ -30,7 +30,9 @@
     package's unit tests read by relative path, mapped to those readers
     (RecorderApp and PhysicsDemo, both read by TourViewer's unit tests). A
     reader runs by its root stage only (no browser lanes, no dependents) and
-    is listed in the result's `readers`.
+    is listed in the result's `readers`; the reader's stage sits only in
+    matrix entries that skip browser stages, which
+    `tests/repo-config/ci-affected.test.js` holds.
   - `scopeFromEnv(env)`: `ciScope` from the select step's variables, the
     one reader of their names (see CLI).
   - `ciScope({ event, action, fullCiLabel, tier, scope })` -> `'affected'`
@@ -139,13 +141,16 @@
     event (`ciScope`, `scopeFromEnv`), the matrix of either scope (`ciMatrix`) and the
     output lines (`githubOutput`);
   - `affected.property.test.mjs`: monotonic, closed (dependents, servers,
-    readers), only matrix jobs and
+    readers, each reader's stage in the run), only matrix jobs and
     scripts, order-insensitive, and the matrix of scope `affected` holds
     exactly the selected jobs and scripts;
   - `tests/repo-config/ci-affected.test.js`: the edges the map must know
     (every package has one root stage and a matrix entry; every folder the
     design system serves is a served edge; every code file, tests included,
-    reads only linked packages; the overlay; no job is unreachable);
+    reads only linked packages, where a read edge counts for no file the
+    Playwright stages load: a Playwright file, a `*.spec.*` anywhere, or a
+    file one of them reaches by relative import; each reader's stage sits in
+    entries that skip browser stages; the overlay; no job is unreachable);
   - `tests/repo-config/ci-jobs.test.js`: the `select` job's shape, the
     values it hands the scope rule and that `scopeFromEnv` reads them by the
     same names, its outputs, and the test job's matrix
