@@ -1,6 +1,7 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
+import { stationTitle } from "../src/station-run.ts";
 import { answerHosts, openSampleIn3d } from "./editor3d-fixture.js";
 
 /**
@@ -222,20 +223,14 @@ test("Ctrl+V stays the browser's in a field, with a menu open and in a dialog, a
   // caption) and `stationTitle(from, 1)` so an empty `title: ""` does not
   // hide a caption, and compare lowercased because Playwright's string
   // `hasText` matches case-insensitively.
-  const stationName =
-    typeof from.title === "string" && from.title.trim() !== ""
-      ? from.title.trim()
-      : "Station 1";
+  const stationName = stationTitle(from, 1);
   const noteName = blockName(note);
-  const stationLower = stationName.toLowerCase();
-  const noteLower = noteName.toLowerCase();
   if (
     noteName === "" ||
-    stationLower.includes(noteLower) ||
-    noteLower.includes(stationLower)
+    stationName.toLowerCase().includes(noteName.toLowerCase())
   ) {
     throw new Error(
-      "the sample's first note needs a title distinct from its station's",
+      "the sample's first note needs a title not contained in its station's",
     );
   }
   const oneFrame = () =>
