@@ -43,13 +43,25 @@ const EXEMPT = Object.freeze([
     why: 'made-up folder names as test input',
   },
   {
-    // A test's machine paths, sibling-checkout paths and links are inputs to
-    // the code under test or the place an opt-in test reads its data from,
-    // not places a reader is sent to. Folder names and the library's folder
-    // are still checked in tests, since their comments cite documents too.
-    path: /\.(test|spec)\.[cm]?[jt]sx?$/,
-    kinds: ['machine path', 'private repository'],
-    why: 'paths as test input',
+    // Served URLs and working folders of a Windows machine, as input to the
+    // dev-server, page-diagnostics, machine-slot and wait-gate code under test.
+    path: /^scripts\/(e2e\/(dev-server-freshness|page-diagnostics)|test-timing\/(machine-slot(\.[\w-]+)?|wait-gate))\.test\.mjs$/,
+    kinds: ['machine path'],
+    why: 'machine paths as test input',
+  },
+  {
+    // The opt-in recording tests read their data from a sibling checkout:
+    // the path is what the test resolves, not a place a reader is sent to.
+    path: /\.recordings\.test\.ts$/,
+    kinds: ['private repository'],
+    why: 'the data folder an opt-in test reads',
+  },
+  {
+    // A pull-request link into the private repository, as input to the
+    // internal-references pattern under test.
+    path: /^tests\/repo-config\/internal-references\.test\.js$/,
+    kinds: ['private repository'],
+    why: 'a link as test input',
   },
 ]);
 

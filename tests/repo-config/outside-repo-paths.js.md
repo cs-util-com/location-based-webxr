@@ -21,9 +21,11 @@ Each entry of `EXEMPT` carries its reason, and a new entry needs the same kind o
 - **Recorded tool output** (`__test-fixtures__/`, `perf-baselines/`), all kinds: captured reporter and benchmark output, kept as the tool wrote it. Its paths are data, not places a reader is sent to.
 - **The sibling-checkout tooling** (`.pnpmfile.cjs`, `.githooks/pre-commit`), all kinds: the opt-in link to a sibling checkout of the core library is what these two files are for.
 - **The peer-folder test** (`tests/repo-config/ci-affected.test.js`), outside folder only: made-up package names as input to the matcher under test.
-- **Tests and specs**, machine path and private repository only: a test's machine paths and sibling-checkout paths are inputs to the code under test, or the place an opt-in test reads its data from. Folder names and the library folder are still checked in tests, since their comments cite documents too.
+- **Named fixture tests**, each for its own kind only: the dev-server, page-diagnostics, machine-slot and wait-gate tests (machine path: served URLs and working folders as input to the code under test), the opt-in `*.recordings.test.ts` files (private repository: the sibling checkout they read their data from) and `internal-references.test.js` (private repository: a pull-request link as input to its pattern). The exemption is per file, so a test's prose is checked like any other comment; a new fixture file is named here, never a whole file type.
 
 Also skipped: binary files by extension, the lockfile, files over 2 MiB and files holding a NUL byte.
+
+Untracked files that are not ignored are read too, so a personal note left in the checkout with such a path turns the guard red for its author: delete it, or keep it under an ignored name.
 
 ## How to fix a hit
 

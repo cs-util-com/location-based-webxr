@@ -26,12 +26,12 @@
 // gets read as covering everything:
 //
 //  - **It sees ONE workspace root.** `git ls-files` runs at the webxr repo
-//    root, so `c:\gps\gps-plus-slam\GpsPlusSlamJs` — the core library — is
+//    root, so a sibling checkout of the core library is
 //    invisible to it, and it had one instance of its own
 //    (`alignment-config.ts`). Making it cross-root would hardcode a sibling
 //    path into CI, which is the coupling the pnpm-override rule keeps out.
-//    **The primary repo therefore carries its own copy** at
-//    the private investigation package,
+//    **The primary repo therefore carries its own copy** of this guard, as
+//    `orphan-doc-comments.test.ts` in the private investigation package,
 //    scoped to the published library. A per-root
 //    deliberate copy (shared-helper rule) is that rule's answer for a
 //    package that cannot reach shared code, the same trade

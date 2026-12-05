@@ -32,7 +32,7 @@
 //    accepted when the cross-package detector (which could find new ones, at an
 //    unmeasured noise cost) was deliberately not adopted.
 //  - **It sees ONE workspace root.** `git ls-files` runs at the webxr repo
-//    root, so `c:\gps\gps-plus-slam\GpsPlusSlamJs` — the core library, and the
+//    root, so a sibling checkout of the core library, and the
 //    largest single body of code the rule covers — is invisible to it. Making
 //    it cross-root would mean a test in one repository reading another by
 //    hardcoded sibling path, which is the coupling the pnpm-override rule
@@ -53,7 +53,6 @@
 // It is still worth having: every entry below is a unification that was paid
 // for once, and this is what stops it being undone by the next session that
 // does not know the helper exists.
-//
 
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";

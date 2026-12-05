@@ -86,11 +86,18 @@ describe('isExempt', () => {
     expect(isExempt('pkg/docs/perf-baselines/bench-results.json', 'machine path')).toBe(true);
   });
 
-  it('exempts machine and sibling-checkout paths in tests, not folder names', () => {
-    expect(isExempt('pkg/src/a.test.ts', 'machine path')).toBe(true);
-    expect(isExempt('pkg/src/a.test.ts', 'private repository')).toBe(true);
+  // Why: a test's prose is read like any comment, so only the named fixture
+  // files may hold these paths, and only for their own kind.
+  it('exempts the named fixture tests only, each for its own kind', () => {
+    expect(isExempt('scripts/e2e/dev-server-freshness.test.mjs', 'machine path')).toBe(true);
+    expect(isExempt('scripts/test-timing/machine-slot.queue.test.mjs', 'machine path')).toBe(true);
+    expect(isExempt('scripts/test-timing/wait-gate.test.mjs', 'machine path')).toBe(true);
+    expect(isExempt('scripts/test-timing/machine-slot.queue.test.mjs', 'private repository')).toBe(false);
+    expect(isExempt('pkg/src/qr.recordings.test.ts', 'private repository')).toBe(true);
+    expect(isExempt('pkg/src/qr.recordings.test.ts', 'machine path')).toBe(false);
+    expect(isExempt('pkg/src/a.test.ts', 'machine path')).toBe(false);
+    expect(isExempt('pkg/labs/a.spec.mjs', 'private repository')).toBe(false);
     expect(isExempt('pkg/src/a.test.ts', 'outside folder')).toBe(false);
-    expect(isExempt('pkg/src/a.ts', 'machine path')).toBe(false);
   });
 
   it('exempts the made-up folder names of the peer-folder test only', () => {
