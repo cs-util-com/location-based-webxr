@@ -190,4 +190,21 @@ describe('runBurstExperiment roll error', () => {
     expect(rolled.registrationErrorPx).toBeLessThan(0.02);
     expect(rolled.cornerErrorPx).toBeGreaterThan(0.08);
   });
+
+  // Why this test matters: 0 is a real roll error ("the seed's roll is
+  // exact"), not "unset". If it fell back to the coupled default, every
+  // zero-roll row of the sweep would carry 1 mrad of roll. Without roll
+  // error the corners are placed as well as the centre.
+  it('takes a seed roll error of 0 as exact, not as unset', () => {
+    const r = runBurstExperiment({
+      width: 64,
+      height: 64,
+      frames: 4,
+      keepFraction: 1,
+      registration: 'pose-only',
+      poseErrorPx: 1,
+      seedRollErrorRad: 0,
+    });
+    expect(r.cornerErrorPx).toBeCloseTo(r.registrationErrorPx, 6);
+  });
 });

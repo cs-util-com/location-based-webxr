@@ -120,7 +120,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       if (state === 'merging') return;
       collector = null;
       setState('idle');
-      if (!quiet) view.status(`Could not end AR: ${message(error)}`, 'error');
+      if (!quiet)
+        view.status(`AR may already have ended: ${message(error)}`, 'error');
     }
   };
 

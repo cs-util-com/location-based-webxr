@@ -201,7 +201,7 @@ describe('the burst lab session', () => {
     await h.lab.toggle();
     expect(h.states.at(-1)).toBe('idle');
     expect(h.statuses.at(-1)).toEqual([
-      'Could not end AR: session already gone',
+      'AR may already have ended: session already gone',
       'error',
     ]);
     await h.lab.toggle();

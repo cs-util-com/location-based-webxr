@@ -108,6 +108,23 @@ describe('the burst sweep verdicts (fast form)', () => {
     expect(row.merged1x).toBeLessThan(row.single - 3);
   });
 
+  // Why this test matters: the verdict that decides the pose-seeded merge
+  // at real crop sizes. The seed's roll is never refined, and the loss
+  // follows the corner error (roll times corner radius), whatever the
+  // frame size. 8 mrad at 128 px gives about 0.87 px RMS at the corners,
+  // the error 4 mrad gives at 256 px, and must turn the 1x merge into a
+  // loss; if it does not, the doc's reversal is wrong.
+  it('loses to the single frame when seed roll error moves the corners', () => {
+    const row = averaged(
+      'seedRollErrorRad (128 px)',
+      '0.008',
+      { width: 128, height: 128, seedRollErrorRad: 0.008 },
+      [1]
+    );
+    expect(row.cornerErrorPx).toBeGreaterThan(0.6);
+    expect(row.merged1x).toBeLessThan(row.single);
+  }, 15_000);
+
   // Why this test matters: the super-resolution verdict depends on the
   // burst size. Sixteen frames must beat the bicubic upscale of the best
   // frame at 2x; four kept frames must not (holes and uneven cover).
@@ -158,6 +175,25 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
       ['registration', [['image-only', { registration: 'image-only' }]]],
       // Frame size times seed roll error: roll is never refined and moves
       // a pixel in proportion to its radius.
+      // The roll reversal at 512 px against the noise it trades with.
+      ...[2, 5].map(
+        (sigma) =>
+          [
+            `seedRollErrorRad (512 px, noise sigma ${sigma})`,
+            [0, 0.001, 0.002].map(
+              (v) =>
+                [
+                  String(v),
+                  {
+                    width: 512,
+                    height: 512,
+                    noiseSigma: sigma,
+                    seedRollErrorRad: v,
+                  },
+                ] as const
+            ),
+          ] as const
+      ),
       ...[96, 256, 512].map(
         (size) =>
           [
