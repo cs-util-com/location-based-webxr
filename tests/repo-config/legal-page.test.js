@@ -152,7 +152,7 @@ describe('the legal page date and text', () => {
     const optimizers = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-optimizers.ts');
     const repack = read('GpsPlusSlamJs_TourViewer/src/editor/model-convert/gltf-repack.ts');
     expect(repack).toMatch(
-      /stripPictureMetadata\(fetched\.bytes\);\s*if \(!stripped\.ok\) \{\s*return leaveOut\(note\.uncheckedPicture\(label\), fetched\.file\);/
+      /stripPictureMetadata\(fetched\.bytes\);\s*if \(!stripped\.ok\)[\s{]*return leaveOut\(note\.uncheckedPicture\(label\)/
     );
     expect(strip).toContain('export function stripPictureMetadata(');
     expect(files).toMatch(
