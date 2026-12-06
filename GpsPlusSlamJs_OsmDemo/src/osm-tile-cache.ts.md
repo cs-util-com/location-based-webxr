@@ -2,8 +2,7 @@
 
 - Purpose: the one place OsmDemo's worker builds the OSM tile cache's store
   and its Overpass source, the latter through the Osm library's
-  `createCityTileSource` (the globe's city uses the same construction,
-  round-4 plan `2026-10-11-0122-globe-round-4-owner-feedback-plan.md` §5;
+  `createCityTileSource` (the globe's city uses the same construction;
   the globe's arrival prefetch, round-5 plan 2026-10-01-0945 §3.6, wrote
   this cache through this module until then).
 - Public API:

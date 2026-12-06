@@ -83,9 +83,6 @@ import { FAR_PLANE_M } from "./building-view.js";
  * visited"), so a session that has been walked around holds far more city, and
  * testing 10x on such a session is exactly what this constant is for.
  *
- * The measurement, and the retraction, are in
- * `2026-08-21-1420-render-distance-is-data-bound-findings.md`.
- *
  * So 10x remains where the reporter's own question runs out rather than a
  * measured limit, and finding the affordable value is what the control is for.
  */
