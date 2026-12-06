@@ -132,9 +132,9 @@
       <b>Map look B</b>: painted canopy, shader crowns
       <div id="stats"></div>
       <div class="row">
-        <button id="btn-view" type="button">View: mid</button>
+        <button id="btn-view" disabled type="button">View: mid</button>
         <button id="btn-crowns" class="more" type="button">Crowns: on</button>
-        <button id="btn-measure" class="more" type="button">Measure</button>
+        <button id="btn-measure" disabled class="more" type="button">Measure</button>
         <button id="btn-hide" type="button">Less</button>
       </div>
     </div>
@@ -256,7 +256,10 @@
             body: new URLSearchParams({ data: OVERPASS_QUERY }),
           });
           if (!res.ok) throw new Error(`Overpass answered ${res.status}`);
-          return normalise(await res.json());
+          const raw = await res.json();
+          // Overpass reports a timeout or memory stop with HTTP 200 and a remark
+          if (/runtime error/i.test(raw?.remark ?? "")) throw new Error(`Overpass: ${raw.remark}`);
+          return normalise(raw);
         }
         const res = await fetch(new URL("osm-fixture.json", import.meta.url));
         if (!res.ok) throw new Error(`fixture answered ${res.status}`);
@@ -306,6 +309,13 @@
         const f = {
           forest: [], scrub: [], orchard: [], farmland: [], meadow: [], settlement: [], settlementLow: [],
           water: [], waterways: [], hedges: [], treeRows: [], trees: [], buildings: [], paved: [], tracks: [],
+          // the rings of each feature together, for fills where one feature's holes must not cut another
+          groups: { forest: [], scrub: [], orchard: [], farmland: [], meadow: [] },
+        };
+        const add = (kind, el) => {
+          const rings = ringsOf(el);
+          f[kind].push(...rings);
+          if (rings.length) f.groups[kind].push(rings);
         };
         for (const el of elements) {
           const t = el.tags;
@@ -314,12 +324,11 @@
             continue;
           }
           if (t.building && el.type === "way") f.buildings.push(el);
-          else if (t.landuse === "forest" || t.natural === "wood") f.forest.push(...ringsOf(el));
-          else if (t.natural === "scrub" || t.natural === "heath") f.scrub.push(...ringsOf(el));
-          else if (t.landuse === "orchard" || t.landuse === "vineyard") f.orchard.push(...ringsOf(el));
-          else if (t.landuse === "farmland") f.farmland.push(...ringsOf(el));
-          else if (["meadow", "grass", "village_green"].includes(t.landuse) || t.natural === "wetland")
-            f.meadow.push(...ringsOf(el));
+          else if (t.landuse === "forest" || t.natural === "wood") add("forest", el);
+          else if (t.natural === "scrub" || t.natural === "heath") add("scrub", el);
+          else if (t.landuse === "orchard" || t.landuse === "vineyard") add("orchard", el);
+          else if (t.landuse === "farmland") add("farmland", el);
+          else if (["meadow", "grass", "village_green"].includes(t.landuse) || t.natural === "wetland") add("meadow", el);
           else if (t.landuse === "residential" || t.landuse === "farmyard") f.settlement.push(...ringsOf(el));
           else if (t.landuse === "allotments" || t.landuse === "cemetery") f.settlementLow.push(...ringsOf(el));
           else if (t.natural === "water" || t.landuse === "reservoir" || t.landuse === "basin")
@@ -385,13 +394,17 @@
       function buildHeightGrid(dem) {
         const N = CFG.grid;
         const step = (2 * TERR_HALF) / N;
-        const size = dem.tiles.values().next().value.size;
+        // tiles of the two sources differ in size (512 and 256 px): the grid counts in the largest
+        const size = Math.max(...[...dem.tiles.values()].map((t) => t.size));
         const pix = (gx, gy) => {
           const tx = Math.floor(gx / size);
           const ty = Math.floor(gy / size);
           const t = dem.tiles.get(`${tx}/${ty}`);
           if (!t) return NaN;
-          return t.h[(gy - ty * size) * size + (gx - tx * size)];
+          const s = t.size;
+          const lx = Math.min(s - 1, Math.floor(((gx - tx * size) * s) / size));
+          const ly = Math.min(s - 1, Math.floor(((gy - ty * size) * s) / size));
+          return t.h[ly * s + lx];
         };
         const h = new Float32Array((N + 1) * (N + 1));
         for (let j = 0; j <= N; j++) {
@@ -533,10 +546,14 @@
 
         // canopy: forests, scrub, orchards as rows of trees, hedges, tree rows, single trees
         clear();
+        // even-odd per feature: a relation keeps its holes, two overlapping features do not cancel
+        const fillFeatures = (groups) => {
+          for (const rings of groups) g.fill(pathOf(rings, true), "evenodd");
+        };
         g.fillStyle = grey(140);
-        g.fill(pathOf(f.scrub, true), "evenodd");
+        fillFeatures(f.groups.scrub);
         g.fillStyle = grey(255);
-        g.fill(pathOf(f.forest, true), "evenodd");
+        fillFeatures(f.groups.forest);
         const rnd = mulberry32(7);
         for (const ring of f.orchard) {
           const p = pathOf([ring], true);
@@ -624,21 +641,21 @@
           return seeds.get(ring);
         };
         const kinds = [
-          [f.meadow, 85],
-          [f.orchard, 170],
-          [f.farmland, 255],
+          [f.groups.meadow, 85],
+          [f.groups.orchard, 170],
+          [f.groups.farmland, 255],
         ];
         clear();
-        for (const [rings] of kinds)
-          for (const ring of rings) {
+        for (const [groups] of kinds)
+          for (const ring of groups.flat()) {
             g.fillStyle = grey(seedOf(ring));
             g.fill(pathOf([ring], true));
           }
         pack(fields, 0);
         clear();
-        for (const [rings, v] of kinds) {
+        for (const [groups, v] of kinds) {
           g.fillStyle = grey(v);
-          g.fill(pathOf(rings, true), "evenodd");
+          fillFeatures(groups);
         }
         pack(fields, 1);
 
@@ -740,7 +757,7 @@
           for (let k = 0; k < 4; k++) {
             const a = corners[k];
             const c = corners[(k + 1) % 4];
-            quad(v3(a, ground), v3(c, ground), v3(c, eave), v3(a, eave), wallCol);
+            quad(v3(a, ground), v3(a, eave), v3(c, eave), v3(c, ground), wallCol); // wound to face outward
           }
           const o = 0.5;
           const R = [P(u0 - o, v0 - o), P(u1 + o, v0 - o), P(u1 + o, v1 + o), P(u0 - o, v1 + o)];
@@ -1008,7 +1025,7 @@
         mid: { dist: 1300, pitch: 20 },
         high: { dist: 2700, pitch: 38 },
         top: { dist: 2600, pitch: 82 },
-        all: { dist: 6400, pitch: 89 },
+        all: { dist: 0, pitch: 89 }, // distance fitted to the screen in setView
       };
       const VIEW_ORDER = Object.keys(VIEWS);
       // looking north-north-west up the river valley, the sun ahead on the left
@@ -1018,13 +1035,22 @@
       function setView(name) {
         viewName = name;
         const v = VIEWS[name];
-        const ty = heightAt(grid, VIEW_TARGET[0], VIEW_TARGET[1]);
-        controls.target.set(VIEW_TARGET[0], ty, VIEW_TARGET[1]);
+        // `all` looks straight down on the centre, far enough to fit the mapped square on this screen
+        const [tx, tz] = name === "all" ? [0, 0] : VIEW_TARGET;
+        const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
+        // the square turned by the view direction: its half extent across the screen
+        const half = MASK_HALF * (Math.abs(Math.cos(VIEW_AZ)) + Math.abs(Math.sin(VIEW_AZ)));
+        const dist = name === "all" ? (half * 1.04) / (tanHalf * Math.min(1, camera.aspect)) + 300 : v.dist;
+        controls.maxDistance = Math.max(4200, dist * 1.05);
+        camera.far = Math.max(12000, dist + 6000);
+        camera.updateProjectionMatrix();
+        const ty = heightAt(grid, tx, tz);
+        controls.target.set(tx, ty, tz);
         const pitch = (v.pitch * Math.PI) / 180;
         camera.position.set(
-          VIEW_TARGET[0] + Math.sin(VIEW_AZ) * Math.cos(pitch) * v.dist,
-          ty + Math.sin(pitch) * v.dist,
-          VIEW_TARGET[1] - Math.cos(VIEW_AZ) * Math.cos(pitch) * v.dist,
+          tx + Math.sin(VIEW_AZ) * Math.cos(pitch) * dist,
+          ty + Math.sin(pitch) * dist,
+          tz - Math.cos(VIEW_AZ) * Math.cos(pitch) * dist,
         );
         controls.update();
         document.getElementById("btn-view").textContent = `View: ${name}`;
@@ -1092,6 +1118,8 @@
         const bgeo = await timed("buildings", () => buildingGeometry(f, grid));
         const houses = new THREE.Mesh(bgeo, new THREE.ShaderMaterial({ uniforms, vertexShader: BUILDING_VS, fragmentShader: BUILDING_FS }));
         scene.add(houses);
+        debugState.masks = masks;
+        debugState.houses = houses;
 
         const W = masks.W;
         memory.textures = Math.round((2 * W * W * 4 * 4) / 3 + r * r * 4);
@@ -1157,9 +1185,11 @@
         },
         /** The cost of one frame beyond the display cap: each render waits for the GPU (1 px read back). */
         async renderCost(n = 60, renders = 3) {
+          if (!api.ready) throw new Error("the map is not ready yet");
           const gl = renderer.getContext();
           const px = new Uint8Array(4);
           const out = [];
+          measuring++;
           paused = true;
           for (let k = 0; k < n; k++) {
             await new Promise((r) => requestAnimationFrame(r));
@@ -1171,25 +1201,55 @@
             }
             out.push((performance.now() - t0) / renders);
           }
-          paused = false;
+          measuring--;
+          paused = measuring > 0;
           return { p50: pct(out, 0.5), p95: pct(out, 0.95), max: Math.max(...out) };
+        },
+      };
+      /** Read-only hooks for the page's browser checks. */
+      const debugState = { masks: null, houses: null };
+      api.debug = {
+        heightAt: (x, z) => heightAt(grid, x, z),
+        /** A mask value (0 to 255) at a point: `cover` or `fields`, channel 0 to 3. */
+        maskAt(name, lat, lon, ch = 0) {
+          const { W } = debugState.masks;
+          const S = W / (2 * MASK_HALF);
+          const [x, n] = toXN(lat, lon);
+          const col = Math.floor((x + MASK_HALF) * S);
+          const row = W - 1 - Math.floor((MASK_HALF - n) * S);
+          return debugState.masks[name].image.data[(row * W + col) * 4 + ch];
+        },
+        get houses() {
+          return debugState.houses;
+        },
+        camera,
+        controls,
+        target: VIEW_TARGET,
+        maskHalf: MASK_HALF,
+        get paused() {
+          return paused;
         },
       };
       window.mapLookB = api;
       let paused = false;
+      let measuring = 0; // overlapping renderCost calls keep the loop paused until the last ends
 
       const statsEl = document.getElementById("stats");
       let lastHud = 0;
       function loop(t) {
         requestAnimationFrame(loop);
-        if (lastT && api.ready) {
+        if (paused || !api.ready) {
+          lastT = 0; // the next interval starts at the next ordinary frame
+          return;
+        }
+        // intervals between two ordinary frames only, after a one-second warm-up (shader compile)
+        if (lastT && t - readyAt > 1000) {
           const dt = t - lastT;
           frames.push(dt);
           if (frames.length > 600) frames.shift();
-          if (dt > 50 && t - readyAt > 1000) longFrames++;
+          if (dt > 50) longFrames++;
         }
         lastT = t;
-        if (paused || !api.ready) return;
         controls.update();
         const minY = heightAt(grid, camera.position.x, camera.position.z) + 40;
         if (camera.position.y < minY) camera.position.y = minY;
@@ -1232,6 +1292,7 @@
           setStatus("");
           readyAt = performance.now();
           api.ready = true;
+          for (const id of ["btn-view", "btn-measure"]) document.getElementById(id).disabled = false;
         })
         .catch((err) => {
           console.error(err);
