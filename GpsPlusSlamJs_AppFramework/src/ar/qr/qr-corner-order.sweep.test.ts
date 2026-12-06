@@ -12,8 +12,8 @@
  * (the phone's finder share was 60-65 %), else unsure in image order - and
  * the code moves, rolls and jitters in the image at a frame rate, of which
  * only a share are hits (the phone's detections are irregular: ~50 % of
- * frames; a uniform rate hid a failure
- * band), and pans at a speed (so the jump limit is exercised, #4).
+ * frames; a uniform rate hid a failure band), and pans at a speed (so the
+ * jump limit is exercised).
  * Reported per cell: frames the chain got WRONG (the flips it would
  * create) and the longest run of them, frames left in the native order
  * (the flips it failed to prevent: wrong whenever the image roll is past

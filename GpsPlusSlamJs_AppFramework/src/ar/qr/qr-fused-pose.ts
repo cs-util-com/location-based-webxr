@@ -96,14 +96,14 @@ export interface QrFusedPose {
    * `minViews`), `fit` (the views agree too loosely for the gate),
    * `fallback` (they contradict each other, or no joint solve), `motion`
    * (the tracker cut the window for a moving or turning code), `order`
-   * (only ignored native frames for over {@link NATIVE_HOLD_MS}
-   * #1: the code may have moved away from the window); null when stable.
+   * (only ignored native frames for over {@link NATIVE_HOLD_MS}: the code
+   * may have moved away from the window); null when stable.
    */
   notStableReason: 'views' | 'fit' | 'fallback' | 'motion' | 'order' | null;
   /**
-   * Native entries of an ordered run left out of this evaluation:
-   * their corner order is the detector's own, 90/180 deg wrong on
-   * a rolled code); 0 when none.
+   * Native entries of an ordered run left out of this evaluation: their
+   * corner order is the detector's own, 90/180 deg wrong on a rolled code.
+   * 0 when none.
    */
   nativeIgnored: number;
 }
