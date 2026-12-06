@@ -522,7 +522,10 @@ describe("the model import runner", () => {
       asset: { version: "2.0" },
       images: [{ uri: "cut.jpg" }, { uri: "wood.bmp" }],
     });
-    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    // A copy, so the File gets an ArrayBuffer-backed part.
+    const cut = new Uint8Array(
+      jpegHeader().subarray(0, jpegHeader().length - 2),
+    );
     const bmp = Uint8Array.of(0x42, 0x4d, ...new Uint8Array(30));
     t.drop([
       new File([gltf], "model.gltf"),
