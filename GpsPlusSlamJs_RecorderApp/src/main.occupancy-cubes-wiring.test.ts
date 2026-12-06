@@ -720,8 +720,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
   });
 
   /**
-   * Why this test matters (2026-06-12-1130-payload-rebuild-field-drop-audit.md F1):
-   * handleDepthSampleCaptured used to re-create the recordDepthSample
+   * Why this test matters: handleDepthSampleCaptured used to re-create the recordDepthSample
    * payload field-by-field, silently dropping the optional
    * projectionMatrix — the camera intrinsics the occupancy grid needs to
    * unproject points. The handler must forward the sampler's payload
@@ -766,8 +765,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
   });
 
   /**
-   * Why this test matters (2026-06-12-1130-payload-rebuild-field-drop-audit.md F2):
-   * handleImageCaptured rebuilds the add2dImage payload field-by-field — the
+   * Why this test matters: handleImageCaptured rebuilds the add2dImage payload field-by-field: the
    * same seam shape as the F1 depth bug above. When CapturedImage gains a
    * persistable field it can be silently dropped before persistence with no
    * compile error (omitting an optional property still satisfies the target).

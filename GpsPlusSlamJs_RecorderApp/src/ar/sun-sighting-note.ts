@@ -1,7 +1,6 @@
 /**
  * Logs an accepted sun-check Mark into the running recording, as a
- * `diagnostics/note` of kind `sun-sighting` (plan
- * 2026-09-24-0100-ar-sun-overlay-heading-check-plan.md §6.3). The note carries
+ * `diagnostics/note` of kind `sun-sighting`. The note carries
  * the sighting's flat record, so the Investigation can re-derive the heading
  * error offline for any solver preset.
  */
