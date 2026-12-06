@@ -16,7 +16,7 @@
  * Why this constant exists: Centralises the timeout so every helper and
  * spec file uses the same value. Changing it in one place updates all
  * waitForFunction calls.  The value must cover the slowest observed
- * Vite-module-graph evaluation time (see GpsPlusSlamJs_Docs/docs/implementation-progress.md
+ * Vite-module-graph evaluation time (see the implementation progress notes
  * for measured baselines).
  *
  * Measured baselines (Feb 2026):

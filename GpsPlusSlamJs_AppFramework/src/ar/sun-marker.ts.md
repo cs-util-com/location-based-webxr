@@ -4,7 +4,7 @@
 
 A virtual sun drawn over the real one, with a heading scale, so the AR
 alignment's heading error can be read by eye (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-0100-ar-sun-overlay-heading-check-plan.md`,
+the ar sun overlay heading check plan,
 M2, §3.3). Owns no clock and no store; `ar/sun-check.ts` drives it.
 
 ## Public API

@@ -45,9 +45,6 @@
  * (`splat-csp-deploy.mjs`) checks that the splat trainer page ships with
  * its source's content security policy and that every Splat.js address its
  * worker names is one that policy lets through.
- *
- * See: GpsPlusSlamJs_Docs/docs/2026-06-01-0424-multi-app-subpath-deployment-plan.md
- * and GpsPlusSlamJs_Docs/docs/2026-07-12-2046-landing-page-3d-scroll-redesign-plan.md
  */
 
 import { execFileSync } from 'node:child_process';

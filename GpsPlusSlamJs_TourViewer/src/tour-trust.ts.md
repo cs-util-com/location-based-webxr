@@ -3,7 +3,7 @@
 ## Purpose
 
 Trust on first use, keyed by SOURCE (tour kit plan K1, §8 D2,
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`):
+the tour kit stations scenes quiz and signed tours plan):
 the phone remembers which key signed what it opened - per link (read as
 a URL, below), per printed code and per series - and warns when a source that was
 signed now serves another key or no signature at all. Keyed by series

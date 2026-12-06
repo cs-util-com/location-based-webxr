@@ -8,8 +8,6 @@
  * Renamed from `ref-points/h3-ref-point.ts` in Iter 4 to drop recorder-only
  * naming. The math is unchanged; only the public type/function names were
  * generalised so the framework can serve any geo-anchored consumer.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-03-08-ref-point-naming-investigation.md §6
  */
 
 import {

@@ -4,7 +4,7 @@ The pin's flight from the press to the landing. It is pure, and it is driven
 by events and frames.
 
 Source: continuous-flight plan
-`GpsPlusSlamJs_Docs/docs/2026-10-07-0941-globe-continuous-flight-plan.md`,
+the globe continuous flight plan,
 CF3. It builds on `flight-path.ts` and `flight-replan.ts`.
 
 ## Purpose

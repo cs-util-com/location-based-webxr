@@ -70,9 +70,8 @@ missingTiles, missingHeights, elapsedMs }`, never rejects.
   - `landingProgress` counts only what the first delivery needs, the
     heights and the first rings' tiles, and reaches 1 once those were
     tried while the outer rings may still load: what a flight paces on
-    (DEC-AW-1, the owner 2026-10-13: on a cold arrival at Lucerne the public
-    servers refused for 209 s and the outer ring held the landing;
-    `GpsPlusSlamJs_Docs/docs/2026-10-13-1341-arrival-13-of-14-tiles-findings.md`).
+    (on one cold arrival the public
+    servers refused for 209 s and the outer ring held the landing).
     It equals `progress` when the first rings are every ring; an abort
     freezes it too.
   - The counts: a tile served from the cache is `warm` (its

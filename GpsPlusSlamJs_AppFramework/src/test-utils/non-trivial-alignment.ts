@@ -7,7 +7,7 @@
  * whole family of *wrong* implementations (identity, double-application,
  * inverse, transpose-of-symmetric) indistinguishable from the correct one.
  * The `GpsAnchor` alignment-frame bug
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md)
+ * (the gps anchor alignment frame bug)
  * went undetected for exactly this reason. Default every transform test to a
  * non-axis rotation + non-zero translation; identity becomes a free
  * corollary that needs only an explicit degenerate-case test.

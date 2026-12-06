@@ -28,7 +28,7 @@ activated" error, so the cause is named in the red.
   activation code path (signature verification + expiry check). The
   community key now lives **inside the core lib** and is re-signed by
   `gps-plus-slam-js`'s own CI; see
-  [../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-community-key-resign-cross-repo-issue.md](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-community-key-resign-cross-repo-issue.md)
+  the community key resign cross repo issue
   §3.6 (Option F) for the rationale.
 - Same pattern as RecorderApp's integration tests
   (`GpsPlusSlamJs_RecorderApp/src/state/recording-replay.integration.test.ts`).

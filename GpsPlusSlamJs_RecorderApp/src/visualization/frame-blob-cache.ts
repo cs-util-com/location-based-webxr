@@ -3,7 +3,7 @@
  * blobs held in memory during a live recording session.
  *
  * Background — Step 7 of the
- * [2026-05-27 slice-collapse plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-27-collapse-refpoint-and-frame-slices-plan.md)
+ * the collapse refpoint and frame slices plan
  * and review §E: `main.ts` previously kept every captured frame blob in
  * a plain `Map` that was only emptied on `resetMainState`. Long outdoor
  * sessions accumulated all JPEG bytes in RAM. This cache bounds that

@@ -43,7 +43,7 @@ compared two separate processes, and the UNCHANGED baseline moved 17 % between
 runs — larger than the effect being claimed. Interleaving the two arms in one
 process and reporting min alongside median is what made the figure stable; both
 now agree to the percentage point. This is the same trap
-`GpsPlusSlamJs_Docs/docs/lessons-learned.md` records as "delete a timing spec
+the lessons learned notes records as "delete a timing spec
 whose variance exceeds its effect", hit while measuring the fix for it.
 
 ## Why it is avoidable rather than merely expensive

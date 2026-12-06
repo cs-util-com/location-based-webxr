@@ -21,7 +21,7 @@
  * plausible-looking anchor. `noteFrameChange()` closes the open burst and
  * starts a new SEGMENT, and `spansFrameChange()` lets the mint decline.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-B (DEC-3, DEC-4; cold-review blocker 4 and finding 11).
  */
 

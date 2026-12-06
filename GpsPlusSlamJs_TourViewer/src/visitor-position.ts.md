@@ -8,7 +8,7 @@ alignment - the frame the tour's content and the wayfinding HUD use) and
 the GPS points its precision is judged by (the framework's one rule,
 `gps-plus-slam-app-framework/state/position-precision`, applied by the
 guide). Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 
@@ -20,7 +20,7 @@ guide). Plan:
     reported accuracy of the latest 10 DEVICE fixes (the window, the
     device-only filter and the skipping of fixes without a usable
     accuracy are the framework's; this file had its own median until M2
-    of `GpsPlusSlamJs_Docs/docs/2026-10-19-1345-shared-position-precision-plan.md`).
+    of the shared position precision plan).
   - `fixNue` - where the latest DEVICE fix alone puts the visitor
     (`[north, up, east]` from the zero), or null without a zero or a device
     fix. Never moved by a code's votes, which pull `nue` onto the code's

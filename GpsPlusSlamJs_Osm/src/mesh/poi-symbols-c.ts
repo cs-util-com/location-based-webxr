@@ -1,7 +1,6 @@
 /**
  * The ten winners ported from prototype gallery C (stage 0c, batch C).
  *
- * SOURCE: `GpsPlusSlamJs_Docs/docs/poi-prototypes/poi-symbol-gallery-c.html`.
  * The most self-documenting of the five — every variant carries a `note`
  * explaining its own design intent, and those notes are quoted below where they
  * say something a reader of this file would otherwise have to guess.

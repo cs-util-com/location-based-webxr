@@ -47,7 +47,7 @@ both sheets (`config/stylelint.config.mjs`, with the language's own
 conventions - decimal alphas, BEM modifiers - written in as reasons),
 and `check-tokens.mjs`, which fails on a colour literal outside the
 tokens layer or a token the brief names that the CSS lost. Design decisions and their history live
-in the private docs repo (`GpsPlusSlamJs_Docs/docs/`, the design-system
+in the private docs repo (the private docs, the design-system
 extension plan).
 
 ## Seeing what you shipped
@@ -120,7 +120,7 @@ own `<style>`:
 
 ```bash
 pnpm run vendor                            # refresh every app that holds a copy
-pnpm run vendor -- GpsPlusSlamJs_SomeDemo  # add an app, then refresh all
+pnpm run vendor -- <app-folder>          # add an app, then refresh all
 ```
 
 A copy rather than a workspace dependency (adoption plan DEC-L2-3): a

@@ -3,7 +3,7 @@
 ## Purpose
 
 The mesh cursor's rotation from the neighbourhood of the hit (mesh-cursor smoothing plan
-2026-10-15-0944 in `GpsPlusSlamJs_Docs/docs/`): the owner's "sampling from the data around
+2026-10-15-0944 in the private docs): a phone tester's "sampling from the data around
 the cursor position to average it a little bit stronger on the rotation part". One triangle
 of a mesh built from noisy depth tilts by degrees from its neighbours; the ring lies flat to
 the area-weighted mean of the triangles around the hit instead.

@@ -3,9 +3,7 @@
 - **Purpose:** the building geometry lab's page. It shows one landmark from one
   fixed camera twice: the picture captured before the OSM geometry fixes
   ("Today") next to the library's live render from the same camera ("Now"), so
-  the owner confirms each fix by eye. Findings and bug numbers:
-  `GpsPlusSlamJs_Docs/docs/2026-11-07-0920-osm-building-geometry-bugs-findings.md`
-  (private docs repo).
+  each fix is confirmed by eye.
 - **Public API:** `startBuildingGeometry()` runs once on import and publishes
   `window.__buildingGeometry = { ready, error, building, view, palette,
 roofs, triangles }`

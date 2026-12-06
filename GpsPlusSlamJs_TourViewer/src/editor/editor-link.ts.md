@@ -16,7 +16,7 @@ saved exactly as a chosen file is.
   - `link` is trimmed; text that is not an `http:` / `https:` URL throws
     `Error(NOT_A_LINK)` before any request.
   - `options.corsProxyBaseUrl` - the site worker's Drive proxy
-    (`drive-proxy-url.ts`; the page passes
+    (the framework's `utils/drive-proxy-url.ts`; the page passes
     `driveProxyBaseUrl(location.hostname)`).
   - `options.open` - the transport, `openRemoteArchive` by default
     (`OpenArchive`, injected by the unit test); called with `warm: false`.

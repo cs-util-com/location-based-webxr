@@ -100,6 +100,7 @@ function wire(depth = true) {
   wireQrRecording({
     store: current as never,
     getArWorldGroup: () => null,
+    pageHostname: 'localhost',
     qr: {
       enabled: true,
       intervalMs: 125,

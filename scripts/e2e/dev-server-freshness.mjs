@@ -83,7 +83,7 @@ export function extractFsSpecifiers(servedText) {
 }
 
 /**
- * `/@fs/C:/gps/x/y.js?t=123` → `C:/gps/x/y.js`; `/@fs/home/x/y.js` → `/home/x/y.js`.
+ * `/@fs/C:/work/x/y.js?t=123` → `C:/work/x/y.js`; `/@fs/home/x/y.js` → `/home/x/y.js`.
  *
  * The Windows form carries the drive letter directly after the prefix, so
  * stripping `/@fs` alone leaves a spurious leading slash (`/C:/…`) that no
@@ -227,8 +227,8 @@ export function findMissingModules({ servedText, libraryDirs, exists = existsSyn
 /**
  * Case- and separator-insensitive form for prefix comparison.
  *
- * Windows serves `C:/gps/…` in the URL while `realpathSync` may return
- * `C:\gps\…` with a different drive-letter case; comparing those raw finds no
+ * Windows serves `C:/work/…` in the URL while `realpathSync` may return
+ * `C:\work\…` with a different drive-letter case; comparing those raw finds no
  * match and the guard quietly checks nothing.
  *
  * @param {string} p

@@ -63,7 +63,7 @@
  * handler but does not end there.
  *
  * @see click-timings.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-08-11-0717-osm-demo-click-path-stage-timing-plan.md
+ * @see the osm demo click path stage timing plan
  */
 
 import type { DemoStageTimings } from "./demo-pipeline.js";

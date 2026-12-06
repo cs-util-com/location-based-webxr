@@ -1,6 +1,6 @@
 /**
  * Why these tests matter (code book refactor plan
- * GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md,
+ * the tour viewer code book refactor plan,
  * M1): authoring kept ONE code "in hand", so a Finish could write one code
  * and every decision went through one slot. The code book is the one model
  * of every code of the open tour that authoring reads AND writes. What a

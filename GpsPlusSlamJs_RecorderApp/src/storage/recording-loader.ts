@@ -26,8 +26,6 @@
  *     `'legacy-session'`).
  *   - Sidecars-only ids (e.g. observations from previous sessions stored
  *     in the same scenario) pass through unchanged.
- *
- * Plan: see `GpsPlusSlamJs_Docs/docs/2026-05-19-recording-loader-abstraction-plan.md`.
  */
 
 import {

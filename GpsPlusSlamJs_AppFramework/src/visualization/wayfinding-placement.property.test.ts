@@ -3,8 +3,7 @@
  *
  * Why these tests matter: the example-based parity tests pin single points of
  * the ported Prototype-2 behavior; these properties pin the CONTRACTS the HUD
- * presenter relies on every frame, per the graduation plan
- * (GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md):
+ * presenter relies on every frame, per the graduation plan:
  *
  * 1. Hysteresis: the distanceMin/distanceMax deadband never flickers — a
  *    hidden target activates only at ≥ distanceMax (monotone activation), a

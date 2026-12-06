@@ -6,7 +6,7 @@ The owner's frame target, checked from a run's exact threshold counts:
 DEC-PERF-3 (2026-10-03) - in a warm run of the scripted zoom on the
 owner's phone, no frame over 50 ms and at most 5 over 33 ms; "a handful"
 also reported at 3 and 10. Globe zoom performance plan
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
+the globe zoom frame hitches performance plan
 §4.1 and §12, PERF-0.
 
 ## Public API

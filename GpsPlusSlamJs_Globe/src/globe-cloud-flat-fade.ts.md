@@ -4,8 +4,6 @@ The flat cloud layer's share by altitude: how much of the NASA cloud map
 (painted into the ground high up, on the cloud shell lower down) still
 shows at the camera's altitude.
 
-Source: round-2 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-07-2350-globe-flight-round-2-owner-feedback-plan.md`,
 DEC-FR2-5 as revised by its cold review (finding 4), milestone R3.
 
 ## Purpose

@@ -3,7 +3,7 @@
 ## Purpose
 
 AR shadows in the PhysicsDemo (W4 AR shadows plan
-`GpsPlusSlamJs_Docs/docs/2026-09-26-0549-ar-shadows-on-occlusion-mesh-plan.md`,
+the ar shadows on occlusion mesh plan,
 M3, §11): the thrown balls cast onto the reconstructed room, in live AR and
 in the desktop replay. The framework's `createArShadows` does the work
 (receiver, rig, the map re-render rule); this module wires the demo's scene

@@ -7,9 +7,6 @@ The visitor's `tourViewing/*` log: thin hooks the viewer pipeline
 each vote it dispatches, the voted lock, a placement, the code keep-alive's
 state changes - turned into the log actions of `tour-viewing-actions.ts` for
 the `?debug=1` viewer recording.
-Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
-§3.1, M1b.
 
 ## Public API
 

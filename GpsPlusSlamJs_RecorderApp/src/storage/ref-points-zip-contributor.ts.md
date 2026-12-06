@@ -36,5 +36,4 @@ branch.
 
 ## Related docs
 
-- `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md`
 - `ref-point-loader.ts.md`

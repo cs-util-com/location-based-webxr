@@ -10,7 +10,7 @@
 // The floor was raised to 26 (owner decision 2026-09-08) precisely because a
 // promise no gate defends is worse than a narrower promise that is true.
 //
-// WHY IT IS DUPLICATED. The private repo's `GpsPlusSlamJs_Investigation` has
+// WHY IT IS DUPLICATED. the private investigation package has
 // a cross-repo version of this guard covering all three manifests, and that
 // is the right home for the cross-repo view. But it does not run here: a
 // change to `GpsPlusSlamJs_AppFramework/package.json` is gated by this repo's

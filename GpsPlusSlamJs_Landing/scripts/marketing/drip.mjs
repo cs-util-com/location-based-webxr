@@ -17,8 +17,6 @@
  *
  *     node scripts/marketing/drip.mjs --queue queue.json --history history.json
  *     node scripts/marketing/drip.mjs ... --post      # actually send
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 import { readFileSync, writeFileSync } from "node:fs";

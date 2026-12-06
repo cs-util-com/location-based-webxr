@@ -261,6 +261,15 @@ wired into its logic: every interaction is faked.
   `?pr=tier`, `?grade=aces-bright|aces|neutral|agx`
   (the globe's own colour presets, default `aces-bright`), `?gradeexp=`. The meter
   and the Measure button are for measuring on a phone; made 2026-11-05.
+- `atmosphere-scattering/` - the Globe's air as it ships next to a closer
+  look, in one WebGL2 pass that shares the air tables: the real air
+  thickness, the air applied per colour channel, sunlight that crossed the
+  air on the ground, sky light, and relief from Terrarium heights (slopes
+  and cast shadows near the terminator). `?look=current|closer|split`,
+  `?view=orbit|nadir|disc`, `?sun=` (elevation over the Alps), `?az=`,
+  `?relief=` (1 is the real height), `?shadow=`, `?shadowmax=`, `?rim=`,
+  `?steps=`, `?exp=`, `?dpr=`. Measure and Copy log time the sky and the
+  relief separately on a phone; made 2026-12-05.
 - `map-look-b/` - the painted-miniature map look, variant B (shading
   first): a 4 km square of a rural river valley from OSM over Mapterhorn
   terrain, drawn as one terrain mesh plus one building mesh. Forest crowns
@@ -502,6 +511,12 @@ wired into its logic: every interaction is faked.
     short pale-yellow pillar at the nearest hidden egg.
   - `quiz-r5-3-character-guides/` - a tap on the character's name asks her;
     she says which way to turn, and a second ask lights a pillar.
+- `map-look-a/` - a look for the map, variant A, geometry first: a 6 km
+  rural square from an OpenStreetMap snapshot and elevation tiles, woods
+  filled with instanced tree crowns (flat stand-ins far away), painted
+  field parcels and soft sun shadows baked from the heights, trees and
+  houses. Switches for view, density and shadows are in its notes;
+  `window.__mapLook.sample(ms)` returns frame, CPU and GPU times.
 
 **Kept, the chosen and the unchosen** (decided 2026-10-11 evening): another
 developer may prefer a variant that was not chosen and ask their own

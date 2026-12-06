@@ -51,8 +51,7 @@ const SITES_OUT_DIR = join(OUT_DIR, "sites");
  * The 2026-07-28 morning session concluded that public instances were saturated
  * and full-size tiles uncapturable. That was an artefact of the key REGEX this
  * script used to build; a union of exact-key statements over the same 32 keys
- * returns a whole res-7 tile at all. See
- * `GpsPlusSlamJs_Docs/docs/2026-07-28-1040-overpass-remeasurement-findings.md`.
+ * returns a whole res-7 tile at all.
  * That run's "21,847 elements, 28.31 MB" is retracted (2026-08-09, N2/W2 — see
  * `src/spatial/resolutions.ts` FETCH_RES); it is ~21 MB under today's query.
  *

@@ -5,7 +5,6 @@
 Geometry for the ten kinds whose winner came from source C — eight symbols and
 two real-world props (stage 0c, batch C).
 
-**Source:** [`poi-symbol-gallery-c.html`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/poi-prototypes/poi-symbol-gallery-c.html).
 The most self-documenting of the five: every variant carries a `note` giving its
 own design intent, and those are quoted in the code where they say something a
 reader would otherwise have to guess.

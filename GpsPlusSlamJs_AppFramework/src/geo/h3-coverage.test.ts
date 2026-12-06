@@ -13,8 +13,6 @@
  *   2. `cellToParent` only coarsens — asking for a finer res than the stored
  *      cell throws — so the clustering helper must clamp `targetRes` to
  *      [0, H3_RESOLUTION].
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-06-14-1048-map-centric-recording-browser-and-h3-index-user-feedback.md (D1)
  */
 
 import { describe, it, expect } from 'vitest';

@@ -20,7 +20,6 @@
  *    black/empty frame; an absolute cutoff is safe because "black is black"
  *    regardless of scene texture (§5).
  *
- * @see GpsPlusSlamJs_Docs/docs/2026-06-24-1057-image-quality-gate-plan.md
  * @see ./capture-motion-gate.ts — the motion gate this builds on (same shape:
  *   a shared config type + a small stateful window + a pure decision).
  */
@@ -35,7 +34,7 @@ import { validateOptionFields } from '../utils/validate-option-fields.js';
  * `blurRelativeThreshold` slider drives either. Benchmarked against the
  * hand-labeled recording 2026-07-11 (variance-of-Laplacian best at "clearly
  * blurry vs rest", the energy ratio best at "sharp vs degraded") — see
- * GpsPlusSlamJs_Docs/docs/2026-07-12-0823-blur-metric-toggle-plan.md.
+ * the blur metric toggle plan.
  */
 /**
  * All valid blur-metric ids, the default (VoL) first — and **the source of
@@ -106,8 +105,7 @@ export interface QualityFilterConfig {
  * (owner decision).** The thresholds are no longer placeholders: they come from
  * a benchmark against 156 hand-labelled frames (51 blurry / 63 blurry-a-bit /
  * 42 sharp) from `2026-07-11_12-44-13utc`, replayed through this gate across
- * k = 0.10–1.20 — see
- * `gps-plus-slam/GpsPlusSlamJs_Investigation/docs/2026-07-12-0059-image-blur-benchmark-findings-and-followups.md`.
+ * k = 0.10–1.20.
  *
  * What that benchmark measured, and what it did not:
  *

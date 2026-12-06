@@ -5,7 +5,7 @@
   a `THREE.CanvasTexture` uploads, so a HUD sprite can show the build-up.
   Geometry is the demo's `wayfinding-diamond.svg` verbatim (the catalog's
   `.diamond`). Plan:
-  [2026-09-05-2138 HUD diamond entrance animation](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-05-2138-hud-diamond-entrance-animation-plan.md)
+  the hud diamond entrance animation plan
   (M2).
 - Public API:
   - `createDiamondMarkerTexture({ size?, ink, accent, halo? }) →

@@ -6,7 +6,7 @@ The troubleshooting recording's page controls: the "Record this session for
 troubleshooting" switch in step 4, the "Recording" marker inside `#ar-root`
 (so it is composited over the camera AND shown on the page), the notice
 beside the switch, and "Save the recording". Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1, M1a (and §7a, the M1a review's findings 1, 3 and 5).
 
 ## Public API

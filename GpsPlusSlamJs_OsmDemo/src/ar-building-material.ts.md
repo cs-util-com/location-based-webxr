@@ -99,4 +99,3 @@ palette back, and the mixed tint's luma equal to main's.
 - `mesh-layers.ts` — attaches `aHeight01` / `aFeatureRand`, buildings only.
 - `osm-h3`'s `chunk-meshes.ts` — produces them.
 - `shell-rand.ts` (in the Osm library's `mesh/` since 2026-10-06) — the stable per-building phase.
-- `GpsPlusSlamJs_Docs/docs/2026-08-16-1937-ar-xray-building-material-plan.md`

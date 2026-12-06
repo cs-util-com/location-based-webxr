@@ -4,8 +4,6 @@
 signature vouches for - every file's SHA-256 and size, the tour's series
 id and version number, links to other series, a reserved recovery-key
 commitment - and the TIER 1 check of an archive's entries against it.
-Tour kit plan K1, §4.1, §8 D3, D4, G7
-(`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`).
 Pure: no I/O, no crypto, no zip library. The signature itself is
 `tour-signature.ts`; reading the list out of an open archive is the Tour
 Viewer's `tour-integrity.ts`.

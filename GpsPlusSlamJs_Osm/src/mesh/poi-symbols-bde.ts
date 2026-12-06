@@ -2,7 +2,7 @@
  * The last six winners, from prototype galleries B, D and E (stage 0c).
  *
  * SOURCES: `poi-symbol-gallery-b.html` (4), `-d.html` (1), `-e.html` (1), all
- * checked in under `GpsPlusSlamJs_Docs/docs/poi-prototypes/`.
+ * checked in under the private docs.
  *
  * **ONE FILE FOR THREE SOURCES, unlike A and C.** The batching rule exists
  * because the port cost is dominated by learning a file's conventions, and that

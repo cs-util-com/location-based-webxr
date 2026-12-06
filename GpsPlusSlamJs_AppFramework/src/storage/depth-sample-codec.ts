@@ -1,6 +1,6 @@
 /**
  * The packed depth sample (scan pass S2, plan
- * `GpsPlusSlamJs_Docs/docs/2026-10-08-0640-scan-pass-s2-binary-depth-plan.md`):
+ * the scan pass s2 binary depth plan):
  * a recorded `recording/recordDepthSample` action whose point grid is
  * written as bytes - the g x g depths as little-endian float32, the colours
  * as one byte per channel, each base64url - inside the action's JSON, with

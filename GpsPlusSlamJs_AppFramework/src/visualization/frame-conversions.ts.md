@@ -16,8 +16,7 @@ functions:
 
 It exists to give the `alignment⁻¹ · nue` math a single, named, tested home.
 Omitting this conversion (writing raw `nue` into a child of `arWorldGroup`)
-was the alignment-frame bug
-([2026-05-31-gps-anchor-alignment-frame-bug.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md)).
+was the alignment-frame bug.
 
 ## Public API
 
@@ -52,8 +51,7 @@ was the alignment-frame bug
 - **Explicit matrix, not the scene graph.** The helper takes the alignment
   array directly and never reads `Object3D.matrixWorld`. This is deliberate:
   reading the live group matrix (e.g. via `Object3D.worldToLocal`) would
-  couple the result to the mid-lerp pose and break replay determinism. Full
-  rationale: [2026-05-31-worldtolocal-frame-helper-review.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-worldtolocal-frame-helper-review.md).
+  couple the result to the mid-lerp pose and break replay determinism.
 - **Pure.** Same inputs → same output. Inputs are not mutated.
 - **Positions only.** No quaternion/pose variant — no current caller sets a
   GPS-world rotation (YAGNI). Add one only when a caller needs it.

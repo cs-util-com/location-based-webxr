@@ -44,4 +44,3 @@ const frame = renderQrFrame({
 ## Related
 
 - [zxing-node.ts.md](zxing-node.ts.md), [qr-zxing-pipeline.ts.md](qr-zxing-pipeline.ts.md)
-- Plan: `GpsPlusSlamJs_Docs/docs/2026-09-23-0034-qr-capture-decode-perf-and-zxing-oracle-plan.md` (M1).

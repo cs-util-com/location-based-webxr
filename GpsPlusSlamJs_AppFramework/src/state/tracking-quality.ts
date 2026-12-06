@@ -3,7 +3,7 @@
  * trust the current GPS↔AR alignment?".
  *
  * Implements Phase A of
- * `GpsPlusSlamJs_Docs/docs/2026-05-16-tracking-quality-metrics-plan.md`:
+ * the tracking quality metrics plan:
  *
  *  - §4.1 matrix-history convergence  → {@link computeConvergence}
  *  - §4.2 per-observation residual    → {@link computeResidualConsensus}
@@ -72,7 +72,7 @@ export interface TrackingQualityReport {
      * `matrixHistorySize - 1` consecutive snapshot pairs in the ring
      * buffer, in degrees. Replaced the per-pair `recentMaxRotationDeltaDeg`
      * on 2026-05-23 — see
-     * `GpsPlusSlamJs_Docs/docs/2026-05-23-tracking-quality-hud-user-feedback.md`
+     * the tracking quality hud user feedback
      * (Finding 6). Surfaced in the recorder HUD as `ΣΔrot:`.
      */
     recentSumRotationDeltaDeg: number;

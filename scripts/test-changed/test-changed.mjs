@@ -21,7 +21,7 @@
 // spec: that is the full run's job.
 //
 // Scope: `location-based-webxr` only. `GpsPlusSlamJs` and
-// `GpsPlusSlamJs_Investigation` have no equivalent and keep their own full gate.
+// the private investigation package have no equivalent and keep their own full gate.
 //
 // A COMMITTED MERGE HAS NOTHING TO DIFF against the default HEAD, so a clean
 // tree on one is refused (exit 2, select.mjs `cleanMergeRefusal`): name a
@@ -266,7 +266,7 @@ if (names.length === 0 && linkOverride) {
   console.error(
     'test-changed: ✖ no webxr package changed, but the gps-plus-slam-js link: override is active.\n' +
       '  A library change is invisible here, so this run would prove almost nothing.\n' +
-      '  Run `pnpm run test:changed --all`, or `cd ../gps-plus-slam/GpsPlusSlamJs && pnpm test` if only the library changed.'
+      '  Run `pnpm run test:changed --all`, or `pnpm test` in the library checkout if only the library changed.'
   );
   process.exit(2);
 }

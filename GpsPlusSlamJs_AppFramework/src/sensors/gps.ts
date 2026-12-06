@@ -92,7 +92,7 @@ export function startGpsWatch(
         //
         // Untested either way: all 12 recordings in the corpus are from the same
         // Android device. See
-        // `GpsPlusSlamJs_Investigation/docs/2026-04-24-rec6-investigation.md`.
+        // the rec6 investigation.
         altitude: pos.coords.altitude,
         accuracy: pos.coords.accuracy,
         altitudeAccuracy: pos.coords.altitudeAccuracy,
@@ -106,7 +106,7 @@ export function startGpsWatch(
       onError?.(err);
     },
     {
-      // Android-focused tuning (see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-20-android-altitude-accuracy-audit.md, R1):
+      // Android-focused tuning:
       // - enableHighAccuracy forces GNSS instead of Wi-Fi/cell triangulation; without it
       //   Android typically returns altitudeAccuracy=null and the vertical weight in
       //   computeVerticalWeights falls back to latLongAccuracy.

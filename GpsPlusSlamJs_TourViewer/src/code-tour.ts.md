@@ -5,7 +5,7 @@
 Which tour a printed code names, in the form an open tour's link has, so the
 creator's step 4 can open a tour from its code and tell the open tour's code
 from another tour's (TourViewer scan-to-open plan,
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0725-tour-viewer-creator-scan-to-open-plan.md`
+the tour viewer creator scan to open plan
 §9 #2, #6).
 
 ## Public API

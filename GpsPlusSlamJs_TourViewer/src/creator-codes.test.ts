@@ -630,7 +630,7 @@ describe("creator-codes: the page hears when the set of codes changes (follow-up
 });
 
 // --- Characterization before the codes move into the store ------------------
-// Plan GpsPlusSlamJs_Docs/docs/2026-10-20-1159-debug-captures-and-codes-in-store-plan.md
+// the debug captures and codes in store plan
 // M3a: these pin TODAY's rules of the closure state, green by design, so
 // the move into the Redux store cannot change any of them silently. Each
 // names the line of `creator-codes.ts` it rests on.

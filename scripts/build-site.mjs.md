@@ -31,9 +31,9 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
 
 Invoked via the root script `pnpm run build:site`. This is the command the
 Cloudflare Git integration runs. See
-[2026-06-01-0424-multi-app-subpath-deployment-plan.md](../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-01-0424-multi-app-subpath-deployment-plan.md)
+the multi app subpath deployment plan
 and the landing redesign plan
-[2026-07-12-2046-landing-page-3d-scroll-redesign-plan.md](../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-12-2046-landing-page-3d-scroll-redesign-plan.md).
+the landing page 3d scroll redesign plan.
 
 ## Public API
 

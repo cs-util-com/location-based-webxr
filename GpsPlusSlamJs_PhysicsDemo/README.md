@@ -32,7 +32,7 @@ device-verified (`pnpm dev` on a phone). Built on the framework's
 `subscribeReplayOccupancy`).
 
 See the design + implementation docs in the private repo:
-`GpsPlusSlamJs_Docs/docs/2026-07-15-0533-replay-as-dev-harness-and-physics-demo-design.md`
+the replay as dev harness and physics demo design
 and its `…-0751-…-summary-and-followups.md` companion.
 
 ## Develop

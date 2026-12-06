@@ -10,10 +10,7 @@ file so other apps can save in place; its sidecar holds the rules of the
 pickers, the same-file check, the write and the lock). This module keeps
 what is the tour's: its words, its lock family, its accept list, its size
 cap and the zip's tail check. Page-free: the page passes the window and
-the lock manager. Design: the M6 design doc §9, "E2b - the build plan,
-re-cut" and its cold review
-(`GpsPlusSlamJs_Docs/docs/2026-10-13-0832-tour-desktop-editor-and-scan-data-design.md`);
-the move: `GpsPlusSlamJs_Docs/docs/2026-10-27-1850-editor-on-the-full-globe-plan.md`.
+the lock manager.
 
 ## Public API
 

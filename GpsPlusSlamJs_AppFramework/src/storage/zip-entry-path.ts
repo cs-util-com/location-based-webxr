@@ -3,9 +3,8 @@
  * archive entry at a caller- or author-supplied path (a contributor's
  * relative path, a manifest name, a captured photo's file name).
  *
- * Absorbed from community PR #321 (`assertSafeZipEntryPaths`) and hardened
- * per its review (`GpsPlusSlamJs_Docs/docs/2026-08-26-1215-pr-321-zip-qr-
- * packaging-review.md`): the PR's validator was laxer than the checks
+ * Absorbed from a community contribution (`assertSafeZipEntryPaths`) and
+ * hardened: the contributed validator was laxer than the checks
  * `zip-export.ts` already applied inline (`.` segments), and skipped empty
  * segments and trailing slashes. This module carries the union of both rule
  * sets and `zip-export.ts` calls it, so a writer cannot drift from the

@@ -45,7 +45,7 @@ correction landed after the veil was gone and showed as late movement.
 ⚠️ **This makes the correction more likely to be hidden; it does not guarantee
 it.** Engagement time while standing still has never been measured, which is the
 open question in
-`GpsPlusSlamJs_Docs/docs/2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`.
+the ar entry gate fallback may be the normal path followup.
 
 **One clock still carries both halves of the effect**: `entryVeilAlpha` is a
 function of the same `elapsedS`, so the sphere and the fly-in cannot drift
@@ -145,7 +145,7 @@ a 1/60 s step, `if (t >= 1) return 0;` is **unreachable from the frame loop** �
 reports complete first. The branch is still correct and still needed for a
 caller that skips frames, and `ar-descent.test.ts` covers it directly. Do not
 read a surviving mutation on that line as a coverage gap; see
-`GpsPlusSlamJs_Docs/docs/2026-08-20-1055-descent-wiring-test-survives-a-stall-mutation-followup.md`.
+the descent wiring test survives a stall mutation followup.
 
 ## The entry gate (r543)
 

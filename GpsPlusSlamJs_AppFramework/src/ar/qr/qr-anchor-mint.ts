@@ -5,7 +5,7 @@
  * minutes" into a single geo pose a later visitor can relocalize against.
  *
  * THREE DECISIONS LIVE HERE, and each was argued before it was coded — see
- * `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * the recorder qr anchor authoring plan
  * §3 M-C:
  *
  * 1. **Did the code move?** (DEC-4) Measured as the rotation disagreement

@@ -5,10 +5,6 @@
 One-line: resolve a scanned QR code to the level file behind it, during a
 recording — the recorder's first network call on a session path.
 
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-E (DEC-7).
-
 ## Public API
 
 - `createQrLevelSource(deps): QrLevelSource`
@@ -86,6 +82,13 @@ Decision record:
   - This does NOT widen the gate: it points it at the request target, which
     is strictly tighter than checking a string nothing fetches. No host was
     added.
+  - **The production Drive proxy's host is always in the set** (from the
+    framework's `PRODUCTION_DRIVE_PROXY_URL`). Every deployment passes the
+    RELATIVE proxy base, which contributes no host, while a dev host passes
+    the absolute one; without the fixed entry an absolute
+    `https://gps.csutil.com/api/drive-proxy?id=X` payload was ours on a dev
+    host only. Test: "allows an absolute production proxy address under a
+    relative proxy base".
   - **Relative results are split by RESOLVING against a sentinel origin** (PR
     #381 review). A PATH-relative url keeps the sentinel origin and is ours by
     construction - that is the configured-proxy form whose own JSDoc names

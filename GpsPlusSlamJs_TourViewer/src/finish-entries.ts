@@ -1,6 +1,6 @@
 /**
  * The files a Finish writes into the rebuilt zip (code book refactor plan
- * `GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`,
+ * the tour viewer code book refactor plan,
  * M1): every level it is given, the manifest, and the photos' bytes.
  * Extracted from the Finish handler in `creator-setup.ts`, where it was
  * assembled for exactly one code. Pure.

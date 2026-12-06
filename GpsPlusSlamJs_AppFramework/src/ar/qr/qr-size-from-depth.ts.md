@@ -3,7 +3,7 @@
 ## Purpose
 
 Measure a QR's **printed physical size directly from the depth map** (Note 4 of
-the [follow-up plan](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-15-1219-qr-tracking-generalization-overlay-and-north-followup.md)),
+the follow-up plan),
 so the QR content/size are irrelevant and `qr.physicalSizeM` need not be hand-
 authored. This is the **measuring stage** of the Note 3 size lifecycle.
 

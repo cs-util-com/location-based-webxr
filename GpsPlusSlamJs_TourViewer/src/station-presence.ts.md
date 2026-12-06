@@ -3,7 +3,7 @@
 ## Purpose
 
 Which ONE station the visitor is at: the station whose content shows (visitor
-plan `GpsPlusSlamJs_Docs/docs/2026-10-18-2349-visitor-station-content-at-radius-plan.md`
+the visitor station content at radius plan
 §3, M1; D7, D9, V-D0, V-D5). Separate from "found", which stays the story's
 latch (`station-run.ts`): presence comes and goes as the visitor walks. Pure;
 the store applies it (`visitor-guide-slice.ts`), the guide feeds it
