@@ -6,7 +6,7 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
 
 ## Public API
 
-- `wireRevisitCorrection({ arWorldGroup, store, enabled, licenseKey?, createWorker?, now? })` returns a `RevisitCorrectionWiring` (`timeOriginMs` is the capture clock's base, `performance.timeOrigin` by default, shared by the feed's and the notes' frame times; `now` is the capture clock, `timeOriginMs + performance.now()` by default):
+- `wireRevisitCorrection({ arWorldGroup, store, enabled, licenseKey?, createWorker?, timeOriginMs?, now? })` returns a `RevisitCorrectionWiring` (`timeOriginMs` is the capture clock's base, `performance.timeOrigin` by default, shared by the feed's and the notes' frame times; `now` is the capture clock, `timeOriginMs + performance.now()` by default):
   - `onPlaced(object, capturedAt?)`: register a frame tile whose raw pose was just written, dated by its capture time. It is `undefined` when off. A call without `capturedAt` is ignored. A tile the registry refuses (not under the group, for example) is skipped with one warning per wiring.
   - `onCapture(image)`: offer a captured image (`timestamp`, `blob`, raw `position` and `rotation`) to the worker. The image goes with the last render frame's view projection, and with the recent depth sample nearest its own time when one pairs with it.
   - `onDepth(sample)`: keep the sample among the last eight.

@@ -112,6 +112,12 @@ function wire(
   };
 }
 
+/**
+ * The capture clock's base the XR frames are dated from: the real one, or
+ * the one a test passes the wiring as `timeOriginMs`.
+ */
+let frameOrigin = performance.timeOrigin;
+
 /** One XR frame at capture-clock time `t` (ms), camera at x, `dtMs` after the one before. */
 function tick(t: number, x = 0, dtMs = 33) {
   runXrFrameUpdates({
@@ -131,7 +137,7 @@ function tick(t: number, x = 0, dtMs = 33) {
       ],
     } as unknown as XRViewerPose,
     dt: dtMs / 1000,
-    elapsed: (t - performance.timeOrigin) / 1000,
+    elapsed: (t - frameOrigin) / 1000,
   });
 }
 
@@ -155,9 +161,14 @@ afterEach(() => {
   wiring?.dispose();
   wiring = null;
   clearXrFrameUpdates();
+  frameOrigin = performance.timeOrigin;
 });
 
-function setup(store: RecorderStore = recordingStore(), now?: () => number) {
+function setup(
+  store: RecorderStore = recordingStore(),
+  now?: () => number,
+  timeOriginMs?: number
+) {
   const worker = fakeWorker();
   const arWorldGroup = new THREE.Group();
   wiring = wireRevisitCorrection({
@@ -167,6 +178,7 @@ function setup(store: RecorderStore = recordingStore(), now?: () => number) {
     licenseKey: 'test-key',
     createWorker: () => worker,
     ...(now ? { now } : {}),
+    ...(timeOriginMs !== undefined ? { timeOriginMs } : {}),
   });
   worker.emit({ type: 'ready' });
   return { worker, arWorldGroup, store, wiring };
@@ -441,9 +453,15 @@ describe('wireRevisitCorrection', () => {
       vi.useRealTimers();
     });
 
-    /** A wiring on the fake clock, with one tile placed before the switch. */
+    /**
+     * A wiring on the fake clock, with one tile placed before the switch.
+     * Its frames are dated from a base that is not the page's own, passed as
+     * `timeOriginMs`, so the frame windows hold only if the wiring and its
+     * feed both date frames from that base.
+     */
     function recording() {
-      const t = setup(recordingStore(), () => Date.now());
+      frameOrigin = T0 - 3_600_000;
+      const t = setup(recordingStore(), () => Date.now(), frameOrigin);
       const tile = new THREE.Object3D();
       tile.position.set(1, 0, -2);
       t.arWorldGroup.add(tile);
