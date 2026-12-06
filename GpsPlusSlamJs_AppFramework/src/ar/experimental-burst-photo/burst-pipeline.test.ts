@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createFloatImage, gaussianBlur } from './burst-image.js';
 import { psnr } from './burst-metrics.js';
 import { mergeBurst, selectBurstFrames } from './burst-pipeline.js';
-import { renderTexture, seededRandom } from './burst-test-texture.js';
+import { mulberry32 } from '../../utils/mulberry32.js';
+import { renderTexture } from './burst-test-texture.js';
 import type { BurstTransform } from './burst-transform.js';
 
 const ID: BurstTransform = { dx: 0, dy: 0, rotationRad: 0 };
@@ -31,7 +32,7 @@ describe('selectBurstFrames', () => {
 });
 
 function burst(count: number, noiseSigma: number, seed: number) {
-  const rng = seededRandom(seed);
+  const rng = mulberry32(seed);
   const truths: BurstTransform[] = [];
   const frames = [];
   for (let k = 0; k < count; k++) {

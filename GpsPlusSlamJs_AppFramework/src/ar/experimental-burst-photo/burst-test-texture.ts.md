@@ -9,14 +9,13 @@ tests.
 
 ## Public API
 
-- `textureAt(x, y, phaseShift = 0)` - about 0-255: 128 plus 96 waves in
-  spread directions, 0.05 to 1.4 radians per pixel (below 0.25 cycles per
-  pixel, so point sampling does not alias), amplitude falling with
-  frequency.
 - `renderTexture(width, height, toScene, { noiseSigma, rng, phaseShift })` -
   pixel centre `p` shows the texture at `applyTransform(toScene, p, centre)`,
   plus Gaussian noise from `rng`.
-- `seededRandom(seed)` - mulberry32, for repeatable tests.
+  - The texture is about 0-255: 128 plus 96 waves in spread directions,
+    0.05 to 1.4 radians per pixel (below 0.25 cycles per pixel, so point
+    sampling does not alias), amplitude falling with frequency.
+- Repeatable noise comes from the framework's `utils/mulberry32`.
 
 ## Invariants & assumptions
 

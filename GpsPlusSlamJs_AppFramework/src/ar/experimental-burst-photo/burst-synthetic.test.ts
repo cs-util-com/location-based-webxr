@@ -12,7 +12,7 @@ import {
   renderFrame,
   runBurstExperiment,
 } from './burst-synthetic.js';
-import { seededRandom } from './burst-test-texture.js';
+import { mulberry32 } from '../../utils/mulberry32.js';
 
 const ID = { dx: 0, dy: 0, rotationRad: 0 };
 
@@ -85,7 +85,7 @@ describe('the synthetic burst scene', () => {
     const noisy = renderFrame(scene, {
       toScene: ID,
       noiseSigma: 6,
-      rng: seededRandom(4),
+      rng: mulberry32(4),
     });
     let s = 0;
     for (let i = 0; i < clean.data.length; i++) {

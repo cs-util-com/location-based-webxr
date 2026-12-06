@@ -57,7 +57,7 @@ export interface MergeBurstOptions {
   readonly now?: () => number;
 }
 
-export interface MergedFrameInfo {
+interface MergedFrameInfo {
   readonly index: number;
   /** Frame to reference. */
   readonly transform: BurstTransform;
