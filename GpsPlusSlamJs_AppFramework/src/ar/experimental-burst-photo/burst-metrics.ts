@@ -75,7 +75,7 @@ export function ssim(
   const c2 = (0.03 * peak) ** 2;
   const n = x.data.length;
   const xx = { ...x, data: new Float32Array(n) };
-  const yy = { ...x, data: new Float32Array(n) };
+  const yy = { ...y, data: new Float32Array(n) };
   const xy = { ...x, data: new Float32Array(n) };
   for (let i = 0; i < n; i++) {
     xx.data[i] = x.data[i]! * x.data[i]!;

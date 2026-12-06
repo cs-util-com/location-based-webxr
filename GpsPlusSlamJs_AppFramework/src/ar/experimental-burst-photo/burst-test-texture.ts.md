@@ -11,7 +11,7 @@ tests.
 
 - `renderTexture(width, height, toScene, { noiseSigma, rng, phaseShift })` -
   pixel centre `p` shows the texture at `applyTransform(toScene, p, centre)`,
-  plus Gaussian noise from `rng`.
+  plus Gaussian noise from `rng` (`RangeError` for noise without one).
   - The texture is about 0-255: 128 plus 96 waves in spread directions,
     0.05 to 1.4 radians per pixel (below 0.25 cycles per pixel, so point
     sampling does not alias), amplitude falling with frequency.

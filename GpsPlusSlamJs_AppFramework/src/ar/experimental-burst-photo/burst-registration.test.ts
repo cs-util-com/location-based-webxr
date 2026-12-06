@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { cropImage } from './burst-image.js';
-import { phaseCorrelate, registerFrame } from './burst-registration.js';
+import {
+  exposureGain,
+  phaseCorrelate,
+  registerFrame,
+} from './burst-registration.js';
 import { mulberry32 } from '../../utils/mulberry32.js';
 import { renderTexture } from './burst-test-texture.js';
 import type { BurstTransform } from './burst-transform.js';
@@ -141,5 +145,21 @@ describe('registerFrame', () => {
     const r = registerFrame(ref, frame, truth);
     expect(r.gain).toBeCloseTo(1.25, 1);
     expect(Math.abs(r.transform.dx - truth.dx)).toBeLessThan(0.05);
+  });
+});
+
+describe('exposureGain', () => {
+  // Why this test matters: a near-black frame (a failed readback, a seed
+  // that warps onto the border) would get a gain in the hundreds and
+  // saturate every pixel it covers in the merge. Exposure inside one burst
+  // does not swing that far, so such a gain must fall back to 1.
+  it('falls back to 1 when the gain leaves the band one burst can have', () => {
+    const ref = renderTexture(64, 64, ID);
+    const dark = { ...ref, data: ref.data.map((v) => v * 0.01) };
+    const bright = { ...ref, data: ref.data.map((v) => v * 3) };
+    expect(exposureGain(ref, dark, ID, 64)).toBe(1);
+    expect(exposureGain(ref, bright, ID, 64)).toBe(1);
+    const dimmer = { ...ref, data: ref.data.map((v) => v * 0.8) };
+    expect(exposureGain(ref, dimmer, ID, 64)).toBeCloseTo(1.25, 3);
   });
 });

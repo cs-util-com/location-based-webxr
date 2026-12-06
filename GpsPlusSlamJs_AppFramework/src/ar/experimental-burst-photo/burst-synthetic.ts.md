@@ -21,6 +21,8 @@ generated, never a real photo.
 - `renderFrame(scene, options)` - one frame.
   - Options: `toScene`, `scale = 1`, `subsamples = 4`, `blurLength`,
     `blurAngle`, `noiseSigma`, `rng`, `quantize = true`.
+  - Noise needs `rng`: `noiseSigma > 0` without one throws `RangeError`,
+    so every frame is repeatable from its seed.
   - Pixel point `p` shows the scene at `toScene(p)`, the merge's
     convention.
   - Each pixel averages `subsamples^2` area samples, times the motion-blur

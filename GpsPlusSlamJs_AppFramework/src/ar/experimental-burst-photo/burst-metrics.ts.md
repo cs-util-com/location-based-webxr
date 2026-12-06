@@ -29,3 +29,5 @@ by the tests and the synthetic sweep, not by the merge itself.
 
 - `burst-metrics.test.ts` - identical images, a known constant error, the
   margin, SSIM falling with noise and with blur, the shape check.
+- `burst-metrics.property.test.ts` - an image against itself scores
+  Infinity and 1, and both scores are symmetric, on random images.

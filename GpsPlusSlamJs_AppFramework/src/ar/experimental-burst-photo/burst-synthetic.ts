@@ -166,6 +166,7 @@ export interface RenderOptions {
   readonly blurLength?: number;
   readonly blurAngle?: number;
   readonly noiseSigma?: number;
+  /** Required when `noiseSigma > 0`, so every frame is repeatable. */
   readonly rng?: () => number;
   /** Round and clamp to 0-255 (default true). */
   readonly quantize?: boolean;
@@ -185,6 +186,10 @@ interface ResolvedRender {
   readonly quantize: boolean;
 }
 
+function noRng(): number {
+  throw new RangeError('renderFrame: noiseSigma > 0 needs a seeded rng');
+}
+
 function resolveRender(options: RenderOptions): ResolvedRender {
   const length = options.blurLength ?? 0;
   const angle = options.blurAngle ?? 0;
@@ -197,7 +202,7 @@ function resolveRender(options: RenderOptions): ResolvedRender {
     ux: Math.cos(angle),
     uy: Math.sin(angle),
     sigma: options.noiseSigma ?? 0,
-    rng: options.rng ?? Math.random,
+    rng: options.rng ?? noRng,
     quantize: options.quantize ?? true,
   };
 }
