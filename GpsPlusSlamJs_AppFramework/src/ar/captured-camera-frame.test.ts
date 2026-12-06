@@ -2,8 +2,7 @@
  * Why these tests matter: a detection's corners
  * describe the pixels of ONE camera frame, so the pose they are solved against
  * must be the camera pose of that same frame - not "the pose now", read after
- * an asynchronous decode (the lag closed by
- * `2026-08-30-0620-qr-pose-frame-pairing-followup.md`). The session builds a
+ * an asynchronous decode, which lagged the pixels. The session builds a
  * `CapturedCameraFrame` at capture time; this is the one place the ARPose
  * object shape is reshaped into the solver's Pose tuples (previously copied in
  * the Recorder and the TourViewer).

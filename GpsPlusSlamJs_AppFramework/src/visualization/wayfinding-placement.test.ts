@@ -281,8 +281,7 @@ describe('computeTargetPlacement', () => {
   });
 
   // Why these tests matter: `showArrowWhenInactive` deliberately restores the
-  // pre-2026-07-18 "always guide me back" arrow for individual targets (per
-  // 2026-07-20-0430-wayfinding-hud-per-target-config-plan.md). The returned
+  // pre-2026-07-18 "always guide me back" arrow for individual targets. The returned
   // `state` MUST stay 'hidden' while it shows — if the seam returned 'arrow',
   // that would become next frame's previousState and flip the reactivation
   // gate from distanceMax back to distanceMin, recreating the exact

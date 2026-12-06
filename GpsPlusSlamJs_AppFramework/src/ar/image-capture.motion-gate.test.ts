@@ -6,7 +6,6 @@
  * a due capture while moving and fire on the first genuinely-calm frame, that
  * the never-calm safety fallback eventually fires, that disabling the filter
  * restores legacy interval capture, and that a glitch frame is not grabbed.
- * See 2026-06-23-2105-blurry-frame-motion-gating-plan.md.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

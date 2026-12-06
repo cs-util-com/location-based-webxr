@@ -1,7 +1,6 @@
 # ar-shadows-lab.js - the AR shadows pixel page
 
-- Purpose: W4 AR shadows plan (`2026-09-26-0549-ar-shadows-on-occlusion-mesh-plan.md`),
-  M2. The framework's real `OcclusionMesh` receiver and `createArShadows`
+- Purpose: AR shadows on the occlusion mesh, checked in pixels. The framework's real `OcclusionMesh` receiver and `createArShadows`
   rig over a synthetic room, drawn over a stand-in camera image, with every
   probe pixel judged against the analytic oracle
   (`GpsPlusSlamJs_AppFramework/src/test-utils/shadow-oracle.ts`). It is both

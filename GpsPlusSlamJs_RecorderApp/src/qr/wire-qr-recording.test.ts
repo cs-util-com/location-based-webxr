@@ -242,7 +242,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -270,7 +270,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -299,7 +299,7 @@ describe('wireQrRecording', () => {
       wireQrRecording({
         store: ref as never,
         getArWorldGroup: () => null,
-        pageHostname: 'localhost',
+        pageLocation: { hostname: 'localhost' },
         qr: { ...qr, useLevels: true },
         setProducer: vi.fn(),
         readAlignment: NO_ALIGNMENT,
@@ -342,7 +342,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -357,7 +357,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -379,7 +379,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -400,7 +400,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer,
       readAlignment: NO_ALIGNMENT,
@@ -426,7 +426,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -444,7 +444,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -464,7 +464,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -509,7 +509,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -540,7 +540,7 @@ describe('wireQrRecording', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: () => ({
@@ -581,7 +581,7 @@ describe('wireQrRecording', () => {
     const dispose = wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer,
       readAlignment: NO_ALIGNMENT,
@@ -615,7 +615,7 @@ describe('wireQrRecording — level-consuming mode', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -632,7 +632,7 @@ describe('wireQrRecording — level-consuming mode', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -645,7 +645,7 @@ describe('wireQrRecording — level-consuming mode', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -658,7 +658,7 @@ describe('wireQrRecording — level-consuming mode', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -685,7 +685,7 @@ describe('wireQrRecording — level-consuming mode', () => {
       wireQrRecording({
         store: ref as never,
         getArWorldGroup: () => null,
-        pageHostname: 'localhost',
+        pageLocation: { hostname: 'localhost' },
         qr: { ...qr, useLevels },
         setProducer: vi.fn(),
         readAlignment: NO_ALIGNMENT,
@@ -721,7 +721,7 @@ describe('wireQrRecording — the level-consuming callbacks', () => {
     const dispose = wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -855,7 +855,7 @@ describe('wireQrRecording — level mode seams', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -884,7 +884,7 @@ describe('wireQrRecording — level mode seams', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -904,7 +904,7 @@ describe('wireQrRecording — level mode seams', () => {
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -920,7 +920,7 @@ describe('wireQrRecording — level mode seams', () => {
     const dispose = wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer,
       readAlignment: NO_ALIGNMENT,
@@ -956,7 +956,7 @@ describe('wireQrRecording — the delegations that make the level path work', ()
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -989,7 +989,7 @@ describe('wireQrRecording — the delegations that make the level path work', ()
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -1040,7 +1040,7 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
     const dispose = wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -1061,7 +1061,7 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
     const dispose = wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -1085,7 +1085,7 @@ describe('wireQrRecording: the sighting fold and the Start Recording reset', () 
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr,
       setProducer: vi.fn(),
       readAlignment: NO_ALIGNMENT,
@@ -1181,7 +1181,7 @@ describe('wireQrRecording — synthetic votes must not count as GPS support', ()
     wireQrRecording({
       store: ref as never,
       getArWorldGroup: () => null,
-      pageHostname: 'localhost',
+      pageLocation: { hostname: 'localhost' },
       qr: { ...qr, useLevels: true },
       setProducer: vi.fn(),
       readAlignment: alignmentWith(count),

@@ -2,9 +2,8 @@
 
 ## Purpose
 
-The spherical cloud volume's ambient light (round-4 plan
-`2026-10-11-0122-globe-round-4-owner-feedback-plan.md`, R4d;
-`globe-cloud-shell-volume-pass.ts`): the zenith sky's radiance seen from the
+The spherical cloud volume's ambient light
+(`globe-cloud-shell-volume-pass.ts`): the zenith sky's radiance seen from the
 cloud deck by the sun's cosine. The slab lights its clouds with one zenith
 (the ground sky's sky-view table, for one sun); the shell spans the
 terminator, so each sample reads this table at its own sun. No three.js.

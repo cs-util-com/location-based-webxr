@@ -14,7 +14,7 @@
 - Invariants & assumptions:
   - Round-trip identity: `parseStore(renderMd(store)).store` deep-equals `store` for any reachable store.
   - Rows render in `stageOrder`; data-only stages render defensively after them; the `total` row renders last. Columns: Stage, Duration, Δ duration, Median (same-machine), Tests, Δ tests, Flag. Unflagged changes show `≈`; flagged ones the full `+3.4 s (+40 %)` plus 🔺/🔻; machine changes show `baseline reset`.
-  - The History bullet list uses the same ordering as the Latest table (gate order → data-only extras → `total` last), never an alphabetical sort — see [2026-07-02-0332-test-timings-md-rendering-improvements.md](../../docs/2026-07-02-0332-test-timings-md-rendering-improvements.md).
+  - The History bullet list uses the same ordering as the Latest table (gate order → data-only extras → `total` last), never an alphabetical sort, so the two read side by side.
   - History values recorded on a different machine than their series' newest entry carry a `*` suffix (plus a legend line, rendered only when at least one marker exists) — raw seconds across machines are not comparable.
   - The "Last recorded" header line describes the most recent write only — per-recording provenance (`ts`/`machine`/`git`) lives in the JSON entries.
   - `docs/test-timings.md` is in `.prettierignore`: this module's writer must remain the only writer, or byte-stability breaks.

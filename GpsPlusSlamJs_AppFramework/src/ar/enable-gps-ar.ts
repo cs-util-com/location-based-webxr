@@ -7,10 +7,9 @@
  * so an app can render its **own** `<button>` over the state instead of
  * inheriting a framework-owned button DOM (unlike three.js' `ARButton`).
  *
- * Why a seam and not a button: per the plan
- * (`2026-06-03-0553-threejs-arbutton-minimal-ar-example-user-feedback.md`),
- * the permission/enter-AR *sequence* is the reusable core; the button DOM, toast
- * surface and copy are app-specific UX and stay app-local.
+ * Why a seam and not a button: the permission/enter-AR *sequence* is the
+ * reusable core; the button DOM, toast surface and copy are app-specific UX
+ * and stay app-local.
  *
  * All collaborators are injected (defaulting to the real framework functions),
  * so the orchestration is unit-testable headlessly without WebXR, GPS hardware

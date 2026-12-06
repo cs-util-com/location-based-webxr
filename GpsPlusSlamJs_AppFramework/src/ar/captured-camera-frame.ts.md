@@ -5,9 +5,7 @@
 A camera frame paired with the camera pose and the time of its capture. The
 session builds one per throttled capture, so every CV consumer solves the
 pixels against the pose of the **same** XR frame instead of reading "the pose
-now" after an asynchronous decode. (This closes
-`2026-08-30-0620-qr-pose-frame-pairing-followup.md` in the `gps-plus-slam`
-repo.)
+now" after an asynchronous decode, which lagged the pixels.
 
 ## Public API
 

@@ -29,15 +29,17 @@
   - math symbols and outside version numbers: `P00`/`P11`, `G1`/`G2`/`G12`,
     `P0`, three.js `r184`/`r158` and three.js issue 33404.
 - **What is left, and why:** names of dated design docs ("QR perf plan
-  2026-09-23", `2026-06-14-0009-webxr-depth-occlusion-plan.md`), and the
-  one option letter tied to such a name in `occupancy-mesher.*`. Across
-  `src/ar/` and `src/utils/qr-payload/` they name 32 distinct docs, and 31
-  of them are not in this repository, so a reader cannot follow them either.
-  This sweep left them alone: it covered process labels, and a doc name is
-  a pointer outside the repo, a separate class with its own guard. The next
-  step is one pass that replaces each name with the fact it stood for.
+  2026-09-23", `docs/2026-02-19-replay-mode.md`), and the one option letter
+  tied to such a name in `occupancy-mesher.*`. A later sweep of dated doc
+  names on main cut most of them; across `src/ar/` and
+  `src/utils/qr-payload/` about 20 distinct docs are still named, and only
+  one of them is in this repository, so a reader cannot follow the rest
+  either. This sweep left them alone: it covered process labels, and a doc
+  name is a pointer outside the repo, a separate class with its own guard.
+  The next step is one pass that replaces each name with the fact it stood
+  for.
   The same pass covers the bare plan pointers ("the plan", "the follow-up
-  plan", "see the plan's ..."): about 156 comment and sidecar lines in 116
+  plan", "see the plan's ..."): about 150 comment and sidecar lines in 114
   files of both directories still point at a plan this way, and none of those
   plans is in this repository. This sweep cut such pointers only in lines it
   had already changed, stating the reason in place.

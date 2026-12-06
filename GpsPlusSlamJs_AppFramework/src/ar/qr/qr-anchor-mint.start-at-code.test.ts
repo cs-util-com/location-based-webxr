@@ -1,9 +1,8 @@
 /**
  * The Recorder's QR mint when a recording STARTS AT THE CODE.
  *
- * Why this file matters: the start-at-code spike (Tour Viewer authoring plan,
- * `2026-10-01-0354-code-estimate-across-visits-results.md`) found that the
- * Recorder's mint gets a code's heading badly wrong (89 degrees p50) when a
+ * Why this file matters: a spike over synthetic multi-visit replays found that
+ * the Recorder's mint gets a code's heading badly wrong (89 degrees p50) when a
  * visit starts at the code, while the Tour Viewer's settle, composing through
  * the end-of-visit alignment, gets 5.0 degrees on the same visits. This file
  * reproduces that at the mint's own seam, in this package, against the REAL

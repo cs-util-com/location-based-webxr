@@ -10,7 +10,7 @@
  *
  * WHY THE WIDTH TESTS MATTER SEPARATELY. Width was the round's last open
  * `[confirm]` — proposed with no oracle. `streets-gl` supplied one
- * (2026-07-30-1520-streets-gl-road-modelling-findings.md): width comes from
+ * (its road model, which this package read): width comes from
  * LANES, not from the highway class. These tests pin that model rather than a
  * table of magic numbers, so the reasoning is checkable and the numbers are
  * derived.

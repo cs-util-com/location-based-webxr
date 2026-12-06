@@ -437,8 +437,7 @@ describe("the automatic elevation offset", () => {
     // can answer. DEC-L2 lengthened the entry fly-in to 12 s partly so the
     // auto-elevation correction lands underneath it — but that argument turns
     // on how long the estimator takes to ENGAGE while a user stands still
-    // holding up a phone, and nobody has ever measured it
-    // (`2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`).
+    // holding up a phone, and nobody has ever measured it.
     // Owner decision, 2026-08-23: put the number on screen in the field rather
     // than guess at it or widen the wait blindly.
     //

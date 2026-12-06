@@ -1,9 +1,7 @@
 # globe-height-keeper.ts
 
-- Purpose: keeps the relief's decoded heights past their tiles (owner
-  decision 2026-10-04, DEC-N1 in the primary repo's
-  `2026-10-04-2023-globe-next-steps-and-framework-release-plan.md`). The
-  owner zoomed out and back in and saw the elevation load again: leaving
+- Purpose: keeps the relief's decoded heights past their tiles. Zooming
+  out and back in loaded the elevation again: leaving
   the band drains the relief, and the library's terrain plugin frees a
   decoded elevation grid (reference-counted, one per source tile) with its
   last tile, so a return fetched and decoded every height tile again.

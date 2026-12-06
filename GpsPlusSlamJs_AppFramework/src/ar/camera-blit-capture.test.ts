@@ -910,8 +910,7 @@ describe('camera-blit-capture', () => {
 
     describe('getWidth / getHeight', () => {
       /**
-       * Why this test matters (frame-tile aspect-ratio fix, from
-       * 2026-06-13-1311-frame-tile-rendering-bugs-user-feedback.md):
+       * Why this test matters (frame-tile aspect-ratio fix):
        * the render-target size equals the encoded JPEG's pixel size, so
        * webxr-session reads these getters to persist each captured frame's
        * true width/height for aspect-correct rendering. They must report the

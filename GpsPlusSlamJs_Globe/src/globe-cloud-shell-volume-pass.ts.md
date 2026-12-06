@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The spherical cloud volume's drawing pass (round-4 plan
-`2026-10-11-0122-globe-round-4-owner-feedback-plan.md`, R4d / V1;
-DEC-R4-5 as reconciled with DEC-R3-6 in its §6 item 8): ONE full-screen
+The spherical cloud volume's drawing pass: ONE full-screen
 ray march through a cloud shell around the Earth, from about 700 km down
 to the slab's ceiling, so the clouds the flat layer drew between 700 and
 30 km (the owner: "almost gone" there) are volumes; mixed with the slab

@@ -10,8 +10,6 @@
  * `console.log`. A logged number is read once and then rots; an assertion fails
  * when the thing it describes changes, which is the only way a performance
  * claim stays true.
- *
- * @see 2026-08-04-2218-osm-demo-round-10-refresh-payload-and-incremental-scores-plan.md
  */
 
 import { describe, it, expect } from "vitest";
@@ -355,8 +353,6 @@ describe("what one refresh actually transfers", () => {
      * one place a load-sensitive measurement will hurt most: it fires under
      * contention, which is exactly when the cascade and CI run. It moved to
      * `refresh-payload.bench.ts`, with its measurements and its history intact.
-     *
-     * See 2026-08-20-0847-wall-clock-assertions-in-the-unit-gate-followup.md.
      *
      * THE STRUCTURAL CLAIM STAYS, because it does not depend on the machine:
      * the packed form must still describe every cell it was given. Without it

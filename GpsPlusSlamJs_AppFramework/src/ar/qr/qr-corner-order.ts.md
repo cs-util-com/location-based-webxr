@@ -6,7 +6,7 @@ Puts a detected QR's four corners into SYMBOL order (TL, TR, BR, BL of the
 printed code), whatever order the detector reported. The native
 `BarcodeDetector` on the test phone reports them in IMAGE order (QR summary,
 runs 3-6), which turned every solved pose by 90 or 180 deg about the
-code's normal ("Cause A", `2026-06-20-0030-qr-axis-jump-step0-findings-and-next.md`).
+code's normal.
 QR near-frontal pose plan 2026-09-23-2314.
 
 ## Public API

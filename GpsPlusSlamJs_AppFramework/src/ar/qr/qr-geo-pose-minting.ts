@@ -1,8 +1,7 @@
 /**
  * Anchor MINTING for a printed QR: compose the code's GPS-world pose (as
  * observed under the CURRENT session alignment) into the `QrGeoPose` a level
- * file carries — the authoring half of the QR-pose loop (plan
- * `2026-08-25-1227-qr-pose-tour-relocalization-plan.md`).
+ * file carries: the authoring half of the QR-pose loop.
  *
  * Honesty contract: the result inherits this session's alignment
  * error — it buys later visitors CONSISTENCY with the author's session, not

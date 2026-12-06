@@ -822,7 +822,6 @@ export function buildSessionOptions(
       // that CPU buffer and is therefore rejected — not (any longer) merely to
       // dodge the old three.js `getDepthInformation` null-deref (fixed in r184),
       // but because cpu-optimized is what every depth consumer here is built on.
-      // See 2026-06-14-0009-webxr-depth-occlusion-plan.md.
       depthSensing: {
         usagePreference: ['cpu-optimized'],
         dataFormatPreference: ['luminance-alpha', 'float32'],
@@ -1605,8 +1604,7 @@ export function applyAlignmentMatrix(matrix: readonly number[]): void {
  * paths via the XRSession 'end' listener. Before this hook the system-initiated
  * path (back gesture) only nulled `xrSession`/`latestArPose`, leaving the
  * renderer compositing the 3D scene over a black camera background and the
- * host app never notified — the "haunted scene" from
- * docs/2026-02-15-lifecycle-orphans.md.
+ * host app never notified: the "haunted scene".
  */
 function handleSessionEnded(): void {
   log.info('Session ended');
@@ -1686,8 +1684,7 @@ export async function endARSession(): Promise<void> {
  * @param config - Optional capture configuration. Accepts the whole user
  *   image-options section (`intervalMs`, `quality`, `resolutionDivisor`; any
  *   extra keys such as `enabled` are ignored). Passing the section as one
- *   object means a newly-added option flows through without editing this seam
- *   — see `2026-06-12-1130-payload-rebuild-field-drop-audit.md`.
+ *   object means a newly-added option flows through without editing this seam.
  */
 export function startImageCapture(config?: Partial<ImageCaptureConfig>): void {
   const { renderer } = activeSession.sceneGraph;

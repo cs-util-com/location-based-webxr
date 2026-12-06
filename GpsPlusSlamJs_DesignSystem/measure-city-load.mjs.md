@@ -1,7 +1,6 @@
 # measure-city-load.mjs - where a city load's seconds go, globe against OsmDemo
 
-- Purpose: round-4 plan `2026-10-11-0122-globe-round-4-owner-feedback-plan.md`
-  §5 item 4 (R4c step 1). The owner found the globe's city slower to load
+- Purpose: the globe's city was seen to load slower
   than OsmDemo's; this measures both apps at the same place and the same
   cache state, against the real network, so a fix aims at the real cost.
 - Use: `pnpm run measure:city [lucerne|bern ...]` from

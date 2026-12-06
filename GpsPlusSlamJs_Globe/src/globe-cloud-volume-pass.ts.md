@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The cloud volume's drawing pass (volume-cloud plan
-`2026-10-05-0016-globe-volume-cloud-variants-plan.md`, C2): the framework's
+The cloud volume's drawing pass: the framework's
 ray-marched cloud slab near the camera, its clouds from the globe's own
 cloud map (so the swap from the shell never plops), drawn after the Earth
 and ending at the relief, so a ridge in front of a cloud hides it. Moved

@@ -2,9 +2,8 @@
 
 ## Purpose
 
-A block's text fields as the desktop editor's inspector edits them
-(B2c of the station-blocks plan, the private docs
-`2026-10-25-2052-station-blocks-build-plan.md`). Pure: no DOM, no store.
+A block's text fields as the desktop editor's inspector edits them.
+Pure: no DOM, no store.
 
 ## Public API
 

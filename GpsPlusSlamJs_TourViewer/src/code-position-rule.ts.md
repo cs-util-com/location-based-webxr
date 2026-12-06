@@ -74,8 +74,7 @@ buttons and the replace's confirm (the code is measured on its own:
   visits (U3 milestone review #11).
 - Parameters and their sweep: the walk needed at 3 / 5 / 7 / 10 / 20 m
   accuracy is about 14 / 24 / 33 / 48 / 95 m; the factor itself was swept
-  for code yaw noise 1-5 degrees (4.72-5.19 x, results doc
-  `2026-10-01-0354-code-estimate-across-visits-results.md`). The field
+  for code yaw noise 1-5 degrees (4.72-5.19 x). The field
   recording's standing re-measure (R1: 3-6 m of spread at 7 m) is refused
   by the 10 m minimum alone: it would reverse for a standing spread of
   10 m or more at a reported accuracy of about 2 m or better. Reachability

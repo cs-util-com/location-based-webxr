@@ -1759,9 +1759,8 @@ function handleImageCaptured(image: CapturedImage): void {
  */
 function handleDepthSampleCaptured(sample: DepthSample): void {
   // Dispatch the sampler's payload AS-IS. Re-building it field-by-field
-  // silently dropped the optional projectionMatrix when it was added (see
-  // 2026-06-12-1130-payload-rebuild-field-drop-audit.md F1) — without it the
-  // occupancy grid cannot unproject the sample's points.
+  // silently dropped the optional projectionMatrix when it was added; without
+  // it the occupancy grid cannot unproject the sample's points.
   store.dispatch(recordDepthSample(sample));
   arSessionResources.revisitCorrection?.onDepth(sample);
   recordingSessionHandlers.getPerfSampleWindow()?.depthSample();
