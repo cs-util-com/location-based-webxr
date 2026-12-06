@@ -234,7 +234,7 @@ export const DEFAULT_SHARPNESS_MIN_SAMPLES = 3;
  * @param height Image height in pixels.
  */
 export function sharpnessScore(
-  gray: Uint8Array | Uint8ClampedArray | readonly number[],
+  gray: ArrayLike<number>,
   width: number,
   height: number
 ): number {
