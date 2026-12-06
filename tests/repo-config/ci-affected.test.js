@@ -102,24 +102,42 @@ const specsOutsideConvention = (files) =>
 
 /**
  * The Playwright configs that could collect a spec under src/: one in
- * playwright-tests/ whose `testDir` is not `"."`, and one elsewhere without a
- * `testMatch`, with no spec glob, or with a glob or `testDir` through `src`.
+ * playwright-tests/ with any `testDir` (a project's included) other than
+ * `"."`, and one elsewhere without a `testMatch`, with no spec glob, with a
+ * spec glob that is no fast or smoke spec, or with a glob or `testDir`
+ * through `src`. A text check: the globs are every quoted spec name in the
+ * file, not only the value of `testMatch`, which errs toward flagging.
  *
  * @param {readonly { path: string, text: string }[]} configs - repo-relative path, source
  * @returns {string[]} one `<path>: <why>` line per problem
  */
 const srcReachingConfigs = (configs) =>
   configs.flatMap(({ path, text }) => {
-    const testDir = /\btestDir:\s*(["'])(.*?)\1/.exec(text)?.[2];
+    const testDirs = [...text.matchAll(/\btestDir:\s*(["'])(.*?)\1/g)].map((m) => m[2]);
     if (path.split('/').includes('playwright-tests')) {
-      return testDir === '.' ? [] : [`${path}: testDir is not "."`];
+      const other = testDirs.filter((d) => d !== '.');
+      return testDirs.length > 0 && other.length === 0 ? [] : [`${path}: testDir is not "." (${other.join(', ') || 'none'})`];
     }
     if (!/\btestMatch:/.test(text)) return [`${path}: no testMatch`];
     const globs = [...text.matchAll(/(["'])([^"'\n]*\.spec\.[^"'\n]*)\1/g)].map((m) => m[2]);
     if (globs.length === 0) return [`${path}: no spec glob`];
-    const throughSrc = [testDir ?? '', ...globs].filter((p) => p.split('/').includes('src'));
-    return throughSrc.length ? [`${path}: reaches src/ through ${throughSrc.join(', ')}`] : [];
+    const problems = [
+      ...[...testDirs, ...globs].filter((p) => p.split('/').includes('src')).map((p) => `reaches src/ through ${p}`),
+      ...globs.filter((g) => !/\.(?:fast|smoke)\.spec\.[^/]*$/.test(g)).map((g) => `collects more than fast or smoke specs: ${g}`),
+    ];
+    return problems.length ? [`${path}: ${problems.join('; ')}`] : [];
   });
+
+/**
+ * The files under src/ named like a fast or smoke spec: what a glob through
+ * `**` or a `*` folder of a config outside playwright-tests/ could collect
+ * there.
+ *
+ * @param {readonly string[]} files - repo-relative paths
+ * @returns {string[]}
+ */
+const playwrightNamesUnderSrc = (files) =>
+  files.filter((f) => /\.(?:fast|smoke)\.spec\.[cm]?[jt]s$/.test(f) && f.split('/').includes('src'));
 
 // `from './x'`, `import './x'` and `import('./x')`: the relative imports only.
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[^'"]+)['"]/g;
@@ -520,17 +538,36 @@ describe('code files read only packages the selector links', () => {
       ['a playwright-tests/ config with another testDir', 'GpsPlusSlamJs_P/playwright-tests/playwright.config.js', 'export default { testDir: "../src" };\n'],
       ['a config outside playwright-tests/ that collects from src/', 'GpsPlusSlamJs_R/3d/playwright.config.mjs', 'export default { testDir: "..", testMatch: ["src/*.smoke.spec.mjs"] };\n'],
       ['a config outside playwright-tests/ without testMatch', 'GpsPlusSlamJs_R/3d/playwright.config.mjs', 'export default { testDir: ".." };\n'],
+      [
+        'a playwright-tests/ config whose project moves testDir',
+        'GpsPlusSlamJs_P/playwright-tests/playwright.config.js',
+        'export default { testDir: ".", projects: [{ testDir: "../src" }] };\n',
+      ],
+      [
+        'a config outside playwright-tests/ whose glob matches any spec',
+        'GpsPlusSlamJs_R/3d/playwright.config.mjs',
+        'export default { testDir: "..", testMatch: ["**/*.spec.ts"] };\n',
+      ],
     ])('flags %s', (_name, path, text) => {
       expect(srcReachingConfigs(configs({ ...GOOD, [path]: text })).map((line) => line.split(':')[0])).toEqual([path]);
     });
 
+    // Why: a glob through `**` or a `*` folder (`labs/*/`) can still match a
+    // folder named src, so the configs alone do not keep src/ out; with no
+    // fast or smoke spec under src/, those globs find nothing there.
+    it('flags a fast or smoke spec under src/', () => {
+      const files = ['GpsPlusSlamJs_R/src/a.smoke.spec.mjs', 'GpsPlusSlamJs_R/labs/globe/b.smoke.spec.mjs', 'GpsPlusSlamJs_P/src/c.spec.ts'];
+      expect(playwrightNamesUnderSrc(files)).toEqual(['GpsPlusSlamJs_R/src/a.smoke.spec.mjs']);
+    });
+
     it('holds on the real tree', () => {
-      const found = packages
-        .flatMap((p) => trackedFiles(`${p.dir}/*`))
+      const files = packages.flatMap((p) => trackedFiles(`${p.dir}/*`));
+      const found = files
         .filter((f) => CODE.test(f) && PLAYWRIGHT_CONFIG.test(f))
         .map((path) => ({ path, text: readTracked(path) }));
       expect(found.length).toBeGreaterThan(0);
       expect(srcReachingConfigs(found)).toEqual([]);
+      expect(playwrightNamesUnderSrc(files)).toEqual([]);
     });
   });
 
