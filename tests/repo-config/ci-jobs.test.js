@@ -16,8 +16,8 @@
 // matrix from the select job's output, so this file reads the module.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -536,6 +536,38 @@ describe('the select job chooses what the test job runs', () => {
     expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary --github-output');
   });
 
+  /**
+   * The `sh.exe` of Git for Windows, from `git --exec-path`.
+   * @param {string} execPath
+   * @returns {string}
+   */
+  const gitShPath = (execPath) =>
+    posix.join(execPath.trim().replaceAll('\\', '/'), '..', '..', '..', 'usr', 'bin', 'sh.exe');
+
+  /**
+   * Runs a script under `sh -e`: the one on PATH, else the one beside Git.
+   * Throws a message naming the cause when no sh starts or the script does
+   * not end within the limit.
+   * @param {string} script
+   * @param {number} limitMs
+   * @returns {string} stdout
+   */
+  const runSh = (script, limitMs) => {
+    const run = (sh) => spawnSync(sh, ['-e', '-c', script], { encoding: 'utf8', timeout: limitMs });
+    let out = run('sh');
+    if (out.error?.code === 'ENOENT') {
+      const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+      const sh = git.status === 0 ? gitShPath(git.stdout) : '';
+      if (!sh || !existsSync(sh)) throw new Error('the select step needs a POSIX sh on PATH or beside Git');
+      out = run(sh);
+    }
+    if (out.error?.code === 'ETIMEDOUT' || out.signal) {
+      throw new Error(`the select step did not end within ${limitMs} ms (${out.error?.code ?? out.signal})`);
+    }
+    if (out.error) throw new Error(`the select step could not start sh: ${out.error.message}`);
+    return out.stdout;
+  };
+
   // Why this test matters: the fragments above pass in any order, so a
   // branch moved ahead of another (a push's previous tip before a pull
   // request's base) or dropped (the merge base of a dispatch) would leave
@@ -549,6 +581,19 @@ describe('the select job chooses what the test job runs', () => {
   // 200 ms on a loaded Windows machine (the table has about ten), against
   // milliseconds on Linux.
   describe('resolves the base in the documented order', { timeout: 20_000 }, () => {
+    // Why: spawnSync blocks the event loop, so the vitest limit above cannot
+    // end a step that hangs; the gate would stall instead of naming the test.
+    it('ends a shell that blocks, with a message naming the cause', () => {
+      expect(() => runSh('while :; do :; done', 300)).toThrow(/did not end within 300 ms/);
+    });
+
+    // Why: Git for Windows does not put its `sh` on PATH by default, while
+    // every machine that runs this suite has git; its layout is
+    // <git>/mingw64/libexec/git-core beside <git>/usr/bin/sh.exe.
+    it('finds the sh beside Git from its exec path', () => {
+      expect(gitShPath('C:/Program Files/Git/mingw64/libexec/git-core')).toBe('C:/Program Files/Git/usr/bin/sh.exe');
+    });
+
     const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
     const ZEROS = '0000000000000000000000000000000000000000';
     const STUBS = [
@@ -595,11 +640,7 @@ describe('the select job chooses what the test job runs', () => {
     const basesFor = (script, rows) => {
       // `exec 2>&1`: the `gh` stub's note on stderr lands in its row.
       const all = `exec 2>&1\n${STUBS}${rows.map((row, i) => rowShell(script, row, i)).join('')}`;
-      const out = spawnSync('sh', ['-e', '-c', all], {
-        encoding: 'utf8',
-      });
-      if (out.error) throw new Error(`the select step needs a POSIX sh on PATH: ${out.error.message}`);
-      const parts = out.stdout.split(/^row \d+$/m).slice(1);
+      const parts = runSh(all, 15_000).split(/^row \d+$/m).slice(1);
       return rows.map((_row, i) => {
         const part = parts[i] ?? '';
         const base = /^node scripts\/ci\/affected\.mjs --base (\S+) --step-summary --github-output$/m.exec(part)?.[1];
