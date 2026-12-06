@@ -111,9 +111,11 @@ describe('the burst sweep verdicts (fast form)', () => {
   // Why this test matters: the verdict that decides the pose-seeded merge
   // at real crop sizes. The seed's roll is never refined, and the loss
   // follows the corner error (roll times corner radius), whatever the
-  // frame size. 8 mrad at 128 px gives about 0.87 px RMS at the corners,
-  // the error 4 mrad gives at 256 px, and must turn the 1x merge into a
-  // loss; if it does not, the doc's reversal is wrong.
+  // frame size. 8 mrad at 128 px gives 0.72 px RMS at the corners
+  // nominally (0.87 px measured at seed 1, the error 4 mrad gives at
+  // 256 px), and must turn the 1x merge into a loss; if it does not, the
+  // doc's reversal is wrong. The precondition on the corner error guards
+  // against a change in the random stream that re-rolls the draw.
   it('loses to the single frame when seed roll error moves the corners', () => {
     const row = averaged(
       'seedRollErrorRad (128 px)',
@@ -123,7 +125,7 @@ describe('the burst sweep verdicts (fast form)', () => {
     );
     expect(row.cornerErrorPx).toBeGreaterThan(0.6);
     expect(row.merged1x).toBeLessThan(row.single);
-  }, 15_000);
+  });
 
   // Why this test matters: the super-resolution verdict depends on the
   // burst size. Sixteen frames must beat the bicubic upscale of the best

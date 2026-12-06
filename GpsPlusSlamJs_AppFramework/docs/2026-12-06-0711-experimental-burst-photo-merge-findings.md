@@ -134,9 +134,13 @@ splat capture. Feature matching is not the use.
     - noise sigma 3 (baseline): +3.3, +1.4 and -1.5 dB.
     - noise sigma 5: +5.6 dB at 0 mrad, +5.0 dB at 1 mrad (0.26 px),
       +3.2 dB at 2 mrad (0.52 px); no reversal within 2 mrad.
-    - The random draws differ per noise level, so the corner errors at
-      sigma 5 are smaller than at sigma 2 for the same roll error. A
-      cleaner sensor or a brighter scene makes the merge a loss at a
+    - The sigma 2 and sigma 3 rows share one draw sequence (noise draws
+      the same random numbers at any sigma above 0), so their corner
+      errors are equal and the dB gap between them is the noise alone.
+    - Noise also changes which frames the merge keeps: selection ranks by
+      sharpness, so the sigma 5 rows average a different half of the
+      burst and report smaller corner errors for the same roll error.
+    - A cleaner sensor or a brighter scene makes the merge a loss at a
       smaller roll error than the baseline says.
   - 8 mrad of roll moves the corners by about 0.5 px at 96 px, about
     4.3 px at a 768 px crop and about 8.5 px at the full-frame corner.
