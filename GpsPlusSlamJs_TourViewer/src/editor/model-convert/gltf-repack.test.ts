@@ -245,7 +245,7 @@ describe("repackGltf", () => {
       );
       files.set(`model/textures/${name}`, bytes);
       const result = repacked(files);
-      expect(result.notes, name).toContain(note.uncheckedPicture(name));
+      expect(result.notes, name).toEqual([note.uncheckedPicture(name)]);
       const [left] = contentOf(partsOf(result.glb)).images;
       expect(left && holdsSecret(left), name).toBe(false);
       // The 1 x 1 placeholder PNG stands at its index, not the bytes given.
@@ -301,12 +301,13 @@ describe("repackGltf", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("leaves out a picture that is missing, remote, outside the folder, unreadable or of a kind a tour does not show, with a note, and the material stops naming it", async () => {
+  it("leaves out a picture that is missing, remote, outside the folder, unreadable, refused by the metadata strip or of a kind a tour does not show, with a note, and the material stops naming it", async () => {
     // Each case has its own words: a note must say what the creator can
     // fix (a picture outside the folder is not "missing", and bytes that
     // are no known picture may be broken, so no format is claimed).
     const tiff = Uint8Array.of(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0);
     const pngSignatureOnly = pngHeader(4, 4).subarray(0, 8);
+    const cutJpeg = jpegHeader().subarray(0, jpegHeader().length - 2);
     const cases: [string, Uint8Array | null, string][] = [
       ["textures/gone.jpg", null, note.missingPicture("gone.jpg")],
       ["https://example.invalid/x.png", null, note.remotePicture("x.png")],
@@ -325,6 +326,13 @@ describe("repackGltf", () => {
         note.unreadablePicture("noise.png"),
       ],
       ["textures/cut.png", pngSignatureOnly, note.unreadablePicture("cut.png")],
+      // The metadata strip refuses these: left out like the rest.
+      ["textures/cut.jpg", cutJpeg, note.uncheckedPicture("cut.jpg")],
+      [
+        "textures/exif.avif",
+        avifWith({ exifItem: true }),
+        note.uncheckedPicture("exif.avif"),
+      ],
     ];
     for (const [uri, bytes, words] of cases) {
       const original = await textured();
