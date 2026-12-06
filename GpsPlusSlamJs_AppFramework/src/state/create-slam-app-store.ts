@@ -742,8 +742,8 @@ export function createSlamAppStore<
         // builds; RTK strips both checks from production builds entirely, so
         // this is a dev-experience fix, not a prod one. CONSUMER EXEMPTIONS ARE
         // APPENDED, NEVER SUBSTITUTED. Replacing the framework defaults would
-        // silently reintroduce the deep walk on the 60-90 Hz pose action that
-        // E-7 removed.
+        // silently reintroduce the deep walk on the 60-90 Hz pose action these
+        // two exclusions remove.
         serializableCheck: enableDevChecks
           ? {
               ignoredActions: [
