@@ -165,6 +165,15 @@ export interface RecordingSessionDeps {
    * Main reads the device, the XR session and the build.
    */
   recordDeviceInfo: (dispatchNote: (note: DiagnosticNote) => void) => void;
+  /**
+   * Start this recording's revisit correction notes, writing through
+   * `dispatchNote`; `onSwitchApplied` gets each dispatched switch's apply
+   * time. Null (or no dep) when the correction is off.
+   */
+  startRevisitNotes?: (
+    dispatchNote: (note: DiagnosticNote) => void,
+    onSwitchApplied: (applyMs: number) => void
+  ) => { finish(): void } | null;
 }
 
 export interface RecordingSessionHandlers {
@@ -260,6 +269,7 @@ export function createRecordingSessionHandlers(
     imageQualityClient: null,
     absCompassHudTimer: null,
     perfSamples: null,
+    revisitNotes: null,
     logCollector: null,
   };
 
@@ -444,6 +454,8 @@ export function createRecordingSessionHandlers(
   function abandonFailedStart(): void {
     runtime.perfSamples?.finish();
     runtime.perfSamples = null;
+    runtime.revisitNotes?.finish();
+    runtime.revisitNotes = null;
     runtime.logCollector?.close();
     runtime.logCollector = null;
   }
@@ -564,6 +576,16 @@ export function createRecordingSessionHandlers(
       runtime.perfSamples = null;
       log.warn('Perf samples unavailable for this recording:', err);
     }
+    runtime.revisitNotes?.finish();
+    try {
+      runtime.revisitNotes =
+        deps.startRevisitNotes?.(dispatchNote, (applyMs) =>
+          runtime.perfSamples?.revisitSwitch(applyMs)
+        ) ?? null;
+    } catch (err) {
+      runtime.revisitNotes = null;
+      log.warn('Revisit notes unavailable for this recording:', err);
+    }
 
     // Load and visualize prior reference points from this scenario
     loadPriorReferencePoints().catch((err) => {
@@ -576,7 +598,14 @@ export function createRecordingSessionHandlers(
       getArPose: getCurrentArPose,
     });
     const gpsErrorHandler = createGpsErrorHandler(showError);
-    startGpsWatch(gpsHandler, gpsErrorHandler);
+    startGpsWatch((position) => {
+      // The fix's own time against the capture clock at its arrival.
+      runtime.perfSamples?.gpsFix(
+        position.timestamp,
+        performance.timeOrigin + performance.now()
+      );
+      gpsHandler(position);
+    }, gpsErrorHandler);
 
     // Start orientation watch
     startOrientationWatch(updateDeviceOrientation);

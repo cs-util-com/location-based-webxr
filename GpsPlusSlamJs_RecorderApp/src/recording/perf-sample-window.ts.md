@@ -9,8 +9,8 @@ frame rate, the render cost, the heap and the scene grew over the session,
 lined up with every other recorded event.
 
 The window is pure apart from its timer: the numbers come in through
-`frame`, `qrCapture`, `depthSample` and `qualityVerdict`, and through the two optional
-end-of-window reads in `sources`. `perf-sample-sources.ts` is the part that
+`frame`, `qrCapture`, `depthSample`, `revisitSwitch`, `gpsFix` and `qualityVerdict`, and through the
+optional end-of-window reads in `sources`. `perf-sample-sources.ts` is the part that
 reads the frame loop, `renderer.info` and the visualizers.
 
 ## Public API
@@ -25,10 +25,17 @@ reads the frame loop, `renderer.info` and the visualizers.
   - `qrCapture(ms)`: one QR camera capture and its cost.
   - `depthSample()`: one recorded depth sample (`main.ts` calls it for
     each one instead of logging a line per sample).
+  - `revisitSwitch(applyMs)`: one revisit switch the page dispatched and
+    its apply time (a non-finite or negative time is ignored).
+  - `gpsFix(fixTimeMs, arrivalMs)`: one GPS fix, its own `timestamp` and
+    the capture clock when it arrived (both epoch ms); the window keeps the
+    largest absolute gap.
   - `qualityVerdict({ accept, reason? })`: one image-quality verdict.
   - `finish()`: writes the final note (`final: true`) and stops the timer.
     Idempotent; every call after it is ignored.
-- Types: `PerfRenderStats`, `PerfHeapStats`, `PerfSampleSources`,
+- `sources`: `readHeap`, `readSceneCounts`, `readClockSkewMs` and
+  `readBattery`, each optional, read at the end of each window.
+- Types: `PerfRenderStats`, `PerfHeapStats`, `PerfBatteryStats`, `PerfSampleSources`,
   `PerfSampleWindowDeps`, `PerfSampleWindow`.
 
 ## The note's detail
@@ -50,6 +57,13 @@ Flat, as `diagnostics/note` requires (numbers, strings, booleans, null):
 - `qrCaptures`, `qrCaptureMs`;
 - `depthSamples`: the depth samples recorded in the window (several per
   second on a phone);
+- `revisitSwitches`, `revisitApplyMsMax`: the revisit switches dispatched
+  in the window and the longest apply time (null without one);
+- `fixClockGapMaxMs`: the largest gap between a GPS fix's own time and the
+  capture clock at its arrival (null without a fix);
+- `clockSkewMs`: `Date.now()` minus the capture clock at the window's end;
+- `batteryLevel` (0 to 1), `charging`: null where the browser does not
+  answer;
 - `qualityChecked`, `qualityRejected` and one `rejected:<reason>` per
   reason seen in the window;
 - `qualityFailOpen` and one `failOpen:<reason>` per reason: accepted
@@ -95,7 +109,8 @@ samples.finish(); // at Stop
 - `perf-sample-window.test.ts`: the window rotation and the final flush
   with fake timers, the no-AR window, null sources, the rejection slugs, the
   dropped-frame estimate from the previous window, a throwing source and
-  dispatch, idempotent `finish`.
+  dispatch, idempotent `finish`, the revisit switches and the GPS fix gap
+  per window, the clock skew and the battery fields and their null cases.
 - `perf-sample-window.property.test.ts`: one note per elapsed window plus
   the final one, each with its own window's frame count, in time order.
 

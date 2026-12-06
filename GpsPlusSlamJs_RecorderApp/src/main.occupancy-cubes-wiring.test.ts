@@ -140,6 +140,7 @@ vi.mock('gps-plus-slam-app-framework/ar/xr-frame-loop', () => ({
 // Enter AR; kept out so the frame registry here holds only the occluder's.
 vi.mock('./recording/perf-sample-sources', () => ({
   RECORDER_PERF_SOURCES: {},
+  createBatteryReader: vi.fn(() => () => null),
   wirePerfSampleFrames: vi.fn(() => () => {}),
 }));
 

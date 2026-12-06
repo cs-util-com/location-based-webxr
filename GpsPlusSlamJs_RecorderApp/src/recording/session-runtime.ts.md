@@ -30,6 +30,10 @@ scenario name used when it has none.
   - `perfSamples`: the recording's perf-sample window
     (`perf-sample-window.ts`), started after `startSession` and finished
     by `stopLiveFeeds`; `null` between recordings.
+  - `revisitNotes`: the recording's revisit notes
+    (`../ar/wire-revisit-correction.ts`), started after the perf samples
+    and finished by `stopLiveFeeds`; `null` between recordings and with the
+    revisit correction off.
   - `logCollector`: the recording's log (`session-log-collector.ts`),
     opened at Start and collecting until the summary is left (so a
     packaging failure after Stop is in it), then closed and dropped.

@@ -21,6 +21,20 @@
  * state (a worker, three.js objects, a sensor sample), outside the store;
  * the corrections themselves are store actions.
  *
+ * Recording notes (`startRecording`, called by the recording's start right
+ * after `startSession`, finished at its Stop): each goes into the recording
+ * as a `diagnostics/note`.
+ * - `revisit-config` once at the start: whether the worker started or why
+ *   it is off, and the effective tuning as one JSON string;
+ * - `revisit-stats` every 60 s and at Stop: the copy log's stats line as
+ *   numbers;
+ * - `revisit-switch` once per correction the page receives, written when
+ *   the second after it has passed (or at Stop, with `afterWindowMs` the
+ *   part it covered): what came of it, the objects re-placed, `applyMs` and
+ *   the longest frame in the second before and the second after.
+ * The frame times come from the wiring's own XR frame hook, registered only
+ * while the feature is on.
+ *
  * Sidecar: `wire-revisit-correction.ts.md`.
  */
 
@@ -30,7 +44,13 @@ import {
   type RevisitCaptureLike,
   type RevisitCorrectionFeedOptions,
 } from 'gps-plus-slam-app-framework/ar/revisit-correction-feed';
-import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
+import {
+  createRevisitCorrectionRegistry,
+  type RevisitCorrectionRegistry,
+} from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
+import type { RevisitSwitchEvent } from 'gps-plus-slam-app-framework/ar/revisit-correction-feed';
+import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
+import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
@@ -60,6 +80,29 @@ export const DEPTH_PAIR_WINDOW_MS = 500;
  */
 const DEPTH_RING_SIZE = 8;
 
+/** The note kinds the wiring writes into a recording. */
+const NOTE_CONFIG = 'revisit-config';
+const NOTE_STATS = 'revisit-stats';
+const NOTE_SWITCH = 'revisit-switch';
+
+/** The window before and after a switch whose longest frame is kept, ms. */
+const SWITCH_FRAME_WINDOW_MS = 1_000;
+
+/** A `revisit-stats` note this often while a recording runs, ms. */
+const REVISIT_STATS_INTERVAL_MS = 60_000;
+
+/** Frames kept for the window before a switch: 1 s at 120 Hz, with room. */
+const FRAME_RING_SIZE = 180;
+
+/** This recording's revisit notes; `finish` at Stop. */
+interface RevisitRecordingNotes {
+  /**
+   * Writes the switches still waiting (with the part of their second after
+   * they covered) and the last stats; stops. Idempotent.
+   */
+  finish(): void;
+}
+
 export interface RevisitCorrectionWiring {
   /** Register a frame tile whose raw pose was just written; `undefined` when off. */
   readonly onPlaced:
@@ -70,6 +113,15 @@ export interface RevisitCorrectionWiring {
   onDepth(sample: DepthSample): void;
   /** The session's log (what the copy entry copies); kept after dispose. */
   readonly logText: () => string;
+  /**
+   * Start writing this recording's revisit notes through `dispatchNote`;
+   * `onSwitchApplied` gets the `applyMs` of each dispatched switch (the
+   * perf sample counts them). Null when the feature is off.
+   */
+  startRecording(
+    dispatchNote: (note: DiagnosticNote) => void,
+    onSwitchApplied?: (applyMs: number) => void
+  ): RevisitRecordingNotes | null;
   /** Session end: stop the worker, freeze the tiles, follow no store. Idempotent. */
   dispose(): void;
 }
@@ -85,6 +137,8 @@ export interface WireRevisitCorrectionDeps {
   readonly licenseKey?: string;
   /** Makes the module worker ({@link createRevisitWorker} by default); a throw or `null` turns the feature off. */
   readonly createWorker?: () => RevisitWorkerLike | null;
+  /** The capture clock, epoch ms; `performance.timeOrigin + performance.now()` by default. */
+  readonly now?: () => number;
 }
 
 /** The app's revisit correction worker, or null where there are no workers. */
@@ -103,8 +157,148 @@ const OFF: RevisitCorrectionWiring = {
   onCapture: () => {},
   onDepth: () => {},
   logText: () => '',
+  startRecording: () => null,
   dispose: () => {},
 };
+
+const round1 = (ms: number): number => Math.round(ms * 10) / 10;
+
+/** One XR frame: its time on the capture clock and its interval, ms. */
+interface FrameTime {
+  readonly t: number;
+  readonly intervalMs: number;
+}
+
+/** A switch whose second after has not passed yet. */
+interface PendingSwitch {
+  readonly event: RevisitSwitchEvent;
+  readonly objectsReplaced: number | null;
+  readonly beforeMaxFrameMs: number | null;
+  afterMaxFrameMs: number | null;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+/** The longest frame of `frames` in `(from, to]`, or null when none. */
+function longestFrame(
+  frames: readonly FrameTime[],
+  from: number,
+  to: number
+): number | null {
+  let max: number | null = null;
+  for (const f of frames) {
+    if (f.t > from && f.t <= to && (max === null || f.intervalMs > max)) {
+      max = f.intervalMs;
+    }
+  }
+  return max;
+}
+
+interface RecordingNotesDeps {
+  readonly dispatchNote: (note: DiagnosticNote) => void;
+  readonly onSwitchApplied: ((applyMs: number) => void) | undefined;
+  readonly configDetail: () => DiagnosticNote['detail'];
+  readonly statsDetail: () => DiagnosticNote['detail'] | null;
+  readonly frames: readonly FrameTime[];
+  readonly registry: Pick<RevisitCorrectionRegistry, 'lastApplied'> | null;
+  readonly now: () => number;
+}
+
+/**
+ * One recording's notes. `onSwitch` and `onFrame` are fed by the wiring;
+ * `finish` ends them.
+ */
+function createRecordingNotes(deps: RecordingNotesDeps) {
+  let finished = false;
+  const pending: PendingSwitch[] = [];
+  const write = (kind: string, detail: DiagnosticNote['detail']) => {
+    try {
+      deps.dispatchNote({ kind, atMs: Date.now(), detail });
+    } catch (error) {
+      log.warn(`revisit note ${kind} not recorded: ${String(error)}`);
+    }
+  };
+  const writeStats = () => {
+    const detail = deps.statsDetail();
+    if (detail !== null) write(NOTE_STATS, detail);
+  };
+  const writeSwitch = (p: PendingSwitch, afterWindowMs: number) => {
+    const e = p.event;
+    write(NOTE_SWITCH, {
+      generation: e.generation,
+      segment: e.segment,
+      jumpM: e.jumpM,
+      tSwitch: e.t,
+      outcome: e.outcome,
+      reason: e.reason,
+      objectsReplaced: p.objectsReplaced,
+      applyMs: e.applyMs === null ? null : round1(e.applyMs),
+      beforeMaxFrameMs: p.beforeMaxFrameMs,
+      afterMaxFrameMs: p.afterMaxFrameMs,
+      afterWindowMs,
+    });
+  };
+
+  write(NOTE_CONFIG, deps.configDetail());
+  const statsTimer = setInterval(writeStats, REVISIT_STATS_INTERVAL_MS);
+
+  return {
+    onSwitch(event: RevisitSwitchEvent): void {
+      if (finished) return;
+      const applied = deps.registry?.lastApplied ?? null;
+      const objectsReplaced =
+        event.outcome !== 'stored'
+          ? null
+          : applied?.generation === event.generation &&
+              applied.segment === event.segment
+            ? applied.moved
+            : 0;
+      const entry: PendingSwitch = {
+        event,
+        objectsReplaced,
+        beforeMaxFrameMs: longestFrame(
+          deps.frames,
+          event.t - SWITCH_FRAME_WINDOW_MS,
+          event.t
+        ),
+        afterMaxFrameMs: null,
+        timer: setTimeout(() => {
+          const i = pending.indexOf(entry);
+          if (i < 0) return;
+          pending.splice(i, 1);
+          writeSwitch(entry, SWITCH_FRAME_WINDOW_MS);
+        }, SWITCH_FRAME_WINDOW_MS),
+      };
+      pending.push(entry);
+      if (event.applyMs !== null) deps.onSwitchApplied?.(event.applyMs);
+    },
+    onFrame(frame: FrameTime): void {
+      for (const p of pending) {
+        const sinceSwitch = frame.t - p.event.t;
+        if (sinceSwitch <= 0 || sinceSwitch > SWITCH_FRAME_WINDOW_MS) continue;
+        if (
+          p.afterMaxFrameMs === null ||
+          frame.intervalMs > p.afterMaxFrameMs
+        ) {
+          p.afterMaxFrameMs = frame.intervalMs;
+        }
+      }
+    },
+    finish(): void {
+      if (finished) return;
+      finished = true;
+      clearInterval(statsTimer);
+      const t = deps.now();
+      for (const p of pending.splice(0)) {
+        clearTimeout(p.timer);
+        writeSwitch(
+          p,
+          Math.min(SWITCH_FRAME_WINDOW_MS, Math.max(0, round1(t - p.event.t)))
+        );
+      }
+      writeStats();
+    },
+  };
+}
 
 /**
  * The depth nearest `t` among `samples` as the worker takes it, or null
@@ -135,14 +329,49 @@ export function wireRevisitCorrection({
   enabled,
   licenseKey = COMMUNITY_LICENSE_KEY,
   createWorker = createRevisitWorker,
+  now = () => performance.timeOrigin + performance.now(),
 }: WireRevisitCorrectionDeps): RevisitCorrectionWiring {
   if (!enabled) return OFF;
-  const feed = startRevisitCorrectionFeed({ createWorker, licenseKey });
+  /** The running recording's notes, or null outside a recording. */
+  let notes: ReturnType<typeof createRecordingNotes> | null = null;
+  const feed = startRevisitCorrectionFeed({
+    createWorker,
+    licenseKey,
+    now,
+    onSwitch: (event) => notes?.onSwitch(event),
+  });
   if (!feed.isEnabled()) {
     feed.dispose();
-    return { ...OFF, logText: feed.logText };
+    return {
+      ...OFF,
+      logText: feed.logText,
+      startRecording(dispatchNote) {
+        // Off: the config note says why; there are no stats and no switches.
+        const off = createRecordingNotes({
+          dispatchNote,
+          onSwitchApplied: undefined,
+          configDetail: () => feed.configDetail(),
+          statsDetail: () => null,
+          frames: [],
+          registry: null,
+          now,
+        });
+        return { finish: () => off.finish() };
+      },
+    };
   }
   const registry = createRevisitCorrectionRegistry({ group: arWorldGroup });
+  // Frame times for the windows around a switch, on the capture clock.
+  const frames: FrameTime[] = [];
+  const unregisterFrames = registerXrFrameUpdate(({ elapsed, dt }) => {
+    const frame = {
+      t: performance.timeOrigin + elapsed * 1000,
+      intervalMs: round1(dt * 1000),
+    };
+    frames.push(frame);
+    if (frames.length > FRAME_RING_SIZE) frames.shift();
+    notes?.onFrame(frame);
+  });
   const stopFollowing = followRecordings(store, (recording) => {
     feed.attach(recording);
     registry.attach(recording);
@@ -177,9 +406,33 @@ export function wireRevisitCorrection({
       if (recentDepth.length > DEPTH_RING_SIZE) recentDepth.shift();
     },
     logText: feed.logText,
+    startRecording(dispatchNote, onSwitchApplied) {
+      if (disposed) return null;
+      notes?.finish();
+      const mine = createRecordingNotes({
+        dispatchNote,
+        onSwitchApplied,
+        configDetail: () => feed.configDetail(),
+        statsDetail: () => feed.statsDetail(),
+        frames,
+        registry,
+        now,
+      });
+      notes = mine;
+      return {
+        finish() {
+          mine.finish();
+          if (notes === mine) notes = null;
+        },
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      notes?.finish();
+      notes = null;
+      unregisterFrames();
+      frames.length = 0;
       stopFollowing();
       feed.dispose();
       registry.dispose();

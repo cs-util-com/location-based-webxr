@@ -96,6 +96,12 @@ export interface RevisitCorrectionRegistry {
   /** How many objects are registered. */
   readonly size: number;
   /**
+   * The last correction applied and how many objects it placed (those it
+   * froze are not counted), or null before the first. Set inside the store
+   * listener, so it is current when the correction's dispatch returns.
+   */
+  readonly lastApplied: RevisitAppliedCount | null;
+  /**
    * Follow `store`: re-place on every new correction of `source`, freeze on
    * every frame move. A store attached before is detached and every object
    * frozen. The correction the store holds now is applied. Returns the
@@ -106,6 +112,14 @@ export interface RevisitCorrectionRegistry {
   reset(): void;
   /** Freeze everything and detach. */
   dispose(): void;
+}
+
+/** What the last applied correction did. */
+interface RevisitAppliedCount {
+  readonly generation: number;
+  readonly segment: number;
+  /** Objects placed by it. */
+  readonly moved: number;
 }
 
 /** `B`: raw WebXR to the group's odometry frame (NUE). */
@@ -177,6 +191,7 @@ export function createRevisitCorrectionRegistry(options: {
   let unsubscribe: (() => void) | null = null;
   let seenCorrection: RevisitCorrection | null = null;
   let seenMoves = 0;
+  let lastApplied: RevisitAppliedCount | null = null;
 
   function unregister(object: THREE.Object3D, only?: Entry): void {
     const entry = entries.get(object);
@@ -267,6 +282,11 @@ export function createRevisitCorrectionRegistry(options: {
         unregister(object);
       }
     }
+    lastApplied = {
+      generation: correction.generation,
+      segment: correction.segment,
+      moved,
+    };
     log.info(
       `correction ${correction.generation} (segment ${correction.segment}): ` +
         `${moved} objects re-placed in ${(performance.now() - startMs).toFixed(1)} ms`
@@ -326,6 +346,9 @@ export function createRevisitCorrectionRegistry(options: {
     has: (object) => entries.has(object),
     get size() {
       return entries.size;
+    },
+    get lastApplied() {
+      return lastApplied;
     },
     attach(store) {
       if (unsubscribe !== null) {

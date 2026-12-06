@@ -7,7 +7,7 @@
  * session and moves the tiles placed before it, a new recording and the
  * session end are followed.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { RevisitCorrectionFeedOptions } from 'gps-plus-slam-app-framework/ar/revisit-correction-feed';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
@@ -22,11 +22,16 @@ import {
 import { selectRevisitCorrection } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import { originReset } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
+import {
+  recordDiagnostic,
+  type DiagnosticNote,
+} from 'gps-plus-slam-app-framework/state';
 import type { StorageBackend } from 'gps-plus-slam-app-framework/storage/storage-backend';
 import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
+import { createSessionLogCollector } from '../recording/session-log-collector';
 import {
   DEPTH_PAIR_WINDOW_MS,
   wireRevisitCorrection,
@@ -107,8 +112,8 @@ function wire(
   };
 }
 
-/** One XR frame at capture-clock time `t` (ms), camera at x. */
-function tick(t: number, x = 0) {
+/** One XR frame at capture-clock time `t` (ms), camera at x, `dtMs` after the one before. */
+function tick(t: number, x = 0, dtMs = 33) {
   runXrFrameUpdates({
     // The frame loop reads the viewer pose once and hands it over.
     frame: {} as XRFrame,
@@ -125,7 +130,7 @@ function tick(t: number, x = 0) {
         },
       ],
     } as unknown as XRViewerPose,
-    dt: 0.033,
+    dt: dtMs / 1000,
     elapsed: (t - performance.timeOrigin) / 1000,
   });
 }
@@ -152,7 +157,7 @@ afterEach(() => {
   clearXrFrameUpdates();
 });
 
-function setup(store: RecorderStore = recordingStore()) {
+function setup(store: RecorderStore = recordingStore(), now?: () => number) {
   const worker = fakeWorker();
   const arWorldGroup = new THREE.Group();
   wiring = wireRevisitCorrection({
@@ -161,6 +166,7 @@ function setup(store: RecorderStore = recordingStore()) {
     enabled: true,
     licenseKey: 'test-key',
     createWorker: () => worker,
+    ...(now ? { now } : {}),
   });
   worker.emit({ type: 'ready' });
   return { worker, arWorldGroup, store, wiring };
@@ -392,5 +398,229 @@ describe('wireRevisitCorrection', () => {
     const { wiring: w } = setup();
     expect(() => w.onPlaced!(new THREE.Object3D(), T0)).not.toThrow();
     expect(() => w.onPlaced!(new THREE.Object3D())).not.toThrow();
+  });
+
+  describe('recording notes', () => {
+    /** The switch at T_SWITCH, on the capture clock (the fake Date). */
+    const T_SWITCH = T0 + 20_000;
+    const CORRECTION = () =>
+      wire([
+        [T0 + 500, 0, 0, 0, 0],
+        [T0 + 20_000, 0.8, 0, -0.4, 4],
+      ]);
+    const CHECK = {
+      kind: 'checked',
+      t: T0 + 21_000,
+      segment: 0,
+      decodeMs: 1,
+      extractMs: 2,
+      matchMs: 3,
+      solveMs: 0,
+      features: 100,
+      eligible: 2,
+      candidates: 2,
+      skipped: 0,
+      accepted: 0,
+    };
+    const ofKind = (notes: readonly DiagnosticNote[], kind: string) =>
+      notes.filter((n) => n.kind === kind);
+
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: [
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'Date',
+        ],
+      });
+      vi.setSystemTime(T_SWITCH);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A wiring on the fake clock, with one tile placed before the switch. */
+    function recording() {
+      const t = setup(recordingStore(), () => Date.now());
+      const tile = new THREE.Object3D();
+      tile.position.set(1, 0, -2);
+      t.arWorldGroup.add(tile);
+      t.wiring.onPlaced!(tile, T0 + 1_000);
+      const notes: DiagnosticNote[] = [];
+      const applied: number[] = [];
+      const rec = t.wiring.startRecording(
+        (n) => notes.push(n),
+        (ms) => applied.push(ms)
+      );
+      return { ...t, notes, applied, rec: rec! };
+    }
+
+    // Why: the field question is what a correction costs on the phone and
+    // whether it shows as a hitch. The note must carry the dispatch and
+    // re-placement time, what came of the correction and the longest frame
+    // just before and just after it, and only once the second after passed.
+    it('A correction accepted during a recording writes a revisit-switch note with applyMs, outcome and both frame windows', () => {
+      const { worker, notes, applied } = recording();
+      // Frames every 50 ms (a longer gap makes the client start a new
+      // segment); the interval each reports is what the windows keep.
+      const before: Record<number, number> = {
+        [-1_500]: 300,
+        [-500]: 40,
+        [-100]: 80,
+      };
+      for (let dt = -1_500; dt < 0; dt += 50) {
+        tick(T_SWITCH + dt, 0, before[dt] ?? 20);
+      }
+      worker.emit({ type: 'correction', correction: CORRECTION() });
+      const after: Record<number, number> = { 300: 120, 700: 60, 1_500: 500 };
+      const frameAfter = (dt: number) =>
+        tick(T_SWITCH + dt, 0, after[dt] ?? 20);
+      for (let dt = 50; dt < 1_000; dt += 50) {
+        vi.advanceTimersByTime(50);
+        frameAfter(dt);
+      }
+      vi.advanceTimersByTime(49);
+      // Not written before the second after has passed.
+      expect(ofKind(notes, 'revisit-switch')).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+      for (let dt = 1_000; dt <= 1_500; dt += 50) {
+        if (dt > 1_000) vi.advanceTimersByTime(50);
+        frameAfter(dt);
+      }
+
+      const switches = ofKind(notes, 'revisit-switch');
+      expect(switches).toHaveLength(1);
+      const d = switches[0]!.detail;
+      expect(d).toMatchObject({
+        generation: 1,
+        segment: 0,
+        jumpM: 0.5,
+        outcome: 'stored',
+        reason: null,
+        objectsReplaced: 1,
+        beforeMaxFrameMs: 80,
+        afterMaxFrameMs: 120,
+        afterWindowMs: 1_000,
+      });
+      expect(typeof d.applyMs).toBe('number');
+      expect(d.applyMs as number).toBeGreaterThanOrEqual(0);
+      expect(switches[0]!.atMs).toBe(T_SWITCH + 1_000);
+      // The perf sample counts it too.
+      expect(applied).toEqual([d.applyMs]);
+    });
+
+    // Why: a Stop in the second after a switch is common (the user stops
+    // where the loop closed); the switch must still reach the zip, saying
+    // how much of the second after it covered.
+    it('A Stop 0.5 s after a switch still writes its note, with afterWindowMs 500', () => {
+      const { worker, notes, rec } = recording();
+      worker.emit({ type: 'correction', correction: CORRECTION() });
+      vi.advanceTimersByTime(500);
+      rec.finish();
+      const switches = ofKind(notes, 'revisit-switch');
+      expect(switches).toHaveLength(1);
+      expect(switches[0]!.detail.afterWindowMs).toBe(500);
+      // Stop also writes the last stats; nothing more comes after it.
+      expect(ofKind(notes, 'revisit-stats')).toHaveLength(1);
+      vi.advanceTimersByTime(120_000);
+      expect(ofKind(notes, 'revisit-switch')).toHaveLength(1);
+      expect(ofKind(notes, 'revisit-stats')).toHaveLength(1);
+      expect(() => rec.finish()).not.toThrow();
+    });
+
+    // Why: a field log must show the switches, resets and skips between
+    // the app's other lines; the check lines are many (one per capture)
+    // and already in the recording as notes, so they stay out of it.
+    it('A switch line reaches the session log; a check line does not', () => {
+      const { worker } = setup(recordingStore(), () => Date.now());
+      const collector = createSessionLogCollector();
+      try {
+        worker.emit({ type: 'correction', correction: CORRECTION() });
+        worker.emit({ type: 'check', record: CHECK });
+        const text = collector.text();
+        expect(text).toMatch(/switch 1 \(segment 0\)/);
+        expect(text).not.toMatch(/checked at/);
+      } finally {
+        collector.close();
+      }
+    });
+
+    // Why: the notes go into the recording that runs; a new recording on
+    // the same store must get its own config and stats, and the switch of
+    // the first must stay in the first.
+    it('records switch, stats and config notes through the store, across a store swap', async () => {
+      const { backend, writeAction } = spyBackend();
+      const live = recordingStore(backend);
+      const { worker } = setup(live, () => Date.now());
+      const dispatchNote = (n: DiagnosticNote) => {
+        live.dispatch(recordDiagnostic(n));
+      };
+      const first = wiring!.startRecording(dispatchNote)!;
+      worker.emit({ type: 'correction', correction: CORRECTION() });
+      vi.advanceTimersByTime(60_000);
+      first.finish();
+      await live.flushPendingActionWrites();
+      const kinds = () =>
+        writeAction.mock.calls
+          .map(([a]) => a as { type: string; payload: DiagnosticNote })
+          .filter((a) => a.type === 'diagnostics/note')
+          .map((a) => a.payload);
+      const firstNotes = kinds();
+      expect(ofKind(firstNotes, 'revisit-config')).toHaveLength(1);
+      expect(ofKind(firstNotes, 'revisit-switch')).toHaveLength(1);
+      // One at 60 s, one at Stop.
+      expect(ofKind(firstNotes, 'revisit-stats')).toHaveLength(2);
+      const config = ofKind(firstNotes, 'revisit-config')[0]!.detail;
+      expect(config.started).toBe(true);
+      expect(config.reason).toBeNull();
+      expect(typeof JSON.parse(config.tuning as string)).toBe('object');
+      const stats = ofKind(firstNotes, 'revisit-stats')[0]!.detail;
+      expect(stats.corrections).toBe(1);
+
+      live.dispatch(resetSlamAppState());
+      live.dispatch(
+        startSession({ scenarioName: 'T', sessionName: 's2', startTime: T0 })
+      );
+      writeAction.mockClear();
+      const second = wiring!.startRecording(dispatchNote)!;
+      second.finish();
+      await live.flushPendingActionWrites();
+      const secondNotes = kinds();
+      expect(ofKind(secondNotes, 'revisit-config')).toHaveLength(1);
+      expect(ofKind(secondNotes, 'revisit-switch')).toHaveLength(0);
+      expect(ofKind(secondNotes, 'revisit-stats')).toHaveLength(1);
+    });
+
+    // Why: a phone where the worker cannot start must say so in the
+    // recording, or a recording without switches reads as "no revisit".
+    it('without a worker, the config note says why it is off', () => {
+      const off = wireRevisitCorrection({
+        arWorldGroup: new THREE.Group(),
+        store: recordingStore(),
+        enabled: true,
+        licenseKey: 'k',
+        createWorker: () => null,
+      });
+      const notes: DiagnosticNote[] = [];
+      const rec = off.startRecording((n) => notes.push(n));
+      rec?.finish();
+      const config = ofKind(notes, 'revisit-config');
+      expect(config).toHaveLength(1);
+      expect(config[0]!.detail.started).toBe(false);
+      expect(String(config[0]!.detail.reason)).toMatch(/did not start/);
+      expect(ofKind(notes, 'revisit-stats')).toHaveLength(0);
+    });
+
+    // Why: off by default costs nothing, also in the recording.
+    it('off: no notes', () => {
+      const off = wireRevisitCorrection({
+        arWorldGroup: new THREE.Group(),
+        store: recordingStore(),
+        enabled: false,
+      });
+      expect(off.startRecording(() => {})).toBeNull();
+    });
   });
 });

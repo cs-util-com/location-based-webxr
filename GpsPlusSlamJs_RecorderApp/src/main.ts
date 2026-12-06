@@ -107,6 +107,7 @@ import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocali
 import { createPerfSampleWindow } from './recording/perf-sample-window';
 import {
   RECORDER_PERF_SOURCES,
+  createBatteryReader,
   wirePerfSampleFrames,
 } from './recording/perf-sample-sources';
 import {
@@ -387,8 +388,20 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
     createPerfSampleWindow({
       dispatchNote,
       nowEpochMs: () => Date.now(),
-      sources: RECORDER_PERF_SOURCES,
+      sources: {
+        ...RECORDER_PERF_SOURCES,
+        readBattery: createBatteryReader(
+          globalThis.navigator as Parameters<typeof createBatteryReader>[0]
+        ),
+      },
     }),
+  // The AR session's revisit correction, when it runs (Enter AR comes
+  // before Start, so it is there by now).
+  startRevisitNotes: (dispatchNote, onSwitchApplied) =>
+    arSessionResources.revisitCorrection?.startRecording(
+      dispatchNote,
+      onSwitchApplied
+    ) ?? null,
   getRecordingOptions: () => recordingOptions,
   getMapOverlay: () => arSessionResources.mapOverlay,
   getQrSightingFeeder: () => arSessionResources.qrSightingFeeder,
