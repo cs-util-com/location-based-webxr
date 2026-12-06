@@ -152,7 +152,8 @@
     `*.smoke.spec.*` outside `src/` included, a `*.spec.*` under `src/`
     being a unit test), the Vite config of a package with a Playwright
     config, or a file one of them reaches by relative import, checked on the
-    real tree too; each reader's stage sits in entries that skip browser
+    real tree too, where every spec outside `playwright-tests/` and `src/`
+    must be a fast or smoke spec; each reader's stage sits in entries that skip browser
     stages; the overlay; no job is unreachable);
   - `tests/repo-config/ci-jobs.test.js`: the `select` job's shape, the base
     its shell picks for each kind of run (run with stub `gh`, `git` and

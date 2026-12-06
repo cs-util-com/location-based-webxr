@@ -598,7 +598,7 @@ describe('the select job chooses what the test job runs', () => {
       const out = spawnSync('sh', ['-e', '-c', all], {
         encoding: 'utf8',
       });
-      if (out.error) throw out.error;
+      if (out.error) throw new Error(`the select step needs a POSIX sh on PATH: ${out.error.message}`);
       const parts = out.stdout.split(/^row \d+$/m).slice(1);
       return rows.map((_row, i) => {
         const part = parts[i] ?? '';
@@ -636,11 +636,17 @@ describe('the select job chooses what the test job runs', () => {
       ['no merge base for a dispatch', (s) => s.replace(/if \[ -z "\$BASE" \] && \[ "\$GITHUB_EVENT_NAME" = workflow_dispatch \]; then\n[^\n]*\n\s*fi\n/, ''), 3],
       ['no previous tip for a push', (s) => s.replace(/if \[ -z "\$BASE" \] && \[ -n "\$BEFORE" \][^\n]*\n[^\n]*\n\s*fi\n/, ''), 5],
       ['no fetch of the base', (s) => s.replace(/elif git fetch[^\n]*\n[^\n]*\n/, ''), 0],
+      ['no guard against the all-zero previous tip', (s) => s.replace(` && [ "$BEFORE" != ${ZEROS} ]`, ''), 6],
     ];
+    // A planted step must still pick a base: one that only made the shell
+    // die would differ from the table too, for the wrong reason.
     it.each(PLANTS)('tells apart a step with %s', (_name, plant, row) => {
+      expect(step?.run, 'the select step').toBeDefined();
       const planted = plant(step.run);
       expect(planted).not.toBe(step.run);
-      expect(basesFor(planted, [TABLE[row][1]])).not.toEqual([expected[row][1]]);
+      const [got] = basesFor(planted, [TABLE[row][1]]);
+      expect(got.base, 'the planted step picked no base').toBeDefined();
+      expect(got).not.toEqual(expected[row][1]);
     });
   });
 

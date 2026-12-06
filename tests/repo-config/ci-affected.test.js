@@ -18,8 +18,8 @@
 //   another (a src/ helper a spec imports, or a src/dev-server/ module a Vite
 //   config imports, needs a dependency or a served edge). A web server
 //   started another way (the design system's `node serve.mjs`) is not
-//   walked: what it imports needs its edges checked by hand. Only that `..` spelling is seen: a read
-//   resolved from the repo root (`new URL('GpsPlusSlamJs_X/...', rootUrl)`)
+//   walked: what it imports needs its edges checked by hand.
+//   Only that `..` spelling is seen: a read resolved from the repo root (`new URL('GpsPlusSlamJs_X/...', rootUrl)`)
 //   is not, and needs an edge added by hand; nor is an import by package
 //   name or alias followed, nor a module a page loads by `<script src>` or
 //   an import map (the Tour Viewer's pages load /src/main.ts and
@@ -86,6 +86,17 @@ const isPlaywright = (rel) =>
   rel.split('/').includes('playwright-tests') ||
   PLAYWRIGHT_CONFIG.test(rel) ||
   (/\.(?:fast|smoke)\.spec\.[cm]?[jt]s$/.test(rel) && !rel.split('/').includes('src'));
+
+/**
+ * The specs isPlaywright would not see were a Playwright config to collect
+ * them: a `*.spec.*` outside playwright-tests/ and outside src/ that is no
+ * fast or smoke spec.
+ *
+ * @param {readonly string[]} files - repo-relative
+ * @returns {string[]}
+ */
+const specsOutsideConvention = (files) =>
+  files.filter((f) => /\.spec\.[cm]?[jt]s$/.test(f) && !isPlaywright(f) && !f.split('/').includes('src'));
 
 // `from './x'`, `import './x'` and `import('./x')`: the relative imports only.
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[^'"]+)['"]/g;
@@ -278,7 +289,7 @@ describe('code files read only packages the selector links', () => {
       expect(fixture({ 'GpsPlusSlamJs_P/src/a.test.ts': HELPER }, READ_EDGE)).toEqual([]);
     });
 
-    it('rejects a read edge for a spec named *.spec.* outside playwright-tests/', () => {
+    it('rejects a read edge for a spec named *.smoke.spec.* outside playwright-tests/', () => {
       expect(fixture({ 'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs': HELPER }, READ_EDGE)).toEqual([
         'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs reads ../GpsPlusSlamJs_Q',
       ]);
@@ -435,6 +446,28 @@ describe('code files read only packages the selector links', () => {
       expect(isPlaywright(file), file).toBe(false);
       expect(browser.has(file), file).toBe(true);
     }
+  });
+
+  // Why: isPlaywright trusts a naming convention for the specs outside
+  // playwright-tests/, so a spec a Playwright config collects under another
+  // name would read as a unit test and take a read edge, unseen. Every such
+  // spec on the real tree must be a fast or smoke spec, or sit under src/
+  // where vitest collects it.
+  it('finds a spec outside playwright-tests/ and src/ that is no fast or smoke spec', () => {
+    expect(
+      specsOutsideConvention([
+        'GpsPlusSlamJs_DesignSystem/labs/globe/globe-x.spec.mjs',
+        'GpsPlusSlamJs_DesignSystem/3d/pages.fast.spec.mjs',
+        'GpsPlusSlamJs_Osm/src/a.spec.ts',
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.js',
+      ])
+    ).toEqual(['GpsPlusSlamJs_DesignSystem/labs/globe/globe-x.spec.mjs']);
+  });
+
+  it('names every spec on the real tree so isPlaywright sees it', () => {
+    const files = packages.flatMap((p) => trackedFiles(`${p.dir}/*`));
+    expect(files.filter((f) => /\.(?:fast|smoke)\.spec\./.test(f)).length).toBeGreaterThan(0);
+    expect(specsOutsideConvention(files)).toEqual([]);
   });
 
   it.each(packages.map((p) => [p.dir, p]))('%s', (_dir, pkg) => {
