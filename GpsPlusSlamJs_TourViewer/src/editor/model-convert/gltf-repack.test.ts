@@ -3,7 +3,8 @@
  * become the one `.glb` a tour may carry. It must be lossless (every
  * buffer view kept with its index, so an extension that names a view
  * still names the same bytes; every accessor reads the same values; every
- * picture keeps its bytes), it must never fetch or reach outside the
+ * picture keeps its image data, its metadata taken out as an added
+ * picture's is), it must never fetch or reach outside the
  * files given, and every refusal must reach the creator in words that say
  * what to do. Fixtures are written by glTF-Transform and judged by the
  * Khronos validator, so the repack never judges its own output.
@@ -27,6 +28,13 @@ import {
   pngHeader,
   validatorErrors,
 } from "../asset-shelf/test-support/glb-fixtures.js";
+import {
+  avifWith,
+  exifTiff,
+  holdsSecret,
+  jpegWith,
+} from "../../test-support/metadata-pictures.js";
+import { stripPictureMetadata } from "../picture-metadata.js";
 import { repackGltf } from "./gltf-repack.js";
 import { note, refusal } from "./model-import-words.js";
 import {
@@ -195,6 +203,64 @@ describe("repackGltf", () => {
     expect(image).not.toHaveProperty("uri");
   });
 
+  // Why: a phone photo used as a texture carries where it was taken; the
+  // .glb the tour stores must not, as an added picture does not.
+  it("packs a picture beside the model without its metadata", async () => {
+    const source = partsOf(await textured());
+    const photo = jpegWith({
+      exif: exifTiff({ orientation: 6, gps: true }),
+      xmp: true,
+      comment: true,
+    });
+    const files = editGltf(
+      splitGlb(source, { images: ["file", "view"] }),
+      (json) => {
+        json.images[0].uri = "textures/photo.jpg";
+      },
+    );
+    files.set("model/textures/photo.jpg", photo);
+    const result = repacked(files);
+    const [packed] = contentOf(partsOf(result.glb)).images;
+    const stripped = stripPictureMetadata(photo);
+    if (!stripped.ok) throw new Error(stripped.reason);
+    expect(holdsSecret(photo)).toBe(true);
+    expect(packed).toEqual(stripped.bytes);
+    expect(result.notes).toEqual([]);
+  });
+
+  // Why: fail-closed as on the add path: a picture whose metadata cannot
+  // be taken out (a cut JPEG, an AVIF with an Exif item) must not reach
+  // the .glb; it is left out with a note and the model is still made.
+  it("leaves out a picture the strip refuses, with a note, and still makes the model", async () => {
+    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    for (const [name, bytes] of [
+      ["cut.jpg", cut],
+      ["exif.avif", avifWith({ exifItem: true })],
+    ] as const) {
+      const files = editGltf(
+        splitGlb(partsOf(await textured()), { images: ["file", "view"] }),
+        (json) => {
+          json.images[0].uri = `textures/${name}`;
+        },
+      );
+      files.set(`model/textures/${name}`, bytes);
+      const result = repacked(files);
+      expect(result.notes, name).toEqual([note.uncheckedPicture(name)]);
+      const [left] = contentOf(partsOf(result.glb)).images;
+      expect(left && holdsSecret(left), name).toBe(false);
+      // The 1 x 1 placeholder PNG stands at its index, not the bytes given.
+      expect([...(left ?? new Uint8Array()).subarray(0, 8)], name).toEqual([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+      expect([...(left ?? new Uint8Array()).subarray(12, 24)], name).toEqual([
+        ...[0x49, 0x48, 0x44, 0x52],
+        ...[0, 0, 0, 1],
+        ...[0, 0, 0, 1],
+      ]);
+      expect(result.used, name).not.toContain(`model/textures/${name}`);
+    }
+  });
+
   it("refuses a missing .bin in words that name both files", async () => {
     const files = splitGlb(partsOf(await textured()));
     files.delete("model/part0.bin");
@@ -235,12 +301,13 @@ describe("repackGltf", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("leaves out a picture that is missing, remote, outside the folder, unreadable or of a kind a tour does not show, with a note, and the material stops naming it", async () => {
+  it("leaves out a picture that is missing, remote, outside the folder, unreadable, refused by the metadata strip or of a kind a tour does not show, with a note, and the material stops naming it", async () => {
     // Each case has its own words: a note must say what the creator can
     // fix (a picture outside the folder is not "missing", and bytes that
     // are no known picture may be broken, so no format is claimed).
     const tiff = Uint8Array.of(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0);
     const pngSignatureOnly = pngHeader(4, 4).subarray(0, 8);
+    const cutJpeg = jpegHeader().subarray(0, jpegHeader().length - 2);
     const cases: [string, Uint8Array | null, string][] = [
       ["textures/gone.jpg", null, note.missingPicture("gone.jpg")],
       ["https://example.invalid/x.png", null, note.remotePicture("x.png")],
@@ -259,6 +326,13 @@ describe("repackGltf", () => {
         note.unreadablePicture("noise.png"),
       ],
       ["textures/cut.png", pngSignatureOnly, note.unreadablePicture("cut.png")],
+      // The metadata strip refuses these: left out like the rest.
+      ["textures/cut.jpg", cutJpeg, note.uncheckedPicture("cut.jpg")],
+      [
+        "textures/exif.avif",
+        avifWith({ exifItem: true }),
+        note.uncheckedPicture("exif.avif"),
+      ],
     ];
     for (const [uri, bytes, words] of cases) {
       const original = await textured();
@@ -678,7 +752,16 @@ describe("repackGltf on the real fixtures", () => {
       });
       const result = repacked(files);
       const out = partsOf(result.glb);
-      expect(contentOf(out)).toEqual(contentOf(source));
+      // Each picture as an added one is stored: its metadata out, its
+      // image data the same (as it came when the strip cannot read it).
+      const was = contentOf(source);
+      expect(contentOf(out)).toEqual({
+        accessors: was.accessors,
+        images: was.images.map((bytes) => {
+          const stripped = bytes && stripPictureMetadata(bytes);
+          return stripped?.ok === true ? stripped.bytes : bytes;
+        }),
+      });
       expect(result.notes).toEqual([]);
       expect(await newErrors(original, result.glb)).toEqual([]);
     }, 60_000);

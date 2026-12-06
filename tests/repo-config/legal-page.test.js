@@ -65,8 +65,8 @@ function visibleText(html) {
  * the new hash the failure prints. For a typo fix, update only the hash.
  */
 const PINNED = {
-  date: '2026-12-05',
-  sha256: 'c816b1fe7441fbd6ebbfc9b100b0968d4f4c50eb67c6e843cc52648209a1f3f7',
+  date: '2026-12-06',
+  sha256: 'c6e4c7bac4bfe99beb4b1385af562c24d0b209444381be18a520a6e19e54d6e7',
 };
 
 describe('the legal page date and text', () => {
@@ -139,29 +139,46 @@ describe('the legal page date and text', () => {
     expect(text).toContain('the operator reachable through the legal notice above');
   });
 
-  // Why this matters: an added picture file keeps its location and other EXIF
-  // data in the tour whenever the editor does not swap in its re-encoded
-  // copy. The page lists those cases, so each must stay named, and the list
-  // must not read as closed while a failed optimization also keeps the file.
-  it('names every way an added picture keeps the metadata it came with', () => {
+  // Why this matters: the page promises that a picture file a creator adds
+  // is stored without its location and other metadata, also when the
+  // editor keeps the original. That holds only while the read strips every
+  // image before anything stores it, and while the cases the sidecar names
+  // as kept originals still exist under those names.
+  it('promises an added picture without its metadata, and the editor strips it on the read', () => {
+    const files = read('GpsPlusSlamJs_TourViewer/src/editor/tour-files.ts');
+    const strip = read('GpsPlusSlamJs_TourViewer/src/editor/picture-metadata.ts');
     const step = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/picture-step.ts');
     const shelf = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-shelf.ts');
+    const optimizers = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-optimizers.ts');
+    const repack = read('GpsPlusSlamJs_TourViewer/src/editor/model-convert/gltf-repack.ts');
+    expect(repack).toMatch(/stripPictureMetadata\(fetched\.bytes\);\s*if \(!stripped\.ok\) return leaveOut\(note\.uncheckedPicture\(label\)\);/);
+    expect(strip).toContain('export function stripPictureMetadata(');
+    expect(files).toMatch(
+      /stripPictureMetadata\(data\);\s*if \(!stripped\.ok\) return refused\(UNCHECKED_PICTURE\);\s*data = stripped\.bytes;/
+    );
+    expect(files).toContain('export const UNCHECKED_PICTURE');
     expect(step).toContain('export const GIF_KEPT');
     expect(step).toContain('it could not be read as a picture');
-    for (const word of ['NOT_SMALLER', 'RESULT_TOO_LARGE', 'CHARACTER_KEPT', 'useOriginal(']) {
+    expect(step).toContain('this browser cannot write WebP pictures');
+    expect(optimizers).toContain('export class OptimizerCrashed');
+    for (const word of ['NOT_SMALLER', 'RESULT_TOO_LARGE', 'CHARACTER_KEPT', 'useOriginal(', 'OptimizerCrashed']) {
       expect(shelf).toContain(word);
     }
     const text = visibleText(PAGE);
     for (const phrase of [
-      'until the editor has made it smaller',
-      'an animated GIF',
-      'one whose smaller copy would not be small enough',
-      "a character's picture",
-      'one you chose to keep as the original',
-      'or one the editor could not make smaller',
+      'is stored without where and when it was taken and without its other metadata',
+      'also when the editor keeps it as it is',
+      'only a note of which way up a photo stands is kept',
+      'A picture file the editor cannot read to its end is not added',
+      'not data hidden in its pixels',
+      'A 3D model file you add is kept as it is',
+      'the pictures a .gltf model names beside it go in without their metadata, and one the editor cannot read is left out',
+      "A new item is titled with its file's name, which can carry the date a photo was taken",
+      'A tour saved, or unsaved changes kept, by an earlier version of the editor can still hold pictures with their metadata',
     ]) {
       expect(text, `the page no longer says "${phrase}"`).toContain(phrase);
     }
+    expect(text).not.toContain('keeps whatever it holds');
   });
 });
 

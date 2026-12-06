@@ -109,3 +109,18 @@ add after a surprise.
   runs.
 - Rule: an async job counts what it holds at the moment it reads the
   state it works on, not at its start.
+
+## A guard that becomes a full verdict takes over the rules below it
+
+- The picture strip's PNG palette check once tested only `length % 3`
+  and fell through to the length table, whose `[3, 768]` row bounded the
+  palette. When the check became a full `return` (to add the colour-type
+  rule), the fall-through stopped and the bound went with it: a palette
+  of any length was taken. The table row stayed in place, so the file
+  read as though the bound still held, and the test added with the new
+  rule swept legal cases only, so nothing went red.
+- Rule: a guard that changes from "test one thing and fall through" to
+  "return the whole verdict" takes over every rule the fall-through
+  supplied. Name them all in the new expression, and pin the displaced
+  one with a case of its own. `hIST`, the palette `tRNS` and `ilocExtents`
+  in `src/editor/picture-metadata.ts` have the same shape.

@@ -54,24 +54,52 @@ Where each claim comes from:
   JPEG on a canvas (`GpsPlusSlamJs_TourViewer/src/seams.ts`
   `encodeRgbaAsJpeg`, through the framework's `rgbaImageToJpegBlob` in
   `ar/camera-blit-capture.ts`), so the file holds pixels and no metadata.
-- A picture file the creator adds: the draft and the tour keep the file as
-  it came in until the asset shelf swaps in the smaller copy ("a save never
-  waits for a job: it writes the original until the swap",
-  `editor/asset-shelf/asset-shelf.ts.md`). The smaller copy is decoded and
-  re-encoded on a canvas (`editor/asset-shelf/picture-step.ts`,
-  `OffscreenCanvas.convertToBlob`), so it holds no metadata.
-- Pictures kept as they are, with whatever they hold: a GIF (`GIF_KEPT` in
-  `picture-step.ts`), a result that is not smaller or over the cap
-  (`NOT_SMALLER`, `RESULT_TOO_LARGE`), a file a character names
-  (`CHARACTER_KEPT`), and a file the creator chose to keep as the original
-  ("use the original"), all in `asset-shelf.ts`; and a picture whose
-  optimization failed, which keeps the original as well: a file
-  `createImageBitmap` cannot decode ("it could not be read as a picture"
-  in `picture-step.ts`), a browser that cannot write WebP (the same file),
-  a refused swap or a crashed optimizer Worker (`asset-shelf.ts`). The page
-  gives the first two as examples, so its list does not read as closed.
-- `tests/repo-config/legal-page.test.js` holds the page's list to these
-  cases and checks that the named constants and messages still exist.
+- A picture file the creator adds: `readTourFile`
+  (`GpsPlusSlamJs_TourViewer/src/editor/tour-files.ts`) runs
+  `stripPictureMetadata` (`editor/picture-metadata.ts`) on every image
+  before the hash and before the first draft write, so no stored copy (the
+  draft's, the tour's, a kept original's) holds what it came with. The
+  strip walks JPEG, PNG, WebP and GIF and keeps the image data, the
+  colour profile, the JFIF header (without its thumbnail), Adobe's colour
+  transform, PNG's colour, size and animation chunks, WebP's frame
+  headers and GIF's frame controls and loop count; it drops every other
+  block (GIF plain text included: "comments and text"), keeping only the orientation tag ("a note of
+  which way up a photo stands"); a kept header longer than its fields is
+  refused. An AVIF is kept only when it holds image items alone and every
+  byte of its media data belongs to one. A file it cannot read to its
+  end is refused with `UNCHECKED_PICTURE` ("is not added").
+- "Also when the editor keeps it as it is": the shelf keeps the stripped
+  original for a GIF (`GIF_KEPT` in `editor/asset-shelf/picture-step.ts`),
+  a result that is not smaller or over the cap (`NOT_SMALLER`,
+  `RESULT_TOO_LARGE`), a file a character names (`CHARACTER_KEPT`), a file
+  the creator chose to keep ("use the original"), all in `asset-shelf.ts`;
+  and a failed optimization: a file `createImageBitmap` cannot decode ("it
+  could not be read as a picture" in `picture-step.ts`), a browser that
+  cannot write WebP ("this browser cannot write WebP pictures", the same
+  file), a refused swap or a crashed optimizer Worker (`OptimizerCrashed`,
+  `asset-shelf.ts`). The smaller copy is decoded and re-encoded on a canvas
+  (`OffscreenCanvas.convertToBlob`), so it holds no metadata either.
+- "The pictures a .gltf model names beside it": `repackGltf`
+  (`editor/model-convert/gltf-repack.ts`) runs the same strip on each
+  picture it packs from a file or a `data:` URI, and leaves out one the
+  strip refuses, with a note naming it ("one the editor cannot read is
+  left out"); the model is still made.
+  A picture a `.gltf` already holds in a buffer view (inside its `.bin`
+  or a `data:` buffer) is not one it names beside it: it is kept as it
+  is, like a `.glb`'s own textures ("with any pictures and data inside
+  it").
+- "A new item is titled with its file's name": the add path names the
+  item after the file, and a phone's file name often holds the date and
+  time the photo was taken.
+- What it does not cover, as the page says: what the picture shows, data
+  hidden in the pixels (the strip reads containers, not pixels), a 3D
+  model's embedded textures (`.glb` files are checked to be inert, not
+  rewritten), and pictures a tour stored, or a draft of unsaved changes
+  kept, before the strip existed (an opened tour's assets and a restored
+  draft's files are kept as they are, `editor-session.ts`).
+- `tests/repo-config/legal-page.test.js` holds the page's words to this
+  wiring: the strip call and the refusal in `tour-files.ts`, and every
+  named constant and message above, so a renamed case fails there.
 
 ## Ready, not in effect: the usage-statistics paragraph
 

@@ -69,8 +69,9 @@ rather than pushing the list past a phone's window
 - The tour gives each character its own id; the library id (which tells
   when he was made) never reaches the tour. A library character counts as
   in the tour when the tour declares his four poses: the list learns each
-  one's poses as the tour names them (`tour.fileId`, once per character
-  once read) when it reads the library. The rows are drawn as soon as the read is
+  one's poses as the tour names them (`tour.fileIds`: the id now, then the one
+  an earlier version gave, so a character in an older tour is still known;
+  once per character once read) when it reads the library. The rows are drawn as soon as the read is
   done, before the poses are learnt; a row whose poses are not known yet
   offers no "Add to tour" (it cannot tell whether he is in the tour), and
   the rows are drawn again once they are. Poses that could not be read

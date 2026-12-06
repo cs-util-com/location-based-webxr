@@ -37,8 +37,9 @@ export function realModel(name: (typeof REAL_MODELS)[number]): Uint8Array {
   );
 }
 
-/** The header of a JPEG and of a PNG of `width` x `height`: enough for
- *  the tour's size check and a fake device, which never decodes them. */
+/** The smallest whole JPEG and PNG of `width` x `height` (a header, one
+ *  tiny scan or none, the end marker): enough for the tour's size check,
+ *  the metadata strip and a fake device, none of which decodes them. */
 export function jpegHeader(width = 64, height = 32): Uint8Array {
   return Uint8Array.of(
     0xff,
@@ -62,6 +63,22 @@ export function jpegHeader(width = 64, height = 32): Uint8Array {
     3,
     0x11,
     1,
+    // One scan of one byte: a whole file to the metadata strip.
+    0xff,
+    0xda,
+    0,
+    12,
+    3,
+    1,
+    0,
+    2,
+    0x11,
+    3,
+    0x11,
+    0,
+    63,
+    0,
+    0,
     0xff,
     0xd9,
   );
@@ -76,7 +93,12 @@ export function pngHeader(width = 64, height = 32): Uint8Array {
   view.setUint32(16, width);
   view.setUint32(20, height);
   out.set([8, 6, 0, 0, 0], 24);
-  return out;
+  // The end chunk after it: a whole file to the metadata strip.
+  const end = Uint8Array.of(0, 0, 0, 0, 73, 69, 78, 68, 0xae, 0x42, 0x60, 0x82);
+  const whole = new Uint8Array(out.length + end.length);
+  whole.set(out);
+  whole.set(end, out.length);
+  return whole;
 }
 
 type Floats = Float32Array<ArrayBuffer>;

@@ -157,6 +157,11 @@ function memoryTour() {
   let gate: Promise<void> | null = null;
   let minted = 0;
   const fileId = async (file: Blob) => `file:${await file.text()}`;
+  /** The id now first, then the one an earlier version gave the bytes. */
+  const fileIds = async (file: Blob) => [
+    await fileId(file),
+    `old:${await file.text()}`,
+  ];
   const tour: CharactersPanelTour = {
     characters: () => chars,
     declare: vi.fn(
@@ -178,7 +183,7 @@ function memoryTour() {
         return { kind: "declared" as const, character };
       },
     ),
-    fileId,
+    fileIds,
     remove: vi.fn((id: string) => {
       const at = chars.findIndex((c) => c.id === id);
       if (at < 0) return { kind: "refused" as const, reason: "not here" };
@@ -515,8 +520,8 @@ describe("opening the list", () => {
   it("shows the rows before the poses are known, offering Add only once they are", async () => {
     const s = setup({ lib: [record("c1", "Rita")] });
     let learnt = () => {};
-    const real = s.t.tour.fileId;
-    s.t.tour.fileId = (file) =>
+    const real = s.t.tour.fileIds;
+    s.t.tour.fileIds = (file) =>
       new Promise((r) => {
         learnt = () => r(real(file));
       });
@@ -605,6 +610,25 @@ describe("Add to tour", () => {
     expect(s.d.tourList.textContent).toContain("Rita");
     expect(s.libRow("c1")?.textContent).toContain("In this tour");
     expect(s.libRow("c1")?.querySelector("[data-add]")).toBeNull();
+  });
+
+  // Why: a character just added is known by his new id; the same page can
+  // open an older tour next, which names him the earlier way.
+  it("still knows a character added here in a tour that names him the earlier way", async () => {
+    const s = setup({ lib: [record("c1", "Rita")] });
+    s.panel.open();
+    await settled();
+    s.libRow("c1")?.querySelector<HTMLButtonElement>("[data-add]")?.click();
+    await settled();
+    s.t.chars.splice(0, s.t.chars.length, {
+      id: "k7",
+      name: "Rita",
+      image: "x",
+      frames: "old:poses of c1",
+    });
+    s.panel.open();
+    await settled(10);
+    expect(s.libRow("c1")?.textContent).toContain("In this tour");
   });
 
   it("a refusal is said, the button back, nothing added", async () => {
@@ -1044,6 +1068,22 @@ describe("the tour's own character ids", () => {
     expect(s.libRow("c2")?.querySelector("[data-add]")).not.toBeNull();
   });
 
+  // Why: a tour saved before the strip names a character's poses by the
+  // hash of the bytes as they came; he is still in that tour.
+  it("knows a character in a tour that names his poses the earlier way", async () => {
+    const s = setup({ lib: [record("c1", "Rita")] });
+    s.t.chars.push({
+      id: "k7",
+      name: "Rita",
+      image: "x",
+      frames: "old:poses of c1",
+    });
+    s.panel.open();
+    await settled(10);
+    expect(s.libRow("c1")?.textContent).toContain("In this tour");
+    expect(s.libRow("c1")?.querySelector("[data-add]")).toBeNull();
+  });
+
   // Why: poses that failed to read once were kept as the answer, so the
   // row said "not in the tour" for good and offered to add him twice.
   // The next look reads them again.
@@ -1055,9 +1095,9 @@ describe("the tour's own character ids", () => {
       image: "x",
       frames: "file:poses of c1",
     });
-    const real = s.t.tour.fileId;
+    const real = s.t.tour.fileIds;
     let reads = 0;
-    s.t.tour.fileId = (file) => {
+    s.t.tour.fileIds = (file) => {
       reads += 1;
       return reads === 1 ? Promise.reject(new Error("busy")) : real(file);
     };
