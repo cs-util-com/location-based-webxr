@@ -1057,7 +1057,7 @@ describe('LeafletMapOverlay', () => {
   describe('heading-up rotation', () => {
     /**
      * Azimuth (deg, [0,360)) of the map's north edge (local +Y) in world space,
-     * in the same atan2(x,−z) convention as `viewAzimuthDeg` / `headingUpQuat`.
+     * in the atan2(x,−z) convention of `headingUpQuat`'s input.
      * Tests assert on this so they exercise the real CSS3DObject orientation.
      * In heading-up mode the north edge points at true north of the scene
      * root (+X in the GPS-world NUE frame, azimuth 90).
@@ -1280,8 +1280,8 @@ describe('LeafletMapOverlay', () => {
     // which is the GPS-world NUE frame (X = North, Z = East), while the camera
     // sits under the alignment and the WebXR basis change. A test with a free
     // camera at the scene root and no alignment cannot see a map yawed in the
-    // wrong frame (a map yawed to the AR frame's north was off by the start
-    // bearing plus 90 degrees and passed such tests). This one builds the
+    // wrong frame (a map yawed to the AR frame's north is off by the
+    // alignment yaw plus 90 degrees and still passes such tests). This one builds the
     // app's real hierarchy, writes the alignment where the app writes it, and
     // asks for the true heading of the camera pose ahead of the camera, for any
     // pose, pitch and alignment yaw (the alignment yaw is the compass bearing

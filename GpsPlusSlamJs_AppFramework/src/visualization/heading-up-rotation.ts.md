@@ -2,9 +2,11 @@
 
 ## Purpose
 
-Compute the three.js `CSS3DObject` quaternion that rotates the flat live minimap
-so a given user heading points "up/forward" (heading-up mode), instead of the
-fixed north-up baseline. See the
+Compute the three.js `CSS3DObject` quaternion that yaws the flat live minimap
+in its own plane so its north edge points along a given scene azimuth, instead
+of the fixed north-up baseline. Heading-up mode passes true north of the scene
+root; the map is world-locked and seen through the live camera, so the bearing
+the user faces lies straight ahead on screen. See the
 heading-up plan.
 
 ## Public API
@@ -18,11 +20,6 @@ heading-up plan.
   - `azimuthDeg = 0` returns the baseline tilt-only orientation (north-up).
   - No error modes — pure numeric function, no allocation per call beyond the
     returned tuple (uses module-scoped scratch quaternions).
-- `viewAzimuthDeg(matrixWorldElements: ArrayLike<number>): number`
-  - Input: a camera's `matrixWorld.elements` (column-major).
-  - Output: the camera's horizontal viewing azimuth in `[0, 360)`, same
-    convention as `headingUpQuat`'s input (0° = looking along −Z, +90° = +X).
-    Reconstructs world-forward = −(3rd column); pitch is ignored.
 
 ## Invariants & assumptions
 
@@ -41,11 +38,8 @@ heading-up plan.
   alignment. True north at the scene root is therefore +X, azimuth 90,
   constant. A camera with true heading `h` has scene azimuth `h + 90` and sees
   bearing `h` ahead on a map yawed to 90, with no lag. The user heading is
-  never the yaw: it double-counts the camera. The older form
-  `viewAzimuth − userHeading` equals 90 only at the GPS fix that produced the
-  heading; between fixes it fed each camera turn into the yaw.
-- `viewAzimuthDeg` stays as the public statement of the scene azimuth
-  convention; the live overlay does not read the camera.
+  never the yaw: it is the heading at the last GPS fix and would count the
+  camera's turn twice.
 - **Sign:** axis + magnitude are test-pinned; the _perceived_ turn direction was
   **device-verified correct with `YAW_SIGN = -1`** (2026-06-29). `YAW_SIGN`
   remains the single knob to flip if a future frame/convention change inverts it.
@@ -64,5 +58,3 @@ cssObject.quaternion.set(...headingUpQuat(90));
   - `headingUpQuat`: baseline tilt at 0; unit-quaternion; plane normal stays +Y
     for all inputs (in-plane spin only); north edge maps −Z at 0° / +X at 90°;
     properties (north edge horizontal + unit; `deg` ≡ `deg+360`).
-  - `viewAzimuthDeg`: cardinal cameras (−Z→0, +X→90, +Z→180, −X→270); pitch
-    ignored; range `[0,360)`.

@@ -6,11 +6,13 @@
  * rotation about the local +X axis (`tilt`), which lays the DOM plane flat so
  * the user looks down on a NORTH-UP map (its plane normal points world +Y).
  *
- * "Heading-up" mode spins that flat map in its own plane so the user's view
- * direction always points up/forward. We do this by composing a yaw about the
- * world up axis (+Y) with the baseline tilt:
+ * "Heading-up" mode yaws that flat map in its own plane so its north edge
+ * points along a fixed scene azimuth (true north of the scene root). The map is
+ * world-locked and seen through the live camera, so the bearing the user faces
+ * lies straight ahead on screen. The yaw about the world up axis (+Y) is
+ * composed with the baseline tilt:
  *
- *     quaternion = yaw(−headingDeg about +Y) · tilt(−π/2 about +X)
+ *     quaternion = yaw(−azimuthDeg about +Y) · tilt(−π/2 about +X)
  *
  * Because the yaw is about +Y and the tilted plane's normal is already +Y, the
  * normal is invariant under the yaw — the map stays flat and merely rotates
@@ -26,19 +28,17 @@
  */
 
 import { quat } from 'gl-matrix';
-import { normalizeBearingDeg } from '../utils/bearing-degrees.js';
 
 /** Baseline tilt: −π/2 about +X (lays the map flat, normal → world +Y). */
 const TILT_X_RAD = -Math.PI / 2;
 
 /**
- * Sign of the yaw applied for a positive (clockwise-from-north) heading.
+ * Sign of the yaw applied for a positive (clockwise) azimuth.
  * Isolated as the single knob the on-device sign check would flip.
  */
 const YAW_SIGN = -1;
 
 const DEG_TO_RAD = Math.PI / 180;
-const RAD_TO_DEG = 180 / Math.PI;
 
 // Baseline tilt quaternion, computed once (no per-call allocation churn).
 const TILT = quat.setAxisAngle(quat.create(), [1, 0, 0], TILT_X_RAD);
@@ -70,34 +70,4 @@ export function headingUpQuat(
   // Apply tilt first, then yaw: q = yaw · tilt.
   quat.multiply(_out, _yaw, TILT);
   return [_out[0], _out[1], _out[2], _out[3]];
-}
-
-/**
- * Azimuth (degrees clockwise, `[0, 360)`) that the camera is looking, measured
- * in the same scene frame and convention as {@link headingUpQuat}'s input
- * (0° = looking along world −Z, +90° = looking along world +X).
- *
- * Why this is needed for heading-up: the minimap is world-locked (its parent is
- * rotation-identity) but it is composited through the **live head-tracked
- * camera**, so the camera already rotates the map's on-screen appearance as the
- * user turns. The map's local heading-up yaw must therefore be expressed
- * in the scene frame, never as the user heading, otherwise the camera's
- * rotation is double-counted. The scene root is the GPS-world NUE frame and the
- * camera reaches it through the alignment, so a correct camera heading `h`
- * gives `viewAzimuth = h + 90`, and `viewAzimuth − userHeading` is the scene
- * azimuth of true north (90) at a fresh fix. The live overlay uses that
- * constant directly; this function remains the statement of the convention.
- *
- * @param matrixWorldElements The camera's `matrixWorld.elements` (column-major).
- *   The camera looks down its local −Z, so world-forward = −(3rd column).
- * @returns The camera's horizontal viewing azimuth in `[0, 360)` degrees.
- */
-export function viewAzimuthDeg(matrixWorldElements: ArrayLike<number>): number {
-  // world-forward = −(local +Z column) = (−m[8], −m[9], −m[10]); azimuth uses the
-  // horizontal components in the atan2(x, −z) convention (0 at −Z, +90 at +X).
-  // `?? 0` satisfies noUncheckedIndexedAccess (a real Matrix4 always has 16).
-  const m8 = matrixWorldElements[8] ?? 0;
-  const m10 = matrixWorldElements[10] ?? 0;
-  const deg = Math.atan2(-m8, m10) * RAD_TO_DEG;
-  return normalizeBearingDeg(deg);
 }
