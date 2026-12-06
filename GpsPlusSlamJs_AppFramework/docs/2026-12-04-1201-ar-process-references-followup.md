@@ -5,7 +5,9 @@
   numbers, milestone or polish-round names, decision codes, plan section signs
   or plan item, note and open-topic labels. Each fact stays in plain words;
   where a value rested on a decision, the comment now gives the reason or the
-  date. No comment or sidecar names a path in another repository any more.
+  date. No comment or sidecar names a path in another repository any more,
+  except the dated doc names counted below, some of them written as a
+  `docs/` path.
 - **What:** the sun check's controller (`ar/sun-check.ts`, its sidecar and
   test) lost its review and plan labels first; the same kind of label was in
   most of the directory, each pointing at a document the reader does not
