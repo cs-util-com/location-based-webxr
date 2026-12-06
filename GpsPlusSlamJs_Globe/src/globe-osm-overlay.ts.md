@@ -1,9 +1,7 @@
 # globe-osm-overlay.ts
 
 - Purpose: OpenStreetMap raster tiles drawn on the relief near the camera
-  only (tour editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
-  §13, G1 step 6; G0 spikes Q5, both in the primary repo's
-  the private docs). A second overlay through the library's
+  only. A second overlay through the library's
   `ImageOverlayPlugin` over the relief's own imagery, faded out with the
   distance, asked for only where and when the rules below allow. The OSM
   tile servers run under a usage policy (no heavy use, a visible credit

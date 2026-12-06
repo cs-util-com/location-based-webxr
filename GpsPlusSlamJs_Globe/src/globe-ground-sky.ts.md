@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The ground sky in the globe lab (globe F2 plan
-`2026-10-03-1922-globe-f2-frame-and-atmosphere-hand-over-plan.md`, F2b,
-M1): the framework's physical sky (`SkyAtmosphere`) seen from the camera's
+The ground sky in the globe lab: the framework's physical sky (`SkyAtmosphere`) seen from the camera's
 height, taking over the sky's pixels below the hand-over edge, faded in by
 the cross-fade's weight, with the exposure eased from the space view's to
 the ground sky's. Moved out of the globe lab as a pure refactor; the

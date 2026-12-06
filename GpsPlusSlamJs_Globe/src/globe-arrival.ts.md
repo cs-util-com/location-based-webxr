@@ -1,8 +1,6 @@
 # globe-arrival.ts - the pin's arrival: its status line and its dive clock
 
-- Purpose: round-5 plan
-  `2026-10-01-0945-globe-round-5-fly-in-and-terrain-blend-plan.md` §3.6
-  step 1. When the globe lab's pin dives to a place, the city's own load
+- Purpose: when the globe lab's pin dives to a place, the city's own load
   (the Osm library's `loadCityData` in the lab's city worker, round-4 plan
   2026-10-11-0122 §5; OsmDemo's arrival prefetch until then) brings in that
   place's city data. This module gives the lab the two
