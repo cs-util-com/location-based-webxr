@@ -16,7 +16,7 @@
  * timestamp". The QR observation stays pure-raw and carries NO depth; the depth
  * grid lives in its own recorded stream (`recordDepthSample`), the single source
  * of truth for ALL sizing algorithms (so a denser/sub-pixel sizing variant can
- * still be re-tested from a recording). See the recorder live-QR plan.
+ * still be re-tested from a recording).
  *
  * This module lives in `ar/` (not `state/`) and is purely structural — it never
  * imports the `qrDetected` slice, so the `ar → state` cycle stays open. The slice

@@ -2,7 +2,7 @@
  * The poster text on the print PDF (the Tour Viewer's print poster):
  * a title and an explanation above each code, a call to action below it.
  *
- * Why these tests matter: users asked twice for a sheet that can be
+ * Why these tests matter: a tester asked twice for a sheet that can be
  * laminated and hung as it comes out of the printer. The text must never
  * cost the code anything - not its size, not its quiet zone, not its place
  * inside the printable area - so the code's geometry is asserted unchanged
@@ -294,8 +294,8 @@ describe('the poster text in the file', () => {
   });
 });
 
-describe('a code without a caption (user feedback)', () => {
-  // Why: users did not want the "Code 2 - 18cm - print at 100%" line
+describe('a code without a caption (asked for by a tester)', () => {
+  // Why: a tester did not want the "Code 2 - 18cm - print at 100%" line
   // on the poster. An empty caption draws nothing - not even an empty
   // text object - and captionMm 0 gives its band back to the layout.
   it('draws no caption for an empty one', () => {

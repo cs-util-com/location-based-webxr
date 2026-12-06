@@ -671,7 +671,7 @@ function pageContent(
     // zone exists to prevent. At the SYMBOL's left edge, not the box's: the
     // box may reach into the margin, the caption is ink and may not.
     // An empty caption draws nothing (the Tour Viewer prints none since the
-    // user feedback; it passes captionMm 0 to free the band).
+    // a tester's request; it passes captionMm 0 to free the band).
     const caption = toWinAnsi(code.caption);
     if (caption.length === 0) continue;
     parts.push('0 0 0 rg');

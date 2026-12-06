@@ -1,5 +1,5 @@
 /**
- * QR size from depth, from a note of the QR-tracking follow-up plan
+ * QR size from depth
  * (docs `2026-06-15-1219-qr-tracking-generalization-overlay-and-north-followup.md`).
  *
  * MEASURE a QR's printed physical size directly from the depth map, so the

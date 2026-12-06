@@ -34,5 +34,10 @@
   This sweep left them alone: it covered process labels, and a doc name is
   a pointer outside the repo, a separate class with its own guard. The next
   step is one pass that replaces each name with the fact it stood for.
+  The same pass covers the bare plan pointers ("the plan", "the follow-up
+  plan", "see the plan's ..."): about 156 comment and sidecar lines in 116
+  files of both directories still point at a plan this way, and none of those
+  plans is in this repository. This sweep cut such pointers only in lines it
+  had already changed, stating the reason in place.
 - **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
   follow none of these labels.

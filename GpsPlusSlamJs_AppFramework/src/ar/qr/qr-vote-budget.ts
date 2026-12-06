@@ -11,7 +11,7 @@
  *
  * The TourViewer learned this first and grew a budget; the
  * RecorderApp wired the same controller with the same vote count and no
- * budget at all , which matters more there: the recorder's
+ * budget at all, which matters more there: the recorder's
  * alignment is what `qr-anchor-mint` mints every OTHER code in the session
  * against, so a pinned centroid propagates one code's error into every new
  * `qr/<id>.json`.

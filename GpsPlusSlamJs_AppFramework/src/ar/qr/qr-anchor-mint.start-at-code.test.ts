@@ -2,14 +2,13 @@
  * The Recorder's QR mint when a recording STARTS AT THE CODE.
  *
  * Why this file matters: the start-at-code spike (Tour Viewer authoring plan,
- * `2026-10-01-0354-code-estimate-across-visits-results.md`, a question and an open
- * question 5) found that the Recorder's mint gets a code's heading badly
- * wrong (89 degrees p50) when a visit starts at the code, while the Tour
- * Viewer's settle, composing through the end-of-visit alignment, gets 5.0
- * degrees on the same visits. This file reproduces that at the mint's own
- * seam, in this package, against the REAL store and alignment solver of the
- * published `gps-plus-slam-js` (nothing about the solve is mocked), and holds
- * the measured spike that chose the fix.
+ * `2026-10-01-0354-code-estimate-across-visits-results.md`) found that the
+ * Recorder's mint gets a code's heading badly wrong (89 degrees p50) when a
+ * visit starts at the code, while the Tour Viewer's settle, composing through
+ * the end-of-visit alignment, gets 5.0 degrees on the same visits. This file
+ * reproduces that at the mint's own seam, in this package, against the REAL
+ * store and alignment solver of the published `gps-plus-slam-js` (nothing about
+ * the solve is mocked), and holds the measured spike that chose the fix.
  *
  * ONE RECORDING, deterministic per seed:
  * - Start Recording swaps the store, so the alignment starts from nothing;

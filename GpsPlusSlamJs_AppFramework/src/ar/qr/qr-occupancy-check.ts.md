@@ -63,4 +63,4 @@ if (!verdict.ok) lowerVoteWeightOrReject(verdict); // "QR size may be wrong"
 - Consumes [occupancy-grid.ts.md](../occupancy-grid.ts.md) (`getOccupiedCells`,
   `getCellCenter`, `cellSizeM`).
 - Guards the depth DOF that the 4-corner GPS-vote injection leaves
-  least-constrained — see the plan's coplanarity caveat.
+  least-constrained: four coplanar corners pin the plane but barely its distance.

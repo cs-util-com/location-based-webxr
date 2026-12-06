@@ -63,7 +63,7 @@ export type BlurMetricId = (typeof BLUR_METRIC_IDS)[number];
  * config shapes that carry it — `ImageCaptureConfig` (what `ImageCaptureManager`
  * consumes) and `ImageCaptureOptions` (the persisted recorder options) — so the
  * one definition cannot drift between them, exactly as `MotionFilterConfig` is
- * shared (see `capture-motion-gate.ts` and the motion-gate follow-up).
+ * shared (see `capture-motion-gate.ts`).
  */
 export interface QualityFilterConfig {
   /** Master switch for the image-quality gate. Default `false` (see below). */

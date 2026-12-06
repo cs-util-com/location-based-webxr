@@ -60,13 +60,12 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   shows the current releases as supported (Chrome Android 154, Samsung
   Internet 30, Firefox Android 157, Safari iOS 17.0+); it lists only the
   latest Android version. Safari signs with randomised (not RFC 8032
-  deterministic) signatures - irrelevant to verification. The plan's
-  research named the same three versions.
+  deterministic) signatures - irrelevant to verification.
   - Where Ed25519 is missing (an older browser), `importKey` rejects with
     `NotSupportedError`; that is the `unsupported` path.
 - **The core library's license key** also
   verifies Ed25519, through a bundled library; the tour kit uses WebCrypto
-  as the plan decided and adds no dependency.
+  so it adds no dependency.
 
 ## Sources
 

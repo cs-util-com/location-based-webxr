@@ -25,9 +25,10 @@ reads "still".
   - `turnRateDegPerS`: ROUGH, for display only - the newest single-frame
     (raw) rotation against the others' joint rotation, per second since the
     rest's median detection (the same time base as the speed; null without
-    a raw pose). A steady 40°/s reads ~49°/s (pinned). The plan asked for the
-    rotation from the per-view fits; the raw one is used instead and is
-    flip-prone near head-on, which is why it never decides anything.
+    a raw pose). A steady 40°/s reads ~49°/s (pinned). Taking the
+    rotation from the per-view fits was the first idea; the raw one is used
+    instead and is flip-prone near head-on, which is why it never decides
+    anything.
   - `newestEdgePx`: the newest view's mean edge length (`meanEdgePx`), px -
     the code's size on screen, which the pixel signal is judged against
     ; reported even without a motion signal, null without

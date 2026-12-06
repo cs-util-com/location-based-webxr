@@ -428,7 +428,7 @@ export class DepthSampler {
 
         // Spread keeps `rgb` ABSENT (not `undefined`) when there is no color,
         // so persisted JSON stays identical to the format from before per-point
-        // color
+        // color.
         const rgb = rgbLookup?.(screenX, screenY);
         points.push({
           screenX,

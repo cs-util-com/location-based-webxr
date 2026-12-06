@@ -1,11 +1,8 @@
 /**
  * Detection scheduler — a generic throttle + coalesce + N-consecutive-lock
- * state machine over ANY async detector. From the research on runtime
- * stability of the
- * QR-code detection & tracking plan;
- * generalized per a note of the
- * follow-up plan
- * so a future detector (object detection / YOLO) reuses it unchanged.
+ * state machine over ANY async detector. From the research on runtime stability
+ * of the QR-code detection & tracking work; generalized over the result type so
+ * a future detector (object detection / YOLO) reuses it unchanged.
  *
  * It turns the per-render-frame `offerFrame` firehose into a THROTTLED,
  * COALESCED cadence and applies the N-consecutive-lock gate:

@@ -233,8 +233,8 @@ export function createQrSightingAccumulator(
       // two and inflates the visit count the author acts on.
       burst.last = Math.max(burst.last, observation.timestamp);
       burst.detectionCount += 1;
-      // `tail` obeys the SAME no-rewind rule, and did not until 2026-08-30
-      // ). It is where `summarize()` reads `alignmentMatrix`, `zero`
+      // `tail` obeys the SAME no-rewind rule, and did not until 2026-08-30. It
+      // is where `summarize()` reads `alignmentMatrix`, `zero`
       // and `alignmentSampleCount` — the fields `QrSighting` documents as
       // "as of the burst's LAST detection", and the ones `qr-anchor-mint`
       // mints its GPS reference from. Moving it unconditionally meant an

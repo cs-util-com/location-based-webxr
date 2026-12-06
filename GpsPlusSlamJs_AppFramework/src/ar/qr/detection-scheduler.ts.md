@@ -2,10 +2,8 @@
 
 **Purpose:** A **generic** throttle + coalesce + N-consecutive-lock state machine
 over any async detector — from the research on runtime stability of the
-QR-code detection & tracking plan,
-generalized per a note of the
-follow-up plan
-so a future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
+QR-code detection & tracking work, generalized over the result type so a
+future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
 
 ## Public API
 
