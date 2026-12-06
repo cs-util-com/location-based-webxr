@@ -254,7 +254,7 @@ export function createIncrementalQrPlacement(
       // F1: nothing new for this marker → return the cached placement untouched.
       if (newestTs <= foldedTs) return lastPlacement.get(text) ?? null;
 
-      // F2: fold ONLY the observations newer than the last fold (each obs at most
+      // Fold ONLY the observations newer than the last fold (each obs at most
       // once across the marker's lifetime), each against its own as-of depth.
       // The cursor advances ONLY to the last observation we actually folded — an
       // observation whose as-of depth is not yet available (the depth stream is

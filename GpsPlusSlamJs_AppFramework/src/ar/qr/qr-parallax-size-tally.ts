@@ -95,9 +95,15 @@ export function createQrParallaxSizeTally(): QrParallaxSizeTally {
 }
 
 export interface MeasuredSizeOfferOptions {
-  /** Independent windows the offer waits for. Default 3 (from simulated sessions). */
+  /**
+   * Independent windows the offer waits for. Default 3 (from simulated
+   * sessions).
+   */
   windows?: number;
-  /** How far past the typed size each must be, relative. Default 0.02 (from simulated sessions). */
+  /**
+   * How far past the typed size each must be, relative. Default 0.02 (from
+   * simulated sessions).
+   */
   tolerance?: number;
 }
 

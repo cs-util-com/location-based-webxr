@@ -36,10 +36,13 @@ export interface QrFusedPoseOptions extends QrFusedWindowOptions {
   /**
    * The gate's bound on the median per-view corner error, px. Default 1.5 -
    * above every good rendered window (0.5-1.1 px), still to be
-   * checked against the phone's corner noise (b7).
+   * checked against the phone's corner noise.
    */
   maxFitPx?: number;
-  /** Above this median per-view error the output falls back to averaging, px. Default 3 (b7 as above). */
+  /**
+   * Above this median per-view error the output falls back to averaging, px.
+   * Default 3 (to be checked the same way).
+   */
   fallbackFitPx?: number;
   /** A state is kept until the error exceeds its bound x this. Default 1.5. */
   hysteresis?: number;

@@ -58,7 +58,7 @@ that is moved or turned never has its stale views fused.
     window rebuilds from the views at the new place.
 - Options (defaults; the fit thresholds sit above every good rendered
   window - 0.5-1.1 px - and are to be re-checked against the
-  phone's corner noise in b7). A missing, NaN or out-of-range numeric option
+  phone's corner noise). A missing, NaN or out-of-range numeric option
   takes its default:
   `windowSize` 8, `gapMs` 4000, `radiusM` Infinity (off), `sinceMs`
   -Infinity (off), `minViews` 5,

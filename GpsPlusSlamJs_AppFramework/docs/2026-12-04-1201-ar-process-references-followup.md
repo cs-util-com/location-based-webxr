@@ -16,6 +16,9 @@
     `occupancy-mesher.perf.test.ts` and the `M2` column of the
     `qr-zxing.sweep.test.ts` table (the comments now call it "the `M2`
     column's pick");
+  - the mint candidates `(a1)`, `(a2)` and `(a3)` in `qr-anchor-mint*`:
+    `qr-anchor-mint.start-at-code.test.ts` defines all three, each use is
+    glossed, and `a2`/`a3` are identifiers in that test;
   - domain words: the tour game checker's `findings`, a game's `round 1`,
     the camera frame source as the single cadence `owner`, and
     "mode-finding" in the rotation mean;
