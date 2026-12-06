@@ -254,15 +254,17 @@ test.describe("the building shadows", () => {
   // above) until the window holds a sun step and at least 3 more frames
   // than steps, which puts per-frame renders at least 6 over the bound, or
   // until the renders already break the bound. The window is that state,
-  // not a number of renders: on a slow software GPU a frame can take
-  // seconds, and a window that waited for 7 renders ran out of time there.
+  // not a number of renders, so it holds however long a frame takes (on a
+  // software GPU, seconds).
   //
   // THE WINDOW'S EDGES ARE CUTS WHERE THE MAPS HAVE CAUGHT UP WITH THE SUN
   // STEPS. `data-sun-steps` counts a step before the frame that renders its
-  // maps; a window edge read in that gap counts a step without its two
-  // maps (at the start: one pair too many in the window, the CI failure of
-  // 18 renders for 8 steps and 20 for 9). Each edge is read in one page
-  // call, where `data-city-shadow-sun-steps` equals `data-sun-steps`.
+  // maps; an edge read in that gap counts a step without its two maps, and
+  // at the start that puts one pair too many in the window. Each edge is
+  // read in one page call, where `data-city-shadow-sun-steps` equals
+  // `data-sun-steps`. Read so, the window opens at once, with no warm-up
+  // orbit before it: three local runs without one held exactly two maps a
+  // step.
   //
   // RECORDED MUTATION (run once, in CI, 2026-11-29): maps forced to render
   // every frame (a random part appended to the caster generation in
@@ -299,15 +301,6 @@ test.describe("the building shadows", () => {
         .toBe(true);
       return cut;
     };
-    // One orbit before the window: the view's first orbit rendered one
-    // pair of maps more than its sun steps (measured 2026-11-29: 18 renders
-    // for 8 steps, then exactly 2 a step over 24 more), a single event and
-    // not a per-frame render, so the window starts after it.
-    await rotate(page, 40);
-    const warm = await read();
-    await expect
-      .poll(async () => (await read()).steps, REPAINT)
-      .toBeGreaterThan(warm.steps + 2);
     const start = await read();
     let dx = 40;
     // The cut the window ended on: a stray pair can heal over later steps

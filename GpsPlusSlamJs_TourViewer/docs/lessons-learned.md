@@ -3,6 +3,20 @@
 Known pitfalls of this package, curated (not a log). Check before a task,
 add after a surprise.
 
+## One flag for two decisions holds only while they coincide
+
+- The repack's `used` was read for two things: do not name this file
+  "Not used by the model", and do not hand it on to be added on its own.
+  Listing a left-out picture in it was right for every kind the add path
+  refuses again, and wrong for a GIF, which a `.glb` cannot carry but a
+  tour shows on its own: the file was released to nobody and named by
+  nothing.
+- No test saw it: the left-out cases all used kinds the add path refuses,
+  so nothing followed a held picture the tour can show.
+- Rule: before one flag answers a second question, name the kinds where
+  the two answers differ and pin one of them in a test; where they
+  differ, the flag splits (`shownAlone`).
+
 ## A reduced-motion rule must name the animated rule's own selector
 
 - The walk's `@media (prefers-reduced-motion: reduce)` block once said

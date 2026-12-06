@@ -11,7 +11,10 @@
  */
 import { configureStore } from "@reduxjs/toolkit";
 import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
-import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import {
+  NullStorageBackend,
+  packFilesAsZip,
+} from "gps-plus-slam-app-framework/storage";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
@@ -558,6 +561,32 @@ describe("the model import runner", () => {
       note.unsupportedPicture("logo.gif", "PNG, JPEG, WebP and AVIF"),
     ]);
     expect(t.released.map((p) => p.map((f) => f.name))).toEqual([["logo.gif"]]);
+  });
+
+  // Why: a zip's model never takes a loose file, so what it names is no
+  // loose picture's business. A zip naming its own cut.jpg once kept a
+  // loose cut.jpg of the same drop from being added: the photo was never
+  // released, never added and never mentioned.
+  it("adds a loose picture on its own though a zip's model names one of the same name", async () => {
+    const t = setup(undefined, stepHost);
+    const bust = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "cut.jpg" }],
+    });
+    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    const zip = await packFilesAsZip([
+      { path: "bust.gltf", data: bust },
+      { path: "cut.jpg", data: cut },
+    ]);
+    const model = JSON.stringify({ asset: { version: "2.0" } });
+    t.drop([
+      new File([zip], "bust.zip"),
+      new File([model], "model.gltf"),
+      new File([new Uint8Array(jpegHeader())], "cut.jpg"),
+    ]);
+    await vi.waitFor(() => expect(t.delivered).toHaveLength(2));
+    await t.settle();
+    expect(t.released.map((p) => p.map((f) => f.name))).toEqual([["cut.jpg"]]);
   });
 
   it("holds a failed model's pictures until it is removed", async () => {

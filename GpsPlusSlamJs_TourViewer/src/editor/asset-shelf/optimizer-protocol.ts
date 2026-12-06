@@ -69,7 +69,9 @@ interface ProgressMessage {
 
 /** What a conversion into a tour model left out (`notes`, in words) and
  *  which of the given files the model names (`used`, by path): those it
- *  carries and those it left out with a note. */
+ *  carries and those it left out with a note, except a left-out picture
+ *  of a kind a tour shows on its own (a GIF), which is not in `used` so
+ *  a loose one is still added on its own. */
 export interface ConversionReport {
   readonly notes: readonly string[];
   readonly used: readonly string[];
