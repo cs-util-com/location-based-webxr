@@ -358,6 +358,11 @@ map scored.
   view.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
+- `data-city-shadow-sun-steps`: the sun steps the maps have caught up with,
+  written by a frame that deferred no map. It trails `data-sun-steps`
+  between a step and that step's frame; the timelapse e2e reads its
+  counters only where the two agree, so a step is never counted without its
+  maps.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
   tagged casters on. With a city tier on, the city's controller keeps the

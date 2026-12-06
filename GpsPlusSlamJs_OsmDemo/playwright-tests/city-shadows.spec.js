@@ -251,14 +251,26 @@ test.describe("the building shadows", () => {
   // about one frame per sun step (a CI run read 5 frames for 4 steps), and
   // then per-step and per-frame renders give the same count; so the test
   // orbits while the timelapse runs (an orbit renders no map, the test
-  // above) and requires at least 3 more frames than steps, which puts
-  // per-frame renders at least 6 over the bound.
+  // above) until the window holds a sun step and at least 3 more frames
+  // than steps, which puts per-frame renders at least 6 over the bound, or
+  // until the renders already break the bound. The window is that state,
+  // not a number of renders: on a slow software GPU a frame can take
+  // seconds, and a window that waited for 7 renders ran out of time there.
+  //
+  // THE WINDOW'S EDGES ARE CUTS WHERE THE MAPS HAVE CAUGHT UP WITH THE SUN
+  // STEPS. `data-sun-steps` counts a step before the frame that renders its
+  // maps; a window edge read in that gap counts a step without its two
+  // maps (at the start: one pair too many in the window, the CI failure of
+  // 18 renders for 8 steps and 20 for 9). Each edge is read in one page
+  // call, where `data-city-shadow-sun-steps` equals `data-sun-steps`.
   //
   // RECORDED MUTATION (run once, in CI, 2026-11-29): maps forced to render
   // every frame (a random part appended to the caster generation in
   // `city-shadows.ts`) fails the bound, with the frames precondition held:
   // 12 frames, 8 sun steps, 26 map renders against at most 16, and on the
   // retry 22 frames, 15 steps, 54 renders against at most 30.
+  // The same mutation against the window above, run locally: 17 frames,
+  // 8 sun steps, 34 map renders against at most 16.
   test("in a timelapse the maps render only on sun steps", async ({ page }) => {
     await stubNetwork(page);
     await page.goto(
@@ -267,11 +279,26 @@ test.describe("the building shadows", () => {
     await waitForRefresh(page);
     const view = page.locator("#scene");
     await expect(view).toHaveAttribute("data-city-shadows", "high");
-    const read = async () => ({
-      frames: Number(await view.getAttribute("data-frames")),
-      steps: Number(await view.getAttribute("data-sun-steps")),
-      renders: await renders(page),
-    });
+    const counts = () =>
+      page.evaluate(() => {
+        const d = document.getElementById("scene")?.dataset ?? {};
+        return {
+          frames: Number(d["frames"]),
+          steps: Number(d["sunSteps"]),
+          caughtUp: Number(d["cityShadowSunSteps"]),
+          renders: Number(d["cityShadowRenders"]),
+        };
+      });
+    const read = async () => {
+      let cut = await counts();
+      await expect
+        .poll(async () => {
+          cut = await counts();
+          return cut.caughtUp === cut.steps;
+        }, REPAINT)
+        .toBe(true);
+      return cut;
+    };
     // One orbit before the window: the view's first orbit rendered one
     // pair of maps more than its sun steps (measured 2026-11-29: 18 renders
     // for 8 steps, then exactly 2 a step over 24 more), a single event and
@@ -289,11 +316,16 @@ test.describe("the building shadows", () => {
           // Frames between sun steps: each drag eases out over a few.
           dx = -dx;
           await rotate(page, dx);
-          return (await read()).renders - start.renders;
+          const now = await read();
+          const steps = now.steps - start.steps;
+          const broken = now.renders - start.renders > 2 * steps;
+          return (
+            broken || (steps > 0 && now.frames - start.frames >= steps + 3)
+          );
         },
         { timeout: 30_000 },
       )
-      .toBeGreaterThan(6);
+      .toBe(true);
     const end = await read();
     const frames = end.frames - start.frames;
     const steps = end.steps - start.steps;
@@ -301,11 +333,11 @@ test.describe("the building shadows", () => {
     console.log(
       `timelapse with shadows: ${frames} frames, ${steps} sun steps, ${mapRenders} map renders`,
     );
+    expect(mapRenders).toBeLessThanOrEqual(2 * steps);
     expect(steps).toBeGreaterThan(0);
     expect(
       frames,
       "frames between sun steps, so per-frame renders would show",
     ).toBeGreaterThanOrEqual(steps + 3);
-    expect(mapRenders).toBeLessThanOrEqual(2 * steps);
   });
 });
