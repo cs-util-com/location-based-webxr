@@ -9,11 +9,11 @@
  * whose ROTATION can swing (the on-device symptom this targets).
  *
  * Three layers, smallest first:
- * - {@link averageRotation} — Option R1: angle-thresholded inlier set + hemisphere-
+ * - {@link averageRotation} — angle-thresholded inlier set + hemisphere-
  *   aligned quaternion average. The real new work; translation already had
  *   {@link medianQrPosition} but rotation had no counterpart. Quaternion double
  *   cover (`q` ≡ `−q`) is handled explicitly — the single most common bug here.
- * - {@link aggregateQrPose} — per-axis median position + R1 rotation, reporting
+ * - {@link aggregateQrPose} — per-axis median position + robust rotation, reporting
  *   the spreads + inlier count the stability gate needs.
  * - {@link evaluateQrPoseStability} — the `unknown → measuring → stable` lifecycle
  *   over the last `window` poses, mirroring the size lifecycle. The pose is only
@@ -46,7 +46,7 @@ const DEG2RAD = Math.PI / 180;
 /** Default inlier half-angle (deg) — start ~12°, confirm on device. */
 export const DEFAULT_ROTATION_INLIER_ANGLE_DEG = 12;
 
-// --- averageRotation (Option R1) ---------------------------------------
+// --- averageRotation ---------------------------------------
 
 export interface AverageRotationOptions {
   /**
@@ -147,7 +147,7 @@ function bestReference(
 }
 
 /**
- * Robust mean of a set of rotations (Option R1). Picks a reference (mode-finding,
+ * Robust mean of a set of rotations. Picks a reference (mode-finding,
  * or `options.reference`), rejects samples beyond the angular threshold, averages
  * the inliers, then does ONE refit pass against the provisional mean. Returns
  * `null` for an empty input.

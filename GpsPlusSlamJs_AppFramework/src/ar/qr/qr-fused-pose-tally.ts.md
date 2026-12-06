@@ -3,7 +3,7 @@
 ## Purpose
 
 The lock counts of ONE stream of fused QR pose results (QR near-frontal
-pose plan §66): how many were stable, why the rest were not, and which were
+pose plan): how many were stable, why the rest were not, and which were
 re-reads. The QR demo's `?qrperf` report (`fused-tally.ts`) and the
 TourViewer's `?debug=1` readout count by this one rule, so their
 numbers compare.
@@ -20,8 +20,8 @@ numbers compare.
 ## Invariants & assumptions
 
 - **Re-read:** the same `frameEpoch` and an EQUAL finite `newestTimestamp`
-  as the last counted result (plan §57 #6): the fused window did not read
-  the newest detection - since plan §54, an ignored native frame. A re-read
+  as the last counted result: the fused window did not read
+  the newest detection - now an ignored native frame. A re-read
   counts in `reReads` and nowhere else. A new epoch, an older timestamp (a
   clock step back) or a NaN timestamp is never one.
 - **Every lock lands in one bucket:** `locks = stable + sum(notStable)`,

@@ -1,6 +1,6 @@
 /**
  * A QR code's printed size from parallax (QR size consensus plan
- * 2026-09-27-0350, §2 and §7, S1): the tracker knows every camera position in
+ * 2026-09-27-0350): the tracker knows every camera position in
  * metres, so views of the code from different spots fix its scale without
  * the depth sensor. See qr-size-parallax.ts.md.
  *
@@ -9,7 +9,7 @@
  * ratio, so the rays still meet at the true centre: the centre is their
  * least-squares point, and the size follows from the distance ratio. This
  * bearing triangulation is used rather than regressing the positions on the
- * cameras, which tracker jitter biases upward (plan §6 #2, §7).
+ * cameras, which tracker jitter biases upward.
  */
 
 import { PlanarPnpSquare, solveLinear } from './planar-pnp.js';
@@ -23,7 +23,7 @@ export interface QrParallaxSizeOptions {
    * The least rms spread of the camera positions ACROSS the mean viewing
    * direction, m. Standing still, walking straight at the code or a small
    * step carry no scale and are refused. Default 0.08 (about an even 30 cm
-   * step; plan §7).
+   * step).
    */
   minLateralBaselineM?: number;
   /** The least median code edge on screen, px (small codes bias it). Default 40. */
@@ -60,14 +60,14 @@ const DEFAULTS = {
   aspectRatio: 1,
 };
 
-/** The size the single-view solves run at; any positive value works (§2). */
+/** The size the single-view solves run at; any positive value works. */
 const NOMINAL_SIZE_M = 0.16;
 
 const solver = new PlanarPnpSquare();
 /**
  * Each entry's own solve at the nominal size, cached on its CORNERS array:
  * `selectQrFusedEntries` builds new entry objects after every detection but
- * keeps the corners by reference (plan §12 #6). The aspect ratio the solve
+ * keeps the corners by reference. The aspect ratio the solve
  * ran at is kept with it: one corners array is normally only ever seen at
  * one aspect, and a different one solves again.
  */

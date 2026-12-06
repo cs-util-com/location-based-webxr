@@ -4,8 +4,8 @@
  * Why these tests matter: `onLocked` fires on every successful detection once
  * locked, not once per lock transition, so without this cap one code in view
  * injects a fresh vote batch several times a second for as long as it is
- * looked at. The TourViewer learned that in its M4 review; the RecorderApp
- * wired the same controller with no budget until PR #385. These pin the
+ * looked at. The TourViewer learned that first; the RecorderApp
+ * wired the same controller with no budget until 2026-08-30. These pin the
  * behaviour both now depend on.
  */
 
@@ -49,7 +49,7 @@ describe('createQrVoteBudget', () => {
     expect(budget.tryConsume('code-a')).toBe(true);
   });
 
-  // Why (QR near-frontal pose plan §71): both apps skip the fused-pose
+  // Why (QR near-frontal pose plan): both apps skip the fused-pose
   // solve for a code that can no longer vote. Asked of the budget itself,
   // so a consumer's own cap is honoured instead of comparing `spentFor`
   // with the default constant.
@@ -65,7 +65,7 @@ describe('createQrVoteBudget', () => {
     expect(budget.isSpent('code-a')).toBe(false);
   });
 
-  // Why (Tour Viewer authoring plan 2026-09-28-0953, M2b review): the
+  // Why (Tour Viewer authoring plan 2026-09-28-0953): the
   // viewer's keep-alive re-votes a spent code from the pose its last voted
   // lock used. A re-scan long after that pose was taken must earn fresh
   // votes from a fresh pose, for THAT code only - resetting every code would

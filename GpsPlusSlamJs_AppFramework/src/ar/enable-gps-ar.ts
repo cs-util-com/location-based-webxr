@@ -1,5 +1,5 @@
 /**
- * Headless "Enable GPS AR" seam (Decision B3).
+ * Headless "Enable GPS AR" seam.
  *
  * Composes the framework's existing building blocks — WebXR support check,
  * the individual permission requesters, the GPS/orientation sensor watches and
@@ -102,7 +102,7 @@ export interface EnableGpsArConfig {
    * location permission is requested and no GPS watch is started, even with
    * `onGpsPosition` set; AR and every other watch start as before. For an app
    * that places its content from something other than GPS (the Tour Viewer's
-   * printed codes, QR-first plan 2026-10-14-0445 §7 #10). Anything else is
+   * printed codes). Anything else is
    * refused: `enable()` fails without touching a permission or the session.
    */
   location?: 'required' | 'none';
@@ -318,7 +318,7 @@ export function createEnableGpsArController(
     // during `stopping`) and the wrapper stays inert. The app's own
     // onSessionEnd is chained in every status but `starting`: there the end
     // is the rollback of a start enable() reports as failed, so the app
-    // never had that session (Tour Viewer M5a milestone review #3).
+    // never had that session.
     const appCallbacks = config.callbacks;
     const callbacks: ArSessionCallbacks = {
       ...appCallbacks,

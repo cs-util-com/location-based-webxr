@@ -90,7 +90,7 @@ describe('occlusion mesh worker — pack/run round-trip', () => {
     expect(Array.from(response.indices)).toEqual(Array.from(direct.indices));
   });
 
-  it('round-trips a NON-FINITE centroid identically to a direct mesh (PR #152 review)', () => {
+  it('round-trips a NON-FINITE centroid identically to a direct mesh', () => {
     // Why this matters: the wire protocol packs "no centroid" as NaN, so a
     // provider that (buggily) returns a NaN centroid is indistinguishable from
     // null on the worker side and degrades to the geometric fallback there.
@@ -133,7 +133,7 @@ describe('occlusion mesh worker — pack/run round-trip', () => {
     expect(transfer).toContain(request.centroids!.buffer);
   });
 
-  // --- Flat snapshot input (Step 1.3 of the 2026-07-03 long-session fps plan) ---
+  // --- Flat snapshot input ---
   // Why these tests matter: the tuple-array input made pack re-flatten a
   // snapshot the grid can now hand over flat (`getOccupiedCellsFlat`). A flat
   // Int32Array must produce a byte-identical request WITHOUT copying, and the

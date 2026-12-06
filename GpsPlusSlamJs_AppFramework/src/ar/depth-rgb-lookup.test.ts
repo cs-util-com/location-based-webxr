@@ -1,5 +1,5 @@
 /**
- * Tests for `createRgbLookup` (occupancy-grid port plan Iter 8).
+ * Tests for `createRgbLookup`.
  *
  * Why this test matters:
  * The lookup is the only place that maps a depth point's normalized view

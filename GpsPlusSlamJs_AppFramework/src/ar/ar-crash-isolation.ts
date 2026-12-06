@@ -53,7 +53,7 @@ export const DEFAULT_AR_CRASH_ISOLATION: ArCrashIsolationOptions = {
 /**
  * Validate and normalize AR crash isolation flags.
  *
- * Boolean-or-default per field (quality-review C-1): persisted/external values
+ * Boolean-or-default per field: persisted/external values
  * are untrusted, so anything that is not a real boolean falls back to the
  * default. The container itself is as untrusted as its fields (persisted blobs
  * may lack the key entirely or hold `null`), so a nullish container yields the

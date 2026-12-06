@@ -1,14 +1,13 @@
 /**
  * The Recorder's QR mint when a recording STARTS AT THE CODE.
  *
- * Why this file matters: a spike over synthetic multi-visit replays found
- * that the Recorder's mint gets a code's heading badly
- * wrong (89 degrees p50) when a visit starts at the code, while the Tour
- * Viewer's settle, composing through the end-of-visit alignment, gets 5.0
- * degrees on the same visits. This file reproduces that at the mint's own
- * seam, in this package, against the REAL store and alignment solver of the
- * published `gps-plus-slam-js` (nothing about the solve is mocked), and holds
- * the measured spike that chose the fix.
+ * Why this file matters: a spike over synthetic multi-visit replays found that
+ * the Recorder's mint gets a code's heading badly wrong (89 degrees p50) when a
+ * visit starts at the code, while the Tour Viewer's settle, composing through
+ * the end-of-visit alignment, gets 5.0 degrees on the same visits. This file
+ * reproduces that at the mint's own seam, in this package, against the REAL
+ * store and alignment solver of the published `gps-plus-slam-js` (nothing about
+ * the solve is mocked), and holds the measured spike that chose the fix.
  *
  * ONE RECORDING, deterministic per seed:
  * - Start Recording swaps the store, so the alignment starts from nothing;
@@ -22,7 +21,7 @@
  * - GPS at 1 Hz through `recordGpsEvent`: truth plus a Gauss-Markov wander
  *   (0.25 x accuracy, 60 s) and white noise (0.15 x accuracy), accuracy 5 m;
  *   a constant bias is left out because it moves the alignment and turns it
- *   by nothing (proven in the M3a fixture), so it cannot change a heading.
+ *   by nothing (proven in the spike's fixture), so it cannot change a heading.
  * - Odometry: an arbitrary yaw and origin per recording, plus SLAM yaw drift
  *   of 1 degree per 100 m walked (random sign).
  * - Detections at ~8 Hz during a look with 3 % dropouts of 0.5-3 s; each look
@@ -31,7 +30,7 @@
  *   the alignment as it stood at that detection (what the Recorder's
  *   `qr-sighting-feeder` snapshots).
  *
- * The same conventions as the M3a fixture
+ * The same conventions as the spike's fixture
  * (`GpsPlusSlamJs_TourViewer/src/code-estimate-across-visits.test.ts`), whose
  * code-pose formula a sanity test below re-proves in this package.
  *
@@ -41,8 +40,8 @@
  * The measured sweep of the fix candidates is opt-in:
  * `QR_MINT_START_AT_CODE_SWEEP=1`.
  *
- * WHAT SHIPS (owner decision D28, revised 2026-10-02; floor lowered from
- * 80 m to 40 m by D34, 2026-10-04): (a3) - the first alignment at or after
+ * WHAT SHIPS (decided 2026-10-02; floor lowered from
+ * 80 m to 40 m on 2026-10-04): (a3) - the first alignment at or after
  * the code's last sighting whose session GPS extent reaches the shared floor
  * (`MATURE_GPS_EXTENT_M`), else the alignment at save. The sweeps carry it
  * as the `a3-40 shipped` column. At 80 m it matched the simulated
@@ -58,19 +57,19 @@
  *
  * Measured result (2026-10-02; 40 recordings per cell, walks 15/30/60/120 m,
  * 1-3 looks, yaw noise 1/3/5 degrees; heading p50 / p90, horizontal p50):
- * - pre-fix (each sighting through its own alignment, DEC-3): 72 / 158-161
+ * - pre-fix (each sighting through its own alignment): 72 / 158-161
  *   degrees whenever the code was seen in only 1 or 2 looks, at every walk
  *   length and yaw noise; with 3 looks 0.7-11 p50 but p90 up to 146 at
  *   15 m. Position 2.9 m for a code seen only at the start, 1.4-1.7 m with
  *   2 looks at walks of 30 m or less, 1.3 m otherwise.
  * - (a2) every sighting through the alignment at save (shipped first when
- *   the owner retired DEC-3, replaced the same day by (a3) at 80 m, which
+ *   the per-sighting rule was retired, replaced the same day by (a3) at 80 m, which
  *   falls back to it): 1.0-4.9 / 3-10 degrees from 30 m walks up, 7-10
  *   / 12-17 at 15 m, for 1, 2 or 3 looks; position 1.3-1.4 m in every cell.
  *   Its cost: with 3 looks the heading p50 is up to 0.6 degrees worse at
  *   60 m and 2.7 at 15 m (one final alignment instead of an average over
  *   three), against a p90 that drops from 121-146 to 12-14 at 15 m. The
- *   recency weighting left from DEC-3 changes nothing here: with a 1e9 s
+ *   recency weighting left from the per-sighting rule changes nothing here: with a 1e9 s
  *   half-life every cell is the same to 0.1 m and 0.1 degrees.
  * - (a1) the newest sighting's alignment (the mint without
  *   `currentAlignment`): fixes 2-3 looks; 72 degrees and 3.0 m with 1.
@@ -92,7 +91,7 @@
  *   degrees p50 of (a2), and identical when the walk never reaches the
  *   floor (it then IS the alignment at save).
  *
- * THE CODE LEFT BEHIND (`left`, milestone review H1, 2026-10-02; 30
+ * THE CODE LEFT BEHIND (`left`, 2026-10-02; 30
  * recordings per cell, look yaw noise 2 degrees). The pivot drift above
  * cannot show it: every look is from the stand the recording ends at. Here
  * SLAM drift is INTEGRATED along the walk (yaw 0.5/1/2 degrees per 100 m,
@@ -107,7 +106,7 @@
  *   back to the code does not save it: 500 m out and back, 1 %, 1 degree:
  *   11.0 / 15.3 m. Only at 100 m away is it as good as or better than the
  *   rest (1.2-1.7 m, 1.1-2.2 degrees).
- * - pre-fix (DEC-3) and (a1) are flat across every leave: 1.7-1.8 / 2.5-2.7 m
+ * - pre-fix (per sighting) and (a1) are flat across every leave: 1.7-1.8 / 2.5-2.7 m
  *   and 1.5-2.7 degrees p50 (4-5 p90).
  * - (a3) with a 40-80 m extent floor is flat too: 1.1-1.7 / 2.1-3.1 m and
  *   1.0-2.3 degrees p50 (3-6 p90) over every mid-recording cell. A floor of
@@ -116,7 +115,7 @@
  *   80 m one 3-4. Under integrated drift a start-only code (walks 15-120 m)
  *   minted through (a3) at 40 m: 1.8-3.8 degrees and 1.4-1.6 m, against
  *   1.5-4.1 degrees and 1.4-4.0 m for (a2).
- * - So (a2) is a regression for a code left behind: worse than DEC-3 from
+ * - So (a2) is a regression for a code left behind: worse than the per-sighting rule from
  *   about 300 m walked after it at 1 % and 1 degree per 100 m (200 m at
  *   2 %), growing with the distance times the drift; and (a3) with an
  *   extent floor of 40 m or more removes it while keeping the start-at-code
@@ -124,7 +123,7 @@
  *   code), and (a3) gains nothing when the drift after the sighting is
  *   small (0.5 %, 0.5 degrees, 100 m: 1.4 m against 1.3 m for (a2)).
  *
- * HEADING AGAINST GPS EXTENT (`extent`, milestone review M2; start-at-code,
+ * HEADING AGAINST GPS EXTENT (`extent`; start-at-code,
  * 3 looks, out-and-back walks 0-30 m, 40 seeds each; the extent is the
  * largest distance between two fixes at mint time, noise included): below
  * 5 m 41 / 151 degrees p50 / p90 (the yaw is unobservable), 5-10 m 7.3 / 22,
@@ -585,12 +584,12 @@ function recordedSightings(
 }
 
 /**
- * The alignment the SHIPPED path mints this code through (D28 revised,
- * a3, at 40 m since D34): the Recorder's feeder reports every detection and every
- * alignment change to `createQrMintAlignmentTracker`, in time order, and
- * the save asks it with the alignment at save as the live one. Each fix is
- * reported before a detection at the same instant, because a detection
- * reads the newest fix at or before it (`fixAt`).
+ * The alignment the SHIPPED path mints this code through (the first mature
+ * alignment, a3, at 40 m since 2026-10-04): the Recorder's feeder reports every
+ * detection and every alignment change to `createQrMintAlignmentTracker`, in
+ * time order, and the save asks it with the alignment at save as the live one.
+ * Each fix is reported before a detection at the same instant, because a
+ * detection reads the newest fix at or before it (`fixAt`).
  */
 function shippedMintAlignment(
   rec: Recording,
@@ -747,7 +746,7 @@ function weightedQuatMean(
 }
 
 /** The pre-fix mint, re-stated so it stays measurable after the fix: each
- *  sighting through its OWN alignment (DEC-3), the position a median
+ *  sighting through its OWN alignment, the position a median
  *  weighted by recency (60 s half-life), the rotation `averageRotation`. */
 function preFixError(
   rec: Recording,
@@ -781,7 +780,7 @@ function preFixError(
   );
 }
 
-/** (c) each sighting through its OWN alignment (DEC-3), the rotation
+/** (c) each sighting through its OWN alignment, the rotation
  *  averaged with the given weights. Heading only. */
 function weightedOwnAlignmentHeadingDeg(
   sightings: readonly QrSighting[],
@@ -891,7 +890,7 @@ describe('start-at-code fixture: the conventions are sound', () => {
 });
 
 describe('the Recorder mint when a recording starts at the code', () => {
-  // Why this test matters: it is the M3a finding reproduced where the
+  // Why this test matters: it is the spike's result reproduced where the
   // heading is produced. A recording that starts at the code (the common
   // case: the author starts recording, scans the poster, walks) has its
   // first sighting composed through an alignment that has no walk behind
@@ -926,7 +925,7 @@ describe('the Recorder mint when a recording starts at the code', () => {
   // Why this test matters: the same defect, in metres. A code seen only as
   // the recording started was placed through an alignment fitted to a few
   // fixes taken standing still (2.9 m p50 on the sweep); through the
-  // alignment at mint time it is 1.3 m. The owner retired DEC-3's
+  // alignment at mint time it is 1.3 m. The per-sighting rule's
   // per-sighting composition for this on 2026-10-02.
   it('places a code seen only at the start within 2 m p50 (30 m walks)', () => {
     const errors = shippedErrors(1).map((e) => e.horizontalM);
@@ -934,8 +933,8 @@ describe('the Recorder mint when a recording starts at the code', () => {
   });
 });
 
-describe('the Recorder mint for a code left behind (D28 revised)', () => {
-  // Why this test matters: it is the milestone review's H1 regression,
+describe('the Recorder mint for a code left behind (first mature alignment)', () => {
+  // Why this test matters: it is the left-behind regression,
   // pinned where the decision acts. Through the alignment at save (a2) a
   // code seen mid-recording and then walked 500 m away from, at 1 % and
   // 1 degree per 100 m of SLAM drift, inherits all of that drift (8.6 m
@@ -1017,14 +1016,14 @@ function candidateErrors(
   const lastAt = sightings.at(-1)?.lastTimestamp ?? 0;
   return [
     // The mint before the fix: every sighting through its OWN alignment
-    // (DEC-3), recency-weighted median position, robust rotation average.
+    // recency-weighted median position, robust rotation average.
     ['pre-fix', preFixError(rec, sightings)],
     // (a1) = production without `currentAlignment`: the newest sighting's.
     ['a1 no current', mintError(sightings)],
     // (a2) = shipped for one day: the alignment at the end of the recording.
     ['a2 at save', mintError(sightings, { currentAlignment: current })],
-    // What ships since D28 was revised: (a3) through the real tracker
-    // (`shippedMintAlignment`), at 40 m since D34.
+    // What ships since 2026-10-02: (a3) through the real tracker
+    // (`shippedMintAlignment`), at 40 m since 2026-10-04.
     [
       'a3-40 shipped',
       mintError(sightings, {
@@ -1032,7 +1031,7 @@ function candidateErrors(
       }),
     ],
     // The same with the recency weighting made inert, to see whether the
-    // part of DEC-3 that is left does anything.
+    // part of the per-sighting rule that is left does anything.
     [
       'a2 flat',
       mintError(sightings, {
@@ -1240,7 +1239,7 @@ describe.skipIf(!SWEEPS.has('start'))(
 );
 
 // ---------------------------------------------------------------------------
-// Opt-in: a code LEFT BEHIND (milestone review H1, 2026-10-02).
+// Opt-in: a code LEFT BEHIND (2026-10-02).
 // ---------------------------------------------------------------------------
 
 /** The candidates that survive into a design choice, on one recording. */
@@ -1417,7 +1416,7 @@ describe.skipIf(!SWEEPS.has('left'))(
 
 // ---------------------------------------------------------------------------
 // Opt-in: heading error against the GPS extent the mint alignment rests on
-// (milestone review M2: nothing checks the alignment can observe yaw).
+// (nothing checks the alignment can observe yaw).
 // ---------------------------------------------------------------------------
 
 /** One shipped mint: the GPS extent of the alignment it was composed
@@ -1428,7 +1427,7 @@ interface ExtentSample {
 }
 
 /**
- * The uncertain-heading marker (owner decision of 2026-10-02: save, and
+ * The uncertain-heading marker (decided 2026-10-02: save, and
  * mark the level when its alignment's GPS extent is under a threshold) at
  * 5, 10 and 15 m: the share of minted codes it would mark, and the heading
  * of the marked and the unmarked ones.
@@ -1470,7 +1469,7 @@ describe.skipIf(!SWEEPS.has('extent'))(
               DEFAULT_NOISE,
               7
             );
-            // The shipped path (a3, 40 m since D34); walks this short never mature,
+            // The shipped path (a3, 40 m since 2026-10-04); walks this short never mature,
             // so it is the alignment at save.
             const used = shippedMintAlignment(rec, detectionTimesS);
             const err = mintError(sightings, { currentAlignment: used });
@@ -1518,8 +1517,8 @@ describe.skipIf(!SWEEPS.has('extent'))(
 );
 
 // ---------------------------------------------------------------------------
-// Opt-in: why the newest-snapshot mint (a1, and DEC-3 before it) refused
-// about 3 % of start-only codes (milestone review G2).
+// Opt-in: why the newest-snapshot mint (a1, and the per-sighting rule before it) refused
+// about 3 % of start-only codes.
 // ---------------------------------------------------------------------------
 
 /** Why the newest-snapshot mint refused these sightings, or `null`. */

@@ -1,5 +1,5 @@
 /**
- * Occupancy mesher — 'corner-fit' deformed-corner cube mode (F2b, 2026-06-30).
+ * Occupancy mesher — 'corner-fit' deformed-corner cube mode (2026-06-30).
  *
  * The maintainer's "improve the cube approach" path: keep the per-face cube
  * mesher's EXACT face topology, but nudge each shared lattice corner by the MEAN
@@ -257,7 +257,7 @@ describe("occupancy mesher — 'corner-fit' deformed-corner cube mode", () => {
     }
   });
 
-  it('rejects a non-finite getCellPoint result — an Infinity centroid must not poison the shared corner offsets (PR #152 review)', () => {
+  it('rejects a non-finite getCellPoint result — an Infinity centroid must not poison the shared corner offsets', () => {
     // Why this matters: pass 1 accumulates each centroid's sub-cell offset into
     // every one of the cell's 8 shared corners — a single ±Infinity component
     // spread Infinity/NaN into every touching corner vertex. A non-finite

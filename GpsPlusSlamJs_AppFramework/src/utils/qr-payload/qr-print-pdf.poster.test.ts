@@ -1,8 +1,8 @@
 /**
- * The poster text on the print PDF (Tour Viewer polish round D-P7/D-P8):
+ * The poster text on the print PDF (the Tour Viewer's print poster):
  * a title and an explanation above each code, a call to action below it.
  *
- * Why these tests matter: the owner asked twice for a sheet that can be
+ * Why these tests matter: a tester asked twice for a sheet that can be
  * laminated and hung as it comes out of the printer. The text must never
  * cost the code anything - not its size, not its quiet zone, not its place
  * inside the printable area - so the code's geometry is asserted unchanged
@@ -60,7 +60,7 @@ describe('the poster text in the plan', () => {
     ).toThrow(/does not fit A4/);
   });
 
-  // The owner's default poster: one 18 cm code on A4 with all three texts.
+  // The default poster: one 18 cm code on A4 with all three texts.
   it('puts all three texts on an 18 cm A4 poster: title and explanation above, call to action below', () => {
     const plan = planPrintPdf(1, { sideM: 0.18, poster: POSTER });
     expect(parts(plan)).toEqual(['title', 'explanation', 'callToAction']);
@@ -73,7 +73,7 @@ describe('the poster text in the plan', () => {
     expect(title?.font).toBe('bold');
   });
 
-  // A11: the owner's five 5 cm codes once came out two to a page, the rest
+  // Five 5 cm codes in a field test once came out two to a page, the rest
   // of each sheet empty. The text shrinks before a page loses a row, and a
   // row goes only where even the smallest readable text needs the room.
   it('shrinks the text before it costs a page a row of codes', () => {
@@ -109,7 +109,7 @@ describe('the poster text in the plan', () => {
     expect(em(large)).toBeCloseTo(2 * em(small), 6);
   });
 
-  // D-P8: below a readable size a part is dropped; the call to action is
+  // Below a readable size a part is dropped; the call to action is
   // the one kept longest - it is the instruction a passer-by needs.
   it('drops the explanation first, then the title, the call to action last', () => {
     const kept = (sideM: number): string[] =>
@@ -184,7 +184,7 @@ describe('the poster text in the plan', () => {
                 // ascender above it.
                 const y0 = p.yMm + line.dyMm - 0.25 * line.emMm;
                 // 0.96 em: an accented capital (Å, Ü) rises above the
-                // plain ascender (M0c review, finding 7).
+                // plain ascender.
                 const y1 = p.yMm + line.dyMm + 0.96 * line.emMm;
                 expect(x0).toBeGreaterThanOrEqual(margin - eps);
                 expect(x1).toBeLessThanOrEqual(
@@ -213,7 +213,7 @@ describe('the poster text in the plan', () => {
   });
 });
 
-describe('the caption under each code (M0c review, finding 4)', () => {
+describe('the caption under each code', () => {
   // Why: the caption ("Code 12 - 3 cm - print at 100%") was drawn at 9 pt
   // whatever the code's size; at 2-3 cm it ran over its neighbours and off
   // the sheet, at 4 cm into the margin. It is ink: inside the margin and
@@ -257,7 +257,7 @@ describe('the caption under each code (M0c review, finding 4)', () => {
   });
 });
 
-describe('a title that cannot fit (M0c review, finding 8a)', () => {
+describe('a title that cannot fit', () => {
   // Why: the drop order is explanation, then title, then call to action;
   // a title too long to wrap at a small size took the explanation with it.
   it('keeps the explanation and the call to action', () => {
@@ -294,8 +294,8 @@ describe('the poster text in the file', () => {
   });
 });
 
-describe('a code without a caption (owner, on r821)', () => {
-  // Why: the owner did not want the "Code 2 - 18cm - print at 100%" line
+describe('a code without a caption (asked for by a tester)', () => {
+  // Why: a tester did not want the "Code 2 - 18cm - print at 100%" line
   // on the poster. An empty caption draws nothing - not even an empty
   // text object - and captionMm 0 gives its band back to the layout.
   it('draws no caption for an empty one', () => {

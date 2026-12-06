@@ -1,8 +1,8 @@
 /**
  * Which alignment a QR code is minted through: the FIRST MATURE alignment
- * at or after the code's last sighting (owner decision D28, revised
+ * at or after the code's last sighting (decided
  * 2026-10-02; candidate a3 of the start-at-code measurement, its floor 40 m
- * since D34).
+ * since 2026-10-04 so short walks mature too).
  *
  * WHY NOT THE ALIGNMENT AT SAVE. Placing every code through the alignment
  * as it stands when the recording is saved (a2, shipped for one day) fixed
@@ -18,7 +18,7 @@
  * WHY THE STORE CANNOT ANSWER IT. The store keeps only the current
  * alignment, no history, so the snapshot has to be taken while the
  * alignment evolves. The caller reports each sighting and each alignment
- * change; nothing here is dispatched or persisted (decision D-A: a replay
+ * change; nothing here is dispatched or persisted (the recording keeps raw input only: a replay
  * re-solves the same alignments at the same points).
  *
  * SEE `qr-anchor-mint.start-at-code.test.ts` (all measurements) and

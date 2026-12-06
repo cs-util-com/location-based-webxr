@@ -3,9 +3,9 @@
 ## Purpose
 
 A virtual sun drawn over the real one, with a heading scale, so the AR
-alignment's heading error can be read by eye (plan
-the ar sun overlay heading check plan,
-M2, §3.3). Owns no clock and no store; `ar/sun-check.ts` drives it.
+alignment's heading error can be read by eye (see
+the ar sun overlay heading check plan).
+Owns no clock and no store; `ar/sun-check.ts` drives it.
 
 ## Public API
 
@@ -40,12 +40,12 @@ M2, §3.3). Owns no clock and no store; `ar/sun-check.ts` drives it.
   mapping (OsmDemo's Khronos Neutral grade cannot shift the colour), render
   order 1e6, never frustum-culled. **One pass** (`forceSinglePass`): a
   transparent DoubleSide material otherwise draws back faces first, and the
-  line quads face away, so the ring outlines covered the arms and ticks (M2
-  review finding 2). The outline is drawn first, the colour over it.
+  line quads face away, so the ring outlines covered the arms and ticks.
+  The outline is drawn first, the colour over it.
 - **Depth 0 in clip space**: neither the near nor the far plane can clip a
   direction in front of the camera (at OsmDemo's AR near 0.5, the plain
   1 m placement clipped anything beyond 60° off-axis).
-- Tick labels are not drawn yet (a text atlas, plan §3.3).
+- Tick labels are not drawn yet (a text atlas).
 
 ## Examples
 
@@ -61,4 +61,4 @@ marker.setSun(sunAzDeg, sunElApparentDeg);
 at azimuth a + N (through the JS twin), the outline-then-colour order, the
 rotation-only shader (structural), the material flags, the handle
 (uniforms, visibility, range errors) and disposal. The pixel test with a
-real GPU path is the OsmDemo milestone's (plan §8.3).
+real GPU path belongs in OsmDemo.

@@ -8,7 +8,7 @@
  * no DOM, no Redux; it is fed by store subscribers (the action stream is
  * the persisted source of truth, the grid is derived state).
  *
- * Deliberate deviations from the Unity original (2026-06-11 port plan):
+ * Deliberate deviations from the Unity original:
  * - Cells hold an OBSERVATION COUNT (WebXR exposes no per-pixel
  *   confidence; the count is the noise-suppression analogue), not a render
  *   buffer index.
@@ -98,14 +98,14 @@ export const DEFAULT_OCCUPANCY_CELL_SIZE_M = 0.16;
 export const DEFAULT_OCCUPANCY_MIN_OBSERVATIONS = 2;
 
 /**
- * Per-cell state, deliberately FLAT (Step 3.1 of the 2026-07-03 long-session
- * fps plan): one plain object with eight scalar fields instead of the former
- * `{ cell, posSum: [..], colorSum: [..] }` shape (~5 heap objects per cell,
- * ~201 B/cell measured in the 2026-06-30 Round 5). The cell coordinates are
- * NOT stored — `cellKey` is bijective, so every tuple a public API returns is
- * recovered via {@link unpackCellKey}. At ~100k cells after a 5-minute walk
- * this roughly halves the grid's long-lived heap and, more importantly, the
- * old-generation GC mark workload that reads as creeping jank.
+ * Per-cell state, deliberately FLAT (to cut long-session heap and GC cost): one
+ * plain object with eight scalar fields instead of the former `{ cell, posSum:
+ * [..], colorSum: [..] }` shape (~5 heap objects per cell, ~201 B/cell measured
+ * on 2026-06-30). The cell coordinates are NOT stored — `cellKey` is bijective,
+ * so every tuple a public API returns is recovered via {@link unpackCellKey}.
+ * At ~100k cells after a 5-minute walk this roughly halves the grid's
+ * long-lived heap and, more importantly, the old-generation GC mark workload
+ * that reads as creeping jank.
  */
 interface CellRecord {
   /** Number of depth points observed in this cell. */
@@ -114,7 +114,7 @@ interface CellRecord {
    * Per-axis sums of the EXACT unprojected points (raw WebXR) observed in
    * this cell. `sum / count` is the running-average surface point — what the
    * COLMAP export and the debug cubes draw, instead of the 15 cm-lattice
-   * `getCellCenter` (COLMAP export follow-up, Item A). Every observation has
+   * `getCellCenter`. Every observation has
    * a position, so the divisor is `count` (unlike the color sums).
    */
   posSumX: number;
@@ -123,7 +123,7 @@ interface CellRecord {
   /**
    * Number of observations that carried a color (≤ count — color-less
    * observations from old recordings or with the rgb option off must not
-   * dilute the average toward black, Iter 8).
+   * dilute the average toward black).
    */
   colorCount: number;
   /** Per-channel sums of the colored observations (running average). */
@@ -153,7 +153,7 @@ export class OccupancyGrid {
   readonly carveConfidenceThreshold: number | undefined;
   private readonly cells = new Map<number, CellRecord>();
   /**
-   * Chunk index (Step 2 of the 2026-07-03 long-session fps plan): cell keys
+   * Chunk index: cell keys
    * grouped by {@link CHUNK_EDGE_CELLS}³ chunk, maintained incrementally on
    * add/carve/clear (O(1) per mutation). Lets {@link getOccupiedCellsWithin}
    * visit only the chunks a query sphere touches — cost independent of total
@@ -164,8 +164,8 @@ export class OccupancyGrid {
    * Per-chunk dirty revision, bumped whenever a mutation inside the chunk
    * could change some consumer's occupied set (same semantics as the global
    * {@link revision}). This is the bookkeeping a future dirty-chunk remesh
-   * needs (2026-07-01 worker plan, Phase-2 sketch) — landed with the index so
-   * that plan becomes a consumer-side change only. Entries survive a chunk
+   * needs (sketched for the mesh worker) — landed with the index so
+   * that remesh becomes a consumer-side change only. Entries survive a chunk
    * emptying (a consumer must still see "changed"); reset by {@link clear}.
    */
   private readonly chunkRevisions = new Map<number, number>();
@@ -181,8 +181,8 @@ export class OccupancyGrid {
    */
   private revision = 0;
   /**
-   * Memo of the last {@link getOccupiedCells} walk (Step 1.2 of the
-   * 2026-07-03 long-session fps plan): with cubes + occluder both on, every
+   * Memo of the last {@link getOccupiedCells} walk
+   * (a long-session cost): with cubes + occluder both on, every
    * throttled refresh triggers two identical full-grid walks with the same
    * minConfidence floor — the second is answered from here. Valid only while
    * `revision` is unchanged, so it is only used for floors the revision
@@ -271,9 +271,9 @@ export class OccupancyGrid {
     // from the session origin never occurs in a WebXR local space anyway.
     const cameraInRange = cellInKeyRange(cameraCell);
     // Pass 1: carve free space along every ray, collecting endpoint cells
-    // (with the observing point's color, if any — Iter 8).
+    // (with the observing point's color, if any).
     //
-    // Carve dedupe (Step 3.2 of the 2026-07-03 fps plan): many of a sample's
+    // Carve dedupe: many of a sample's
     // ≤1024 points quantize to the SAME endpoint cell (adjacent depth pixels
     // a few metres out share a 15 cm voxel). Without the confidence guard,
     // repeating a (cameraCell, endpointCell) carve within one sample is an
@@ -354,7 +354,7 @@ export class OccupancyGrid {
 
   /**
    * Flat `[x0,y0,z0, x1,y1,z1, …]` variant of {@link getOccupiedCells} for the
-   * mesh-worker pack path (Step 1.3 of the 2026-07-03 long-session fps plan):
+   * mesh-worker pack path:
    * `packMeshRequest` ships the snapshot to the worker as a transferable
    * Int32Array, so handing it over flat deletes the tuple-array intermediate
    * it used to re-flatten. Same cells, same order as the tuple API.
@@ -401,8 +401,8 @@ export class OccupancyGrid {
   /**
    * Occupied cells (≥ `minObservations`) whose **centers** lie within
    * `radiusM` of `centerPos` — the viewer-local window that keeps consumer
-   * refresh cost independent of total explored area (Step 2 of the
-   * 2026-07-03 long-session fps plan). Walks only the chunks whose
+   * refresh cost independent of total explored area.
+   * Walks only the chunks whose
    * cell-center AABB intersects the query sphere; chunks entirely inside it
    * skip the per-cell distance test. Result set ≡ the brute-force radius
    * filter of {@link getOccupiedCells} (property-tested; iteration order may
@@ -557,7 +557,7 @@ export class OccupancyGrid {
    * cell (raw WebXR space), or null for an unknown cell. Unlike
    * {@link getCellCenter} (the geometric 15 cm-lattice center) this hugs the
    * real measured surface and noise-averages across viewpoints — used by the
-   * COLMAP `points3D` export and the debug cubes (follow-up Item A). Being a
+   * COLMAP `points3D` export and the debug cubes. Being a
    * centroid of points that fell in the cell, it always lies within
    * `cellSizeM/2` of the cell center per axis.
    */
@@ -579,9 +579,9 @@ export class OccupancyGrid {
   }
 
   /**
-   * Running-average color of the cell's colored observations (Iter 8), or
-   * null when the cell is unknown or was only ever observed without color
-   * (rgb option off / pre-Iter-8 recordings) — consumers fall back to
+   * Running-average color of the cell's colored observations, or null when the
+   * cell is unknown or was only ever observed without color (rgb option off /
+   * recordings from before per-point color) — consumers fall back to
    * height-based coloring. Channels are rounded and clamped to 0–255.
    */
   getCellColor(cell: GridCell): RgbTuple | null {
@@ -662,7 +662,7 @@ export class OccupancyGrid {
    * dedupe in `addSample` is therefore semantically load-bearing under the
    * guard (one decay per contradicting ray per sample).
    *
-   * PERFORMANCE — fused walk (2026-07-17 perf loop, iteration 1): this is
+   * PERFORMANCE — fused walk (2026-07-17 performance pass): this is
    * the framework's hottest non-render loop (hundreds of rays per depth
    * sample at the 200 ms reconstruction cadence), and the generic
    * `bresenham3d(callback)` shape dominated the fold profile: a fresh
@@ -913,17 +913,17 @@ export class OccupancyGrid {
 // `|coord|` must be `≤ CELL_KEY_LIMIT` (±65 535 ≈ ±9.8 km at the 0.15 m
 // default — far beyond any real session); `addSample` skips points whose cell
 // falls outside it, so every stored key is packable and collision-free. The
-// pack/unpack pair stays re-exported here (public grid API since Step 3.1 of
-// the 2026-07-03 fps plan, property-tested as exact inverses).
+// pack/unpack pair stays re-exported here (public grid API,
+// property-tested as exact inverses).
 export { cellKey, unpackCellKey } from './cell-key';
 
 function cellInKeyRange(cell: GridCell): boolean {
   return cellCoordsInKeyRange(cell, CELL_KEY_LIMIT);
 }
 
-// --- Chunk index (Step 2 of the 2026-07-03 long-session fps plan) ---
+// --- Chunk index ---
 // Chunks are CHUNK_EDGE_CELLS³ cell groups (16³ = 2.4 m at the 0.15 m default,
-// per the plan's sizing note). With |cell| ≤ 65 535, chunk coordinates are
+// a size chosen for the default cell). With |cell| ≤ 65 535, chunk coordinates are
 // within ±4096, so three 13-bit fields pack into one safe-integer key using
 // the same scheme as `cellKey`.
 const CHUNK_EDGE_CELLS = 16;

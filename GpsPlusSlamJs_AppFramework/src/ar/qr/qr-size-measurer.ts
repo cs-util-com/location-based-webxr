@@ -1,6 +1,6 @@
 /**
  * QR size measurer — the composable depth→size piece shared by the QR demo and
- * (next) the Recorder (framework-wiring-options Part B, Option 2).
+ * (next) the Recorder.
  *
  * Bundles the per-detection depth sampling + the per-marker running-median
  * accumulator that previously lived inside the demo's controller, so BOTH apps
@@ -46,7 +46,7 @@ const EPS = 1e-9;
 export interface QrSizeMeasurerOptions extends QrSizeAccumulatorOptions {
   /**
    * Points-per-side of the interior depth lattice sampled across the QR quad for
-   * the PRIMARY dense plane-fit estimate (WS-A). `latticeSize × latticeSize`
+   * the PRIMARY dense plane-fit estimate. `latticeSize × latticeSize`
    * points are sampled strictly inside the quad; reads with no depth are
    * skipped. Default `7` (≤49 reads). Set to a small value (or rely on the
    * corner fallback) to disable dense sampling. See {@link estimateQrSizeFromDepthDense}.
@@ -105,7 +105,7 @@ export interface QrSizeMeasurement {
 export interface QrSizeMeasurer {
   /**
    * Measure one detection's size from depth and fold it into the per-`text`
-   * accumulator. The PRIMARY path is the dense plane fit (WS-A): sample an
+   * accumulator. The PRIMARY path is the dense plane fit: sample an
    * interior lattice, fit the QR plane, recover the corners by ray-plane
    * intersection. When the lattice is too sparse for a fit it FALLS BACK to the
    * corner-based estimate (corner depths + inset/reconstruct robustness).

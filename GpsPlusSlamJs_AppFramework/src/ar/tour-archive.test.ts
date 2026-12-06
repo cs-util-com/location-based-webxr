@@ -37,8 +37,8 @@ describe('tourContentEntryName', () => {
     expect(() => tourContentEntryName(id, ext)).toThrow(TypeError);
   });
 
-  // Why (tour kit plan K0, review D12): a tour's content must stay inert,
-  // so only the media allowlist names a content file - before K0 any 1-5
+  // Why: a tour's content must stay inert,
+  // so only the media allowlist names a content file - before the allowlist any 1-5
   // characters passed, `svg` and `html` included.
   it.each(['svg', 'html', 'js', 'xml', 'gltf', 'exe'])(
     'refuses a content type outside the media allowlist (%s)',
@@ -64,7 +64,7 @@ describe('tourManifestEntryOf', () => {
     expect(tourManifestEntryOf(['mytour/tour.json', 'tour.json'])).toBe(
       'tour.json'
     );
-    // Depth, not string length (M1 review #12): the shorter NAME is deeper.
+    // Depth, not string length: the shorter NAME is deeper.
     expect(
       tourManifestEntryOf(['x/y/tour.json', 'averylongfoldername/tour.json'])
     ).toBe('averylongfoldername/tour.json');

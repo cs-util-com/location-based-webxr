@@ -2,7 +2,7 @@
  * Open-addressed hash map for packed cell keys — the mesher hot-loop
  * replacement for `Map<number, number>` / `Set<number>`.
  *
- * WHY (2026-07-17 perf loop, iteration 2): profiling the production-default
+ * WHY (2026-07-17 performance pass): profiling the production-default
  * 'smooth' surface-nets mesher showed ~65% of its time inside Map/Set
  * operations keyed by packed cell keys (occupied-membership tests, dual-vertex
  * welding, centroid memo). This flat typed-array table answers the same

@@ -48,7 +48,7 @@ coordinates for a shop's WiFi code into a zip the author later publishes.
   invisible in the field.
 - **The payload is trimmed before the emptiness test**, so `?qr=%20` is not a
   code.
-- **Probed, not assumed** (M-A review): IDN homographs punycode and are
+- **Probed, not assumed**: IDN homographs punycode and are
   refused; percent-encoded hosts normalise and are accepted; `blob:`,
   `filesystem:`, `javascript:`, `data:`, `file:` and `ftp:` are refused;
   backslash forms and embedded credentials resolve to the real host. No bypass

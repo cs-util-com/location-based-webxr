@@ -1,5 +1,5 @@
 /**
- * Tests for `createArParentTarget` (P1) and the binding registry.
+ * Tests for `createArParentTarget` and the binding registry.
  *
  * Why these tests matter: the binding that moves the AR world group and the
  * deferred anchors that re-place content to T^-1 both read T from here. If

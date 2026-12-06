@@ -63,8 +63,8 @@ detections arrive, and memory stays O(sightings) rather than O(detections).
   the alignment its caller passes describes another odometry segment (or
   none is passed), and the end of a burst is the moment the session knew
   most. (Until 2026-10-02 the mint composed every sighting through its own
-  snapshot, plan DEC-3; the owner superseded that. Which alignment the
-  Recorder passes is `qr-mint-alignment-tracker.ts`, D28 revised.)
+  snapshot, the original per-sighting rule, since superseded. Which alignment the
+  Recorder passes is `qr-mint-alignment-tracker.ts`.)
 - **Poses per burst are capped** (`maxPosesPerSighting`, default 32) and the
   most RECENT are kept: a visitor standing at a poster produces detections
   indefinitely, and later frames in a burst come from more viewpoints with a

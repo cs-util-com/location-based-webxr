@@ -1,13 +1,13 @@
 /**
  * `manifest.json`, the list of a tour archive's files that a signature
- * vouches for (tour kit plan K1, §4.1, §8 D3/D4/G7): every file's SHA-256
+ * vouches for: every file's SHA-256
  * and size, the tour's series id and version number (their one place,
- * G7), links to other series, and a reserved recovery-key commitment.
+ * the manifest), links to other series, and a reserved recovery-key commitment.
  * `manifest.sig.json` (`tour-signature.ts`) signs the exact bytes of this
  * file; this module reads it and checks an archive's entry list against
  * it. Pure: no I/O, no crypto, no zip library (entry NAMES and SIZES in).
  *
- * THE CANONICALISATION RULES (§8 D4), because a signature over a list is
+ * THE CANONICALISATION RULES, because a signature over a list is
  * only as strong as the agreement on what the list's names mean:
  * - a path is taken relative to the manifest's own folder, with `./`
  *   segments normalised away (`./a/./b` is `a/b`): re-zipping a folder may
@@ -21,7 +21,7 @@
  *   cannot contain its own hash, and the signature is made after it).
  *
  * The hashes are of the DECOMPRESSED bytes read through the same zip.js
- * path the reader uses (the K0 capped readers): what is checked is what a
+ * path the reader uses (the capped archive readers): what is checked is what a
  * visitor is shown, not whatever compression a host or a re-zip chose.
  */
 
@@ -38,10 +38,10 @@ const SIGNED_MANIFEST_FORMAT = 1;
  * Links to other series one manifest SHOWS, and the most the writer
  * writes. The castle example links none to two; 64 is a list a phone
  * screen can still show, and the bound keeps a crafted file from filling
- * the page with links. A longer list is not a modified tour (K1 milestone
- * review R8): the reader shows the first 64 and never reads the rest; the
+ * the page with links. A longer list is not a modified tour:
+ * the reader shows the first 64 and never reads the rest; the
  * writer refuses to write more. Reverses for a creator who links more than
- * 64 of their own series from one tour (none exists yet: K2 creates the
+ * 64 of their own series from one tour (none exists yet: key creation makes the
  * first keys).
  */
 const MAX_SERIES_LINKS = 64;
@@ -53,7 +53,7 @@ export interface TourFileRecord {
   readonly size: number;
 }
 
-/** A link to another series (§1.2: a creator links their own tours). */
+/** A link to another series (a creator links their own tours). */
 interface TourSeriesLink {
   readonly seriesId: string;
   /** The linked series' author, as an Ed25519 `did:key`. */
@@ -65,14 +65,14 @@ export interface SignedTourManifest {
   readonly formatVersion: 1;
   /** Random, stable across every version of one tour. */
   readonly seriesId: string;
-  /** Grows with every published version (the rollback check is K3's). */
+  /** Grows with every published version (for a rollback check). */
   readonly version: number;
   readonly createdAt: string;
   /** Canonical path (relative to the manifest's folder) -> record. */
   readonly files: Readonly<Record<string, TourFileRecord>>;
   readonly links: readonly TourSeriesLink[];
   /**
-   * RESERVED (K-D2, K-D8): the SHA-256 (hex) of the spare key's `did:key`,
+   * RESERVED: the SHA-256 (hex) of the spare key's `did:key`,
    * named in advance so a stolen main key can later be replaced by it.
    * Read and shape-checked; nothing acts on it until the rotation step.
    */
@@ -93,7 +93,7 @@ export type TourIntegrityKind =
 
 /**
  * The archive does not match what its manifest (or its signature) says -
- * a hard "modified, do not trust" failure (§4.2). The message is the
+ * a hard "modified, do not trust" failure. The message is the
  * technical detail; the page words the failure for a visitor.
  */
 export class TourIntegrityError extends Error {
@@ -106,7 +106,7 @@ export class TourIntegrityError extends Error {
   }
 }
 
-/** Random series ids: 16-64 base64url characters (K2 writes 22: 128 bits). */
+/** Random series ids: 16-64 base64url characters (the writer uses 22: 128 bits). */
 const SERIES_ID = /^[A-Za-z0-9_-]{16,64}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -342,7 +342,7 @@ function listedRecord(
 }
 
 /**
- * TIER 1 (§8 D3): the archive's file entries against the manifest - every
+ * TIER 1: the archive's file entries against the manifest - every
  * entry listed, every listed file present, every declared size equal -
  * before any content is shown. Returns each entry's record keyed by the
  * entry's OWN filename, which is what the readers look up on every read
@@ -383,11 +383,11 @@ export function checkEntriesAgainstManifest(
 
 /**
  * The NEXT version of a series' list after a writer changed some of the
- * tour's files (K1 milestone review R7): the same series id, links and
+ * tour's files: the same series id, links and
  * reserved commitment, `version` one up, a new `createdAt`, and the file
  * records updated - every removed name dropped, every written one recorded
  * (a replaced file's record replaced). UNSIGNED by nature: a signature over
- * the old list cannot cover the new one (K2 re-signs on export).
+ * the old list cannot cover the new one (the signer re-signs on export).
  *
  * @param previous the list the tour was opened with
  * @param manifestEntryName the archive name of that `manifest.json`;

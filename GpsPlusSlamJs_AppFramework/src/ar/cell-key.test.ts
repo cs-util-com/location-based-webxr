@@ -2,8 +2,8 @@
  * cell-key — the ONE packed-cell-key implementation (2026-07-04 consolidation).
  *
  * Why this test matters: three modules (grid, mesher, worker) used to hand-roll
- * this algebra with two different envelopes, and the review-log's aliasing /
- * envelope-mismatch findings lived in the gaps between the copies. These tests
+ * this algebra with two different envelopes, and the aliasing /
+ * envelope-mismatch bugs lived in the gaps between the copies. These tests
  * pin the shared packer's contract so the consolidation stays sound: exact
  * pack↔unpack inverse over the full envelope, the documented alias behaviour
  * just outside it, and the tier relationship that makes the mesher's derived

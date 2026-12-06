@@ -172,7 +172,7 @@ describe('fetchQrLevel', () => {
   });
 });
 
-// Why these tests matter (QR-pose plan 2026-08-25, QD-5): the schema gains an
+// Why these tests matter (QR-pose plan 2026-08-25): the schema gains an
 // optional 6-DoF `rotation` quaternion (NUE GPS-world frame). The invariants
 // that keep old and new files honest: rotation-only files are valid (a
 // floor/ceiling code has no honest heading, and a filler heading read by a
@@ -217,7 +217,7 @@ describe('parseQrLevel — 6-DoF rotation', () => {
     expect(level.qr.geo?.rotation).toEqual(IDENTITY);
   });
 
-  // Why this matters (M1 milestone review #5): the optional-heading change
+  // Why this matters: the optional-heading change
   // exists because a WRONG heading read by a rotation-unaware consumer
   // mis-places the code silently — so a document whose two orientation
   // fields disagree must reject, not validate.
@@ -303,7 +303,7 @@ describe('serializeQrLevel', () => {
     expect(reparsed).toEqual(level);
   });
 
-  // Why this test matters: CI's property run (seed -783670882, r574) caught
+  // Why this test matters: CI's property run (seed -783670882) caught
   // parseRotation renormalizing on EVERY parse — and dividing by a norm that
   // is already 1-within-rounding shifts components by one last-bit step, so
   // parse → serialize(re-validates) → parse drifted the quaternion by 1 ULP
@@ -328,9 +328,9 @@ describe('serializeQrLevel', () => {
   });
 });
 
-// Why these tests matter (M1 milestone review #6): the mint-quality block
-// was an unpinned convention buried in opaque content — M4's placement
-// readout and M5's attributable error numbers read these exact fields, so
+// Why these tests matter: the mint-quality block
+// was an unpinned convention buried in opaque content — the placement
+// readout and the attributable error numbers read these exact fields, so
 // they need a schema and loud validation, not a guess.
 describe('parseQrLevel — mintQuality', () => {
   const base = { version: 1, qr: {} };
@@ -365,7 +365,7 @@ describe('parseQrLevel — mintQuality', () => {
     );
   });
 
-  // Why these tests matter (cold review finding 6, 2026-08-28): serializeQrLevel
+  // Why these tests matter (2026-08-28): serializeQrLevel
   // re-validates through parseQrLevel BEFORE stringifying, so any field the
   // schema does not know is silently dropped on the way out — and a
   // round-trip test that only compares whole objects still passes green,
@@ -394,7 +394,7 @@ describe('parseQrLevel — mintQuality', () => {
     }
   });
 
-  // Why these tests matter (owner decision D31): a code composed through an
+  // Why these tests matter (the uncertain-heading marker): a code composed through an
   // alignment with under 10 m of GPS extent is saved but MARKED, so a viewer
   // can treat its heading as unsettled. The marker only works if it reaches
   // the file: a field the table does not know is dropped by serializeQrLevel
@@ -410,7 +410,7 @@ describe('parseQrLevel — mintQuality', () => {
     }
   );
 
-  it('reads an older level without the D31 fields as "unknown", not as settled', () => {
+  it('reads an older level without the marker fields as "unknown", not as settled', () => {
     // Absent is the only honest reading of a level minted before the marker
     // existed: nothing was measured, so nothing may be defaulted.
     const level = parseQrLevel({

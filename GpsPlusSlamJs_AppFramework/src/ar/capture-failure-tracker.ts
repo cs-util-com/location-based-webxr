@@ -4,7 +4,7 @@
  * Tracks consecutive image capture failures and notifies users when
  * multiple frames fail to capture (e.g., low memory on mobile devices).
  *
- * Field Test Readiness Issue #11: Silent image capture failures
+ * Field test readiness: silent image capture failures
  *
  * This module is a NAMED PRESET of `utils/failure-tracker`, nothing more — it
  * supplies the four capture-specific config values and returns the generic

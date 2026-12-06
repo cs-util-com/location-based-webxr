@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (QR perf plan 2026-09-23, M4): a detection's corners
+ * Why these tests matter: a detection's corners
  * describe the pixels of ONE camera frame, so the pose they are solved against
  * must be the camera pose of that same frame - not "the pose now", read after
  * an asynchronous decode, which lagged the pixels. The session builds a

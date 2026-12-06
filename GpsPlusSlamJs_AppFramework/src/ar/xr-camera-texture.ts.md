@@ -42,8 +42,7 @@ constructing a real `WebGLRenderer` or `XRCamera`.
   `"three": ">=0.170.0"`, which admits versions without that method. There the
   call throws, the `catch` swallows it, and `acquireCameraTexture` returns `null`
   every frame — camera capture never works and the only signal is a per-frame
-  error log. Either raise the peer floor or feature-detect. Filed in the
-  simplify-loop findings doc.
+  error log. Either raise the peer floor or feature-detect.
 - **Do not reintroduce the manual pipeline.** This module used to drive
   `XRWebGLBinding.getCameraImage()` itself and inject `__webglTexture` by hand.
   Three.js now does exactly that internally — creating the binding lazily,
@@ -77,12 +76,3 @@ if (result) {
 `XRCameraLike`: dimensions are taken from the `XRCamera` and paired with the
 returned texture; `null` is returned for a null camera, for a missing texture,
 and when `getCameraTexture` throws (with the throw logged, not propagated).
-
-## References
-
-Both live in the **private repo's** doc set, not in this package's `docs/`
-(the module's own `@see` lines read as package-relative and are misleading):
-
-- the bug camera frames black 2 notes
-  — the reference tutorial.
-  Phase 2 — why camera access exists.

@@ -433,7 +433,7 @@ describe('createRevisitCorrectionFeed', () => {
     expect(lines[3]).toMatch(/solved \(switched, generation 3, jump 1\.23 m\)/);
   });
 
-  // Why: the M7 Investigation test reads the records out of the zip; they
+  // Why: the Investigation test reads the records out of the zip; they
   // reach it only as recorded actions, JSON-safe and flat.
   it('records every check record into the store as a diagnostics note', () => {
     const { worker, store, setClock } = setup();

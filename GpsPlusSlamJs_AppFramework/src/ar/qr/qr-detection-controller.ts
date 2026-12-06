@@ -1,9 +1,9 @@
 /**
- * QR detection controller — the THIN, geo-less RAW producer (decision D-X of the
+ * QR detection controller — the THIN, geo-less RAW producer (from the
  * recorder live-QR plan, realized as "thin producer + shared derive-on-read
  * consumer").
  *
- * Under the RAW model (decision D-A) the record path collapses to
+ * Under the RAW model (record raw, derive on read) the record path collapses to
  * `detect → validateQuad → emit RAW observation`. There is NO size measure and
  * NO PnP solve here — those moved to the derive-on-read layer
  * (`qr-derived-pose.ts`), so they no longer gate the record and the same raw
@@ -60,7 +60,7 @@ export interface QrDetectionControllerDeps {
 export interface QrDetectionController {
   /**
    * Offer the latest captured frame; throttled/coalesced internally. The
-   * record uses the frame's own capture pose and time (QR perf plan M4).
+   * record uses the frame's own capture pose and time (QR perf plan).
    */
   offerFrame(frame: CapturedCameraFrame): void;
   /**
@@ -72,7 +72,7 @@ export interface QrDetectionController {
   /** Return to idle (e.g. on session end). */
   reset(): void;
   /**
-   * Stop for good (QR near-frontal pose plan §61): no new frame is taken and
+   * Stop for good: no new frame is taken and
    * a decode in flight records nothing and reports no status.
    */
   dispose(): void;
@@ -129,7 +129,7 @@ export function createQrDetectionController(
       imageWidth: image.width,
       imageHeight: image.height,
       timestamp: frame.capturedAtMs,
-      // Recorded so a replay can ignore native-order frames (plan §60).
+      // Recorded so a replay can ignore native-order frames.
       ...(detection.orderSource ? { orderSource: detection.orderSource } : {}),
     };
   }

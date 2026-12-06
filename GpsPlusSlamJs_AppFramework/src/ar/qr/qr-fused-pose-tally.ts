@@ -1,6 +1,6 @@
 /**
  * The lock counts of one stream of fused QR pose results (QR near-frontal
- * pose plan §66): how many were stable, why the rest were not, and which
+ * pose plan): how many were stable, why the rest were not, and which
  * were re-reads. The QR demo's `?qrperf` report and the TourViewer's debug
  * readout count by this one rule. See qr-fused-pose-tally.ts.md.
  */
@@ -14,7 +14,7 @@ export interface FusedPoseCounts {
   locks: number;
   /**
    * Results whose newest detection did not advance (same frame epoch, equal
-   * finite `newestTimestamp`): since plan §54 an ignored native frame. They
+   * finite `newestTimestamp`): now an ignored native frame. They
    * count here and nowhere else.
    */
   reReads: number;
@@ -51,7 +51,7 @@ export function createFusedPoseTally(): FusedPoseTally {
   };
   let lastNewest: { epoch: number; timestamp: number } | null = null;
 
-  /** Same epoch and the SAME newest detection (a clock step back is not one; plan §57 #6). */
+  /** Same epoch and the SAME newest detection (a clock step back is not one). */
   function isReRead(result: QrFusedPose): boolean {
     return (
       lastNewest !== null &&

@@ -104,7 +104,7 @@ outFrames, queued }` (usually none; valid during the call only):
 
 The set reads `target.defersAnchors()` at the start of every pass and logs
 `deferral on (a/b)` or `deferral off (a/b)` when it changes (`?anchors=ab`).
-With the deferral off (`defersAnchors()` false, `?anchors=0`) every key follows each frame as in phase 4, and every
+With the deferral off (`defersAnchors()` false, `?anchors=0`) every key follows each frame, and every
 pending member commits at once (`deferral-off`), so every correction lands
 at once. That includes the position members: a GPS anchor in
 `snap-when-offscreen` mode loses its own view gate as well and lands in

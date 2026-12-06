@@ -1,7 +1,7 @@
 /**
  * `manifest.sig.json`: an Ed25519 signature over the EXACT bytes of a
  * tour's `manifest.json`, by the key its `author` names as a `did:key`
- * (tour kit plan K1, §4.1, K-D2). Verified through WebCrypto
+ * Verified through WebCrypto
  * (`crypto.subtle.verify({ name: "Ed25519" })`), never a bundled library.
  *
  * WHAT IS SIGNED: the UTF-8 bytes of {@link TOUR_SIGNATURE_CONTEXT}
@@ -11,7 +11,7 @@
  * re-serialisation, mean no JSON canonicalisation scheme has to agree
  * between writer and reader.
  *
- * WHERE ED25519 IS MISSING (§8 D3 honesty rule): every target browser has
+ * WHERE ED25519 IS MISSING (the honesty rule): every target browser has
  * it as of 2026 (MDN browser-compat-data: Chrome 137, Firefox 129, Safari
  * 17, with Chrome Android, Samsung Internet and iOS mirroring their
  * engines), but an older browser rejects the key import with
@@ -36,8 +36,8 @@ export const TOUR_SIGNATURE_CONTEXT = 'tour-kit manifest.json signature v1\n';
 const ALG = 'Ed25519';
 const SIGNATURE_BYTES = 64;
 /**
- * The format of `manifest.sig.json` this module reads (K1 milestone review
- * R9). A newer number, or an algorithm this app does not know, is a file
+ * The format of `manifest.sig.json` this module reads.
+ * A newer number, or an algorithm this app does not know, is a file
  * made by a newer app: it reads `newer-format` ("update the app"), never
  * as tampering.
  */
@@ -198,19 +198,19 @@ export async function verifyManifestSignature(
 }
 
 /**
- * Hex digits of a key's fingerprint: 20, which is 80 bits (K1 milestone
- * review R11). A fingerprint is compared by eye, so a look-alike key only
+ * Hex digits of a key's fingerprint: 20, which is 80 bits.
+ * A fingerprint is compared by eye, so a look-alike key only
  * has to match what is SHOWN: 48 bits is about 2^48 hashes, within reach of
  * one GPU in days; 80 bits is about 2^80, out of reach. Reverses towards
  * 128 bits if a well-funded attacker is in scope, and loses its point if
- * visitors read only the first group or two (K2's nickname helps there).
+ * visitors read only the first group or two (a key nickname helps there).
  */
 const FINGERPRINT_HEX_DIGITS = 20;
 
 /**
  * A short fingerprint of an author key for people to compare: the first
  * 80 bits of the SHA-256 of the raw public key, as five groups of four
- * hex digits (`3f2a 91c0 77de 5b10 e4a9`). K2 pairs it with a nickname
+ * hex digits (`3f2a 91c0 77de 5b10 e4a9`). Key creation pairs it with a nickname
  * the player gives the key. Rejects for a string that is not an Ed25519
  * did:key.
  */

@@ -9,7 +9,7 @@ describe('validateArCrashIsolationOptions', () => {
   // Why this test matters: the sidecar documents the validator as the
   // boundary for UNTRUSTED input (persisted localStorage / external callers)
   // that "never throws" — yet destructuring a null/undefined container used
-  // to throw a TypeError (PR #185 review). A JS consumer forwarding
+  // to throw a TypeError. A JS consumer forwarding
   // `stored.arCrashIsolation` from a persisted blob that lacks the key hits
   // exactly this. The container itself must be normalized like the fields.
   it('returns full defaults for a null or undefined container (never throws)', () => {

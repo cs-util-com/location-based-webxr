@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The public, frame-scoped **XR-access** seam (§6.3, option H-A2). Lets app code
+The public, frame-scoped **XR-access** seam. Lets app code
 run standard per-frame WebXR work — hit-test, light estimation, depth, the WebXR
 Anchors API — as ordinary three.js, while the framework keeps ownership of the
 single `renderer.setAnimationLoop(onXRFrame)` hook. Parallels `frame-loop.ts`

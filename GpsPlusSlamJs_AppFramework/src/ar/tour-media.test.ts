@@ -11,7 +11,7 @@ import {
 } from './tour-media.js';
 
 /**
- * Why these tests matter (tour kit plan K0, review finding D12): a tour
+ * Why these tests matter: a tour
  * opens from any link on the origin that will hold a creator's signing
  * key, so its content must stay inert. The allowlist is the one place that
  * decides what a tour may carry; these tests pin that it never admits a
@@ -115,7 +115,7 @@ describe('checkGlbInert', () => {
       checkGlbInert(
         glb({
           asset: { version: '2.0' },
-          // A data: URI image is measured too (K4 review R2): a real header.
+          // A data: URI image is measured too: a real header.
           images: [{ uri: dataUri(pngHeader(4, 4)) }],
         })
       )
@@ -209,7 +209,7 @@ const BIN_CHUNK = 0x004e4942;
 const SAFE = { asset: { version: '2.0' }, buffers: [{ byteLength: 4 }] };
 
 /**
- * Why these tests matter (K0 milestone review R8): three.js's glTF loader
+ * Why these tests matter: three.js's glTF loader
  * walks EVERY chunk of a .glb and takes a later JSON chunk over the first.
  * A check that read only the first chunk passed a model whose second JSON
  * chunk points at an http URL - the page would then fetch it. The check
@@ -292,13 +292,13 @@ const dataUri = (bytes: Uint8Array): string =>
   `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
 
 /**
- * Why these tests matter (tour kit K4 review R2): a picture, a figure or a
+ * Why these tests matter: a picture, a figure or a
  * model's texture is decoded at the size its file states, so a few
  * kilobytes of crafted header can make a phone allocate gigabytes. Every
  * raster image a tour carries is measured from its header before any
  * decode, against one pixel cap, and a model's embedded images too.
  */
-describe('the pixel cap (R2)', () => {
+describe('the pixel cap', () => {
   it('is 4096 x 4096: a 12 MP phone photo and a 4096 px texture pass, a 48 MP photo and an 8192 px texture do not', () => {
     expect(TOUR_MAX_IMAGE_PIXELS).toBe(4096 * 4096);
     expect(checkImageWithinCap(pngHeader(4032, 3024))).toEqual({ ok: true });
@@ -640,13 +640,13 @@ describe('checkGlbInert - lists and references as three.js reads them', () => {
 });
 
 /**
- * The cap sweep (R2): what each candidate cap admits of the images a tour
+ * The cap sweep: what each candidate cap admits of the images a tour
  * meets, and what one decode then costs (RGBA, 4 bytes a pixel). The
  * shipped 16.8 MP admits ordinary phone photos and 4096 px textures at
  * 64 MiB a decode at most; 4.2 MP refuses a 12 MP photo; 33.6 MP lets one
  * decode take 128 MiB; no cap here admits a 48 MP photo (186 MiB).
  */
-describe('the pixel cap sweep (R2)', () => {
+describe('the pixel cap sweep', () => {
   const SOURCES = {
     phone12: [4032, 3024],
     phone48: [8064, 6048],

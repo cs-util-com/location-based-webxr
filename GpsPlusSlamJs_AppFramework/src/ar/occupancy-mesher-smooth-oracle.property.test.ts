@@ -1,7 +1,7 @@
 /**
  * Smooth-mesher ORACLE property test.
  *
- * Why this test matters (2026-07-17 perf loop, iteration 2): the 'smooth'
+ * Why this test matters (2026-07-17 performance pass): the 'smooth'
  * surface-nets builder was rewritten onto `PackedKeyHash` (ordinal-indexed
  * occupied table, eagerly resolved centroids, incremental corner keys) for a
  * ~31% build-time cut. That rewrite must be a PURE refactor: for every input

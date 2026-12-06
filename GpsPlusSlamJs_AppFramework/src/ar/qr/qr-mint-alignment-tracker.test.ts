@@ -29,8 +29,8 @@ const CODE = 'https://example.invalid/?qr=a';
 const OTHER = 'https://example.invalid/?qr=b';
 const MATURE = QR_MINT_MATURE_GPS_EXTENT_M;
 
-describe('createQrMintAlignmentTracker (D28 revised: the first mature alignment at or after the last sighting)', () => {
-  // Why this test matters: the reason for the 40 m floor (the owner's D34,
+describe('createQrMintAlignmentTracker (the first mature alignment at or after the last sighting)', () => {
+  // Why this test matters: the reason for the 40 m floor (decided 2026-10-04,
   // lowered from 80 m) lives in the constant's doc; a silent edit would
   // change every minted code.
   it('names 40 m as the maturity floor', () => {
@@ -100,7 +100,7 @@ describe('createQrMintAlignmentTracker (D28 revised: the first mature alignment 
   // Why this test matters: after a tracking restart or a loop closure the
   // alignment describes another odometry frame. A code still waiting for
   // maturity is placed through the alignment its segment CLOSED with (the
-  // M1 review fix), and an alignment of the next segment never reaches it.
+  // earlier fix), and an alignment of the next segment never reaches it.
   it('freezes a waiting code at its segment closing alignment', () => {
     const tracker = createQrMintAlignmentTracker();
     tracker.noteSighting(CODE, alignment(1, 3, 0));

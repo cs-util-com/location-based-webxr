@@ -5,8 +5,8 @@
 Text for the hand-written print PDF (`qr-print-pdf.ts`): maps a string to
 the single-byte WinAnsi encoding of the base-14 fonts, writes it as a PDF
 literal, measures it with Helvetica's and Helvetica-Bold's metrics, and
-wraps it to a width. Used for the poster text (Tour Viewer polish round
-D-P7) and each code's caption.
+wraps it to a width. Used for the poster text (the Tour Viewer's print poster)
+and each code's caption.
 
 ## Public API
 
@@ -16,7 +16,7 @@ D-P7) and each code's caption.
   ellipsis, ...) to their slots. Everything else is DROPPED.
 - `winAnsiText(text): string` - the text the PDF prints for `text`: what
   `toWinAnsi` keeps, read back. The Tour Viewer previews the poster with
-  it, so a preview never shows a letter the PDF leaves off (M0c review).
+  it, so a preview never shows a letter the PDF leaves off.
 - `pdfLiteral(codes): string` - the contents of a `( ... )` string: `(`,
   `)` and `\` escaped, bytes above 0x7E as three-digit octal escapes.
   Always printable ASCII.

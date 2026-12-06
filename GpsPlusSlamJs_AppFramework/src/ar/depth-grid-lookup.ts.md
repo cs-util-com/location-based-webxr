@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bilinear depth lookup over the regular `DepthSampler` grid (WS-A 2a). Lets a
+Bilinear depth lookup over the regular `DepthSampler` grid. Lets a
 consumer read depth at an **arbitrary** normalized screen point by interpolating
 the four surrounding grid nodes, instead of snapping to the nearest node — which
 made every interior point of a sub-grid-cell QR collapse onto one borrowed depth.

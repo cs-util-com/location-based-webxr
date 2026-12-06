@@ -1,9 +1,9 @@
 /**
- * QR tracking controller — Phase 6 of the QR-code detection & tracking plan.
+ * QR tracking controller, from the QR-code detection & tracking plan.
  *
  * The orchestration "brain" of the demonstrator, reusable across apps: it wires
- * a {@link QrFrontEnd} → level-file fetch (§8) → pose solve (§1/§5) → the
- * synthetic GPS-vote bridge (§6), driven at a throttled, coalesced cadence by
+ * a {@link QrFrontEnd} → level-file fetch → pose solve → the
+ * synthetic GPS-vote bridge, driven at a throttled, coalesced cadence by
  * {@link createDetectionScheduler}, and exposes a small async-status state
  * machine so the UI can satisfy the "feedback for async actions" rule:
  *
@@ -45,7 +45,7 @@ export interface QrSolvePoseInput {
 }
 
 /**
- * Emitted on every lock, INDEPENDENTLY of the GPS vote (Note 3). The app maps
+ * Emitted on every lock, INDEPENDENTLY of the GPS vote. The app maps
  * this onto `recordQrDetection` of the `qrDetected` slice. Kept structural (no
  * import of the state slice) so the `ar` layer never depends on `state` — that
  * would close a cycle (`state/qr-detected-slice` already imports `ar/qr/qr-pose`).
@@ -64,7 +64,7 @@ interface QrRawDetection {
   /**
    * Where the corner order came from (the front end's
    * `QrDetection.orderSource`), when it says - recorded so a replay can
-   * ignore native-order frames of an ordered code (plan §60, b4b-2).
+   * ignore native-order frames of an ordered code.
    */
   readonly orderSource?: CornerOrderSource;
 }
@@ -91,7 +91,7 @@ export interface QrDetectionEvent {
    * The intrinsics of the exact buffer the corners came from (what
    * `getIntrinsics(image)` returned for the solve). The fused QR window
    * re-solves the corners of several detections jointly and needs them
-   * (QR near-frontal pose plan M3b b3). Required, so a producer cannot
+   * (QR near-frontal pose plan). Required, so a producer cannot
    * silently leave the fused path.
    */
   readonly intrinsics: CameraIntrinsics;
@@ -99,7 +99,7 @@ export interface QrDetectionEvent {
    * Where the corners' order came from (the front end's
    * `QrDetection.orderSource`), when it says. The fused window ignores a
    * `native` detection of a code whose order is known (QR near-frontal
-   * pose plan §54-§55).
+   * pose plan).
    */
   readonly orderSource?: CornerOrderSource;
   /** Decoded payload (text/URL) — the marker key. */
@@ -127,7 +127,7 @@ export interface QrTrackingControllerConfig {
    */
   dispatchVotes: (votes: RecordGpsEventPayload[]) => boolean | void;
   /**
-   * Emitted on every lock, independent of the vote (Note 3). Apps wire this to
+   * Emitted on every lock, independent of the vote. Apps wire this to
    * `dispatch(recordQrDetection(event))`. The vote is conditional on `geo`;
    * this emission is not.
    */
@@ -153,16 +153,16 @@ export interface QrTrackingControllerConfig {
   shouldCacheLevel?: (level: QrLevel) => boolean;
   /**
    * Resolve the physical size (m) when the level omits `physicalSizeM` — e.g. a
-   * depth-measured running median (Note 4). Returns `null` while size is still
+   * depth-measured running median. Returns `null` while size is still
    * unknown, which BLOCKS the pose solve (and therefore the vote + detection
-   * emission) until a size is authored or measured-and-locked (the Note 3 size
+   * emission) until a size is authored or measured-and-locked (the size
    * lifecycle gate). Ignored when the level already carries `physicalSizeM`.
    */
   resolveSizeM?: (text: string, level: QrLevel) => number | null;
   /**
    * Resolve the STABLE world pose for the vote — e.g. the fused pose,
-   * `createFusedQrPoseSource(...).resolve(text)` (QR near-frontal pose plan
-   * §60; the TourViewer and the QR demo, and the recorder since b6a, §71),
+   * `createFusedQrPoseSource(...).resolve(text)` (QR near-frontal pose plan;
+   * the TourViewer and the QR demo, and the recorder),
    * or the older average
    * `selectStableQrPose(store.getState(), text)`. Returns `null` until the pose
    * has converged, which GATES the high-weight vote (the detection emission is
@@ -180,7 +180,7 @@ export interface QrTrackingControllerConfig {
   /** Synthetic GPS accuracy (m) → vote weight. */
   syntheticAccuracyM: number;
   /**
-   * Optional wide-baseline north-stiffness knob (Note 2), forwarded to
+   * Optional wide-baseline north-stiffness knob, forwarded to
    * `buildQrGpsVotes`. `voteBaselineM > 0` synthesizes the correspondences on a
    * polygon of that radius (stiffer rotation fit); `voteCount` (≥3) sets how
    * many. Leave unset for the default physical-corner mode. Treat as a bounded
@@ -219,7 +219,7 @@ export interface QrTrackingController {
   reset(): void;
   /**
    * Stop for good, e.g. at the end of an AR session (QR near-frontal pose
-   * plan §61): no new frame is taken, and a decode or level fetch still in
+   * plan): no new frame is taken, and a decode or level fetch still in
    * flight reaches no callback - no raw record, detection, vote, status,
    * lock or error. `reset()` alone cannot do this: a pending decode would
    * set its lock state again afterwards.
@@ -314,7 +314,7 @@ export function createQrTrackingController(
 
     // The RAW record is emitted HERE — on a validated decode, before the level
     // is fetched and before the size gate. It must not depend on either: a
-    // consumer that records raw observations (decision D-A) has to capture
+    // consumer that records raw observations has to capture
     // every decode a session saw, including codes whose level is missing,
     // unreachable, or not yet authored. Gating it on a solved pose, as an
     // earlier draft did, meant the FIRST recording of an authoring walk -
@@ -339,7 +339,7 @@ export function createQrTrackingController(
     const level = await ensureLevel(detection.text);
     if (disposed) return null;
 
-    // Size lifecycle gate (Note 3): authored size wins; else ask the resolver
+    // Size lifecycle gate: authored size wins; else ask the resolver
     // (e.g. a depth-measured median). A `null`/absent size blocks the solve —
     // we cannot place the QR in 3D without it — so we stay scanning.
     const sizeM =
@@ -353,7 +353,7 @@ export function createQrTrackingController(
       active = null;
       // We fetched the level but can't place the QR without a size; fall back
       // to scanning rather than sticking on 'loading-level'. Size-dependent
-      // features stay blocked until a size is authored/measured (Note 3).
+      // features stay blocked until a size is authored/measured.
       if (status === 'loading-level') setStatus('scanning');
       return null;
     }
@@ -362,8 +362,8 @@ export function createQrTrackingController(
     // and the solve. `qrPoseWorld` is `cameraPose o qrPoseInCamera` and
     // `qrPoseInCamera` derives from these pixels, so any later sample - after
     // the decode, or after the level fetch (a network round trip on a first
-    // sighting, PR #379) - anchored the code wherever the phone had moved to.
-    // QR perf plan 2026-09-23 M4 closes
+    // sighting) - anchored the code wherever the phone had moved to.
+    // QR perf plan 2026-09-23 closes
     // the qr pose frame pairing followup
     const intrinsics = getIntrinsics(image);
     if (!intrinsics) {
@@ -442,7 +442,7 @@ export function createQrTrackingController(
         if (!current) return;
         const { level, text, sizeM } = current;
 
-        // qrDetected emission is UNCONDITIONAL (Note 3): overlay/trigger/anchor
+        // qrDetected emission is UNCONDITIONAL: overlay/trigger/anchor
         // consumers subscribe regardless of whether this QR carries geo.
         onDetection?.({
           text,

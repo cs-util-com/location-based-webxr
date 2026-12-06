@@ -1,6 +1,6 @@
 /**
- * QR pose → synthetic GPS-vote bridge — Phase 5 of the QR-code detection &
- * tracking plan (§6).
+ * QR pose → synthetic GPS-vote bridge, from the QR-code detection &
+ * tracking plan.
  *
  * A detected QR is NOT a rigid re-anchor. Instead its solved pose is turned into
  * one (or, by default, four) synthetic GPS observation(s) and injected into the
@@ -14,7 +14,7 @@
  * only 1.0 - about 1.17x a 5 m fix. A code's pull on the alignment therefore
  * comes from how MANY votes it casts, how wide they are spread (`baselineM`)
  * and how recent they stay, never from a tiny accuracy (Tour Viewer authoring
- * plan 2026-09-28-0953, M0). With the core's default hard outlier trim a
+ * plan 2026-09-28-0953). With the core's default hard outlier trim a
  * single bad detection is still rejectable as an outlier rather than
  * teleporting the scene.
  *
@@ -24,10 +24,10 @@
  * heading + size), so injecting the 4 corners as 4 observations lets ONE
  * detection immediately constrain rotation + translation. The corners are
  * coplanar, so the QR-normal (depth) DOF stays the least-constrained — exactly
- * what the occupancy self-check (`qr-occupancy-check.ts`, §7) guards.
+ * what the occupancy self-check (`qr-occupancy-check.ts`) guards.
  *
  * This module only BUILDS the payloads (pure, fully testable). Dispatching them
- * to the store is the caller's job (Phase 6 wiring).
+ * to the store is the caller's job.
  *
  * @see qr-pose.ts for the pose; gps-event-coordinator.ts for the normal path.
  */
@@ -50,7 +50,7 @@ import {
 /**
  * The orientation half of a {@link QrGeoPose} — a UNION so an in-repo
  * construction carrying neither field fails at `tsc`, not at 8 Hz inside a
- * vote loop (milestone review #8). `parseQrLevel` stays the runtime guard
+ * vote loop. `parseQrLevel` stays the runtime guard
  * for external files; when both fields are present they must AGREE (it
  * rejects contradictions) and `rotation` wins at read time.
  *
@@ -108,7 +108,7 @@ export interface QrGpsVoteInput {
   /** 4 corner observations (default) vs. a single center observation. */
   multiCorrespondence?: boolean;
   /**
-   * WIDE-BASELINE north-stiffness knob (Note 2 of the follow-up plan). When > 0,
+   * WIDE-BASELINE north-stiffness knob. When > 0,
    * synthesize the correspondences on a regular polygon of THIS radius (meters)
    * in the QR plane instead of using the physical corners. Because the full
    * 6-DoF pose + geo + heading are known, these virtual points are consistent in
@@ -121,7 +121,7 @@ export interface QrGpsVoteInput {
    * makes a BAD detection harder for the outlier-rejection step to reject (all
    * pairs are wrong together); it is only safe because the pre-injection gates (reprojection,
    * occupancy plausibility, N-consecutive-lock) ensure only good detections vote.
-   * Treat it as a bounded tuning knob, not a free dial (plan §1 "dominates but
+   * Treat it as a bounded tuning knob, not a free dial ("dominates but
    * does not entirely erase").
    */
   baselineM?: number;
@@ -206,7 +206,7 @@ export function offsetGeo(
   center: QrGeoPose,
   enu: Enu
 ): { latitude: number; longitude: number; altitude: number } {
-  // Delegates to the library's `calcGpsCoords` (quality-review A-3 — this
+  // Delegates to the library's `calcGpsCoords` (since the 2026-07-10 code-health pass — this
   // used to re-implement the conversion with 111320 m/deg on BOTH axes; the
   // library uses the polar/equatorial split, a ≈0.17 % latitude difference,
   // <2 mm at QR scale). NUE convention: [0]=North, [1]=Up, [2]=East; the Up
@@ -269,7 +269,7 @@ export function buildQrGpsVotes(
   }
 
   // Wide-baseline mode: a regular polygon of radius `baselineM` in the QR plane
-  // (Note 2). Otherwise the physical corners: `buildObjectPoints` validates
+  // Otherwise the physical corners: `buildObjectPoints` validates
   // sizeM (>0, finite) and gives TL,TR,BR,BL of the rectangle; or a single
   // center point.
   const localPoints: readonly Vector3[] = useWideBaseline

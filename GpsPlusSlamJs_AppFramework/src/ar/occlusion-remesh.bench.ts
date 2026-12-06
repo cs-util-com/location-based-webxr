@@ -8,7 +8,7 @@ import type { DepthPoint } from '../types/ar-types';
  * Benchmark for the PRODUCTION occluder re-mesh path: the worker-side
  * `runMeshRequest` in the default `'smooth'` (surface nets) mode.
  *
- * Why this bench matters (2026-07-17 perf loop, iteration 2): every occluder
+ * Why this bench matters (2026-07-17 performance pass): every occluder
  * refresh at the 200 ms reconstruction cadence ships a cell snapshot +
  * packed centroids to the mesh worker, and `runMeshRequest` is the worker's
  * entire CPU cost — at the ~100k-cell corpus regime (87k–124k real cells

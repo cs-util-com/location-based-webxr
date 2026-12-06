@@ -20,15 +20,15 @@
     `null` when not. Surface-less taps are reported so GPS gating /
     "point at the floor" hints stay app-side decisions. When omitted, no
     `select` listener is registered.
-  - its second argument, `targetRay: SelectTargetRay | null` (2026-10-01,
-    Tour Viewer authoring plan M4 review #4) - where the tap POINTED:
-    `{ targetRayInViewer }`, the input source's target ray as a column-major
-    4x4 pose relative to the session's `'viewer'` space (the camera's own
-    frame; the ray runs along -Z), read inside the event with
-    `frame.getPose(inputSource.targetRaySpace, viewerSpace)` - the only
-    moment WebXR offers it. `null` when the event has no frame or input
-    source, the pose is null, or the frame refuses. Backward compatible: a
-    one-parameter handler (MinimalExample) behaves as before.
+  - its second argument, `targetRay: SelectTargetRay | null` (2026-10-01)
+    - where the tap POINTED:
+      `{ targetRayInViewer }`, the input source's target ray as a column-major
+      4x4 pose relative to the session's `'viewer'` space (the camera's own
+      frame; the ray runs along -Z), read inside the event with
+      `frame.getPose(inputSource.targetRaySpace, viewerSpace)` - the only
+      moment WebXR offers it. `null` when the event has no frame or input
+      source, the pose is null, or the frame refuses. Backward compatible: a
+      one-parameter handler (MinimalExample) behaves as before.
 - `SelectTargetRay` - `{ targetRayInViewer: readonly number[] }`, re-exported
   from `xr-select-listener.ts`, where it is defined (the listener reads it;
   defining it here made the two modules import each other).
@@ -106,7 +106,7 @@ handle.dispose();
 - The actual on-device hit-test behavior remains manually verified via
   `pnpm dev` in the consumer apps (device-only WebXR).
 
-## surfacePick (Tour Viewer polish round M5c)
+## surfacePick
 
 `HitTestReticleArgs.surfacePick?: () => SurfacePoint | null` - asked every frame; a point
 (world position and normal, e.g. from the app's occluder mesh) places the reticle there via

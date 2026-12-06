@@ -13,7 +13,7 @@ import {
  * `registerXrFrameUpdate` is the public seam that lets app code run standard
  * WebXR work (hit-test, light estimation, …) as plain three.js while the
  * framework keeps ownership of the single animation loop. The contract
- * (§6.3 H-A2) mirrors the plain `frame-loop` registry — idempotent register,
+ * mirrors the plain `frame-loop` registry — idempotent register,
  * real unregister, snapshot-during-tick — but additionally delivers the live
  * `frame` / `referenceSpace` / `session` as **synchronously-valid arguments**.
  * These tests pin that contract so a regression cannot silently turn the

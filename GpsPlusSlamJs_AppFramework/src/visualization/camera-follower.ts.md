@@ -58,5 +58,5 @@ follower.dispose();
 
 - Unit tests: `camera-follower.test.ts` (14 tests)
   - Construction, hierarchy (scene root), position tracking, overshoot prevention, incremental convergence, local rotation invariance, world rotation invariance (even with alignment matrix), compass cube world offset, child inheritance, dispose.
-- Integration tests: `replay-scene.test.ts` "CameraFollower + Compass Cubes (Issue 8)" (5 tests)
+- Integration tests: `replay-scene.test.ts` "CameraFollower + Compass Cubes" (5 tests)
 - Wiring tests: `main.ar-follower-wiring.test.ts` (5 tests)

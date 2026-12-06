@@ -109,7 +109,7 @@ describe('createQrTrackingController', () => {
     expect(dispatched).toHaveLength(4); // 4-corner multi-correspondence
   });
 
-  // Why this test matters (M4 milestone review #10): the TourViewer's vote
+  // Why this test matters: the TourViewer's vote
   // budget keys each vote batch by the text `onDetection` delivered for the
   // SAME frame — the sidecar documents that ordering, but nothing asserted
   // it. A reorder here would silently charge the wrong code's budget.
@@ -200,7 +200,7 @@ describe('createQrTrackingController', () => {
     expect((events[0] as { timestamp: number }).timestamp).toBeTypeOf('number');
   });
 
-  // Why this test matters (QR near-frontal pose plan M3b b3): the fused QR
+  // Why this test matters (QR near-frontal pose plan): the fused QR
   // window re-solves every detection's corners jointly, which needs the
   // intrinsics of the exact buffer the corners came from. The controller has
   // them in detect(); the event must carry them, or every consumer falls
@@ -223,7 +223,7 @@ describe('createQrTrackingController', () => {
     expect(events[0]!.intrinsics).toEqual(perImage(image));
   });
 
-  // Why this test matters (QR near-frontal pose plan §54-§55): the fused
+  // Why this test matters (QR near-frontal pose plan): the fused
   // window ignores a native-order frame of a code whose order is known, but
   // only if the source reaches it; the controller is where it would stop.
   it("carries the front end's corner-order source on the event", async () => {
@@ -395,7 +395,7 @@ describe('createQrTrackingController', () => {
   });
 });
 
-// Added for the recorder's level-consuming mode (plan M-E): an app that needs
+// Added for the recorder's level-consuming mode: an app that needs
 // BOTH a solved pose and a raw record must get them from ONE decode. Running
 // the thin producer alongside this controller would decode every frame twice,
 // on the AR frame path.
@@ -457,7 +457,7 @@ describe('createQrTrackingController — the raw facts of the solve', () => {
     // Why this test matters: `detection.corners`
     // come from one frame's pixels and `qrPoseWorld` is `cameraPose o
     // qrPoseInCamera`, so the pose must be the camera pose of THAT frame. It
-    // used to be read after `await detect` (and, before PR #379, after the
+    // used to be read after `await detect` (and, before 2026-08-30, after the
     // level fetch too), so the code was anchored wherever the phone had moved
     // to meanwhile. The frame now carries its own pose; nothing is read later.
     const capturePose = {
@@ -511,7 +511,7 @@ describe('createQrTrackingController — the raw facts of the solve', () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23, M3): isBusy is the camera
+ * Why this test matters (QR perf plan 2026-09-23): isBusy is the camera
  * source's wantsFrame veto. It stays true through the WHOLE detect - including
  * the first-sighting level fetch - so no frame is read back while it would be
  * dropped anyway.
@@ -531,7 +531,7 @@ describe('createQrTrackingController isBusy', () => {
     expect(controller.isBusy()).toBe(false);
   });
 
-  describe('createQrTrackingController raw record (plan §60, b4b-2)', () => {
+  describe('createQrTrackingController raw record', () => {
     // Why this test matters: the recorder's level mode records this raw
     // callback; a replay can ignore native-order frames only if it carries
     // the front end's corner-order source.
@@ -559,7 +559,7 @@ describe('createQrTrackingController isBusy', () => {
     });
   });
 
-  describe('createQrTrackingController dispose() (plan §61, b4b-1)', () => {
+  describe('createQrTrackingController dispose()', () => {
     // Why these tests matter: the TourViewer and the recorder end an AR
     // session while a decode or a level fetch is in flight. Before dispose()
     // existed, the late lock recorded a dead-frame detection into the next
@@ -625,7 +625,7 @@ describe('createQrTrackingController isBusy', () => {
       expect(dispatched).toHaveLength(0);
     });
 
-    // Milestone review of b4b #2: a decode that REJECTS after dispose() never
+    // A decode that REJECTS after dispose() never
     // reaches the post-await guards; only the scheduler's own dispose keeps
     // it from surfacing as "QR tracking failed" in the next session.
     it('reports no error for a decode that rejects after dispose()', async () => {

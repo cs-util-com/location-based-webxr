@@ -38,7 +38,7 @@ picture the body names).
   tour's long texts are expected to be a few dozen at most); past it a
   write empties the memo, which costs parse time, never a wrong answer. A
   30 000-character body takes about 4.6-6.4 ms to parse on desktop Node
-  (measured 2026-11-01 in a code review, on the Windows development
+  (measured 2026-11-01, on the Windows development
   machine while other test runs loaded it).
 - A write asks about every long text of every undo and redo step (up to
   200, `historyAssetIds`), on every document change: far more bodies than

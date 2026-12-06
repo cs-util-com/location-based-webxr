@@ -101,7 +101,7 @@ arpose.quaternion.fromArray(nueQuaternionToWebXR(odomRotation));
 
 - `ar-scene-hierarchy.test.ts` — the full hierarchy contract: parent/child
   edges at every level, lighting placement, identity start transforms, the
-  frozen `WEBXR_TO_NUE` matrix on `basisChangeNode`, and the F2 frustum
+  frozen `WEBXR_TO_NUE` matrix on `basisChangeNode`, and the far-plane frustum
   regression guard (fov 70 / near 0.01 / far 200).
 - `replay-scene.test.ts` asserts the replay path inherits this module's
   lighting.

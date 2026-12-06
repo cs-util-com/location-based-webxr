@@ -1,6 +1,6 @@
 /**
  * Why this test matters: `manifest.sig.json` is the only thing that ties a
- * tour to its author's key (tour kit plan K1, K-D2). Three outcomes must
+ * tour to its author's key. Three outcomes must
  * stay apart, and confusing any two is a security bug or an honest author
  * wrongly accused: a valid signature by the named key; a signature that
  * does not verify (another key, other bytes, a forged author line) - a hard
@@ -264,7 +264,7 @@ describe('parseManifestSignature', () => {
       JSON.stringify({ ...v1, alg: 'ML-DSA-65', author, sig }),
     ],
   ])(
-    'reads %s as "made with a newer version of the app", never as tampering (K1 milestone review R9)',
+    'reads %s as "made with a newer version of the app", never as tampering',
     (_label, text) => {
       // Why: a signature format a later app writes must not tell a visitor
       // the tour was modified. `newer-format` is the honest verdict.
@@ -283,7 +283,7 @@ describe('keyFingerprint', () => {
     const b = await keyFingerprint(
       'did:key:z6Mkf5rGMoatrSj1f4CyvuHBeXJELe9RPdzo2PKGNCKVtZxP'
     );
-    // Why 80 bits (K1 milestone review R11): a fingerprint is compared BY
+    // Why 80 bits: a fingerprint is compared BY
     // EYE, so an attacker only has to make a key whose shown part matches.
     // 48 bits is about 2^48 hashes, within reach of one GPU; 80 bits is
     // about 2^80, out of reach. Five groups of four stay readable.

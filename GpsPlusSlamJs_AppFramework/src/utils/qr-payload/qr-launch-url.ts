@@ -11,7 +11,7 @@
  * - `name` — with `defaultAssetPrefix` configured, only the file name
  *   varies, so only the file name is encoded.
  * - `drive` (opt-in) — `?qr=D/<id>` for a Google Drive file link in any of
- *   its spellings: only the file id varies (Tour Viewer r820 feedback R5;
+ *   its spellings: only the file id varies (Tour Viewer feedback;
  *   one QR version smaller than the full link, measured 2026-10-12). Opt-in
  *   until the page printed codes open (`main`) can read it.
  * - `path-base32` (opt-in) — `HTTPS://<HOST>/S/<base32(deflate(dict))>`:
@@ -20,7 +20,7 @@
  *   deployed yet.
  *
  * The winner is chosen by MEASUREMENT — every candidate is costed with the
- * oracle-locked estimator at the chosen EC level (default Q, decision D2)
+ * oracle-locked estimator at the chosen EC level (default Q, for print robustness)
  * and the fewest bits win; ties go to the more human-readable form.
  * Decode-side dispatch contract (for the future launch handler):
  * `http…` → raw; `~…` → dictionary; contains `/` → template; else name.

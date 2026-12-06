@@ -10,8 +10,7 @@ it, another consumes it. The printed string also decides the code's identity
 (`qrCodeId`). Keeping the print rule in one app and the read rule in another
 is how the two drift, and the failure is silent — a code that scans fine and
 resolves to nothing. Decision record:
-the recorder qr anchor authoring plan
-§3 M-A (DEC-2b, DEC-6).
+the recorder qr anchor authoring plan.
 
 ## Public API
 
@@ -39,7 +38,7 @@ qrVersion }`.
   is the dark module area **without** the quiet zone, because that is what the
   detector's corners outline and what the PnP solve scales by. A renderer must
   draw the canvas with `margin: 0` and add the quiet zone as CSS padding.
-- **The base URL is a bare host, never a path** (ZD-9). The landing page owns
+- **The base URL is a bare host, never a path**. The landing page owns
   `/` and forwards `?qr=` untouched; a path in the printed base would forfeit
   the densest encodings forever.
 - **The default base URL is shared, not duplicated per app.** Every app that
@@ -76,7 +75,7 @@ canvasStyle.setProperty('--print-side', printedSideCss(0.16));
 `qr-print-plan.test.ts` — the launch URL decodes back to the hosting URL
 through the real dispatcher; the bare-host invariant; a caller-supplied base;
 the token omitted for code 1 and present from code 2; **four codes for one
-archive yielding four distinct `qrCodeId`s** (the DEC-2b case); the scannable
+archive yielding four distinct `qrCodeId`s** (the per-code id case); the scannable
 ceiling holding for codes 1, 2, 10 and 99 with the token included; the printed
 URL passing `qrCodeIsOurs` (so the printer and the safety gate cannot drift
 apart); and the rejection cases for both the hosting URL and the code index.

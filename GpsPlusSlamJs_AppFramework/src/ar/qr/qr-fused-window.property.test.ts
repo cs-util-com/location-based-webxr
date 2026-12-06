@@ -1,6 +1,5 @@
 /**
- * Properties of `ignoreNativeWhenOrdered` (QR near-frontal pose plan
- * §54-§57).
+ * Properties of `ignoreNativeWhenOrdered` (QR near-frontal pose plan).
  *
  * Why these tests matter: the rule decides which detections a code's fused
  * pose and motion reading may use. It must only ever REMOVE native entries

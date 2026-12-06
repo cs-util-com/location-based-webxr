@@ -1,7 +1,7 @@
 /**
  * Canonical QR corner order (TL, TR, BR, BL of the SYMBOL) from the image,
  * whatever order the detector reported (QR near-frontal pose plan
- * 2026-09-23-2314, M1c; "Cause A" of 2026-06-20-0030). See
+ * 2026-09-23-2314; "Cause A" of 2026-06-20-0030). See
  * qr-corner-order.ts.md.
  *
  * A QR symbol has a finder pattern at three of its corners (TL, TR, BL); the
@@ -16,10 +16,10 @@ import type { RgbaImage } from './qr-frontend.js';
 type Quad = [Point2, Point2, Point2, Point2];
 
 /**
- * Where a detection's corner order came from (near-frontal pose plan §39
- * F0a): the finder patterns (`confident`), the canonicaliser's chain (the
- * code's last known order, carried from frame to frame, plan §42), or the
- * detector's own (image) order.
+ * Where a detection's corner order came from (so a field test can tell a
+ * confidently wrong order from a fallback): the finder patterns (`confident`),
+ * the canonicaliser's chain (the code's last known order, carried from frame to
+ * frame), or the detector's own (image) order.
  */
 export type CornerOrderSource = 'finder' | 'memory' | 'native';
 
@@ -30,8 +30,8 @@ export interface CornerOrderResult {
   confident: boolean;
   source: CornerOrderSource;
   /**
-   * On a finder frame that follows a CHAINED one (plan §42 S4, milestone
-   * review 2026-09-25 #2): whether the chain would have chosen the same
+   * On a finder frame that follows a CHAINED one:
+   * whether the chain would have chosen the same
    * order (`agree` / `disagree`) or would have ended (`reject`) - the
    * chain's error rate, measured on the phone. Absent after a finder frame:
    * that step was never the chain's.
@@ -194,8 +194,8 @@ function isFinderProfile(fr: DarkFirstRuns | null): fr is DarkFirstRuns {
  * Cross-check a finder candidate the way zxing does: scan through the centre
  * of its core along both symbol axes; a real finder reads 1:1:3:1:1 centred
  * there in every direction. The alignment pattern plus data modules near BR
- * can mimic a finder along the DIAGONAL (milestone review 2026-09-24,
- * finding 1), but not across it.
+ * can mimic a finder along the DIAGONAL,
+ * but not across it.
  */
 function crossChecks(
   image: RgbaImage,
@@ -317,13 +317,13 @@ export interface CornerOrderCanonicalizerOptions {
   now?: () => number;
   /**
    * The longest gap between two detections of a code that the chained
-   * order survives, ms (plan §42 S1: a max GAP, not a lifetime from the
+   * order survives, ms (a max GAP, not a lifetime from the
    * last finder frame). Default 500.
    */
   memoryMs?: number;
   /**
-   * The largest roll between two detections the chain accepts, deg (plan
-   * §42 S2). Beyond it a roll cannot be told from a relabel, and the chain
+   * The largest roll between two detections the chain accepts, deg.
+   * Beyond it a roll cannot be told from a relabel, and the chain
    * ends. Default 30.
    */
   maxRollDeg?: number;
@@ -411,8 +411,8 @@ function sameOrder(a: readonly Point2[], b: readonly Point2[]): boolean {
 }
 
 /**
- * {@link canonicalizeCorners} plus a per-code CHAIN (near-frontal pose plan
- * §42): an unsure frame takes the cyclic shift of its corners with the
+ * {@link canonicalizeCorners} plus a per-code CHAIN:
+ * an unsure frame takes the cyclic shift of its corners with the
  * smallest roll from the code's last known order (a finder frame or an
  * earlier chained one) and becomes the new memory - while the previous
  * detection is under `memoryMs` old, on the same capture size, the roll is

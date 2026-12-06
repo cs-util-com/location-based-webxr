@@ -5,7 +5,7 @@
  * `http…` are raw URLs; `~…` is the compressed dictionary form; a payload
  * containing `/` is the GitHub template `user/repo/path`; anything else is a
  * bare file name under the configured default asset prefix. `D/<id>` is the
- * Drive short form (Tour Viewer r820 feedback R5): a Google Drive file by
+ * Drive short form (Tour Viewer feedback): a Google Drive file by
  * its id alone, checked before the template (which needs three parts).
  *
  * The encoder picks whichever form yields the sparsest printable QR, so a

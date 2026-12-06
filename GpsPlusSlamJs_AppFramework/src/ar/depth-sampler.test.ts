@@ -74,7 +74,7 @@ describe('DepthSampler', () => {
      * frame captures). Previously the constructor merged config verbatim
      * (`{ ...DEFAULT_CONFIG, ...config }`), so `new DepthSampler(cb, bad)` could
      * seat values `updateConfig` itself would refuse — the same constructor-vs-
-     * updateConfig inconsistency fixed for `camera-frame-source` (PR #91).
+     * updateConfig inconsistency fixed for `camera-frame-source`.
      */
     it('rejects invalid config at construction, like updateConfig', () => {
       const bad = new DepthSampler(callbacks, {
@@ -92,8 +92,8 @@ describe('DepthSampler', () => {
      * Why these tests matter:
      * The recorder's depth.gridSize/intervalMs settings were dead knobs —
      * persisted and shown in the settings UI but never reaching the
-     * sampler (webxr-session constructed it without config; port plan
-     * Iter 6). updateConfig is the plumbing seam: startDepthCapture
+     * sampler (webxr-session constructed it without config).
+     *  updateConfig is the plumbing seam: startDepthCapture
      * applies the user's recording options just before sampling starts,
      * and invalid values must be ignored defensively.
      */
@@ -262,7 +262,7 @@ describe('DepthSampler', () => {
      * Why these tests matter:
      * The capturing view's projection matrix is the camera intrinsics needed
      * to unproject (screenX, screenY, depthM) back into a 3D AR-space point
-     * (occupancy-grid port plan §1 blocker). It must travel inside each
+     * (a blocker for the occupancy grid). It must travel inside each
      * persisted DepthSample; samples from old recordings without it must
      * still flow through unchanged (additive format change).
      */
@@ -393,7 +393,7 @@ describe('DepthSampler', () => {
     });
   });
 
-  describe('RGB enrichment (occupancy-grid port plan Iter 8)', () => {
+  describe('RGB enrichment', () => {
     /**
      * Why these tests matter:
      * Per-point RGB rides the persisted DepthSample, so the enrichment
@@ -401,7 +401,7 @@ describe('DepthSampler', () => {
      * acquired at most ONCE per *emitted* sample — never per frame or per
      * point — because acquisition is a GPU-stall blit+readback; (2) the
      * `rgb` recording option must actually gate the work (a dead knob here
-     * silently burns GPU time, the Iter-6 lesson in reverse); (3) every
+     * silently burns GPU time); (3) every
      * failure path (no callback, null lookup, throwing callback, null per
      * point) degrades to color-less points, never a crash in the XR frame
      * loop.
@@ -462,7 +462,7 @@ describe('DepthSampler', () => {
       const sample = vi.mocked(callbacks.onSampleCaptured).mock.calls[0][0];
       expect(sample.points[0].rgb).toBeUndefined();
       // The field must be ABSENT, not undefined, so persisted JSON is
-      // identical to the pre-Iter-8 format.
+      // identical to the format from before per-point color.
       expect('rgb' in sample.points[0]).toBe(false);
     });
 
@@ -522,7 +522,7 @@ describe('DepthSampler', () => {
 
   describe('depth unavailability detection', () => {
     /**
-     * These tests validate Field Test Readiness Issue #8:
+     * These tests validate the field test readiness check for missing depth:
      * Notify user when depth sensing is unavailable despite being requested.
      */
 

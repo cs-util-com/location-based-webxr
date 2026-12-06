@@ -1,6 +1,6 @@
 /**
  * The QR motion detector's thresholds through a REAL decoder (opt-in, not a
- * gate; QR near-frontal pose plan 2026-09-23-2314, §26).
+ * gate; QR near-frontal pose plan 2026-09-23-2314).
  *
  * Run with `QR_SWEEP=1`:
  *   $env:QR_SWEEP='1'; pnpm run test:unit src/ar/qr/qr-motion.sweep.test.ts --disable-console-intercept
@@ -10,7 +10,7 @@
  * were set from those. Here every frame is rendered (`synthetic-qr-frame.ts`)
  * at the phone's capture size and decoded by zxing, the camera pose carries
  * SLAM-like noise, and the camera follows the code as a hand does. It
- * reports, across the parameter range (owner rule 2026-09-13):
+ * reports, across the parameter range (repo rule 2026-09-13):
  * - the raw signals on a STILL code (what a threshold must sit above);
  * - false motion on still codes: detections not read "still";
  * - on moving codes, the delay from the motion's start to the right mode,
@@ -183,7 +183,7 @@ async function render(
     noiseSigma: number;
     slam: SlamNoise | null;
     distanceM?: number;
-    /** Gaussian jitter added to the DECODED corners, px (emulates a noisier phone run, §48). */
+    /** Gaussian jitter added to the DECODED corners, px (emulates a noisier phone run). */
     cornerJitterPx?: number;
   }
 ): Promise<(QrFusedEntry | null)[]> {
@@ -430,7 +430,7 @@ describe.runIf(RUN)('QR motion threshold sweep (opt-in, QR_SWEEP=1)', () => {
 });
 
 describe.runIf(RUN)('QR motion: a still code across distance (opt-in)', () => {
-  // Milestone review finding 1: the moving signal is a single-frame position
+  // The moving signal is a single-frame position
   // difference, whose SLAM-rotation part grows with distance and whose PnP
   // depth part grows faster; every scene above is at 1.2 m.
   it(
@@ -473,7 +473,7 @@ describe.runIf(RUN)('QR motion: a still code across distance (opt-in)', () => {
 });
 
 /**
- * The turning rules compared (plan §47): today's fixed 3 px, raised fixed
+ * The turning rules compared: today's fixed 3 px, raised fixed
  * floors, and a per-code running baseline of the still turn signal itself.
  * Each rule sees the history of this code's STILL, non-candidate turn
  * signals (newest last) and returns the threshold for the next reading.
@@ -658,41 +658,38 @@ function ruleReport(cases: readonly RuleCase[]): string[] {
 const SLAM_MEDIUM: SlamNoise = { rotationDeg: 0.2, translationM: 0.005 };
 const SLAM_HEAVY: SlamNoise = { rotationDeg: 0.5, translationM: 0.01 };
 
-describe.runIf(RUN)(
-  'QR motion: turning rules compared (opt-in, plan §47)',
-  () => {
-    it(
-      'reports false confirmations on still codes and delays on turns',
-      async () => {
-        const conditions = [
-          { name: 'px 4 + SLAM 0.2/5', noiseSigma: 4, slam: SLAM_MEDIUM },
-          { name: 'px 8 + SLAM 0.5/10', noiseSigma: 8, slam: SLAM_HEAVY },
-        ];
-        const cells: RuleCell[] = conditions.flatMap((c) =>
-          [0.4, 0.8, 1.2].flatMap((distanceM) =>
-            [5, 30].map((yaw) => ({
-              label: `${c.name} | ${distanceM} m | yaw ${yaw}`,
-              noiseSigma: c.noiseSigma,
-              slam: c.slam,
-              distanceM,
-              yaw,
-              withTurns: yaw === 5,
-            }))
-          )
-        );
-        const out = ruleReport(await renderCases(cells));
-        console.log(out.join(String.fromCharCode(10)));
-        expect(out.length).toBeGreaterThan(0);
-      },
-      SWEEP_TIMEOUT_MS
-    );
-  }
-);
+describe.runIf(RUN)('QR motion: turning rules compared (opt-in)', () => {
+  it(
+    'reports false confirmations on still codes and delays on turns',
+    async () => {
+      const conditions = [
+        { name: 'px 4 + SLAM 0.2/5', noiseSigma: 4, slam: SLAM_MEDIUM },
+        { name: 'px 8 + SLAM 0.5/10', noiseSigma: 8, slam: SLAM_HEAVY },
+      ];
+      const cells: RuleCell[] = conditions.flatMap((c) =>
+        [0.4, 0.8, 1.2].flatMap((distanceM) =>
+          [5, 30].map((yaw) => ({
+            label: `${c.name} | ${distanceM} m | yaw ${yaw}`,
+            noiseSigma: c.noiseSigma,
+            slam: c.slam,
+            distanceM,
+            yaw,
+            withTurns: yaw === 5,
+          }))
+        )
+      );
+      const out = ruleReport(await renderCases(cells));
+      console.log(out.join(String.fromCharCode(10)));
+      expect(out.length).toBeGreaterThan(0);
+    },
+    SWEEP_TIMEOUT_MS
+  );
+});
 
 describe.runIf(RUN)(
-  'QR motion: turning rules under corner jitter (opt-in, plan §48)',
+  'QR motion: turning rules under corner jitter (opt-in)',
   () => {
-    // The renderer does not reproduce r735 A's noisy run (§48): add Gaussian
+    // The renderer does not reproduce a field test's noisy run: add Gaussian
     // jitter to the decoded corners (its single-frame reprojection doubled)
     // and compare the rules again, still codes and turns alike.
     it(

@@ -69,7 +69,7 @@ describe('createQrSightingAccumulator — bursts', () => {
   });
 
   it('never reports an unclosed burst, and flush is idempotent', () => {
-    // Why this test matters (cold review finding 11): under recency
+    // Why this test matters: under recency
     // weighting the LAST sighting counts most, and stopping a recording
     // right after a final scan leaves that burst open. The mint must close
     // it first, and calling flush twice must not duplicate it.
@@ -101,7 +101,7 @@ describe('createQrSightingAccumulator — bursts', () => {
 
 describe('createQrSightingAccumulator — the odometry frame', () => {
   it('segments on a frame change and closes the open burst', () => {
-    // Why this test matters (cold review blocker 4): a tracking restart or a
+    // Why this test matters: a tracking restart or a
     // loop closure changes the odometry frame while stored QR poses stay in
     // the old one. Sightings either side describe DIFFERENT frames, and
     // comparing them would either read as a moved poster or, worse, average
@@ -242,7 +242,7 @@ describe('createQrSightingAccumulator — what a sighting carries', () => {
   });
 });
 
-// Added after the M-B…M-G review (finding 7): the mint runs on every 60-second
+// The mint runs on every 60-second
 // crash-safety sync, and a destructive read there splits one visit in two.
 describe('createQrSightingAccumulator — reading without closing', () => {
   it('includes the visit in progress, and reading twice does not split it', () => {

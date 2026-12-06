@@ -20,12 +20,11 @@
  * B·R_webxr·B⁻¹`, so `A·B·R_webxr = A·R_nue·B`). That is why the
  * capture-time geo join composes the other way round — and applying its form
  * here would yaw every anchor by 90°, which is precisely the bug that
- * milestone's review caught. The unit tests pin the direction by bearing, not
+ * join once shipped. The unit tests pin the direction by bearing, not
  * by matrix components, because component assertions on a near-identity
  * rotation are what let the original bug through.
  *
- * SEE the recorder qr anchor authoring plan
- * §3 M-A / M-C (cold-review blocker 1).
+ * SEE the recorder qr anchor authoring plan.
  */
 
 import { Matrix4, Quaternion as ThreeQuaternion, Vector3 } from 'three';
@@ -44,13 +43,13 @@ import type { LatLong, Matrix4 as AlignmentMatrix } from '../../core/index.js';
  * Default printed side length (m) to prefill in an authoring panel.
  *
  * 0.18: the largest whole centimetre the print PDF (`qr-print-pdf.ts`)
- * places on A4 and on Letter - the owner's "as large as possible" (Tour
- * Viewer polish round, P7). The PDF's margin is for ink and the quiet zone
+ * places on A4 and on Letter - "as large as possible" for the
+ * Tour Viewer's print. The PDF's margin is for ink and the quiet zone
  * may reach into it, which is what makes 18 cm fit a 21 cm sheet; 0.2 m
  * does not fit. It was 0.16 while the code could also be printed from the
  * browser's own dialog, whose margins are not ours
- * (`MAX_HOME_PRINTABLE_SIDE_M`); the Tour Viewer prints by PDF only since
- * M0b. A test holds it under the PDF ceiling of both papers.
+ * (`MAX_HOME_PRINTABLE_SIDE_M`); the Tour Viewer prints by PDF only.
+ * A test holds it under the PDF ceiling of both papers.
  */
 export const AUTHOR_DEFAULT_SIZE_M = 0.18;
 

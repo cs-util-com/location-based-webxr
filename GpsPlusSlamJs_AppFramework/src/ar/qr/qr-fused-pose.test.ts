@@ -1,11 +1,11 @@
 /**
- * The fused QR pose window (QR near-frontal pose plan 2026-09-23-2314, M3b
- * b1, §19): which detections form the window, when the joint rotation may be
- * used (the joint-fit gate, §18), when it falls back to today's averaging,
+ * The fused QR pose window (QR near-frontal pose plan 2026-09-23-2314):
+ * which detections form the window, when the joint rotation may be
+ * used (the joint-fit gate), when it falls back to today's averaging,
  * and that a tracker solves once per new window.
  *
  * Why these tests matter: this is the one place every app's QR pose goes
- * through after M3b. A window that mixes two coordinate frames, two prints
+ * through. A window that mixes two coordinate frames, two prints
  * or stale frames, a gate that one bad corner can trip, or an output that
  * jumps between methods, is what users would see as a jumping or wrong
  * marker.
@@ -200,7 +200,7 @@ describe('selectFusedWindow', () => {
   });
 
   // The radius anchor must not vanish when the NEWEST entry's own solve
-  // failed (review §20 #4): it falls to the newest entry that has a raw pose.
+  // failed: it falls to the newest entry that has a raw pose.
   it('anchors the radius on the newest entry that has a raw pose', () => {
     const moved = (e: QrFusedEntry): QrFusedEntry => ({
       ...e,
@@ -236,7 +236,7 @@ describe('selectFusedWindow', () => {
     expect(selectFusedWindow(swapped, { windowSize: 10 })).toHaveLength(10);
   });
 
-  // The motion detector's cut (plan §26): once a code stopped moving, only
+  // The motion detector's cut: once a code stopped moving, only
   // the views since then may be fused.
   it('leaves out entries older than sinceMs', () => {
     const w = selectFusedWindow(base, { sinceMs: base[6]!.timestamp });
@@ -273,7 +273,7 @@ describe('evaluateFusedQrPose', () => {
     expect(r.pose).toBeNull();
   });
 
-  // The joint-fit gate (§18): enough views AND a good fit.
+  // The joint-fit gate: enough views AND a good fit.
   it('is stable from minViews well-fitting views, measuring below', () => {
     const code = tilted(5);
     const entries = walkEntries(code, 8);
@@ -334,7 +334,7 @@ describe('evaluateFusedQrPose', () => {
     expect(r.status).toBe('measuring');
   });
 
-  // One bad corner in one view must not close the gate (§16 #6): the gate
+  // One bad corner in one view must not close the gate: the gate
   // reads the MEDIAN per-view error.
   it('stays stable with one bad corner in one view', () => {
     const code = tilted(5);
@@ -381,7 +381,7 @@ describe('evaluateFusedQrPose', () => {
     expect(r.fitPx).toBeGreaterThan(10);
   });
 
-  // Why this test matters (§16 #11): a window where the joint rotation and
+  // Why this test matters: a window where the joint rotation and
   // the averaged one DIFFER, so a wiring that silently fell back would fail.
   it('returns the joint rotation where it differs from the averaged one', () => {
     const rand = mulberry32(3);
@@ -454,7 +454,7 @@ describe('evaluateFusedQrPose hysteresis', () => {
     expect(evaluateFusedQrPose(noisy, tight, previous).method).toBe('joint');
   });
 
-  // Why this test matters (review §20 #2): a stable result from ANOTHER
+  // Why this test matters: a stable result from ANOTHER
   // coordinate frame must not hold the gate open for the new one.
   it('does not carry the gate across a frame-epoch reset', () => {
     const clean = walkEntries(code, 8);
@@ -482,7 +482,7 @@ describe('evaluateFusedQrPose hysteresis', () => {
 });
 
 describe('createFusedQrPoseTracker', () => {
-  // Why this test matters (§16 #5): the apps read the pose on hot paths
+  // Why this test matters: the apps read the pose on hot paths
   // (every XR frame in the TourViewer author view). The tracker must solve
   // once per NEW entries array, and never because time passed.
   it('solves once per new entries array', () => {
@@ -529,11 +529,11 @@ describe('createFusedQrPoseTracker', () => {
   });
 });
 
-describe('createFusedQrPoseTracker motion (plan §26)', () => {
+describe('createFusedQrPoseTracker motion', () => {
   // Why these tests matter: the joint solve keeps each view's OWN position
   // and shares only the rotation, so a code slid sideways still fits well -
   // without the motion detector the gate stays open and the median position
-  // trails the moving code. The owner's constraint is the other side: a
+  // trails the moving code. The product constraint is the other side: a
   // still code must keep today's stability while the camera walks.
 
   /** A code at `x` (m), yawed 5 deg, spun `spinDeg` in its own plane. */
@@ -623,7 +623,7 @@ describe('createFusedQrPoseTracker motion (plan §26)', () => {
     expect(last.windowEntries).toBe(8);
   });
 
-  // The owner's calm switching (4 detections, ~0.5 s) has a price, pinned
+  // The chosen calm switching (4 detections, ~0.5 s) has a price, pinned
   // here: until the motion is CONFIRMED the window still fuses, so the
   // stable pose trails for at most persistence - 1 = 3 detections (up to
   // 15 cm at 0.4 m/s). From confirmation on, never.
@@ -664,7 +664,7 @@ describe('createFusedQrPoseTracker motion (plan §26)', () => {
     expect(out[out.length - 1]!.result.status).toBe('stable');
   });
 
-  // Review §55 #4: while a turn is confirmed the window is cut to the
+  // While a turn is confirmed the window is cut to the
   // newest entry the DETECTOR read. A native newest entry of an ordered run
   // is not one of them; cut at its time, the window would be empty and the
   // result 'unknown' (no pose at all) instead of the newest ordered view.
@@ -771,7 +771,7 @@ describe('createFusedQrPoseTracker motion (plan §26)', () => {
     expect(moving({ sizeM: 0.08 })).toBe(true);
   });
 
-  // PR #497 review: the detector's window must break at the tracker's gap.
+  // The detector's window must break at the tracker's gap.
   it('hands its gapMs to the motion detector', () => {
     const entries = walkEntries(tilted(5), 6).map((e, i) => ({
       ...e,
@@ -793,8 +793,8 @@ describe('createFusedQrPoseTracker motion (plan §26)', () => {
   });
 });
 
-describe('evaluateFusedQrPose size on screen and why not stable (plan §34 R1)', () => {
-  // Test A on r731 was stable on 68 % of locks and the JSON could not say
+describe('evaluateFusedQrPose size on screen and why not stable', () => {
+  // An earlier field test was stable on 68 % of locks and the JSON could not say
   // why: too few views, the fit, the fallback, or a motion cut. And no
   // field JSON recorded the code's size in px, which every pixel threshold
   // is judged against.
@@ -863,11 +863,11 @@ describe('evaluateFusedQrPose size on screen and why not stable (plan §34 R1)',
   });
 });
 
-describe('fused window with corner-order flips (plan §39 F0c)', () => {
+describe('fused window with corner-order flips', () => {
   // Why these tests matter: phone runs show corner-order flips (a frame's
   // corners labelled one or two positions round). These pin what TODAY's
   // window does with them, so a fix (at the source or downstream) is
-  // chosen on evidence. The chain (plan §42) removed most flips at the
+  // chosen on evidence. The chain removed most flips at the
   // source, so the known defect below is pinned by its SIZE: any change to
   // the window that moves it turns the test red.
   const shift = (c: Point2[], k: number): Point2[] =>
@@ -910,8 +910,8 @@ describe('fused window with corner-order flips (plan §39 F0c)', () => {
     }
   });
 
-  // KNOWN DEFECT (probe 2026-09-25; milestone review 2026-09-25 #5 asked
-  // for its size rather than an it.fails, which passes on ANY failure):
+  // KNOWN DEFECT (probe 2026-09-25; pinned
+  // by its size rather than an it.fails, which passes on ANY failure):
   // two flipped views of 8 still pass the fit gate, and the STABLE
   // rotation is off by 2.4-2.8 deg without noise (up to 6.8 deg at 1 px of
   // corner noise). A fix should turn this into "within 1 deg".
@@ -925,12 +925,12 @@ describe('fused window with corner-order flips (plan §39 F0c)', () => {
   });
 });
 
-describe('native frames of an ordered code (plan §54, §55)', () => {
+describe('native frames of an ordered code', () => {
   // Why these tests matter: a detection whose corner order is the
   // detector's own (`native`) is 90/180 deg wrong whenever the code is
   // rolled past 45 deg in the image. On the phone every big jump had a
-  // native frame on one side (§53), and a window where native frames are
-  // the majority agrees with ITSELF - a stable pose 90 deg off (r734 A).
+  // native frame on one side, and a window where native frames are
+  // the majority agrees with ITSELF - a stable pose 90 deg off (seen in a field test).
   // Once the code's order is known (a finder or chained frame in the same
   // run), its native frames must not reach the fused pose.
   const shift = (c: Point2[], k: number): Point2[] =>
@@ -1004,7 +1004,7 @@ describe('native frames of an ordered code (plan §54, §55)', () => {
     expect(w.every((e) => e.orderSource === 'finder')).toBe(true);
   });
 
-  // Review §57 #1: native frames begin where the chain ends - a fast roll,
+  // Native frames begin where the chain ends - a fast roll,
   // a jump, a gap - so they coincide with a hand-held MOVE, during which the
   // motion detector re-reads its last "still". Fusing them again would
   // bring the 90 deg defect back; holding the old window forever would show
@@ -1036,10 +1036,10 @@ describe('native frames of an ordered code (plan §54, §55)', () => {
     expect(out[16]!.newestTimestamp).toBe(875);
   });
 
-  // Owner question §55 #7, pinned as TODAY's behaviour: with no ordered
+  // An open question, pinned as TODAY's behaviour: with no ordered
   // entry in the run, native entries are kept - and 8 of them sharing one
   // wrong shift agree on a STABLE pose 90 deg off. Change this test only
-  // with the owner's answer.
+  // once that question is answered.
   it('KNOWN LIMIT: an all-native window with one wrong shift is stable and 90 deg off', () => {
     const { code, entries } = labelled(8, 1);
     const r = evaluateFusedQrPose(entries);
@@ -1091,7 +1091,7 @@ describe('native frames of an ordered code (plan §54, §55)', () => {
       ).toEqual([125, 375]);
     });
 
-    // Review §55 #2: the slice caps by count, not time, so an ordered
+    // The slice caps by count, not time, so an ordered
     // entry from before a gap must not silence the natives after it (the
     // window would show the old pose as stable).
     it('keeps natives after a gap or in a newer epoch than the ordered entries', () => {

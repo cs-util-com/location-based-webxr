@@ -8,8 +8,8 @@ import {
 } from './codec-dictionary';
 
 /**
- * P3 of the QR payload-compression benchmark plan: A4 — static substitution
- * dictionary (hypothesis H2: beats generic deflate on short URL pointers
+ * From the QR payload-compression benchmark plan: A4 — static substitution
+ * dictionary (the hypothesis: it beats generic deflate on short URL pointers
  * because it has no header overhead and knows the domain's long prefixes).
  */
 describe('dictionary codec (A4)', () => {
@@ -28,7 +28,7 @@ describe('dictionary codec (A4)', () => {
     expect(await decodeDictionaryPayload(encoded)).toBe(payload);
   });
 
-  // Why this test matters: H2's mechanism — known prefixes collapse to one
+  // Why this test matters: the hypothesis's mechanism — known prefixes collapse to one
   // byte each, so the packed byte count must undercut the raw UTF-8 length
   // substantially for a typical pointer.
   it('substitutes known prefixes down to a fraction of the raw bytes', async () => {

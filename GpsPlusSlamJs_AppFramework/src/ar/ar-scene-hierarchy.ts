@@ -21,14 +21,14 @@ import { SCENE_NODE } from './scene-node-names';
  * AR camera frustum constants — the single source of truth for live AR and
  * replay (both build their camera via {@link createSceneHierarchy}).
  *
- * F2 (2026-07-04 user feedback): far raised 100 → 200 m so objects in the
+ * User feedback (2026-07-04): far raised 100 → 200 m so objects in the
  * reported 100–200 m range are no longer frustum-culled. The far-plane
  * distance itself is essentially free at this app's object counts; the real
  * constraint is depth precision — far/near = 2×10⁴ is comfortable for a
  * 24-bit depth buffer. Revisit the ratio if AR_CAMERA_NEAR ever shrinks.
  *
  * Note: these apply to WebGL content only. The CSS3D minimap is composited by
- * the browser from the camera fov alone — near/far do not clip it (F1 in the
+ * the browser from the camera fov alone — near/far do not clip it (also from the
  * same feedback doc).
  *
  * Module-private (no consumer outside this file): the values are pinned

@@ -187,7 +187,7 @@ describe('ImageQualityGate', () => {
     expect(gate.historyLength()).toBe(4);
   });
 
-  it('arms the blur check even when minSamples exceeds historySize (clamped — PR #124/#127 review)', () => {
+  it('arms the blur check even when minSamples exceeds historySize (clamped)', () => {
     // Why this test matters: the rolling history is capped at historySize, so
     // an unclamped minSamples > historySize could NEVER be reached — the blur
     // check silently never armed and every blurry frame passed forever.

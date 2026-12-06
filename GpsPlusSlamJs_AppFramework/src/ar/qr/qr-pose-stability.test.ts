@@ -1,5 +1,5 @@
 /**
- * QR pose stability — Step-0 reproduction tests (verify-first; D5, 2026-06-19).
+ * QR pose stability — Step-0 reproduction tests (verify-first, 2026-06-19).
  *
  * Why this test matters: a field tester reported the QR debug axes "jump" when
  * the phone is rotated. TWO distinct root causes produce that exact symptom, and

@@ -6,8 +6,8 @@ import { QR_CODE_ID_LENGTH, qrCodeId } from './qr-code-id.js';
 /**
  * A bare `fc.string()` draws short ASCII only — 200 samples yielded zero
  * non-ASCII characters — so a property claiming to cover surrogates, control
- * characters and long payloads over it was covering none of them (M-A review
- * finding 8). Probed against fast-check 4.8: 'grapheme' and 'binary' each
+ * characters and long payloads over it was covering none of them.
+ * Probed against fast-check 4.8: 'grapheme' and 'binary' each
  * produce non-ASCII in ~85% of samples, and 'binary' is what reaches lone
  * surrogates, which is where a hand-rolled UTF-8 encoder would diverge from
  * a standard one.
@@ -48,7 +48,7 @@ describe('qrCodeId properties', () => {
   });
 
   it('gives distinct ids to distinct texts', async () => {
-    // Why this test matters: DEC-2b rests on it. Two printed codes differing
+    // Why this test matters: the per-code id rests on it. Two printed codes differing
     // by one character must not share a level file. At 48 bits a genuine
     // collision here is a ~1e-14 event, so a failure means the truncation or
     // the digest changed, not bad luck.

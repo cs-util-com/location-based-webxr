@@ -33,7 +33,7 @@ describe('qrWorldPoseFromOdom — the basis factor is LEADING', () => {
   /**
    * Why these tests matter, and why they are DIRECTIONAL.
    *
-   * This composition is the one the capture-geo-join milestone got wrong: a
+   * This composition is the one the capture-geo-join once got wrong: a
    * trailing `WEBXR_TO_NUE` yawed every plane by 90 degrees, and the test
    * suite missed it because it asserted components of a mostly-identity
    * rotation instead of asserting where something POINTS. The input here is a
@@ -66,8 +66,8 @@ describe('qrWorldPoseFromOdom — the basis factor is LEADING', () => {
   });
 
   it('discriminates against the capture-join composition on a TILTED code', () => {
-    // Why this test matters, and why a tilted code specifically (M-A review
-    // finding 3): at identity rotation - and for any yaw-only rotation - the
+    // Why this test matters, and why a tilted code specifically:
+    // at identity rotation - and for any yaw-only rotation - the
     // join's trailing-basis form yields the SAME bearing as the correct one,
     // so the two identity cases above do not actually tell the two apart.
     // They diverge once the code is not upright about the vertical axis.
@@ -98,7 +98,7 @@ describe('qrWorldPoseFromOdom — the basis factor is LEADING', () => {
 
 describe('qrWorldPoseFromOdom — the alignment translation', () => {
   it('applies the alignment translation, not just its rotation', () => {
-    // Why this test matters (M-A review finding 4): every alignment matrix in
+    // Why this test matters: every alignment matrix in
     // this suite used to have a ZERO translation column, so a mint that
     // dropped or transposed that column passed the whole file. A real session
     // alignment translates by the distance between the odometry origin and
@@ -134,7 +134,7 @@ describe('mintQrLevel', () => {
   });
 
   it('mints coordinates that decode back to where the code actually is', () => {
-    // Why this test matters (M-A review finding 4): the suite asserted the
+    // Why this test matters: the suite asserted the
     // intermediate world pose and that the level "parses back", but nothing
     // checked the composition THROUGH the geo conversion. A sign flip or an
     // axis swap inside mintQrGeoPose would pass both.

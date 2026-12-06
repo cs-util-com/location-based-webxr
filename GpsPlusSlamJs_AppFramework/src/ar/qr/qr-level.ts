@@ -1,5 +1,5 @@
 /**
- * QR level-file loader — Phase 6 / §8 of the QR-code detection & tracking plan.
+ * QR level-file loader, from the QR-code detection & tracking plan.
  *
  * The printed QR encodes only a short URL; everything else lives in the level
  * file fetched from that URL: the physical QR size (drives `solvePnP` + the size
@@ -21,12 +21,12 @@ import type { QrGeoPose } from './qr-gps-vote.js';
 /**
  * A validated QR level file.
  *
- * Both `physicalSizeM` and `geo` are OPTIONAL (Note 3 of the follow-up plan:
+ * Both `physicalSizeM` and `geo` are OPTIONAL (by design:
  * flat optionals + a capability model, not a discriminated union). Their
  * PRESENCE gates which capabilities activate, and the use-cases are combinable:
  * - `geo` present → the high-weight GPS vote (`buildQrGpsVotes`) runs.
  * - `physicalSizeM` present → size is authored; otherwise it must be MEASURED
- *   first (Note 4 depth path) before size-dependent features (PnP solve, vote)
+ *   first (the depth path) before size-dependent features (PnP solve, vote)
  *   unlock. See the size lifecycle in `state/qr-detected-slice.ts`.
  * - neither → a debug/observe or trigger-only level (still keyed by payload).
  */
@@ -38,12 +38,12 @@ export interface QrLevel {
     physicalSizeM?: number;
     /** Absolute geo pose of the QR center + heading. Optional — geo-less levels skip the vote. */
     geo?: QrGeoPose;
-    /** How trustworthy the minted `geo` is (QR-pose plan M1) — recorded at
+    /** How trustworthy the minted `geo` is (QR-pose plan) — recorded at
      *  authoring time so viewers and the field validation can attribute
      *  error instead of guessing. Optional; validated when present. */
     mintQuality?: QrMintQuality;
   };
-  /** AR content to instantiate (format deferred — plan §12). Opaque here. */
+  /** AR content to instantiate (format deferred). Opaque here. */
   content?: unknown;
 }
 
@@ -76,7 +76,7 @@ export interface QrMintQuality {
   /** Spread of the measured physical size (m). Non-negative. */
   physicalSizeSpreadM?: number;
 
-  // Owner decision D31 (2026-10-02). Absent in levels minted before it, and
+  // The uncertain-heading marker (2026-10-02). Absent in levels minted before it, and
   // whenever the mint did not know the extent: absent means UNKNOWN, never
   // "settled", so a reader must not default either field.
 

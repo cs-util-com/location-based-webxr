@@ -7,7 +7,7 @@ codec output (A2–A4) in the QR payload-compression benchmark.
 URL-safe: output survives `encodeURIComponent` unchanged, but lowercase
 letters and `_` keep the QR encoder in byte mode (8 bits/char) — the
 benchmark compared this against the QR-alphanumeric transports; the
-URL-safe one that survived P5 is [base32up.ts](base32up.ts.md).
+URL-safe one that survived the benchmark is [base32up.ts](base32up.ts.md).
 
 ## Public API
 

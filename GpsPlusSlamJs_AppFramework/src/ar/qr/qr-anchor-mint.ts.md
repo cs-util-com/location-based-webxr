@@ -11,14 +11,14 @@ honest refusal.
 - `DEFAULT_MAX_FIXED_ROTATION_SPREAD_DEG`, `DEFAULT_RECENCY_HALF_LIFE_S` —
   both **guesses until the field probe measures them**.
 - `QR_MINT_HEADING_UNCERTAIN_EXTENT_M = 10` - the GPS extent (m) under which
-  a level is saved but marked `headingUncertain` (owner decision D31); the
+  a level is saved but marked `headingUncertain` (saved, because refusing it would lose a short session); the
   measured reason and the swept values (5 / 10 / 15 m) are in its doc comment.
 - `qrMintHeadingMarker(gpsExtentM): { alignmentGpsExtentM?, headingUncertain? }`
-  - THE D31 marker rule, for any level composed through an alignment with
+  - THE uncertain-heading marker rule, for any level composed through an alignment with
     that session GPS extent: both fields for a finite, non-negative extent
     (`headingUncertain` when under the threshold), nothing otherwise (absent =
     unknown). This mint uses it, and so does the Tour Viewer's authoring
-    settle when it re-mints a code through its own pick (review R7 of D33:
+    settle when it re-mints a code through its own pick (
     one rule, not a copy).
 - `maxPairwiseRotationDeg(rotations): number` — the outlier-inclusive
   cross-sighting rotation disagreement.
@@ -36,7 +36,7 @@ quality }` or `{ ok: false, reason, detail }`.
     through the newest sighting's own snapshot. Its zero, sample count and
     accuracy are the ones the level records. Optional, so a caller without a
     live session still mints.
-  - **The uncertain-heading marker (D31).** When that alignment is the one
+  - **The uncertain-heading marker.** When that alignment is the one
     used and carries a finite, non-negative `gpsExtentM`, the level's
     `mintQuality` gets `alignmentGpsExtentM` and `headingUncertain`
     (`extent < QR_MINT_HEADING_UNCERTAIN_EXTENT_M`; exactly 10 m is not
@@ -53,7 +53,7 @@ quality }` or `{ ok: false, reason, detail }`.
     at the top of the function, BEFORE the refusal paths, so the bug cannot
     hide behind "those sightings were unusable anyway" and surface only on the
     sessions that would otherwise have succeeded.
-    - Why loud rather than a silent fallback (PR #390 review): `0` gives the
+    - Why loud rather than a silent fallback: `0` gives the
       newest sighting a `NaN` weight and every older one `0`, and a negative
       value can give `Infinity`. `weightedMedian` drops all of those and falls
       back to the unweighted median — so the weighting silently does not run,
@@ -70,7 +70,7 @@ quality }` or `{ ok: false, reason, detail }`.
   documented as the max angle among the **inliers** to its robust mean, with a
   12° inlier threshold. A poster re-hung at 20° is discarded as an outlier
   there, so the reported spread stays _small_ — which would make this gate
-  blind to precisely the case it exists to catch. (Cold review, blocker 3.)
+  blind to precisely the case it exists to catch.
   `aggregateQrPose` remains correct and is still used **within** a burst.
 - **The gate runs in the ODOMETRY frame**, so GPS never enters it: what is
   measured is SLAM drift plus real movement, not alignment churn.
@@ -80,12 +80,12 @@ quality }` or `{ ok: false, reason, detail }`.
 - **Every sighting is placed through ONE alignment**: the caller's
   `currentAlignment` when it describes the sightings' odometry segment, else
   the newest sighting's own snapshot. WHICH alignment the Recorder passes is
-  owner decision D28, revised 2026-10-02 (`qr-mint-alignment-tracker.ts`):
-  the FIRST MATURE alignment (40 m of session GPS extent, D34) at or after the
+  decided on 2026-10-02 (`qr-mint-alignment-tracker.ts`):
+  the FIRST MATURE alignment (40 m of session GPS extent) at or after the
   code's last sighting; before maturity the alignment at save; after a
   frame change the one the code's segment closed with.
-  - **This superseded DEC-3** (each sighting through the alignment as it
-    stood AT that sighting, the owner's original call), by the owner's
+  - **This superseded the per-sighting rule** (each sighting through the alignment as it
+    stood AT that sighting, the original rule), by a
     decision of 2026-10-02, on these measurements from
     `qr-anchor-mint.start-at-code.test.ts` (real store and solver, 40
     recordings per cell, walks 15/30/60/120 m, 1-3 looks, yaw noise 1/3/5
@@ -96,7 +96,7 @@ quality }` or `{ ok: false, reason, detail }`.
       in the odometry frame, where the sightings DO agree). Per-sighting
       composition gave 72 degrees p50 (p90 about 160) whenever the code was
       seen in only one or two looks; one alignment gives 1.0-4.9 degrees p50
-      from 30 m walks up and 7-10 at 15 m. Same order as the M3a finding (89
+      from 30 m walks up and 7-10 at 15 m. Same order as the start-at-code spike (89
       degrees p50).
     - **Position.** A code seen only at the start: 2.9 m p50 before, 1.3 m
       now, at every walk length and yaw noise. Seen again later: 1.4-1.7 m
@@ -116,7 +116,7 @@ quality }` or `{ ok: false, reason, detail }`.
     fixes, not the walk behind them: with under 5 m of GPS extent at mint
     time the heading is 41 degrees p50 (151 p90), 5-10 m 7.3 / 22, 10-15 m
     3.5 / 8 (the `extent` sweep). Whether to refuse or flag below an extent
-    floor is open with the owner:
+    floor is still open:
     `../../../docs/2026-10-02-1552-qr-mint-yaw-observability-floor-followup.md`.
   - **Why the segment check.** After a tracking restart or a loop closure
     the live alignment describes another odometry frame, so placing older
@@ -124,9 +124,9 @@ quality }` or `{ ok: false, reason, detail }`.
     Recorder then passes the alignment the sightings' segment closed with
     (`qr-sighting-feeder.ts` keeps it at the frame change), so a
     start-at-code code followed by a restart is not sent back to its own
-    immature snapshot (milestone review M1).
+    immature snapshot.
   - **Why not the alignment at save for every code (a2, shipped for one
-    day; milestone review H1).** A code seen mid-recording and then walked
+    day).** A code seen mid-recording and then walked
     away from inherits all SLAM drift after its sighting, because the
     alignment at save describes the END of the walk (the solver is
     recency-weighted). Integrated drift, 30 recordings
@@ -134,18 +134,18 @@ quality }` or `{ ok: false, reason, detail }`.
     (0.5 % and 0.5 degree per 100 m), 8.6 / 11.6 m (1 %, 1 degree), 19.0 /
     21.5 m (2 %, 2 degrees), and 11.0 m walking 500 m out and back to the
     code; heading 3.5-7 degrees p50. Through the sighting's own snapshot
-    (DEC-3) it is 1.7-1.8 m and 1.5-2.7 degrees in every cell. The first
+    (the per-sighting rule) it is 1.7-1.8 m and 1.5-2.7 degrees in every cell. The first
     MATURE alignment at or after the last sighting (40-80 m of GPS extent)
     holds 1.1-1.7 m and 1.0-2.3 degrees there and stays within 0.3 degrees
     of the alignment at save for start-at-code recordings; a floor of 10-20 m
     is worse than that for those. 80 m shipped first (the session's
     recommendation: p90 heading 3-4 degrees at 2 % translation drift,
-    against 5-6 at 40 m); the owner lowered it to 40 m (D34, 2026-10-04) so
+    against 5-6 at 40 m); it was lowered to 40 m (2026-10-04) so
     short walks mature too, with the real-data sweep filed as the check;
     the shipped rows are in the header of
     `qr-anchor-mint.start-at-code.test.ts`.
 - **Position is recency-weighted; rotation is not.** The weighting is the
-  part of DEC-3 still in force, and its reason went with the per-sighting
+  part of the per-sighting rule still in force, and its reason went with the per-sighting
   alignment: it was "a later sighting carries a later, better alignment",
   and every sighting now shares one. What it still does is prefer the later
   viewpoints, which also carry more drift. In the sweep it changes nothing
@@ -154,7 +154,7 @@ quality }` or `{ ok: false, reason, detail }`.
   not weighted because the fixedness gate establishes agreement in the
   odometry frame, and through one alignment that is agreement in the world.
 - **The unweighted answer is returned alongside.** The half-life is a guess;
-  showing both is what lets the owner see on the phone whether the decision is
+  showing both is what lets the user see on the phone whether the decision is
   doing anything, instead of trusting it.
 - **A missing alignment is handled by construction, never by a cast** - the
   one alignment is chosen with its fields narrowed, because casting a null
@@ -239,7 +239,7 @@ suffix per sweep) when set, since vitest runs silent here.
 
 No fixtures required.
 
-The uncertain-heading marker (D31) has its own describe block in
+The uncertain-heading marker has its own describe block in
 `qr-anchor-mint.test.ts`: marked under 10 m, an explicit `false` at 80 m,
 the boundary (10 m not marked, 9.99 m marked), and nothing stamped for an
 unknown, non-finite or negative extent or for the sighting-snapshot

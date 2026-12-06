@@ -49,7 +49,7 @@ export function tourContentEntryName(id: string, extension: string): string {
       `tourContentEntryName: unsafe content id ${JSON.stringify(id)}`
     );
   }
-  // Only the media allowlist (`tour-media.ts`, tour kit plan K0): before
+  // Only the media allowlist (`tour-media.ts`): before
   // it, any 1-5 characters passed, `svg` and `html` included.
   if (tourMediaTypeOf(extension) === null) {
     throw new TypeError(

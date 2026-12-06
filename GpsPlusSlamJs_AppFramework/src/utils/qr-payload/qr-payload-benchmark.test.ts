@@ -15,19 +15,19 @@ import {
 /**
  * The QR payload-compression benchmark: the EXECUTABLE DOCUMENTATION of the
  * payload decision, trimmed to the winners plus their baselines - the full
- * A0–A7 matrix (including deflate/gzip/base45, all pruned) and the original H1–H5
+ * A0–A7 matrix (including deflate/gzip/base45, all pruned) and the original hypotheses'
  * verdicts are not kept here.
  *
- * What ships (P5 decision, EC Q metric per decision D2):
+ * What ships (the benchmark's decision, measured at EC Q, the print-robust level):
  * - pointer `?qr=`: A4 dictionary (v7 on C1/C2 vs raw's v8), raw URL stays
  *   accepted for hand-authored codes;
  * - pointer `/S/<BASE32>` upgrade: dict+deflate+base32 (v5 — two versions
  *   below the query form, ×1.32 scan distance) once the Cloudflare rewrite
  *   exists;
  * - inline: the dictionary codecs above; no dedicated binary envelope;
- * - A7 short id: owner-only convenience and the lower bound (decision D1).
+ * - A7 short id: a convenience for the project's own codes and the lower bound.
  *
- * Per decision D5 the decision pins below are the ONLY assertions — no
+ * By design the decision pins below are the ONLY assertions — no
  * snapshot of the numbers table. The table is logged (--silent=false).
  */
 
@@ -46,7 +46,7 @@ const C2 =
   'https://drive.google.com/file/d/1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUv/view?usp=sharing';
 /** C3: minimal inline envelope (one anchor, required fields only). */
 const C3 = '{"a":[{"lat":47.3769,"lon":8.5417,"alt":2}]}';
-/** C4: five anchors with names and non-default ui/s/r (H1's "does deflate ever win?"). */
+/** C4: five anchors with names and non-default ui/s/r ("does deflate ever win?"). */
 const C4 =
   '{"a":[' +
   '{"lat":47.376912,"lon":8.541694,"alt":2,"n":"Fountain","ui":2,"s":1.5,"r":45},' +
@@ -146,7 +146,7 @@ function cell(row: string, candidate: string): CellResult {
   return result;
 }
 
-/** Bits at EC Q — the primary decision metric (decision D2). */
+/** Bits at EC Q — the primary decision metric (print-robust). */
 function qBits(row: string, candidate: string): number {
   return cell(row, candidate).byEc.Q?.bits ?? Number.POSITIVE_INFINITY;
 }
@@ -174,7 +174,7 @@ beforeAll(async () => {
     matrix.set(row.key, rowResults);
   }
   // Readable report — suppressed by vitest's `silent: true`; run the file
-  // with `--silent=false` to print it (that output feeds the P5 findings doc).
+  // with `--silent=false` to print it (that output feeds the benchmark results doc).
   console.info(renderReport());
 });
 
@@ -230,9 +230,9 @@ describe('corpus preconditions', () => {
   });
 });
 
-// ——— Decision pins (P5) — the measured facts the shipped design rests on.
+// ——— Decision pins — the measured facts the shipped design rests on.
 // If any of these flips (new dictionary table, estimator fix, corpus
-// change), the P5 decision must be re-examined, not the assertion loosened.
+// change), the benchmark decision must be re-examined, not the assertion loosened.
 
 describe('decision pin — dictionary beats the raw pointer (why A4 ships)', () => {
   // Why this test matters: A4 only earns its forever-maintenance cost
@@ -243,7 +243,7 @@ describe('decision pin — dictionary beats the raw pointer (why A4 ships)', () 
   });
 });
 
-describe('decision pin — the /S/<BASE32> path form is a real upgrade (H3)', () => {
+describe('decision pin — the /S/<BASE32> path form is a real upgrade', () => {
   // Why this test matters: the uppercase path form costs infrastructure (a
   // Cloudflare rewrite rule), so it is worth it only when it wins at least one
   // full version over the query form. Measured: two versions (v5 vs v7).
@@ -253,10 +253,10 @@ describe('decision pin — the /S/<BASE32> path form is a real upgrade (H3)', ()
   });
 });
 
-describe('H4 — indirection dominates every compression scheme (kept from P4)', () => {
+describe('indirection dominates every compression scheme', () => {
   // Why this test matters: A7 is the reference lower bound (never the sole
-  // shipped shape per decision D1) — every codec is judged by its distance
-  // to this yardstick.
+  // shipped shape: it serves only the project's own codes) — every codec is
+  // judged by its distance to this yardstick.
   it('the short-id URL needs the lowest version of the whole benchmark at EC Q', () => {
     const idVersion = qVersion('C5', 'A7-id');
     for (const [rowKey, candidates] of matrix) {

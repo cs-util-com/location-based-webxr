@@ -1,7 +1,7 @@
 /**
  * QR size from depth — unit tests.
  *
- * Why this test matters: this is the measuring stage of the Note 3 size
+ * Why this test matters: this is the measuring stage of the size
  * lifecycle. The estimator must recover a known printed size from depth-
  * unprojected corners (metric scale, no solvePnP), score a clean read high and
  * a noisy/non-square read low, and the accumulator must only promote a size to
@@ -339,7 +339,7 @@ describe('createQrSizeAccumulator', () => {
   });
 });
 
-describe('createQrSizeAccumulator — lifelong robust refinement (WS-B)', () => {
+describe('createQrSizeAccumulator — lifelong robust refinement', () => {
   // Deterministic LCG-based noise so the convergence behaviour is reproducible.
   function noisyStream(truth: number, sigma: number, n: number): number[] {
     let rng = 0x9e3779b1;

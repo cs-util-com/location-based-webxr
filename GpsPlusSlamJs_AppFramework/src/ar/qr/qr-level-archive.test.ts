@@ -62,7 +62,7 @@ describe('isWritableQrLevelId', () => {
     // added to prevent.
     // `'a\\b'`, not `'a\b'`: in a JS string literal the latter is a
     // BACKSPACE character, so the backslash the rule and the sidecar both
-    // name explicitly was never actually tested (M1/M3 review #6).
+    // name explicitly was never actually tested.
     for (const bad of ['', '../evil', 'a/b', 'a\\b', 'a b', 'a?b']) {
       expect(isWritableQrLevelId(bad), bad).toBe(false);
       expect(() => qrLevelEntryName(bad), bad).toThrow(TypeError);
@@ -148,7 +148,7 @@ describe('parseQrLevelEntries', () => {
   });
 });
 
-// Added after the M-A milestone review (finding 2): the reader anchored on
+// The reader anchored on
 // `^qr/` while its two siblings in the tour session deliberately tolerate a
 // wrapping folder, so a re-zipped or cloud-downloaded archive lost ONLY its
 // QR levels — surfacing as "this code has no level", a failure that looks

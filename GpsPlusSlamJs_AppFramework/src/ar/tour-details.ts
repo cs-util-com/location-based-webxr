@@ -1,14 +1,14 @@
 /**
- * A tour's details (tour editor plan 2026-10-17-1816, W2, D15): the words
+ * A tour's details (tour editor plan 2026-10-17-1816): the words
  * and the picture a visitor meets before the tour starts, beside its
  * `title` - a `description`, a `cover` (the id of one of the tour's own
  * images) and a `contact` (an e-mail address or a web link), shown by the
  * visitor's error messages.
  *
  * Kept apart from `tour-manifest.ts` so a later format version (stations
- * as parents, the plan's W3) reads the same fields with the same parsers:
+ * as parents) reads the same fields with the same parsers:
  * each takes the raw value and, for the cover, the set of image ids the
- * caller's own structure names (plan review 2 #10).
+ * caller's own structure names.
  *
  * The details are cosmetic, so a READER never fails a tour over one: a
  * value that does not pass is dropped, with its reason, and the tour opens
@@ -109,7 +109,7 @@ function trimmedText(
 
 /** A tour's name as an editor takes it: trimmed, non-empty, at most
  *  {@link TOUR_TITLE_MAX_CHARS}. Both apps' name fields use it (the tour
- *  editor's D30 parity), so the phone and the desktop count alike; the
+ *  editor's phone and desktop parity), so the phone and the desktop count alike; the
  *  manifest's reader does not (a longer title is kept, trimmed). */
 export function checkTourTitle(value: unknown): TourDetailCheck {
   return trimmedText(value, 'title', TOUR_TITLE_MAX_CHARS);
@@ -176,7 +176,7 @@ export function checkTourCover(
 /** Where a contact leads: `mailto:` for an e-mail address, the link as
  *  the URL parser reads it otherwise (`https:example.org` is
  *  `https://example.org/`: given as it was typed, a page resolved it
- *  against itself, M4a review #4); null for a value
+ *  against itself); null for a value
  *  {@link checkTourContact} refuses. */
 export function tourContactHref(contact: string): string | null {
   const checked = checkTourContact(contact);

@@ -1,5 +1,5 @@
 /**
- * Tests for createDepthGridLookup — bilinear depth over the sampler grid (WS-A).
+ * Tests for createDepthGridLookup — bilinear depth over the sampler grid.
  *
  * Why this matters: the QR size measurer samples depth at arbitrary interior
  * points across a (possibly sub-grid-cell) QR. Nearest-neighbour snapping made

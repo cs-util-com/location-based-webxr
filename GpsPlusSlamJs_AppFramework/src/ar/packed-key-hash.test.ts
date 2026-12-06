@@ -1,7 +1,7 @@
 /**
  * PackedKeyHash unit + property tests.
  *
- * Why this test matters (2026-07-17 perf loop, iteration 2): the smooth
+ * Why this test matters (2026-07-17 performance pass): the smooth
  * mesher's hot loops (occupied-membership, dual-vertex welding) run on this
  * open-addressed hash instead of Map/Set. Its contract must be EXACTLY
  * "Map<number, number> for packed cell keys with values ≥ 0" — a probe-chain

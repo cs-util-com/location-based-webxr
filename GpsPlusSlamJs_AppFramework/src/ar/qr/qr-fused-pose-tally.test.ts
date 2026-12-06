@@ -1,11 +1,11 @@
 /**
- * The lock counts of a fused QR pose stream (QR near-frontal pose plan §66).
+ * The lock counts of a fused QR pose stream (QR near-frontal pose plan).
  *
  * Why these tests matter: the QR demo's `?qrperf` report and the
  * TourViewer's debug readout both say why a code was not stable, and the
- * owner compares those numbers across builds and apps. They must count by
+ * team compares those numbers across builds and apps. They must count by
  * ONE rule: above all, a lock whose newest detection did not
- * advance (an ignored native frame, plan §54) is a re-read and counts
+ * advance (an ignored native frame) is a re-read and counts
  * nothing else, or every such frame would add a lock and a reason twice.
  */
 import { describe, expect, it } from 'vitest';
@@ -60,7 +60,7 @@ describe('createFusedPoseTally', () => {
     });
   });
 
-  // Plan §57 #6: the same epoch and an EQUAL newest timestamp.
+  // The same epoch and an EQUAL newest timestamp.
   it('counts a lock whose newest detection did not advance as a re-read, and nothing else', () => {
     const t = createFusedPoseTally();
     expect(t.add(result({ newestTimestamp: 100 }))).toBe(true);
@@ -84,7 +84,7 @@ describe('createFusedPoseTally', () => {
     expect(t.summary().reReads).toBe(0);
   });
 
-  // An evaluation after a tracking restart sees no entries (plan §67 #7):
+  // An evaluation after a tracking restart sees no entries:
   // it is a lock with reason `views`, and also counted apart, so a readout
   // can tell "too few views" from "nothing in this frame yet".
   it('counts an empty (unknown) result as a views lock and as empty', () => {

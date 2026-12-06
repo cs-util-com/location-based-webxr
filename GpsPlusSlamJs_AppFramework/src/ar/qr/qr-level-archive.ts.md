@@ -12,8 +12,7 @@ that app's DOM code. Nothing tied them together. A second writer — the
 recorder's zip contributor — makes that split untenable, because a drift
 between the two does not raise an error: the authored level simply becomes
 invisible. Decision record:
-the recorder qr anchor authoring plan
-§3 M-A.
+the recorder qr anchor authoring plan.
 
 ## Public API
 

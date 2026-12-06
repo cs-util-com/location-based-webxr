@@ -74,7 +74,7 @@ describe('resolveQrPayload — round-trips the real encoder', () => {
   });
 });
 
-describe('resolveQrPayload — the Drive short form (Tour Viewer r820 feedback R5)', () => {
+describe('resolveQrPayload — the Drive short form (Tour Viewer feedback)', () => {
   // Why: `?qr=D/<id>` prints a Drive tour one QR version smaller than the
   // full link (v6 against v7-8 at EC Q, measured 2026-10-12). Printed codes
   // open gps.csutil.com, i.e. `main`, so the READER ships before any code

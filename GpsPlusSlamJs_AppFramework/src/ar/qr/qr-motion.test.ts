@@ -1,10 +1,10 @@
 /**
- * The QR motion detector (QR near-frontal pose plan §26): per code and
+ * The QR motion detector (QR near-frontal pose plan): per code and
  * independently, whether it is being MOVED and whether it is being TURNED,
  * from the same joint solve the fused window uses.
  *
  * Why these tests matter: the fused pose combines views as if the code were
- * still. A hand-held code breaks that, and the owner wants the four states
+ * still. A hand-held code breaks that, and the app needs the four states
  * (still, moving, turning, moving + turning) told apart reliably - above all
  * a still code must read "still" while the CAMERA walks around it, or every
  * static anchor would lose its fused pose.
@@ -200,7 +200,7 @@ describe('measureQrMotion limits', () => {
   });
 });
 
-describe('createQrMotionTracker (persistence, owner §26: ~0.5 s)', () => {
+describe('createQrMotionTracker (persistence, ~0.5 s)', () => {
   // A state must show in 4 consecutive detections before the mode changes,
   // in both directions - one noisy frame (a corner-order flip) must not
   // flip the mode.
@@ -244,12 +244,12 @@ describe('createQrMotionTracker (persistence, owner §26: ~0.5 s)', () => {
     expect(states.every((s) => s === 'still')).toBe(true);
   });
 
-  // The owner's first constraint (§26): a still code keeps today's
+  // The first constraint: a still code keeps today's
   // stability. Measured 2026-09-25 over 10 seeds x 40 detections: at 1 px
   // of corner noise a few SINGLE detections cross the thresholds and the
   // persistence absorbs every one; from 1.5 px a few runs leak (2/400 at
   // persistence 4) and at 2 px it breaks - the phone test decides where
-  // real corners sit (plan §26).
+  // real corners sit.
   it('keeps a still code still under 1 px of corner noise', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const tracker = createQrMotionTracker();
@@ -291,7 +291,7 @@ describe('createQrMotionTracker (persistence, owner §26: ~0.5 s)', () => {
   });
 });
 
-describe('createQrMotionTracker edge cases (milestone review 2026-09-25)', () => {
+describe('createQrMotionTracker edge cases', () => {
   // The store rebuilds every entry object when its detections array
   // changes (a prune, a history cap) without a new detection; the corners
   // are passed through by reference. Such a re-read is not a detection.
@@ -376,7 +376,7 @@ describe('createQrMotionTracker edge cases (milestone review 2026-09-25)', () =>
   });
 });
 
-describe('measureQrMotion window gap (PR #497 review)', () => {
+describe('measureQrMotion window gap', () => {
   // The motion window must break at the same time gap as the fused window
   // it cuts: comparing the newest detection with ones from before a long
   // pause would read a code carried away meanwhile as a jump.
@@ -392,7 +392,7 @@ describe('measureQrMotion window gap (PR #497 review)', () => {
   });
 });
 
-describe('measureQrMotion code size on screen (plan §34 R1)', () => {
+describe('measureQrMotion code size on screen', () => {
   // Field tests read the signals per size band: the newest view's mean
   // edge length comes with every reading.
   it('reports the newest view edge length in px', () => {
@@ -419,7 +419,7 @@ describe('measureQrMotion code size on screen (plan §34 R1)', () => {
   });
 });
 
-describe('motion detector with corner-order flips (plan §39 F0c)', () => {
+describe('motion detector with corner-order flips', () => {
   // Pins what TODAY's detector does with flipped frames on a still code.
   const shift = (c: readonly Point2[], k: number): Point2[] =>
     [0, 1, 2, 3].map((i) => c[(i + k) % 4]!);
@@ -442,8 +442,8 @@ describe('motion detector with corner-order flips (plan §39 F0c)', () => {
     }
   });
 
-  // KNOWN DEFECT (probe 2026-09-25; pinned by its size since milestone
-  // review 2026-09-25 #5 - an it.fails passes on ANY failure): a two-frame
+  // KNOWN DEFECT (probe 2026-09-25; pinned by its size since
+  // 2026-09-25 - an it.fails passes on ANY failure): a two-frame
   // flip gives FOUR turning candidates in a row - the two flipped frames,
   // then two clean frames judged against a rest that holds them - so a
   // still code reads "turning" briefly and the fused window is cut. A fix
@@ -457,8 +457,8 @@ describe('motion detector with corner-order flips (plan §39 F0c)', () => {
   });
 });
 
-describe('motion detector with native frames of an ordered code (plan §54, §55)', () => {
-  // Why these tests matter: on r736 A a relabelled native frame gave a
+describe('motion detector with native frames of an ordered code', () => {
+  // Why these tests matter: in a field test a relabelled native frame gave a
   // 116 px turn signal and 1.6 s of false "turning" on a still wall code.
   // A native frame of a code whose order is known must not be read at all.
   const shift = (c: readonly Point2[], k: number): Point2[] =>
@@ -483,7 +483,7 @@ describe('motion detector with native frames of an ordered code (plan §54, §55
     }
   });
 
-  // Review §55 #4: the filter must run inside update(), or a caller that
+  // The filter must run inside update(), or a caller that
   // passes the raw list re-measures the same window on a native newest
   // entry and steps persistence again.
   it('reads a native newest entry as a re-read of the last ordered one', () => {

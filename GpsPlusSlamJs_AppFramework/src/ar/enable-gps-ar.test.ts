@@ -8,7 +8,7 @@ import {
 import type { PermissionStatus } from '../sensors/permission-checker';
 
 // Why this test matters:
-// The "Enable GPS AR" seam (Decision B3) is the reusable permission/enter-AR
+// The "Enable GPS AR" seam is the reusable permission/enter-AR
 // orchestration the example's button drives. It is headless and DI-based on
 // purpose so we can prove — without WebXR/GPS hardware — that:
 //  * the DEFAULT path is the *minimal* permission set (no depth/camera probe),
@@ -18,7 +18,6 @@ import type { PermissionStatus } from '../sensors/permission-checker';
 //    the durable `running`/`error` final state, on BOTH the success and the
 //    denied path;
 //  * sensor watches and `initAR` (incl. the `requestHitTest` opt-in) are wired.
-// See plan 2026-06-03-threejs-arbutton-minimal-ar-example-user-feedback §5 Step 1.
 
 const granted: PermissionStatus = { supported: true, granted: true };
 const denied: PermissionStatus = {
@@ -232,8 +231,8 @@ describe('createEnableGpsArController — enable() success path', () => {
     );
   });
 
-  // Why this test matters: since the pre-init setter fold (surface-reduction
-  // step 1) the ONLY way a controller-driven app can wire tracking/depth/etc.
+  // Why this test matters: since the pre-init setter fold (the surface
+  // reduction) the ONLY way a controller-driven app can wire tracking/depth/etc.
   // is the `callbacks` option — every app-provided field must reach initAR
   // unchanged. The single exception is `onSessionEnd`, which the controller
   // wraps (session-end awareness; the app's own callback is chained — see the
@@ -799,8 +798,7 @@ describe('createEnableGpsArController — disable()', () => {
 // only stopper and the app never calls it on a system end). The controller now
 // wraps `config.callbacks.onSessionEnd` before forwarding to initAR: while
 // `running` it stops the watches and returns to `ready`; the app's own
-// callback is always chained. Found by the 2026-07-18 simplify-loop survey
-// (Area 4b — see the findings doc).
+// callback is always chained. Found by a 2026-07-18 code survey.
 describe('createEnableGpsArController — session end (system or external)', () => {
   /** Enable with both watches and hand back the wrapped onSessionEnd. */
   async function enableAndCaptureSessionEnd(
@@ -910,7 +908,7 @@ describe('createEnableGpsArController — session end (system or external)', () 
   });
 
   /**
-   * Why this test matters (Tour Viewer M5a milestone review #3): the same
+   * Why this test matters: the same
    * rollback must not tell the APP its session ended - enable() reports a
    * failure, so the app never had a session. Chained regardless, the Tour
    * Viewer ran its whole session-end teardown and ended a creator visit that
@@ -953,7 +951,7 @@ describe('createEnableGpsArController — session end (system or external)', () 
   });
 });
 
-// Why (QR-first plan 2026-10-14-0445 §7 #10, §8 Q-QF-1; M1b-1): a tour whose
+// Why: a tour whose
 // positions come from its printed codes must run for a visitor who declines
 // location. The codes-only mode asks for no location permission and starts
 // no GPS watch - so neither prompt nor watch can stop or slow AR - while the
@@ -1017,7 +1015,7 @@ describe('createEnableGpsArController — codes-only mode (location: none)', () 
     });
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/location/);
-    // Refused BEFORE any permission is asked for (M1b-1 review #5).
+    // Refused BEFORE any permission is asked for.
     expect(deps.requestGeolocationPermission).not.toHaveBeenCalled();
     expect(deps.requestOrientationPermission).not.toHaveBeenCalled();
     expect(deps.initAR).not.toHaveBeenCalled();

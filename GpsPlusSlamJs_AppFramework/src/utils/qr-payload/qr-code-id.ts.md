@@ -8,8 +8,7 @@ file inside a tour zip — from the code's own decoded text.
 A tour zip can serve several printed codes at once. Each needs its own
 `qr/<id>.json`, and the id comes from the code rather than from a number the
 author has to track. Decision record:
-the recorder qr anchor authoring plan
-§3 M-A (DEC-2, DEC-2b).
+the recorder qr anchor authoring plan.
 
 ## Public API
 

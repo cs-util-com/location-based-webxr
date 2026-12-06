@@ -1,5 +1,5 @@
 /**
- * QR pose math — Phase 1 of the QR-code detection & 3D-tracking plan.
+ * QR pose math, from the QR-code detection & 3D-tracking plan.
  *
  * Pure, device-free, OpenCV-free transforms shared by every later phase:
  * - object-point builder for a centered planar square (the `solvePnP` model),
@@ -309,7 +309,7 @@ export function signedQuadArea(corners: readonly Point2[]): number {
 
 /**
  * The code's size on screen: the mean length of the quad's four edges, px
- * (plan §34 R1: what every pixel signal and gate is judged against). Null
+ * (what every pixel signal and gate is judged against). Null
  * for anything but four finite corners.
  */
 export function meanEdgePx(corners: readonly Point2[]): number | null {
@@ -402,7 +402,7 @@ export function reprojectionErrorPx(
  * Rotate a vector by a unit quaternion in FULL double precision. (The core
  * library carries the same expansion as a module-PRIVATE helper,
  * `orientation-heading.ts`'s `rotateVectorByQuat` — deliberately not
- * importable since quality-review A-7, hence this per-package
+ * importable since the 2026-07-10 code-health pass, hence this per-package
  * deliberate copy (shared-helper rule); both files cross-reference so a third copy is never
  * re-derived.)
  *

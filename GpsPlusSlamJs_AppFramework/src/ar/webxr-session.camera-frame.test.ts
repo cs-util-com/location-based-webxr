@@ -1,8 +1,8 @@
 /**
  * Camera-frame delivery through the real `initAR` frame loop (QR perf plan
- * 2026-09-23, M4 review finding 1).
+ * 2026-09-23).
  *
- * Why these tests matter: M4's whole claim is that a delivered
+ * Why these tests matter: the whole claim is that a delivered
  * `CapturedCameraFrame` carries the camera pose of the SAME XR frame whose
  * camera image was blitted. The controllers only pass that pose through, so
  * the session is the one place the pairing can go wrong - and before this file
@@ -204,7 +204,7 @@ describe('initAR camera-frame delivery', () => {
   });
 
   /**
-   * Why this test matters (summary follow-up 6): the consumer hooks travel
+   * Why this test matters: the consumer hooks travel
    * through `startCameraFrameCapture` into the source and the blit. Dropping
    * one in that plumbing would pass every unit test of the parts, and a hook
    * that outlived its capture run would veto or time the next consumer's frames.

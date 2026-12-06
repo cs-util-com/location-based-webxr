@@ -1,7 +1,7 @@
 /**
  * Scene Node Name Constants Tests
  *
- * Why this test matters: R4 — scene-node names were scattered as raw
+ * Why this test matters: scene-node names were scattered as raw
  * string literals across 10+ production and test files. These constants
  * provide compile-time safety; a typo becomes a build error instead of
  * a silent null from getObjectByName().

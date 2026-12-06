@@ -1,5 +1,5 @@
 /**
- * The parallax size's per-view solve cache (QR size consensus plan §12 #6).
+ * The parallax size's per-view solve cache (QR size consensus plan).
  *
  * Why this test matters: a caller re-reads a code's entries after every
  * detection, and `selectQrFusedEntries` builds NEW entry objects each time

@@ -267,7 +267,7 @@ describe('camera-blit-capture', () => {
       });
 
       /**
-       * Why this test matters (occupancy-grid port plan Iter 8):
+       * Why this test matters (per-point RGB voxel colour):
        * The RGB voxel-coloring path needs the raw readback buffer without
        * the JPEG encode. captureToPixels must run the same blit pipeline
        * (set texture → render to RT → readPixels) and hand back the buffer
@@ -334,7 +334,7 @@ describe('camera-blit-capture', () => {
 
     describe('captureToRgba', () => {
       /**
-       * Why this test matters (B2 / QR detection):
+       * Why this test matters (QR detection):
        * QR detection needs top-left-origin RGBA without the lossy JPEG
        * round-trip. captureToRgba must run the blit, then apply the SAME
        * vertical flip the JPEG encoder uses (readPixels is bottom-row-first),
@@ -399,7 +399,7 @@ describe('camera-blit-capture', () => {
       });
 
       /**
-       * Why these tests matter (QR perf instrument, plan M2): the blit +
+       * Why these tests matter (QR perf instrument): the blit +
        * synchronous readback and the JS flip copy are the two capture stages
        * only the framework can time. The timing callback must report both, per
        * capture, and the default path (no callback) must not even read the
@@ -441,7 +441,7 @@ describe('camera-blit-capture', () => {
         }
       });
 
-      // Why this matters (M4 review #9): the timing hook is a diagnostic. A
+      // Why this matters: the timing hook is a diagnostic. A
       // throwing hook must not turn every capture into 'no frame' - that would
       // stop QR detection while still paying for each readback.
       it('still returns the frame when the timing callback throws', () => {
@@ -813,7 +813,7 @@ describe('camera-blit-capture', () => {
       });
 
       /**
-       * Why this test matters (PR #379 review):
+       * Why this test matters:
        * the guard rejected non-finite but not non-INTEGER dimensions.
        * `resizeIfNeeded` is documented to RETURN FALSE when its dimensions
        * are invalid - the one contract a public setter has - but a
@@ -846,7 +846,7 @@ describe('camera-blit-capture', () => {
        * Why this test matters:
        * The guard was `newWidth <= 0 || newHeight <= 0`, which is FALSE for
        * NaN — the exact form removed from `computeCaptureSize` in this same
-       * file, and missed here (PR #375 review). NaN or Infinity reached
+       * file, and missed here. NaN or Infinity reached
        * `renderTarget.setSize` and `new Uint8Array(w * h * 4)`, the latter
        * throwing or allocating nothing useful. The existing tests pinned
        * only `0`, which is the one invalid value the old guard did catch.
@@ -1072,7 +1072,7 @@ describe('camera-blit-capture', () => {
 
   describe('computeAspectFitSize', () => {
     /**
-     * Why this test matters (B2 Option 1 — aspect-correct QR blit):
+     * Why this test matters (aspect-correct QR blit):
      * A 4:3 camera must NOT be squashed into a square (which would stretch the
      * QR for the detector). The longer edge is fixed at maxEdge; the shorter
      * edge scales to preserve aspect.
@@ -1111,12 +1111,12 @@ describe('camera-blit-capture', () => {
     });
 
     /**
-     * Why this test matters (WS-C detection-resolution sweep):
+     * Why this test matters (detection-resolution sweep):
      * `captureSize` is the QR-detection lever — the longer-edge blit budget the
      * BarcodeDetector sees. The on-device sweep varies it across {512, 768,
      * 1024}; lock that each candidate stays aspect-correct (long edge == size,
      * 4:3 short edge = 3/4·size) so a bigger budget puts more pixels on a small
-     * QR without ever stretching it. See the thin-demo/size plan WS-C.
+     * QR without ever stretching it.
      */
     it('keeps each sweep-candidate capture size aspect-correct (4:3)', () => {
       expect(computeAspectFitSize(640, 480, 512)).toEqual({

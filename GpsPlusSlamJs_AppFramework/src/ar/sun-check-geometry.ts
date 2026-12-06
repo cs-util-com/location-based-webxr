@@ -1,5 +1,5 @@
 /**
- * The pure geometry of the AR sun check (plan 2026-09-24-0100, M1): where the
+ * The pure geometry of the AR sun check (plan 2026-09-24-0100): where the
  * real sun is in the GPS world, where a camera's centre ray points, and how
  * far apart the two are, split into a HEADING and an ELEVATION error.
  *
@@ -200,9 +200,9 @@ export function alignmentYawDeg(m: readonly number[]): number {
  * offset `(uDeg, vDeg)` in the anchor's tangent plane (gnomonic: straight
  * lines stay straight), `u` toward increasing azimuth, `v` up. The offset is
  * a true angle ON THE AXES only (u = 0 or v = 0); a diagonal gnomonic offset
- * is slightly shorter, so rings use a polar form (the marker milestone).
+ * is slightly shorter, so rings use a polar form (see `sun-marker.ts`).
  *
- * The tangent basis (plan §3.3, review finding 2): `east_t` points toward
+ * The tangent basis: `east_t` points toward
  * increasing azimuth, `(−sin a, 0, cos a)`, which equals `normalize(s × up)`
  * for every |e| < 90° and stays defined at the zenith; `up_t = east_t × s`
  * points up. The reverse orders mirror every tick.

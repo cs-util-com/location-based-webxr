@@ -15,7 +15,7 @@
  * timestamp". The QR observation stays pure-raw and carries NO depth; the depth
  * grid lives in its own recorded stream (`recordDepthSample`), the single source
  * of truth for ALL sizing algorithms (so a denser/sub-pixel sizing variant can
- * still be re-tested from a recording). See the plan §3 / §6.
+ * still be re-tested from a recording).
  *
  * This module lives in `ar/` (not `state/`) and is purely structural — it never
  * imports the `qrDetected` slice, so the `ar → state` cycle stays open. The slice
@@ -41,10 +41,11 @@ import {
 } from './qr-size-measurer.js';
 
 /**
- * One RAW QR observation — the authoritative recorded shape (D-A). Everything
- * the derive layer needs to recompute size + pose is here EXCEPT depth (injected
- * via `resolveDepthAt`). Structural on purpose: the slice's `QrDetectionEntry`
- * supplies these fields; this module never imports the slice.
+ * One RAW QR observation — the authoritative recorded shape: the recording
+ * keeps raw input, never derived values. Everything the derive layer needs to
+ * recompute size + pose is here EXCEPT depth (injected via `resolveDepthAt`).
+ * Structural on purpose: the slice's `QrDetectionEntry` supplies these fields;
+ * this module never imports the slice.
  */
 export interface RawQrObservation {
   /** Decoded payload (text/URL) — also the marker key. */
@@ -64,13 +65,13 @@ export interface RawQrObservation {
    * MUST share the depth stream's clock, which is EPOCH ms
    * (`DepthSample.timestamp = performance.timeOrigin + frameTs`); the RAW recorder
    * path stamps the frame's epoch capture time (`performance.timeOrigin +
-   * xrTime`, QR perf plan M4), NOT relative `performance.now()`, or the
-   * `≤` join in {@link deriveQrSizeM} never matches. See open topic A.
+   * xrTime`, QR perf plan), NOT relative `performance.now()`, or the
+   * `≤` join in {@link deriveQrSizeM} never matches.
    */
   timestamp: number;
   /**
-   * Where the corner order came from, when the producer said (plan §60,
-   * b4b-2); absent in recordings made before it.
+   * Where the corner order came from, when the producer said (added
+   * later); absent in recordings made before it.
    */
   orderSource?: CornerOrderSource;
 }
@@ -208,7 +209,7 @@ export function deriveSolvedQrPose(
  * measurer and replays the WHOLE observation history on every call; driven by a
  * store subscriber that fires on every action, that is O(history) per action and
  * caused an on-device framerate ramp-down once the per-marker ring filled
- * (perf-degradation follow-up; open topic D). This deriver instead keeps one
+ * (found in a performance investigation). This deriver instead keeps one
  * persistent size measurer and folds in **only observations newer than the last
  * fold** — O(1) per new detection, matching the demo's incremental accumulator.
  *
@@ -225,7 +226,7 @@ export interface IncrementalQrPlacement {
   /**
    * Fold any observations newer than the last fold for `text`, then return the
    * current best-effort placement (or `null` when not yet sizeable / PnP-rejected).
-   * **F1 (memo):** if the newest observation's timestamp is unchanged since the
+   * **Memo:** if the newest observation's timestamp is unchanged since the
    * last call, returns the cached placement WITHOUT folding or re-solving — so
    * unrelated store changes (depth, GPS) cost a `Map` lookup, not a re-derive.
    */
@@ -250,10 +251,10 @@ export function createIncrementalQrPlacement(
       const newestTs = observations[observations.length - 1]!.timestamp;
       const foldedTs = lastFoldedTs.get(text) ?? -Infinity;
 
-      // F1: nothing new for this marker → return the cached placement untouched.
+      // Nothing new for this marker → return the cached placement untouched.
       if (newestTs <= foldedTs) return lastPlacement.get(text) ?? null;
 
-      // F2: fold ONLY the observations newer than the last fold (each obs at most
+      // Fold ONLY the observations newer than the last fold (each obs at most
       // once across the marker's lifetime), each against its own as-of depth.
       // The cursor advances ONLY to the last observation we actually folded — an
       // observation whose as-of depth is not yet available (the depth stream is
