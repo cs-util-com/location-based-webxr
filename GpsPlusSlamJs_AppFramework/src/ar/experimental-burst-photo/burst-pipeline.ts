@@ -227,6 +227,8 @@ export function mergeBurst(
   const inputs: DrizzleInput[] = infos.map((info) => ({
     image: frames[info.index]!.image,
     transform: info.transform,
+    // A frame nothing could place is not a view of the reference scene.
+    weight: info.method === 'none' ? 0 : 1,
     gain: exposureMatch ? info.gain : 1,
   }));
   const merged = drizzle(inputs, {

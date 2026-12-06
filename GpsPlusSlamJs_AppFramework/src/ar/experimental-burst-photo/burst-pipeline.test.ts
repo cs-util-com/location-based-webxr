@@ -179,3 +179,28 @@ describe('mergeBurst', () => {
     ]);
   });
 });
+
+describe('mergeBurst with a frame it cannot place', () => {
+  // Why this test matters: a frame that neither the image nor a pose can
+  // place (a pan mid-burst, a garbage readback) is not a view of the
+  // reference scene. Merged at the identity it would lay a ghost over the
+  // result, so it must be left out, and reported as unplaced.
+  it('leaves an unplaced frame out of the merge', () => {
+    const { frames, truths } = burst(4, 4, 21);
+    const unseeded = frames.map((f) => ({ image: f.image }));
+    const smooth = createFloatImage(96, 96, 1);
+    for (let i = 0; i < smooth.data.length; i++) {
+      smooth.data[i] = 60 + 0.8 * (i % 96);
+    }
+    const good = mergeBurst(unseeded, { keepFraction: 1 });
+    const withBad = mergeBurst([...unseeded, { image: smooth }], {
+      keepFraction: 1,
+    });
+    expect(withBad.frames.find((f) => f.index === 4)?.method).toBe('none');
+    const truth = renderTexture(96, 96, truths[good.reference]!);
+    expect(withBad.reference).toBe(good.reference);
+    expect(psnr(withBad.image, truth, { margin: 8 })).toBeGreaterThan(
+      psnr(good.image, truth, { margin: 8 }) - 0.1
+    );
+  });
+});

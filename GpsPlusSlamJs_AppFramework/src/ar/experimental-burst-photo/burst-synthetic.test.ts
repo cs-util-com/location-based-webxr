@@ -13,6 +13,7 @@ import {
   runBurstExperiment,
 } from './burst-synthetic.js';
 import { mulberry32 } from '../../utils/mulberry32.js';
+import { renderTexture } from './burst-test-texture.js';
 
 const ID = { dx: 0, dy: 0, rotationRad: 0 };
 
@@ -147,5 +148,21 @@ describe('runBurstExperiment', () => {
     }
     expect(a.registrationErrorPx).toBeGreaterThanOrEqual(0);
     expect(a.kept).toBe(2);
+  });
+});
+
+describe('the fixtures stay deterministic', () => {
+  // Why this test matters: the sweep's means rest on every frame being
+  // repeatable from its seed. Noise without a seeded rng must be an error,
+  // not a silent fall back to Math.random.
+  it('refuses noise without an rng', () => {
+    const scene = makeScene({ width: 16, height: 16, seed: 2 });
+    expect(() => renderFrame(scene, { toScene: ID, noiseSigma: 2 })).toThrow(
+      RangeError
+    );
+    expect(() => renderTexture(16, 16, ID, { noiseSigma: 2 })).toThrow(
+      RangeError
+    );
+    expect(renderFrame(scene, { toScene: ID }).width).toBe(16);
   });
 });

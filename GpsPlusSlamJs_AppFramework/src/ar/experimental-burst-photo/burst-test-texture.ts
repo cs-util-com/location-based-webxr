@@ -53,7 +53,11 @@ export function renderTexture(
 ): FloatImage {
   const img = createFloatImage(width, height, 1);
   const sigma = options.noiseSigma ?? 0;
-  const rng = options.rng ?? Math.random;
+  const rng = options.rng;
+  if (sigma > 0 && !rng) {
+    throw new RangeError('renderTexture: noiseSigma > 0 needs a seeded rng');
+  }
+  const draw = rng ?? (() => 0);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const [sx, sy] = applyTransform(
@@ -65,8 +69,8 @@ export function renderTexture(
       );
       let v = textureAt(sx, sy, options.phaseShift);
       if (sigma > 0) {
-        const u1 = Math.max(rng(), 1e-12);
-        const u2 = rng();
+        const u1 = Math.max(draw(), 1e-12);
+        const u2 = draw();
         v += sigma * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
       }
       img.data[y * width + x] = v;

@@ -39,3 +39,5 @@ registered average that removes noise.
 - `burst-drizzle.test.ts` - a lone frame unchanged, four quarter-pixel
   frames recovering a 2x grid exactly, holes taking the fill, weight and
   gain, the error cases.
+- `burst-drizzle.property.test.ts` - identity drops keep their full area
+  and a flat scene stays flat, over random sizes, scales and drop sizes.

@@ -40,7 +40,9 @@ alone. The measured answer is in the findings doc next to the plan.
    (`registerFrame`), seeded with the pose transform relative to the
    reference when both frames have one.
 3. Exposure gains and the drizzle merge on all channels, holes filled from
-   the bicubic upscale of the reference.
+   the bicubic upscale of the reference. A frame placed `none` (no peak,
+   no seed) is left out at weight 0: at the identity it would lay a ghost
+   over the result.
 4. Optional unsharp mask.
 
 ## Invariants & assumptions

@@ -20,7 +20,9 @@ merge needs to gain detail instead of blurring.
   reference. `method` is `image` (registered), `seed` (weak peak, the seed
   kept) or `none` (weak peak, no seed: the identity).
 - `exposureGain(reference, frame, frameToRef, windowSize = 256)` - the
-  reference mean over the warped frame mean on the centre window.
+  reference mean over the warped frame mean on the centre window; 1 when
+  a mean is not positive or the ratio leaves [0.5, 2] (a failed frame,
+  whose gain would saturate the merge).
 
 ## How it works
 

@@ -205,15 +205,14 @@ registration error.
   about 50 to 200 ms. The time scales with pixels times kept frames. The
   lab page reports what the phone takes.
 
-## What the experiment says about the agent-built feature
+## What the sweep adds over a single measurement
 
-- The tests that failed first found two real faults in the first
-  registration: plain phase correlation pulled every shift towards zero,
-  and an 8-tone test texture made phase correlation ill-posed. Both are
-  fixed, and each fix is described in `burst-registration.ts.md`.
-- The sweep found where the merge does harm (clean frames, a sharp lens,
-  pose-only placement). A single-point check at the baseline would have
-  hidden all three.
+- Plain phase correlation pulls every shift towards zero, and a texture of
+  a few pure tones makes it ill-posed; `burst-registration.ts.md`
+  describes what each costs and how it is handled.
+- The sweep is what shows where the merge does harm: clean frames, a sharp
+  lens, pose-only placement. A single point at the baseline shows none of
+  the three.
 
 ## Follow-ups (not done here)
 

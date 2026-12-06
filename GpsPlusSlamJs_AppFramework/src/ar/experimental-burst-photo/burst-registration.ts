@@ -302,10 +302,16 @@ function mean(img: FloatImage): number {
   return s / img.data.length;
 }
 
+/** The exposure ratio one burst can have; outside it the gain is 1. */
+const MIN_GAIN = 0.5;
+const MAX_GAIN = 2;
+
 /**
  * Exposure gain of `frame` against `reference` over the centre window
  * after `frameToRef`: the reference mean over the warped frame mean, 1
- * when either mean is not positive.
+ * when either mean is not positive or the ratio leaves [0.5, 2] (exposure
+ * inside one burst does not swing further; a larger ratio is a failed
+ * frame, and its gain would saturate the merge).
  */
 export function exposureGain(
   reference: FloatImage,
@@ -318,7 +324,9 @@ export function exposureGain(
     cropImage(reference, win.x0, win.y0, win.size, win.size)
   );
   const frameMean = mean(warpWindow(frame, frameToRef, win));
-  return frameMean > 0 && refMean > 0 ? refMean / frameMean : 1;
+  if (!(frameMean > 0) || !(refMean > 0)) return 1;
+  const gain = refMean / frameMean;
+  return gain >= MIN_GAIN && gain <= MAX_GAIN ? gain : 1;
 }
 
 /** Solve the 3x3 system m x = b by Cramer's rule; null when singular. */
