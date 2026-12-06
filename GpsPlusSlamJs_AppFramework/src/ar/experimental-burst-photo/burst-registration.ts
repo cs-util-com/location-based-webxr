@@ -94,24 +94,30 @@ function windowedSpectrum(
   return [re, im];
 }
 
-/** One band-limited phase correlation pass between two spectra. */
-function correlateSpectra(
+/** Signed frequency of bin k of n, as a share of the Nyquist frequency. */
+function signedFrequency(k: number, n: number): number {
+  return (k > n / 2 ? k - n : k) / (n / 2);
+}
+
+/**
+ * The whitened cross-power spectrum conj(A) * B / |conj(A) * B| inside the
+ * band limit (zero outside it and where the magnitude vanishes), and the
+ * number of bins set.
+ */
+function whitenedCrossPower(
   a: Spectrum,
   b: Spectrum,
   w: number,
   h: number
-): PhaseCorrelation {
+): { re: Float64Array; im: Float64Array; bins: number } {
   const n = w * h;
   const re = new Float64Array(n);
   const im = new Float64Array(n);
   let bins = 0;
   for (let i = 0; i < n; i++) {
-    const kx = i % w;
-    const ky = Math.floor(i / w);
-    const ux = (kx > w / 2 ? kx - w : kx) / (w / 2);
-    const uy = (ky > h / 2 ? ky - h : ky) / (h / 2);
+    const ux = signedFrequency(i % w, w);
+    const uy = signedFrequency(Math.floor(i / w), h);
     if (Math.hypot(ux, uy) > BAND_LIMIT) continue;
-    // conj(A) * B, normalised to unit magnitude
     const cr = a[0][i]! * b[0][i]! + a[1][i]! * b[1][i]!;
     const ci = a[0][i]! * b[1][i]! - a[1][i]! * b[0][i]!;
     const mag = Math.hypot(cr, ci);
@@ -120,6 +126,18 @@ function correlateSpectra(
     im[i] = ci / mag;
     bins += 1;
   }
+  return { re, im, bins };
+}
+
+/** One band-limited phase correlation pass between two spectra. */
+function correlateSpectra(
+  a: Spectrum,
+  b: Spectrum,
+  w: number,
+  h: number
+): PhaseCorrelation {
+  const n = w * h;
+  const { re, im, bins } = whitenedCrossPower(a, b, w, h);
   if (bins === 0) return { dx: 0, dy: 0, peak: 0, bins: 0 };
   ifft2dInPlace(re, im, w, h);
   let best = 0;
@@ -141,6 +159,45 @@ function correlateSpectra(
   };
 }
 
+function assertWindows(fixed: FloatImage, moving: FloatImage): void {
+  const { width: w, height: h } = fixed;
+  const ok =
+    isPow2(w) &&
+    isPow2(h) &&
+    sameSize(fixed, moving) &&
+    fixed.channels === 1 &&
+    moving.channels === 1;
+  if (!ok) {
+    throw new RangeError(
+      `phaseCorrelate: needs two equal one-channel power-of-two windows, got ${w}x${h} and ${moving.width}x${moving.height}`
+    );
+  }
+}
+
+function sameSize(a: FloatImage, b: FloatImage): boolean {
+  return a.width === b.width && a.height === b.height;
+}
+
+/** Both one channel and of one size. */
+function sameLumaShape(a: FloatImage, b: FloatImage): boolean {
+  return sameSize(a, b) && a.channels === 1 && b.channels === 1;
+}
+
+/** Write moving(x - d) into `out` (the window's size), bilinear. */
+function shiftBack(
+  moving: FloatImage,
+  dx: number,
+  dy: number,
+  out: Float64Array
+): void {
+  const { width: w, height: h } = moving;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      out[y * w + x] = sampleBilinear(moving, x + 0.5 - dx, y + 0.5 - dy);
+    }
+  }
+}
+
 /**
  * Phase correlation of two equal power-of-two one-channel windows (Hann
  * windowed, band-limited). Returns the shift d with
@@ -155,20 +212,9 @@ export function phaseCorrelate(
   fixed: FloatImage,
   moving: FloatImage
 ): PhaseCorrelation {
+  assertWindows(fixed, moving);
   const w = fixed.width;
   const h = fixed.height;
-  if (
-    !isPow2(w) ||
-    !isPow2(h) ||
-    moving.width !== w ||
-    moving.height !== h ||
-    fixed.channels !== 1 ||
-    moving.channels !== 1
-  ) {
-    throw new RangeError(
-      `phaseCorrelate: needs two equal one-channel power-of-two windows, got ${w}x${h} and ${moving.width}x${moving.height}`
-    );
-  }
   const a = windowedSpectrum(fixed.data, w, h);
   const first = correlateSpectra(a, windowedSpectrum(moving.data, w, h), w, h);
   let dx = first.dx;
@@ -176,11 +222,7 @@ export function phaseCorrelate(
   const back = new Float64Array(w * h);
   for (let pass = 1; pass < PASSES && first.bins > 0; pass++) {
     // moving(x - d) = fixed(x) once d is right; correlate the residual
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        back[y * w + x] = sampleBilinear(moving, x + 0.5 - dx, y + 0.5 - dy);
-      }
-    }
+    shiftBack(moving, dx, dy, back);
     const r = correlateSpectra(a, windowedSpectrum(back, w, h), w, h);
     dx += r.dx;
     dy += r.dy;
@@ -372,12 +414,7 @@ export function registerFrame(
   seed: BurstTransform | null,
   options: RegistrationOptions = {}
 ): Registration {
-  if (
-    reference.width !== frame.width ||
-    reference.height !== frame.height ||
-    reference.channels !== 1 ||
-    frame.channels !== 1
-  ) {
+  if (!sameLumaShape(reference, frame)) {
     throw new RangeError(
       'registerFrame: reference and frame must be one-channel images of one size'
     );

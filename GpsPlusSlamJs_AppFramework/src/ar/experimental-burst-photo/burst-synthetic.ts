@@ -17,7 +17,12 @@ import {
   type FloatImage,
 } from './burst-image.js';
 import { psnr, ssim } from './burst-metrics.js';
-import { mergeBurst, type BurstRegistrationMode } from './burst-pipeline.js';
+import {
+  mergeBurst,
+  type BurstFrame,
+  type BurstRegistrationMode,
+  type MergeBurstResult,
+} from './burst-pipeline.js';
 import { seededRandom } from './burst-test-texture.js';
 import {
   applyTransform,
@@ -170,47 +175,84 @@ export interface RenderOptions {
   readonly quantize?: boolean;
 }
 
+/** `RenderOptions` with every default filled in, plus the blur steps. */
+interface ResolvedRender {
+  readonly toScene: BurstTransform;
+  readonly scale: number;
+  readonly n: number;
+  readonly length: number;
+  readonly steps: number;
+  readonly ux: number;
+  readonly uy: number;
+  readonly sigma: number;
+  readonly rng: () => number;
+  readonly quantize: boolean;
+}
+
+function resolveRender(options: RenderOptions): ResolvedRender {
+  const length = options.blurLength ?? 0;
+  const angle = options.blurAngle ?? 0;
+  return {
+    toScene: options.toScene,
+    scale: options.scale ?? 1,
+    n: options.subsamples ?? 4,
+    length,
+    steps: length > 0 ? Math.max(2, Math.ceil(length * 2)) : 1,
+    ux: Math.cos(angle),
+    uy: Math.sin(angle),
+    sigma: options.noiseSigma ?? 0,
+    rng: options.rng ?? Math.random,
+    quantize: options.quantize ?? true,
+  };
+}
+
+/** Mean of the area samples and motion-blur steps of output pixel (u, v). */
+function pixelMean(
+  scene: SyntheticScene,
+  r: ResolvedRender,
+  u: number,
+  v: number
+): number {
+  const { n, scale, steps, length } = r;
+  let sum = 0;
+  for (let sb = 0; sb < n; sb++) {
+    for (let sa = 0; sa < n; sa++) {
+      const [px, py] = applyTransform(
+        r.toScene,
+        (u + (sa + 0.5) / n) / scale,
+        (v + (sb + 0.5) / n) / scale,
+        scene.width / 2,
+        scene.height / 2
+      );
+      for (let m = 0; m < steps; m++) {
+        const t = (steps === 1 ? 0 : (m + 0.5) / steps - 0.5) * length;
+        sum += sceneValue(scene, px + t * r.ux, py + t * r.uy);
+      }
+    }
+  }
+  return sum / (n * n * steps);
+}
+
+/** Add the noise, then round and clamp when quantising. */
+function sensorValue(value: number, r: ResolvedRender): number {
+  const noisy = r.sigma > 0 ? value + r.sigma * gauss(r.rng) : value;
+  return r.quantize ? Math.min(255, Math.max(0, Math.round(noisy))) : noisy;
+}
+
 /** One camera frame of the scene. */
 export function renderFrame(
   scene: SyntheticScene,
   options: RenderOptions
 ): FloatImage {
-  const scale = options.scale ?? 1;
-  const n = options.subsamples ?? 4;
-  const length = options.blurLength ?? 0;
-  const steps = length > 0 ? Math.max(2, Math.ceil(length * 2)) : 1;
-  const ux = Math.cos(options.blurAngle ?? 0);
-  const uy = Math.sin(options.blurAngle ?? 0);
-  const sigma = options.noiseSigma ?? 0;
-  const rng = options.rng ?? Math.random;
-  const quantize = options.quantize ?? true;
-  const cx = scene.width / 2;
-  const cy = scene.height / 2;
-  const out = createFloatImage(scene.width * scale, scene.height * scale, 1);
-  const count = n * n * steps;
+  const r = resolveRender(options);
+  const out = createFloatImage(
+    scene.width * r.scale,
+    scene.height * r.scale,
+    1
+  );
   for (let v = 0; v < out.height; v++) {
     for (let u = 0; u < out.width; u++) {
-      let sum = 0;
-      for (let sb = 0; sb < n; sb++) {
-        for (let sa = 0; sa < n; sa++) {
-          const [px, py] = applyTransform(
-            options.toScene,
-            (u + (sa + 0.5) / n) / scale,
-            (v + (sb + 0.5) / n) / scale,
-            cx,
-            cy
-          );
-          for (let m = 0; m < steps; m++) {
-            const t = (steps === 1 ? 0 : (m + 0.5) / steps - 0.5) * length;
-            sum += sceneValue(scene, px + t * ux, py + t * uy);
-          }
-        }
-      }
-      let value = sum / count;
-      if (sigma > 0) value += sigma * gauss(rng);
-      out.data[v * out.width + u] = quantize
-        ? Math.min(255, Math.max(0, Math.round(value)))
-        : value;
+      out.data[v * out.width + u] = sensorValue(pixelMean(scene, r, u, v), r);
     }
   }
   return out;
@@ -283,50 +325,97 @@ function score(image: FloatImage, truth: FloatImage, margin: number): Score {
   };
 }
 
-/** Render a burst, merge it at 1x and 2x and score everything against the truth. */
-export function runBurstExperiment(
-  config: BurstExperimentConfig = {}
-): BurstExperimentResult {
-  const width = config.width ?? 96;
-  const height = config.height ?? 96;
-  const count = config.frames ?? 8;
-  const spread = config.spreadPx ?? 2;
-  const maxRot = config.maxRotationRad ?? 0.002;
-  const blur = config.blurPx ?? 1;
-  const poseError = config.poseErrorPx ?? 1;
-  const seed = config.seed ?? 1;
-  const rng = seededRandom(seed * 7919 + 13);
-  const scene = cachedScene(width, height, config.opticalSigma ?? 0.5, seed);
+const EXPERIMENT_DEFAULTS: Required<BurstExperimentConfig> = {
+  width: 96,
+  height: 96,
+  frames: 8,
+  spreadPx: 2,
+  maxRotationRad: 0.002,
+  blurPx: 1,
+  noiseSigma: 3,
+  poseErrorPx: 1,
+  opticalSigma: 0.5,
+  keepFraction: 0.5,
+  registration: 'pose-seeded',
+  pixfrac: 0.7,
+  sharpenAmount: 0,
+  seed: 1,
+};
+
+/** The config with its defaults; a key given as `undefined` keeps the default. */
+function resolveExperiment(
+  config: BurstExperimentConfig
+): Required<BurstExperimentConfig> {
+  const given = Object.fromEntries(
+    Object.entries(config).filter(([, v]) => v !== undefined)
+  ) as Partial<BurstExperimentConfig>;
+  return { ...EXPERIMENT_DEFAULTS, ...given };
+}
+
+/** Render the burst: per frame its true transform, its image and a pose seed with error. */
+function renderBurst(
+  scene: SyntheticScene,
+  rng: () => number,
+  c: Required<BurstExperimentConfig>
+): { truths: BurstTransform[]; frames: BurstFrame[] } {
   const truths: BurstTransform[] = [];
-  const frames = [];
-  for (let k = 0; k < count; k++) {
+  const frames: BurstFrame[] = [];
+  for (let k = 0; k < c.frames; k++) {
     const truth = {
-      dx: (rng() - 0.5) * spread,
-      dy: (rng() - 0.5) * spread,
-      rotationRad: (rng() - 0.5) * 2 * maxRot,
+      dx: (rng() - 0.5) * c.spreadPx,
+      dy: (rng() - 0.5) * c.spreadPx,
+      rotationRad: (rng() - 0.5) * 2 * c.maxRotationRad,
     };
     truths.push(truth);
     const image = renderFrame(scene, {
       toScene: truth,
-      blurLength: blur * rng(),
+      blurLength: c.blurPx * rng(),
       blurAngle: rng() * Math.PI,
-      noiseSigma: config.noiseSigma ?? 3,
+      noiseSigma: c.noiseSigma,
       rng,
     });
     frames.push({
       image,
       seed: {
-        dx: truth.dx + poseError * gauss(rng),
-        dy: truth.dy + poseError * gauss(rng),
-        rotationRad: truth.rotationRad + 0.001 * poseError * gauss(rng),
+        dx: truth.dx + c.poseErrorPx * gauss(rng),
+        dy: truth.dy + c.poseErrorPx * gauss(rng),
+        rotationRad: truth.rotationRad + 0.001 * c.poseErrorPx * gauss(rng),
       },
     });
   }
+  return { truths, frames };
+}
+
+/** RMS placement error of the merged frames (the reference left out), pixels. */
+function placementError(
+  merged: MergeBurstResult,
+  truths: readonly BurstTransform[]
+): number {
+  const ref = merged.reference;
+  let sq = 0;
+  let placed = 0;
+  for (const f of merged.frames) {
+    if (f.index === ref) continue;
+    const rel = relativeTransform(truths[f.index]!, truths[ref]!);
+    sq += (f.transform.dx - rel.dx) ** 2 + (f.transform.dy - rel.dy) ** 2;
+    placed += 1;
+  }
+  return placed > 0 ? Math.sqrt(sq / placed) : 0;
+}
+
+/** Render a burst, merge it at 1x and 2x and score everything against the truth. */
+export function runBurstExperiment(
+  config: BurstExperimentConfig = {}
+): BurstExperimentResult {
+  const c = resolveExperiment(config);
+  const rng = seededRandom(c.seed * 7919 + 13);
+  const scene = cachedScene(c.width, c.height, c.opticalSigma, c.seed);
+  const { truths, frames } = renderBurst(scene, rng, c);
   const options = {
-    keepFraction: config.keepFraction ?? 0.5,
-    registration: config.registration ?? 'pose-seeded',
-    pixfrac: config.pixfrac ?? 0.7,
-    sharpenAmount: config.sharpenAmount ?? 0,
+    keepFraction: c.keepFraction,
+    registration: c.registration,
+    pixfrac: c.pixfrac,
+    sharpenAmount: c.sharpenAmount,
   };
   const m1 = mergeBurst(frames, { ...options, scale: 1 });
   const m2 = mergeBurst(frames, { ...options, scale: 2 });
@@ -339,21 +428,13 @@ export function runBurstExperiment(
     quantize: false,
   });
   const truth0 = renderFrame(scene, { toScene: truths[0]!, quantize: false });
-  let sq = 0;
-  let placed = 0;
-  for (const f of m1.frames) {
-    if (f.index === ref) continue;
-    const rel = relativeTransform(truths[f.index]!, truths[ref]!);
-    sq += (f.transform.dx - rel.dx) ** 2 + (f.transform.dy - rel.dy) ** 2;
-    placed += 1;
-  }
   return {
     first: score(frames[0]!.image, truth0, 8),
     single: score(frames[ref]!.image, truth1, 8),
     merged1x: score(m1.image, truth1, 8),
     bicubic2x: score(resizeBicubic(frames[ref]!.image, 2), truth2, 16),
     drizzle2x: score(m2.image, truth2, 16),
-    registrationErrorPx: placed > 0 ? Math.sqrt(sq / placed) : 0,
+    registrationErrorPx: placementError(m1, truths),
     kept: m1.kept.length,
     mergeMs1x: m1.timingsMs.total,
     mergeMs2x: m2.timingsMs.total,

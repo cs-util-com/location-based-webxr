@@ -63,28 +63,21 @@ export function transformFromPoses(
   height: number,
   sceneDepthM: number
 ): BurstTransform | null {
-  if (
-    !finiteAll([
-      ...refPose.position,
-      ...refPose.rotation,
-      ...framePose.position,
-      ...framePose.rotation,
-      intrinsics.fx,
-      intrinsics.fy,
-      intrinsics.cx,
-      intrinsics.cy,
-      width,
-      height,
-      sceneDepthM,
-    ]) ||
-    !(sceneDepthM > 0) ||
-    !(intrinsics.fx > 0) ||
-    !(intrinsics.fy > 0) ||
-    !(width > 0) ||
-    !(height > 0)
-  ) {
-    return null;
-  }
+  const finite = finiteAll([
+    ...refPose.position,
+    ...refPose.rotation,
+    ...framePose.position,
+    ...framePose.rotation,
+    intrinsics.fx,
+    intrinsics.fy,
+    intrinsics.cx,
+    intrinsics.cy,
+    width,
+    height,
+    sceneDepthM,
+  ]);
+  const positive = [sceneDepthM, intrinsics.fx, intrinsics.fy, width, height];
+  if (!finite || !positive.every((v) => v > 0)) return null;
   const qFrame = normalizeQuat(framePose.rotation);
   const qRef = normalizeQuat(refPose.rotation);
   if (!qFrame || !qRef) return null;
