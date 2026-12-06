@@ -142,8 +142,9 @@ const CLIMBS = [
   /^\s*\[[^\]]+\]:\s*<?((?:\.\.\/)+)/g,
   /(?<![\w-])href\s*=\s*["']?((?:\.\.\/)+)/gi,
 ];
-// A dated doc name (`YYYY-MM-DD-HHMM-<topic>-<type>.md`): it is a pointer to
-// a doc, and a doc that no file in the tree carries is a private one.
+// A dated doc file name (`YYYY-MM-DD-HHMM-<topic>-<type>.md`) that no file in
+// the tree carries: a pointer the reader cannot open. Only the full file name;
+// the bare dated stem is not matched yet (see the sidecar).
 const DATED_DOC = /(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}-[A-Za-z0-9-]+\.md(?![\w-])/g;
 
 /**
@@ -180,13 +181,19 @@ export function outsidePathKinds(text, file, packages, names = new Set()) {
   if (LIBRARY_FOLDER.test(text)) add('library folder');
   if (MACHINE_PATH.test(text)) add('machine path');
   const depth = file.split('/').length - 1;
-  for (const climb of CLIMBS) {
-    for (const [, ups] of text.matchAll(climb)) {
-      if (ups.length / 3 > depth) add('climbs out of the repository');
+  // Cheap prefilters, implied by the patterns: every climb needs a `../`
+  // and every dated doc name ends in `.md`. A pattern edit keeps that true.
+  if (text.includes('../')) {
+    for (const climb of CLIMBS) {
+      for (const [, ups] of text.matchAll(climb)) {
+        if (ups.length / 3 > depth) add('climbs out of the repository');
+      }
     }
   }
-  for (const [name] of text.matchAll(DATED_DOC)) {
-    if (!names.has(name)) add('doc not in the tree');
+  if (text.includes('.md')) {
+    for (const [name] of text.matchAll(DATED_DOC)) {
+      if (!names.has(name)) add('doc not in the tree');
+    }
   }
   return kinds;
 }

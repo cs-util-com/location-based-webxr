@@ -241,16 +241,19 @@ describe('the tree', () => {
   /** @type {Set<string>} */
   let packages;
   // Reads and matches every text file of the tree (about 10 000 files).
-  // Measured on an 8-core machine: about 5 s quiet, about 13 s with the whole
-  // repo-config suite on 4 workers plus six more scans running beside it, so
-  // the default hook timeout is too tight and 30 s keeps a 2x margin. The
-  // listing is under 0.3 s of that and must include untracked files, so the
-  // shared tracked-only listing would not shorten it; the time is the matching.
+  // Measured on an 8-core machine: about 4 s quiet, about 13 s with the whole
+  // repo-config suite on 4 workers plus six more scans beside it, and once
+  // 22 s for the whole test file on an otherwise busy machine. On the hosted
+  // CI runner the whole test file took about 3 s. So the default hook timeout
+  // is too tight, and 60 s keeps more than a 2x margin over the worst seen.
+  // The listing is under 0.3 s of that and must include untracked files, so
+  // the shared tracked-only listing would not shorten it; the time is the
+  // matching.
   beforeAll(() => {
     const files = listFiles(repoRoot);
     packages = packageFolders(files);
     hits = scanTree(files, repoRoot, readTracked);
-  }, 30_000);
+  }, 60_000);
 
   it('spells out no path into another repository or onto a machine', () => {
     // A hit names the file, the line and the kind: keep the fact the line
