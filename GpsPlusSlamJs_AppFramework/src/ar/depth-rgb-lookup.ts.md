@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Pure mapping from a depth point's normalized view coordinates onto a camera-frame RGBA readback buffer — the color half of the RGB voxel coloring (occupancy-grid port plan Iter 8). No THREE/DOM dependency.
+Pure mapping from a depth point's normalized view coordinates onto a camera-frame RGBA readback buffer — the color half of the RGB voxel coloring. No THREE/DOM dependency.
 
 ## Public API
 
@@ -12,7 +12,7 @@ Pure mapping from a depth point's normalized view coordinates onto a camera-fram
 ## Invariants & Assumptions
 
 1. **Y-flip lives here** — WebGL readback buffers are bottom-row-first while depth `screenY` is top-first; the lookup flips the row so callers never think about it.
-2. **View↔camera-image alignment is assumed** (Iter 8 field-verification item): normalized view coords are assumed to address the camera frame directly (true on ARCore). Any on-device correction (rotation, crop rect) belongs in THIS module so the convention stays in one place — mirroring how `depth-unprojection.ts` centralizes NDC flips.
+2. **View↔camera-image alignment is assumed** (still to verify on a device): normalized view coords are assumed to address the camera frame directly (true on ARCore). Any on-device correction (rotation, crop rect) belongs in THIS module so the convention stays in one place — mirroring how `depth-unprojection.ts` centralizes NDC flips.
 3. Defensive boundary: all bad input degrades to `null` (color-less points), never an exception into the XR frame loop.
 4. The lookup typically reads the INTERNAL buffer of `CameraBlitCapture.captureToPixels()` — valid only until the next capture; consume synchronously.
 

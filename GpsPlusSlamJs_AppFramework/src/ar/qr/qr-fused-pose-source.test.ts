@@ -1,6 +1,6 @@
 /**
- * The fused QR pose per code, for apps (QR near-frontal pose plan §60-§61,
- * b4b-3; moved here from the QR demo so the demo, the TourViewer and later
+ * The fused QR pose per code, for apps (QR near-frontal pose plan;
+ * moved here from the QR demo so the demo, the TourViewer and later
  * the recorder share ONE implementation).
  *
  * Why these tests matter: this is what an app shows and votes with. It must
@@ -123,7 +123,7 @@ describe('createFusedQrPoseSource', () => {
     expect(source.resolve('B')).toBeNull();
   });
 
-  // A TourViewer passes each code's printed size (plan §61 #8); the
+  // A TourViewer passes each code's printed size; the
   // options must reach that code's tracker and no other.
   it("hands each code's own options to its tracker", () => {
     const s = slice();
@@ -167,7 +167,7 @@ describe('createFusedQrPoseSource', () => {
     expect(solves).toBe(2);
   });
 
-  // Plan §30: ?qrperf times the fused/motion step. Re-reads hit the
+  // ?qrperf times the fused/motion step. Re-reads hit the
   // tracker's cache, so only a NEW evaluation is reported - with the time it
   // took on the given clock.
   it("reports each new evaluation's cost, never a cached re-read", () => {
@@ -188,7 +188,7 @@ describe('createFusedQrPoseSource', () => {
     expect(costs).toHaveLength(2);
   });
 
-  // Plan §66: the TourViewer keeps one tally per code from this callback,
+  // The TourViewer keeps one tally per code from this callback,
   // so it must say WHICH code was evaluated.
   it('names the code each new evaluation belongs to', () => {
     const s = slice();

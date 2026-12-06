@@ -4,7 +4,7 @@
  * Tests for user-facing XR error messages.
  *
  * Why these tests matter:
- * Field Test Readiness Issue #4 - When AR session fails to start,
+ * Field test readiness: when AR session fails to start,
  * users need specific guidance on what went wrong (camera denied,
  * ARCore missing, etc.) instead of a generic "Failed to start AR" message.
  *

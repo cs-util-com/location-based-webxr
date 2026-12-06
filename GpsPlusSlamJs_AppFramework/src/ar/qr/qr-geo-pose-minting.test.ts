@@ -10,9 +10,9 @@ import { mintQrGeoPose, type MintQrGeoPoseInput } from './qr-geo-pose-minting';
  * Why these tests matter: minting is the authoring half of the QR-pose loop —
  * the composed `QrGeoPose` is what every visitor's relocalization votes are
  * anchored to, forever, for that printed code. The silent failure modes the
- * reviews named must be pinned here: a frame mix-up (raw WebXR fed where
+ * code is prone to must be pinned here: a frame mix-up (raw WebXR fed where
  * GPS-world NUE is required), a wrong heading convention (local +x points
- * TOWARD `headingDeg`), and — caught by the M1 milestone review — an
+ * TOWARD `headingDeg`), and — caught later — an
  * altitude double-count (GPS-world Up IS absolute altitude in this stack;
  * adding a zero altitude on top shipped a several-hundred-metre vertical
  * error at synthetic-accuracy weight). The altitude test is therefore a
@@ -93,7 +93,7 @@ describe('mintQrGeoPose', () => {
   it('omits headingDeg for a poster tilted past the 3° vertical tolerance', () => {
     // Heading 40° composed with an 8° forward tilt (about the local x
     // axis): a COMPOSITE rotation exercising the quaternion cross-terms the
-    // single-axis cases cannot (milestone review #3).
+    // single-axis cases cannot.
     const h = verticalQuaternion(40);
     const t = (8 * Math.PI) / 180 / 2;
     const tilt: Quaternion = [Math.sin(t), 0, 0, Math.cos(t)];

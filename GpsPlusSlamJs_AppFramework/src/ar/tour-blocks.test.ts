@@ -917,7 +917,7 @@ describe("a model's views, notes, sections and clip", () => {
   });
 
   it('an empty note list reads as no notes, and an empty section list as no sections', () => {
-    // Why (a PR review finding): an absent section list is a working
+    // Why: an absent section list is a working
     // cutaway - one cut that turns to face the visitor - so an empty one
     // reads the same, as an empty note list reads as no notes, rather than
     // refusing the whole tour.

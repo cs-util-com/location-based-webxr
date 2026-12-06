@@ -8,7 +8,7 @@ import { solveQrPoseMultiView } from './qr-multi-view-pose';
 import { createQrMotionTracker } from './qr-motion';
 
 /**
- * Why this property matters (plan §26, owner: switch after ~4 detections,
+ * Why this property matters (switch after ~4 detections,
  * in both directions): the mode must change only after `persistence`
  * CONSECUTIVE detections agree, and always once they do - for ANY sequence
  * of raw candidates, not the few runs the unit tests pick. A debounce that

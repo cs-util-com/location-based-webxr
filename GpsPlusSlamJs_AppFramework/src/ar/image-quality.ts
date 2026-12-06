@@ -8,17 +8,17 @@
  * module: it is fully unit-testable with synthetic buffers, and the recorder's
  * `image-quality.worker.ts` is a thin shell that decodes a frame to pixels and
  * calls into these functions. Keeping the verdict/history policy here (rather
- * than inside the worker, as the original plan §8 sketched) honours the project
+ * than inside the worker, as the original design sketched) honours the project
  * rule that no untested logic ships: the worker is the device layer and is not
  * unit-built, so the median/threshold decision must live where tests can pin it.
  *
  * Metrics:
  *  - {@link sharpnessScore} — variance of the Laplacian over a grayscale buffer
  *    (the standard Pech-Pacheco focus measure). Scene-dependent in absolute
- *    terms, so the gate compares it RELATIVE to a rolling median (§5).
+ *    terms, so the gate compares it RELATIVE to a rolling median.
  *  - {@link meanLuminance} — mean Rec. 601 luma of an RGBA buffer. Near-zero ⇒
  *    black/empty frame; an absolute cutoff is safe because "black is black"
- *    regardless of scene texture (§5).
+ *    regardless of scene texture.
  *
  * @see ./capture-motion-gate.ts — the motion gate this builds on (same shape:
  *   a shared config type + a small stateful window + a pure decision).
@@ -63,7 +63,7 @@ export type BlurMetricId = (typeof BLUR_METRIC_IDS)[number];
  * config shapes that carry it — `ImageCaptureConfig` (what `ImageCaptureManager`
  * consumes) and `ImageCaptureOptions` (the persisted recorder options) — so the
  * one definition cannot drift between them, exactly as `MotionFilterConfig` is
- * shared (see `capture-motion-gate.ts` and the motion-gate follow-up §3).
+ * shared (see `capture-motion-gate.ts` and the motion-gate follow-up).
  */
 export interface QualityFilterConfig {
   /** Master switch for the image-quality gate. Default `false` (see below). */
@@ -72,13 +72,13 @@ export interface QualityFilterConfig {
    * Blur cutoff as a fraction `k` of the recent sharpness median: a frame is
    * judged blurry when its sharpness `< k · median(recent)`. ~0.5 is a sensible
    * start. Relative (not absolute) because variance-of-Laplacian is
-   * scene-dependent — a correctly-focused blank wall scores low (§5).
+   * scene-dependent — a correctly-focused blank wall scores low.
    */
   blurRelativeThreshold: number;
   /**
    * Absolute black cutoff on a 0–255 luma scale: a frame whose mean luminance is
    * below this is judged black/empty and dropped. Absolute is safe because black
-   * is black regardless of scene (§5). Supersedes the byte-size
+   * is black regardless of scene. Supersedes the byte-size
    * `MIN_VALID_IMAGE_BYTES` heuristic for correctness (kept as a cheap
    * pre-filter).
    */
@@ -102,7 +102,7 @@ export interface QualityFilterConfig {
 
 /**
  * Default image-quality configuration. **Enabled at k = 0.8 since 2026-08-20
- * (owner decision).** The thresholds are no longer placeholders: they come from
+ * (tuned on a labelled recording).** The thresholds are no longer placeholders: they come from
  * a benchmark against 156 hand-labelled frames (51 blurry / 63 blurry-a-bit /
  * 42 sharp) from `2026-07-11_12-44-13utc`, replayed through this gate across
  * k = 0.10–1.20.
@@ -121,8 +121,8 @@ export interface QualityFilterConfig {
  *   the cost, and the never-good fallback still saves a frame rather than
  *   starving the interval.
  * - **The labelled scene is INDOOR**, and this framework's domain is outdoors.
- *   Promotion was previously blocked on a second labelled recording; the owner
- *   accepted single-scene tuning on 2026-08-20 rather than keep a measured,
+ *   Promotion was previously blocked on a second labelled recording; single-scene
+ *   tuning was accepted on 2026-08-20 rather than keep a measured,
  *   near-costless improvement unused. If outdoor frames score systematically
  *   lower, the reject rate rises above 30 % and the practical symptom is a
  *   reduced capture rate — adjustable from the recorder's existing sliders.
@@ -496,7 +496,7 @@ export interface QualityVerdict {
 
 /**
  * The self-calibrating blur+blackness verdict, with the rolling sharpness
- * history that makes the blur check scene-relative (§5). Stateful but pure (no
+ * history that makes the blur check scene-relative. Stateful but pure (no
  * DOM/worker): one instance per recording session, fed each analysed frame's
  * metrics.
  *
@@ -510,7 +510,7 @@ export interface QualityVerdict {
  *  3. The non-black frame's sharpness is recorded into the rolling window
  *     (capped at `historySize`) so the median tracks the scene's texture level —
  *     including a genuinely softening scene, which gradually lowers the bar (the
- *     §10 "retry storm" regime where the fallback then guarantees progress).
+ *     "retry storm" regime where the fallback then guarantees progress).
  */
 export class ImageQualityGate {
   private readonly history: number[] = [];

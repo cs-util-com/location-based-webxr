@@ -11,8 +11,7 @@ frame composition and the level assembly — lived in the tour viewer. A second
 authoring surface (the recorder, minting from a whole recording) would
 otherwise copy both, and the composition is the single easiest thing in this
 stack to get wrong. Decision record:
-the recorder qr anchor authoring plan
-§3 M-A / M-C.
+the recorder qr anchor authoring plan.
 
 ## Public API
 
@@ -38,7 +37,7 @@ the recorder qr anchor authoring plan
     so `A·B·R_webxr = A·R_nue·B`). That is why the capture-time geo join
     composes the other way round.
   - Applying the join's form here yaws every anchor by 90°. That exact bug
-    shipped once in the join and was caught in review; do not "harmonise" the
+    shipped once in the join and was caught; do not "harmonise" the
     two compositions without re-reading this note.
 - **The tests are DIRECTIONAL, by design.** They assert where the code's local
   +x POINTS as a compass bearing, not the components of the quaternion.
@@ -46,7 +45,7 @@ the recorder qr anchor authoring plan
   yaw bug through. Hand-computed: an identity-rotated code with an identity
   alignment faces **east** (bearing 90), because `WEBXR_TO_NUE` maps WebXR +X
   to NUE +Z and NUE is North-Up-East.
-  - **Which test catches which mistake** (corrected by the M-A review, which
+  - **Which test catches which mistake** (corrected by a check that
     computed all four candidate forms): at identity rotation — and for any
     yaw-only rotation — the join's TRAILING form gives the same bearing as
     the correct one, so the identity bearing cases do **not** tell those two

@@ -9,7 +9,7 @@
  * This module holds ONLY the pure, stateless math (angle ÷ dt, distance ÷ dt).
  * The stateful policy (sliding window, glitch rejection, the capture decision)
  * lives in `ImageCaptureManager` and `capture-motion-gate.ts` — keeping the
- * reusable atom separate from the capture-specific policy (plan §4.1 "Scope").
+ * reusable atom separate from the capture-specific policy (its scope).
  *
  * Angular velocity reuses the shared `geodesicAngleRad` kernel rather than a
  * fresh `acos` (CLAUDE.md: search first, prefer refactor over re-implementation).
@@ -19,7 +19,7 @@ import { quat } from 'gl-matrix';
 import type { WebXRQuaternion, WebXRVec3 } from '../types/ar-types.js';
 import { geodesicAngleRad } from '../utils/geodesic-angle.js';
 
-// Module-level scratch quats (quality-review E-8): `angularVelocity` runs per
+// Module-level scratch quats : `angularVelocity` runs per
 // XR frame during capture and used to allocate two Float32Array quats per
 // call. Same convention as `camera-follower.ts`/`frame-conversions.ts`;
 // single-threaded, values fully consumed within the call.

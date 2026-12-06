@@ -2,7 +2,7 @@
  * Codec A4 of the QR payload-compression benchmark: a VERSIONED
  * static substitution dictionary — known long substrings (URL prefixes,
  * JSON envelope keys) collapse to single reserved bytes (0x01–0x1F) before
- * transport encoding. Hypothesis H2: on short URL pointers this beats
+ * transport encoding. Hypothesis: on short URL pointers this beats
  * generic deflate, which cannot amortise its header on < 150 chars.
  *
  * Wire layout: `[versionByte][body…]`, base64url-transported. Printed QR

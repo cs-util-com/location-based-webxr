@@ -3,7 +3,7 @@
 ## Purpose
 
 The reusable permission/enter-AR **orchestration** an app's "Enable GPS AR"
-button drives (Decision B3). It composes the framework's existing building
+button drives. It composes the framework's existing building
 blocks — WebXR support check, the individual permission requesters, the
 GPS/orientation watches and `initAR` — into one in-gesture sequence with an
 observable status. The app renders its **own** `<button>` over the state; the
@@ -24,7 +24,7 @@ framework does not own button DOM (unlike three.js' `ARButton`).
 - `EnableGpsArConfig.callbacks?: ArSessionCallbacks` — the per-session AR
   callbacks (tracking store, depth, image capture, `onFrame`, `onSessionEnd`)
   forwarded as `initAR`'s 4th argument. Since the framework folded its
-  pre-init setter exports into `initAR` (surface-reduction step 1), this option
+  pre-init setter exports into `initAR` (the surface reduction), this option
   is the ONLY way controller-driven apps wire those callbacks. Every field
   reaches `initAR` unchanged **except `onSessionEnd`, which the controller
   wraps** (see "Session-end awareness" below); the app's own callback is
@@ -40,7 +40,7 @@ controller to `ready` — see "Session-end awareness".
 
 ## Invariants & assumptions
 
-- **Session-end awareness (2026-07-18, simplify-loop Area 4b):** `enable()`
+- **Session-end awareness (2026-07-18):** `enable()`
   wraps `config.callbacks.onSessionEnd` before forwarding to `initAR`, so the
   controller observes the session ending on every path. While `running`, the
   wrapper stops the started watches and transitions to `ready` — without this
@@ -61,8 +61,8 @@ controller to `ready` — see "Session-end awareness".
   blocking — a non-`granted` status routes to `error` and `initAR` is never
   reached. Orientation is best-effort: a denial is ignored (the compass simply
   degrades; we still request it so iOS prompts inside the gesture).
-- **Codes-only mode (`config.location: 'none'`, QR-first plan
-  2026-10-14-0445 §7 #10):** no location permission is requested and no GPS
+- **Codes-only mode (`config.location: 'none'`):**
+  no location permission is requested and no GPS
   watch is started, even with `onGpsPosition` set; orientation, `initAR` and
   the orientation watch run as before. For an app whose content is placed by
   something other than GPS (the Tour Viewer's printed codes). The default
@@ -122,7 +122,7 @@ controller to `ready` — see "Session-end awareness".
   hand-rolled here; the semantics are pinned in `isolated-registry.test.ts`.
 - Uses the `PermissionStatus`-returning `requestOrientationPermission` from
   `sensors/permission-checker.ts`, **not** the legacy `boolean`-returning one in
-  `sensors/gps.ts` (plan §6.1 disambiguation).
+  `sensors/gps.ts`.
 
 ## Examples
 
@@ -173,8 +173,7 @@ callback chaining, no double-stop during `disable()`, and the rollback path's
 
 ## Related
 
-- Plan: the threejs arbutton minimal ar example user feedback
-  §5 Step 1, §6.1, §6.5.
+- Plan: the threejs arbutton minimal ar example user feedback.
 - [webxr-session.ts](./webxr-session.ts) — `initAR`, `endARSession`,
   `isWebXRSupported`, `SessionFeatureOptions`.
 - [gps.ts](../sensors/gps.ts) — `startGpsWatch`, `startOrientationWatch`,

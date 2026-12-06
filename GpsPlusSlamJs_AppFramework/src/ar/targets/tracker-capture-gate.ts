@@ -83,7 +83,7 @@ export interface TrackerCaptureGate {
   kindsFor(nowMs: number): readonly FrameRoute[];
 }
 
-/** The default budget k (the plan's 4.6). */
+/** The default budget k. */
 export const DEFAULT_TRACKER_BUDGET_K = 3;
 
 /**

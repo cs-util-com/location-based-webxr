@@ -26,7 +26,7 @@ authored. This is the **measuring stage** of the Note 3 size lifecycle.
     This is the **corner-only** path — now the measurer's _fallback_; it depends
     on the (noisy) corner depth reads.
 - `estimateQrSizeFromDepthDense(cornerScreens, samples, unprojector)` →
-  `{ sizeM, quality } | null` (WS-A, the **primary** path). Robustly fits the QR
+  `{ sizeM, quality } | null` (the **primary** path). Robustly fits the QR
   **plane** to many interior depth reads, then recovers the 4 corners by
   intersecting their pixel rays with that plane (a corner ray is obtained by
   unprojecting its screen point at two depths — no camera centre needed). Edge
@@ -50,7 +50,7 @@ authored. This is the **measuring stage** of the Note 3 size lifecycle.
   A robust running **median** over accepted observations, reporting a
   `QrSizeEstimate` with the lifecycle `status`. Options: `qualityThreshold`
   (0.8), `minSamples` (8), `maxSpreadM` (0.01 m), `maxSamples` (**unbounded by
-  default** — WS-B lifelong refinement; set a finite value only for a bounded
+  default** — lifelong refinement; set a finite value only for a bounded
   sliding window). `spreadM` is a robust confidence half-width (`1.4826·MAD/√N`)
   that TIGHTENS as samples accumulate, and `estimated` **latches** (it is a
   confidence signal, not terminal — a later noisy frame can't demote it).
@@ -70,10 +70,10 @@ authored. This is the **measuring stage** of the Note 3 size lifecycle.
   only strengthen the planarity check; a single bad interior read is skipped, not
   fatal.
 - **`estimated` gate:** `sampleCount ≥ minSamples` **and** `spreadM ≤ maxSpreadM`,
-  then **latched** (WS-B): once reached it stays `estimated` while refinement
+  then **latched**: once reached it stays `estimated` while refinement
   continues. This is the gate that later promotes a measured size to drive
   size-dependent features (PnP solve, geo vote).
-- **Lifelong refinement (WS-B):** the QR's physical size never changes, so the
+- **Lifelong refinement:** the QR's physical size never changes, so the
   accumulator keeps the full session history by default and the median tightens
   the longer the QR is seen. The median is robust to a minority of late outliers
   (a burst can't pull it); `spreadM` reports the shrinking confidence.
@@ -105,7 +105,7 @@ if (est.status === 'estimated') buildCube(est.estimateM!);
   report the width of rectangles of aspect 0.4-2.5 at quality ~1; a 2:1
   rectangle measured as a square scores below 0.8; an invalid aspect throws.
   `planar-target-aspect-one.golden.test.ts` - aspect 1 is unchanged, exactly.
-- WS-B lifelong cases: full history beyond 64 samples, the confidence half-width
+- Lifelong cases: full history beyond 64 samples, the confidence half-width
   tightens as N grows, a late outlier burst can't move the median, and
   `estimated` is retained (not demoted) once reached.
 

@@ -68,7 +68,7 @@ export {
   createIncrementalQrPlacement,
 } from './qr-derived-pose.js';
 
-// --- qr-debug-view (shared 3D debug axis+cube consumer, WS-5) ---
+// --- qr-debug-view (shared 3D debug axis+cube consumer) ---
 export { createQrDebugView, type QrDebugView } from './qr-debug-view.js';
 
 // --- qr-detection-controller (the thin geo-less RAW producer, D-X) ---
@@ -201,7 +201,7 @@ export {
   type QrParallaxSizeWindow,
 } from './qr-parallax-size-tally.js';
 
-// --- qr-motion (is the code being moved / turned; plan §26) ---
+// --- qr-motion (is the code being moved / turned) ---
 export {
   type QrMotionState,
   type QrMotionOptions,

@@ -61,8 +61,8 @@ function needsCentroids(mode: MeshMode): boolean {
  * so the buffers move (not copy) to the worker.
  *
  * `cells` may be the classic tuple array or an already-flat
- * `[x0,y0,z0, x1,y1,z1, …]` Int32Array (Step 1.3 of the 2026-07-03
- * long-session fps plan — `OccupancyGrid.getOccupiedCellsFlat` hands the
+ * `[x0,y0,z0, x1,y1,z1, …]` Int32Array (
+ * `OccupancyGrid.getOccupiedCellsFlat` hands the
  * snapshot over flat, deleting the tuple intermediate this function used to
  * re-flatten). A flat snapshot is used **zero-copy**: its buffer lands in
  * `transfer` and is DETACHED after posting — callers must pass a fresh array
@@ -161,7 +161,7 @@ export function runMeshRequest(request: MeshWorkerRequest): {
   // 'smooth' consumes the wire-format centroids array DIRECTLY (input-order
   // aligned — exactly how this function receives it), deleting the per-cell
   // key-map + callback + result-tuple plumbing from the hottest re-mesh loop
-  // (2026-07-17 perf loop, iteration 2). Other centroid-consuming modes
+  // (2026-07-17 performance pass). Other centroid-consuming modes
   // ('corner-fit') keep the callback adapter below.
   let getCellPoint: ((cell: GridCell) => Vector3 | null) | undefined;
   const pts = centroids;

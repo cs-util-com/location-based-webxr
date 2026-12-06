@@ -71,7 +71,7 @@ estimateQrSize('a'.repeat(1300), 'L'); // null — beyond v25
   example, remainder handling, optimal splits, UTF-8 costs, overflow/EC
   guards) plus the **oracle boundary test**: for every (version 1–25, EC,
   mode) the longest fitting single-mode string and its +1-char overflow must
-  make the `qrcode` package pick exactly the same version (decision D6:
+  make the `qrcode` package pick exactly the same version (by design:
   strict equality), and mixed-mode corpus-like strings must agree too.
 - `qr-size-estimator.property.test.ts` — totality/shape on arbitrary
   strings, append-monotonicity of bits and version, EC-level version

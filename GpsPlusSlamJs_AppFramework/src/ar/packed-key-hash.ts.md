@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Typed-array replacement for `Map<number, number>` / `Set<number>` in the occupancy-mesher hot loops (2026-07-17 perf loop, iteration 2). Profiling the production-default `'smooth'` surface-nets build showed ~65% of its time in Map/Set operations keyed by packed cell keys; together with the smooth builder's ordinal/incremental-key rewrite this table took the production re-mesh (`runMeshRequest`, 100k-cell corpus regime) from 331 to 101 ms (−69.5%) with byte-identical output (numbers in `occupancy-mesher.ts.md` §'smooth').
+Typed-array replacement for `Map<number, number>` / `Set<number>` in the occupancy-mesher hot loops (2026-07-17 performance pass). Profiling the production-default `'smooth'` surface-nets build showed ~65% of its time in Map/Set operations keyed by packed cell keys; together with the smooth builder's ordinal/incremental-key rewrite this table took the production re-mesh (`runMeshRequest`, 100k-cell corpus regime) from 331 to 101 ms (−69.5%) with byte-identical output (numbers in the 'smooth' section of `occupancy-mesher.ts.md`).
 
 ## Public API
 

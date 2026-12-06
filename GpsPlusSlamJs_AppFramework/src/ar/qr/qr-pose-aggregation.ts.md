@@ -11,14 +11,14 @@ the qr pose stabilization sliding window followup.
 ## Public API
 
 - `averageRotation(quats, options?) → { quat, inlierCount, maxAngleDeg } | null`
-  - Option R1: mode-finding reference → angle-thresholded inlier set → hemisphere-
+  - Mode-finding reference → angle-thresholded inlier set → hemisphere-
     aligned normalized-linear quaternion average → one refit pass.
   - `options.inlierAngleDeg` (default `DEFAULT_ROTATION_INLIER_ANGLE_DEG` = 12),
     `options.reference` (override the auto mode-finding reference).
   - `null` only for an empty input. `quat` is canonicalized to `w ≥ 0`.
 - `aggregateQrPose(poses, options?) → { pose, translationSpreadM, rotationSpreadDeg, inlierCount } | null`
   - Per-axis median position (lower-middle for even n, matching `medianQrPosition`)
-    - R1 rotation. `null` for an empty window.
+    - robust rotation. `null` for an empty window.
 - `evaluateQrPoseStability(poses, options?) → QrPoseStability`
   - Lifecycle `unknown → measuring → stable` over the last `window` poses.
   - `options`: `window` (8), `minObservations` (5), `maxTranslationSpreadM` (0.03),

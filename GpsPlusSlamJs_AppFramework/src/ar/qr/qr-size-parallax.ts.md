@@ -38,11 +38,11 @@ newestTimestamp }` (the window's time span, for independence), or `null` when th
 - **Bearing triangulation, not a regression** of positions on cameras: the
   regression is biased upward by tracker position jitter (errors in
   variables; +7 % on a 10 cm step at 1 cm jitter), the bearings are not
-  (plan §6 #2, §7). The bearing method is blind to walking straight at the
+  The bearing method is blind to walking straight at the
   code - the lateral gate refuses that walk.
 - **The lateral baseline** is the rms of the camera positions across the
   mean viewing direction: an even 30 cm step gives ~0.098 m. Measured
-  (plan §4, §7, 40 seeds): at +-0.5 cm / 0.2 deg tracker jitter, 30 cm steps
+  (40 seeds): at +-0.5 cm / 0.2 deg tracker jitter, 30 cm steps
   and 20 deg arcs give the size within ~1-2 % (median); a 10 cm step or a
   standing phone does not.
 - **The edge floor** (median 40 px) keeps out codes so small on screen that
@@ -50,13 +50,13 @@ newestTimestamp }` (the window's time span, for independence), or `null` when th
 - Each entry's own solve is cached on its CORNERS array (a `WeakMap`):
   `selectQrFusedEntries` builds new entry objects after every detection but
   keeps the corners by reference, so a caller re-reading a code's entries
-  pays for new detections only (plan §12 #6; a test counts the solves).
+  pays for new detections only (a test counts the solves).
 - Not modelled: the tracker's own SCALE error (a world a few percent too
   large makes the size a few percent too large - right for placement in that
   world), slow drift over the window (to be measured from a recorded
   still-code session), rolling shutter.
 - One payload printed at two sizes is one "code" to this function (the
-  slice merges them): the size is then meaningless (plan §6 #13).
+  slice merges them): the size is then meaningless.
 
 ## Example
 

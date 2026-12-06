@@ -2,9 +2,9 @@
  * Anchor MINTING for a printed QR: compose the code's GPS-world pose (as
  * observed under the CURRENT session alignment) into the `QrGeoPose` a level
  * file carries — the authoring half of the QR-pose loop (plan
- * `2026-08-25-1227-qr-pose-tour-relocalization-plan.md`, M1).
+ * `2026-08-25-1227-qr-pose-tour-relocalization-plan.md`).
  *
- * Honesty contract (plan §2): the result inherits this session's alignment
+ * Honesty contract: the result inherits this session's alignment
  * error — it buys later visitors CONSISTENCY with the author's session, not
  * absolute truth. Callers record measurement quality alongside in the
  * level's typed `qr.mintQuality` block (see `qr-level.ts`).
@@ -50,7 +50,7 @@ export interface MintQrGeoPoseInput {
 /**
  * A code is "near-vertical" (wall-poster convention, compat `headingDeg`
  * emitted) when its local +y stays within this many degrees of world Up.
- * Derivation (milestone review #7): the heading path idealizes tilt away,
+ * Derivation: the heading path idealizes tilt away,
  * and a rotation-unaware reader pays ≈ baseline·sin(tilt) per wide-baseline
  * correspondence — 3° at a 10 m ring is ≈0.52 m, inside the field-test's
  * 2 m walk-away budget; the plan's earlier guardrail number was also 3°.
@@ -72,7 +72,7 @@ export function mintQrGeoPose(input: MintQrGeoPoseInput): QrGeoPose {
   // `worldNueToGps` already returns the ABSOLUTE altitude (= worldNue.y —
   // the alignment maps odom into a frame whose Up is absolute altitude, see
   // MintQrGeoPoseInput). The first version added a zeroAltitude on top,
-  // double-counting by the fix altitude; the milestone review's consumer
+  // double-counting by the fix altitude; the consumer
   // round-trip test now pins the correct semantics.
   const gps = worldNueToGps(worldNuePosition, zero);
   const headingDeg = deriveVerticalHeading(rotation);
@@ -110,21 +110,21 @@ function normalizeUnitQuaternion(q: Quaternion): Quaternion {
  * further off (callers throw their own error type) — and for anything
  * NON-FINITE or not four components long.
  *
- * That last part was missing until 2026-08-30 (PR #383 review) and the JSDoc
+ * That last part was missing until 2026-08-30 and the JSDoc
  * claimed it anyway. `Math.hypot(NaN, 0, 0, 1)` is `NaN`, and
  * `Math.abs(NaN - 1) > 1e-3` is FALSE, so the guard fell through, `scale`
  * stayed 1 (`NaN > 1e-12` is false too) and a NaN quaternion came back as
  * itself. A short array did the same: `Math.hypot(0, 0, 0, undefined)` is
  * `NaN`, so `[0, 0, 0]` returned `[0, 0, 0, NaN]`. Every caller had grown its
  * own `length === 4 && every(Number.isFinite)` prelude to compensate — three
- * of them in `capture-geo-join.ts` alone, each added by a separate review
- * round — which is the signal the check belonged in the callee.
+ * of them in `capture-geo-join.ts` alone, each added by a separate fix
+ * — which is the signal the check belonged in the callee.
  *
  * Renormalization is IDEMPOTENT: a norm already within 1e-12 of 1 passes
  * the components through bit-exact. Dividing by a 1-within-rounding norm
  * shifts each component a last-bit step per application, so a
  * parse → serialize(re-validates) → parse cycle drifted 1 ULP and broke
- * the exact round-trip property (CI seed on r574). One real division lands
+ * the exact round-trip property (found by a CI seed). One real division lands
  * the norm within a few ULP of 1 — inside the threshold — making a second
  * pass the identity. Also canonicalizes -0 → +0 (JSON cannot carry -0).
  */
@@ -148,7 +148,7 @@ export function renormalizeUnitQuaternion(
  * rotated local +x, clockwise from North. A tilted/flat code gets no
  * heading; a rotation-unaware reader then fails LOUD in `parseQrLevel`
  * instead of silently placing it as a wall poster. Exported for
- * `qr-level.ts`'s both-fields consistency check (milestone review #5).
+ * `qr-level.ts`'s both-fields consistency check.
  */
 export function deriveVerticalHeading(
   rotation: Quaternion

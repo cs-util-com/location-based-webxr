@@ -39,7 +39,7 @@ function timeMs(runs: number, fn: () => void): number {
 describe.skipIf(!RUN)('occupancy mesher — perf benchmark', () => {
   // Benchmarks legitimately run for tens of seconds — an explicit timeout so
   // the documented BENCH=1 invocation is green instead of tripping vitest's
-  // 5 s default (plan step 1, 2026-07-04 code-health pass).
+  // 5 s default (2026-07-04 code-health pass).
   it(
     'measures grid build + getOccupiedCells + each mesh mode at scale',
     { timeout: 120_000 },

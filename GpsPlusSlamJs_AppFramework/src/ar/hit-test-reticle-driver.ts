@@ -82,7 +82,7 @@ export interface HitTestReticleArgs {
    * model of the surroundings (e.g. a raycast against the occluder mesh),
    * in WORLD coordinates with the surface's normal - or null. Asked every
    * frame; a point places the reticle there instead of at the hit-test pose
-   * (Tour Viewer polish round M5c), and the handle and `onSelect` report it.
+   * (the Tour Viewer's surface pick), and the handle and `onSelect` report it.
    * Null, or a throw, falls back to the hit-test.
    */
   surfacePick?: () => SurfacePoint | null;

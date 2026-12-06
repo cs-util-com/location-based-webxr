@@ -4,7 +4,7 @@
  * Why this test matters:
  * unprojectDepthPoint turns a persisted (screenX, screenY, depthM) depth
  * read back into a 3D point in raw WebXR space — the core math the AR-space
- * occupancy grid is built on (2026-06-11 port plan §3). Sign/axis errors
+ * occupancy grid is built on. Sign/axis errors
  * here put every voxel in the wrong place, and old recordings without a
  * projectionMatrix must be skipped (null), never crash.
  */

@@ -127,7 +127,7 @@ export interface ElevationOffsetState {
   /**
    * [0, 1]; grows with the window's PER-TICK-NORMALIZED mass — each tick
    * contributes novelty × mean hit quality, at most 1 regardless of hit
-   * count (F6: intra-tick hits are correlated, so a denser depth grid must
+   * count (intra-tick hits are correlated, so a denser depth grid must
    * not inflate confidence).
    */
   readonly confidence: number;
@@ -184,7 +184,7 @@ const MIN_CONFIDENCE_WEIGHT = 0.01;
 const NOVELTY_FLOOR = 0.02;
 /**
  * Per-tick-normalized window mass at which output confidence saturates at 1
- * (cold-review F6 recalibration, corpus-measured 2026-08-18). Each window
+ * (recalibrated on the corpus, 2026-08-18). Each window
  * tick contributes its NOVELTY × MEAN hit-confidence-weight — at most 1 per
  * tick regardless of hit count, because a tick's hits are intra-tick
  * correlated (one floor patch, one shared estimate confidence) and thirty
@@ -608,7 +608,7 @@ class SlewLimitedFrozenMedianEstimator implements ElevationOffsetEstimator {
       this.outputM += Math.min(maxStepM, Math.max(-maxStepM, delta));
     }
     this.outputTMs = tick.tMs;
-    // PER-TICK-NORMALIZED confidence (F6): the window's mass in "effective
+    // PER-TICK-NORMALIZED confidence: the window's mass in "effective
     // full-quality tick" units, so a denser depth grid cannot inflate it.
     // The MEDIAN above still weighs every hit — per-hit weights are what
     // make it robust; only the CONFIDENCE is normalized.
@@ -674,7 +674,7 @@ class SlewLimitedFrozenMedianEstimator implements ElevationOffsetEstimator {
   /**
    * Lower weighted median of the window plus two mass readings: the total
    * per-HIT effective weight (the cold-start gate's unit) and the per-TICK-
-   * normalized mass (the confidence unit, F6) — each retained tick
+   * normalized mass (the confidence unit) — each retained tick
    * contributes the MEAN of its hits' weights, i.e. novelty × mean hit
    * quality, at most 1 however many hits the tick carried.
    */

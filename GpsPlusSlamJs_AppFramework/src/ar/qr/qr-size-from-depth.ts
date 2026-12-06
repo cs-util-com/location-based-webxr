@@ -1,5 +1,5 @@
 /**
- * QR size from depth — Note 4 of the QR-tracking follow-up plan
+ * QR size from depth, from a note of the QR-tracking follow-up plan
  * (docs `2026-06-15-1219-qr-tracking-generalization-overlay-and-north-followup.md`).
  *
  * MEASURE a QR's printed physical size directly from the depth map, so the
@@ -55,7 +55,7 @@ export interface QrSizeEstimate {
   sampleCount: number;
   /**
    * Robust confidence half-width of the estimate, meters (`1.4826·MAD/√N`), so
-   * it TIGHTENS as samples accumulate (WS-B) — not the raw max−min. 0 when <2
+   * it TIGHTENS as samples accumulate — not the raw max−min. 0 when <2
    * samples. The HUD renders this as the shrinking `±mm`.
    */
   spreadM: number;
@@ -74,7 +74,7 @@ const EPS = 1e-9;
 /**
  * Absolute floor (meters) for the robust plane-fit inlier band, used when the
  * MAD-derived σ is ~0 (a near-perfect plane). Comfortably above float round-
- * trip noise yet far below a real depth outlier at QR scale. See WS-A.
+ * trip noise yet far below a real depth outlier at QR scale.
  */
 const PLANE_INLIER_FLOOR_M = 0.005;
 
@@ -201,7 +201,7 @@ export function estimateQrSizeFromDepth(
   return { sizeM: shape.widthM, quality };
 }
 
-// --- Dense plane-fit size estimate (WS-A) ------------------------------
+// --- Dense plane-fit size estimate ------------------------------
 //
 // The corner-only estimate above unprojects the 4 corner depth reads directly.
 // On a SMALL QR over a coarse depth source the corners share one borrowed depth
@@ -209,7 +209,7 @@ export function estimateQrSizeFromDepth(
 // read sits off the QR). The dense path instead fits the QR PLANE to many
 // interior depth reads and recovers the corners by intersecting their pixel
 // rays with that plane — decoupling "where depth exists" from "where the corners
-// are." See `2026-06-17-1020-qr-size-accuracy-and-thin-demo-plan.md` WS-A.
+// are." See `2026-06-17-1020-qr-size-accuracy-and-thin-demo-plan.md`.
 
 /** A normalized screen position (top-left origin), depth-free. */
 export interface ScreenPoint {
@@ -496,7 +496,7 @@ export interface QrSizeAccumulatorOptions {
   maxSpreadM?: number;
   /**
    * Optional cap on retained accepted sizes. **Default: unbounded** (lifelong
-   * refinement — WS-B). The QR's physical size never changes, so keeping the
+   * refinement). The QR's physical size never changes, so keeping the
    * full session history lets the robust median tighten the longer the QR is
    * seen. Set a finite cap only if memory/perf demands a bounded window; the
    * estimate then becomes a sliding-window median again.
@@ -535,7 +535,7 @@ export function createQrSizeAccumulator(
 
   let sizes: number[] = [];
   // Latch: once the estimate has converged it STAYS `estimated` while refinement
-  // continues (WS-B) — `estimated` is a confidence signal, not a terminal state,
+  // continues — `estimated` is a confidence signal, not a terminal state,
   // so a later noisy frame can't flip it back to `measuring`.
   let everConverged = false;
 

@@ -13,7 +13,7 @@ import {
  * The estimator is the benchmark's *metric* - every later step
  * ranks candidates by its output, so these tests pin it against hand-derived
  * spec values AND against the `qrcode` npm package as an independent oracle
- * (decision D6: strict version equality, no tolerance band).
+ * (strict version equality, no tolerance band).
  */
 
 const EC_LEVELS: readonly QrEcLevel[] = ['L', 'M', 'Q', 'H'];
@@ -32,7 +32,7 @@ const ORACLE = JSON.parse(
   mixed: { payload: string; versions: Record<QrEcLevel, number> }[];
 };
 
-/** Live oracle checks run where the browser stages run: CI and the milestone run. */
+/** Live oracle checks run where the browser stages run: CI and the full gate run. */
 const LIVE_ORACLE = !process.env['GATE_SKIP_BROWSER_STAGES'];
 
 /** The installed oracle, as the fixture records it: `qrcode@<version>`. */
@@ -119,7 +119,7 @@ describe('estimateQrSize — hand-derived spec values', () => {
     });
   });
 
-  // Why this test matters: the plan (§3) requires `null`, never a throw, for
+  // Why this test matters: the plan requires `null`, never a throw, for
   // payloads beyond the v25 capacity table.
   it('returns null for payloads exceeding the v25 capacity table', () => {
     expect(estimateQrSize('a'.repeat(1300), 'L')).toBeNull();
@@ -141,7 +141,7 @@ describe('estimateQrSize — hand-derived spec values', () => {
 });
 
 /**
- * Oracle cross-validation (decision D6): our chosen version must EQUAL the
+ * Oracle cross-validation (strict version equality): our chosen version must EQUAL the
  * `qrcode` package's for every probe. Instead of sweeping every length
  * (too slow), we probe each (version, EC, mode) capacity BOUNDARY: the
  * longest single-mode string the oracle still fits in version v must need
@@ -160,14 +160,14 @@ describe('estimateQrSize — qrcode oracle boundary agreement', () => {
     return QRCode.create(payload, { errorCorrectionLevel: ec }).version;
   }
 
-  // GATE SPEED (gate-speed plan 2026-10-04, G3): the oracle's answers never
+  // GATE SPEED (2026-10-04): the oracle's answers never
   // change with our code, so they are stored in qr-size-estimator.oracle.json:
   // for every EC level, mode and version 1-25 the longest single-mode string
   // the oracle still fits in that version (found by binary search on the
   // ORACLE alone, so the table does not lean on our estimator), and the
   // oracle's version for every mixed payload below. Every run checks the
   // estimator against that table. A run with GATE_SKIP_BROWSER_STAGES unset
-  // (CI and the milestone run) also asks the live oracle the original two
+  // (CI and the full gate run) also asks the live oracle the original two
   // questions at every stored boundary (exactly v there, more than v one
   // character later), so a stale fixture or an oracle upgrade fails there and
   // cannot pass silently. In the fast per-commit gate those live checks are
@@ -175,7 +175,7 @@ describe('estimateQrSize — qrcode oracle boundary agreement', () => {
   // `pnpm run regenerate:qr-oracle` (scripts/regenerate-qr-oracle-fixture.mjs),
   // never by hand, and records the qrcode version it came from.
   //
-  // Why this test matters (milestone review R10): a qrcode upgrade must not
+  // Why this test matters: a qrcode upgrade must not
   // leave the fast gate comparing against the old version's answers until the
   // next live run notices; the recorded version must be the installed one.
   it('was recorded from the installed qrcode version', () => {

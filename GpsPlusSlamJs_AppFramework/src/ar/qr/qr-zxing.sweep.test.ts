@@ -10,7 +10,7 @@
  * implementation, `zxing-node.ts`), and drives the corners through the
  * production pose pipeline (`solveQrPose` + `PlanarPnpSquare` +
  * `intrinsicsFromProjection`). It reports, across the whole parameter range
- * (owner rule 2026-09-13: a one-value verdict is provisional):
+ * (repo rule 2026-09-13: a one-value verdict is provisional):
  * - where decoding stops working (distance / tilt / capture size / blur / noise),
  * - corner error vs truth, including its SIGNED bias per axis,
  * - pose error, and the fraction of frames inside each candidate tolerance,
@@ -59,7 +59,7 @@ const PAYLOAD =
 const SIZE_M = 0.16;
 const CAPTURES = [
   // One image model at every size (2x2 supersampling), so a threshold that
-  // differs by size is the size, not the anti-aliasing (review finding 8).
+  // differs by size is the size, not the anti-aliasing.
   { width: 512, height: 384, supersample: 2 },
   { width: 1024, height: 768, supersample: 2 },
   { width: 2048, height: 1536, supersample: 2 },
@@ -157,7 +157,7 @@ const MODULE_PX_BINS = [1.5, 2, 2.5, 3, 3.5, 4, 5, 7, Infinity];
 /**
  * Re-bin every geometry frame by its OWN module size: a tilted frame at a
  * given distance has fewer px/module than the frontal pose that labels its
- * distance row (review finding 8). Pooled over capture sizes, then per size.
+ * distance row. Pooled over capture sizes, then per size.
  */
 function byModulePx(rows: BinnedRow[]): string[] {
   const lines: string[] = [];
@@ -279,7 +279,7 @@ const WALL_CODE = {
   rotation: [0, 0, 0, 1] as [number, number, number, number],
 };
 
-/** The fixed walk set of the plan's done bar, at three distances, two seeds. */
+/** The fixed walk set of the acceptance bar, at three distances, two seeds. */
 function walkCases() {
   const shapes: { kind: WalkKind; extent: number }[] = [
     { kind: 'sidestep', extent: 0.3 },
@@ -318,7 +318,7 @@ function stats(xs: number[]): string {
   return `${quantile(v, 0.5).toFixed(1)}/${quantile(v, 0.95).toFixed(1)}/${v[v.length - 1]!.toFixed(1)}`;
 }
 
-/** Rows every method produced an estimate for (review finding 7). */
+/** Rows every method produced an estimate for. */
 function sameFrames(rows: readonly TaggedRow[]): TaggedRow[] {
   return rows.filter(
     (x) =>
@@ -336,7 +336,7 @@ const BANDS = [0, 5, 10, 15, 20, 90];
 
 /**
  * A 90 % interval of a method's p95 by resampling whole WALKS (overlapping
- * windows of one walk are not independent; review finding 6).
+ * windows of one walk are not independent).
  */
 function p95Interval(
   rows: readonly TaggedRow[],
@@ -405,7 +405,7 @@ function stillAndAxisLines(rows: readonly TaggedRow[]): string[] {
 }
 
 /**
- * What consumers actually get (M3b design review §16 #1): the rotations above
+ * What consumers actually get: the rotations above
  * are compared UNGATED, but the apps only see a pose once today's gate
  * (raw spreads within 3 cm / 5 deg) opens. Per band: how often it opens, the
  * two rotations on the windows it lets through, and the joint solve on the
@@ -436,7 +436,7 @@ function gateLines(rows: readonly TaggedRow[]): string[] {
   return lines;
 }
 
-/** The position re-fit spike (plan §12 / §14): one re-fit pass vs prod. */
+/** The position re-fit spike: one re-fit pass vs prod. */
 function refitLines(rows: readonly TaggedRow[]): string[] {
   const lines = ['reached deg | n | prod | refit (p50/p95/max deg)'];
   for (let i = 0; i < BANDS.length - 1; i++) {
@@ -461,7 +461,7 @@ function refitLines(rows: readonly TaggedRow[]): string[] {
 }
 
 /**
- * The fused window's joint-fit gate (M3b b1, plan §18-§19), replayed for a
+ * The fused window's joint-fit gate, replayed for a
  * grid of minimum view counts and fit thresholds: per band, the share of
  * windows it opens and the p95 error of what it lets through. (Hysteresis is
  * not replayed; the windows are the harness's, up to 8 views.)
@@ -627,7 +627,7 @@ interface CandidateRow {
   prodRotDeg: number;
   prodPosCm: number;
   prodInvalid: boolean;
-  /** M2's pick: the best-fitting REAL candidate. */
+  /** The `M2` column's pick: the best-fitting REAL candidate. */
   m2RotDeg: number;
   m2PosCm: number;
   /** The best real candidate against the truth (what no selection can beat). */
@@ -657,7 +657,7 @@ function nearest(set: readonly Pose[], pose: Pose): number {
   );
 }
 
-/** One frame: today's pick vs M2's pick vs the best real candidate. */
+/** One frame: today's pick vs the `M2` column's pick vs the best real candidate. */
 async function measureCandidates(
   c: CandidateCase
 ): Promise<CandidateRow | null> {
@@ -894,7 +894,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'corner order from the finder patterns (plan 2026-09-23-2314, M1c)',
+    'corner order from the finder patterns (plan 2026-09-23-2314)',
     () => {
       // The detector's corners are emulated: the true corners, nudged by up to
       // 1 px and rounded (the phone reports whole pixels ~2 px from zxing's),
@@ -927,9 +927,9 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'walks: today vs the multi-view prototype (plan 2026-09-23-2314, M0)',
+    'walks: today vs the multi-view prototype (plan 2026-09-23-2314)',
     async () => {
-      // SLAM error on the poses the solvers see (review finding 4): none, a
+      // SLAM error on the poses the solvers see: none, a
       // level below the earlier two, the earlier two, and a drift.
       const levels = [
         { label: 'exact SLAM', noise: undefined },
@@ -980,7 +980,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'corner order over many payloads (milestone review 2026-09-24, finding 1)',
+    'corner order over many payloads',
     () => {
       // One frontal frame per payload, roll and corner error, at the phone's
       // folded geometry and ~0.9 m (about 3-5 px/module for these versions);
@@ -1039,7 +1039,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'per candidate: today vs removing the invalid root (plan 2026-09-23-2314, M0 for M2)',
+    'per candidate: today vs removing the invalid root (plan 2026-09-23-2314)',
     async () => {
       const rows: CandidateRow[] = [];
       for (const c of candidateCases()) {

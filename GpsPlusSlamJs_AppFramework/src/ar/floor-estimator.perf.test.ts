@@ -1,5 +1,5 @@
 /**
- * Floor estimator — per-call cost at corpus grid scale (cold-review F5).
+ * Floor estimator — per-call cost at corpus grid scale.
  *
  * Why this test matters: the OsmDemo ticks `estimateFloor` at ~1 Hz inside
  * the XR frame loop, against a grid that keeps growing for the whole

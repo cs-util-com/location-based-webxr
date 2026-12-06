@@ -387,7 +387,7 @@ export function ippePoseCandidates(H: Homography): PoseCandidate[] {
  * would need a negative squared z-component: it is clamped to 0 and the
  * result is a rotation only because `nearestRotation3x3` forces it into one.
  * Its larger depth is what gives it away (QR near-frontal pose plan
- * 2026-09-23-2314, §6 finding 1). Used by the
+ * 2026-09-23-2314). Used by the
  * multi-view solve; {@link PlanarPnpSquare} still picks among all candidates.
  */
 export function realIppeCandidates(H: Homography): PoseCandidate[] {

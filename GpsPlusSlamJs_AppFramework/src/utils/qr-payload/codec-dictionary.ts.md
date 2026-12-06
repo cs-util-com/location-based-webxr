@@ -4,7 +4,7 @@
 
 Benchmark codec **A4**: versioned static substitution dictionary —
 known long substrings (URL prefixes, `?show=` JSON envelope keys) collapse
-to single reserved bytes before transport encoding. Hypothesis H2: beats
+to single reserved bytes before transport encoding. Hypothesis: beats
 generic deflate on short URL pointers (no header to amortise, domain
 knowledge deflate lacks). Also exports the **A4+A2 chain** (dictionary →
 `deflate-raw` → base64url).

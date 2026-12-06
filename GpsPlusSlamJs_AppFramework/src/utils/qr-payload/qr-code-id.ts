@@ -14,7 +14,7 @@
  * rather than pass `location.href`.
  *
  * SEE the recorder qr anchor authoring plan
- * §3 M-A (DEC-2 / DEC-2b) for the decision and the collision argument.
+ * for the decision and the collision argument.
  */
 
 import { sha256Hex } from '../sha256-hex.js';
@@ -48,7 +48,7 @@ export async function qrCodeId(text: string): Promise<string> {
       `qrCodeId: expected the decoded QR text as a string, got ${typeof text}`
     );
   }
-  // The package's one SHA-256 (K1 milestone review R14): it copies
+  // The package's one SHA-256: it copies
   // the bytes into a plain ArrayBuffer for WebCrypto and rejects where
   // `crypto.subtle` is missing (an insecure context).
   return (await sha256Hex(utf8Encode(text))).slice(0, QR_CODE_ID_LENGTH);

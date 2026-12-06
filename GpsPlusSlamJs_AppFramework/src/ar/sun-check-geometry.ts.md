@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The pure geometry of the AR sun check (plan
-the ar sun overlay heading check plan,
-M1): the real sun's direction in the GPS world, a camera's centre ray, and
+The pure geometry of the AR sun check (see
+the ar sun overlay heading check plan):
+the real sun's direction in the GPS world, a camera's centre ray, and
 the sighting's error split into HEADING and ELEVATION. No three.js; the
 marker's vertex shader has its JS twin here.
 
@@ -54,13 +54,13 @@ elevationDeg, separationDeg }`; heading via `utils/bearing-degrees.ts`'s
   of the real one.
 - **The tangent basis** is `east_t = (−sin a, 0, cos a)` (equal to
   `normalize(s × up)` for every |e| < 90°, and defined at the zenith) and
-  `up_t = east_t × s` (plan review finding 2: the reverse orders mirror
+  `up_t = east_t × s` (the reverse orders mirror
   every tick).
 - **Heading ticks sit on the almucantar**, not at a tangent offset: a tick
   for N heading degrees is `Δaz = N` at the sun's elevation, so its on-sky
-  distance is `N · cos e` (plan §3.3).
+  distance is `N · cos e`.
 - **Not `viewAzimuthDeg`**: the minimap's `atan2(x, −z)` convention reads a
-  north-facing camera in the NUE scene as 90° (plan §2.3; a test pins it).
+  north-facing camera in the NUE scene as 90° (a test pins it).
 - Every function validates finiteness and shape and throws `RangeError`.
 
 ## Examples
@@ -83,7 +83,7 @@ const { headingDeg } = sightingErrorDeg(ray, sun);
   trap; the exact, signed tilt coupling (`atan(tan e · sin τ)` across the
   sun's vertical plane, pure elevation along it); the ticks at `a + N` and
   `+v` up at four (azimuth, elevation) pairs; true angles on both axes; the
-  basis direction at the zenith; the range guards; and the owner's
+  basis direction at the zenith; the range guards; and the
   known-answer test, with the camera aimed from `solarPosition`'s angles by
   three.js (independent of this module) at the 265.24° Cologne golden hour:
   the marker centre lands at NDC (0, 0), and a camera yawed +2° sees it LEFT

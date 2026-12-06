@@ -16,7 +16,7 @@ coordinates, so the only way to get the size wrong is to tell the printer
 to scale it.
 
 It is also what makes SEVERAL numbered codes in one file possible, which
-is the actual request (second testing session, §4).
+is the actual request (second testing session).
 
 ## Why writing it by hand costs less than it sounds
 
@@ -49,7 +49,7 @@ is the property that matters for something a camera has to measure.
 - `PrintPdfOptions`: `paper`, `sideM` (required), `marginMm`,
   `quietFraction`, `captionMm`, `gapMm`, `poster`.
 - `PosterText`: `{ title?, explanation?, callToAction? }` - the poster
-  text printed with EVERY code of a run (Tour Viewer polish round D-P7).
+  text printed with EVERY code of a run (the Tour Viewer's print poster).
   The plan carries it laid out as `plan.poster`: `lines` (part, text,
   face, colour, em and width in mm, baseline `dyMm` from the box's bottom
   edge) and `captionDyMm`, where the code's caption moved to.
@@ -65,28 +65,28 @@ is the property that matters for something a camera has to measure.
   a repo-config test holds the Tour Viewer's on-page print stylesheet to.
   Two printing paths that disagreed about the quiet zone would turn one
   declared size into two different physical artefacts - which was the state
-  of the code until r665, prevented only by nobody having edited one copy.
+  of the code until 2026-09-09, prevented only by nobody having edited one copy.
 - **The margin is 6 mm, for INK, and deliberately not zero.** Most
   consumer printers have an unprintable border of 3-5 mm, and content
   inside it is silently clipped - which for a QR code means it does not
   decode at all. The symbol, its caption (at the symbol's left edge) and the
   check bar stay inside it; the white quiet-zone box only has to be on the
-  sheet, because it is blank paper (polish round M0b, the owner's "as large
+  sheet, because it is blank paper (the request "as large
   as possible, as little margin as possible"). That is what fits an 18 cm
   code on A4 (208.8 mm with its quiet zone, on a 210 mm sheet); the A4
   ceiling is 18.1 cm.
 - **One fit test** (`gridFor`) decides the grid, the refusal and
   `maxPrintablePdfSideM`, so the three cannot disagree.
-- **A grid per page** (A11): as many columns as fit across, as many rows
+- **A grid per page**: as many columns as fit across, as many rows
   as fit above the check bar; the stack is centred across the sheet and
   vertically centred between the check bar's band and the highest a box
-  top may sit (PR #586 review: this said "top-anchored", which the code
+  top may sit (this said "top-anchored", which the code
   never was); the last page holds the rest.
 - **Every page carries a 10 cm check bar** (a bar with a tick per
   centimetre and a line saying to print again at 100 % if it measures
   anything else), and the catalog asks the viewer not to scale
   (`/ViewerPreferences << /PrintScaling /None >>`) - a request a print
-  dialog may ignore, which is why the bar is there (A10).
+  dialog may ignore, which is why the bar is there.
 - **Rows are drawn as merged horizontal RUNS.** A version-25 symbol is
   117x117, i.e. up to 13 689 separate rectangles per code; merging each
   row's consecutive dark modules typically cuts that several-fold.
@@ -105,18 +105,18 @@ is the property that matters for something a camera has to measure.
   while what the font has no glyph for (emoji, CJK) is dropped rather than
   printed as some other letter. The three PDF-string characters are
   escaped.
-- **The poster text** (D-P7/D-P8): the title (bold) over the explanation
+- **The poster text**: the title (bold) over the explanation
   above each code's quiet box, the call to action below it, the code's
   caption below that (an empty caption draws nothing; with `captionMm: 0`
   its band goes to the layout - the Tour Viewer prints none since the
-  owner's verdict on r821); every line centred on its box. Sizes are a share of
+  user feedback); every line centred on its box. Sizes are a share of
   the SYMBOL side (title 11 %, the other two 7.5 %), so the text is scaled
   to the code. It never costs the code anything: the ceiling and the
   refusal are decided without it. What gives way, in order: the text's
   size (down to 30 %), then a row of codes per page, then a part - the
   explanation first, the title next, the call to action last (a title
   that cannot fit at all - one long word on a small code - leaves the
-  explanation and the call to action, M0c review). A title or
+  explanation and the call to action). A title or
   explanation under about 6 pt (2.2 mm em) is dropped; the call to action
   is held at that size instead, so it goes only when two lines of it no
   longer fit the code. Measured over 3-18 cm with all three texts: every
@@ -124,12 +124,12 @@ is the property that matters for something a camera has to measure.
   and 11 cm lose one; 5, 8, 9 and 12-18 cm none). The text is ink: it stays inside
   the margin, off every quiet zone and above the check bar; its layout
   reserves 0.96 em above the baseline, where an accented capital (Å, Ü)
-  reaches (M0c review - 0.8 em let a German title's umlauts into the
+  reaches (0.8 em let a German title's umlauts into the
   margin at the top of an 18 cm A4 poster).
 - **The caption is fitted to its code** (`captionEmMm`): 9 pt, or smaller
   so it is no wider than the symbol, so it stays inside the margin and its
   own column; at 9 pt a 3 cm code's caption ran over its neighbours and
-  off the sheet (M0c review, since M0b). In A4 codes per page, the text
+  off the sheet. In A4 codes per page, the text
   costs: 3 cm 25 to 20, 4 cm 16 to 12, 6-7 cm 6 to 4, 10-11 cm 2 to 1;
   Letter also 9 cm 4 to 2 (measured after the ascent change).
 - At 16 cm a page holds one code; at 8 cm four; at 5 cm a dozen or more.
@@ -180,6 +180,6 @@ every quiet zone and above the check bar.
 Plus: the xref offsets re-derived from the produced bytes, the MediaBox and
 page count, a counted rectangle total (against "parses and is empty"), the
 run merging, caption escaping, the matrix orientation, and the refusal
-paths - including that the size the refusal SUGGESTS is itself accepted. Since M0b also: the grid packing (five 5 cm codes on one page, four 8 cm
+paths - including that the size the refusal SUGGESTS is itself accepted. Also: the grid packing (five 5 cm codes on one page, four 8 cm
 codes), 18 cm on A4 and Letter, the byte-level grid page and odd last page,
 the check bar on every page and the no-scaling flag.

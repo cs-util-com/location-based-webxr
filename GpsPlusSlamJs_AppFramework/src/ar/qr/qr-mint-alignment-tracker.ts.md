@@ -4,10 +4,10 @@
 
 One-line: decide, per QR code, which alignment the save-time mint composes it
 through - the FIRST MATURE alignment at or after the code's last sighting
-(owner decision D28, revised 2026-10-02; candidate a3, at 40 m since D34).
+(decided 2026-10-02; candidate a3, at 40 m since 2026-10-04 so short walks mature too).
 
 Maturity is a session GPS extent of at least `QR_MINT_MATURE_GPS_EXTENT_M`
-(40 m since D34, `../../state/gps-extent-tracker.ts`). Until a code's alignment matures
+(40 m since 2026-10-04, `../../state/gps-extent-tracker.ts`). Until a code's alignment matures
 its snapshot follows the alignment; a new sighting re-opens it. A recording
 saved before maturity falls back to the alignment at save; a segment that
 closes first (tracking restart, loop closure) freezes a waiting code at the
@@ -25,7 +25,7 @@ so it is the alignment at save there).
 - `QR_MINT_MATURE_GPS_EXTENT_M = 40` - the maturity floor, the shared
   `MATURE_GPS_EXTENT_M` of `../../utils/alignment-maturity.ts` under the
   mint's name (one constant for the mint, the GPS anchor's
-  `'mature-alignment'` start-up and the Tour Viewer's settle, D33); that
+  `'mature-alignment'` start-up and the Tour Viewer's settle); that
   constant's doc comment
   carries the measured reason, the swept range and the reversing value
   (10-20 m).

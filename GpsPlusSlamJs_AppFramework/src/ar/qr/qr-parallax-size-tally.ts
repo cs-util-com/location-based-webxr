@@ -1,6 +1,6 @@
 /**
  * The parallax size tally and the measured-size offer (QR size consensus
- * plan 2026-09-27-0350, §11-§13, S3a): one counting rule for every app that
+ * plan 2026-09-27-0350): one counting rule for every app that
  * reads a code's size from parallax - the QR demo's report and the
  * TourViewer's print check. See qr-parallax-size-tally.ts.md.
  */
@@ -38,7 +38,7 @@ export interface QrParallaxSizeTally {
   /**
    * The accepted windows that are independent evidence, oldest first: each
    * starts after the previously kept one ended (consecutive windows over
-   * the newest entries share most of them; plan §12 #1).
+   * the newest entries share most of them).
    */
   independent(text: string): readonly QrParallaxSizeWindow[];
   /** Forget one code, or all. */
@@ -95,9 +95,9 @@ export function createQrParallaxSizeTally(): QrParallaxSizeTally {
 }
 
 export interface MeasuredSizeOfferOptions {
-  /** Independent windows the offer waits for. Default 3 (plan §13). */
+  /** Independent windows the offer waits for. Default 3 (from simulated sessions). */
   windows?: number;
-  /** How far past the typed size each must be, relative. Default 0.02 (plan §13). */
+  /** How far past the typed size each must be, relative. Default 0.02 (from simulated sessions). */
   tolerance?: number;
 }
 
@@ -105,7 +105,7 @@ export interface MeasuredSizeOfferOptions {
  * The measured size to offer instead of `typedSizeM`, or null. Offers only
  * when the FIRST `windows` independent windows all lie past the tolerance
  * on the same side of the typed size, and then offers their median. Sized
- * by simulated creator sessions (plan §13): three windows at 2 % never
+ * by simulated creator sessions: three windows at 2 % never
  * offered on a correct print (white jitter up to 1 cm, drift up to
  * 0.5 cm/s) and caught a 96.6 % print in 38-93 % of sessions; a missed
  * offer only leaves the typed size, a false one would make it worse.

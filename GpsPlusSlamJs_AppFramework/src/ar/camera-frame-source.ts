@@ -1,16 +1,16 @@
 /**
  * Camera frame source — a GENERIC throttled RGBA camera-frame feed for
  * computer-vision consumers (QR detection today; object detection / OpenCV
- * tomorrow). Framework-wiring-options Part A / B2.
+ * tomorrow).
  *
  * Mirrors {@link DepthSampler}'s shape: a per-XR-frame `onFrame(timestamp)`
  * tick that, **only when `intervalMs` has elapsed**, performs an injected
  * `capture()` (the GPU blit → top-left RGBA) and hands the result to
  * `onCapture`. Throttling the *capture itself* — not just the downstream detect
- * — is the efficiency win the in-session wiring unlocks (§A.4): on a 60 fps
+ * — is the efficiency win the in-session wiring unlocks: on a 60 fps
  * device the blit runs ~8×/s instead of every render frame.
  *
- * **Single cadence owner (Option A).** When a {@link createDetectionScheduler}
+ * **Single cadence owner.** When a {@link createDetectionScheduler}
  * (QR controller, object detector, …) is driven from this source, the source
  * should be the ONE place that sets the cadence: give it the detection
  * `intervalMs` and set the scheduler's own `minIntervalMs` to `0`. The
@@ -39,7 +39,7 @@ import type { RgbaImage } from './qr/qr-frontend.js';
 export interface CameraFrameSourceConfig {
   /**
    * Minimum interval between captures in milliseconds. Default 125 ms (≈ 8 Hz),
-   * the plan §9 5–10 Hz detection target. The capture (and therefore the blit)
+   * inside a 5–10 Hz detection target. The capture (and therefore the blit)
    * fires at most once per `intervalMs`.
    */
   intervalMs: number;

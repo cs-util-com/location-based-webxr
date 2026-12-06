@@ -4,7 +4,7 @@
  * face lands on the printed corners. Both are parented under `arWorldGroup` so
  * they ride the alignment / transform chain exactly like real content.
  *
- * Promoted to the framework (recorder live-QR WS-5) as the **shared consumer**
+ * Promoted to the framework (for the recorder's live QR view) as the **shared consumer**
  * view: both the QR-tracking demo and the GPS Recorder render this same overlay
  * off the derived pose (`qr-derived-pose.ts` / `selectSolvedQrPose`). The view is
  * pure three.js — it knows nothing about who solved the pose, so it runs

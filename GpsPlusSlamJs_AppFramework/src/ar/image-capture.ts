@@ -48,7 +48,7 @@ export interface ImageCaptureConfig {
    *  2 = half, 4 = quarter (default: 1). Consumed by the blit pipeline in
    *  `startImageCapture`, not by ImageCaptureManager's timing loop. Folded
    *  into this config so the whole user options section can flow through the
-   *  capture seam as one object (see the field-drop audit, F3). */
+   *  capture seam as one object (see the field-drop audit). */
   resolutionDivisor: number;
   /** Motion gate: skip motion-blurred frames by deferring a due capture until
    *  device motion settles (or `maxWaitMs` elapses). Mirrored in the persisted
@@ -82,7 +82,7 @@ export const DEFAULT_CAPTURE_CONFIG: ImageCaptureConfig = {
  * action by the RecorderApp's `handleImageCaptured`, which rebuilds the
  * payload field-by-field. A new field added here is therefore NOT persisted
  * until it is threaded through that handler — see
- * `2026-06-12-1130-payload-rebuild-field-drop-audit.md` (F1/F2) and the forwarding
+ * `2026-06-12-1130-payload-rebuild-field-drop-audit.md` and the forwarding
  * test in `main.occupancy-cubes-wiring.test.ts`.
  */
 export interface CapturedImage {
@@ -115,7 +115,7 @@ export interface CapturedImage {
  * A captured frame blob together with the pixel dimensions it was encoded at.
  * Returned by the optional `captureFrame` (blit) callback so the pose-invariant
  * image size can be persisted as first-class metadata (frame-tile aspect-ratio
- * fix, D1 of 2026-06-13-1311-frame-tile-rendering-bugs-user-feedback.md). The
+ * fix, from 2026-06-13-1311-frame-tile-rendering-bugs-user-feedback.md). The
  * dimensions are the blit render-target size — identical to the JPEG's own
  * width/height — so no decode is needed to learn the aspect ratio.
  */
@@ -310,7 +310,7 @@ export class ImageCaptureManager {
     // Per-frame motion sampling MUST run above the in-progress / interval
     // guards so the motion gate judges INSTANTANEOUS motion (~one frame) at the
     // decision frame, not a multi-second straight-line average (which nets to
-    // ≈0 for in-place shake and lets blur through — plan §4.3).
+    // ≈0 for in-place shake and lets blur through).
     // getCurrentPose() is a trivial field read, so sampling every frame is free.
     const pose = this.callbacks.getCurrentPose();
     this.updateMotionWindow(time, pose);
@@ -318,14 +318,14 @@ export class ImageCaptureManager {
     // Block a new capture while a readback OR a quality verdict is in flight, so
     // only one frame per interval is ever in the pipeline. awaitingVerdict (not
     // captureInProgress) covers the async analysis, so normal cadence is not
-    // throttled to the worker round-trip (plan §6).
+    // throttled to the worker round-trip.
     if (this.captureInProgress || this.awaitingVerdict) {
       return;
     }
 
     // Check if enough time has passed since last capture. A pending quality retry
     // bypasses the interval guard so the next acceptable frame fills the slot
-    // immediately, rather than waiting a full interval (plan §6 "re-arm").
+    // immediately, rather than waiting a full interval (a re-arm).
     const elapsed = time - this.lastCaptureTime;
     if (
       !this.retryPending &&
@@ -354,7 +354,7 @@ export class ImageCaptureManager {
 
     // Mark capture in progress (prevents overlapping captures). lastCaptureTime
     // is set to the ACTUAL capture time so subsequent intervals are measured
-    // from real captures (avoids bunching after a long deferral — plan §4.5).
+    // from real captures (avoids bunching after a long deferral).
     this.captureInProgress = true;
     this.lastCaptureTime = time;
     this.dueTime = null;
@@ -558,7 +558,7 @@ export class ImageCaptureManager {
     this.captureInProgress = false;
 
     if (!blob) {
-      // Issue #11: Notify caller when capture fails (e.g., low memory)
+      // Notify caller when capture fails (e.g., low memory)
       this.callbacks.onCaptureFailed?.();
       return;
     }
@@ -663,7 +663,7 @@ export class ImageCaptureManager {
 
     // Check if the blob is suspiciously small (likely black/empty image). The
     // luminance gate supersedes this for correctness, but keep it as a cheap
-    // belt-and-suspenders signal on every path (plan §4).
+    // belt-and-suspenders signal on every path.
     if (blob.size < MIN_VALID_IMAGE_BYTES) {
       log.error(
         `Suspicious image at frame ${frameIndex}: blob size ${blob.size} bytes ` +

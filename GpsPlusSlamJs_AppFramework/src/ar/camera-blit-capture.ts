@@ -109,7 +109,7 @@ export function computeCaptureSize(
  * **longer edge fixed at `maxEdge`**. Unlike {@link computeCaptureSize} (which
  * divides the native resolution by a user divisor), this fits the frame into a
  * fixed pixel budget, so a 4:3 camera becomes e.g. 512×384 — NOT a stretched
- * 512×512. Used by the QR-detection blit (B2) so the detector sees an
+ * 512×512. Used by the QR-detection blit so the detector sees an
  * undistorted code while the readback cost stays bounded by `maxEdge²`.
  *
  * @param cameraWidth  - Native camera width in pixels (from XRCamera)
@@ -263,7 +263,7 @@ export class CameraBlitCapture {
   /**
    * Run the blit + readback (steps A+B of {@link captureToBlob}) and return
    * the raw RGBA pixel buffer without JPEG encoding — the cheap path for
-   * per-point color sampling (occupancy-grid port plan Iter 8).
+   * per-point color sampling.
    *
    * IMPORTANT: Must be called within the XR animation frame callback, while
    * the camera texture is valid. The returned `pixels` is the INTERNAL
@@ -479,7 +479,7 @@ export class CameraBlitCapture {
     // reason: `<= 0` is FALSE for NaN, so the old form let NaN and ±Infinity
     // through to `setSize` and to `new Uint8Array(w * h * 4)`. This is a
     // PUBLIC method, so hardened call sites elsewhere do not cover it.
-    // INTEGER, not merely finite (PR #379 review): `new Uint8Array(512.5 *
+    // INTEGER, not merely finite: `new Uint8Array(512.5 *
     // 384 * 4)` throws `RangeError: Invalid typed array length`, so a
     // fractional dimension escapes as an exception from a method documented
     // to RETURN FALSE on invalid dimensions. `Number.isInteger` is false for

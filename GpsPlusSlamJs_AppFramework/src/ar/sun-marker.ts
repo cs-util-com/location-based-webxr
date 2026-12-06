@@ -1,5 +1,5 @@
 /**
- * The AR sun marker (plan 2026-09-24-0100, M2, §3.3): a virtual sun drawn
+ * The AR sun marker (plan 2026-09-24-0100): a virtual sun drawn
  * over the real one, with a heading scale, so the alignment's heading error
  * can be read by eye.
  *
@@ -7,7 +7,7 @@
  * rotation-only view (`projectionMatrix * vec4(mat3(viewMatrix) * d, 1)`),
  * evaluated with the matrices three sets at render time: no lag behind the
  * camera, no parallax, correct for each XR view, and never clipped by the
- * far plane (plan §3.2). The mesh sits on the scene ROOT, which is the
+ * far plane. The mesh sits on the scene ROOT, which is the
  * GPS-world NUE frame.
  *
  * GEOMETRY IN ANGLES. Each vertex carries `sunOffset` = (Δazimuth, u, v) in
@@ -22,7 +22,7 @@
  * never frustum-culled. A dark outline under each line keeps it visible on a
  * white, blown-out sky.
  *
- * Tick LABELS are not drawn yet (a text atlas, plan §3.3); the rings sit at
+ * Tick LABELS are not drawn yet (a text atlas); the rings sit at
  * fixed, documented radii so the scale reads without them.
  *
  * @see sun-marker.ts.md
@@ -42,7 +42,7 @@ export const SUN_MARKER = {
   headingTickHalfLengthDeg: 0.35,
   /** Elevation ticks on the vertical arm. */
   // Between the rings, not on them (the ±1° / ±2° ticks were hidden under
-  // the rings' outlines; M2 review finding 2).
+  // the rings' outlines).
   elevationTicksDeg: [-1.5, -0.5, 0.5, 1.5] as readonly number[],
   elevationTickHalfLengthDeg: 0.25,
   /** The centre dot's half size. */
@@ -58,7 +58,7 @@ export const SUN_MARKER = {
    * The screen-centre reticle, in NDC x units (y scaled by the aspect so it
    * is square): the arms run from the gap to the reach, so the real sun at
    * the centre stays visible. It marks NDC (0, 0), the pixel
-   * `principalRayCamera` unprojects for a Mark (plan §3.4).
+   * `principalRayCamera` unprojects for a Mark.
    */
   reticleGapNdc: 0.012,
   reticleReachNdc: 0.05,
@@ -299,7 +299,7 @@ export function createSunMarker(): SunMarker {
     toneMapped: false,
     fog: false,
     side: THREE.DoubleSide,
-    // ONE pass (M2 review finding 2): a transparent DoubleSide material is
+    // ONE pass: a transparent DoubleSide material is
     // drawn back faces first, and the line quads face away, so the ring
     // outlines were drawn over the arms and ticks. Single-pass keeps the
     // buffer order: all outlines, then all colour.

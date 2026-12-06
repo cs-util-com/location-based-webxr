@@ -1,6 +1,6 @@
 /**
  * Text for the hand-written print PDF (`qr-print-pdf.ts`): the poster's
- * title, explanation and call to action (Tour Viewer polish round D-P7),
+ * title, explanation and call to action (the Tour Viewer's print poster),
  * and each code's caption.
  *
  * The PDF uses the base-14 fonts Helvetica and Helvetica-Bold, which every
@@ -127,7 +127,7 @@ const WIN_ANSI_HIGH_CHARS: ReadonlyMap<number, string> = new Map(
 /**
  * The text the PDF prints for `text`: what `toWinAnsi` keeps, read back
  * (a no-break space as a space). The print step previews the posters with
- * it, so a preview never shows a letter the PDF leaves off (M0c review).
+ * it, so a preview never shows a letter the PDF leaves off.
  */
 export function winAnsiText(text: string): string {
   let out = '';

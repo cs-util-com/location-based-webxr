@@ -1,6 +1,6 @@
 /**
  * The production multi-view QR pose solve (QR near-frontal pose plan
- * 2026-09-23-2314, M3a; formulation `rotSharedFixedT`, chosen by M0 §8b/§10).
+ * 2026-09-23-2314; formulation `rotSharedFixedT`, chosen by the prototype sweeps).
  *
  * Why these tests matter: one frame of a small, near-frontal code does not
  * contain its tilt, and its mirror flip fits it as well as the truth. Several
@@ -122,7 +122,7 @@ describe('realIppeCandidates', () => {
     return [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
   }
 
-  // Why this test matters (plan §6 finding 1): of the biquadratic's two roots
+  // Why this test matters: of the biquadratic's two roots
   // only tau = 1/sigma_max is a rotation; the other one is the invalid root
   // the single-frame solver can pick. The real pair must contain the truth.
   it('keeps exactly the smaller-depth root, which contains the true pose', () => {
@@ -196,7 +196,7 @@ describe('solveQrPoseMultiView', () => {
   // Why this test matters: a phone delivers the occasional bad corner. With
   // the robust loss its pull is capped - the same ~0.2 deg whether the
   // corner is 10, 25 or 50 px off - while plain least squares follows it
-  // (0.8, 2.4, 5.3 deg here; the M0 prototype gives identical numbers).
+  // (0.8, 2.4, 5.3 deg here; the prototype gives identical numbers).
   it('caps the pull of one bad corner, however bad', () => {
     const code = tilted(10);
     const cams = walkCameraPoses({
@@ -228,7 +228,7 @@ describe('solveQrPoseMultiView', () => {
   // Why this test matters: the mounting prior (later) must act only where the
   // views do not determine the tilt; the solve has to say how well they do.
   // Only the ORDERING is pinned: the value under-reads the real error by
-  // 1.3-4x (plan §13 #1) and is not calibrated yet.
+  // 1.3-4x and is not calibrated yet.
   it('reports a tilt uncertainty that shrinks as the views get oblique', () => {
     const code = tilted(3);
     const still = solveQrPoseMultiView(walkViews(code, 'still', 0, 6), SIZE_M);
@@ -291,7 +291,7 @@ describe('solveQrPoseMultiView', () => {
     ).toBeNull();
   });
 
-  // Why this test matters (M3b design review §16 #7): one unusable view in
+  // Why this test matters: one unusable view in
   // a live window - a mirrored quad, a NaN corner, a bad camera pose - must
   // not throw the whole window away; it is dropped and counted, and the
   // rest still gives the exact rotation. Checked on mixed windows, since a
@@ -315,7 +315,7 @@ describe('solveQrPoseMultiView', () => {
     expect(solveQrPoseMultiView([mirrored], SIZE_M)).toBeNull();
   });
 
-  // Why this test matters (§16 #6): the fused window's gate judges the fit by
+  // Why this test matters: the fused window's gate judges the fit by
   // the MEDIAN of each view's own corner error, so one bad view cannot trip
   // it - which needs the per-view errors, in the order of the views used.
   it("reports each used view's own corner error", () => {
@@ -342,7 +342,7 @@ describe('solveQrPoseMultiView', () => {
     expect(sorted[2]!).toBeLessThan(1);
   });
 
-  // Why this test matters (plan §26): the motion detector compares the
+  // Why this test matters: the motion detector compares the
   // newest view's OWN position with the others', so the solve must hand back
   // each used view's position, aligned with `viewRmsPx`.
   it("reports each used view's own position", () => {
@@ -386,7 +386,7 @@ describe('solveQrPoseMultiView', () => {
     expect(viewErrorAtRotationPx(v!, code.rotation, 0)).toBeNull();
   });
 
-  // Why this test matters (plan §15, confirmed by the review's algebra): the
+  // Why this test matters (confirmed by algebra): the
   // joint rotation does not depend on the printed size, so the fused pose
   // needs no size input - scaling the size scales every view's
   // camera-relative geometry uniformly.
@@ -411,8 +411,7 @@ describe('solveQrPoseMultiView', () => {
   // combining views must beat one frame, by a wide margin, on the same
   // corners. (Mutation-checked 2026-09-24: this does NOT catch a refinement
   // that returns its start - ranking alone already beats a typical frame.
-  // The prototype-agreement and property tests below catch that one; review
-  // §13 #3.)
+  // The prototype-agreement and property tests below catch that one.)
   it('beats a single frame by a wide margin on noisy views', () => {
     const rand = mulberry32(21);
     const joint: number[] = [];
@@ -474,13 +473,13 @@ function noisy(
   };
 }
 
-describe('solveQrPoseMultiView against the M0 prototype', () => {
+describe('solveQrPoseMultiView against the prototype', () => {
   // Why this test matters: the prototype's numbers chose this formulation
-  // (plan §10); production must not be worse than what was measured. The
+  // production must not be worse than what was measured. The
   // differences - double precision throughout, and only the 3 cheapest
   // starts refined instead of all - must not cost accuracy.
-  // Windows centred on the normal AND one-sided near-frontal ones (review
-  // §13 #4: choosing the starts is only hard in the latter).
+  // Windows centred on the normal AND one-sided near-frontal ones (
+  // choosing the starts is only hard in the latter).
   it('is at least as accurate as the prototype on noisy near-frontal walks', () => {
     const rand = mulberry32(7);
     const worse: string[] = [];
@@ -538,13 +537,13 @@ describe('solveQrPoseMultiView against the M0 prototype', () => {
 });
 
 describe('solveQrPoseMultiView cost', () => {
-  // Why this test matters (plan §11): the solve runs per detection in M3b,
+  // Why this test matters : the solve runs per detection in the fused window,
   // over a window of about 8 views. Each accepted iteration is 7 residual
   // passes over 8 x 4 corners; this pins the count on THESE seeds (0.5 px,
   // 1.2 m: 3 starts, 12-40 accepted iterations, the still window slowest),
   // deterministically, so a change that multiplies it is seen here and not
   // on a phone. Noisier or farther still windows reach the 30-per-start cap
-  // (up to 90; plan §13 #2) - that is not a failure. Milliseconds are
+  // (up to 90) - that is not a failure. Milliseconds are
   // measured in the sweep, not here.
   it('bounds starts and iterations on a noisy window of 8', () => {
     const rand = mulberry32(11);

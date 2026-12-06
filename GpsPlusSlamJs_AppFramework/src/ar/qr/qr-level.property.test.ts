@@ -6,7 +6,7 @@ import { parseQrLevel, serializeQrLevel } from './qr-level';
 import { renormalizeUnitQuaternion } from './qr-geo-pose-minting';
 
 /**
- * Why this property matters (M1 milestone review #3): the authoring loop
+ * Why this property matters: the authoring loop
  * stands on "the exported file is re-readable" — for EVERY valid level, not
  * the two examples the unit tests happen to pick. The generator covers the
  * whole capability lattice (size / geo-with-heading / geo-with-rotation /
@@ -45,7 +45,7 @@ const arbMintQuality = fc.record(
     alignmentSampleCount: fc.integer({ min: 0, max: 10_000 }),
     alignmentRmseM: jsonDouble({ min: 0, max: 50 }),
     mintedAtIso: fc.constant('2026-08-25T12:00:00Z'),
-    // D31: the boolean is the one non-numeric, non-text kind; `false` must
+    // The uncertain-heading marker: the boolean is the one non-numeric, non-text kind; `false` must
     // survive the round trip as `false`, not vanish as falsy.
     alignmentGpsExtentM: jsonDouble({ min: 0, max: 5000 }),
     headingUncertain: fc.boolean(),
@@ -91,12 +91,12 @@ describe('serializeQrLevel — round-trip property', () => {
 
 describe('renormalizeUnitQuaternion — the shared contract rejects bad input', () => {
   /**
-   * Why this test matters (PR #383 review): the JSDoc promises `undefined`
+   * Why this test matters: the JSDoc promises `undefined`
    * for anything off the unit sphere, but every comparison against NaN is
    * false — so `Math.abs(NaN - 1) > 1e-3` did NOT reject, and a non-finite
    * quaternion came back as itself. Every caller had grown its own
    * `length === 4 && every(Number.isFinite)` prelude to compensate, three of
-   * them in `capture-geo-join.ts` alone, each added by a separate review
+   * them in `capture-geo-join.ts` alone, each added by a separate fix
    * round. Nothing here exercised non-finite input, so the gap was invisible.
    */
   it('returns undefined when any component is non-finite', () => {

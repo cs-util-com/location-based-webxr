@@ -3,7 +3,7 @@
 ## Purpose
 
 The fused QR pose per code, for apps (QR near-frontal pose plan
-2026-09-23-2314, §60-§61, b4b-3): one `createFusedQrPoseTracker` per decoded
+2026-09-23-2314): one `createFusedQrPoseTracker` per decoded
 payload, fed by the entries the app reads for it. Moved here from the QR
 demo so the demo, the TourViewer and (b6) the recorder share ONE
 implementation.
@@ -18,12 +18,12 @@ implementation.
     printed `sizeM`; read ONCE, when the code is first evaluated.
   - `config.onEvaluated?(result, ms, text)` / `config.now?()` - each NEW
     evaluation (never a cached re-read) with its cost and its code, e.g. the
-    QR demo's `?qrperf` `fused` stage (plan §30) and the TourViewer's
-    per-code `createFusedPoseTally` (plan §66).
+    QR demo's `?qrperf` `fused` stage and the TourViewer's
+    per-code `createFusedPoseTally`.
   - `evaluate(text)` - evaluate now and return the `QrFusedPose`. Call it
     after every detection when the result drives a readout: the motion
     detector's persistence counts detections, so an app that only reads on
-    render would skip some (plan §61 #7).
+    render would skip some.
   - `resolve(text)` - `evaluate`, then the pose when `stable`, else null:
     the shape of the QR controllers' `resolveStablePose`.
   - `last(text)` - the last evaluation, or null if never evaluated.

@@ -339,7 +339,7 @@ describe('createQrSizeAccumulator', () => {
   });
 });
 
-describe('createQrSizeAccumulator — lifelong robust refinement (WS-B)', () => {
+describe('createQrSizeAccumulator — lifelong robust refinement', () => {
   // Deterministic LCG-based noise so the convergence behaviour is reproducible.
   function noisyStream(truth: number, sigma: number, n: number): number[] {
     let rng = 0x9e3779b1;

@@ -4,7 +4,7 @@
 
 The shared 3D "is the QR glued to the printed code?" debug overlay: a 3D axis at
 the solved QR pose plus a semi-transparent cube sized to the QR so its front face
-lands on the printed corners. Promoted to the framework (recorder live-QR WS-5)
+lands on the printed corners. Promoted to the framework (for the recorder's live QR view)
 as the **shared consumer** — both the QR-tracking demo and the GPS Recorder
 render it off the derived pose, live and on replay.
 
@@ -71,7 +71,7 @@ the demo import it this way.
 
 ## History
 
-Promoted from the QR-tracking demo into the framework (recorder live-QR WS-5).
+Promoted from the QR-tracking demo into the framework (for the recorder's live QR view).
 The demo previously kept a byte-identical local copy at
 `GpsPlusSlamJs_QrTrackingDemo/src/qr-debug-view.ts` with its own duplicate test;
 both were deleted when the demo switched to this shared module, so the two apps
@@ -81,4 +81,4 @@ render the identical overlay and cannot diverge.
 
 - [qr-derived-pose.ts.md](qr-derived-pose.ts.md) — derives the `Pose` rendered here.
 - [webxr-nue-basis.ts](../webxr-nue-basis.ts) — the `WEBXR_TO_NUE` basis the objects ride.
-- Recorder WS-5 subscriber: `GpsPlusSlamJs_RecorderApp/src/visualization/qr-debug-controller.ts`.
+- Recorder subscriber: `GpsPlusSlamJs_RecorderApp/src/visualization/qr-debug-controller.ts`.

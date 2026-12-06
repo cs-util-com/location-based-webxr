@@ -5,8 +5,7 @@
  * depth in meters) back into a 3D point in raw WebXR (local-floor) space
  * using the capturing view's projection matrix.
  *
- * Convention (single source of truth for NDC flips, see the 2026-06-11
- * occupancy-grid port plan §6):
+ * Convention (single source of truth for NDC flips):
  * - screenX/screenY are normalized view coordinates with a TOP-LEFT origin
  *   (screenY grows downward), exactly as fed to `getDepthInMeters`.
  * - NDC: x = 2·sx − 1, y = 1 − 2·sy (flip Y to bottom-up).

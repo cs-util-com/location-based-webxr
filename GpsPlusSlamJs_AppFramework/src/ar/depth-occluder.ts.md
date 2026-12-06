@@ -8,18 +8,18 @@ It is a **second consumer** of the same per-frame `XRCPUDepthInformation` the sp
 
 ## Two confidence levels (read this before changing anything)
 
-- **Pure occlusion math** — fully CI-tested (plan §9). Deterministic, property-tested in `depth-occluder.property.test.ts`.
-- **`DepthOccluder` class** — its CPU-observable behaviour (texture (re)creation, format selection, uniform updates, full-screen mesh construction, dispose) is unit-tested in jsdom (`depth-occluder.test.ts`). **The actual GLSL occlusion is device-gated** (plan §8 Iter 2–3): no headless GL renders it, so the shader is a **first-light draft** to verify and tune on-device. Keep `occupancy.liveOcclusion` **OFF by default** until that verification lands.
-- **One render path: the full-screen depth write** (`getOcclusionMesh` + `buildFullscreenOcclusionShader`): a clip-space quad writes `gl_FragDepth` from the live depth, occluding **all** virtual content like the persistent mesh — this is what the recorder wires (2026-06-29 occlusion-debug-viz-and-live-occluder feedback Finding 2). A second, never-wired per-material soft-injection draft ("Phase B": `patch()` / `injectOcclusionGlsl` / `occlusionStrength` / the soft-margin option) was **deleted 2026-07-04** as dead code review bots kept re-flagging — recover it from git history if a per-material fade is ever actually built.
+- **Pure occlusion math** — fully CI-tested. Deterministic, property-tested in `depth-occluder.property.test.ts`.
+- **`DepthOccluder` class** — its CPU-observable behaviour (texture (re)creation, format selection, uniform updates, full-screen mesh construction, dispose) is unit-tested in jsdom (`depth-occluder.test.ts`). **The actual GLSL occlusion is device-gated**: no headless GL renders it, so the shader is a **first-light draft** to verify and tune on-device. Keep `occupancy.liveOcclusion` **OFF by default** until that verification lands.
+- **One render path: the full-screen depth write** (`getOcclusionMesh` + `buildFullscreenOcclusionShader`): a clip-space quad writes `gl_FragDepth` from the live depth, occluding **all** virtual content like the persistent mesh — this is what the recorder wires (2026-06-29 occlusion-debug-viz-and-live-occluder feedback). A second, never-wired per-material soft-injection draft ("Phase B": `patch()` / `injectOcclusionGlsl` / `occlusionStrength` / the soft-margin option) was **deleted 2026-07-04** as dead code automated checks kept re-flagging — recover it from git history if a per-material fade is ever actually built.
 
 ## Public API
 
 ### Pure functions
 
-- `metricDepthToWindowDepth(viewSpaceDepthMeters, projectionMatrix)` → `number` — view-space perpendicular depth (m) → window depth `[0,1]` via the WebXR `XRView.projectionMatrix` (column-major 16). Monotonic in depth; `0` at near, `1` at far. The conversion the shader needs to compare real vs. virtual depth (plan §3b).
+- `metricDepthToWindowDepth(viewSpaceDepthMeters, projectionMatrix)` → `number` — view-space perpendicular depth (m) → window depth `[0,1]` via the WebXR `XRView.projectionMatrix` (column-major 16). Monotonic in depth; `0` at near, `1` at far. The conversion the shader needs to compare real vs. virtual depth.
 - `screenUvToDepthUv(u, v, matrix)` → `[number, number]` — normalized screen UV → depth-buffer UV via `XRDepthInformation.normDepthBufferFromNormView.matrix` (column-major 16), with the perspective divide. Identity is a fixed point.
 - `unpackLuminanceAlphaToMeters(lo, hi, rawValueToMeters)` → `number` — reconstruct metres from a 16-bit depth value packed across the `luminance` (low byte) + `alpha` (high byte) channels of an `RG8` texel.
-- `selectDepthTextureFormat(width, height, byteLength)` → `'r32f' | 'luminance-alpha'` — pick the upload format from the resolved byte layout (4 bytes/texel → float32/R32F; 2 → packed). Read at runtime, not assumed (plan §3a).
+- `selectDepthTextureFormat(width, height, byteLength)` → `'r32f' | 'luminance-alpha'` — pick the upload format from the resolved byte layout (4 bytes/texel → float32/R32F; 2 → packed). Read at runtime, not assumed.
 - `buildFullscreenOcclusionShader()` → `{ vertexShader, fragmentShader }` — the GLSL for the **v1 full-screen depth writer**. A clip-space quad whose fragment shader samples the live depth map (`screenUvToDepthUv` via `uDepthUvFromScreenUv`), reconstructs metres (packed `lo + hi*256` or float `r`), applies the holes policy (`discard` on no/invalid depth or when disabled), and writes `gl_FragDepth` from the projection matrix (`metricDepthToWindowDepth`). The vertex shader derives the `[0,1]` screen UV from the NDC quad, so **no resolution uniform** is needed. Exported for the GLSL-mirror unit test; device-gated for actual rendering.
 
 ### Class
@@ -33,7 +33,7 @@ It is a **second consumer** of the same per-frame `XRCPUDepthInformation` the sp
 ## Invariants & assumptions
 
 - Matrices are **column-major 16-tuples** (`Matrix4`), matching `DepthInfo.projectionMatrix` / `normDepthBufferFromNormView` from `wrapXRDepthInfo`.
-- The depth map is low-res (~160×120) so the per-frame `DataTexture` upload is a few tens of KB (plan §3a). Mono AR session (one `XRView`).
+- The depth map is low-res (~160×120) so the per-frame `DataTexture` upload is a few tens of KB. Mono AR session (one `XRView`).
 - Defensive: invalid/degraded frames disable rather than throw; non-finite real/fragment depth ⇒ no occlusion.
 
 ## Examples

@@ -6,9 +6,9 @@
  *
  * THREE DECISIONS LIVE HERE, and each was argued before it was coded — see
  * the recorder qr anchor authoring plan
- * §3 M-C:
+ * (anchor minting):
  *
- * 1. **Did the code move?** (DEC-4) Measured as the rotation disagreement
+ * 1. **Did the code move?** Measured as the rotation disagreement
  *    ACROSS sightings, in the ODOMETRY frame — GPS never enters, so what is
  *    measured is SLAM drift plus real movement rather than alignment churn.
  *    Translation disagreement is reported but does not gate: over a
@@ -17,11 +17,11 @@
  *
  * 2. **Which alignment?** ONE for every sighting: the one the caller passes
  *    as `currentAlignment` when it is in their odometry segment, else the
- *    newest sighting's own snapshot. The caller decides which (owner
- *    decision D28, revised 2026-10-02, `qr-mint-alignment-tracker.ts`): the
- *    FIRST MATURE alignment (40 m of session GPS extent, D34) at or after the
+ *    newest sighting's own snapshot. The caller decides which (decided
+ *    2026-10-02, `qr-mint-alignment-tracker.ts`): the
+ *    FIRST MATURE alignment (40 m of session GPS extent, lowered from 80 m on 2026-10-04 so short walks mature) at or after the
  *    code's last sighting; before maturity the alignment at save, or the one
- *    the code's segment closed with. This superseded DEC-3 (each sighting
+ *    the code's segment closed with. This superseded the per-sighting rule (each sighting
  *    through the alignment as it stood AT that sighting): a sighting taken
  *    before the alignment had any walk behind it carries an arbitrary yaw,
  *    and through it a recording that started at the code minted a heading
@@ -36,7 +36,7 @@
  *
  * 3. **How are they combined?** The position is a recency-weighted median,
  *    the rotation a robust unweighted average. The weighting is what is left
- *    of DEC-3, and its original reason (a later sighting carried a later,
+ *    of the per-sighting rule, and its original reason (a later sighting carried a later,
  *    better alignment) went with the per-sighting alignment: with one
  *    alignment it only prefers the later viewpoints, which also carry more
  *    drift. On the start-at-code sweep it changes nothing measurable (a 1e9 s
@@ -82,7 +82,7 @@ export const DEFAULT_RECENCY_HALF_LIFE_S = 60;
 
 /**
  * GPS extent (m) of the alignment a code is composed through below which
- * the level is saved but marked `headingUncertain` (owner decision D31).
+ * the level is saved but marked `headingUncertain` (saved, because refusing it would lose a short session).
  *
  * Measured (`qr-anchor-mint.start-at-code.test.ts`, `extent` sweep: a
  * recording that starts at the code, 3 looks, out-and-back walks of 0-30 m,
@@ -192,7 +192,7 @@ export interface MintQrAnchorInput {
    *
    * The one production caller (`qr-sighting-accumulator`) appends in arrival
    * order and therefore satisfies this for free, which is why nothing caught
-   * it: the contract was real but unstated (PR #375 review). A second caller
+   * it: the contract was real but unstated. A second caller
    * assembling sightings from a map, a filter, or a persisted archive has no
    * such guarantee, and would fail silently rather than loudly.
    */
@@ -204,7 +204,7 @@ export interface MintQrAnchorInput {
   recencyHalfLifeS?: number;
   /**
    * The alignment to place this code through, as the caller's
-   * `qr-mint-alignment-tracker` picks it (D28 revised: the first mature one
+   * `qr-mint-alignment-tracker` picks it (the first mature one
    * at or after the last sighting, else the alignment at save). Every
    * sighting is placed through it (position and rotation) when its matrix
    * and zero exist and it belongs to the sightings' odometry segment;
@@ -223,7 +223,6 @@ export interface MintQrAnchorInput {
  * with a 12-degree inlier threshold. A poster re-hung at twenty degrees is
  * therefore discarded as an outlier and the reported spread stays SMALL —
  * which would make this gate blind to exactly the case it exists to catch.
- * (M-A/M-C cold review, blocker 3.)
  */
 export function maxPairwiseRotationDeg(
   rotations: readonly Quaternion[]
@@ -298,8 +297,7 @@ function refuseUnusable(
 
 /**
  * The caller's half-life, or the default — rejecting values that would make
- * {@link recencyWeights} produce weights `weightedMedian` silently drops
- * (PR #390 review).
+ * {@link recencyWeights} produce weights `weightedMedian` silently drops.
  *
  * `0` yields NaN for the newest sighting and 0 for every older one; a negative
  * value can make the denominator exactly 0, yielding Infinity. In both cases
@@ -339,7 +337,7 @@ function recencyWeights(
  * that still describes the sightings' odometry frame, or `null` when there
  * is none at all.
  *
- * Not each sighting's own (DEC-3, superseded by the owner on 2026-10-02): an
+ * Not each sighting's own (the per-sighting rule, superseded on 2026-10-02): an
  * alignment's yaw is unobservable until the walk has a baseline, so a
  * sighting taken as the recording starts carries an arbitrary yaw. Measured
  * on the start-at-code sweep (40 recordings per cell, walks 15-120 m, 1-3
@@ -390,7 +388,7 @@ function usableExtent(m: number | undefined): m is number {
 }
 
 /**
- * The D31 marker for a level composed through an alignment whose session
+ * The uncertain-heading marker for a level composed through an alignment whose session
  * GPS extent is `gpsExtentM`: the extent and whether it is under
  * {@link QR_MINT_HEADING_UNCERTAIN_EXTENT_M}, for the level's
  * `mintQuality`. Empty when the extent is unknown, non-finite or negative,
@@ -398,7 +396,7 @@ function usableExtent(m: number | undefined): m is number {
  *
  * Exported as THE marker rule: the Tour Viewer's authoring settle
  * re-mints a code through an alignment of its own choosing and marks it
- * with this (review R7 of D33).
+ * with this (one marker rule, not a copy).
  */
 export function qrMintHeadingMarker(gpsExtentM: number | undefined): {
   alignmentGpsExtentM?: number;
@@ -562,7 +560,7 @@ export function mintQrAnchorFromSightings(
     sightings.map((s) => s.odomPose.rotation)
   );
   // Outlier-INCLUSIVE like the rotation spread beside it, and it was not
-  // (PR #377 review): it was computed inside buildQuality over PLACEABLE
+  // before: it was computed inside buildQuality over PLACEABLE
   // sightings only, so two numbers printed side by side covered different
   // sets with nothing saying so. It is the only signal an author gets for a
   // poster that was SLID rather than turned, and on an authoring walk the

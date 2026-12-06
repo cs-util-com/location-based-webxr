@@ -7,7 +7,7 @@
  * out as two different artefacts - and the visitor's pose solve, which is
  * told the printed side in metres, is silently wrong for one of them.
  *
- * It exists as its own file for two reasons, both learned in r665:
+ * It exists as its own file for two reasons, both learned the hard way:
  * - **The two printing paths must import the same number, and one of them
  *   is a leaf.** `qr-print-pdf.ts` is a hand-written PDF writer that
  *   deliberately depends on nothing. Reading the fraction from

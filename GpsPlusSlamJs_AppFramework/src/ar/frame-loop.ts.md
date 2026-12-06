@@ -44,8 +44,8 @@ needing its own access to the loop.
   change takes effect on the next frame. This removes a subtle
   non-determinism trap where iterating the live `Set` would skip a
   not-yet-visited entry that an earlier handler unregistered. The
-  snapshot array is **cached** between registry mutations (2026-07-04,
-  PR #67 review) — same deferral semantics, without re-allocating an
+  snapshot array is **cached** between registry mutations (2026-07-04)
+  — same deferral semantics, without re-allocating an
   identical array at 60–90 Hz.
 - Each callback runs in its own `try/catch`. A throwing `FrameUpdate` is
   isolated (error logged via the shared registry's logger, which also reports

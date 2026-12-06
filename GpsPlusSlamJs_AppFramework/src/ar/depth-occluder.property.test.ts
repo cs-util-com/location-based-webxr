@@ -1,7 +1,7 @@
 /**
  * Live depth occluder — property-based tests for the pure occlusion math.
  *
- * Why this test matters (plan 2026-06-14 §9): the occlusion decision is finally
+ * Why this test matters: the occlusion decision is finally
  * *ours* (CPU-fed custom occluder), so its math must hold for ANY input, not just
  * hand-picked cases. The on-device GLSL mirrors these functions, so pinning their
  * invariants here is what lets us trust the shader once it is verified on a device.

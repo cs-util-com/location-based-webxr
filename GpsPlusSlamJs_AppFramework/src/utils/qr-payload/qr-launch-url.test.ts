@@ -42,7 +42,7 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
     // This is the complete "generate the perfect QR code" recipe:
     const svg = await QRCode.toString(plan.url, {
       type: 'svg',
-      errorCorrectionLevel: 'Q', // print-robust level, decision D2
+      errorCorrectionLevel: 'Q', // print-robust level
     });
     expect(svg).toContain('<svg');
     // (For a PNG data-URL instead: QRCode.toDataURL(plan.url, { errorCorrectionLevel: 'Q' }))
@@ -123,7 +123,7 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
   });
 });
 
-// Why these tests matter (QR-pose plan 2026-08-25, delta review #3): the
+// Why these tests matter (QR-pose plan 2026-08-25): the
 // per-code discriminator `&c=<n>` must live INSIDE the size optimization —
 // a suffix appended after the winner is picked voids both the returned
 // estimate and the fits-a-QR guarantee, and the all-caps /S/ form cannot
@@ -187,7 +187,7 @@ describe('buildQrLaunchUrl — extraQuery', () => {
   });
 });
 
-describe('buildQrLaunchUrl — the Drive short form (Tour Viewer r820 feedback R5)', () => {
+describe('buildQrLaunchUrl — the Drive short form (Tour Viewer feedback)', () => {
   const ID = '1A4mU8eV16aaIvy6Msd76RC3_cbbftRkX';
   const SHARED = `https://drive.google.com/file/d/${ID}/view?usp=drivesdk`;
 

@@ -32,7 +32,7 @@ const ENCODERS: readonly TransportEncoder[] = [
     encode: encodeBase32Up,
     decode: decodeBase32Up,
     // Both QR-alphanumeric AND URL-safe — the intersection behind the
-    // /S/<BASE32> path form (hypothesis H3).
+    // /S/<BASE32> path form.
     charOk: (c) => /[A-Z2-7]/.test(c) && QR_ALPHANUMERIC_CHARSET.includes(c),
   },
 ];

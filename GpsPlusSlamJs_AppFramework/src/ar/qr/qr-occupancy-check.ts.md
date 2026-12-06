@@ -1,7 +1,7 @@
 # qr-occupancy-check.ts
 
 **Purpose:** Pure geometry self-check that uses the depth-built occupancy grid as
-a "physical sanity oracle" for a solved QR pose — Phase 4 / §7 of the
+a "physical sanity oracle" for a solved QR pose, from the
 QR-code detection & tracking plan.
 Because the encoded QR size scales `tvec` linearly (see
 [qr-pose.ts.md](qr-pose.ts.md)), a wrong size puts the solved center off the real
@@ -62,5 +62,5 @@ if (!verdict.ok) lowerVoteWeightOrReject(verdict); // "QR size may be wrong"
 
 - Consumes [occupancy-grid.ts.md](../occupancy-grid.ts.md) (`getOccupiedCells`,
   `getCellCenter`, `cellSizeM`).
-- Guards the depth DOF that the 4-corner GPS-vote injection (Phase 5) leaves
-  least-constrained — see the plan §6 coplanarity caveat.
+- Guards the depth DOF that the 4-corner GPS-vote injection leaves
+  least-constrained — see the plan's coplanarity caveat.

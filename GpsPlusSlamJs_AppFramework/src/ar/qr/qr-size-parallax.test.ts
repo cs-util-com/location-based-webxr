@@ -1,5 +1,5 @@
 /**
- * A QR code's printed size from parallax (QR size consensus plan §2, §7, S1).
+ * A QR code's printed size from parallax (QR size consensus plan).
  *
  * Why these tests matter: a code whose size nobody stated is sized from how
  * its views line up as the camera moves - the tracker knows every camera
@@ -9,7 +9,7 @@
  * REFUSE when the views carry no scale (standing still, walking straight at
  * the code, a tiny step, a code too small on screen) instead of returning
  * a confident wrong size: the probe showed standing still gives errors of
- * hundreds of percent and the fit's own error estimate misses it (§4, §6 #3).
+ * hundreds of percent and the fit's own error estimate misses it.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -39,7 +39,7 @@ type Walk = Parameters<typeof walkCameraPoses>[0];
 /**
  * Entries of a walk past a code of side `sizeM`: exact corners plus
  * uniform +-`noisePx`, and the camera pose the TRACKER reports, off the
- * true one by uniform +-`jitterCm` / +-`jitterDeg` (plan §4).
+ * true one by uniform +-`jitterCm` / +-`jitterDeg`.
  */
 function entries(
   walk: Omit<Walk, 'codeWorld'>,
@@ -114,7 +114,7 @@ function entries(
 const relErr = (sizeM: number, truth: number) => Math.abs(sizeM / truth - 1);
 
 describe('estimateQrSizeFromParallax', () => {
-  // Plan §2: why a nominal size works at all. A single-view solve at a wrong
+  // Why a nominal size works at all. A single-view solve at a wrong
   // size places the code on the SAME ray from the camera, scaled about the
   // camera by that size ratio - so the rays point at the true centre.
   it('relies on single-view solves scaling about the camera with the size', () => {
@@ -176,7 +176,7 @@ describe('estimateQrSizeFromParallax', () => {
     }
   });
 
-  // Plan §4, §6 #3: these carry no scale; the answer must be "unknown".
+  // These carry no scale; the answer must be "unknown".
   it('refuses a standing phone, a walk straight at the code, and a tiny step', () => {
     const cases: Omit<Walk, 'codeWorld'>[] = [
       { kind: 'still', distanceM: 1.5, extent: 0, steps: 8 },
@@ -192,7 +192,7 @@ describe('estimateQrSizeFromParallax', () => {
   });
 
   it('refuses a code too small on screen', () => {
-    // 5 cm at 3 m: ~14 px edges, where corner noise biases the size (§6 #2).
+    // 5 cm at 3 m: ~14 px edges, where corner noise biases the size.
     const r = estimateQrSizeFromParallax(
       entries(
         { kind: 'sidestep', distanceM: 3, extent: 0.6, steps: 8 },
@@ -232,7 +232,7 @@ describe('estimateQrSizeFromParallax', () => {
     expect(relErr(r!.sizeM, 0.16)).toBeLessThan(0.01);
   });
 
-  // Plan §6 #8: an unusable view is skipped without shifting the others.
+  // An unusable view is skipped without shifting the others.
   it('skips an unusable view without misaligning the rest', () => {
     const e = entries({
       kind: 'sidestep',

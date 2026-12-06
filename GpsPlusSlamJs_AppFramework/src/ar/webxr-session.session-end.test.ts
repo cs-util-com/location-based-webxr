@@ -1,9 +1,9 @@
 /**
- * Session-end hook tests (F3, 2026-07-04 user feedback).
+ * Session-end hook tests (2026-07-04 user feedback).
  *
  * Why these tests matter:
  * On Android Chrome the system back gesture ends an immersive XRSession
- * directly — no popstate, no beforeunload, not cancelable. Before F3 the
+ * directly — no popstate, no beforeunload, not cancelable. Before this hook the
  * framework's 'end' listener only nulled xrSession/latestArPose, leaving the
  * renderer compositing the 3D scene over a black camera background (the
  * "haunted scene"), and the host app was never notified. These tests pin the
@@ -15,8 +15,8 @@
  *    (endARSession()'s own session.end() fires the same 'end' event — the
  *    module must not double-fire),
  *  - a throwing callback never breaks the teardown.
- * See docs/2026-07-04-1626-ar-clipping-planes-and-lifecycle-plan.md (F3) and
- * docs/2026-02-15-lifecycle-orphans.md §1.
+ * See docs/2026-07-04-1626-ar-clipping-planes-and-lifecycle-plan.md and
+ * docs/2026-02-15-lifecycle-orphans.md.
  *
  * This file is isolated from webxr-session.test.ts because it mocks
  * THREE.WebGLRenderer and navigator.xr (same pattern as
@@ -72,7 +72,7 @@ const MINIMAL_ISOLATION = {
   applyChromiumProjectionLayerWorkaround: false,
 };
 
-describe('session-end hook (F3)', () => {
+describe('session-end hook', () => {
   let container: HTMLDivElement;
   /** The 'end' listener initAR registered on the mock session. */
   let capturedEndListener: (() => void) | null;
@@ -127,7 +127,7 @@ describe('session-end hook (F3)', () => {
 
     expect(events).toEqual([{ requestedByApp: false }]);
     // Full teardown, not the old minimal cleanup: scene refs cleared AND the
-    // canvas removed (before F3 the canvas kept rendering the haunted scene).
+    // canvas removed (before this hook the canvas kept rendering the haunted scene).
     expect(getScene()).toBeNull();
     expect(container.querySelectorAll('canvas')).toHaveLength(0);
   });
@@ -149,7 +149,7 @@ describe('session-end hook (F3)', () => {
     expect(events).toEqual([{ requestedByApp: true }]);
     // Full scene-graph leak proof (moved here from webxr-session.test.ts when
     // the replay injection setters it seeded through were deleted —
-    // surface-reduction step 2): no stale refs may survive into the next
+    // in the surface reduction): no stale refs may survive into the next
     // session via getScene()/getCamera()/getArWorldGroup().
     expect(getScene()).toBeNull();
     expect(getCamera()).toBeNull();
@@ -207,7 +207,7 @@ describe('session-end hook (F3)', () => {
    * manager appends next to the WebGL canvas; leaking it across sessions
    * leaves a stale absolutely-positioned layer over the next session's view.
    * The old getLiveCss3dManager tests (deleted with the getter in
-   * surface-reduction step 3) only ever saw the getter's null default — this
+   * the surface reduction) only ever saw the getter's null default — this
    * pins the actual lifecycle observably: initAR creates the overlay when
    * `enableCss3dRenderer` is on, and the session-end teardown
    * (resetWebXRState → sceneGraph.css3d.dispose()) removes it from the DOM.

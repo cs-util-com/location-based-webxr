@@ -8,11 +8,11 @@
  * occludes per-pixel against the surface currently in view (sharp, registration-
  * free, no memory). They **compose** — both depth-only under `arWorldGroup`, the
  * live occluder wins where this frame has depth, the mesh fills out-of-view / depth
- * holes (2026-06-14-0009-webxr-depth-occlusion-plan.md §5).
+ * holes (2026-06-14-0009-webxr-depth-occlusion-plan.md).
  *
  * **Two layers, two confidence levels:**
  *  - The **pure occlusion math** (this file's exported functions) is the CI-tested
- *    core (plan §9): the metric-depth→window-depth conversion, the screen-UV→depth-UV
+ *    core: the metric-depth→window-depth conversion, the screen-UV→depth-UV
  *    transform, the `luminance-alpha`→metres unpack, the depth-texture format
  *    selection, and the soft-margin / holes occlusion-strength policy. These are
  *    deterministic and property-tested.
@@ -22,17 +22,17 @@
  *    a clip-space quad that writes `gl_FragDepth` from the live depth map, so the
  *    normal depth test hides **all** virtual content behind real surfaces — the
  *    "do what the persistent mesh does" path the recorder uses (2026-06-29
- *    occlusion-debug-viz-and-live-occluder feedback Finding 2). Hard-edged.
+ *    occlusion-debug-viz-and-live-occluder feedback). Hard-edged.
  *    The JS-observable behaviour (texture (re)creation, uniform updates, mesh
  *    construction, disposal) is unit-tested in jsdom, but the **actual GLSL occlusion
- *    is device-gated** (plan §8 Iter 2–3): no headless GL renders it, so the shader is
+ *    is device-gated**: no headless GL renders it, so the shader is
  *    a first-light draft to verify/tune on-device (the `gl_FragDepth` sanity check,
  *    the depth-UV Y orientation, the float-vs-packed default). Keep
  *    `occupancy.liveOcclusion` OFF by default until that verification lands.
  *
  *    (A second render path — a per-material soft-margin `onBeforeCompile`
  *    injection, "Phase B" — existed here as a never-wired draft until 2026-07-04
- *    and was deleted: dead code that review bots kept re-flagging. Recover it
+ *    and was deleted: dead code that automated checks kept re-flagging. Recover it
  *    from git history if a per-material fade is ever actually built.)
  *
  * @see depth-occluder.ts.md for detailed documentation
@@ -44,10 +44,10 @@ import type { DepthInfo } from './depth-sampler.js';
 
 /** Render order of the full-screen depth writer — before virtual content
  *  (≥ 0) and at/after the persistent mesh (−2), so it composes with the mesh
- *  (nearer depth wins) and lays depth before content draws (plan §5). */
+ *  (nearer depth wins) and lays depth before content draws. */
 export const OCCLUDER_RENDER_ORDER = -1;
 
-/** The two upload formats `XRCPUDepthInformation` resolves to (plan §3a/§10). */
+/** The two upload formats `XRCPUDepthInformation` resolves to. */
 export type DepthTextureFormat = 'r32f' | 'luminance-alpha';
 
 /**
@@ -55,7 +55,7 @@ export type DepthTextureFormat = 'r32f' | 'luminance-alpha';
  * to a window-space depth in `[0, 1]` using the WebXR `XRView.projectionMatrix`
  * `P` (column-major 16-tuple). This is the conversion both the per-material and
  * the full-screen techniques need to compare the real surface against a virtual
- * fragment's depth (plan §3b):
+ * fragment's depth:
  *
  * ```
  * z_clip = -d·P[10] + P[14]
@@ -89,7 +89,7 @@ export function metricDepthToWindowDepth(
  * **depth-buffer** UV via `XRDepthInformation.normDepthBufferFromNormView`'s
  * `.matrix` (column-major 16-tuple). The depth texture is not 1:1 with the
  * framebuffer (it is low-res and may be rotated), so the shader must apply this
- * transform before sampling (plan §3c). Returns `[u, v]` after the perspective
+ * transform before sampling. Returns `[u, v]` after the perspective
  * divide. The identity matrix is a fixed point (verified in tests).
  */
 export function screenUvToDepthUv(
@@ -112,7 +112,7 @@ export function screenUvToDepthUv(
 /**
  * Reconstruct metres from a 16-bit depth value packed across the `luminance`
  * (low byte) + `alpha` (high byte) channels of an `RG8` texel, then scale by
- * `XRCPUDepthInformation.rawValueToMeters` (plan §3a/§9). `lo`/`hi` are the two
+ * `XRCPUDepthInformation.rawValueToMeters`. `lo`/`hi` are the two
  * `0–255` bytes; round-trips a known raw value (property-tested).
  */
 export function unpackLuminanceAlphaToMeters(
@@ -126,10 +126,10 @@ export function unpackLuminanceAlphaToMeters(
 
 /**
  * Pick the `DataTexture` upload format from the resolved depth buffer's byte
- * count (plan §3a). `float32` raw depth is 4 bytes/texel → `r32f`; the
+ * count. `float32` raw depth is 4 bytes/texel → `r32f`; the
  * `luminance-alpha` 16-bit packing is 2 bytes/texel. We read the actual
  * resolved layout at runtime rather than assuming the `dataFormatPreference`
- * order, because the UA chooses (plan §3a "read it at runtime").
+ * order, because the UA chooses (read it at runtime).
  */
 export function selectDepthTextureFormat(
   width: number,
@@ -162,7 +162,7 @@ interface DepthOccluderUniforms {
  * the live depth map and writes `gl_FragDepth` from the real surface depth, so
  * the normal depth test then hides ALL virtual content behind real surfaces —
  * no per-material patching (2026-06-29-occlusion-debug-viz-and-live-occluder
- * user-feedback Finding 2).
+ * user-feedback).
  *
  * The fragment math **mirrors the CI-tested pure functions**:
  * `screenUvToDepthUv` (the `uDepthUvFromScreenUv` transform + perspective
@@ -172,7 +172,7 @@ interface DepthOccluderUniforms {
  *
  * The vertex shader maps the quad's NDC position to a `[0,1]` screen UV varying,
  * so the shader needs **no resolution uniform** (the interpolated UV *is* the
- * normalized screen coordinate). Mono AR (one `XRView`) — plan §3c.
+ * normalized screen coordinate). Mono AR (one `XRView`).
  *
  * **Device-gated tuning** (the on-device gate, not CI): the depth-UV Y
  * orientation, the float-vs-packed default, and that `gl_FragDepth` is writable
@@ -237,7 +237,7 @@ void main() {
  *
  * The GLSL is a **device-gated first-light draft** (see the file header): its
  * CPU-observable effects are unit-tested, but the on-device occlusion must be
- * verified and tuned (plan §8 Iter 2–3) before `liveOcclusion` ships on.
+ * verified and tuned before `liveOcclusion` ships on.
  */
 export class DepthOccluder {
   private readonly uniforms: DepthOccluderUniforms;

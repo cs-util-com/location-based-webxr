@@ -2,7 +2,7 @@
  * The print PDF, rendered by a real PDF renderer (pdf.js, a dev dependency
  * of this test only - production ships no third-party PDF code).
  *
- * Why these tests matter (polish round M0b, A12): the other tests read the
+ * Why these tests matter: the other tests read the
  * writer's own operators back, which proves the writer agrees with itself.
  * A PDF is only right if a VIEWER draws it right: the page at its declared
  * size, every module where the matrix says, the 10 cm check bar exactly
@@ -116,7 +116,7 @@ async function render(bytes: Uint8Array, pageNumber = 1): Promise<Rendered> {
   };
 }
 
-describe('the print PDF in a real renderer (polish round M0b)', () => {
+describe('the print PDF in a real renderer', () => {
   it('draws an 18 cm code on A4 with every module where the matrix says', async () => {
     const code = checkerboard(21, 'Code 1');
     const plan = planPrintPdf(1, { sideM: 0.18 });
@@ -177,7 +177,7 @@ describe('the print PDF in a real renderer (polish round M0b)', () => {
     expect(shot.pages).toBe(plan.pages.length);
     expect(shot.pages).toBe(2);
     // ...and the overflow page carries its codes, not a blank sheet: the
-    // first module of each placement there is dark (PR #586 review).
+    // first module of each placement there is dark.
     const quiet = (plan.blockMm - plan.sideMm) / 2;
     const step = plan.sideMm / 21;
     const second = plan.pages[1] ?? [];
@@ -190,7 +190,7 @@ describe('the print PDF in a real renderer (polish round M0b)', () => {
     }
   });
 
-  // Why (polish round D-P7): the poster text is only right if a viewer
+  // Why: the poster text is only right if a viewer
   // draws it where the plan says - above and below the code, centred on
   // it, and never inside the quiet zone the scanner needs blank.
   it('draws the poster text above and below the code, centred, and leaves the quiet zone blank', async () => {

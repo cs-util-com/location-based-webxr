@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The QR motion detector (QR near-frontal pose plan 2026-09-23-2314, §26):
+The QR motion detector (QR near-frontal pose plan 2026-09-23-2314):
 per code and INDEPENDENTLY, whether it is being MOVED and whether it is
 being TURNED - four states (still, moving, turning, moving + turning) - so
 the fused QR window keeps today's stability for a still code and follows a
@@ -25,12 +25,12 @@ reads "still".
   - `turnRateDegPerS`: ROUGH, for display only - the newest single-frame
     (raw) rotation against the others' joint rotation, per second since the
     rest's median detection (the same time base as the speed; null without
-    a raw pose). A steady 40°/s reads ~49°/s (pinned). §26 asked for the
+    a raw pose). A steady 40°/s reads ~49°/s (pinned). The plan asked for the
     rotation from the per-view fits; the raw one is used instead and is
     flip-prone near head-on, which is why it never decides anything.
   - `newestEdgePx`: the newest view's mean edge length (`meanEdgePx`), px -
     the code's size on screen, which the pixel signal is judged against
-    (plan §34 R1); reported even without a motion signal, null without
+    ; reported even without a motion signal, null without
     entries.
   - All null / false with fewer than two detections in the window, or when
     any view in it is unusable (the newest must be judged, and a dropped
@@ -38,7 +38,7 @@ reads "still".
 - `createQrMotionTracker(options?) -> { update(entries), reset() }` - the
   per-code detector with persistence: `moving` and `turning` are each
   confirmed only after `persistence` consecutive detections agree, in both
-  directions (owner: ~0.5 s). Returns the signals plus `state`, `moving`,
+  directions (~0.5 s). Returns the signals plus `state`, `moving`,
   `turning`, and `stillSinceMs` (when the code became still after its last
   confirmed motion; null while it is moving or turning, and when it has not
   moved in this run). A new frame epoch, or time going backwards within one
@@ -48,15 +48,15 @@ reads "still".
   detections, not reads. A reading with no signal (too few views, a failed
   solve, an unusable view) neither confirms nor breaks a run. Native
   entries of an ordered run are ignored before anything else
-  (`ignoreNativeWhenOrdered`, plan §54-§55): a native newest entry is a
+  (`ignoreNativeWhenOrdered`): a native newest entry is a
   re-read of the last ordered one, so a relabelled frame never reads as
   "turning". Limit: while only native frames arrive the detector is blind
   (a native frame's POSITION would be right - the object points are
-  centred). How long such stretches last is not measured yet: r736 had
+  centred). How long such stretches last is not measured yet: one field test had
   6.6-9.5 % native frames - a share, not a run length; `?qrperf`'s
   `nativeRuns` measures it. The fused pose bounds the effect: after 1 s of
-  only natives it withdraws its stable pose (plan §57 #1).
-- Options (defaults PROVISIONAL until the §26 sweep; out-of-range values
+  only natives it withdraws its stable pose.
+- Options (defaults PROVISIONAL until the motion sweep; out-of-range values
   fall back to the default): `motionWindow` 4 (≥ 2), `moveM` 0.03,
   `turnPx` 3, `gapMs` 4000 (the fused window's default; a longer step between
   detections breaks the motion window), `persistence` 4 (≥ 1), `sizeM` 0.16 (positions only, and only
@@ -93,8 +93,8 @@ reads "still".
   cross 3 px and persistence 4 absorbs every one; at 1.5 px 2/400 leak; at
   2 px it breaks (20 % non-still). A 1°/detection in-plane turn reads
   2.2-3.5 px (borderline), 2°/detection and up ≥ 4.4 px. Where real corners
-  sit is what the phone test decides (plan §26; the same
-  resolution-dependence as the fused window's fit gate, b7).
+  sit is what the phone test decides (the same
+  resolution-dependence as the fused window's fit gate).
 - **A physical limit:** turning the code OUT of the image plane near
   head-on moves its corners only at second order (the reason its tilt is
   hard to measure), so a slow such turn is seen late or not at all; turns
@@ -144,7 +144,7 @@ if (m.state === 'still') {
   reported, also without a signal; one outlier frame never flips the state; a still code under
   1 px of corner noise stays still (10 seeds x 40 detections); one step per
   detection however often it is read; `stillSinceMs`; native frames of an
-  ordered code (plan §54-§55): a native two-frame flip gives no candidate
+  ordered code: a native two-frame flip gives no candidate
   and stays still, and a native newest entry is a re-read.
 - `qr-motion.property.test.ts`: for any sequence of raw moving candidates
   and any persistence 1-6, the confirmed flag equals the reference

@@ -39,7 +39,7 @@ const arbPos = fc.tuple(
  * Back-convert a geo corner to an ENU offset from the QR center via the
  * library's inverse (`calcRelativeCoordsInMeters`, NUE [0]=North [2]=East) —
  * a genuine round-trip through the same geodesy `offsetGeo` delegates to
- * since quality-review A-3.
+ * since the 2026-07-10 code-health pass.
  */
 function geoToEnu(
   center: QrGeoPose,

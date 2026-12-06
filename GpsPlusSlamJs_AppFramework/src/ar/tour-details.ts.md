@@ -1,7 +1,7 @@
 # tour-details.ts
 
 **Purpose:** the checks for a tour's details - `description`, `cover` and
-`contact` (tour editor plan 2026-10-17-1816, W2, decision D15) - shared by
+`contact` (tour editor plan 2026-10-17-1816) - shared by
 the manifest's reader and writer (`tour-manifest.ts`) and by an
 app's own fields (the Tour Viewer editor's "Tour details" dialog), so what
 an editor accepts is exactly what a reader keeps. Kept apart from
@@ -16,7 +16,7 @@ the same parsers unchanged.
   takes it: text, trimmed, non-empty, at most `TOUR_TITLE_MAX_CHARS` (80)
   characters counted as code points (the phone's poster title's length).
   Both Tour Viewer pages' name fields check with it, so the phone and the
-  desktop count alike (the tour editor's parity contract, D30). The
+  desktop count alike (the tour editor's parity contract). The
   manifest's reader does NOT apply it: a longer title (a tour named by
   hand) is kept, trimmed, and an editor keeps such a name while it is left
   as it is.
@@ -35,8 +35,8 @@ the same parsers unchanged.
 - `tourContactHref(contact): string | null` - where a contact leads:
   `mailto:<address>` (with `% ? # &` in the address percent-escaped, RFC 6068) for an e-mail address, the link as the URL parser reads it otherwise
   (`new URL(text).href`: `https:example.org` passes the check, and as
-  typed an `<a href>` resolved it against the page itself, M4a review
-  #4), null for a value the check refuses. A page shows the same value as
+  typed an `<a href>` resolved it against the page itself),
+  null for a value the check refuses. A page shows the same value as
   the link's text.
 - `tourImageIds(tour): Set<string>` - the ids a cover or a station's card
   image may name: the tour's image assets (`kind: 'image'`, a captured
@@ -57,7 +57,7 @@ cause? }`. Never throws.
   - `cause: 'image-gone'` marks a cover that is a well-formed id naming no
     image of the tour (a deleted photo). It is the one drop the writer
     (`serializeTourManifest`) accepts quietly. A drop without a cause is a
-    malformed value (PR #638 review).
+    malformed value.
 
 ## Invariants & assumptions
 

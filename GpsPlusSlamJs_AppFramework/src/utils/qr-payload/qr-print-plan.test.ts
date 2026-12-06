@@ -43,7 +43,7 @@ describe('planPrintCode', () => {
 
   it('prints a bare-host base so the forward keeps the densest encodings', () => {
     // The landing page owns "/" and forwards ?qr= untouched to the viewer; a
-    // path in the printed base would forfeit the dense forms forever (ZD-9).
+    // path in the printed base would forfeit the dense forms forever.
     expect(new URL(DEFAULT_QR_LAUNCH_BASE_URL).pathname).toBe('/');
   });
 
@@ -66,7 +66,7 @@ describe('planPrintCode', () => {
   });
 
   it('gives N codes for ONE zip N distinct identities', async () => {
-    // Why this test matters: this IS DEC-2b. The author hangs four posters
+    // Why this test matters: this IS the per-code id rule. The author hangs four posters
     // that all point at one zip; if their ids collided, three of the four
     // would silently read the wrong level and be mis-placed.
     const plans = await Promise.all(
@@ -77,7 +77,7 @@ describe('planPrintCode', () => {
   });
 
   it('keeps every printed code inside the scannable ceiling, token and all', async () => {
-    // Why this test matters: cold-review finding 17. The token is appended
+    // Why this test matters: the token is appended
     // BEFORE size estimation, so the fits-a-QR guarantee still holds - but
     // that is a claim about the builder, and it is asserted rather than
     // assumed.
@@ -142,7 +142,7 @@ describe('printedSideCss', () => {
 
 describe('the printed symbol size real hosting shapes reach', () => {
   /**
-   * Why this test matters: on 2026-09-09 an owner decision (spend a round
+   * Why this test matters: on 2026-09-09 a decision (spend time
    * measuring whether the quiet zone could shrink to the specification's
    * four modules) was made on an UNMEASURED claim that printed payloads sit
    * near version 25, where four modules is a small fraction of the symbol.
@@ -160,7 +160,7 @@ describe('the printed symbol size real hosting shapes reach', () => {
   // Objects, not tuples, so the test TITLE can name the version it pins.
   // `%#` is vitest's case INDEX and consumes no argument, so the tuple form
   // reported "prints at version 0/1/2/3" - the wrong number, in a test
-  // whose whole purpose is making the right one readable (review #5).
+  // whose whole purpose is making the right one readable.
   const CASES = [
     { label: 'a shortened link', url: 'https://bit.ly/3xK9mQz', version: 5 },
     {

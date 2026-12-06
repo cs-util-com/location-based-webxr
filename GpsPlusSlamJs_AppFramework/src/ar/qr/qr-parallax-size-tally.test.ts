@@ -1,13 +1,13 @@
 /**
  * The parallax size tally and the measured-size offer (QR size consensus
- * plan §11-§13, S3a).
+ * plan).
  *
  * Why these tests matter: both the QR demo's report and the TourViewer's
  * print check count parallax sizes by ONE rule: a window read while
  * the code turned never counts (parallax needs a still code), a refused one
  * never counts, and consecutive windows share most of their views, so only
  * INDEPENDENT windows are evidence. The offer must stay silent on a correct
- * print: simulated sessions (§13) showed one window at 2 % offering on up to
+ * print: simulated sessions showed one window at 2 % offering on up to
  * 40 % of correct prints, three agreeing independent windows on none.
  */
 import { describe, expect, it } from 'vitest';

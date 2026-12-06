@@ -22,11 +22,11 @@ the two apps measure different QR sizes).
 ## Invariants & assumptions
 
 - `depthAt` is **bilinear** over the sampler grid — depth varies smoothly across a
-  small QR face rather than snapping to one nearest node (WS-A decision).
+  small QR face rather than snapping to one nearest node (the dense plane fit).
 - Pure composition of `createDepthUnprojector` + `createDepthGridLookup`; it adds
   no state. Callers that need more (e.g. the demo's `projectionMatrix` for PnP
   intrinsics) compose it on top: `{ ...base, … }`. The camera pose is not part
-  of it: since QR perf plan 2026-09-23 M4 the solve uses each captured frame's
+  of it: since QR perf plan 2026-09-23 the solve uses each captured frame's
   own pose (`CapturedCameraFrame.cameraPose`), not the depth sample's.
 - Import via the deep subpath `…/ar/qr/qr-size-depth-context`, NOT the `…/ar` barrel —
   the barrel eagerly pulls heavy transitive deps into the Recorder's

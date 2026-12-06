@@ -7,7 +7,7 @@ detections of it from different camera poses. A single frame of a small,
 near-frontal code barely constrains its tilt, and the mirror-flipped pose
 fits that frame almost as well as the truth. Views from different places,
 whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
-2026-09-23-2314, M3a; the formulation was chosen by the M0 walk sweeps.)
+2026-09-23-2314; the formulation was chosen by the prototype walk sweeps.)
 
 ## Public API
 
@@ -41,8 +41,8 @@ whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
     - `starts`: distinct starts refined; `iterations`: accepted
       Gauss-Newton steps summed over them (rejected damping tries, the
       ranking pass and the uncertainty's Jacobian are extra work).
-  - An UNUSABLE view is dropped and counted, not fatal (M3b design review,
-    plan §16 #7): not 4 finite corners in front-facing winding
+  - An UNUSABLE view is dropped and counted, not fatal:
+    not 4 finite corners in front-facing winding
     (`validateQuad`), bad intrinsics, a non-finite camera pose or one whose
     quaternion norm is more than 1e-3 from 1, or no single-frame solve or
     real candidate.
@@ -65,7 +65,7 @@ whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
   (3 unknowns). Each view's code position is fixed at its own single-frame
   solve (`PlanarPnpSquare`, the lowest reprojection error over all IPPE
   candidates). The per-view positions absorb SLAM's per-frame pose error.
-  - **Why not one shared position.** Measured (plan §12): with a perfect
+  - **Why not one shared position.** Measured: with a perfect
     SLAM pose the TRUE position would cut p95 by a quarter to a half. But with 0.2°/5 mm of
     SLAM noise a fixed world position (true or mean) is worse at every
     distance measured: p95 10.6° vs 1.1° at 0.8 m, and about level at 2.5 m.
@@ -78,8 +78,8 @@ whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
   de-duplicated within 2°. They are then ranked by their robust cost over all
   views, and the cheapest `maxStarts` are refined; the lowest final cost
   wins. A view's flip fits the other views badly, so it ranks low.
-  - **Why 3.** Measured over 360 noisy walks (plan §12) and 18 cells of the
-    milestone review (§13): 3 starts give the same answer as refining all
+  - **Why 3.** Measured over 360 noisy walks and 18 cells of a
+    second sweep: 3 starts give the same answer as refining all
     13-16 (none differs by more than 0.1°), at about a fifth of the time.
     2 did not hold in one-sided near-frontal windows.
 - **Refinement.** Damped Gauss-Newton on the corners' pixel error with a
@@ -89,17 +89,17 @@ whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
   below 1e-8 rad or the cost falls by less than 1e-9 of itself. A looser
   1e-6 or 1e-4 changed answers in the sweep, so it was not taken. Still
   windows at 1-2 m and 1 px of noise still reach the 30-step cap on some
-  starts (up to 90 accepted steps per solve), costing at most 0.035° (§13).
+  starts (up to 90 accepted steps per solve), costing at most 0.035°.
 - **Tilt uncertainty.** The inverse of `JᵀWJ` at the solution. Its 2x2 block
   on the code-local x and y axes (the ones that tilt the normal) gives the
   larger eigenvalue, whose square root in degrees is `tiltSigmaDeg`.
   - **It is NOT calibrated.** It treats each view's position as exact,
     though the position comes from the same corners. Measured by the
-    milestone review (§13): it under-reads the real tilt error by
+    second sweep: it under-reads the real tilt error by
     1.3-1.45x on arcs, 1.3-3.4x for still windows (worse far away) and up
     to 4.3x from one spot 10° off the normal. It also separates still from
     arc less than reality does. Use it to rank windows, not as a threshold
-    in degrees, until M3b calibrates it.
+    in degrees, until it is calibrated.
 
 ## Invariants & assumptions
 
@@ -115,8 +115,8 @@ whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
 - **Known limitation.** Under corner noise with near-frontal views, the
   lowest-cost minimum is sometimes the mirror flip. How often is not
   settled: a single start had a better tail than the global minimum in one
-  sweep and a worse one in another cell (§12, §13). The mounting prior
-  (plan M3b) is the tie-breaker meant for it; this module has none.
+  sweep and a worse one in another cell. The mounting prior
+  (planned) is the tie-breaker meant for it; this module has none.
 
 ## Examples
 
@@ -163,7 +163,7 @@ if (res && res.costPx < 2) useRotation(res.rotation);
   - (`planar-target-rectangle.test.ts`) exact rotation and a ~0 view
     error for rectangles of aspect 0.5-2, `null` for an invalid aspect;
     (`planar-target-aspect-one.golden.test.ts`) aspect 1 unchanged, exactly;
-  - agreement with the M0 prototype (`test-utils/qr-multiview-prototype.ts`)
+  - agreement with the prototype (`test-utils/qr-multiview-prototype.ts`)
     on 36 noisy walks, centred and one-sided, at 1.2 and 2.5 m;
   - a deterministic work bound (starts, iterations) on a window of 8;
   - a seeded property test over random code rotations, walks and

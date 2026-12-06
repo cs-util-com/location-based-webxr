@@ -1,7 +1,7 @@
 /**
  * Capture Failure Tracker Tests
  *
- * Why these tests matter (Issue #11 - Field Test Readiness):
+ * Why these tests matter (field test readiness: silent capture failures):
  * When canvas.toBlob() fails (e.g., low memory on mobile), image captures
  * are silently skipped. This tracker ensures users are warned after multiple
  * consecutive capture failures so they know images aren't being recorded.

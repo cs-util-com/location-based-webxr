@@ -1,13 +1,13 @@
 /**
- * The AR sun check's geometry, as properties (plan 2026-09-24-0100, M1,
- * §8.1). Known answers and edges are in `sun-check-geometry.test.ts`.
+ * The AR sun check's geometry, as properties (plan 2026-09-24-0100).
+ * Known answers and edges are in `sun-check-geometry.test.ts`.
  *
  * WHY THESE PROPERTIES MATTER. The check's one job is to report a heading
  * error correctly for ANY alignment, sun and camera pose, so each property
  * drives the full chain the controller will use: a camera's principal ray,
  * rotated by the WebXR view, converted with the library's `webxrToNUE`, then
  * by the app's alignment. The first version only rotated the sun vector,
- * which pinned no composition order (M1 review finding 3).
+ * which pinned no composition order.
  */
 import { nueToWebXR, webxrToNUE } from 'gps-plus-slam-js';
 import fc from 'fast-check';
@@ -171,7 +171,7 @@ describe('directions', () => {
   });
 });
 
-// Plan §3.1 (location choice): the sun is computed at the GPS zero reference,
+// Location choice: the sun is computed at the GPS zero reference,
 // not at the camera. Within 1 km of it the computed sun direction moves by
 // at most 0.03° ON THE SKY (angular separation; raw azimuth is
 // ill-conditioned near the zenith), at any latitude from −60° to 70° and any

@@ -182,7 +182,7 @@ describe('buildSessionOptions', () => {
    * `hit-test` feature. It is opt-in (default off) so existing
    * recorder/anchor sessions are unaffected, and it is *optional* (not
    * required) so the session still starts on runtimes without hit-test. See
-   * `2026-06-03-0553-threejs-arbutton-minimal-ar-example-user-feedback.md` §6.3.
+   * `2026-06-03-0553-threejs-arbutton-minimal-ar-example-user-feedback.md`.
    */
   it('does not request hit-test by default', () => {
     const mockElement = document.createElement('div');
@@ -224,8 +224,8 @@ describe('buildSessionOptions', () => {
   });
 
   /**
-   * Why these tests matter (live depth occluder, Iter 1 —
-   * 2026-06-14-0009-webxr-depth-occlusion-plan.md §6/§8):
+   * Why these tests matter (live depth occluder —
+   * 2026-06-14-0009-webxr-depth-occlusion-plan.md):
    * The live CPU-depth occluder is a consumer of the SAME cpu-optimized depth
    * stream the grid uses, but consumer apps want occlusion WITHOUT the
    * recorder's depth-capture crash-isolation flag. So `requestDepthOcclusion`
@@ -614,7 +614,7 @@ describe('applyAlignmentMatrix', () => {
   // with the library's nueToWebXR) live in webxr-session.alignment.test.ts — they
   // seed the module arWorldGroup through the real initAR() path now that the
   // replay-mode injection setters (setArWorldGroup et al.) are deleted
-  // (surface-reduction step 2).
+  // (surface reduction).
 });
 
 describe('image capture functions', () => {
@@ -789,7 +789,7 @@ describe('getDepthInfoFromFrame', () => {
   });
 });
 
-describe('camera frame capture (B2)', () => {
+describe('camera frame capture', () => {
   beforeEach(() => {
     resetWebXRState();
   });
@@ -827,7 +827,7 @@ describe('camera frame capture (B2)', () => {
 });
 
 // NOTE: the getLiveCss3dManager tests that lived here were deleted together
-// with the getter (surface-reduction step 3 — zero consumers). They only ever
+// with the getter (surface reduction — zero consumers). They only ever
 // observed the getter's null default (initAR never ran in this file, so the
 // manager was never non-null) and thus pinned no lifecycle behaviour. The
 // CSS3D manager lifecycle is now pinned OBSERVABLY in
@@ -918,7 +918,7 @@ describe('DOM hardcoding audit regressions', () => {
    * Hardcoded IDs are leaky abstractions: HTML IDs must be unique, and
    * multiple framework instances or host-app collisions would break.
    * The caller owns the container and can set attributes if needed.
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 1.
+   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('initAR does not assign a hardcoded id to the renderer canvas', async () => {
     // We cannot call initAR in jsdom (no WebXR), so we verify that the
@@ -937,7 +937,7 @@ describe('DOM hardcoding audit regressions', () => {
    * resetWebXRState must stop the animation loop, remove the canvas from
    * the DOM, and dispose the renderer to avoid orphaned <canvas> elements
    * and leaked WebGL contexts (matching disposeReplayScene pattern).
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 11 (P2).
+   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('resetWebXRState disposes renderer and removes canvas from DOM', async () => {
     const { readFileSync } = await import('node:fs');
@@ -969,7 +969,7 @@ describe('DOM hardcoding audit regressions', () => {
    * re-implementing a subset of the teardown inline) guards against the
    * leak class where new module state is added to resetWebXRState() but
    * forgotten in endARSession().
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 11 (P2).
+   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('endARSession ends the XR session and delegates teardown to resetWebXRState', async () => {
     const { readFileSync } = await import('node:fs');
@@ -992,7 +992,7 @@ describe('DOM hardcoding audit regressions', () => {
 
   // NOTE: the behavioural leak proof ("endARSession clears scene-graph
   // references") used to seed the module refs through the replay-mode
-  // injection setters, which were deleted (surface-reduction step 2). The
+  // injection setters, which were deleted (surface reduction). The
   // same leak class is now pinned through the real initAR() path: the
   // session-end tests (webxr-session.session-end.test.ts) assert
   // getScene()/getCamera()/getArWorldGroup() are null after both end paths.
@@ -1044,14 +1044,14 @@ describe('DOM hardcoding audit regressions', () => {
   });
 });
 
-describe('camera-frame capture-size default (WS-C on-device sweep)', () => {
+describe('camera-frame capture-size default (on-device sweep)', () => {
   /**
    * Why this test matters: the camera-frame blit resolution is the QR-detection
    * lever. The on-device sweep (2026-06-17, `?capture=`) showed 512 only decoded
    * a small/out-of-focus QR at very close range, while 1024 decoded it reliably
    * with no perceptible cadence cost. This locks the tuned default so a silent
    * revert to 512 (which reintroduces the "must move very close" symptom) trips a
-   * test rather than shipping. See the QR-size-accuracy plan WS-C.
+   * test rather than shipping. See the QR-size-accuracy plan.
    */
   it('defaults the long-edge blit to 1024 px', () => {
     expect(DEFAULT_CAMERA_FRAME_CAPTURE_SIZE).toBe(1024);
@@ -1059,7 +1059,7 @@ describe('camera-frame capture-size default (WS-C on-device sweep)', () => {
 
   // NOTE: the companion test "resetWebXRState restores the live capture size
   // to the tuned default" was deleted with the getCameraFrameCaptureSize()
-  // getter (surface-reduction step 3 — zero consumers). It could never fail:
+  // getter (surface reduction — zero consumers). It could never fail:
   // a non-default size is only settable via startCameraFrameCapture() on a
   // LIVE cameraFrameSource, which this jsdom file cannot create, so the test
   // asserted default-in/default-out. The reset of the internal slot is one of

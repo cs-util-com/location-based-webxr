@@ -9,7 +9,7 @@
  *    This is the geometry the depth-only **occlusion** mesh and a **trimesh**
  *    physics collider consume.
  *  - an **AABB list** (one box per occupied cell) — the natural input for a
- *    **compound box collider**, the better voxel-physics fit (§3E of the plan).
+ *    **compound box collider**, the better voxel-physics fit.
  *
  * No THREE, no DOM, no Redux — the caller snapshots `getOccupiedCells(floor)`
  * and feeds the result here; a thin adapter wraps the typed arrays into a
@@ -93,11 +93,11 @@ export type MeshMode = 'per-face' | 'greedy' | 'smooth' | 'corner-fit';
 export interface MeshOccupiedCellsOptions {
   /**
    * The mesher strategy. Default `'per-face'`. (The deprecated boolean
-   * `greedy` shim was removed 2026-07-10, quality-review C-3 — it had zero
+   * `greedy` shim was removed 2026-07-10 — it had zero
    * production callers; use `{ mode: 'greedy' }`.)
    *
    * Note: every mode still returns one `aabbs` box per cell (a 3-D greedy box
-   * merge for fewer colliders is a separate follow-on — see the plan §3E).
+   * merge for fewer colliders is a separate follow-on).
    */
   readonly mode?: MeshMode;
   /**
@@ -112,7 +112,7 @@ export interface MeshOccupiedCellsOptions {
    *
    * **Contract:** the `cell` tuple is only valid for the duration of the call —
    * the meshers pass a reused scratch tuple on their allocation-free hot paths
-   * (PR #161 review), so implementations must read the coordinates and must NOT
+   * so implementations must read the coordinates and must NOT
    * retain the tuple (no caching it as a key, no async use). Copy it if needed.
    */
   readonly getCellPoint?: ((cell: GridCell) => Vector3 | null) | undefined;
@@ -121,8 +121,8 @@ export interface MeshOccupiedCellsOptions {
    * `cells` order** (3 numbers per input cell; a non-finite triple — the
    * worker wire protocol packs NaN for "no centroid" — falls back to that
    * cell's geometric centre, exactly like a null/non-finite `getCellPoint`
-   * result). This is the mesh-worker fast path (2026-07-17 perf loop,
-   * iteration 2): `runMeshRequest` receives exactly this array over the wire,
+   * result). This is the mesh-worker fast path (2026-07-17 performance pass):
+   * `runMeshRequest` receives exactly this array over the wire,
    * so consuming it directly deletes the per-cell key-map + callback + tuple
    * plumbing from the hottest re-mesh loop. When set, `'smooth'` ignores
    * `getCellPoint`; other modes ignore `centroids` entirely (`'corner-fit'`
@@ -134,7 +134,7 @@ export interface MeshOccupiedCellsOptions {
    * then empty). The occlusion-mesh worker path consumes only
    * positions/indices, and at the ~100k-cell regime the discarded AABB
    * objects (~2 allocations per cell, every re-mesh) were pure GC pressure
-   * (2026-07-17 perf loop, iteration 2). Default `true`.
+   * (2026-07-17 performance pass). Default `true`.
    */
   readonly includeAabbs?: boolean;
 }
@@ -309,8 +309,8 @@ export function meshOccupiedCells(
   // it is only recorded when actually consumed.
   const centroids = mode === 'smooth' ? (options?.centroids ?? null) : null;
 
-  // Snapshot into a PackedKeyHash for O(1) neighbour tests (2026-07-17 perf
-  // loop iteration 2 — flat typed-array table instead of a Set; the value is
+  // Snapshot into a PackedKeyHash for O(1) neighbour tests (2026-07-17
+  // performance pass: flat typed-array table instead of a Set; the value is
   // the cell's ordinal in `uniqueCells`, which the smooth builder uses to
   // index its eagerly-resolved centroid arrays). De-duplicates and drops
   // non-integer / out-of-range cells; insertion order kept for deterministic
@@ -584,7 +584,7 @@ function buildSmooth(
   cellSizeM: number,
   points: CellPoints
 ): { positions: Float32Array; indices: Uint32Array } {
-  // PERFORMANCE (2026-07-17 perf loop, iteration 2): this builder runs on
+  // PERFORMANCE (2026-07-17 performance pass): this builder runs on
   // every occluder re-mesh at the 200 ms reconstruction cadence and profiled
   // ~65% inside Map/Set operations. It therefore works entirely on the flat
   // `occupied` PackedKeyHash (whose value is the cell's ORDINAL in

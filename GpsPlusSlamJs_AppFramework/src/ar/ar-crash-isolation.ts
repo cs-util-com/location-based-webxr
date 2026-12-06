@@ -1,7 +1,7 @@
 /**
  * AR crash isolation flags — diagnostic gates for XR session negotiation.
  *
- * Moved out of the recorder settings catalog (2026-07-11 G-1 move,
+ * Moved out of the recorder settings catalog (2026-07-11 move,
  * `2026-07-11-1445-recording-options-altitude-move-plan.md`): the framework itself
  * consumes these flags in `webxr-session.ts` (session feature requests, frame
  * loop) and on `enable-gps-ar.ts`'s public param, so the type + defaults +
@@ -54,7 +54,7 @@ export const DEFAULT_AR_CRASH_ISOLATION: ArCrashIsolationOptions = {
 /**
  * Validate and normalize AR crash isolation flags.
  *
- * Boolean-or-default per field (quality-review C-1): persisted/external values
+ * Boolean-or-default per field: persisted/external values
  * are untrusted, so anything that is not a real boolean falls back to the
  * default. The container itself is as untrusted as its fields (persisted blobs
  * may lack the key entirely or hold `null`), so a nullish container yields the

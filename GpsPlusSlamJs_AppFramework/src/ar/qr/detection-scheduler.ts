@@ -1,9 +1,9 @@
 /**
  * Detection scheduler — a generic throttle + coalesce + N-consecutive-lock
- * state machine over ANY async detector. Phase 2 / §9 + research2 runtime
+ * state machine over ANY async detector. From the research on runtime
  * stability of the
  * QR-code detection & tracking plan;
- * generalized per Note 1 of the
+ * generalized per a note of the
  * follow-up plan
  * so a future detector (object detection / YOLO) reuses it unchanged.
  *
@@ -59,7 +59,7 @@ export interface DetectionScheduler<TImage = RgbaImage> {
   /** True once `consecutiveLocks` has reached `requiredLockCount`. */
   readonly locked: boolean;
   /**
-   * Stop for good (QR near-frontal pose plan §61): no new detection starts,
+   * Stop for good: no new detection starts,
    * and one in flight reaches no callback when it settles - an app ending
    * its AR session must not see a late lock land in the next one.
    */

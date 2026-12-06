@@ -1,7 +1,7 @@
 /**
  * Occupancy Grid Property Tests.
  *
- * Why this test matters (port plan Iter 3):
+ * Why this test matters:
  * - Quantization must be stable at cell boundaries and getCellCenter must
  *   stay within cellSizeM/2 of the original position per axis — this is
  *   the guard against porting Unity's half-cell CellToWorldPos offset.
@@ -34,7 +34,7 @@ function makeSample(cameraPos: Vector3, depths: number[]): DepthSample {
 
 describe('OccupancyGrid properties', () => {
   /**
-   * Why this property matters (Iter 8): the cell color must be the true
+   * Why this property matters: the cell color must be the true
    * per-channel rounded mean of exactly the COLORED observations — mixing
    * in color-less observations (old recordings, rgb option off) or losing
    * precision over many accumulations would drift every voxel's color.
@@ -182,7 +182,7 @@ describe('OccupancyGrid properties', () => {
     );
   });
 
-  it('getOccupiedCellsFlat is exactly the flattened tuple snapshot for any observation history and floor (Step 1.3)', () => {
+  it('getOccupiedCellsFlat is exactly the flattened tuple snapshot for any observation history and floor', () => {
     // Why this property matters: the flat API feeds the mesh-worker pack path
     // and must never drift from the tuple API the cubes/COLMAP consumers read
     // — same cells, same order, for any interleaving of observations and any
@@ -210,7 +210,7 @@ describe('OccupancyGrid properties', () => {
     );
   });
 
-  it('getOccupiedCellsWithin ≡ brute-force radius filter of getOccupiedCells for any grid, center and radius (Step 2)', () => {
+  it('getOccupiedCellsWithin ≡ brute-force radius filter of getOccupiedCells for any grid, center and radius', () => {
     // Why this property matters: the chunk-index window is the structural
     // change that bounds consumer cost by the neighbourhood — if its
     // AABB-vs-sphere chunk walk or interior-chunk shortcut ever drops or
@@ -271,8 +271,8 @@ describe('OccupancyGrid properties', () => {
     );
   });
 
-  it('duplicating points within one sample scales counts but never changes the occupied set (Step 3.2 carve-dedupe contract)', () => {
-    // Why this property matters: Step 3.2 carves once per UNIQUE endpoint
+  it('duplicating points within one sample scales counts but never changes the occupied set (carve-dedupe contract)', () => {
+    // Why this property matters: the grid carves once per UNIQUE endpoint
     // cell instead of once per point — legal only because a repeated carve
     // within one sample is an exact no-op (carve-before-increment). This
     // pins the observable contract that makes the dedupe byte-identical:
@@ -313,12 +313,12 @@ describe('OccupancyGrid properties', () => {
     );
   });
 
-  it('unpackCellKey is the exact inverse of cellKey over the full packable envelope (Step 3.1)', () => {
-    // Why this property matters: Step 3.1 drops the stored per-record cell
+  it('unpackCellKey is the exact inverse of cellKey over the full packable envelope', () => {
+    // Why this property matters: the grid drops the stored per-record cell
     // tuple — every tuple the public APIs return is now recovered by
     // unpacking the Map key. A single bit of drift in the inverse would
     // silently corrupt every consumer (cubes, occluder, COLMAP export), so
-    // the round-trip is pinned across the whole ±65 535 range the pr145 §1
+    // the round-trip is pinned across the whole ±65 535 range the key
     // envelope allows (|coord| ≤ CELL_KEY_LIMIT).
     const coord = fc.integer({ min: -65535, max: 65535 });
     fc.assert(

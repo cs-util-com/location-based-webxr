@@ -1,13 +1,13 @@
 /**
- * The AR sun check's geometry (plan 2026-09-24-0100, M1, §8.1): known
+ * The AR sun check's geometry (plan 2026-09-24-0100): known
  * answers and edges. The properties are in `sun-check-geometry.property.test.ts`.
  *
  * WHY THESE TESTS MATTER. The check exists to MEASURE a heading error, so a
  * sign or a factor wrong here produces a confident, wrong number that looks
  * exactly like a real one. The draft plan already carried one such error (a
- * tangent basis that mirrored every heading tick, cold review finding 2).
- * The first version of the owner's known-answer test was itself circular (it
- * aimed the camera at the vector it then projected; M1 review finding 1), so
+ * tangent basis that mirrored every heading tick).
+ * The first version of the known-answer test was itself circular (it
+ * aimed the camera at the vector it then projected), so
  * every expectation here comes from an independent path: three.js's own
  * projection and camera rotations, `solarPosition`'s angles, closed-form
  * formulas.
@@ -141,7 +141,7 @@ describe('the alignment yaw', () => {
     expect(() => alignmentYawDeg([1, 2, 3])).toThrow(RangeError);
   });
 
-  // Plan §2.3's trap: viewAzimuthDeg (the minimap's atan2(x, −z) frame) is
+  // The trap: viewAzimuthDeg (the minimap's atan2(x, −z) frame) is
   // NOT an NUE bearing. A camera in the NUE scene facing north reads 0 as a
   // bearing of its forward vector and 90 through viewAzimuthDeg.
   it('is not the minimap’s viewAzimuthDeg convention', () => {
@@ -164,9 +164,9 @@ describe('rotation helpers', () => {
 
   // The exact tilt coupling, signed: a gravity tilt τ IN the sun's vertical
   // plane is pure elevation error; one ACROSS it moves the heading by
-  // atan(tan e · sin τ) (≈ τ·tan e to first order; plan §3.4, review
-  // finding 6). The first version compared |values| at 3 digits, blind to
-  // the sign and to e = 5° (M1 review finding 4).
+  // atan(tan e · sin τ) (≈ τ·tan e to first order).
+  // The first version compared |values| at 3 digits, blind to
+  // the sign and to e = 5°.
   it('couples a tilt into heading only across the sun’s vertical plane', () => {
     const tau = 0.5;
     const az = 250;
@@ -197,7 +197,7 @@ describe('rotation helpers', () => {
 });
 
 describe('the marker', () => {
-  // Review finding 2, the mirrored ticks: a tick at +N heading degrees sits
+  // The mirrored ticks: a tick at +N heading degrees sits
   // at azimuth a + N on the sun's almucantar, and +v is UP.
   it('places heading ticks at azimuth a + N and elevation ticks above', () => {
     for (const [az, el] of [
@@ -237,7 +237,7 @@ describe('the marker', () => {
 
   // At the zenith the basis must still point the right way: +u toward the
   // azimuth a + 90° (the first version only checked unit length, and a
-  // sign-flipped fallback survived it; M1 review finding 7).
+  // sign-flipped fallback survived it).
   it('keeps the basis direction at the zenith', () => {
     const v = markerVertexDirection(40, 90, 0, 1, 0);
     expect(azElOfNue(v).azimuthDeg).toBeCloseTo(130, 6);
@@ -252,7 +252,7 @@ describe('the marker', () => {
     );
   });
 
-  // The owner's known-answer test. The camera is aimed from solarPosition's
+  // The known-answer test. The camera is aimed from solarPosition's
   // ANGLES with three's own rotation (yaw −az about +y, then pitch +el, in
   // the WebXR frame where −z is north), independent of this module; the
   // marker centre is then projected through the library's nueToWebXR. The

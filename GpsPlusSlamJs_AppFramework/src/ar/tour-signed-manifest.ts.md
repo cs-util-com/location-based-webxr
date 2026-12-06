@@ -17,7 +17,7 @@ Viewer's `tour-integrity.ts`.
   `TourIntegrityError` (`malformed-manifest`, or `newer-format` for a
   format above 1). Unknown fields are ignored (the signature covers them).
 - `serializeSignedTourManifest(manifest): string` - pretty JSON,
-  re-validated through the parser (for K2's signer and the test fixtures).
+  re-validated through the parser (for the signer and the test fixtures).
 - `canonicalTourPath(name): string | null` - `./` segments dropped; null
   for empty, absolute, drive-lettered, backslashed, `..`, empty-segment or
   directory names.
@@ -27,7 +27,7 @@ Viewer's `tour-integrity.ts`.
 Map<filename, TourFileRecord>` - TIER 1; throws `TourIntegrityError`.
 - `successorManifest(previous, manifestEntryName, { baseFiles?, removed,
 written, createdAt }): SignedTourManifest` - the NEXT version of a
-  series' list after a writer changed files (K1 milestone review R7): the
+  series' list after a writer changed files: the
   same series id, links and commitment, `version + 1`, the records updated
   (removed names dropped, written ones recorded, names taken relative to
   the manifest's folder; `baseFiles` replaces `previous.files` as the
@@ -60,21 +60,21 @@ written, createdAt }): SignedTourManifest` - the NEXT version of a
 ```
 
 - `seriesId`: 16-64 base64url characters, random and stable across every
-  version of one tour (K2 writes 22: 128 bits).
-- `version`: an integer >= 1 that only grows (the rollback warning is K3).
+  version of one tour (the writer uses 22: 128 bits).
+- `version`: an integer >= 1 that only grows (for a rollback warning).
 - `files`: keys are canonical paths RELATIVE TO THE MANIFEST'S FOLDER;
   values the SHA-256 (lowercase hex) and size of the DECOMPRESSED bytes,
   read through the same zip.js path the reader uses.
 - `links`: each author an Ed25519 did:key. The reader keeps the FIRST 64
-  and never reads the rest; the writer refuses more than 64 (K1 milestone
-  review R8: a long list is not a modified tour, so it is never worded as
+  and never reads the rest; the writer refuses more than 64
+  (a long list is not a modified tour, so it is never worded as
   one).
-- `recoveryKeyCommitment` (reserved, K-D2/K-D8): the SHA-256 hex of the
+- `recoveryKeyCommitment` (reserved): the SHA-256 hex of the
   spare key's did:key, named in advance so a stolen main key can be
   replaced. Shape-checked, not acted on.
-- `previousManifestSha256` is not part of the format (dropped, §8 G7).
+- `previousManifestSha256` is not part of the format (dropped).
 
-## Canonicalisation rules (§8 D4)
+## Canonicalisation rules
 
 - Paths are relative to the manifest's folder, `./` normalised away.
 - Unsafe names are refused outright in a signed archive.
@@ -90,18 +90,18 @@ written, createdAt }): SignedTourManifest` - the NEXT version of a
   content. The hashes are checked per read (tier 2) and over the whole
   archive (tier 3) by the Tour Viewer; zip.js also checks an entry's
   inflated length against its declared size.
-- The number of files is bounded by the archive's own entry cap (K0,
+- The number of files is bounded by the archive's own entry cap (
   20,000): every listed file must match an entry, so no separate cap.
-- The manifest text is read under the K0 text cap (16 MiB). The largest
+- The manifest text is read under the archive text cap (16 MiB). The largest
   real archive (3,465 entries) would make a manifest of about 0.5 MB.
 
 ## Sweep: the links cap
 
 - `MAX_SERIES_LINKS = 64`. Need: the castle example links 0-2 series; no
-  creator has a key yet (K2). 64 still fits a phone list and bounds what a
+  creator has a key yet. 64 still fits a phone list and bounds what a
   crafted file can make the page render. A creator who links more than 64
   of their own series from one tour would reverse it. Past the cap the
-  manifest stays valid and only the first 64 are shown (R8).
+  manifest stays valid and only the first 64 are shown.
 
 ## Examples
 

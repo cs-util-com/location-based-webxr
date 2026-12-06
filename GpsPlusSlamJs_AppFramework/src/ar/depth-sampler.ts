@@ -23,14 +23,14 @@ export interface DepthSamplerConfig {
   /**
    * Number of points per dimension (gridSize x gridSize). Default: 16
    * (256 pts at 1 Hz — dense enough to populate the AR-space occupancy
-   * grid for on-device verification, see the 2026-06-11 port plan §1).
+   * grid for on-device verification).
    */
   gridSize: number;
   /** Time in ms to wait before declaring depth unavailable. Default: 5000ms */
   unavailabilityThresholdMs: number;
   /**
    * Whether to enrich each sampled point with the camera color at its view
-   * coordinates (occupancy-grid port plan Iter 8). Requires the
+   * coordinates. Requires the
    * `acquireRgbLookup` callback; gates the per-sample GPU blit+readback.
    * Default: true.
    */
@@ -48,12 +48,12 @@ export interface DepthSamplerCallbacks {
   /**
    * Called once when depth is determined to be unavailable.
    * Triggered after unavailabilityThresholdMs with no depth data.
-   * Field Test Readiness Issue #8.
+   * Field test readiness: missing depth.
    */
   onDepthUnavailable?: (() => void) | undefined;
   /**
-   * Lazily acquire a camera-color lookup for the CURRENT XR frame
-   * (occupancy-grid port plan Iter 8). Invoked at most once per *emitted*
+   * Lazily acquire a camera-color lookup for the CURRENT XR frame.
+   *  Invoked at most once per *emitted*
    * sample (never per frame or per point — acquisition is a GPU-stall
    * blit+readback) and only while `config.rgb` is true. Returning `null`
    * (or throwing) yields color-less points; the returned lookup is used
@@ -79,7 +79,7 @@ export interface DepthInfo {
    * the matrices: the per-frame buffer is too large to clone and the live
    * depth occluder uploads it synchronously). Absent when the source carries
    * no `data` (e.g. the sparse-only path). Plumbed for the live depth occluder
-   * (2026-06-14-0009-webxr-depth-occlusion-plan.md §2); the sparse sampler ignores it.
+   * (2026-06-14-0009-webxr-depth-occlusion-plan.md); the sparse sampler ignores it.
    */
   data?: ArrayBuffer;
   /**
@@ -202,7 +202,7 @@ export const DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE = 24;
 // Library-level fallback used by consumers that do NOT supply a config
 // (MinimalExample / AnchorStarter). Intentionally NOT synced to the
 // reconstruction constants above — bumping this default would silently
-// re-tune unrelated apps. See the recorder's recording-options.ts.md (F1)
+// re-tune unrelated apps. See the recorder's recording-options.ts.md
 // for the tuning history (the catalog moved app-side on 2026-07-11:
 // GpsPlusSlamJs_RecorderApp/src/state/).
 const DEFAULT_CONFIG: DepthSamplerConfig = {
@@ -247,7 +247,7 @@ export class DepthSampler {
     // Route the initial config through the same validation as updateConfig so
     // the constructor cannot seat values updateConfig itself would refuse (a
     // fractional gridSize, a non-finite/non-positive intervalMs that would
-    // disable the throttle). Mirrors the camera-frame-source fix (PR #91).
+    // disable the throttle). Mirrors the camera-frame-source fix.
     this.config = { ...DEFAULT_CONFIG };
     if (config) {
       this.updateConfig(config);
@@ -319,7 +319,7 @@ export class DepthSampler {
   }
 
   /**
-   * Called each frame with a LAZY depth provider (quality-review E-4: the
+   * Called each frame with a LAZY depth provider (the
    * caller used to acquire + wrap the depth info every frame while this
    * method threw ~59 of 60 acquisitions away at the interval check — the
    * provider is now invoked only when a sample is due).
@@ -328,7 +328,7 @@ export class DepthSampler {
    * `lastSampleTime` only advances when a sample is EMITTED, so while depth
    * is unavailable the sampler stays "due" and probes the provider every
    * frame — exactly the cadence the old per-frame acquisition gave
-   * `checkDepthUnavailability` (Field Test Readiness Issue #8).
+   * `checkDepthUnavailability` (field test readiness).
    *
    * @param timestamp - Current frame timestamp in milliseconds
    * @param acquireDepthInfo - Returns the frame's depth info, or null if
@@ -347,7 +347,7 @@ export class DepthSampler {
     const depthInfo = acquireDepthInfo();
     if (!depthInfo) {
       // Check if we should fire the unavailable callback
-      // (Field Test Readiness Issue #8: Depth sensing not confirmed)
+      // (field test readiness: depth sensing not confirmed)
       this.checkDepthUnavailability();
       return;
     }

@@ -44,7 +44,7 @@ re-implementing the loop.
 
 ## Invariants & assumptions
 
-- **Dense fit is primary (WS-A).** The size comes from the robust plane fit over
+- **Dense fit is primary.** The size comes from the robust plane fit over
   interior reads, not the noisy corner depths — so a small/tilted QR is sized from
   its face. The corner path is only a fallback for a too-sparse interior lattice.
 - **Pose-agnostic by design.** It returns the raw samples so a _future_ depth-fit

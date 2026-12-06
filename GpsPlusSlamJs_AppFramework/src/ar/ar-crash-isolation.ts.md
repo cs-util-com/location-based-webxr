@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Diagnostic flags for isolating pre-recording AR startup crashes: type, defaults, and validator for the gates that affect XR session negotiation and frame-loop behavior (dom-overlay, camera access, depth-sensing feature, CSS3D renderer, camera-texture acquisition, Chromium projection-layer workaround). Extracted from the recorder settings catalog (`state/recording-options.ts`, 2026-07-11 G-1 move) because the framework itself consumes the group in `webxr-session.ts` and on `enable-gps-ar.ts`'s public param.
+Diagnostic flags for isolating pre-recording AR startup crashes: type, defaults, and validator for the gates that affect XR session negotiation and frame-loop behavior (dom-overlay, camera access, depth-sensing feature, CSS3D renderer, camera-texture acquisition, Chromium projection-layer workaround). Extracted from the recorder settings catalog (`state/recording-options.ts`, 2026-07-11 move) because the framework itself consumes the group in `webxr-session.ts` and on `enable-gps-ar.ts`'s public param.
 
 ## Public API
 
@@ -14,7 +14,7 @@ Diagnostic flags for isolating pre-recording AR startup crashes: type, defaults,
   - `enableCameraTextureAcquisition` — acquire the raw camera GL texture each frame.
   - `applyChromiumProjectionLayerWorkaround` — apply the Chromium WebXR camera-access tab-crash workaround at bootstrap (see `chromium-camera-access-workaround.ts`). Default `true`; opt-out exists because forcing `XRWebGLLayer` may break unaffected devices (e.g. Quest).
 - `DEFAULT_AR_CRASH_ISOLATION: ArCrashIsolationOptions` — all flags `true`.
-- `validateArCrashIsolationOptions(rawOptions?: Partial<ArCrashIsolationOptions> | null): ArCrashIsolationOptions` — boolean-or-default per field; never throws. The container itself is normalized too: a `null`/`undefined`/non-object container yields the full defaults (PR #185 review — a persisted blob may lack the key entirely).
+- `validateArCrashIsolationOptions(rawOptions?: Partial<ArCrashIsolationOptions> | null): ArCrashIsolationOptions` — boolean-or-default per field; never throws. The container itself is normalized too: a `null`/`undefined`/non-object container yields the full defaults (a persisted blob may lack the key entirely).
 
 ## Invariants & Assumptions
 

@@ -1,5 +1,5 @@
 /**
- * Tests for `qr-derived-pose.ts` — the derive-on-read (D-A) layer.
+ * Tests for `qr-derived-pose.ts` — the derive-on-read layer.
  *
  * Why this matters: the recorder live-QR plan records the RAW detector output
  * (corners + camera pose + projection + frame size) and derives the metric size
@@ -11,7 +11,7 @@
  *      known pose re-derives that same pose (live == replay by construction),
  *   4. graceful nulls when there is no history / no depth / size not yet known.
  *
- * @see docs 2026-06-17-1914-recorder-live-qr-detection-recording-plan.md (WS-4, D-A).
+ * @see docs 2026-06-17-1914-recorder-live-qr-detection-recording-plan.md.
  */
 
 import { describe, it, expect } from 'vitest';

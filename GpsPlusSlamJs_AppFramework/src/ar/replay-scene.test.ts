@@ -8,8 +8,8 @@
  * getReplayState() — it must NOT leak into webxr-session's live-session
  * getters), and use a standard requestAnimationFrame loop instead of WebXR.
  *
- * Tests are split across iterations 3a (core scene), 3b (OrbitControls),
- * and 3c (FPS toggle).
+ * Tests are split into core scene, OrbitControls
+ * and FPS toggle sections.
  *
  * @vitest-environment jsdom
  */
@@ -122,19 +122,19 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Iteration 3a: Core Scene Setup
+  // Core Scene Setup
   // -----------------------------------------------------------------------
 
   describe('initReplayScene — core scene setup (3a)', () => {
     /**
-     * Why this test matters (Issue 5 fix):
+     * Why this test matters:
      * The camera must be a direct child of the scene root during replay
      * so OrbitControls and FPS controls operate in a stable world-space
      * frame. When the camera was under arpose, parent transform updates
      * (odom poses, alignment matrix) fought with user orbit/drag
      * interactions, causing erratic behavior.
      */
-    it('reparents camera to scene root for stable controls (Issue 5)', () => {
+    it('reparents camera to scene root for stable controls', () => {
       const result = initReplayScene(container);
 
       // Camera is a direct child of scene (not arpose)
@@ -144,9 +144,9 @@ describe('replay-scene', () => {
     });
 
     /**
-     * Why this test matters (surface-reduction step 2):
+     * Why this test matters (surface reduction):
      * The replay scene OWNS its references — initReplayScene must NOT write
-     * them into webxr-session's live-session getters (the deleted Risk R1
+     * them into webxr-session's live-session getters (the deleted
      * injection). getScene()/getArWorldGroup()/getCamera() stay null during
      * replay; consumers read the init return value / getReplayState().
      */
@@ -164,7 +164,7 @@ describe('replay-scene', () => {
     });
 
     /**
-     * Why this test matters (6.3, surface-reduction step 2):
+     * Why this test matters (surface reduction):
      * initReplayScene must expose the arpose Object3D through its own
      * return value / state so store subscribers (replay-mode's
      * onNewOdomPose) can update it with recorded odom data.
@@ -283,7 +283,7 @@ describe('replay-scene', () => {
      * Why this test matters:
      * webxr-session's live getters must stay null across the whole replay
      * lifecycle — neither init nor dispose may touch the live-session
-     * singleton (surface-reduction step 2 removed that injection).
+     * singleton (the surface reduction removed that injection).
      */
     it('never touches webxr-session module state (init or dispose)', () => {
       initReplayScene(container);
@@ -348,7 +348,7 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Iteration 3b: OrbitControls
+  // OrbitControls
   // -----------------------------------------------------------------------
 
   describe('OrbitControls (3b)', () => {
@@ -439,7 +439,7 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Iteration 3c: FPS Mode Toggle
+  // FPS Mode Toggle
   // -----------------------------------------------------------------------
 
   describe('Camera mode toggle (3c)', () => {
@@ -641,10 +641,10 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Issue 5: Orbit camera stability — camera reparented to scene root
+  // Orbit camera stability — camera reparented to scene root
   // -----------------------------------------------------------------------
 
-  describe('Issue 5: Camera reparenting for stable orbit controls', () => {
+  describe('Camera reparenting for stable orbit controls', () => {
     /**
      * Why this test matters:
      * arpose must remain in the hierarchy under basisChangeNode even
@@ -668,7 +668,7 @@ describe('replay-scene', () => {
      * When camera is at scene root, arpose updates (via onNewOdomPose)
      * must NOT implicitly move the camera through the parent chain.
      * Camera movement only happens explicitly via updateOrbitTarget.
-     * This is the core of Issue 5 — parent transform fighting.
+     * This is the core of the bug — parent transform fighting.
      */
     it('camera world position is unaffected by arpose transform changes', () => {
       const result = initReplayScene(container);
@@ -755,10 +755,10 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Issue 8: CameraFollower + Compass Cubes
+  // CameraFollower + Compass Cubes
   // -----------------------------------------------------------------------
 
-  describe('CameraFollower + Compass Cubes (Issue 8)', () => {
+  describe('CameraFollower + Compass Cubes', () => {
     /**
      * Why this test matters:
      * The camera follower must be created during scene init so that
@@ -833,10 +833,10 @@ describe('replay-scene', () => {
   });
 
   // -----------------------------------------------------------------------
-  // Issue 6: Drag-based FPS mouse look (replaces PointerLockControls)
+  // Drag-based FPS mouse look (replaces PointerLockControls)
   // -----------------------------------------------------------------------
 
-  describe('FPS mode — drag-based mouse look (Issue 6)', () => {
+  describe('FPS mode — drag-based mouse look', () => {
     /**
      * Why this test matters:
      * Entering FPS mode must register pointer event listeners on the
@@ -1367,7 +1367,7 @@ describe('replay-scene', () => {
      * not document, to prevent capturing events globally. Two replay
      * scenes on the same page, or a host app with keyboard shortcuts,
      * would interfere if listeners leak to document.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 6 (P3).
+     * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
      */
     it('FPS keyboard listeners are scoped to container, not document', () => {
       const docAddSpy = vi.spyOn(document, 'addEventListener');

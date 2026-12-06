@@ -6,7 +6,7 @@
  * crash on unsupported devices. These tests pin that the decision is correct,
  * the message names exactly what is missing, and the app-specific
  * `contextLabel` is appended only when supplied — so the neutral core can be
- * shared without sharing copy (§6.4).
+ * shared without sharing copy.
  */
 
 import { describe, it, expect } from 'vitest';

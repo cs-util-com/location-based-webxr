@@ -1,8 +1,8 @@
 /**
  * The fused QR pose over a window of detections (QR near-frontal pose plan
- * 2026-09-23-2314, M3b b1, §19): the joint rotation over the window
+ * 2026-09-23-2314): the joint rotation over the window
  * (`qr-fused-window.ts`) (`solveQrPoseMultiView`), the joint-fit gate that
- * decides when the pose may be used (§18), and the fallback to today's
+ * decides when the pose may be used, and the fallback to today's
  * averaging when the views contradict each other. See qr-fused-pose.ts.md.
  */
 
@@ -35,7 +35,7 @@ export interface QrFusedPoseOptions extends QrFusedWindowOptions {
   minViews?: number;
   /**
    * The gate's bound on the median per-view corner error, px. Default 1.5 -
-   * above every good rendered window (0.5-1.1 px, plan §20), still to be
+   * above every good rendered window (0.5-1.1 px), still to be
    * checked against the phone's corner noise (b7).
    */
   maxFitPx?: number;
@@ -53,7 +53,7 @@ export interface QrFusedPoseOptions extends QrFusedWindowOptions {
   /** The joint solve; injectable so a test can count solves. */
   solve?: typeof solveQrPoseMultiView;
   /**
-   * The tracker's motion detector (`qr-motion.ts`, plan §26); `false`
+   * The tracker's motion detector (`qr-motion.ts`); `false`
    * switches it off. Ignored by `evaluateFusedQrPose` itself.
    */
   motion?: QrMotionOptions | false;
@@ -86,20 +86,20 @@ export interface QrFusedPose {
    * detector; null from `evaluateFusedQrPose` alone or with the detector off.
    */
   motion: QrMotion | null;
-  /** The window's median edge length, px: the code's size on screen (plan §34 R1). */
+  /** The window's median edge length, px: the code's size on screen. */
   edgePx: number | null;
   /**
-   * Why the pose is not stable (plan §34 R1): `views` (fewer than
+   * Why the pose is not stable: `views` (fewer than
    * `minViews`), `fit` (the views agree too loosely for the gate),
    * `fallback` (they contradict each other, or no joint solve), `motion`
    * (the tracker cut the window for a moving or turning code), `order`
-   * (only ignored native frames for over {@link NATIVE_HOLD_MS}, plan §57
+   * (only ignored native frames for over {@link NATIVE_HOLD_MS}
    * #1: the code may have moved away from the window); null when stable.
    */
   notStableReason: 'views' | 'fit' | 'fallback' | 'motion' | 'order' | null;
   /**
-   * Native entries of an ordered run left out of this evaluation (plan
-   * §54-§55: their corner order is the detector's own, 90/180 deg wrong on
+   * Native entries of an ordered run left out of this evaluation:
+   * their corner order is the detector's own, 90/180 deg wrong on
    * a rolled code); 0 when none.
    */
   nativeIgnored: number;
@@ -116,7 +116,7 @@ const DEFAULTS = {
 
 /**
  * How long ignored native frames may follow the window's newest entry
- * before the stable pose is withdrawn, ms (plan §57 #1). Provisional: twice
+ * before the stable pose is withdrawn, ms. Provisional: twice
  * the corner-order chain's `memoryMs`; native frames begin where the chain
  * ends, which is typical of a hand-held move.
  */
@@ -402,7 +402,7 @@ export interface FusedQrPoseTracker {
 }
 
 /**
- * The window cut the motion detector asks for (plan §26): while the code is
+ * The window cut the motion detector asks for: while the code is
  * moved or turned only the newest entry (never stable, so the app shows the
  * raw pose), once it is still again only the entries since then.
  */
@@ -433,7 +433,7 @@ export function createFusedQrPoseTracker(
   // carry no raw pose (raw producers: the recorder, replays), and breaks its
   // window at the tracker's gap.
   // A `motion.gapMs` override would let the detector and the window
-  // disagree about which run a native entry belongs to (plan §57 #7); no
+  // disagree about which run a native entry belongs to; no
   // caller sets one.
   const motionTracker =
     options.motion === false
@@ -451,7 +451,7 @@ export function createFusedQrPoseTracker(
       if (entries === lastEntries && last) return last;
       const motion = motionTracker ? motionTracker.update(entries) : null;
       // The cut follows the entries the detector read: a native newest
-      // entry of an ordered run is not one of them (plan §55 #4).
+      // entry of an ordered run is not one of them.
       const sinceMs = motionCutMs(
         motion,
         ignoreNativeWhenOrdered(entries, windowGapMs)

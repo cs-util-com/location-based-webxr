@@ -16,7 +16,7 @@
  * timestamp". The QR observation stays pure-raw and carries NO depth; the depth
  * grid lives in its own recorded stream (`recordDepthSample`), the single source
  * of truth for ALL sizing algorithms (so a denser/sub-pixel sizing variant can
- * still be re-tested from a recording). See the plan §3 / §6.
+ * still be re-tested from a recording). See the recorder live-QR plan.
  *
  * This module lives in `ar/` (not `state/`) and is purely structural — it never
  * imports the `qrDetected` slice, so the `ar → state` cycle stays open. The slice
@@ -65,13 +65,13 @@ export interface RawQrObservation {
    * MUST share the depth stream's clock, which is EPOCH ms
    * (`DepthSample.timestamp = performance.timeOrigin + frameTs`); the RAW recorder
    * path stamps the frame's epoch capture time (`performance.timeOrigin +
-   * xrTime`, QR perf plan M4), NOT relative `performance.now()`, or the
+   * xrTime`, QR perf plan), NOT relative `performance.now()`, or the
    * `≤` join in {@link deriveQrSizeM} never matches. See open topic A.
    */
   timestamp: number;
   /**
-   * Where the corner order came from, when the producer said (plan §60,
-   * b4b-2); absent in recordings made before it.
+   * Where the corner order came from, when the producer said (added
+   * later); absent in recordings made before it.
    */
   orderSource?: CornerOrderSource;
 }

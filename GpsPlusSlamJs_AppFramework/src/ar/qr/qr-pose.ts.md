@@ -36,7 +36,7 @@ conventions.
 - `meanEdgePx(corners): number | null` - the mean length of the quad's four
   edges, px: the code's size on screen, which the QR motion detector and the
   fused window report so pixel signals can be judged per size (near-frontal
-  pose plan §34 R1); null for anything but four finite corners.
+  pose plan); null for anything but four finite corners.
   — winding/degeneracy guard. **Positive** signed area = front-facing
   (TL→TR→BR→BL clockwise on a y-down screen); negative = mirrored ⇒ rejected.
 - `reprojectionErrorPx(objectPoints, imagePoints, qrPoseInCamera, intrinsics): number`
@@ -61,7 +61,7 @@ conventions.
   `fx = P[0]·W/2`, `fy = P[5]·H/2`, `cx = (1−P[8])·W/2`, `cy = (1+P[9])·H/2`.
   Verified against `gl-matrix` `perspective`/`frustum` in the property test, so
   the signs are **locked for this top-left-origin convention** — the only
-  remaining on-device unknown (plan §5) is the render-view-vs-camera-image
+  remaining on-device unknown is the render-view-vs-camera-image
   scale/crop, not the formula.
 - **Float32**: gl-matrix uses `Float32Array`, so transforms carry ~1e-5 relative
   rounding; tests use matching tolerances. Do not tighten below ~1e-4 for
@@ -105,7 +105,7 @@ if (solution) placeUnderArWorldGroup(solution.qrPoseWorld);
   solver that inverts `qrInCameraFromOpenCv` (no OpenCV needed).
 - `qr-pose.property.test.ts` — (1) intrinsics pinhole matches the GL projection
   for any frustum; (2) OpenCV↔WebXR projection agreement for any pose; (3)
-  size↔distance linearity (the premise of the §7 occupancy self-check); (4) full
+  size↔distance linearity (the premise of the occupancy self-check); (4) full
   `solveQrPose` round-trip recovers the synthetic world pose.
 - `planar-target-rectangle.test.ts` / `.property.test.ts` - rectangles of
   aspect 0.5, 1/sqrt 2, 1, sqrt 2 and 2 (and random widths, aspects 0.4-2.5

@@ -1,12 +1,12 @@
 /**
  * Multi-view QR pose: one world ROTATION for a static code, solved jointly
  * over several detections of it from different camera poses (QR near-frontal
- * pose plan 2026-09-23-2314, M3a).
+ * pose plan 2026-09-23-2314).
  *
  * One frame of a small, near-frontal code barely constrains its tilt, and its
  * mirror flip fits that frame almost as well as the truth. Views from
  * different places, whose camera poses SLAM supplies, constrain both. The
- * formulation is the one the M0 sweeps chose (`rotSharedFixedT`): the
+ * formulation is the one the prototype sweeps chose (`rotSharedFixedT`): the
  * rotation is shared by every view, and each view's code position stays fixed
  * at its own single-view solve, because positions are already well determined
  * and freeing them bought nothing under SLAM noise.
@@ -74,13 +74,12 @@ export interface QrMultiViewPoseResult {
   /**
    * Each USED view's own RMS corner error at `rotation`, px, in input order
    * (dropped views left out). Its median judges the fit robustly: one bad
-   * corner or view moves it little (plan 2026-09-23-2314 §16 #6).
+   * corner or view moves it little (plan 2026-09-23-2314).
    */
   viewRmsPx: number[];
   /**
    * Each USED view's own code position (its single-frame solve), world
-   * metres, aligned with `viewRmsPx` - what the motion detector compares
-   * (plan §26).
+   * metres, aligned with `viewRmsPx` - what the motion detector compares.
    */
   viewPositions: Vector3[];
   /** The number of views the solve used. */
@@ -93,7 +92,7 @@ export interface QrMultiViewPoseResult {
    * when not determined at all. A RELATIVE, OPTIMISTIC indicator: it treats
    * each view's position as exact, and measured it under-reads the real
    * tilt error by 1.3-1.45x on arcs and up to 3-4x for windows from one spot
-   * far away (plan 2026-09-23-2314 §13). Calibrate before gating on it.
+   * far away (plan 2026-09-23-2314). Calibrate before gating on it.
    */
   tiltSigmaDeg: number;
   /** Distinct starts refined. */
@@ -201,7 +200,7 @@ function quatFromMatrix(m: Mat3): Quat {
 /**
  * A finite pose whose rotation is a UNIT quaternion: the projection assumes
  * one, and a norm of 0.9 already moves the result by millimetres and the
- * corners by most of a pixel (review 2026-09-24).
+ * corners by most of a pixel (checked 2026-09-24).
  */
 function isFinitePose(pose: Pose): boolean {
   return (
@@ -240,7 +239,7 @@ interface ViewSeed {
  * The position is the single-frame solve's (lowest reprojection error over
  * ALL candidates), not the real root's: measured over noise, distance and
  * SLAM error, the real root's position was never better and at close range
- * worse (p95 1.55 vs 1.26 deg at 0.8 m, 0.5 px; plan §12).
+ * worse (p95 1.55 vs 1.26 deg at 0.8 m, 0.5 px).
  */
 function seedOf(
   view: QrViewObservation,
@@ -609,7 +608,7 @@ export function solveQrPoseMultiView(
 /**
  * One view's RMS corner error, px, if the code had world rotation
  * `rotation` and the view's own single-frame position - the motion
- * detector's "does the newest view fit the others' rotation" (plan §26).
+ * detector's "does the newest view fit the others' rotation".
  * `null` when the view is unusable or the size or aspect ratio (height over
  * width, `sizeM` the width; default 1, a QR code) invalid.
  */

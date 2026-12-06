@@ -83,7 +83,7 @@ describe('OccupancyGrid', () => {
     });
   });
 
-  describe('cell colors (Iter 8 RGB voxel coloring)', () => {
+  describe('cell colors (RGB voxel coloring)', () => {
     /**
      * Why these tests matter:
      * The per-cell running-average color is what the cube visualizer
@@ -265,8 +265,8 @@ describe('OccupancyGrid', () => {
 
     it('keeps the cell when camera and point share it (deliberate Unity deviation)', () => {
       // Unity would carve the shared cell and immediately re-add it,
-      // resetting per-cell state; the TS port skips carving instead (§2
-      // edge case in the port plan).
+      // resetting per-cell state; the TS port skips carving instead (an
+      // edge case of the port).
       const grid = new OccupancyGrid({ cellSizeM: 10 });
       grid.addSample(makeSample([0, 0, 0], [2]));
       grid.addSample(makeSample([0, 0, 0], [2]));
@@ -312,7 +312,7 @@ describe('OccupancyGrid', () => {
   describe('confidence-guarded carving (carveConfidenceThreshold)', () => {
     // Why these tests matter: the 2026-07-16 synthetic-scene investigation
     // proved that plain carving erodes ESTABLISHED silhouette cells under a
-    // perfect sensor (H1b churn) and that noisy/bled endpoints can sweep
+    // perfect sensor (silhouette churn) and that noisy/bled endpoints can sweep
     // through confirmed surfaces. But the first shipped semantics (HARD
     // block: established cells immune to carving) fossilized noise cells on
     // real devices — mesh built while the grid was uncertain could never be
@@ -460,7 +460,7 @@ describe('OccupancyGrid', () => {
 
     it('returns the round-consistent cell center (cell · cellSizeM)', () => {
       // Deliberately NOT Unity's CellToWorldPos (+cellSize/2), which is
-      // off by half a cell under round-quantization (§2 of the port plan).
+      // off by half a cell under round-quantization.
       const grid = new OccupancyGrid({ cellSizeM: 0.5 });
       expect(grid.getCellCenter([2, -4, 0])).toEqual([1, -2, 0]);
     });
@@ -496,7 +496,7 @@ describe('OccupancyGrid', () => {
     });
   });
 
-  describe('key-range envelope hardening (PR #144/#145/#147 reviews)', () => {
+  describe('key-range envelope hardening', () => {
     // Why these tests matter: the packed numeric cell key is only collision-free
     // within ±65 535 per axis (±9.83 km at the 0.15 m default). Beyond that the
     // base-2^17 encoding ALIASES — e.g. key([0, 65537, z]) === key([1, −65535, z])
@@ -607,7 +607,7 @@ describe('OccupancyGrid', () => {
     });
   });
 
-  describe('getOccupiedCells snapshot memoization (Step 1.2, 2026-07-03 fps plan)', () => {
+  describe('getOccupiedCells snapshot memoization', () => {
     // Why these tests matter: with cubes + occluder both on, every throttled
     // refresh triggers TWO identical full-grid walks with the same
     // minConfidence floor. Memoizing the last (revision, minObservations) →
@@ -659,7 +659,7 @@ describe('OccupancyGrid', () => {
       expect(grid.getOccupiedCells(1)).toHaveLength(0);
     });
 
-    it('getOccupiedCellsFlat matches the tuple API and returns a FRESH array every call (Step 1.3)', () => {
+    it('getOccupiedCellsFlat matches the tuple API and returns a FRESH array every call', () => {
       // Why this test matters: the flat snapshot feeds packMeshRequest, which
       // TRANSFERS its buffer to the mesh worker (detaching it). Serving a
       // cached/shared array would detach the grid's own state — so unlike
@@ -704,7 +704,7 @@ describe('OccupancyGrid', () => {
     });
   });
 
-  describe('viewer-local window via the chunk index (Step 2, 2026-07-03 fps plan)', () => {
+  describe('viewer-local window via the chunk index', () => {
     // Why these tests matter: getOccupiedCellsWithin is what bounds the
     // cubes/occluder refresh cost by the local neighbourhood instead of the
     // whole session — its result must be EXACTLY the brute-force
@@ -798,7 +798,7 @@ describe('OccupancyGrid', () => {
 
     it('bumps a per-chunk revision on mutations inside that chunk only', () => {
       // Why: the per-chunk dirty counters are the bookkeeping a later
-      // dirty-chunk remesh needs (worker plan Phase-2 sketch) — landing them
+      // dirty-chunk remesh needs (sketched for the mesh worker) — landing them
       // with the index makes that a consumer-side change only.
       const grid = new OccupancyGrid({ cellSizeM: 1 });
       // Two observations far apart land in different 16³ chunks.

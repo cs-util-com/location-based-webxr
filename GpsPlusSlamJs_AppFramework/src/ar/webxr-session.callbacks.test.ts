@@ -1,5 +1,5 @@
 /**
- * initAR `callbacks` contract tests (surface-reduction step 1, 2026-07-11).
+ * initAR `callbacks` contract tests (surface reduction, 2026-07-11).
  *
  * Why these tests matter:
  * The 13 pre-init setter exports were folded into a single `ArSessionCallbacks`
@@ -195,7 +195,7 @@ describe('initAR callbacks.tracking wiring', () => {
   });
 
   // Why this test matters (2026-07-11-1811-tracking-rebind-dormant-phase-
-  // subscription-followup.md; QR near-frontal pose plan §22-§23): the
+  // subscription-followup.md; QR near-frontal pose plan): the
   // recorder swaps its store on every Start Recording. The rebind used to
   // tear the phase subscription down WITHOUT re-subscribing, so for the
   // rest of the session no onLost / onRestarted fired - no restart action

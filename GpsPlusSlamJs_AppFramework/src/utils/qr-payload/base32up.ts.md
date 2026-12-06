@@ -7,7 +7,7 @@ QR-alphanumeric transport, carrier of the
 winning `/S/<BASE32>` path form. Alphabet `A–Z 2–7` sits in the
 intersection of the QR alphanumeric charset (5.5 bits/char) and the
 URL-unreserved set. base45 (RFC 9285, 1.5 chars/byte vs base32's 1.6) was
-benchmarked too but pruned in P5: its ` `/`%`/`+` are not URL-safe and the
+benchmarked too but pruned afterwards: its ` `/`%`/`+` are not URL-safe and the
 density edge was only ~5 % of QR bits — see the 2026-07-05 benchmark
 results doc in the private docs.
 

@@ -17,7 +17,7 @@
  * `ctx` or its fields beyond the callback's synchronous execution.
  *
  * See `2026-06-03-0553-threejs-arbutton-minimal-ar-example-user-feedback.md`
- * §6.2/§6.3 (option H-A2) for the design rationale.
+ * for the design rationale.
  */
 
 import { createIsolatedRegistry } from '../utils/isolated-registry';

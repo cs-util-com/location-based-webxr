@@ -99,10 +99,10 @@ describe('qrCodeIsOurs', () => {
   });
 });
 
-// Added after the M-A milestone review, which probed the WHATWG parser
-// against every bypass in the brief and found none — but did find one
+// A probe of the WHATWG parser
+// against every known bypass found none — but did find one
 // over-refusal and one contract the code did not hold.
-describe('qrCodeIsOurs — the review probe cases', () => {
+describe('qrCodeIsOurs — the probe cases', () => {
   it('accepts our host written with a trailing dot', () => {
     // A resolver treats `gps.csutil.com.` as our host; the URL parser keeps
     // the dot. Without stripping it we quietly decline a code that IS ours -

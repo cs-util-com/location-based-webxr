@@ -4,15 +4,15 @@
  * Sets up a standard Three.js rendering environment for desktop replay mode
  * (no WebXR). Uses createSceneHierarchy() from ar-scene-hierarchy.ts — the
  * scene graph shared with live AR — then
- * reparents the camera to the scene root (Issue 5 fix) so orbit and FPS
+ * reparents the camera to the scene root so orbit and FPS
  * controls operate in a stable world-space frame, unaffected by the
  * alignment matrix on arWorldGroup or odom pose updates on arpose.
  *
  * OWNS its scene objects: the replay scene/arWorldGroup/camera/arpose are
  * exposed via initReplayScene()'s return value and getReplayState(), and are
- * NEVER injected into webxr-session.ts (the historical Risk R1
+ * NEVER injected into webxr-session.ts (the historical
  * setScene/setArWorldGroup/setCamera/setArPose hack was removed by the
- * 2026-07-11 webxr-session surface-reduction plan, step 2). The live-session
+ * 2026-07-11 webxr-session surface-reduction plan). The live-session
  * getters (getScene() etc.) stay null during replay; replay consumers read
  * this module's accessors instead, and scene-reading visualizers (e.g.
  * gpsEventVisualizer.setSceneSource) are pointed at these references by the
@@ -21,7 +21,7 @@
  * Camera modes:
  *   - orbit (default): OrbitControls — click-drag orbit + scroll zoom
  *   - fps: Drag-based mouse look + WASD — left-click-drag rotates camera,
- *     WASD moves, Space/Shift for vertical movement (Issue 6)
+ *     WASD moves, Space/Shift for vertical movement
  */
 
 import * as THREE from 'three';
@@ -80,7 +80,7 @@ const _direction = new THREE.Vector3();
 const _right = new THREE.Vector3();
 
 // ---------------------------------------------------------------------------
-// Drag-based mouse look state (Issue 6)
+// Drag-based mouse look state
 // ---------------------------------------------------------------------------
 
 const MOUSE_SENSITIVITY = 0.002; // radians per pixel
@@ -149,7 +149,7 @@ function updateFpsMovement(dt: number): void {
  * Initialize the replay scene with a standard Three.js renderer.
  *
  * - Creates the scene hierarchy via createSceneHierarchy()
- * - Reparents camera from arWorldGroup to scene root (Risk R5)
+ * - Reparents camera from arWorldGroup to scene root
  * - Creates a WebGLRenderer WITHOUT WebXR
  * - Keeps its own scene/arWorldGroup/arpose/camera references (returned
  *   here and via getReplayState()) — nothing is written into webxr-session
@@ -178,7 +178,7 @@ export function initReplayScene(container: HTMLElement): {
   const hierarchy = createSceneHierarchy();
   const { scene, arWorldGroup, arpose, camera } = hierarchy;
 
-  // Issue 5 fix: Reparent camera from arpose to scene root so
+  // Reparent camera from arpose to scene root so
   // OrbitControls / FPS controls operate in a stable world-space frame.
   // When camera was under arpose, parent transform updates (odom poses,
   // alignment matrix) fought with user controls, causing erratic behavior.
@@ -212,7 +212,7 @@ export function initReplayScene(container: HTMLElement): {
   orbitControls.enableDamping = true;
   orbitControls.target.set(0, 0, 0);
 
-  // Create camera follower (Issue 8) — child of scene root (not arWorldGroup),
+  // Create camera follower — child of scene root (not arWorldGroup),
   // so world rotation stays identity regardless of alignment matrix.
   const cameraFollower = createCameraFollower(scene);
   createGpsCompassCubes(cameraFollower.object3D);
@@ -433,7 +433,7 @@ function startRenderLoop(
       updateFpsMovement(dt);
     }
 
-    // Update camera follower position (Issue 8) — must happen after
+    // Update camera follower position — must happen after
     // controls update so the follower sees the latest camera position.
     state.cameraFollower.update(state.camera, dt);
 
@@ -445,7 +445,7 @@ function startRenderLoop(
 }
 
 // ---------------------------------------------------------------------------
-// Drag-based mouse look handlers (Issue 6)
+// Drag-based mouse look handlers
 // ---------------------------------------------------------------------------
 
 function onPointerDown(e: PointerEvent): void {
