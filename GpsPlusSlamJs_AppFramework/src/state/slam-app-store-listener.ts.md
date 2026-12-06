@@ -27,8 +27,6 @@ dispatch unwinds, so `api.dispatch(...)` here is a top-level dispatch that the
 persistence middleware indexes _after_ the trigger → correct replay order **by
 construction**, with no `queueMicrotask` / re-entrancy guard to hand-maintain.
 
-See the full analysis and plan:
-
 ## Public API
 
 - `createSlamAppStoreListenerMiddleware(optIns: readonly CompassOptIn[] | (() => readonly CompassOptIn[])): Middleware`

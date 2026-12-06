@@ -783,12 +783,11 @@ describe('loadGpsPathFromBlob', () => {
   });
 
   it('reads every fix inside a recordGpsEventBatch, in order, between the single fixes around it', async () => {
-    // Why (core 1.26; Tour Viewer authoring plan 2026-09-28-0953 D18): a
-    // viewer recording carries a device fix together with its keep-alive
-    // ring as ONE batch action. A reader that knew only `recordGpsEvent`
-    // drew a track with every such fix missing (M2e/M2f milestone review
-    // #5). Each event is read as the single action is read - an event
-    // without coordinates is skipped alone, as a single one would be.
+    // Why (core 1.26): a viewer recording carries a device fix together with
+    // its keep-alive ring as ONE batch action. A reader that knew only
+    // `recordGpsEvent` drew a track with every such fix missing. Each event is
+    // read as the single action is read - an event without coordinates is
+    // skipped alone, as a single one would be.
     const fix = (lat: number, accuracy?: number) => ({
       odomPosition: [0, 0, 0],
       odomRotation: [0, 0, 0, 1],
@@ -836,8 +835,7 @@ describe('loadGpsPathFromBlob', () => {
   });
 
   it('draws only device fixes: synthetic QR votes and readings of an unknown source are left out', async () => {
-    // Why (Tour Viewer authoring plan 2026-09-28-0953, M2e milestone review
-    // #8): a code's votes are recorded as GPS events at points up to 30 m
+    // Why: a code's votes are recorded as GPS events at points up to 30 m
     // along the code's face, where nobody walked - in the Tour Viewer inside
     // a batch, in the Recorder one `recordGpsEvent` each. This path is the
     // replay preview's track AND the Recorder's coverage backfill, so a vote

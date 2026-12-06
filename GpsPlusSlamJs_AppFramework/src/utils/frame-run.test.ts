@@ -1,7 +1,7 @@
 /**
  * Tests for one recorder run: the histogram, the attribution join and the
  * worst frames fed by one `endFrame` per frame, and the idle refresh
- * calibration (globe zoom performance plan 2026-10-03-2017, §4.1, PERF-0).
+ * calibration.
  *
  * Why this file matters: this is the object the globe lab's recorder
  * (PERF-1) calls every frame, so its parts must see the same frames with

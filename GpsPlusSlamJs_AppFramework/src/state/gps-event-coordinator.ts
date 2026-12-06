@@ -55,25 +55,23 @@ export interface RecordingCoordinatorConfig {
   /** Function to get current AR pose (from WebXR module) */
   getArPose: () => ARPose | null;
   /**
-   * Where the built fix goes, instead of `store.dispatch(recordGpsEvent(payload))`
-   * (the default). Called once per recorded fix, after the session zero is
-   * set, with the payload exactly as the default would dispatch it. For an
-   * app that sends other observations WITH the fix in one solve: the Tour
-   * Viewer's code keep-alive dispatches the fix and its ring as one
-   * `recordGpsEventBatch` (authoring plan 2026-09-28-0953, D18). The router
-   * owns the dispatch: it must record the fix (alone or in a batch), or the
-   * fix is lost.
+   * Where the built fix goes, instead of
+   * `store.dispatch(recordGpsEvent(payload))` (the default). Called once per
+   * recorded fix, after the session zero is set, with the payload exactly as
+   * the default would dispatch it. For an app that sends other observations
+   * WITH the fix in one solve: the Tour Viewer's code keep-alive dispatches the
+   * fix and its ring as one `recordGpsEventBatch`. The router owns the
+   * dispatch: it must record the fix (alone or in a batch), or the fix is lost.
    */
   recordFix?: (payload: RecordGpsEventPayload) => void;
   /**
-   * The compass cold start (owner decision D30, 2026-10-02). `'auto'` (the
-   * default) starts the `AbsoluteOrientationSensor` watch at the first fix
-   * that arrives while recording, so every fix after it carries
-   * `rawAbsoluteOrientation` and the core's cold-start yaw override can act.
-   * It never restarts a watch the app started itself, and it is a reported
-   * no-op wherever the sensor does not exist (iOS, Safari, Firefox, desktop,
-   * headless). `'off'` never starts it; a watch the app starts itself still
-   * feeds the fixes.
+   * The compass cold start. `'auto'` (the default) starts the
+   * `AbsoluteOrientationSensor` watch at the first fix that arrives while
+   * recording, so every fix after it carries `rawAbsoluteOrientation` and the
+   * core's cold-start yaw override can act. It never restarts a watch the app
+   * started itself, and it is a reported no-op wherever the sensor does not
+   * exist (iOS, Safari, Firefox, desktop, headless). `'off'` never starts it; a
+   * watch the app starts itself still feeds the fixes.
    */
   absoluteOrientation?: 'auto' | 'off';
   /**
@@ -126,7 +124,7 @@ export function buildRawGpsPoint(
   // `deviceOrientation` is still accepted (and consumed by the live
   // odometry-restart snapshot path elsewhere) but the legacy
   // `compassAbsolute` field is no longer populated — it was dead data on
-  // recorded GPS events (§5b dead-code removal, 2026-06-28).
+  // recorded GPS events.
   void deviceOrientation;
   return {
     id: `gps-${++gpsEventCounter}`,
@@ -189,8 +187,7 @@ export function buildRecordGpsEventPayload(
   // recorded GPS events — it was dead data (the library derived
   // `deviceRotation`/`compassAbsolute` from it but nothing consumed them).
   // The live odometry-restart orientation snapshot reads the cached
-  // orientation via getLastDeviceOrientation instead (§5b dead-code
-  // removal, 2026-06-28).
+  // orientation via getLastDeviceOrientation instead.
   const rawAbsoluteOrientation = toRawAbsoluteOrientation(absoluteOrientation);
   return {
     odomPosition: extractOdomPosition(arPose),
@@ -246,7 +243,7 @@ export function createGpsPositionHandler(
       return; // Don't record if not in recording mode
     }
 
-    // THE COMPASS COLD START (D30): started here, at the first fix of a
+    // THE COMPASS COLD START: started here, at the first fix of a
     // recording, rather than when the handler is created, because two apps
     // create the handler at page load and fixes flow only inside their AR
     // session. Fire-and-forget: the first fix never waits on a sensor that

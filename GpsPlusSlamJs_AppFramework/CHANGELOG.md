@@ -1243,9 +1243,9 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
 
 ### ⚠️ Breaking changes
 
-- **`QrVoteBudget` gains a required `isSpent(text)`** (QR near-frontal pose
-  plan §71): whether a code is at the budget's own cap, so an app can skip
-  the fused-pose solve for a code that can no longer vote.
+- **`QrVoteBudget` gains a required `isSpent(text)`**: whether a code is at the
+  budget's own cap, so an app can skip the fused-pose solve for a code that can
+  no longer vote.
   - **Migration:** code that implements or stubs `QrVoteBudget` adds it
     (e.g. `isSpent: (text) => spentFor(text) >= cap`); code that only uses
     `createQrVoteBudget` is unaffected.
@@ -1271,8 +1271,8 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   - **Worth knowing:** Node 26 does not itself reach LTS until October 2026.
   - `devEngines` is removed as redundant.
 
-- **Camera frames now carry the camera pose and time of their capture**
-  (QR perf plan 2026-09-23, M4). `ArSessionCallbacks.cameraFrame.onFrame`,
+- **Camera frames now carry the camera pose and time of their capture**.
+  `ArSessionCallbacks.cameraFrame.onFrame`,
   `QrTrackingController.offerFrame` and `QrDetectionController.offerFrame`
   take a `CapturedCameraFrame` (`{ image, cameraPose, capturedAtMs }`)
   instead of a bare `RgbaImage`, and `getCameraPose` is removed from both
@@ -1288,9 +1288,9 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
     pose trailed the pixels by one decode latency. The session now pairs the
     pose with the pixels at capture, and delivers no frame without a pose.
 - **`QrDetectionController` and `QrTrackingController` gained a required
-  `isBusy()`** (QR perf plan 2026-09-23, M3): true while a detect is in
-  flight - the camera source's capture veto. Callers are unaffected; code that
-  IMPLEMENTS or stubs either interface must add it (e.g. `isBusy: () => false`).
+  `isBusy()`**: true while a detect is in flight - the camera source's capture
+  veto. Callers are unaffected; code that IMPLEMENTS or stubs either interface
+  must add it (e.g. `isBusy: () => false`).
 
 ### Fixed
 
@@ -1514,16 +1514,14 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   independent windows past 2 % on one side). `estimateQrSizeFromParallax`
   also reports its window's time span, and caches each view's solve on its
   corners, so re-reads after each detection solve only the new one.
-- **`estimateQrSizeFromParallax` on `/ar/qr`** (QR size consensus plan
-  2026-09-27-0350, S1): a code's printed size from its views at different
-  camera positions - no depth sensor needed. It refuses views that carry no
-  scale (standing still, walking straight at the code, a small step, a code
-  small on screen). Not yet wired into any app.
+- **`estimateQrSizeFromParallax` on `/ar/qr`**: a code's printed size from its
+  views at different camera positions - no depth sensor needed. It refuses views
+  that carry no scale (standing still, walking straight at the code, a small
+  step, a code small on screen). Not yet wired into any app.
 - **`utils/debug-flag`** (deep import): `debugUiEnabledFromSearch`, the
   apps' `?debug=1` reader, moved here from the RecorderApp so the
-  TourViewer reads the flag by the same rule (QR near-frontal pose plan
-  §67 #3).
-- **`createFusedPoseTally` on `/ar/qr`** (QR near-frontal pose plan §66):
+  TourViewer reads the flag by the same rule.
+- **`createFusedPoseTally` on `/ar/qr`**:
   the lock counts of one stream of fused QR pose results - stable, each
   `notStableReason`, empty (`unknown`) results, locks with ignored native
   entries, and re-reads (same epoch, equal newest timestamp), which count
@@ -1532,23 +1530,20 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
 - **`createFusedQrPoseSource`'s `onEvaluated` receives the code text** as
   a third argument (additive), so an app can keep per-code counts.
 
-- **AR shadows on the reconstructed room** (W4 AR shadows plan
-  2026-09-26-0549, M1): `createArShadows({ renderer, light, getOccluder })`
-  makes the current `OcclusionMesh` receive virtual shadows automatically
-  whenever the renderer's shadow map is on and a light casts (not under
-  VSM). It shows a flat fallback plane while there is no mesh, and
-  re-renders the map only while casters move. `OcclusionMesh` gains the
-  `shadowReceiver` option and `setShadowReceiver`; the occluder itself
-  never casts. `createShadowPlane` is the shared shadow-only receiver.
-  Without a casting light nothing changes.
-- **A custom wave set for the water surface** (programme plan
-  2026-09-26-0539, W6): `new WaterSurface({ slopeGlsl })` replaces the six
-  built-in waves with a GLSL `waterSlopeAt(vec2 p, float t)`, which the
-  look-dev page uses for the water candidates. Each slope compiles to its
-  own shader program. GLSL that does not define `waterSlopeAt` throws a
+- **AR shadows on the reconstructed room**:
+  `createArShadows({ renderer, light, getOccluder })` makes the current
+  `OcclusionMesh` receive virtual shadows automatically whenever the renderer's
+  shadow map is on and a light casts (not under VSM). It shows a flat fallback
+  plane while there is no mesh, and re-renders the map only while casters move.
+  `OcclusionMesh` gains the `shadowReceiver` option and `setShadowReceiver`; the
+  occluder itself never casts. `createShadowPlane` is the shared shadow-only
+  receiver. Without a casting light nothing changes.
+- **A custom wave set for the water surface**: `new WaterSurface({ slopeGlsl })`
+  replaces the six built-in waves with a GLSL `waterSlopeAt(vec2 p, float t)`,
+  which the look-dev page uses for the water candidates. Each slope compiles to
+  its own shader program. GLSL that does not define `waterSlopeAt` throws a
   `RangeError`. The default is unchanged.
-- **The QR motion detector** (QR near-frontal pose plan 2026-09-23-2314,
-  §26): `measureQrMotion(entries, options?)` and
+- **The QR motion detector**: `measureQrMotion(entries, options?)` and
   `createQrMotionTracker(options?)` on `/ar` tell, per code and
   independently, whether it is being MOVED (the newest view's own position
   against the others') and TURNED (its corner error at the others'
@@ -1563,10 +1558,9 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   once it is still again only the views since then are fused. Until the
   motion is confirmed the stable pose can trail it for up to 3 detections.
   New option `sinceMs` on `selectFusedWindow` / `evaluateFusedQrPose`.
-- **The TourViewer votes and mints with the FUSED QR pose** (QR near-frontal
-  pose plan §60-§61, b4b-3) instead of the average of single-frame poses;
-  the owner switched without the replay measurement §23 had planned (no
-  usable recordings existed). New: `createFusedQrPoseSource` on `/ar/qr`
+- **The TourViewer votes and mints with the FUSED QR pose** instead of the
+  average of single-frame poses, without a replay measurement (no usable
+  recordings existed). New: `createFusedQrPoseSource` on `/ar/qr`
   (and deep-importable), one fused tracker per code over the entries an app
   reads - the QR demo's former local copy, now shared. Behaviour
   changes for the TourViewer: after a tracking restart the old frame's
@@ -1574,63 +1568,61 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   translation-spread gate is gone (position agreement is policed by the
   motion detector); a gap of more than 4 s between two detections starts a
   new window; no vote while the views' fit exceeds 1.5 px (2.25 px to stay
-  stable; about 30 % of locks on a wall code in one demo run, plan §32 -
+  stable; about 30 % of locks on a wall code in one demo run -
   provisional, it depends on `maxFitPx` and the capture resolution), while
   the views disagree (fallback), while the code moves, or after 1 s of only
   native-order frames; the creator's status line names what the fused
   pose waits for; a code's budget-spent locks are not evaluated; a level
   lookup that finishes after the session ended is dropped.
-- **Raw QR records carry the corner-order source** (QR near-frontal pose
-  plan §60, b4b-2): `RawQrObservation.orderSource` (the thin producer) and
+- **Raw QR records carry the corner-order source**:
+  `RawQrObservation.orderSource` (the thin producer) and
   `orderSource` on the tracking controller's raw callback; the recorder
   stores it in both modes, so a replay can ignore native-order frames of an
   ordered code. Recordings made before carry none.
-- **`dispose()` on the QR controllers and the detection scheduler** (QR
-  near-frontal pose plan §61): `createQrTrackingController`,
-  `createQrDetectionController` and `createDetectionScheduler` stop for
-  good - a decode or level fetch still in flight reaches no callback. Before,
-  an AR session ended mid-decode let one late lock record a dead-frame
-  detection into the next session and reset status lines, and in the
-  recorder's level mode (network fetch, ungated raw-pose votes) cast votes.
-  `reset()` cannot do this. The TourViewer and the recorder now call it at
-  session end.
-- **A QR code's native-order frames no longer reach its fused pose or
-  its motion reading once its corner order is known** (QR near-frontal
-  pose plan §54-§55). A detection in the detector's own corner order is 90
-  or 180 deg wrong whenever the code is rolled past 45 deg in the image;
-  six of eight such frames agreed on a STABLE pose 90 deg off, and a run
-  of them could read as "turning" on a still code (one frame gives a
-  single candidate, never a confirmed turn). `ignoreNativeWhenOrdered` drops the
-  `native` entries of the run ending at the newest detection when that run
-  holds a `finder` or `memory` one; `selectFusedWindow`, the motion
-  detector and the fused tracker apply it. Entries without a source (old
-  recordings) and all-native runs are kept. New: `QrFusedEntry.orderSource`,
+- **`dispose()` on the QR controllers and the detection scheduler**:
+  `createQrTrackingController`, `createQrDetectionController` and
+  `createDetectionScheduler` stop for good - a decode or level fetch still in
+  flight reaches no callback. Before, an AR session ended mid-decode let one
+  late lock record a dead-frame detection into the next session and reset status
+  lines, and in the recorder's level mode (network fetch, ungated raw-pose
+  votes) cast votes. `reset()` cannot do this. The TourViewer and the recorder
+  now call it at session end.
+- **A QR code's native-order frames no longer reach its fused pose or its motion
+  reading once its corner order is known**. A detection in the detector's own
+  corner order is 90 or 180 deg wrong whenever the code is rolled past 45 deg in
+  the image; six of eight such frames agreed on a STABLE pose 90 deg off, and a
+  run of them could read as "turning" on a still code (one frame gives a single
+  candidate, never a confirmed turn). `ignoreNativeWhenOrdered` drops the
+  `native` entries of the run ending at the newest detection when that run holds
+  a `finder` or `memory` one; `selectFusedWindow`, the motion detector and the
+  fused tracker apply it. Entries without a source (old recordings) and
+  all-native runs are kept. New: `QrFusedEntry.orderSource`,
   `QrDetectionEvent.orderSource` (filled by the tracking controller),
   `QrDetectionEntry.orderSource` (handed on by `selectQrFusedEntries`),
-  `QrFusedPose.nativeIgnored`, and `notStableReason` `order`: after 1 s of
-  only ignored native frames the stable pose is withdrawn, since the code
-  may have moved meanwhile (native frames start where the chain ends -
-  typical of a hand-held move).
-- **The corner order is chained frame to frame** (QR near-frontal pose
-  plan §42): when the finder patterns cannot be read, a detection takes the
-  cyclic shift closest in roll to the code's last known order (a finder
-  frame or an earlier chained one) instead of the detector's own image
-  order, which relabelled the corners - the 90/180 deg pose flips of the
-  field tests. The chain ends after a gap over `memoryMs` (500 ms, now the
-  max gap between detections, not a lifetime), a roll over `maxRollDeg`
-  (30 deg), a centre jump over `maxJumpEdges` (1.5 edges) or a capture-size
-  change; on a finder frame that follows a chained one,
-  `QrDetection.orderAudit` says whether the chain would have agreed.
-  Non-finite or non-positive options fall back to the defaults. `createCornerOrderCanonicalizer` gains those
-  options and an injectable `orderFrame`.
-- **Where a QR detection's corner order came from** (QR near-frontal pose
-  plan §39 F0a): `QrDetection.orderSource` - `finder` (the finder patterns),
+  `QrFusedPose.nativeIgnored`, and `notStableReason` `order`: after 1 s of only
+  ignored native frames the stable pose is withdrawn, since the code may have
+  moved meanwhile (native frames start where the chain ends - typical of a
+  hand-held move).
+- **The corner order is chained frame to frame**: when the finder patterns
+  cannot be read, a detection takes the cyclic shift closest in roll to the
+  code's last known order (a finder frame or an earlier chained one) instead of
+  the detector's own image order, which relabelled the corners - the 90/180 deg
+  pose flips of the field tests. The chain ends after a gap over `memoryMs` (500
+  ms, now the max gap between detections, not a lifetime), a roll over
+  `maxRollDeg` (30 deg), a centre jump over `maxJumpEdges` (1.5 edges) or a
+  capture-size change; on a finder frame that follows a chained one,
+  `QrDetection.orderAudit` says whether the chain would have agreed. Non-finite
+  or non-positive options fall back to the defaults.
+  `createCornerOrderCanonicalizer` gains those options and an injectable
+  `orderFrame`.
+- **Where a QR detection's corner order came from**:
+  `QrDetection.orderSource` - `finder` (the finder patterns),
   `memory` (the order carried by the chain) or `native` (the
   detector's own order) - and `CornerOrderResult.source`; type
   `CornerOrderSource` on `/ar`. A `CornerOrderer` now returns `{ corners,
 source }` instead of the corners alone (unreleased API).
-- **The code's size on screen, and why a fused pose is not stable** (QR
-  near-frontal pose plan §34 R1): `meanEdgePx(corners)` on `/ar`;
+- **The code's size on screen, and why a fused pose is not stable**:
+  `meanEdgePx(corners)` on `/ar`;
   `QrMotionSignals.newestEdgePx`, `QrFusedPose.edgePx` (the window's median)
   and `QrFusedPose.notStableReason` (`views` | `fit` | `fallback` | `motion`,
   null when stable) - so field tests can judge every pixel threshold
@@ -1639,58 +1631,53 @@ source }` instead of the corners alone (unreleased API).
   plan, M3b b3): a marker's detections of the current frame epoch as
   fused-window entries, cached per detections array and epoch; raw entries derive their intrinsics from the projection
   matrix. `QrDetectionEntry` gains an optional `intrinsics`.
-- **A frame epoch in the `qrDetected` slice** (QR near-frontal pose plan
-  2026-09-23-2314, M3b b2): `state.frameEpoch` moves on an odometry
-  restart or loop closure that reaches the store (the recorded gpsData
+- **A frame epoch in the `qrDetected` slice**: `state.frameEpoch` moves on an
+  odometry restart or loop closure that reaches the store (the recorded gpsData
   actions, the session's `tracking/clearLastRestartedPayload`, or the new
-  `qrFrameChanged()`; not every app delivers one yet), and
-  `recordQrDetection` stamps each entry's `frameEpoch` from it, so the
-  fused QR window never combines detections from two coordinate frames.
-  `isQrFrameChangeAction(type)` names the actions. Stored entries gain the
-  field; state without it reads as epoch 0. `recordQrSizeEstimate` now keeps
-  the marker's detections array instead of copying it.
-- **The fused QR pose window** (QR near-frontal pose plan 2026-09-23-2314,
-  M3b b1): `evaluateFusedQrPose(entries, options?, previous?)`,
-  `selectFusedWindow` and `createFusedQrPoseTracker` on `/ar`. The window
-  is the newest run of detections in one tracking epoch without a long time
-  gap (and, optionally, near the newest raw position; the entries carry a
-  `frameEpoch`); its rotation comes
-  from the joint multi-view solve, with today's averaging as the fallback
-  when the views contradict each other. `stable` needs enough views and a
-  good median per-view fit, with hysteresis. The tracker solves once per new
-  entries array. Nothing calls it yet (M3b b2-b6); the fit thresholds are
-  set from rendered walks and still to be checked against a phone's corner
-  noise.
-- **The AR scene's lights are named** (AR sun shadow prototype plan
-  2026-09-23-2343, M3a): `SCENE_NODE.AMBIENT_LIGHT` and `SCENE_NODE.SUN_LIGHT`
-  (the directional light fixed at (0, 10, 5)), set by `createSceneHierarchy`,
-  so an app finds them with `getObjectByName` instead of by type.
-- **One QR code rotation from several views** (QR near-frontal pose plan
-  2026-09-23-2314, M3a): `solveQrPoseMultiView(views, sizeM, options?)` on
-  `/ar` solves a static code's world rotation jointly over detections from
-  different camera poses, which a single near-frontal frame cannot pin down
-  (its tilt, and its mirror flip). Returns the rotation, the mean of the
-  views' own positions, the RMS corner error, a tilt uncertainty
-  (`tiltSigmaDeg`) and the work done; `null` on unusable input. Pure and
-  synchronous; nothing calls it yet (the tracking wiring is M3b). Also
-  `realIppeCandidates(H)`: the IPPE candidates that can be the true pose.
-- **The shadow-casting sun light** (AR sun shadow prototype plan
-  2026-09-23-2343, M2): **`visualization/sun-shadow`** (deep import):
+  `qrFrameChanged()`; not every app delivers one yet), and `recordQrDetection`
+  stamps each entry's `frameEpoch` from it, so the fused QR window never
+  combines detections from two coordinate frames. `isQrFrameChangeAction(type)`
+  names the actions. Stored entries gain the field; state without it reads as
+  epoch 0. `recordQrSizeEstimate` now keeps the marker's detections array
+  instead of copying it.
+- **The fused QR pose window**:
+  `evaluateFusedQrPose(entries, options?, previous?)`, `selectFusedWindow` and
+  `createFusedQrPoseTracker` on `/ar`. The window is the newest run of
+  detections in one tracking epoch without a long time gap (and, optionally,
+  near the newest raw position; the entries carry a `frameEpoch`); its rotation
+  comes from the joint multi-view solve, with today's averaging as the fallback
+  when the views contradict each other. `stable` needs enough views and a good
+  median per-view fit, with hysteresis. The tracker solves once per new entries
+  array. Nothing calls it yet (M3b b2-b6); the fit thresholds are set from
+  rendered walks and still to be checked against a phone's corner noise.
+- **The AR scene's lights are named**: `SCENE_NODE.AMBIENT_LIGHT` and
+  `SCENE_NODE.SUN_LIGHT` (the directional light fixed at (0, 10, 5)), set by
+  `createSceneHierarchy`, so an app finds them with `getObjectByName` instead of
+  by type.
+- **One QR code rotation from several views**:
+  `solveQrPoseMultiView(views, sizeM, options?)` on `/ar` solves a static code's
+  world rotation jointly over detections from different camera poses, which a
+  single near-frontal frame cannot pin down (its tilt, and its mirror flip).
+  Returns the rotation, the mean of the views' own positions, the RMS corner
+  error, a tilt uncertainty (`tiltSigmaDeg`) and the work done; `null` on
+  unusable input. Pure and synchronous; nothing calls it yet (the tracking
+  wiring is M3b). Also `realIppeCandidates(H)`: the IPPE candidates that can be
+  the true pose.
+- **The shadow-casting sun light**: **`visualization/sun-shadow`** (deep import):
   `createSunShadow({ light })` drives a `DirectionalLight` from the rig and
   re-renders its shadow map only when the rig says so; `enableSunShadows`
   turns shadow maps on before the first frame.
-- **The sun-shadow rig** (AR sun shadow prototype plan 2026-09-23-2343,
-  M1): **`visualization/sun-shadow-rig`** (deep import), pure: the sun
-  light's pose and shadow-camera bounds (`sunShadowPose`), when to re-render
-  the map (`shadowNeedsUpdate`), the display opacity for a transmittance
-  (`shadowOpacity`) and the elevation floor (`sunShadowActive`).
-- **A cloud layer to fly through** (look-dev plan 2026-09-24-1010):
+- **The sun-shadow rig**: **`visualization/sun-shadow-rig`** (deep import),
+  pure: the sun light's pose and shadow-camera bounds (`sunShadowPose`), when to
+  re-render the map (`shadowNeedsUpdate`), the display opacity for a
+  transmittance (`shadowOpacity`) and the elevation floor (`sunShadowActive`).
+- **A cloud layer to fly through**:
   `SkyAtmosphere.configure({ cloudMode: 'sheet' })` draws the clouds on a
   camera-following disc 2 km up (the same pattern, cover and light as the
   sky's layer, with a sunlit top seen from above), which a camera can fly
   through and look down on; `cloudMode` reads it back. The default
   `'dome'` is unchanged and adds nothing to the scene.
-- **The AR sun check** (sun-overlay plan 2026-09-24-0100, M1-M3):
+- **The AR sun check**:
   - **`ar/sun-check-geometry`** (deep import): the sun's direction, the
     sighting error, `alignmentYawDeg`.
   - **`ar/sun-marker`** (deep import): the virtual sun and the reticle.
@@ -1698,14 +1685,14 @@ source }` instead of the corners alone (unreleased API).
     RecorderApp's debug wheel switches on.
   - **`ar/session-disposers`** (deep import): `registerSessionDisposer`, so
     an app can tie its own UI to the AR session's end.
-- **QR capture cadence constants** (QR near-frontal pose plan 2026-09-23-2314,
-  M1): `QR_CAPTURE_INTERVAL_CONSTRAINTS` (`{ min: 50, max: 1000, step: 25 }`
-  ms) and `DEFAULT_QR_CAPTURE_INTERVAL_MS` (125), on the `ar/qr` barrel and
+- **QR capture cadence constants**: `QR_CAPTURE_INTERVAL_CONSTRAINTS`
+  (`{ min: 50, max: 1000, step: 25 }` ms) and `DEFAULT_QR_CAPTURE_INTERVAL_MS`
+  (125), on the `ar/qr` barrel and
   **`ar/qr/qr-capture-cadence`** (deep import). The one definition of the QR
   capture interval's default and bounds; the Recorder's settings and the QR
   demo's `?interval=` read them instead of restating them.
-- **QR capture-pipeline hooks** (QR perf plan 2026-09-23, M2-M4); the options
-  below are optional (the M4 signature change and the new required
+- **QR capture-pipeline hooks**; the options
+  below are optional (the `offerFrame` signature change and the new required
   `isBusy()` member are under Breaking changes above):
   - `startCameraFrameCapture({ onCaptureTiming })` reports per-capture
     `CaptureTiming` (`blitReadbackMs`, `flipCopyMs`, size); without it the
@@ -1762,9 +1749,7 @@ source }` instead of the corners alone (unreleased API).
   - **Migration:** replace per-slider calls with one
     `guardSlidersIn(document)` in the page's entry; keeping a per-slider
     call under a page-wide install double-guards that slider.
-- **The compass cold start is on by default wherever GPS fixes are fed**
-  (owner decision D30, 2026-10-02; plan
-  the compass cold start default plan).
+- **The compass cold start is on by default wherever GPS fixes are fed**.
   `createGpsPositionHandler` now starts the `AbsoluteOrientationSensor`
   watch at the first fix that arrives while recording, so later fixes carry
   `rawAbsoluteOrientation` and the core's cold-start yaw override (default
@@ -1782,38 +1767,33 @@ source }` instead of the corners alone (unreleased API).
   - **Cost:** one 20 Hz sensor while it runs; the handler never stops it
     (the app's own `stopAbsoluteOrientationWatch()` still does).
 
-- **QR votes carry their provenance** (Tour Viewer authoring plan
-  2026-09-28-0953, M2b). Every payload `buildQrGpsVotes` builds is stamped
-  `rawGpsPoint.source: GPS_POINT_SOURCE_SYNTHETIC_QR`, the core's provenance
-  field (`gps-plus-slam-js` 1.25.0), which the reducer keeps on the stored
-  point. Recordings written from now on can tell a vote from a device fix
-  (`gpsPointSourceOf`); older recordings read as device, as before. The
-  core does not weigh or trim by the stamp. `core` re-exports
-  `gpsPointSourceOf`, `GPS_POINT_SOURCE_DEVICE` and
-  `GPS_POINT_SOURCE_SYNTHETIC_QR`. The module and its page no longer call
-  the votes "very-high-weight": a vote weighs about one GPS fix
-  (`1/max(acc, 1 m)^0.1`).
+- **QR votes carry their provenance**. Every payload `buildQrGpsVotes` builds is
+  stamped `rawGpsPoint.source: GPS_POINT_SOURCE_SYNTHETIC_QR`, the core's
+  provenance field (`gps-plus-slam-js` 1.25.0), which the reducer keeps on the
+  stored point. Recordings written from now on can tell a vote from a device fix
+  (`gpsPointSourceOf`); older recordings read as device, as before. The core
+  does not weigh or trim by the stamp. `core` re-exports `gpsPointSourceOf`,
+  `GPS_POINT_SOURCE_DEVICE` and `GPS_POINT_SOURCE_SYNTHETIC_QR`. The module and
+  its page no longer call the votes "very-high-weight": a vote weighs about one
+  GPS fix (`1/max(acc, 1 m)^0.1`).
 
-- **The cloud slab reads its thickness at step boundaries and lights each
-  step exactly** (clouds-from-above plan 2026-09-26-0549, M1). The layered
-  "slices" seen from above at low step counts came from one thickness read
-  and one light sample per step. The march now reads the thickness at N + 2
-  jittered nodes, finds the part of each segment under the interpolated top
-  (a secant step), and integrates the sun's light over it in closed form.
-  Steps are spaced uniformly from above and quadratically from below and
-  inside. At steep views from above, 8 steps now carry 4-23x less layer bias
-  than before; from below and inside, 16 steps stay within 15 % (plus a
-  small floor) of their previous error. The default step count is now 8
-  (was 16): the owner saw no difference worth the cost on the look-dev page
-  (round-2 plan 2026-09-26-2055 M2).
-- **`solveQrPoseMultiView` drops unusable views instead of failing**
-  (QR near-frontal pose plan 2026-09-23-2314, §16 #7): a view with a
-  mirrored or non-finite quad, bad intrinsics, a non-unit camera quaternion
-  or no single-frame solve is left out and counted in the new
-  `droppedViews`; `null` only when no usable view is left. The result also
-  gains `viewRmsPx`, each used view's own corner error.
+- **The cloud slab reads its thickness at step boundaries and lights each step
+  exactly**. The layered "slices" seen from above at low step counts came from
+  one thickness read and one light sample per step. The march now reads the
+  thickness at N + 2 jittered nodes, finds the part of each segment under the
+  interpolated top (a secant step), and integrates the sun's light over it in
+  closed form. Steps are spaced uniformly from above and quadratically from
+  below and inside. At steep views from above, 8 steps now carry 4-23x less
+  layer bias than before; from below and inside, 16 steps stay within 15 % (plus
+  a small floor) of their previous error. The default step count is now 8 (was
+  16): the look-dev page showed no difference worth the cost.
+- **`solveQrPoseMultiView` drops unusable views instead of failing**: a view
+  with a mirrored or non-finite quad, bad intrinsics, a non-unit camera
+  quaternion or no single-frame solve is left out and counted in the new
+  `droppedViews`; `null` only when no usable view is left. The result also gains
+  `viewRmsPx`, each used view's own corner error.
 - **QR corners now come out in SYMBOL order (TL, TR, BR, BL of the printed
-  code)** (QR near-frontal pose plan 2026-09-23-2314, M1c).
+  code)**.
   `BarcodeDetectorFrontEnd` reorders the native detector's corners from the
   image's finder patterns (`ar/qr/qr-corner-order`); the native detector on
   Android reported IMAGE order, which turned every solved pose by 90 or 180

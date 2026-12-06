@@ -9,8 +9,6 @@
  *    ref points have overlapping gridDisk zones — regardless of array order.
  * 2. approxDistanceMetres must be consistent with haversine for small distances.
  * 3. The distance helper must satisfy basic metric space properties.
- *
- * @see docs/2026-04-18-ref-point-proximity-button-improvements.md Part A
  */
 
 import { describe, it, expect } from 'vitest';

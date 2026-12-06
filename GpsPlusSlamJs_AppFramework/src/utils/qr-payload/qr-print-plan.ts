@@ -18,8 +18,6 @@
  * detector's corners outline the symbol, and the PnP solve scales by it. A
  * renderer must therefore draw the canvas with margin 0 and let the page add
  * the mandatory quiet zone as CSS padding around it.
- *
- * SEE the recorder qr anchor authoring plan.
  */
 
 import { buildQrLaunchUrl } from './qr-launch-url.js';

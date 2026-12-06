@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (authoring plan 2026-09-28-0953, M4 review #7):
+ * Why these tests matter:
  * the draft's writes to one object's files were fire-and-forget, so a
  * placement's slow write could land after the delete issued a moment
  * later and bring the object back on the next open. The chain is what

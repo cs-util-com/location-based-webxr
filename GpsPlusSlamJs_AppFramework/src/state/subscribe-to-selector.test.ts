@@ -6,8 +6,6 @@
  * in store subscribers with automated reference-equality change detection.
  * Correct behavior is critical: false negatives cause stale UI, false
  * positives cause redundant work on every dispatch (60 Hz odometry updates).
- *
- * @see docs/2026-04-07-architecture-observations-consolidated.md §1
  */
 
 import { describe, it, expect, vi } from 'vitest';

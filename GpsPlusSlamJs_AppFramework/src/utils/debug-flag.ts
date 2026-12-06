@@ -2,11 +2,9 @@
  * The apps' debug-UI flag: `?debug=1` (or `=true`) in the page URL.
  *
  * Gates developer-only surfaces - the RecorderApp's in-recording settings
- * wheel (2026-09-02, rotation-first search plan D8) and the TourViewer's QR
- * readout (QR near-frontal pose plan §66). One reader, so every app reads
- * the same owner habit by one rule (moved here from the RecorderApp,
- * plan §67 #3). Deep-import it (`utils/debug-flag`), never through the
- * `/utils` barrel.
+ * wheel and the TourViewer's QR readout. One reader, so every app reads
+ * the flag by one rule (moved here from the RecorderApp). Deep-import it
+ * (`utils/debug-flag`), never through the `/utils` barrel.
  *
  * Without the flag those surfaces are NOT RENDERED (not merely disabled), so
  * an ordinary user's screen is byte-identical to before; a tester opts in

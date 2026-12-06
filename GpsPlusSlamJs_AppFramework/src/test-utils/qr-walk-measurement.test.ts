@@ -8,7 +8,7 @@ const WALL_CODE = {
 
 /**
  * The clean seed-3 arc that two tests below compare against. Computed once
- * and shared (gate-speed plan 2026-10-04, G3): the walk is deterministic for
+ * and shared, to keep the gate fast: the walk is deterministic for
  * a seed, and both tests only read its rows.
  */
 const ARC_SEED_3 = {

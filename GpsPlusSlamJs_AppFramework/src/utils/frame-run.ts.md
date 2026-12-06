@@ -5,9 +5,7 @@
 One frame-recorder run: the whole-run histogram (`frame-histogram.ts`), the
 attribution join (`frame-attribution.ts`) and the worst frames with their
 events, fed by one `endFrame` per frame; plus the idle refresh-rate
-calibration. Globe zoom performance plan
-the globe zoom frame hitches performance plan
-§4.1, PERF-0. The globe lab's recorder (PERF-1) is the first caller.
+calibration. The globe lab's recorder is the first caller.
 
 ## Public API
 
@@ -37,7 +35,7 @@ the globe zoom frame hitches performance plan
   (property test); the export relies on that and carries the number once.
 - **Worst frames** are exactly the `worstCount` slowest accepted frames
   (property test); their event arrays are copies.
-- **Calibrate while IDLE** (plan §4.1, review Minor 10): the camera held,
+- **Calibrate while IDLE**: the camera held,
   the tiles settled, about 2 s - never inside the band, where the frame
   rate is the thing being measured. The median ignores the few slow frames
   an idle page still has. 30 samples is half a second at 60 Hz; the plan's

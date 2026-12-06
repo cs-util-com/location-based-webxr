@@ -16,7 +16,6 @@ import type { Vector3, Quaternion, Matrix4 } from 'gps-plus-slam-js';
  * poses are persisted as plain number arrays in JSON.
  *
  * @see ARPose for the object-form variant used in live AR tracking
- * @see 2026-03-03-code-review-inline-type-duplication.md Finding #6
  */
 export interface ArPoseTuples {
   readonly position: Vector3;
@@ -59,12 +58,11 @@ export interface ARPose {
  *
  * Returns the raw WebXR position without coordinate conversion — the reducer
  * applies the WebXR→NUE transform when storing into state (raw-storage
- * pattern, see the raw storage convert on read notes).
+ * pattern).
  * WebXR local-floor frame: X=East, Y=Up, Z=South (toward viewer / backward).
  *
- * Lives next to the type (quality-review G-8 — it used to sit in
- * `state/gps-event-coordinator.ts`, forcing an ar→state import in
- * `ar/depth-sampler.ts`).
+ * Lives next to the type, so `ar/depth-sampler.ts` needs no ar→state
+ * import.
  */
 export function extractOdomPosition(arPose: ARPose): Vector3 {
   return [arPose.position.x, arPose.position.y, arPose.position.z];

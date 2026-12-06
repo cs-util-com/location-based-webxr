@@ -5,9 +5,6 @@
 Whole-run frame-interval statistics for the globe lab's frame recorder:
 a fixed-bin histogram for p50 / p95 / p99, exact cumulative counters for
 the hitch thresholds, min / max / mean, and a dropped-frame estimate.
-Globe zoom performance plan
-the globe zoom frame hitches performance plan
-§4.1 ("Whole-run statistics"), PERF-0, review Minor 9.
 
 The Recorder's perf samples (`recording/perf-sample-window.ts`) use one
 per 10 s window, through the deep import `utils/frame-histogram`.
@@ -17,8 +14,8 @@ This holds any run in constant memory (about 64 KB at the defaults).
 
 ## Public API
 
-- `FRAME_HITCH_THRESHOLDS_MS` - `[33, 50, 100]`, the plan's thresholds
-  (§4.3); the default of `thresholdsMs`.
+- `FRAME_HITCH_THRESHOLDS_MS` - `[33, 50, 100]`, the default of
+  `thresholdsMs`.
 - `createFrameHistogram(options?)`:
   - options: `binMs` (0.25), `rangeMs` (1000; longer intervals share one
     overflow bin), `thresholdsMs` (default above; deduplicated, sorted),

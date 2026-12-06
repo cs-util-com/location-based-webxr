@@ -19,9 +19,9 @@
  * NOT IMPORTED FROM THE CORE LIBRARY, for now. The library has the same
  * function, corrected and property-tested — but it exports only its sibling
  * `bearingDeltaDeg` publicly, so reaching this one would mean growing the
- * library's public API while the API-NARROWING pass (DEC-N7) is parked, and
- * would couple a framework release to a library release. Recorded as a
- * parked question in the simplify-loop state doc rather than decided here.
+ * library's public API while the pass that narrows that API is parked, and
+ * would couple a framework release to a library release. Left open rather
+ * than decided here.
  *
  * @see bearing-degrees.ts.md
  */

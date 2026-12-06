@@ -3,8 +3,8 @@
 ## Purpose
 
 Test-only camera walks around a static QR code, for measuring multi-view pose
-estimation offline (QR near-frontal pose plan 2026-09-23-2314, M0). The camera
-always looks at the code centre, upright, like a phone held by a walking user.
+estimation offline. The camera always looks at the code centre, upright, like a
+phone held by a walking user.
 
 ## Public API
 

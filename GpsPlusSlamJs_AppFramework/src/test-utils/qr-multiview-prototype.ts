@@ -1,8 +1,7 @@
 /**
  * PROTOTYPE (test-only) of the joint multi-view QR pose solve, for measuring
- * the formulations side by side before M3a builds one for production (QR
- * near-frontal pose plan 2026-09-23-2314, M0). See
- * qr-multiview-prototype.ts.md.
+ * the formulations side by side; production uses `solveQrPoseMultiView`.
+ * See qr-multiview-prototype.ts.md.
  *
  * The code's world rotation is shared by every view; its position is either
  * shared too (`shared6`), free per view (`rotSharedFreeT`), or fixed per view
@@ -42,8 +41,7 @@ export interface MultiViewOptions {
   maxIterations?: number;
   /**
    * `rotSharedFixedT` only: the per-view world positions to hold fixed,
-   * instead of each view's own single-view solve (the position re-fit spike,
-   * plan §12 / §14).
+   * instead of each view's own single-view solve (the position re-fit).
    */
   fixedPositions?: readonly Vec3[];
 }
@@ -408,7 +406,7 @@ export function solveMultiView(
 /**
  * The world poses of ALL of `view`'s IPPE candidates, split into the REAL
  * ones (the `tau = 1/sigma_max` root, both signs) and those of the invalid
- * root (plan §6 finding 1), recognised by its larger depth.
+ * root, recognised by its larger depth.
  */
 export function candidateStartsBySet(
   view: ViewObservation,

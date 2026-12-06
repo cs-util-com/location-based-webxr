@@ -210,11 +210,11 @@ describe('failures stay misses', () => {
   });
 
   it('a failure is reported through the injected warn, with the key', async () => {
-    // Why this test matters: the store no longer imports the framework
-    // logger (its Sentry import cannot load in the design system's no-build
-    // labs, which warm this same cache from the globe; round-5 plan
-    // 2026-10-01-0945 §3.6). A failed write must still be reported, not
-    // swallowed silently, so the warning goes to whoever constructed it.
+    // Why this test matters: the store no longer imports the framework logger
+    // (its Sentry import cannot load in the design system's no-build labs,
+    // which warm this same cache from the globe). A failed write must still be
+    // reported, not swallowed silently, so the warning goes to whoever
+    // constructed it.
     const directory = fakeDirectory();
     directory.failures.write = true;
     const warn = vi.fn();

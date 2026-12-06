@@ -1,6 +1,5 @@
 /**
- * Tests for the whole-run frame histogram (globe zoom performance plan
- * 2026-10-03-2017, §4.1 and PERF-0).
+ * Tests for the whole-run frame histogram.
  *
  * Why this file matters: a recorder run is 10,000-26,000 frames, which the
  * 300-frame ring cannot hold, so the run's percentiles come from these bins

@@ -20,8 +20,7 @@ export {
 export { type DiagnosticNote, recordDiagnostic } from './diagnostics-action.js';
 
 // --- tracking-slice (AR tracking state machine; ports the AR-tracking
-//     state machine that previously lived in `ar/tracking-state.ts` — see
-//     P2 step 2 in 2026-05-07-csharp-features-not-yet-ported.md). ---
+//     state machine that previously lived in `ar/tracking-state.ts`). ---
 export {
   type TrackingPhase,
   type TrackingSliceState,
@@ -113,8 +112,8 @@ export {
   resetGpsSessionData,
   recordGpsEvent,
   // Several observations, ONE solve (core 1.26): the Tour Viewer's code votes
-  // and its keep-alive ticks (authoring plan 2026-09-28-0953 D18). Every
-  // reader of a recording handles it through `utils/gps-event-actions`.
+  // and its keep-alive ticks. Every reader of a recording handles it through
+  // `utils/gps-event-actions`.
   recordGpsEventBatch,
   add2dImage,
   calcRelativeCoordsInMeters,
@@ -275,8 +274,7 @@ export {
   selectFrameTilesInWebXR,
 } from './app-selectors.js';
 
-// --- tracking-quality (Phase A of
-//     docs/2026-05-16-tracking-quality-metrics-plan.md) ---
+// --- tracking-quality ---
 export {
   trackingQualityReducer,
   createTrackingQualityListenerMiddleware,

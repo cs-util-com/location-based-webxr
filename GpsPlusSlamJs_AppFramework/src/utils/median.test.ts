@@ -109,7 +109,7 @@ describe('lowerMedian', () => {
 // Added for the session mint (plan M-C1): the owner chose recency-weighted
 // combining, so a weighted median is needed. The core library has one, private
 // inside the alignment solver, and the open-source packages may not reach it
-// (IP-protection audit §9) — so the CONVENTION is pinned here with golden
+// (IP protection), so the CONVENTION is pinned here with golden
 // values instead, and a cross-check against the core's belongs in the
 // Investigation package, which may.
 describe('weightedMedian', () => {

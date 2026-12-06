@@ -12,9 +12,6 @@
  * redirect would all change the digest and orphan an already-published level
  * file. Callers that only have a page URL must reconstruct the printed string
  * rather than pass `location.href`.
- *
- * SEE the recorder qr anchor authoring plan
- * for the decision and the collision argument.
  */
 
 import { sha256Hex } from '../sha256-hex.js';

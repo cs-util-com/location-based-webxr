@@ -71,8 +71,8 @@ archive-format-agnostic; zip.js enters only where a caller wraps
   CORS block and a dead network are otherwise indistinguishable (both
   `TypeError`). The saved copy is always tried first, so either cause means
   there is no usable saved copy - the Tour Viewer's "download the file and
-  open it here" advice relies on that order (tour kit plan K0).
-- **`acceptLocalCopy` (tour kit plan K1, §8 D3).** Every COMPLETE copy
+  open it here" advice relies on that order.
+- **`acceptLocalCopy`.** Every COMPLETE copy
   this module produces - the warm download, a range-ignore recovery, an
   eager or a full download - is handed to it before the copy backs the
   session or reaches the store; a rejection keeps it out of both (the warm
@@ -129,13 +129,12 @@ try {
 `open-remote-archive.test.ts` — ranged open + instrumentation, share-link
 normalization, warm switch/persist, the size-mismatch persist refusal,
 dispose-aborts-warm, warm opt-out, fresh/stale/validator-less/offline cache
-paths, skipCache + evict, eager-local degrade, the missing/cors reject
-causes. The K0 milestone review (R11) added the warm and recovery caps
-watched on a real stream: a body longer than the session size is
-cancelled within a few chunks, never drained (without the cap the outcome
-looks the same, but only after the whole body was held). Tour kit K1
-added `acceptLocalCopy`: the warm offers its copy then switches and
-persists; a refused warm, eager or recovery copy is neither used nor
-stored; a wrong-size warm and a cache hit never reach the hook.
-`zip-streaming-request-budget.test.ts` — the measured request/byte
-ceilings against a real zip.
+paths, skipCache + evict, eager-local degrade, the missing/cors reject causes.
+The warm and recovery caps are watched on a real stream: a body longer than the
+session size is cancelled within a few chunks, never drained (without the cap
+the outcome looks the same, but only after the whole body was held). Tour kit K1
+added `acceptLocalCopy`: the warm offers its copy then switches and persists; a
+refused warm, eager or recovery copy is neither used nor stored; a wrong-size
+warm and a cache hit never reach the hook.
+`zip-streaming-request-budget.test.ts` - the measured request/byte ceilings
+against a real zip.

@@ -6,8 +6,6 @@
  * These tests verify that action persistence, filtering, error handling,
  * and per-instance action indexing behave identically to the original
  * implementation.
- *
- * @see docs/2026-04-07-architecture-observations-consolidated.md §4
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -136,8 +134,7 @@ describe('Persistence Middleware', () => {
     );
   });
 
-  // Why: refPoints/ actions are the canonical mark log after the
-  // 2026-05-27 slice-collapse plan (Step 5.7a-3). The persistence layer
+  // Why: refPoints/ actions are the canonical mark log. The persistence layer
   // must include them so live recordings replay marks correctly.
   //
   // NOTE: the production `refPoints` slice lives in the consuming
@@ -446,7 +443,7 @@ describe('Persistence Middleware', () => {
     );
   });
 
-  // --- Derived-prefix contract (architecture review 2026-05-29 §5 P0) ---
+  // --- Derived-prefix contract ---
   //
   // Why these tests matter: the persistence whitelist used to hard-code the
   // slice prefixes (`gpsData/`, `refPoints/`, `recording/`) as string
@@ -824,7 +821,7 @@ describe('session-spanning recordings (persistWhile, continuousActionIndex)', ()
   // overwrites the entries before it. A replay then mixes two entries'
   // alignments. The two options make such a recording possible; the
   // defaults must stay exactly as they were, because the Recorder relies
-  // on them (plan 2026-09-28-0953 §2.3, review findings 1 and 2).
+  // on them.
   function backend() {
     return {
       createSession: vi.fn().mockResolvedValue({ sessionName: 'test' }),

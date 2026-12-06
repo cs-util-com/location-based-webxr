@@ -3,8 +3,8 @@
 ## Purpose
 
 PROTOTYPE, test-only: the joint multi-view QR pose solve, measured side by
-side in its three formulations before M3a builds one for production (QR
-near-frontal pose plan 2026-09-23-2314, M0 and §8).
+side in its three formulations; the production multi-view solve is
+`solveQrPoseMultiView`.
 
 ## Public API
 
@@ -21,14 +21,13 @@ near-frontal pose plan 2026-09-23-2314, M0 and §8).
   - Returns `{ rotationWorld, positionWorld, costPx, views }`, or `null` for
     no views, no starts, a view without four corners, or no converging start.
 - `realCandidateStarts(view, sizeM)` - the world poses of the view's REAL IPPE
-  candidates (at most two); the invalid root (plan §6 finding 1) is left out
-  by its larger depth.
+  candidates (at most two); the invalid root is left out by its larger depth.
 
 ## Invariants & assumptions
 
 - Double precision throughout: the framework's `composePose` is Float32 and
   would drown a numeric Jacobian.
-- Measured (plan §8b): `shared6` collapses under SLAM noise (p95 10-19 deg);
+- Measured: `shared6` collapses under SLAM noise (p95 10-19 deg);
   the rotation-shared variants do not. M3a builds `rotSharedFixedT`.
 
 ## Tests

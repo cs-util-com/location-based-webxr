@@ -1,18 +1,13 @@
 /**
  * Tracking slice unit tests.
  *
- * Translated from the `TrackingStateManager` example-based tests
- * (`ar/tracking-state.test.ts`) per the test matrix in
- * docs/2026-05-13-tracking-state-slice-port-plan.md. The slice's reducer
- * MUST preserve every behaviour the old class locked in (same Case 1 /
- * Case 2 split, same payload fields, same edge cases) so the host
- * migration in sub-step 3 is a mechanical refactor.
+ * The slice replaced `TrackingStateManager`; these tests, translated from its
+ * example-based tests, pin the same transitions (same Case 1 / Case 2 split,
+ * same payload fields, same edge cases), so the move kept every behaviour the
+ * old class locked in.
  *
- * Why this test file matters:
- * - The slice has no production consumer yet (sub-step 2 lands the slice
- *   only); these tests are the entire correctness signal until sub-step 3.
- * - They double as executable spec for the reducer transitions while the
- *   manager class is still in place.
+ * Why this test file matters: they are the executable spec of the reducer's
+ * transitions, which the host's tracking state is built on.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -71,7 +66,7 @@ describe('trackingSlice — initial state', () => {
 });
 
 describe('trackingSlice — selectLastSensorOrientation', () => {
-  // Why: §4.3 of docs/2026-05-16-tracking-quality-metrics-plan.md depends
+  // Why: the tracking-quality compass / heading cross-check depends
   // on a trivial public accessor for the slice's `lastSensorOrientation`
   // field, alongside the existing selectors.
   it('returns null before any pose has been received', () => {

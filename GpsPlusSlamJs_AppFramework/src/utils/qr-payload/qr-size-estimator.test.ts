@@ -160,18 +160,17 @@ describe('estimateQrSize — qrcode oracle boundary agreement', () => {
     return QRCode.create(payload, { errorCorrectionLevel: ec }).version;
   }
 
-  // GATE SPEED (2026-10-04): the oracle's answers never
-  // change with our code, so they are stored in qr-size-estimator.oracle.json:
-  // for every EC level, mode and version 1-25 the longest single-mode string
-  // the oracle still fits in that version (found by binary search on the
-  // ORACLE alone, so the table does not lean on our estimator), and the
-  // oracle's version for every mixed payload below. Every run checks the
-  // estimator against that table. A run with GATE_SKIP_BROWSER_STAGES unset
-  // (CI and the full gate run) also asks the live oracle the original two
-  // questions at every stored boundary (exactly v there, more than v one
-  // character later), so a stale fixture or an oracle upgrade fails there and
-  // cannot pass silently. In the fast per-commit gate those live checks are
-  // reported as skipped. The fixture is written by
+  // GATE SPEED: the oracle's answers never change with our code, so they are
+  // stored in qr-size-estimator.oracle.json: for every EC level, mode and
+  // version 1-25 the longest single-mode string the oracle still fits in that
+  // version (found by binary search on the ORACLE alone, so the table does not
+  // lean on our estimator), and the oracle's version for every mixed payload
+  // below. Every run checks the estimator against that table. A run with
+  // GATE_SKIP_BROWSER_STAGES unset (CI and the full gate run) also asks the
+  // live oracle the original two questions at every stored boundary (exactly v
+  // there, more than v one character later), so a stale fixture or an oracle
+  // upgrade fails there and cannot pass silently. In the fast per-commit gate
+  // those live checks are reported as skipped. The fixture is written by
   // `pnpm run regenerate:qr-oracle` (scripts/regenerate-qr-oracle-fixture.mjs),
   // never by hand, and records the qrcode version it came from.
   //

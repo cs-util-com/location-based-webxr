@@ -90,8 +90,7 @@ describe('buildSessionMetadataRecord', () => {
   });
 
   it('counts only device fixes as coverage, while actionCount still counts every GPS sample', () => {
-    // Why (Tour Viewer authoring plan 2026-09-28-0953, M2e milestone review
-    // #8): a scanned code's synthetic votes sit up to 30 m along the code's
+    // Why: a scanned code's synthetic votes sit up to 30 m along the code's
     // face, where nobody walked, and both apps store them as GPS samples. As
     // coverage they put the tour on map tiles it never touched. A reading
     // with an unknown source stamp is not counted as a device fix either

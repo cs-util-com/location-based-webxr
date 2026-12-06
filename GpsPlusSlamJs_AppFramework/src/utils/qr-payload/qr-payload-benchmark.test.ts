@@ -174,7 +174,7 @@ beforeAll(async () => {
     matrix.set(row.key, rowResults);
   }
   // Readable report — suppressed by vitest's `silent: true`; run the file
-  // with `--silent=false` to print it (that output feeds the benchmark results doc).
+  // with `--silent=false` to print it.
   console.info(renderReport());
 });
 

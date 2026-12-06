@@ -44,7 +44,7 @@ parent frame it needs, and when it writes the orientation.
 - Keep the hook if the live heading line
   ([heading line note](2026-12-05-2104-map-heading-line-per-fix-followup.md))
   is built: it needs one CSS rotation per frame in this overlay. Decide that
-  first, then either drop the hook or say in its doc why it stays.
+  first, then either drop the hook or say in its doc comment why it stays.
 
 ## Related
 

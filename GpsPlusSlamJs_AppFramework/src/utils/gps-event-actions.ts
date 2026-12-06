@@ -2,11 +2,9 @@
  * The GPS observations a recorded action carries, whichever of the core's two
  * GPS actions it is (core 1.26): `gpsData/recordGpsEvent` carries one,
  * `gpsData/recordGpsEventBatch` carries several that the store solves once
- * (the Tour Viewer's code votes and keep-alive ticks, authoring plan
- * 2026-09-28-0953 D18). Every reader of a recording that wants "the GPS
- * events" goes through here, so a fix inside a batch never vanishes from it
- * (the M2e/M2f milestone review #5 found three readers that knew only the
- * single action).
+ * (the Tour Viewer's code votes and keep-alive ticks). Every reader of a
+ * recording that wants "the GPS events" goes through here, so a fix inside
+ * a batch never vanishes from it.
  *
  * @see gps-event-actions.ts.md
  */

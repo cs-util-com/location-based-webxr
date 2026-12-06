@@ -1,7 +1,7 @@
 /**
  * One recorder run: a whole-run histogram, the hitch attribution join and
  * the worst frames, fed by one `endFrame` per frame; and the idle refresh
- * calibration (globe zoom performance plan 2026-10-03-2017, §4.1, PERF-0).
+ * calibration.
  *
  * @see frame-run.ts.md
  */
@@ -17,7 +17,7 @@ import {
 } from './frame-histogram.js';
 import { interpolatingMedian } from './median.js';
 
-/** How many slow frames a run keeps with their events (plan §4.1: the 20 worst). */
+/** How many slow frames a run keeps with their events: the 20 worst. */
 const DEFAULT_WORST_COUNT = 20;
 
 /**
@@ -116,7 +116,7 @@ export function createFrameRun(options: FrameRunOptions = {}): FrameRun {
 
 /**
  * The display's refresh interval from frame intervals taken while the page
- * is IDLE (the camera held, the tiles settled; plan §4.1, review Minor 10):
+ * is IDLE (the camera held, the tiles settled):
  * the median of the finite positive intervals, or `null` when fewer than
  * `minSamples` remain. Never calibrate inside the band, where the frame
  * rate is the thing being measured.

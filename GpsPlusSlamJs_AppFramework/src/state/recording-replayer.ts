@@ -9,8 +9,6 @@
  * visualization, comparison, validation, or offline analysis.
  *
  * Uses NullStorageBackend to ensure no OPFS writes occur during replay.
- *
- * See also: Finding F5 in docs/2026-02-15-replay-integration-test-review.md
  */
 
 import {
