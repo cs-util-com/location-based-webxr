@@ -114,7 +114,7 @@ describe("one run or save at a time, properties", () => {
           // "saving" is exactly the run zip in preparation.
           expect(s.busy === "saving").toBe(s.runZip.phase === "preparing");
           // The end view's "lacks N results" counts pairs of this plan.
-          const m = s.runZip.missing;
+          const m = s.runZip.missingKeys.length;
           expect(Number.isInteger(m) && m >= 0).toBe(true);
           const z = s.runZip;
           expect(z.phase !== "preparing" || m <= measureProgress(s).total).toBe(
@@ -123,7 +123,8 @@ describe("one run or save at a time, properties", () => {
           // The results the zip holds are results this plan still has, so
           // the results done since never count below zero.
           expect(
-            z.phase !== "preparing" || z.done <= measureProgress(s).done,
+            z.phase !== "preparing" ||
+              z.doneKeys.length <= measureProgress(s).done,
           ).toBe(true);
           expect(z.phase !== "idle" || z.text !== "" || m === 0).toBe(true);
         }
@@ -157,20 +158,25 @@ describe("one run or save at a time, properties", () => {
     resultStep,
   );
 
-  // Why: the end view says what a saved zip lacks from the counts it
-  // keeps; a pair dropped or a result read back while the zip is prepared
-  // must never leave them naming pairs or results the plan does not have.
-  it("keeps the zip's counts within the plan while it is prepared", () => {
+  // Why: the end view says what a saved zip lacks from the keys it keeps;
+  // a pair dropped, a result read back or one measured during the packing
+  // must never leave them naming a pair the plan does not have, or a
+  // result the plan does not hold as done.
+  it("keeps the zip's keys within the plan while it is prepared", () => {
     fc.assert(
       fc.property(fc.array(zipStep, { maxLength: 20 }), (steps) => {
         for (const s of stepStates(steps)) {
           const z = s.runZip;
-          const p = measureProgress(s);
-          // The pairs it counts are this plan's, its results this plan's.
-          expect(
-            z.phase !== "preparing" ||
-              (z.missing + z.done <= p.total && z.done <= p.done),
-          ).toBe(true);
+          if (z.phase !== "preparing") {
+            continue;
+          }
+          const ready = planResultKeys(s.plan);
+          const kept = [...z.missingKeys, ...z.doneKeys];
+          expect({
+            unknown: kept.filter((k) => !ready.has(k)),
+            twice: kept.length - new Set(kept).size,
+            notDone: z.doneKeys.filter((k) => s.results[k]?.status !== "done"),
+          }).toEqual({ unknown: [], twice: 0, notDone: [] });
         }
       }),
       { numRuns: 1000 },

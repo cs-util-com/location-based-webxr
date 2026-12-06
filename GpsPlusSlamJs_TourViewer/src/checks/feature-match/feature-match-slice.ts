@@ -211,17 +211,25 @@ interface RunZip {
   /** The line under the button; empty shows the estimate. */
   readonly text: string;
   /**
-   * The pairs still measuring when the zip was started: their results are
-   * not in it, so the end view offers the full zip once they are done.
+   * The result keys of the pairs still measuring when the zip read the
+   * state it packs: their results are not in it, so the end view offers
+   * the full zip once they are done.
    */
-  readonly missing: number;
+  readonly missingKeys: readonly string[];
   /**
-   * The results done when the zip was started: once measuring ends, the
-   * results done since are what the saved zip lacks (a stop or failures
-   * leave fewer than `missing`).
+   * The result keys done when the zip read the state it packs: once
+   * measuring ends, the results done beyond these are what the saved zip
+   * lacks (a stop or failures leave fewer than `missingKeys`).
    */
-  readonly done: number;
+  readonly doneKeys: readonly string[];
 }
+
+const RUN_ZIP_IDLE: RunZip = {
+  phase: "idle",
+  text: "",
+  missingKeys: [],
+  doneKeys: [],
+};
 
 /**
  * A pair's measured outcome. `persisted`: kept in storage, so a reload
@@ -354,7 +362,7 @@ export function initialFeatureMatchState(i: InitialInput): FeatureMatchState {
       choice: "now",
     },
     handsOff: HANDS_OFF_IDLE,
-    runZip: { phase: "idle", text: "", missing: 0, done: 0 },
+    runZip: RUN_ZIP_IDLE,
     cameraStart: "idle",
     photoStoreFailing: false,
     restored: false,
@@ -662,29 +670,35 @@ const planCase =
       s.runZip.phase !== "preparing" &&
       (s.runZip.phase !== "idle" || s.runZip.text !== "")
     ) {
-      s.runZip = { phase: "idle", text: "", missing: 0, done: 0 };
+      s.runZip = RUN_ZIP_IDLE;
     }
-    // A zip in preparation packs the plan as it stands once Download all has
-    // read the stored photos back, which drops a lost one: when a pair goes,
-    // its counts are taken again, so they never name a pair the plan lacks.
-    if (s.runZip.phase === "preparing" && droppedPair(before, next)) {
-      s.runZip = { ...s.runZip, ...zipCounts(s) };
+    // A pair dropped while the zip is prepared (a lost photo, a resize)
+    // leaves its keys: the counts never name a pair the plan lacks, and a
+    // result measured after the zip read its state never counts as packed.
+    const z = s.runZip;
+    if (z.phase === "preparing") {
+      const keys = planResultKeys(next);
+      const missingKeys = z.missingKeys.filter((k) => keys.has(k));
+      const doneKeys = z.doneKeys.filter((k) => keys.has(k));
+      if (
+        missingKeys.length !== z.missingKeys.length ||
+        doneKeys.length !== z.doneKeys.length
+      ) {
+        s.runZip = { ...z, missingKeys, doneKeys };
+      }
     }
   };
 
 /**
- * The counts a zip keeps: the ready pairs neither done nor failed (their
- * results are not in it) and the results done.
+ * The keys a zip keeps, from the state it packs: the ready pairs without
+ * a result (not in it) and those done (in it).
  */
-function zipCounts(s: Draft): { missing: number; done: number } {
-  const p = measureProgress(s);
-  return { missing: p.total - p.done - p.failed, done: p.done };
-}
-
-/** A ready pair of `before` is not one of `next`. */
-function droppedPair(before: RunPlan, next: RunPlan): boolean {
-  const keys = planResultKeys(next);
-  return [...planResultKeys(before).keys()].some((k) => !keys.has(k));
+function zipKeys(s: Draft): Pick<RunZip, "missingKeys" | "doneKeys"> {
+  const keys = [...planResultKeys(plain(s.plan)).keys()];
+  return {
+    missingKeys: keys.filter((k) => s.results[k] === undefined),
+    doneKeys: keys.filter((k) => s.results[k]?.status === "done"),
+  };
 }
 
 /** Drops the stored ids and results the plan no longer names. */
@@ -1000,21 +1014,25 @@ const slice = createSlice({
       s.runZip = {
         phase: "preparing",
         text: "Packing the photos. Keep this page open.",
-        ...zipCounts(s),
+        ...zipKeys(s),
       };
     },
     /**
-     * The zip reads the state it packs: its counts are taken from that
-     * state (the stored results read back since the start are in it).
-     * Only while the zip is in preparation.
+     * The zip reads the state it packs: its keys are taken from that state
+     * (the stored results read back since the start are in it). Only while
+     * the zip is in preparation.
      */
     runZipCounted(s: Draft) {
-      if (s.runZip.phase !== "preparing") {
+      const z = s.runZip;
+      if (z.phase !== "preparing") {
         return;
       }
-      const c = zipCounts(s);
-      if (c.missing !== s.runZip.missing || c.done !== s.runZip.done) {
-        s.runZip = { ...s.runZip, ...c };
+      const c = zipKeys(s);
+      if (
+        c.missingKeys.join("\n") !== z.missingKeys.join("\n") ||
+        c.doneKeys.join("\n") !== z.doneKeys.join("\n")
+      ) {
+        s.runZip = { ...z, ...c };
       }
     },
     /** The zip was saved, failed, or not saved ("idle": the dialog was closed). */
@@ -1027,10 +1045,9 @@ const slice = createSlice({
       }
       s.busy = "idle";
       s.runZip = {
+        ...s.runZip,
         phase: a.payload.phase,
         text: a.payload.text,
-        missing: s.runZip.missing,
-        done: s.runZip.done,
       };
     },
     cameraStartSet(s: Draft, a: PayloadAction<CameraStart>) {

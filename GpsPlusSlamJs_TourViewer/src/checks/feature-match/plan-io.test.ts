@@ -311,7 +311,11 @@ describe("the photo and the run zip", () => {
     await Promise.all([restoring, zipping]);
     const s = fm.store.getState();
     expect(s.results[key!]?.status).toBe("done");
-    expect(s.runZip).toMatchObject({ phase: "saved", missing: 0, done: 1 });
+    expect(s.runZip).toMatchObject({
+      phase: "saved",
+      missingKeys: [],
+      doneKeys: [key],
+    });
   });
 });
 
