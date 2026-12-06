@@ -2,7 +2,7 @@
  * `createGpsAnchor` — GPS-anchored placement of a single `THREE.Object3D`.
  *
  * See the colocated sidecar (`gps-anchor.ts.md`) and the port plan at
- * `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-13-gps-anchor-port-plan.md`
+ * the gps anchor port plan
  * for the full design, state machine, and test matrix.
  *
  * This file implements sub-steps 2 (bootstrap phase), 3 (steady-state
@@ -421,7 +421,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * events is the first placement of a `skipBootstrap` anchor (see
    * `firstCommitPending`), which must escape the origin even while
    * on-screen. `'snap-every-tick'` is never gated by the view. See
-   * `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-06-1210-anchor-starter-cachehit-jump-investigation.md`.
+   * the anchor starter cachehit jump investigation.
    *
    * Frame note: `arWorldGroup.matrix` carries the alignment target T, which
    * maps **AR-odometry NUE → GPS-world NUE**. `object3D.position` is a
@@ -432,7 +432,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * from the binding, so a T that differs from the caller's alignment (the
    * dev world jump) is solved with the same value the group carries;
    * without one, the caller's `getAlignmentMatrix` is T. See
-   * `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md`.
+   * the gps anchor alignment frame bug.
    *
    * Returns null on missing inputs (no `zeroRef`, or no alignment matrix
    * yet from the caller: an AR-local object cannot be placed without

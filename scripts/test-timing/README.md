@@ -1,11 +1,9 @@
 # test-timing — MIRROR of the GpsPlusSlamJs pilot (unify later)
 
 This directory is a **copy of the library pilot** at
-`gps-plus-slam/GpsPlusSlamJs/scripts/test-timing/`, adapted for this
-workspace's multi-package layout (owner decision 2026-07-21, see
-`GpsPlusSlamJs_Docs/docs/2026-07-21-0526-test-gate-speedup-plan.md` §6 in the
-sibling repo). The planned npm extraction ("Phase 2" of the library's
-`docs/2026-07-02-0208-test-timing-history-plan.md`) supersedes this copy —
+the core library's `scripts/test-timing/`, adapted for this
+workspace's multi-package layout (chosen 2026-07-21). A planned npm extraction
+will supersede this copy:
 when that package exists, both repos consume it and this directory disappears.
 
 Until then, treat the **library pilot as upstream**: fix pure-module bugs

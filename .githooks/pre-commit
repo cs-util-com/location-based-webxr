@@ -1,8 +1,7 @@
 #!/bin/sh
 #
 # Pre-commit hook: blocks commits that contain the local pnpm link: override
-# used during the simplify loop (see gps-plus-slam repo,
-# GpsPlusSlamJs_Docs/docs/2026-07-09-simplify-loop-plan.md).
+# used during the simplify loop.
 #
 # Scoped to the pnpm manifest/lockfile family: docs legitimately quote the link
 # string. pnpm-workspace.yaml is included because pnpm 11 reads overrides from

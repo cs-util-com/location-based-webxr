@@ -2,7 +2,7 @@
 
 A no-build page for developing the demos' 3D look (sky, atmosphere,
 lighting, tone mapping) before it goes into an app. Plan and decisions:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-23-0048-3d-sky-atmosphere-lookdev-plan.md`.
+the 3d sky atmosphere lookdev plan.
 
 ## Open it
 

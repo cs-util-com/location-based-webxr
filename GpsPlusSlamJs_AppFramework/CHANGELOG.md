@@ -34,6 +34,12 @@
   re-exports.
 - **`utils/run-all-then-throw`**: `runAllThenThrow(steps)` runs every
   teardown step and then rethrows the first error.
+- **`utils/drive-proxy-url`** (deep import, moved here from the Tour
+  Viewer): `driveProxyBaseUrl(hostname)` picks the site worker's Drive
+  CORS proxy for a page: its own `/api/drive-proxy` on every deployment,
+  branch and commit previews included, and production's absolute URL on a
+  dev host. The Tour Viewer and the RecorderApp's QR level source use it,
+  so Drive-hosted QR levels now load on a preview.
 
 - **Revisit correction** (experimental): corrects the drift of the raw
   odometry when the camera comes back to a place seen earlier, from the
@@ -1715,7 +1721,7 @@ source }` instead of the corners alone (unreleased API).
     call under a page-wide install double-guards that slider.
 - **The compass cold start is on by default wherever GPS fixes are fed**
   (owner decision D30, 2026-10-02; plan
-  `GpsPlusSlamJs_Docs/docs/2026-10-02-1830-compass-cold-start-default-plan.md`).
+  the compass cold start default plan).
   `createGpsPositionHandler` now starts the `AbsoluteOrientationSensor`
   watch at the first fix that arrives while recording, so later fixes carry
   `rawAbsoluteOrientation` and the core's cold-start yaw override (default

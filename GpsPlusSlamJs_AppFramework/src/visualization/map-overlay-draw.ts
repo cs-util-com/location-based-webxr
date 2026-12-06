@@ -23,7 +23,7 @@
  * recorder-owned `ui/draw-ref-point-markers.ts` helper (called from both the
  * summary map and the live overlay wiring), so the two maps stay identical
  * while the framework remains ref-point-agnostic. See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md
+ * the unified trajectory map phase3 plan
  * § Step 5.
  *
  * The caller owns map creation, tile layer, `fitBounds`, resize handling and

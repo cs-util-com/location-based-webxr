@@ -7,9 +7,9 @@
  * entirely) via `createSlamAppStore`'s `extraReducers` seam.
  *
  * Moved here from the AppFramework as part of Iter 1 of the
- * AppFramework / RecorderApp boundary migration ([plan](../../../../GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md)).
+ * AppFramework / RecorderApp boundary migration.
  *
- * @see GpsPlusSlamJs_Docs/docs/2026-04-06-spa-architecture-audit.md — Bug 2
+ * @see the spa architecture audit - Bug 2
  */
 
 import type { PayloadAction } from '@reduxjs/toolkit';

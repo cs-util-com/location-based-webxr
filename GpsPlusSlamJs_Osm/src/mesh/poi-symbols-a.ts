@@ -1,7 +1,7 @@
 /**
  * The eleven symbols ported from prototype gallery A (stage 0c, batch A).
  *
- * SOURCE: `GpsPlusSlamJs_Docs/docs/poi-prototypes/poi-symbol-gallery-a.html`,
+ * SOURCE: the private docs,
  * checked in beside the plan so this file's provenance can be read rather than
  * guessed. The previous round's ports cite filenames in a Downloads folder that
  * no longer exists, which is the mistake this avoids.

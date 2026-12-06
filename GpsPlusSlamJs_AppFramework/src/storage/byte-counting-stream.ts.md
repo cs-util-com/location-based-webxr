@@ -5,7 +5,7 @@
 A pass-through `TransformStream` that counts the bytes flowing through it:
 the one counter behind every capped whole read of an untrusted archive
 (tour kit plan K0, K0 milestone review R5,
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`
+the tour kit stations scenes quiz and signed tours plan
 §10). The capped reads used to collect each chunk in a JS array and build a
 Blob at the end, so a cap was also a buffer of the same size in page
 memory. Through this stream each chunk goes straight on and is never kept.

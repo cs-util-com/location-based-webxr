@@ -38,7 +38,7 @@
  * problems with different remedies.
  *
  * The narrative plan and results live in the docs repo
- * (`GpsPlusSlamJs_Docs/docs/2026-07-28-2336-overpass-endpoint-benchmark-plan.md`
+ * (the overpass endpoint benchmark plan
  * and its `-results.md` sibling). Only the machine-readable JSON stays here,
  * next to the script that writes it.
  */

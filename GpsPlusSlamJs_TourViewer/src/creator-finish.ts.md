@@ -6,9 +6,8 @@ The creator's Finish: the open tour rebuilt in the browser (DEC-N6) with
 the measured level, the manifest and the photos, a listed tour's series
 continued, the walk left out unless kept, and what the written zip changes
 on the page; plus the keep-the-walk switch. Split out of
-`creator-setup.ts` unchanged in the code book refactor plan's M2
-(`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`);
-M4 makes it write every code of the book, not only the one in hand.
+`creator-setup.ts` unchanged; it is to write every code of the book, not
+only the one in hand.
 
 Since M6 E0 the page-free rules below - the manifest with the edits, the
 title, the files written and removed, the series successor, the newest

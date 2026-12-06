@@ -22,8 +22,7 @@ which defeats the point.
 Optionally attach reference screenshots to the chat before sending. The prompt
 tells the model what to do with them.
 
-Related: the plan this came from lives in the private docs repo
-(`GpsPlusSlamJs_Docs/docs/2026-08-26-0432-hud-design-system-and-variant-playground-plan.md`).
+Related: the plan this came from lives in the private docs repo.
 
 ---
 

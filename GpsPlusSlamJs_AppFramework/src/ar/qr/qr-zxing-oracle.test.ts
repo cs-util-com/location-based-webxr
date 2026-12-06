@@ -14,8 +14,7 @@
  *
  * Tolerances come from the opt-in sweep (`qr-zxing.sweep.test.ts`, 1024 px,
  * 0.6 m: max corner error 2.0 px, max rotation error 0.85 deg, max position
- * error 0.3 cm over 20 poses) with margin; results in
- * GpsPlusSlamJs_Docs/docs/2026-09-23-0104-qr-zxing-synthetic-sweep-findings.md.
+ * error 0.3 cm over 20 poses) with margin.
  */
 
 import { describe, expect, it } from 'vitest';

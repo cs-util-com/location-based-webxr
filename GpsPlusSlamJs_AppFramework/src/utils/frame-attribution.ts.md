@@ -5,7 +5,7 @@
 The frame recorder's attribution join: which events (an E step, a model
 load, a new shader program, a band edge) are over-represented in slow
 frames. Globe zoom performance plan
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`
+the globe zoom frame hitches performance plan
 §4.1 "Attribution rule" (stated before measuring), review Major 5, PERF-0.
 
 ## Public API

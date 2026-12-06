@@ -279,7 +279,7 @@ export function buildTileQuery(
     // `relation["type"="multipolygon"];relation["type"="boundary"];` — 34
     // statements, no regex, both index-usable. **Measure it on every pool
     // endpoint before believing it.** See
-    // `GpsPlusSlamJs_Docs/docs/2026-09-20-0123-overpass-selector-decomposition-results.md`.
+    // the overpass selector decomposition results.
     `(${keys.map((key) => `nw["${key}"];`).join("")}${keys
       .map((key) => `relation["${key}"]["type"~"^(multipolygon|boundary)$"];`)
       .join("")});`,

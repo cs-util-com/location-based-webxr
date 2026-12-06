@@ -8,7 +8,7 @@ to it, the finished zip. The phone's Finish (`creator-finish.ts`) and the
 desktop editor (M6 E1/E2, `/tour/edit.html`) call this one module, so a
 desktop save cannot skip a rule - deleted photos left in the zip, a dead
 signature, a broken series list (M6 design §5, cold review #2). Design:
-`GpsPlusSlamJs_Docs/docs/2026-10-13-0832-tour-desktop-editor-and-scan-data-design.md`.
+the tour desktop editor and scan data design.
 
 ## Public API
 

@@ -43,7 +43,7 @@ The file is **not** pure types — it exports two runtime helpers:
 
 Both are plain field-to-tuple reshapes that apply **no coordinate conversion** —
 the reducer applies the WebXR→NUE transform on store (raw-storage pattern, see
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-09-raw-storage-convert-on-read.md`
+the raw storage convert on read notes
 — in the private repo, not this package's `docs/`).
 
 **Why they live here** (quality-review G-8): they used to sit in

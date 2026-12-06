@@ -77,7 +77,7 @@ zero and non-finite.
 - `ar-mode.ts` — sums the offset onto the geometric offset **at the
   `attachContentTo` call site**, never inside `sceneAnchorOffsetNue`, whose
   `up: 0` is a guarded invariant against double-counting the geoid.
-- `GpsPlusSlamJs_Docs/docs/2026-08-16-1123-ar-elevation-and-compass-controls-plan.md`
+- the ar elevation and compass controls plan
   — the plan and DEC-E1.
-- `GpsPlusSlamJs_Docs/docs/2026-08-16-1230-altitude-offset-from-elevation-data-review.md`
-  — the estimator that would eventually replace this manual nudge.
+- An altitude offset estimated from elevation data would eventually
+  replace this manual nudge.

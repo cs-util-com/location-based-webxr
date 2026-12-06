@@ -183,7 +183,7 @@ export function wrapXRDepthInfo(
  * Tuning (2026-07-16 EVENING, maintainer's on-device framerate/mesh trade-off
  * passes — supersedes the same-day sweep-derived 500 ms × 64): 200 ms × 24×24.
  * The ground-truth density/cadence sweep
- * (GpsPlusSlamJs_Investigation test-results/synthetic-density-cadence-sweep.txt)
+ * (the private investigation package test-results/synthetic-density-cadence-sweep.txt)
  * showed density is the more point-efficient mesh-speed lever, but its
  * flagged open question — on-device frame-time cost — resolved against LARGE
  * per-sample batches: 64² @ 2 Hz (8192 points/s) visibly hurt the framerate,

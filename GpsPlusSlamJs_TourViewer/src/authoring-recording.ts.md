@@ -7,7 +7,7 @@ persisted action of the page's store is written to an OPFS folder of its own,
 and "Save the recording" hands that folder over as
 `tour-recording-<UTC timestamp>.zip` - a zip the Recorder's desktop replay
 loads. Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1, M1a (decisions D4, D6; review findings 1, 2, 16).
 
 ## Public API

@@ -12,7 +12,7 @@
  *
  * It fails CLOSED: anything it cannot positively recognise is not ours.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-A and §6 (the review finding that produced it).
  */
 

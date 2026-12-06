@@ -11,9 +11,6 @@ recorder's ring holds the last 100 entries, which at the default 125 ms
 cadence is about **twelve seconds**. A three-minute walk with ten sightings
 has lost every early one by the time the session stops. So the fold happens as
 detections arrive, and memory stays O(sightings) rather than O(detections).
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-B.
 
 ## Public API
 

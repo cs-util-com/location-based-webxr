@@ -7,9 +7,8 @@ keeps the library volume, who is refused, the slopes, the gable share, the
 neighbourhood prior) live in [`roofscape-rules.ts`](roofscape-rules.ts.md);
 this file runs them over a whole set of footprints and turns each answer into
 a plan and a mesh. Design: the city plan
-(`GpsPlusSlamJs_Docs/docs/2026-11-07-2315-city-objects-and-roofscape-into-library-plan.md`,
-the invented roofscape) and the toggles plan
-(`GpsPlusSlamJs_Docs/docs/2026-11-10-1902-osm-prototype-features-as-toggles-plan.md`, M8).
+(the city objects and roofscape into library plan,
+the invented roofscape) and the toggles plan.
 
 ## Public API
 

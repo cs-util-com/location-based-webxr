@@ -29,8 +29,6 @@
  * The durable fix is to stop having two: the framework's `sensors/gps.ts`
  * type should alias the library's. Not done here — it is a public API
  * change to the framework, unrelated to the defect this change set fixes.
- * Recorded in
- * `GpsPlusSlamJs_Docs/docs/2026-08-31-1620-compass-absence-representable-plan.md`.
  */
 
 import { describe, it, expectTypeOf } from 'vitest';

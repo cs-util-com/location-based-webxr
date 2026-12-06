@@ -1,6 +1,6 @@
 /**
  * The code book (code book refactor plan
- * `GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`,
+ * the tour viewer code book refactor plan,
  * M1): ONE model of every code of the open tour that authoring reads AND
  * writes, keyed by level id like every other code map in the stack
  * (`qr-level-archive.ts`). It replaces the single "code in hand" slot

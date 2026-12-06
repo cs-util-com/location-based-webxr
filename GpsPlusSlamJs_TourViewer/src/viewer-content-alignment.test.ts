@@ -808,8 +808,7 @@ describe("after a code-set zero the content shows on the first voted lock (no co
   });
 });
 
-// Why (the owner's bug, 2026-10-15; GpsPlusSlamJs_Docs/docs/
-// 2026-10-15-0511-code-rotation-overwritten-by-compass-investigation.md):
+// Why (a field bug, 2026-10-15: the compass overwrote a code's rotation):
 // once a printed code has placed the tour, its rotation must stand - the
 // first device fix that carries a compass reading must not replace it. The
 // core's cold-start compass override gives the compass full weight until its

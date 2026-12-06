@@ -2,10 +2,8 @@
 
 ## Purpose
 
-The spherical cloud volume's arithmetic (round-4 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-11-0122-globe-round-4-owner-feedback-plan.md`,
-R4d / V1; DEC-R4-5 as reconciled with DEC-R3-6 in its §6 item 8). The
-owner asked for volumetric clouds in layers: coarse following the cloud map
+The spherical cloud volume's arithmetic. The clouds are volumetric and in
+layers: coarse following the cloud map
 from about 700 km, finer from about 200 km, today's slab from about 30 km,
 handing over as smoothly as today's volume fades in. Reconciled: ONE
 ray-marched pass over a cloud shell around the Earth whose parameters move

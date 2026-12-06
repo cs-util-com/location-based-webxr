@@ -41,6 +41,7 @@ import { qrCodeId } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-code-i
 import { qrCodeIsOurs } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-code-origin';
 import { resolveQrPayload } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-launch-dispatch';
 import type { QrLevel } from 'gps-plus-slam-app-framework/ar/qr/qr-level';
+import { PRODUCTION_DRIVE_PROXY_URL } from 'gps-plus-slam-app-framework/utils/drive-proxy-url';
 
 /** A level that can never solve and never vote — the honest "no". */
 const NO_LEVEL: QrLevel = { version: 1, qr: {} };
@@ -54,8 +55,15 @@ const RETRY_MAX_MS = 60_000;
  * is here because the launch contract's GitHub-template form expands to it;
  * the repo and path within it stay attacker-controlled, which is why this is
  * a host allowlist and not a claim that the CONTENT is trusted.
+ *
+ * The production Drive proxy's host is here too, so the set does not depend
+ * on the page's host: every deployment passes the RELATIVE proxy base, which
+ * contributes no host below, while a dev host passes the absolute one.
  */
-const ARCHIVE_HOSTS: readonly string[] = ['raw.githubusercontent.com'];
+const ARCHIVE_HOSTS: readonly string[] = [
+  'raw.githubusercontent.com',
+  new URL(PRODUCTION_DRIVE_PROXY_URL).hostname,
+];
 
 /** How long one resolve may take before it is abandoned. */
 const DEFAULT_TIMEOUT_MS = 15_000;

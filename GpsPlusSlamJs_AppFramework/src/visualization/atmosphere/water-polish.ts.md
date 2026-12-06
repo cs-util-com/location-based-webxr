@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The water polish (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
-stream W; DEC-FB3-9): six cheap shading tricks ON TOP of a wave set, each
+The water polish: six cheap shading tricks ON TOP of a wave set, each
 behind its own switch, so each can be judged alone against the unpolished
 water. `WaterSurface` (`water-surface-material.ts`) takes the switches as
 `new WaterSurface({ polish })`.
@@ -44,7 +42,7 @@ water. `WaterSurface` (`water-surface-material.ts`) takes the switches as
   key's order).
 - `WATER_POLISH`: every constant's default (picked by the stream-W
   sweeps, logged in the record `2026-09-28-1936-water-polish-results.md`
-  in `GpsPlusSlamJs_Docs/docs/`). Swept ones become uniforms;
+  in the private docs). Swept ones become uniforms;
   `sunAngularRadiusRad`, `tilePhaseRad`, `tileMaskEdges`, `gustWind` and
   `crestColor` are FIXED (compiled in).
 - `normalizeWaterPolish(flags?)` → every switch named, frozen; RangeError

@@ -3,7 +3,7 @@
 ## Purpose
 
 The three.js half of the sun shadow (AR sun shadow prototype plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2343-ar-sun-shadow-prototype-plan.md`,
+the ar sun shadow prototype plan,
 §3.2, M2). It drives a caller's `DirectionalLight` as the shadow-casting sun.
 The shadow map is re-rendered only when the pure rig
 ([`sun-shadow-rig.ts.md`](sun-shadow-rig.ts.md)) says so. The look-dev page

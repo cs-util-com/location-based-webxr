@@ -13,7 +13,6 @@
  * one action, which is exactly what this file exists to prevent.
  *
  * @see osm-view-slice.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-07-29-0739-osm-demo-feedback-round-1-plan.md §2.1, W1
  */
 
 import { describe, it, expect } from 'vitest';

@@ -38,7 +38,6 @@ four Q2 step 5).
     what stops a panel built to COMPARE trust gating from silently offering an
     arm with the gating switched off. The annotation lives only in the option's
     text — the `value` stays bare so `Number.parseInt` still round-trips it.
-    Background: `GpsPlusSlamJs_Docs/docs/2026-08-20-2015-agree-tolerance-can-invert-the-trust-dead-band-followup.md`.
 - **compass health gate** → `requireCompassWebXRConsistency`.
 
 Labelled by what they do, not by their config-field names: this is read outdoors

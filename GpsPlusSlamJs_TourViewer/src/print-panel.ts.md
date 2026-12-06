@@ -6,9 +6,7 @@ Step 3, "Print your posters": the tour's launch URL as numbered QR codes,
 printed by PDF only (polish round M0b). The panel shows one preview tile per
 poster, redraws whenever an input changes, continues the open tour's code
 numbering, and builds the PDF through the framework's `qr-print-pdf.ts`. On
-the page for everyone since the flows plan M3 (DEC-F2); its own module since
-M6. Plan: `GpsPlusSlamJs_Docs/docs/2026-10-11-0049-tour-viewer-polish-round-plan.md`
-(M0b).
+the page for everyone, in its own module.
 
 ## Why PDF only
 

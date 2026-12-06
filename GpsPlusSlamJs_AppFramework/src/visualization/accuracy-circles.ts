@@ -2,7 +2,7 @@
  * Shared helper for drawing per-event GPS accuracy circles on a Leaflet map.
  *
  * Lives in the app-framework (D4 of the unified-map plan,
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md)
+ * the unified trajectory map phase3 plan)
  * so BOTH the framework's shared map-overlay-draw module AND the recorder
  * app's preview/summary maps can reuse it. The recorder imports it directly
  * (its `ui/accuracy-circles.ts` re-export shim was deleted on 2026-09-04).

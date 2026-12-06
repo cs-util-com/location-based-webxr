@@ -16,7 +16,6 @@
  * owns the query string.
  *
  * @see url-state.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-08-08-1330-osm-demo-eighth-testing-session-user-feedback.md §4 DEC-R12-5
  */
 
 import { describe, expect, it, vi } from "vitest";

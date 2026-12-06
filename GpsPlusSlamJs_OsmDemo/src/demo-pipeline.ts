@@ -315,7 +315,7 @@ export interface DemoStageTimings {
    *
    * **This is the number the perf ledger says would settle the unexplained
    * 1.5 s / 9.5 s gap** between what a build extrapolates to and what a slow
-   * click costs (`GpsPlusSlamJs_Docs/docs/perf-loop-state.md`). Tile count
+   * click costs. Tile count
    * alone cannot tell "seven small tiles" from "seven dense ones", and the two
    * live explanations — a latent quadratic this branch merely exposed, versus
    * code that genuinely got slower — differ precisely there.

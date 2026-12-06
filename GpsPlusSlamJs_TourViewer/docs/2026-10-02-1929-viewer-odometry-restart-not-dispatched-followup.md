@@ -1,7 +1,7 @@
 # The Tour Viewer never tells the solver that WebXR reset its origin (follow-up)
 
 Filed by the M5c review follow-up (finding M4) of the Tour Viewer authoring
-plan, `GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
+plan, the tour viewer authoring recording anchoring and editing plan
 §3.6 and §7 (D20). Not fixed here: it needs a decision about the viewer's
 AR wiring and a field check, not a local patch.
 
@@ -65,5 +65,5 @@ solve itself still blends frames.
 - `GpsPlusSlamJs_TourViewer/src/visit-alignment-picks.no-segments.test.ts`
   (the guard that bans the restart action, narrowed for F11)
 - Follow-up F11 (the mesh cursor's restart hook):
-  `GpsPlusSlamJs_Docs/docs/2026-10-12-0759-tour-viewer-m0c-followups.md`
+  the tour viewer m0c followups
   in the `gps-plus-slam` repo

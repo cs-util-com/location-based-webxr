@@ -57,5 +57,5 @@ discussion of a moved code applies).
 - `../CHANGELOG.md` (Unreleased, Fixed: the mint entry names this limit).
 - `2026-10-02-1552-qr-mint-yaw-observability-floor-followup.md` (the other
   follow-up from the same review).
-- `GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
+- the tour viewer authoring recording anchoring and editing plan
   §6 D28 (in the private repo).

@@ -86,7 +86,7 @@ function operatorOutcomeFor(status: number): OperatorOutcome {
  * Ordered from a measurement, not a guess. All six known free global instances
  * were timed on one identical res-7 Cologne tile on 2026-07-28 21:43 UTC
  * (`scripts/benchmark-endpoints.mjs`; results in
- * `GpsPlusSlamJs_Docs/docs/2026-07-28-2344-overpass-endpoint-benchmark-results.md`):
+ * the overpass endpoint benchmark results):
  *
  * - `lz4.overpass-api.de` — 200 OK, 27.6 s
  * - `maps.mail.ru` (VK Maps) — 200 OK, 22.9 s
@@ -347,7 +347,7 @@ const DEFAULT_MAX_RETRIES = 4;
  * `docs/overpass-sweep-2026-08-19-arealonly-res78.json` — 24 cells, the
  * `areal-only` form production actually sends, two resolutions, two rounds —
  * written up in
- * `GpsPlusSlamJs_Docs/docs/2026-08-19-0430-overpass-endpoint-and-resolution-remeasure-results.md`.
+ * the overpass endpoint and resolution remeasure results.
  * Successes only, median seconds:
  *
  * - **fossgis** — res 7: 27.7 (n=4), res 8: 21.6 (n=5). Answered **9 of 11**.

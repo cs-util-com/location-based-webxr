@@ -63,7 +63,7 @@ export function lowerMedian(values: readonly number[]): number {
  * straddling values wins. That convention is shared with the core library's
  * private weighted median inside the alignment solver, and the two are now
  * cross-checked against each other in
- * `GpsPlusSlamJs_Investigation/src/regression/weighted-median-cross-check.test.ts`
+ * the private investigation package
  * — the only package that may reach the core's internals; this one may not
  * (IP-protection audit §9).
  *

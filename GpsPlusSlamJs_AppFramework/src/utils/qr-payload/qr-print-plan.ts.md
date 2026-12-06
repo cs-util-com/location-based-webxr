@@ -10,7 +10,7 @@ it, another consumes it. The printed string also decides the code's identity
 (`qrCodeId`). Keeping the print rule in one app and the read rule in another
 is how the two drift, and the failure is silent — a code that scans fine and
 resolves to nothing. Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+the recorder qr anchor authoring plan
 §3 M-A (DEC-2b, DEC-6).
 
 ## Public API

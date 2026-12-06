@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Single shared CanvasTexture→SpriteMaterial→Sprite text-label implementation for in-scene text. Consumed by [gps-compass-cubes.ts](gps-compass-cubes.ts.md) (static glyph labels, default configuration) and [wayfinding-hud.ts](wayfinding-hud.ts.md) (dynamic distance labels: pill background, linear filters, explicit render order). Extracted per the graduation plan `GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md` (slice 1).
+Single shared CanvasTexture→SpriteMaterial→Sprite text-label implementation for in-scene text. Consumed by [gps-compass-cubes.ts](gps-compass-cubes.ts.md) (static glyph labels, default configuration) and [wayfinding-hud.ts](wayfinding-hud.ts.md) (dynamic distance labels: pill background, linear filters, explicit render order). Extracted per the wayfinding hud framework graduation plan.
 
 ## Public API
 

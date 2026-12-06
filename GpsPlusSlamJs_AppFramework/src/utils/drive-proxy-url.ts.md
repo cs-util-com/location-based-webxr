@@ -1,14 +1,16 @@
 # `drive-proxy-url.ts`
 
 **Purpose.** Decide which Drive CORS proxy the running page should call:
-its own origin's, or production's.
+its own origin's, or production's. The one implementation, shared by the
+Tour Viewer (viewer and editor) and the RecorderApp's QR level source;
+deep-imported as `gps-plus-slam-app-framework/utils/drive-proxy-url`.
 
 ## Public API
 
 - `driveProxyBaseUrl(hostname: string) → string`
   - **In:** `location.hostname`.
   - **Out:** `RELATIVE_DRIVE_PROXY_PATH` (`/api/drive-proxy`) on any
-    deployment - production and every branch preview - and
+    deployment - production and every branch or commit preview - and
     `PRODUCTION_DRIVE_PROXY_URL` on a development host.
   - **Error modes:** none. An unrecognised host resolves to the relative
     path, which is the safe default: a deployment that is wrongly treated
@@ -28,31 +30,34 @@ its own origin's, or production's.
 - The dev-host test **mirrors the worker's own `DEV_ORIGIN`** regex
   (`GpsPlusSlamJs_SiteWorker/src/drive-proxy.ts`). The two live in
   different packages on purpose - deriving one from the other would cross
-  a repo boundary for four hostname shapes - so they are written to be
+  a package boundary for four hostname shapes - so they are written to be
   read side by side. If they ever disagree, the symptom is the refusal
   this module exists to prevent.
 - Hostname only: the port does not affect CORS admission here, and the
   scheme is not this module's judgement to make.
+- **Callers inject the hostname** (`location.hostname` at the page), so
+  their own tests need no DOM.
 
 ## Why it exists
 
-Second testing session, 2026-09-09, finding F3. The proxy base was one
-hard-coded absolute URL. That serves production (same-origin anyway) and
-dev (on the allowlist) but **not a branch preview**, which is neither - so
-every test build reported "The host refused the browser access" for any
-Drive-hosted tour, with a message that blames the file host.
+A single hard-coded absolute URL serves production (same-origin anyway)
+and dev (on the allowlist) but **not a branch or commit preview**, which
+is neither. On a preview every Drive-hosted file was refused: the Tour
+Viewer reported "The host refused the browser access", blaming the file
+host, and the RecorderApp's QR codes never loaded a Drive-hosted level.
 
 The alternative fix - adding `*.workers.dev` to the worker's allowlist -
-was rejected: it admits every Worker anyone deploys on that shared
-domain, to fix a problem caused by calling the wrong origin in the first
-place.
+is rejected: it admits every Worker anyone deploys on that shared domain,
+to fix a problem caused by calling the wrong origin in the first place.
 
 ## Examples
 
 ```ts
-driveProxyBaseUrl("r663-gps-plus-slam.csutil.workers.dev"); // "/api/drive-proxy"
-driveProxyBaseUrl("gps.csutil.com"); // "/api/drive-proxy"
-driveProxyBaseUrl("localhost"); // "https://gps.csutil.com/api/drive-proxy"
+import { driveProxyBaseUrl } from 'gps-plus-slam-app-framework/utils/drive-proxy-url';
+
+driveProxyBaseUrl('my-branch-gps-plus-slam.csutil.workers.dev'); // '/api/drive-proxy'
+driveProxyBaseUrl('gps.csutil.com'); // '/api/drive-proxy'
+driveProxyBaseUrl('localhost'); // 'https://gps.csutil.com/api/drive-proxy'
 ```
 
 ## Tests
@@ -60,4 +65,6 @@ driveProxyBaseUrl("localhost"); // "https://gps.csutil.com/api/drive-proxy"
 `drive-proxy-url.test.ts` - the preview case by name (the one that was
 broken), production, each dev-host shape, and lookalike hosts
 (`localhost.evil.example` and friends) that must not be mistaken for dev,
-since that misclassification reproduces the original bug.
+since that misclassification reproduces the original bug. The RecorderApp's
+`src/qr/wire-qr-recording-proxy.test.ts` pins that its level source gets
+this module's answer for the page's host.

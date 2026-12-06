@@ -1,0 +1,1569 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Globe atmosphere: physical scattering and relief light</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #e8ebef;
+        --dim: #a2a9b2;
+        --card: rgba(18, 21, 26, 0.88);
+        --line: #2f353d;
+        --accent: #7aa7ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        color: var(--ink);
+        font:
+          14px/1.4 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        display: block;
+      }
+      .split-label {
+        position: fixed;
+        top: 10px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.55);
+        font-size: 12px;
+        pointer-events: none;
+      }
+      #label-left {
+        left: 10px;
+      }
+      #label-right {
+        left: calc(50% + 10px);
+      }
+      #split-line {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 1px;
+        background: rgba(255, 255, 255, 0.35);
+        pointer-events: none;
+      }
+      #panel {
+        position: fixed;
+        right: 10px;
+        bottom: 10px;
+        width: min(340px, calc(100vw - 20px));
+        max-height: calc(100vh - 20px);
+        overflow: auto;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      #panel.folded .body {
+        display: none;
+      }
+      #panel h1 {
+        font-size: 14px;
+        margin: 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      #panel h2 {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--dim);
+        margin: 12px 0 4px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 7.5em 1fr 3.4em;
+        gap: 6px;
+        align-items: center;
+        margin: 3px 0;
+      }
+      .row output {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: var(--dim);
+      }
+      .seg {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin: 4px 0;
+      }
+      button {
+        font: inherit;
+        color: var(--ink);
+        background: #252a31;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 4px 9px;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        background: #2c4a80;
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: progress;
+      }
+      #meter,
+      #status {
+        font-variant-numeric: tabular-nums;
+        color: var(--dim);
+        font-size: 12px;
+        margin: 6px 0 0;
+      }
+      #measured {
+        font: 11px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
+        white-space: pre-wrap;
+        color: var(--ink);
+        margin: 6px 0 0;
+      }
+      details {
+        margin-top: 10px;
+        color: var(--dim);
+      }
+      details p,
+      details li {
+        margin: 4px 0;
+      }
+      details ul {
+        padding-left: 1.1em;
+        margin: 4px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="The Earth seen from orbit"></canvas>
+    <div id="label-left" class="split-label">Current look</div>
+    <div id="label-right" class="split-label">Closer look</div>
+    <div id="split-line"></div>
+
+    <section id="panel" aria-label="Controls">
+      <h1>
+        <span>Atmosphere and relief light</span>
+        <button id="fold" type="button" aria-expanded="true">Hide</button>
+      </h1>
+      <div class="body">
+        <h2>Look</h2>
+        <div class="seg" id="look-seg">
+          <button type="button" data-look="current">Current</button>
+          <button type="button" data-look="closer">Closer</button>
+          <button type="button" data-look="split">Side by side</button>
+        </div>
+        <h2>View</h2>
+        <div class="seg" id="view-seg">
+          <button type="button" data-view="orbit">Low orbit, oblique</button>
+          <button type="button" data-view="nadir">Straight down</button>
+          <button type="button" data-view="disc">Whole Earth</button>
+        </div>
+        <h2>Sun over the Alps</h2>
+        <div class="row">
+          <label for="sun">Elevation</label><input id="sun" type="range" min="-8" max="60" step="0.5" /><output
+            for="sun"
+          ></output>
+        </div>
+        <div class="row">
+          <label for="az">Azimuth</label><input id="az" type="range" min="0" max="360" step="1" /><output
+            for="az"
+          ></output>
+        </div>
+        <h2>Closer look</h2>
+        <div class="row">
+          <label for="relief">Relief scale</label><input id="relief" type="range" min="0" max="10" step="0.25" /><output
+            for="relief"
+          ></output>
+        </div>
+        <div class="row">
+          <label for="shadow">Shadow steps</label><input id="shadow" type="range" min="0" max="32" step="4" /><output
+            for="shadow"
+          ></output>
+        </div>
+        <div class="row">
+          <label for="shadowmax">Shadows below</label
+          ><input id="shadowmax" type="range" min="2" max="60" step="1" /><output for="shadowmax"></output>
+        </div>
+        <div class="row">
+          <label for="rim">Air thickness</label><input id="rim" type="range" min="1" max="6" step="0.25" /><output
+            for="rim"
+          ></output>
+        </div>
+        <h2>Both looks</h2>
+        <div class="row">
+          <label for="steps">Air samples</label><input id="steps" type="range" min="4" max="32" step="1" /><output
+            for="steps"
+          ></output>
+        </div>
+        <div class="row">
+          <label for="exp">Exposure</label><input id="exp" type="range" min="0.1" max="3" step="0.01" /><output
+            for="exp"
+          ></output>
+        </div>
+        <div class="row">
+          <label for="dpr">Pixel ratio</label><input id="dpr" type="range" min="0.5" max="3" step="0.125" /><output
+            for="dpr"
+          ></output>
+        </div>
+        <div class="seg">
+          <button type="button" id="lights" aria-pressed="true">City lights</button>
+        </div>
+        <h2>Cost on this device</h2>
+        <div class="seg">
+          <button type="button" id="measure">Measure</button>
+          <button type="button" id="copy">Copy log</button>
+        </div>
+        <p id="meter">starting</p>
+        <p id="status"></p>
+        <div id="measured"></div>
+        <details>
+          <summary>What the two looks draw</summary>
+          <ul>
+            <li>
+              <strong>Current:</strong> the Globe's air pass as it ships. The air shell is drawn 6 times thicker
+              than the real 100 km, its light composited over the already graded Earth with one grey
+              transmittance, and the land lit as a smooth ellipsoid: mountains look the same at any sun.
+            </li>
+            <li>
+              <strong>Closer:</strong> the same scattering tables with the real shell (the thickness slider
+              widens it), the air applied per colour channel before the grade (the day side turns bluer toward
+              the limb), the land lit by sunlight that has crossed the air (reddened and dimmed at a low sun)
+              plus the sky's own light (the soft twilight band), and the relief: slopes from real heights, peaks
+              that keep the sun after it has set in the valleys, and shadows marched toward the sun only where
+              the sun is low.
+            </li>
+            <li>
+              <strong>Relief scale</strong> 1 is the real height; 0 switches the relief off. Higher values
+              exaggerate it like the reference picture.
+            </li>
+            <li>
+              <strong>Measure</strong> times the sky and the relief separately on this device: each part is
+              drawn many times and timed with a GPU read-back, so the result does not depend on the display's
+              refresh rate.
+            </li>
+            <li>
+              <strong>Limits:</strong> the cast shadows are the one costly part: on a laptop GPU, 16 steps added up
+              to 3.6 ms straight down over the Alps at a low sun at pixel ratio 2.625, close to linear in the steps. How
+              much slower a phone is has not been measured; Measure and Copy log are for that. The page builds
+              its air tables on the CPU, coarser than the Globe's (multiple scattering 32 x 32 from 8 x 8
+              directions against 128 x 32 from 16 x 16); both halves share them. The maps take about 90 MB
+              of GPU memory; <code>?hz=2&amp;img=2</code> loads smaller ones.
+            </li>
+          </ul>
+          <p>
+            Heights: Terrarium elevation tiles (Mapzen, on AWS open data). Imagery: NASA Blue Marble Next
+            Generation and Black Marble, from the Globe's own assets.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <script type="module">
+      // ---------------------------------------------------------------- parameters
+      const Q = new URLSearchParams(location.search);
+      const num = (key, fallback, lo, hi) => {
+        const v = Number.parseFloat(Q.get(key) ?? "");
+        return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+      };
+      // the pixel-ratio slider's step, so the slider, its label and the canvas show the same ratio
+      const snapDpr = (v) => Math.min(3, Math.max(0.5, Math.round(v * 8) / 8));
+      const pick = (key, allowed, fallback) => (allowed.includes(Q.get(key)) ? Q.get(key) : fallback);
+      const coarse = matchMedia("(pointer: coarse)").matches;
+
+      // The place the sun's elevation is given for: the middle of the Alps.
+      const SITE = { lat: 46.5, lon: 10 };
+      // Camera presets: lat/lon of the camera's ground point, altitude (km), heading (deg from north),
+      // pitch (deg, -90 straight down) and the field of view across the smaller side of the screen.
+      const VIEWS = {
+        orbit: { lat: 41.2, lon: 6.0, alt: 420, heading: 52, pitch: -27, fov: 52 },
+        nadir: { lat: 46.4, lon: 10.2, alt: 700, heading: 0, pitch: -90, fov: 42 },
+        disc: { lat: 38, lon: 14, alt: 35786, heading: 0, pitch: -90, fov: 19 },
+      };
+
+      const state = {
+        look: pick("look", ["current", "closer", "split"], "split"),
+        view: pick("view", Object.keys(VIEWS), "orbit"),
+        sunEl: num("sun", 4, -8, 60),
+        sunAz: num("az", 120, 0, 360),
+        relief: num("relief", 1, 0, 10),
+        shadowSteps: Math.round(num("shadow", 16, 0, 32) / 4) * 4,
+        shadowMax: num("shadowmax", 20, 2, 60),
+        rim: num("rim", 1, 1, 6),
+        // The Globe's defaults: 12 samples per ray, 8 on a touch screen.
+        steps: Math.round(num("steps", coarse ? 8 : 12, 4, 32)),
+        exposure: num("exp", 0.47, 0.1, 3),
+        dpr: snapDpr(num("dpr", Math.min(devicePixelRatio || 1, 2), 0.5, 3)),
+        lights: Q.get("lights") !== "0",
+        cam: null,
+      };
+      state.cam = { ...VIEWS[state.view] };
+      const heightZoom = num("hz", 3, 2, 3);
+      const imageryLevel = num("img", 3, 2, 3);
+
+      // ---------------------------------------------------------------- the air (the Globe's model)
+      // Kilometres and per kilometre, as the framework's EARTH_ATMOSPHERE; Mie from a 60 km visibility,
+      // the Globe's (Koschmieder: 3.912 / V, minus Rayleigh's share at 550 nm).
+      const RG = 6360;
+      const RT = 6460;
+      const HT = Math.sqrt(RT * RT - RG * RG);
+      const RAY = [5.802e-3, 13.558e-3, 33.1e-3];
+      const RAY_H = 8;
+      const MIE_EXT = 3.912 / 60 - 13.558e-3;
+      const MIE_ALBEDO = 3.996 / 4.44;
+      const MIE_SCA = MIE_EXT * MIE_ALBEDO;
+      const MIE_H = 1.2;
+      const MIE_G = 0.8;
+      const OZONE = [0.65e-3, 1.881e-3, 0.085e-3];
+      const GROUND_ALBEDO = 0.3;
+      const SUN_ANGULAR_RADIUS = 0.004654;
+      // The Globe's sun light (globe-surface.ts) and grade (ACES at 0.47).
+      const SUN_E = 5;
+      // Tables that hold light for a unit sun are stored x1000 so twilight stays a normal half float.
+      const TABLE_SCALE = 1000;
+
+      const TRANS_W = 256,
+        TRANS_H = 64,
+        MULTI_N = 32,
+        IRR_N = 64;
+
+      function medium(h, out) {
+        const dr = Math.exp(-h / RAY_H);
+        const dm = Math.exp(-h / MIE_H);
+        const oz = Math.max(0, 1 - Math.abs(h - 25) / 15);
+        for (let c = 0; c < 3; c++) {
+          out.rs[c] = RAY[c] * dr;
+          out.ext[c] = RAY[c] * dr + MIE_EXT * dm + OZONE[c] * oz;
+        }
+        out.ms = MIE_SCA * dm;
+        return out;
+      }
+      const distToTop = (r, mu) => Math.max(0, -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT)));
+      const distToGround = (r, mu) => {
+        const disc = r * r * (mu * mu - 1) + RG * RG;
+        return disc < 0 || mu > 0 ? -1 : -r * mu - Math.sqrt(disc);
+      };
+      const rayleighPhase = (c) => (3 / (16 * Math.PI)) * (1 + c * c);
+      const miePhase = (c) => {
+        const g = MIE_G,
+          g2 = g * g;
+        return ((3 / (8 * Math.PI)) * ((1 - g2) * (1 + c * c))) / ((2 + g2) * Math.pow(1 + g2 - 2 * g * c, 1.5));
+      };
+
+      // The transmittance table (Bruneton's mapping, as the framework's), quadratic steps.
+      function buildTransmittance() {
+        const data = new Float32Array(TRANS_W * TRANS_H * 4);
+        const m = { rs: [0, 0, 0], ext: [0, 0, 0], ms: 0 };
+        const n = 40;
+        for (let j = 0; j < TRANS_H; j++) {
+          const v = (j + 0.5) / TRANS_H;
+          const rho = HT * v;
+          const r = Math.sqrt(rho * rho + RG * RG);
+          for (let i = 0; i < TRANS_W; i++) {
+            const u = (i + 0.5) / TRANS_W;
+            const dMin = RT - r,
+              dMax = rho + HT;
+            const d = dMin + u * (dMax - dMin);
+            const mu = d === 0 ? 1 : Math.max(-1, Math.min(1, (HT * HT - rho * rho - d * d) / (2 * r * d)));
+            const depth = [0, 0, 0];
+            for (let k = 0; k < n; k++) {
+              const f0 = (k / n) ** 2,
+                f1 = ((k + 1) / n) ** 2,
+                fm = ((k + 0.5) / n) ** 2;
+              const t = fm * d,
+                dt = (f1 - f0) * d;
+              const rr = Math.sqrt(r * r + t * t + 2 * r * mu * t);
+              medium(rr - RG, m);
+              for (let c = 0; c < 3; c++) depth[c] += m.ext[c] * dt;
+            }
+            const o = (j * TRANS_W + i) * 4;
+            for (let c = 0; c < 3; c++) data[o + c] = Math.exp(-depth[c]);
+            data[o + 3] = 1;
+          }
+        }
+        return data;
+      }
+      function transUv(r, mu) {
+        const rho = Math.sqrt(Math.max(0, r * r - RG * RG));
+        const d = distToTop(r, mu);
+        const dMin = RT - r,
+          dMax = rho + HT;
+        return [(d - dMin) / Math.max(1e-6, dMax - dMin), rho / HT];
+      }
+      function bilinear(data, w, h, u, v, out) {
+        const x = Math.min(w - 1, Math.max(0, u * w - 0.5));
+        const y = Math.min(h - 1, Math.max(0, v * h - 0.5));
+        const x0 = Math.floor(x),
+          y0 = Math.floor(y);
+        const x1 = Math.min(w - 1, x0 + 1),
+          y1 = Math.min(h - 1, y0 + 1);
+        const fx = x - x0,
+          fy = y - y0;
+        for (let c = 0; c < 3; c++) {
+          const a = data[(y0 * w + x0) * 4 + c],
+            b = data[(y0 * w + x1) * 4 + c];
+          const cc = data[(y1 * w + x0) * 4 + c],
+            dd = data[(y1 * w + x1) * 4 + c];
+          out[c] = (a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + dd * fx) * fy;
+        }
+        return out;
+      }
+      // The sun's transmittance at radius r and zenith cosine mu, faded over the sun's disc at the horizon.
+      function sunTransmittance(trans, r, mu, out) {
+        const muHorizon = -Math.sqrt(Math.max(0, 1 - (RG / r) ** 2));
+        const vis = smooth(-SUN_ANGULAR_RADIUS, SUN_ANGULAR_RADIUS, mu - muHorizon);
+        if (vis <= 0) {
+          out[0] = out[1] = out[2] = 0;
+          return out;
+        }
+        const [u, v] = transUv(r, Math.max(mu, muHorizon));
+        bilinear(trans, TRANS_W, TRANS_H, u, v, out);
+        for (let c = 0; c < 3; c++) out[c] *= vis;
+        return out;
+      }
+      function smooth(a, b, x) {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      }
+
+      // The multiple-scattering table (Hillaire 2020 section 5.5): Psi = L2 / (1 - f_ms), 8 x 8 directions.
+      function buildMulti(trans) {
+        const data = new Float32Array(MULTI_N * MULTI_N * 4);
+        const m = { rs: [0, 0, 0], ext: [0, 0, 0], ms: 0 };
+        const ts = [0, 0, 0];
+        const sq = 8,
+          steps = 20;
+        for (let j = 0; j < MULTI_N; j++) {
+          const hFrac = ((j + 0.5) / MULTI_N) ** 2;
+          const r = RG + hFrac * (RT - RG);
+          for (let i = 0; i < MULTI_N; i++) {
+            const muS = ((i + 0.5) / MULTI_N) * 2 - 1;
+            const sun = [Math.sqrt(1 - muS * muS), 0, muS];
+            const L2 = [0, 0, 0],
+              fms = [0, 0, 0];
+            for (let a = 0; a < sq; a++)
+              for (let b = 0; b < sq; b++) {
+                const cosT = 1 - (2 * (a + 0.5)) / sq;
+                const sinT = Math.sqrt(1 - cosT * cosT);
+                const phi = (2 * Math.PI * (b + 0.5)) / sq;
+                const dir = [sinT * Math.cos(phi), sinT * Math.sin(phi), cosT];
+                const tG = distToGround(r, cosT);
+                const len = tG > 0 ? tG : distToTop(r, cosT);
+                const T = [1, 1, 1];
+                const L = [0, 0, 0],
+                  F = [0, 0, 0];
+                for (let k = 0; k < steps; k++) {
+                  const f0 = (k / steps) ** 2,
+                    f1 = ((k + 1) / steps) ** 2,
+                    fm = ((k + 0.5) / steps) ** 2;
+                  const t = fm * len,
+                    dt = (f1 - f0) * len;
+                  const p = [dir[0] * t, dir[1] * t, r + dir[2] * t];
+                  const pr = Math.hypot(p[0], p[1], p[2]);
+                  medium(pr - RG, m);
+                  const mu = (p[0] * sun[0] + p[1] * sun[1] + p[2] * sun[2]) / pr;
+                  sunTransmittance(trans, pr, mu, ts);
+                  for (let c = 0; c < 3; c++) {
+                    const sca = m.rs[c] + m.ms;
+                    const stepT = Math.exp(-m.ext[c] * dt);
+                    const w = (1 - stepT) / Math.max(1e-9, m.ext[c]);
+                    L[c] += T[c] * sca * ts[c] * (1 / (4 * Math.PI)) * w;
+                    F[c] += T[c] * sca * w;
+                    T[c] *= stepT;
+                  }
+                }
+                if (tG > 0) {
+                  const p = [dir[0] * tG, dir[1] * tG, r + dir[2] * tG];
+                  const pr = Math.hypot(p[0], p[1], p[2]);
+                  const mu = (p[0] * sun[0] + p[1] * sun[1] + p[2] * sun[2]) / pr;
+                  sunTransmittance(trans, pr, mu, ts);
+                  for (let c = 0; c < 3; c++) L[c] += (T[c] * ts[c] * Math.max(0, mu) * GROUND_ALBEDO) / Math.PI;
+                }
+                for (let c = 0; c < 3; c++) {
+                  L2[c] += L[c] / (sq * sq);
+                  // the average over the sphere already carries the isotropic phase's 1 / (4 pi)
+                  fms[c] += F[c] / (sq * sq);
+                }
+              }
+            const o = (j * MULTI_N + i) * 4;
+            for (let c = 0; c < 3; c++) data[o + c] = (L2[c] / (1 - fms[c])) * TABLE_SCALE;
+            data[o + 3] = 1;
+          }
+        }
+        return data;
+      }
+
+      // The sky's light on flat ground for a unit sun, by the sun's zenith cosine in [-0.3, 1]: single
+      // scattering plus the multiple-scattering table, over the upper half of the sky (6 x 12 directions).
+      function buildSkyIrradiance(trans, multi) {
+        const data = new Float32Array(IRR_N * 4);
+        const m = { rs: [0, 0, 0], ext: [0, 0, 0], ms: 0 };
+        const ts = [0, 0, 0],
+          psi = [0, 0, 0];
+        const nz = 6,
+          na = 12,
+          steps = 16,
+          r = RG + 0.01;
+        for (let i = 0; i < IRR_N; i++) {
+          const muS = -0.3 + (1.3 * i) / (IRR_N - 1);
+          const sun = [Math.sqrt(1 - muS * muS), 0, muS];
+          const E = [0, 0, 0];
+          for (let a = 0; a < nz; a++)
+            for (let b = 0; b < na; b++) {
+              const cosT = (a + 0.5) / nz;
+              const sinT = Math.sqrt(1 - cosT * cosT);
+              const phi = (2 * Math.PI * (b + 0.5)) / na;
+              const dir = [sinT * Math.cos(phi), sinT * Math.sin(phi), cosT];
+              const cosSun = dir[0] * sun[0] + dir[2] * sun[2];
+              const pR = rayleighPhase(cosSun),
+                pM = miePhase(cosSun);
+              const len = distToTop(r, cosT);
+              const T = [1, 1, 1],
+                L = [0, 0, 0];
+              for (let k = 0; k < steps; k++) {
+                const f0 = (k / steps) ** 2,
+                  f1 = ((k + 1) / steps) ** 2,
+                  fm = ((k + 0.5) / steps) ** 2;
+                const t = fm * len,
+                  dt = (f1 - f0) * len;
+                const p = [dir[0] * t, dir[1] * t, r + dir[2] * t];
+                const pr = Math.hypot(p[0], p[1], p[2]);
+                medium(pr - RG, m);
+                const mu = (p[0] * sun[0] + p[1] * sun[1] + p[2] * sun[2]) / pr;
+                sunTransmittance(trans, pr, mu, ts);
+                bilinear(multi, MULTI_N, MULTI_N, mu * 0.5 + 0.5, Math.sqrt((pr - RG) / (RT - RG)), psi);
+                for (let c = 0; c < 3; c++) {
+                  const src = ts[c] * (m.rs[c] * pR + m.ms * pM) + (psi[c] / TABLE_SCALE) * (m.rs[c] + m.ms);
+                  const stepT = Math.exp(-m.ext[c] * dt);
+                  L[c] += (T[c] * src * (1 - stepT)) / Math.max(1e-9, m.ext[c]);
+                  T[c] *= stepT;
+                }
+              }
+              // d(omega) cos(theta) for a sample uniform in cos(theta): 2 pi / na x 1 / nz x cos(theta)
+              for (let c = 0; c < 3; c++) E[c] += L[c] * cosT * ((2 * Math.PI) / (na * nz));
+            }
+          for (let c = 0; c < 3; c++) data[i * 4 + c] = E[c] * TABLE_SCALE;
+          data[i * 4 + 3] = 1;
+        }
+        return data;
+      }
+
+      // ---------------------------------------------------------------- WebGL
+      const canvas = document.getElementById("view");
+      const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+      const statusEl = document.getElementById("status");
+      const meterEl = document.getElementById("meter");
+      if (!gl) {
+        statusEl.textContent = "This page needs WebGL2.";
+        throw new Error("no WebGL2");
+      }
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const RENDERER = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      const timerExt = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+
+      const VERT = `#version 300 es
+      in vec2 aPos;
+      out vec2 vNdc;
+      void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+      const FRAG = `#version 300 es
+      precision highp float;
+      precision highp sampler2D;
+      in vec2 vNdc;
+      out vec4 outColor;
+
+      uniform vec3 uCam, uFwd, uRight, uUp, uSun;
+      uniform float uExposure, uThick, uExag, uShadowMaxSin, uLights;
+      uniform int uAir;          // 0 no air, 1 the current pass, 2 the closer one
+      uniform int uGround;       // 0 the current ground (flat Lambert), 1 the closer ground
+      uniform int uRelief;       // closer ground: 0 flat, 1 slopes and heights
+      uniform int uSteps, uShadowSteps;
+      uniform sampler2D uTrans, uMulti, uSkyIrr;
+      uniform sampler2D uAlbedoG, uAlbedoD, uHeightG, uHeightD, uNight;
+      uniform vec4 uAlbedoRect, uHeightRect; // detail patches: u0, v0, u1, v1 in the global maps' uv
+      uniform float uHeightMaxKm;
+
+      const float PI = 3.141592653589793;
+      const float RG = ${RG.toFixed(1)};
+      const float RT = ${RT.toFixed(1)};
+      const float HT = ${HT.toFixed(4)};
+      const vec3 RAY = vec3(${RAY.map((x) => x.toExponential(4)).join(",")});
+      const float MIE_EXT = ${MIE_EXT.toExponential(5)};
+      const float MIE_SCA = ${MIE_SCA.toExponential(5)};
+      const vec3 OZONE = vec3(${OZONE.map((x) => x.toExponential(4)).join(",")});
+      const float SUN_R = ${SUN_ANGULAR_RADIUS.toExponential(4)};
+      const float SUN_E = ${SUN_E.toFixed(2)};
+      const float INV_TABLE = ${(1 / TABLE_SCALE).toExponential(3)};
+
+      void medium(float h, out vec3 rs, out float ms, out vec3 ext) {
+        float dr = exp(-h / 8.0);
+        float dm = exp(-h / 1.2);
+        float oz = max(0.0, 1.0 - abs(h - 25.0) / 15.0);
+        rs = RAY * dr;
+        ms = MIE_SCA * dm;
+        ext = rs + vec3(MIE_EXT * dm) + OZONE * oz;
+      }
+      float rayleighPhase(float c) { return 3.0 / (16.0 * PI) * (1.0 + c * c); }
+      float miePhase(float c) {
+        const float g = 0.8; const float g2 = g * g;
+        return 3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + c * c) / ((2.0 + g2) * pow(1.0 + g2 - 2.0 * g * c, 1.5));
+      }
+      // The sun's transmittance at radius r, zenith cosine mu, faded over its disc at r's horizon.
+      vec3 sunT(float r, float mu) {
+        float muH = -sqrt(max(0.0, 1.0 - (RG / r) * (RG / r)));
+        float vis = smoothstep(-SUN_R, SUN_R, mu - muH);
+        if (vis <= 0.0) return vec3(0.0);
+        mu = max(mu, muH);
+        float rho = sqrt(max(0.0, r * r - RG * RG));
+        float d = max(0.0, -r * mu + sqrt(max(0.0, r * r * (mu * mu - 1.0) + RT * RT)));
+        float dMin = RT - r, dMax = rho + HT;
+        vec2 uv = vec2((d - dMin) / max(1e-6, dMax - dMin), rho / HT);
+        // the tables hold their value for uv at texel centres, so uv is the texture coordinate
+        return texture(uTrans, uv).rgb * vis;
+      }
+      vec3 psi(float r, float mu) {
+        vec2 uv = vec2(mu * 0.5 + 0.5, sqrt(clamp((r - RG) / (RT - RG), 0.0, 1.0)));
+        return texture(uMulti, uv).rgb * INV_TABLE;
+      }
+      vec3 skyIrr(float mu) {
+        float u = clamp((mu + 0.3) / 1.3, 0.0, 1.0);
+        return texture(uSkyIrr, vec2(0.5 / ${IRR_N}.0 + u * (1.0 - 1.0 / ${IRR_N}.0), 0.5)).rgb * INV_TABLE;
+      }
+      // Chapman's grazing function and the shell's compensation, as the Globe's pass (globe-atmosphere-frame.ts).
+      float chapman(float x, float mu) { return 1.0 / (max(mu, 0.0) + inversesqrt(0.5 * PI * x)); }
+      float chapmanRatio(float k, float mu, float x) { return chapman(x, mu) / chapman(x / k, mu); }
+      float grazing(float k, float mu, float x) { return chapmanRatio(k, mu, x) / chapmanRatio(k, 1.0, x); }
+
+      // The march: as the Globe's pass, samples packed quadratically toward the ray's lowest point from both
+      // sides. A sample at shell altitude h reads the air at h / k; wR and wM carry 1 / k and the grazing weight.
+      void airSample(vec3 p, float dt, float pR, float pM, float wR, float wM, inout vec3 L, inout vec3 T) {
+        float pr = length(p);
+        float h = max(0.0, pr - RG) / uThick;
+        float r = RG + h;
+        float mu = dot(p, uSun) / pr;
+        vec3 rs; float ms; vec3 ext;
+        medium(h, rs, ms, ext);
+        vec3 st = sunT(r, mu);
+        vec3 multi = psi(r, mu);
+        float mieExt = ms / ${MIE_ALBEDO.toFixed(6)};
+        vec3 rsW = rs * wR; float msW = ms * wM;
+        vec3 src = st * (rsW * pR + vec3(msW * pM)) + multi * (rsW + vec3(msW));
+        vec3 sigma = max((ext - vec3(mieExt)) * wR + vec3(mieExt * wM), vec3(1e-9));
+        vec3 stepT = exp(-sigma * dt);
+        L += T * (src - src * stepT) / sigma;
+        T *= stepT;
+      }
+      void march(vec3 o, vec3 d, float tEnter, float tEnd, out vec3 L, out vec3 T) {
+        L = vec3(0.0); T = vec3(1.0);
+        float tMid = clamp(-dot(o, d), tEnter, tEnd);
+        float muLow = abs(dot(d, normalize(o + d * tMid)));
+        float wR = grazing(uThick, muLow, RG / 8.0) / uThick;
+        float wM = grazing(uThick, muLow, RG / 1.2) / uThick;
+        float c = dot(d, uSun);
+        float pR = rayleighPhase(c), pM = miePhase(c);
+        int nearN = uSteps / 2;
+        int farN = uSteps - nearN;
+        float lenA = tMid - tEnter;
+        for (int k = 0; k < 32; k++) {
+          if (k >= nearN) break;
+          float u0 = 1.0 - float(k) / float(nearN);
+          float u1 = 1.0 - float(k + 1) / float(nearN);
+          float um = 1.0 - (float(k) + 0.5) / float(nearN);
+          airSample(o + d * (tMid - um * um * lenA), (u0 * u0 - u1 * u1) * lenA, pR, pM, wR, wM, L, T);
+        }
+        float lenB = tEnd - tMid;
+        for (int k = 0; k < 32; k++) {
+          if (k >= farN) break;
+          float u0 = float(k) / float(farN);
+          float u1 = float(k + 1) / float(farN);
+          float um = (float(k) + 0.5) / float(farN);
+          airSample(o + d * (tMid + um * um * lenB), (u1 * u1 - u0 * u0) * lenB, pR, pM, wR, wM, L, T);
+        }
+      }
+
+      // Heights: rgb = slope east, slope north (metres per metre), height (km, sea at 0), Web Mercator uv.
+      float mercV(float lat) {
+        float l = clamp(lat, -1.4844, 1.4844);
+        return 0.5 - log(tan(0.25 * PI + 0.5 * l)) / (2.0 * PI);
+      }
+      float detailWeight(vec2 duv) {
+        vec2 e = min(duv, 1.0 - duv);
+        return smoothstep(0.0, 0.04, min(e.x, e.y));
+      }
+      vec3 heightGrad(vec2 uv, vec2 dx, vec2 dy) {
+        vec3 g = textureGrad(uHeightG, uv, dx, dy).rgb;
+        vec2 size = uHeightRect.zw - uHeightRect.xy;
+        vec2 duv = (uv - uHeightRect.xy) / size;
+        if (any(lessThan(duv, vec2(0.0))) || any(greaterThan(duv, vec2(1.0)))) return g;
+        vec3 dd = textureGrad(uHeightD, duv, dx / size, dy / size).rgb;
+        return mix(g, dd, detailWeight(duv));
+      }
+      // The march reads heights at the pixel's own mip level, so a far view does not alias into speckles.
+      float heightAt(vec3 n, vec2 lod) {
+        float lat = asin(clamp(n.z, -1.0, 1.0));
+        vec2 uv = vec2(atan(n.y, n.x) / (2.0 * PI) + 0.5, mercV(lat));
+        float g = textureLod(uHeightG, uv, lod.x).b;
+        vec2 size = uHeightRect.zw - uHeightRect.xy;
+        vec2 duv = (uv - uHeightRect.xy) / size;
+        if (any(lessThan(duv, vec2(0.0))) || any(greaterThan(duv, vec2(1.0)))) return g;
+        return mix(g, textureLod(uHeightD, duv, lod.y).b, detailWeight(duv));
+      }
+      vec4 albedoGrad(vec2 uv, vec2 dx, vec2 dy) {
+        vec4 g = textureGrad(uAlbedoG, uv, dx, dy);
+        vec2 size = uAlbedoRect.zw - uAlbedoRect.xy;
+        vec2 duv = (uv - uAlbedoRect.xy) / size;
+        if (any(lessThan(duv, vec2(0.0))) || any(greaterThan(duv, vec2(1.0)))) return g;
+        return mix(g, textureGrad(uAlbedoD, duv, dx / size, dy / size), detailWeight(duv));
+      }
+
+      // Cast shadows: from the point, toward the sun along the ground, until no height could reach the
+      // sun's ray. The ray climbs by d tan(e) plus the ground's curvature d^2 / 2R; the penumbra is the
+      // sun's own disc (0.53 degrees) at that distance, so the edge softens with distance as a real one.
+      float shadowMarch(vec3 n0, float sinE, vec2 lod) {
+        float h0 = max(heightAt(n0, lod), 0.0) * uExag;
+        vec3 hor = uSun - n0 * sinE;
+        float lh = length(hor);
+        if (lh < 1e-4) return 1.0;
+        hor /= lh;
+        float tanE = sinE / lh;
+        float reach = uHeightMaxKm * uExag - h0;
+        if (reach <= 0.0) return 1.0;
+        float dMax = clamp(reach / max(tanE, 0.004), 4.0, 600.0);
+        float vis = 1.0;
+        for (int i = 1; i <= 32; i++) {
+          if (i > uShadowSteps) break;
+          float f = float(i) / float(uShadowSteps);
+          float d = dMax * f * f;
+          float a = d / RG;
+          vec3 q = n0 * cos(a) + hor * sin(a);
+          float H = max(heightAt(q, lod), 0.0) * uExag;
+          float z = h0 + d * tanE + d * d / (2.0 * RG);
+          float pen = d * 0.0093 + 0.05;
+          vis = min(vis, clamp((z - H) / pen + 0.5, 0.0, 1.0));
+          if (vis <= 0.0) break;
+        }
+        return vis;
+      }
+
+      vec3 aces(vec3 c) {
+        const mat3 IN = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+        const mat3 OUT = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+        c *= uExposure / 0.6;
+        c = IN * c;
+        vec3 a = c * (c + 0.0245786) - 0.000090537;
+        vec3 b = c * (0.983729 * c + 0.4329510) + 0.238081;
+        return clamp(OUT * (a / b), 0.0, 1.0);
+      }
+      vec3 encode(vec3 c) {
+        return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+      }
+
+      void main() {
+        vec3 d = normalize(uFwd + vNdc.x * uRight + vNdc.y * uUp);
+        vec3 o = uCam;
+        float b = dot(o, d);
+        vec3 cl = o - b * d;              // the line's point nearest the centre (stable far from the planet)
+        float cc = dot(cl, cl);
+        float discG = RG * RG - cc;
+        float tG = -b - sqrt(max(discG, 0.0));
+        bool hitG = discG > 0.0 && tG > 0.0;
+        // Map coordinates in uniform control flow so the derivatives exist; sky pixels use the limb point.
+        vec3 n0 = hitG ? normalize(o + d * tG) : normalize(cl + vec3(1e-6));
+        float lat = asin(clamp(n0.z, -1.0, 1.0));
+        float lon = atan(n0.y, n0.x);
+        vec2 uvE = vec2(lon / (2.0 * PI) + 0.5, 0.5 - lat / PI);
+        vec2 uvM = vec2(uvE.x, mercV(lat));
+        vec2 dxE = dFdx(uvE), dyE = dFdy(uvE);
+        dxE.x -= round(dxE.x); dyE.x -= round(dyE.x);   // the 180 degree wrap
+        vec2 dxM = vec2(dxE.x, dFdx(uvM.y)), dyM = vec2(dyE.x, dFdy(uvM.y));
+
+        vec3 ground = vec3(0.0);
+        if (hitG) {
+          vec4 alb = albedoGrad(uvE, dxE, dyE);
+          float mu = dot(n0, uSun);
+          if (uGround == 0) {
+            ground = alb.rgb / PI * SUN_E * max(mu, 0.0);
+          } else {
+            vec3 east = normalize(vec3(-n0.y, n0.x, 0.0) + vec3(1e-7, 0.0, 0.0));
+            vec3 north = cross(n0, east);
+            vec3 n = n0;
+            float hk = 0.0;
+            float shadow = 1.0;
+            if (uRelief == 1) {
+              vec3 hs = heightGrad(uvM, dxM, dyM);
+              hk = max(hs.z, 0.0) * uExag;
+              n = normalize(n0 - uExag * (hs.x * east + hs.y * north));
+              if (uShadowSteps > 0 && mu < uShadowMaxSin && mu > -0.06 && alb.a > 0.5)
+              {
+                vec2 sG = vec2(textureSize(uHeightG, 0));
+                vec2 sD = vec2(textureSize(uHeightD, 0)) / (uHeightRect.zw - uHeightRect.xy);
+                float fG = max(length(dxM * sG), length(dyM * sG));
+                float fD = max(length(dxM * sD), length(dyM * sD));
+                shadow = shadowMarch(n0, mu, max(vec2(log2(fG), log2(fD)), 0.0));
+              }
+            }
+            // Sunlight that crossed the air to this height: a peak keeps it after the valleys lost it.
+            vec3 sun = sunT(RG + hk, mu) * max(dot(n, uSun), 0.0) * shadow;
+            vec3 sky = skyIrr(mu) * (0.5 + 0.5 * dot(n, n0));
+            ground = alb.rgb / PI * SUN_E * (sun + sky);
+          }
+          // City lights, faded in across the terminator as the Globe's surface.
+          vec3 night = textureGrad(uNight, uvE, dxE, dyE).rgb;
+          ground += night * 0.7 * uLights * (1.0 - smoothstep(-0.12, 0.08, mu));
+        }
+
+        vec3 L = vec3(0.0), T = vec3(1.0);
+        if (uAir > 0) {
+          float top = RG + (RT - RG) * uThick;
+          float discT = top * top - cc;
+          if (discT > 0.0) {
+            float s = sqrt(discT);
+            float tExit = -b + s;
+            float tEnter = max(0.0, -b - s);
+            float tEnd = hitG ? tG : tExit;
+            if (tExit > 0.0 && tEnd > tEnter) march(o, d, tEnter, tEnd, L, T);
+          }
+          L *= SUN_E;
+        }
+
+        vec3 col;
+        if (uAir == 1) {
+          // The current pass: the air's light graded and encoded alone, added over the already graded
+          // Earth, which keeps one grey share of itself.
+          float through = hitG ? dot(T, vec3(1.0 / 3.0)) : 1.0;
+          col = encode(aces(ground)) * through + encode(aces(L));
+        } else {
+          col = encode(aces(ground * T + L));
+        }
+        outColor = vec4(col, 1.0);
+      }`;
+
+      function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "compile failed");
+        return s;
+      }
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+      gl.bindAttribLocation(prog, 0, "aPos");
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? "link failed");
+      gl.useProgram(prog);
+      const U = {};
+      for (let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i < n; i++) {
+        const name = gl.getActiveUniform(prog, i).name;
+        U[name] = gl.getUniformLocation(prog, name);
+      }
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+      function texture(unit, { internal, format, type, levels, w, h, wrapS = gl.CLAMP_TO_EDGE, mip = false, data }) {
+        const t = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        if (levels) levels.forEach((lv, i) => gl.texImage2D(gl.TEXTURE_2D, i, internal, lv.w, lv.h, 0, format, type, lv.data));
+        else gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data ?? null);
+        if (levels) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels.length - 1);
+        if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+        const minF = levels || mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minF);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return t;
+      }
+      const UNIT = { trans: 0, multi: 1, irr: 2, albedoG: 3, albedoD: 4, heightG: 5, heightD: 6, night: 7 };
+      const placeholder = (unit, rgb) =>
+        texture(unit, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, w: 1, h: 1, data: new Uint8Array(rgb) });
+      placeholder(UNIT.albedoG, [40, 60, 90, 255]);
+      placeholder(UNIT.albedoD, [40, 60, 90, 255]);
+      placeholder(UNIT.heightG, [0, 0, 0, 255]);
+      placeholder(UNIT.heightD, [0, 0, 0, 255]);
+      placeholder(UNIT.night, [0, 0, 0, 255]);
+      gl.uniform1i(U.uTrans, UNIT.trans);
+      gl.uniform1i(U.uMulti, UNIT.multi);
+      gl.uniform1i(U.uSkyIrr, UNIT.irr);
+      gl.uniform1i(U.uAlbedoG, UNIT.albedoG);
+      gl.uniform1i(U.uAlbedoD, UNIT.albedoD);
+      gl.uniform1i(U.uHeightG, UNIT.heightG);
+      gl.uniform1i(U.uHeightD, UNIT.heightD);
+      gl.uniform1i(U.uNight, UNIT.night);
+
+      // The air's tables, on the CPU once.
+      const tAir = performance.now();
+      const transData = buildTransmittance();
+      const multiData = buildMulti(transData);
+      const irrData = buildSkyIrradiance(transData, multiData);
+      const airMs = performance.now() - tAir;
+      const f16 = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT };
+      texture(UNIT.trans, { ...f16, w: TRANS_W, h: TRANS_H, data: transData });
+      texture(UNIT.multi, { ...f16, w: MULTI_N, h: MULTI_N, data: multiData });
+      texture(UNIT.irr, { ...f16, w: IRR_N, h: 1, data: irrData });
+
+      // ---------------------------------------------------------------- maps
+      const decode = async (url) => {
+        const res = await fetch(url, { mode: "cors" });
+        if (!res.ok) throw new Error(`${res.status} ${url}`);
+        return createImageBitmap(await res.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      };
+      // The imagery, EPSG:4326 tiles of 256 px (column from 180 W, row from the north), copied into one
+      // texture tile by tile so the water mask in alpha keeps the colour under it.
+      async function imageryMosaic(unit, level, cols, rows, wrapS) {
+        const w = cols.length * 256,
+          h = rows.length * 256;
+        const t = texture(unit, { internal: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, w, h, wrapS });
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        await Promise.all(
+          cols.flatMap((x, i) =>
+            rows.map(async (y, j) => {
+              const img = await decode(`/globe-assets/blue-marble-4326/${level}/${x}/${y}.webp`);
+              gl.activeTexture(gl.TEXTURE0 + unit);
+              gl.bindTexture(gl.TEXTURE_2D, t);
+              gl.texSubImage2D(gl.TEXTURE_2D, 0, i * 256, j * 256, gl.RGBA, gl.UNSIGNED_BYTE, img);
+              img.close();
+            }),
+          ),
+        );
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      }
+      const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+      // Heights: Terrarium PNG tiles (Web Mercator, height = R * 256 + G + B / 256 - 32768 m), the sea set to
+      // 0 so the water stays flat, slopes from central differences in metres, a mip chain made here
+      // (RGB16F cannot be rendered to everywhere, so the GPU cannot make it).
+      async function heightMosaic(unit, z, xs, ys, wrapS) {
+        const w = xs.length * 256,
+          h = ys.length * 256;
+        const hm = new Float32Array(w * h);
+        const cv = new OffscreenCanvas(256, 256);
+        const cx = cv.getContext("2d", { willReadFrequently: true });
+        await Promise.all(
+          xs.flatMap((x, i) =>
+            ys.map(async (y, j) => {
+              const img = await decode(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
+              // Decoding is async; the shared canvas is used in one synchronous block per tile.
+              cx.drawImage(img, 0, 0);
+              const px = cx.getImageData(0, 0, 256, 256).data;
+              img.close();
+              for (let yy = 0; yy < 256; yy++)
+                for (let xx = 0; xx < 256; xx++) {
+                  const k = (yy * 256 + xx) * 4;
+                  const m = px[k] * 256 + px[k + 1] + px[k + 2] / 256 - 32768;
+                  hm[(j * 256 + yy) * w + i * 256 + xx] = Math.max(0, m);
+                }
+            }),
+          ),
+        );
+        const n = 2 ** z * 256;
+        const y0 = ys[0] * 256;
+        const levels = [];
+        let lw = w,
+          lh = h,
+          src = hm,
+          scale = 1;
+        let maxH = 0;
+        for (;;) {
+          const data = new Float32Array(lw * lh * 3);
+          for (let y = 0; y < lh; y++) {
+            // the latitude of this row decides the metres per texel (Mercator is conformal)
+            const gy = (y0 + (y + 0.5) * scale) / n;
+            const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * gy)));
+            const mPerTexel = (2 * Math.PI * 6371000 * Math.cos(lat) * scale) / n;
+            for (let x = 0; x < lw; x++) {
+              const xl = x > 0 ? x - 1 : wrapS === gl.REPEAT ? lw - 1 : 0;
+              const xr = x < lw - 1 ? x + 1 : wrapS === gl.REPEAT ? 0 : lw - 1;
+              const yu = Math.max(0, y - 1),
+                yd = Math.min(lh - 1, y + 1);
+              const hc = src[y * lw + x];
+              const o = (y * lw + x) * 3;
+              data[o] = (src[y * lw + xr] - src[y * lw + xl]) / ((xr - xl + (xr < xl ? lw : 0)) * mPerTexel || 1);
+              data[o + 1] = (src[yu * lw + x] - src[yd * lw + x]) / ((yd - yu) * mPerTexel || 1);
+              data[o + 2] = hc / 1000;
+              if (hc > maxH) maxH = hc;
+            }
+          }
+          levels.push({ w: lw, h: lh, data });
+          if (lw === 1 && lh === 1) break;
+          const nw = Math.max(1, lw >> 1),
+            nh = Math.max(1, lh >> 1);
+          const next = new Float32Array(nw * nh);
+          for (let y = 0; y < nh; y++)
+            for (let x = 0; x < nw; x++) {
+              const x0 = Math.min(lw - 1, x * 2),
+                x1 = Math.min(lw - 1, x * 2 + 1);
+              const yA = Math.min(lh - 1, y * 2),
+                yB = Math.min(lh - 1, y * 2 + 1);
+              next[y * nw + x] = (src[yA * lw + x0] + src[yA * lw + x1] + src[yB * lw + x0] + src[yB * lw + x1]) / 4;
+            }
+          src = next;
+          lw = nw;
+          lh = nh;
+          scale *= 2;
+        }
+        texture(unit, { internal: gl.RGB16F, format: gl.RGB, type: gl.FLOAT, levels, wrapS });
+        return maxH / 1000;
+      }
+
+      // The detail patches around the Alps: imagery level 5 (about 2.4 km a pixel) and heights zoom 6 (about
+      // 1.7 km a pixel at 46 N); the rest of the world from level 3 and zoom 3.
+      const ALBEDO_DETAIL = { level: 5, cols: range(31, 35), rows: range(7, 8) };
+      const HEIGHT_DETAIL = { z: 6, xs: range(31, 35), ys: range(21, 23) };
+      gl.uniform4f(
+        U.uAlbedoRect,
+        ALBEDO_DETAIL.cols[0] / 64,
+        ALBEDO_DETAIL.rows[0] / 32,
+        (ALBEDO_DETAIL.cols.at(-1) + 1) / 64,
+        (ALBEDO_DETAIL.rows.at(-1) + 1) / 32,
+      );
+      gl.uniform4f(
+        U.uHeightRect,
+        HEIGHT_DETAIL.xs[0] / 64,
+        HEIGHT_DETAIL.ys[0] / 64,
+        (HEIGHT_DETAIL.xs.at(-1) + 1) / 64,
+        (HEIGHT_DETAIL.ys.at(-1) + 1) / 64,
+      );
+      let heightMaxKm = 9;
+      gl.uniform1f(U.uHeightMaxKm, heightMaxKm);
+
+      let loaded = 0;
+      const jobs = [
+        imageryMosaic(UNIT.albedoG, imageryLevel, range(0, 2 ** (imageryLevel + 1) - 1), range(0, 2 ** imageryLevel - 1), gl.REPEAT),
+        imageryMosaic(UNIT.albedoD, ALBEDO_DETAIL.level, ALBEDO_DETAIL.cols, ALBEDO_DETAIL.rows, gl.CLAMP_TO_EDGE),
+        Promise.all([
+          heightMosaic(UNIT.heightG, heightZoom, range(0, 2 ** heightZoom - 1), range(0, 2 ** heightZoom - 1), gl.REPEAT),
+          heightMosaic(UNIT.heightD, HEIGHT_DETAIL.z, HEIGHT_DETAIL.xs, HEIGHT_DETAIL.ys, gl.CLAMP_TO_EDGE),
+        ]).then((maxima) => {
+          // the shadow march reaches as far as the highest loaded height could cast
+          heightMaxKm = Math.max(...maxima);
+          gl.useProgram(prog);
+          gl.uniform1f(U.uHeightMaxKm, heightMaxKm);
+        }),
+        decode("/globe-assets/equirect/night-2016-2048.webp").then((img) => {
+          // SRGB8 cannot make mipmaps in WebGL2; SRGB8_ALPHA8 can.
+          texture(UNIT.night, { internal: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, w: img.width, h: img.height, wrapS: gl.REPEAT });
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          img.close();
+        }),
+      ].map((p) =>
+        p.then(
+          () => {
+            loaded++;
+            statusEl.textContent = loaded < 4 ? `loading maps ${loaded}/4` : "";
+          },
+          (err) => {
+            statusEl.textContent = `a map failed to load: ${err.message}`;
+            throw err;
+          },
+        ),
+      );
+      const ready = Promise.allSettled(jobs).then((r) => r.every((x) => x.status === "fulfilled"));
+
+      // ---------------------------------------------------------------- camera and sun
+      const enu = (latDeg, lonDeg) => {
+        const la = (latDeg * Math.PI) / 180,
+          lo = (lonDeg * Math.PI) / 180;
+        return {
+          up: [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)],
+          east: [-Math.sin(lo), Math.cos(lo), 0],
+          north: [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)],
+        };
+      };
+      const add = (...vs) => vs.reduce((a, v) => a.map((x, i) => x + v[i]));
+      const mul = (v, s) => v.map((x) => x * s);
+      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const norm = (v) => mul(v, 1 / Math.hypot(...v));
+      function sunDirection() {
+        const f = enu(SITE.lat, SITE.lon);
+        const el = (state.sunEl * Math.PI) / 180,
+          az = (state.sunAz * Math.PI) / 180;
+        return norm(add(mul(f.east, Math.cos(el) * Math.sin(az)), mul(f.north, Math.cos(el) * Math.cos(az)), mul(f.up, Math.sin(el))));
+      }
+      function cameraFrame(w, h) {
+        const c = state.cam;
+        const f = enu(c.lat, c.lon);
+        const pos = mul(f.up, RG + c.alt);
+        const hd = (c.heading * Math.PI) / 180,
+          p = (c.pitch * Math.PI) / 180;
+        const flat = add(mul(f.east, Math.sin(hd)), mul(f.north, Math.cos(hd)));
+        const fwd = norm(add(mul(flat, Math.cos(p)), mul(f.up, Math.sin(p))));
+        const right = norm(Math.abs(c.pitch) > 89.9 ? add(mul(f.east, Math.cos(hd)), mul(f.north, -Math.sin(hd))) : cross(fwd, f.up));
+        const up = cross(right, fwd);
+        const t = Math.tan(((c.fov * Math.PI) / 180) / 2);
+        const tx = w >= h ? (t * w) / h : t,
+          ty = w >= h ? t : (t * h) / w;
+        return { pos, fwd, right: mul(right, tx), up: mul(up, ty) };
+      }
+
+      // The looks as uniform sets; the cost split adds the parts one at a time.
+      const LOOKS = {
+        base: { air: 0, ground: 0, relief: 0, shadow: 0, thick: 1 },
+        current: { air: 1, ground: 0, relief: 0, shadow: 0, thick: 6 },
+        closerGround: { air: 0, ground: 1, relief: 0, shadow: 0, thick: 1 },
+        closerSky: () => ({ air: 2, ground: 1, relief: 0, shadow: 0, thick: state.rim }),
+        closerSlopes: () => ({ air: 2, ground: 1, relief: state.relief > 0 ? 1 : 0, shadow: 0, thick: state.rim }),
+        closer: () => ({ air: 2, ground: 1, relief: state.relief > 0 ? 1 : 0, shadow: state.shadowSteps, thick: state.rim }),
+      };
+      const lookOf = (name) => (typeof LOOKS[name] === "function" ? LOOKS[name]() : LOOKS[name]);
+
+      function draw(look, x, y, w, h, frame) {
+        gl.viewport(x, y, w, h);
+        gl.uniform3fv(U.uCam, frame.pos);
+        gl.uniform3fv(U.uFwd, frame.fwd);
+        gl.uniform3fv(U.uRight, frame.right);
+        gl.uniform3fv(U.uUp, frame.up);
+        gl.uniform3fv(U.uSun, sunDirection());
+        gl.uniform1f(U.uExposure, state.exposure);
+        gl.uniform1f(U.uThick, look.thick);
+        gl.uniform1f(U.uExag, state.relief);
+        gl.uniform1f(U.uShadowMaxSin, Math.sin((state.shadowMax * Math.PI) / 180));
+        gl.uniform1f(U.uLights, state.lights ? 1 : 0);
+        gl.uniform1i(U.uAir, look.air);
+        gl.uniform1i(U.uGround, look.ground);
+        gl.uniform1i(U.uRelief, look.relief);
+        gl.uniform1i(U.uSteps, state.steps);
+        gl.uniform1i(U.uShadowSteps, look.shadow);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      function resize() {
+        const w = Math.max(1, Math.round(innerWidth * state.dpr)),
+          h = Math.max(1, Math.round(innerHeight * state.dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+      }
+      // One whole frame: side by side draws each half with its own camera frame, so both halves show the
+      // same view of the same place.
+      function renderFrame(mode = state.look) {
+        resize();
+        const W = canvas.width,
+          H = canvas.height;
+        if (mode === "split") {
+          const half = Math.floor(W / 2);
+          const frame = cameraFrame(half, H);
+          draw(lookOf("current"), 0, 0, half, H, frame);
+          draw(lookOf("closer"), half, 0, W - half, H, frame);
+        } else {
+          draw(lookOf(mode === "current" ? "current" : "closer"), 0, 0, W, H, cameraFrame(W, H));
+        }
+      }
+      function renderLook(name) {
+        resize();
+        draw(lookOf(name), 0, 0, canvas.width, canvas.height, cameraFrame(canvas.width, canvas.height));
+      }
+
+      // ---------------------------------------------------------------- frame meter
+      const frames = [];
+      const gpuMs = [];
+      let pendingQuery = null;
+      let last = performance.now();
+      function tick(now) {
+        if (measuring) {
+          // Measure owns the GPU timer and its disjoint flag; the meter starts afresh afterwards
+          frames.length = 0;
+          gpuMs.length = 0;
+          if (pendingQuery) {
+            // a meter query from before the run would land in the fresh window with a later time
+            gl.deleteQuery(pendingQuery);
+            pendingQuery = null;
+          }
+          last = now;
+          requestAnimationFrame(tick);
+          return;
+        }
+        frames.push({ t: now, dt: now - last });
+        last = now;
+        while (frames.length && now - frames[0].t > 2000) frames.shift();
+        if (timerExt && pendingQuery && gl.getQueryParameter(pendingQuery, gl.QUERY_RESULT_AVAILABLE)) {
+          if (!gl.getParameter(timerExt.GPU_DISJOINT_EXT))
+            gpuMs.push({ t: now, ms: gl.getQueryParameter(pendingQuery, gl.QUERY_RESULT) / 1e6 });
+          gl.deleteQuery(pendingQuery);
+          pendingQuery = null;
+        }
+        while (gpuMs.length && now - gpuMs[0].t > 2000) gpuMs.shift();
+        let q = null;
+        if (timerExt && !pendingQuery) {
+          q = gl.createQuery();
+          gl.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
+        }
+        renderFrame();
+        if (q) {
+          gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+          pendingQuery = q;
+        }
+        if (frames.length > 2) {
+          const dts = frames.slice(1).map((f) => f.dt);
+          const fps = (1000 * dts.length) / dts.reduce((a, v) => a + v, 0);
+          const worst = Math.max(...dts);
+          const g = gpuMs.length ? ` | GPU ${median(gpuMs.map((x) => x.ms)).toFixed(1)} ms` : "";
+          meterEl.textContent = `${fps.toFixed(0)} fps | worst frame ${worst.toFixed(0)} ms (2 s)${g} | ${canvas.width}x${canvas.height}`;
+        }
+        requestAnimationFrame(tick);
+      }
+      const median = (xs) => {
+        const s = [...xs].sort((a, b) => a - b);
+        return s.length ? s[Math.floor(s.length / 2)] : NaN;
+      };
+
+      // ---------------------------------------------------------------- the cost split
+      // Each part is drawn `reps` times back to back and the batch ends in a one-pixel read-back, which
+      // waits for the GPU. The parts take turns batch by batch, so a GPU clock that ramps up or down
+      // shifts them all alike; `reps` is chosen so a batch of the cheapest part lasts about 25 ms. Where
+      // the GPU timer exists, each batch is also timed on the GPU, which leaves out the CPU's share.
+      let measuring = false;
+      const sync = new Uint8Array(4);
+      function batch(name, reps) {
+        const q = timerExt ? gl.createQuery() : null;
+        const t0 = performance.now();
+        if (q) gl.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
+        for (let i = 0; i < reps; i++) renderLook(name);
+        if (q) gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sync);
+        return { wall: (performance.now() - t0) / reps, q, reps };
+      }
+      async function gpuResult(q, reps) {
+        for (let i = 0; i < 30 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++)
+          await new Promise((r) => requestAnimationFrame(r));
+        const ok = gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE);
+        const ms = ok ? gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6 / reps : NaN;
+        gl.deleteQuery(q);
+        return ms;
+      }
+      // The share of the screen where the shadow march runs (a CPU estimate on a 64 x 36 grid).
+      function marchShare() {
+        const frame = cameraFrame(canvas.width, canvas.height);
+        const sun = sunDirection();
+        const lim = Math.sin((state.shadowMax * Math.PI) / 180);
+        let n = 0,
+          hits = 0;
+        for (let j = 0; j < 36; j++)
+          for (let i = 0; i < 64; i++) {
+            const nx = ((i + 0.5) / 64) * 2 - 1,
+              ny = ((j + 0.5) / 36) * 2 - 1;
+            const d = norm(add(frame.fwd, mul(frame.right, nx), mul(frame.up, ny)));
+            const o = frame.pos;
+            const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2];
+            const disc = b * b - (o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - RG * RG);
+            n++;
+            if (disc <= 0 || -b - Math.sqrt(disc) <= 0) continue;
+            const p = norm(add(o, mul(d, -b - Math.sqrt(disc))));
+            const mu = p[0] * sun[0] + p[1] * sun[1] + p[2] * sun[2];
+            if (mu < lim && mu > -0.06) hits++;
+          }
+        return hits / n;
+      }
+      let frameRunning = false;
+      async function measure({ batches = 7, targetMs = 25 } = {}) {
+        if (!(await ready)) throw new Error("a map did not load, so the timings would not be this scene's");
+        if (measuring) throw new Error("a measurement is already running");
+        if (frameRunning) throw new Error("a frame run is active");
+        measuring = true;
+        try {
+          return await measureRun(batches, targetMs);
+        } finally {
+          measuring = false;
+        }
+      }
+      async function measureRun(batches, targetMs) {
+        await new Promise((r) => requestAnimationFrame(r));
+        // the scene the timings are drawn from; the row is built from it, not from later changes
+        const snap = JSON.parse(JSON.stringify(state));
+        const names = ["base", "current", "closerGround", "closerSky", "closerSlopes", "closer"];
+        if (timerExt) gl.getParameter(timerExt.GPU_DISJOINT_EXT); // clears a flag left from before
+        for (const n of names) {
+          const warm = batch(n, 3);
+          if (warm.q) gl.deleteQuery(warm.q);
+        }
+        const probe = batch("base", 4);
+        if (probe.q) gl.deleteQuery(probe.q);
+        const reps = Math.max(3, Math.min(60, Math.round(targetMs / Math.max(0.05, probe.wall))));
+        const runs = Object.fromEntries(names.map((n) => [n, []]));
+        for (let k = 0; k < batches; k++) for (const n of names) runs[n].push(batch(n, reps));
+        const share = marchShare();
+        const size = `${canvas.width}x${canvas.height}`;
+        const wall = {},
+          gpu = {};
+        for (const n of names) {
+          wall[n] = median(runs[n].map((r) => r.wall));
+          if (timerExt) {
+            const xs = [];
+            for (const r of runs[n]) xs.push(await gpuResult(r.q, r.reps));
+            const good = xs.filter(Number.isFinite);
+            gpu[n] = good.length ? median(good) : NaN;
+          }
+        }
+        // a disjoint anywhere in the run (a clock change, a context switch) voids all its GPU times
+        const disjoint = timerExt ? gl.getParameter(timerExt.GPU_DISJOINT_EXT) : true;
+        // the parts' costs from the GPU timer where it worked, else from the wall clock
+        const useGpu = !!timerExt && !disjoint && names.every((n) => Number.isFinite(gpu[n]));
+        const ms = useGpu ? gpu : wall;
+        const r3 = (v) => +v.toFixed(3);
+        const out = {
+          renderer: RENDERER,
+          size,
+          dpr: snap.dpr,
+          view: snap.view,
+          sunEl: snap.sunEl,
+          steps: snap.steps,
+          shadowSteps: snap.shadowSteps,
+          relief: snap.relief,
+          marchShare: +share.toFixed(3),
+          clock: useGpu ? "gpu timer" : "wall clock",
+          reps,
+          ms: Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, r3(v)])),
+          wallMs: Object.fromEntries(Object.entries(wall).map(([k, v]) => [k, r3(v)])),
+          // the current look grades and encodes the air on its own, so this also holds a second grade
+          skyCurrentMs: +(ms.current - ms.base).toFixed(3),
+          closerGroundMs: +(ms.closerGround - ms.base).toFixed(3),
+          skyCloserMs: +(ms.closerSky - ms.closerGround).toFixed(3),
+          slopesMs: +(ms.closerSlopes - ms.closerSky).toFixed(3),
+          shadowsMs: +(ms.closer - ms.closerSlopes).toFixed(3),
+          reliefMs: +(ms.closer - ms.closerSky).toFixed(3),
+        };
+        log.push(out);
+        showMeasured(out);
+        return out;
+      }
+      const log = [];
+      function showMeasured(o) {
+        document.getElementById("measured").textContent = [
+          `${o.size} px, ${o.view}, sun ${o.sunEl} deg, ${o.steps} air samples, ${o.clock}`,
+          `ground alone          ${o.ms.base.toFixed(2)} ms`,
+          `current look          ${o.ms.current.toFixed(2)} ms  (air +${o.skyCurrentMs.toFixed(2)})`,
+          `closer ground light   ${o.ms.closerGround.toFixed(2)} ms  (+${o.closerGroundMs.toFixed(2)} on the flat ground)`,
+          `closer, no relief     ${o.ms.closerSky.toFixed(2)} ms  (air +${o.skyCloserMs.toFixed(2)})`,
+          `  + slopes            ${o.ms.closerSlopes.toFixed(2)} ms  (+${o.slopesMs.toFixed(2)})`,
+          `  + shadows (${o.shadowSteps} steps) ${o.ms.closer.toFixed(2)} ms  (+${o.shadowsMs.toFixed(2)}, on at most ${(o.marchShare * 100).toFixed(0)} % of the screen, sea included)`,
+        ].join("\n");
+      }
+      // A frame-pacing run: the page's own frames for `ms`, the median and the worst interval.
+      function frameRun(look, ms = 3000) {
+        if (frameRunning || measuring) return Promise.reject(new Error("another run is active"));
+        frameRunning = true;
+        const before = state.look;
+        state.look = look;
+        return new Promise((resolve) => {
+          const dts = [];
+          let prev = null;
+          const t0 = performance.now();
+          const step = (now) => {
+            if (prev !== null) dts.push(now - prev);
+            prev = now;
+            if (now - t0 < ms) requestAnimationFrame(step);
+            else {
+              state.look = before;
+              frameRunning = false;
+              resolve({ look, n: dts.length, median: +median(dts).toFixed(2), worst: +Math.max(...dts).toFixed(2) });
+            }
+          };
+          requestAnimationFrame(step);
+        });
+      }
+
+      // ---------------------------------------------------------------- controls
+      const outputs = {};
+      const fmt = { sun: (v) => `${v}°`, az: (v) => `${v}°`, shadowmax: (v) => `${v}°`, exp: (v) => v.toFixed(2) };
+      const bind = (id, key) => {
+        const input = document.getElementById(id);
+        const out = document.querySelector(`output[for="${id}"]`);
+        const show = () => (out.textContent = (fmt[id] ?? String)(state[key]));
+        input.value = state[key];
+        show();
+        input.addEventListener("input", () => {
+          state[key] = Number(input.value);
+          show();
+          saveUrl();
+        });
+        outputs[id] = { input, show, key };
+      };
+      bind("sun", "sunEl");
+      bind("az", "sunAz");
+      bind("relief", "relief");
+      bind("shadow", "shadowSteps");
+      bind("shadowmax", "shadowMax");
+      bind("rim", "rim");
+      bind("steps", "steps");
+      bind("exp", "exposure");
+      bind("dpr", "dpr");
+      function pressed() {
+        for (const b of document.querySelectorAll("#look-seg button")) b.setAttribute("aria-pressed", String(b.dataset.look === state.look));
+        for (const b of document.querySelectorAll("#view-seg button")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
+        document.getElementById("lights").setAttribute("aria-pressed", String(state.lights));
+        const split = state.look === "split";
+        for (const id of ["label-left", "label-right", "split-line"]) document.getElementById(id).hidden = !split;
+      }
+      document.getElementById("look-seg").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        state.look = b.dataset.look;
+        pressed();
+        saveUrl();
+      });
+      document.getElementById("view-seg").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        state.view = b.dataset.view;
+        state.cam = { ...VIEWS[state.view] };
+        pressed();
+        saveUrl();
+      });
+      document.getElementById("lights").addEventListener("click", () => {
+        state.lights = !state.lights;
+        pressed();
+        saveUrl();
+      });
+      document.getElementById("fold").addEventListener("click", (e) => {
+        const panel = document.getElementById("panel");
+        const folded = panel.classList.toggle("folded");
+        e.target.textContent = folded ? "Show" : "Hide";
+        e.target.setAttribute("aria-expanded", String(!folded));
+      });
+      const measureBtn = document.getElementById("measure");
+      measureBtn.addEventListener("click", async () => {
+        measureBtn.disabled = true;
+        measureBtn.textContent = "Measuring...";
+        try {
+          await measure();
+        } catch (err) {
+          document.getElementById("measured").textContent = `measuring failed: ${err.message}`;
+        } finally {
+          measureBtn.disabled = false;
+          measureBtn.textContent = "Measure";
+        }
+      });
+      const copyBtn = document.getElementById("copy");
+      copyBtn.addEventListener("click", async () => {
+        const text = JSON.stringify({ page: "atmosphere-scattering", url: location.href, userAgent: navigator.userAgent, renderer: RENDERER, airTablesMs: +airMs.toFixed(1), meter: meterEl.textContent, measurements: log }, null, 1);
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = "Copied";
+        } catch {
+          copyBtn.textContent = "Copy failed";
+        }
+        setTimeout(() => (copyBtn.textContent = "Copy log"), 1500);
+      });
+      let urlPending = false;
+      function saveUrl() {
+        if (urlPending) return;
+        urlPending = true;
+        requestAnimationFrame(() => {
+          urlPending = false;
+          writeUrl();
+        });
+      }
+      function writeUrl() {
+        const p = new URLSearchParams({
+          look: state.look,
+          view: state.view,
+          sun: state.sunEl,
+          az: state.sunAz,
+          relief: state.relief,
+          shadow: state.shadowSteps,
+          shadowmax: state.shadowMax,
+          rim: state.rim,
+          steps: state.steps,
+          exp: state.exposure,
+          dpr: state.dpr,
+        });
+        if (!state.lights) p.set("lights", "0");
+        if (heightZoom !== 3) p.set("hz", heightZoom);
+        if (imageryLevel !== 3) p.set("img", imageryLevel);
+        try {
+          history.replaceState(null, "", `?${p}`);
+        } catch {
+          // a browser that caps replaceState (iOS Safari) refuses past its limit; the state is kept
+        }
+      }
+
+      // Drag: look around (from straight down: move over the ground); wheel: altitude.
+      let drag = null;
+      canvas.addEventListener("pointerdown", (e) => {
+        drag = { x: e.clientX, y: e.clientY };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x,
+          dy = e.clientY - drag.y;
+        drag = { x: e.clientX, y: e.clientY };
+        const c = state.cam;
+        const k = c.fov / Math.min(innerWidth, innerHeight);
+        if (c.pitch <= -89.9) {
+          const kmPerPx = (2 * c.alt * Math.tan(((c.fov * Math.PI) / 180) / 2)) / Math.min(innerWidth, innerHeight);
+          const degPerKm = 180 / (Math.PI * RG);
+          c.lat = Math.max(-85, Math.min(85, c.lat + dy * kmPerPx * degPerKm));
+          c.lon -= (dx * kmPerPx * degPerKm) / Math.max(0.1, Math.cos((c.lat * Math.PI) / 180));
+        } else {
+          c.heading = (c.heading - dx * k + 360) % 360;
+          c.pitch = Math.max(-89, Math.min(10, c.pitch + dy * k));
+        }
+      });
+      const endDrag = () => (drag = null);
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          state.cam.alt = Math.max(50, Math.min(60000, state.cam.alt * Math.exp(e.deltaY * 0.001)));
+        },
+        { passive: false },
+      );
+
+      // For a measuring script: the measurement, a frame-pacing run, the state and a setter.
+      window.atmo = {
+        ready,
+        measure,
+        frameRun,
+        info: () => ({ renderer: RENDERER, timer: !!timerExt, airTablesMs: +airMs.toFixed(1), coarse, heightMaxKm }),
+        state: () => JSON.parse(JSON.stringify(state)),
+        set(partial) {
+          Object.assign(state, partial);
+          if (partial.dpr !== undefined) state.dpr = snapDpr(partial.dpr);
+          if (partial.view) state.cam = { ...VIEWS[partial.view] };
+          for (const o of Object.values(outputs)) {
+            o.input.value = state[o.key];
+            o.show();
+          }
+          pressed();
+        },
+        renderOnce: (mode) => (renderFrame(mode), gl.finish()),
+      };
+
+      pressed();
+      statusEl.textContent = "loading maps 0/4";
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

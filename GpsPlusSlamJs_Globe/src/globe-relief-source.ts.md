@@ -1,9 +1,6 @@
 # globe-relief-source.ts
 
-- Purpose: the relief's height sources described for the globe (tour
-  editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
-  §13, G1 step 2; G0 spikes `2026-10-17-2320-tour-editor-3d-g0-spikes-results.md`
-  Q1, both in the primary repo's `GpsPlusSlamJs_Docs/docs/`): AWS Terrarium
+- Purpose: the relief's height sources described for the globe: AWS Terrarium
   (the globe's default) and Mapterhorn (what the 3D editor draws: within
   0.5 m of the national LiDAR models at 96-100 % of points, where AWS is
   5-11 m off in towns), and the arithmetic from a vertex spacing to the

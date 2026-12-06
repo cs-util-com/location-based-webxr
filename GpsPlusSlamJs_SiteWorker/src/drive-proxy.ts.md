@@ -9,9 +9,6 @@ TourViewer. Google 403s any request carrying `Sec-Fetch-Site: cross-site`
 headers, so upstream sees a plain client — verified server-side 2026-08-26:
 `206` + correct `content-range` on ranged reads, `416` out-of-bounds.
 
-Plan and decision record:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-26-2145-drive-cors-proxy-worker-plan.md`.
-
 ## Public API
 
 - `handleDriveProxy(request, { fetchImpl }): Promise<Response>` — the whole

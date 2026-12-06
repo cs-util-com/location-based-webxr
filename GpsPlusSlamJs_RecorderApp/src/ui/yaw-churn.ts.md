@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The live "calm" number of the debug wheel's readout: the median absolute yaw step per GPS fix over the last 30 fixes, computed on the phone. It is the per-fix step magnitude the rotation-first search ranked its whole grid on (private repo, `GpsPlusSlamJs_Investigation/src/rotation-walk-metric.ts`, `collectStepMagnitudes` over the steady-state window), so a preset switched mid-walk shows up as a number within a minute instead of only as a feeling. 2026-09-02, owner request at the stage-2 interview.
+The live "calm" number of the debug wheel's readout: the median absolute yaw step per GPS fix over the last 30 fixes, computed on the phone. It is the per-fix step magnitude the rotation-first search ranked its whole grid on (the private investigation package's `collectStepMagnitudes` over the steady-state window), so a preset switched mid-walk shows up as a number within a minute instead of only as a feeling. Requested 2026-09-02.
 
 ## Public API
 

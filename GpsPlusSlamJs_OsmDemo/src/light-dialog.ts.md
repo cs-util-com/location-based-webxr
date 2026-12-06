@@ -3,7 +3,7 @@
 ## Purpose
 
 OsmDemo's light dialog (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-2140-osm-demo-light-settings-dialog-plan.md`,
+the osm demo light settings dialog plan,
 DEC-LIGHT-1..6): the owner tunes the noon lighting live, reads the lit-surface
 brightness and the heat-grid margin, and copies the result to paste back. A
 DOM panel whose dependencies are passed in, so it is tested in jsdom without

@@ -5,7 +5,7 @@ repeats, with no seam, and the field still repeats at N tiles so the wind's
 drift can wrap there. The CPU twin of the shader chunk.
 
 Source: hex-tiling plan
-`GpsPlusSlamJs_Docs/docs/2026-10-07-0919-cloud-hex-tiling-plan.md`
+the cloud hex tiling plan
 (H1, DEC-HX-1..7 and its cold review). Method: Mikkelsen 2022, "Practical
 Real-Time Hex-Tiling" (JCGT 11(2)); blend: Heitz and Neyret 2018
 (variance-preserving).

@@ -1968,7 +1968,7 @@ describe('handleMarkRefPoint — forceNew', () => {
  * Why these tests matter
  * ----------------------
  * Field test 2026-04-29 — Finding 3 in
- * `GpsPlusSlamJs_Docs/docs/2026-04-29-ref-points-user-feedback.md`: pressing
+ * the ref points user feedback: pressing
  * the capture button gives no visible feedback when the press lands on the
  * single-click re-observation branch (no picker is shown, so the user has no
  * confirmation that anything happened).

@@ -3,7 +3,7 @@
 - Purpose: heights between a GPS fix and the globe's drawn ground (tour
   editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
   §13 "Heights", G1 step 3; G0 spikes Q1 "The geoid", both in the primary
-  repo's `GpsPlusSlamJs_Docs/docs/`). The globe draws the relief's
+  the private docs). The globe draws the relief's
   ORTHOMETRIC heights (Terrarium and Mapterhorn keep national height
   systems) over the ellipsoid; a phone's GPS altitude, and a tour's `alt`,
   is ELLIPSOIDAL. The two differ by the geoid's undulation N: 45.68 m at

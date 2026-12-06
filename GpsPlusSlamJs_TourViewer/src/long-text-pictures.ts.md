@@ -12,7 +12,7 @@ large pictures therefore never holds more decoded pixels than a phone can
 afford, which matters most in AR, where a page reload loses the visitor's
 place.
 
-Design: `GpsPlusSlamJs_Docs/docs/2026-10-25-2052-station-blocks-build-plan.md`
+Design: the station blocks build plan
 (B3a step 1).
 
 ## Public API

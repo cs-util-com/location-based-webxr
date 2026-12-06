@@ -1,17 +1,13 @@
 /**
- * Which Drive CORS proxy this page should call.
+ * Which Drive CORS proxy a page of this site should call.
  *
- * WHY THIS EXISTS (second testing session, 2026-09-09, finding F3). The
- * value used to be one hard-coded absolute URL,
- * `https://gps.csutil.com/api/drive-proxy`, with the reasoning that
- * "production is same-origin with it, and dev servers are on the worker's
- * CORS allowlist, so one value serves both". That is true of exactly two
- * environments and false of the third: a **branch preview**
- * (`https://<branch>-gps-plus-slam.csutil.workers.dev`) is neither
- * production nor a dev host, so it called production cross-origin, the
- * proxy's allowlist refused it exactly as designed, and the viewer reported
- * "The host refused the browser access" for every hosted zip. Every test
- * build was therefore unable to open a Drive-hosted tour.
+ * Keyless Google Drive links refuse a real browser fetch, so every app that
+ * opens a Drive-hosted file routes it through the site worker's proxy. One
+ * absolute production URL serves exactly two environments: production
+ * (same-origin with it) and the dev hosts (on the worker's CORS allowlist).
+ * A **branch or commit preview** (`https://<name>-gps-plus-slam.csutil.workers.dev`)
+ * is neither, so calling production from there is cross-origin, the proxy's
+ * allowlist refuses it as designed, and no Drive-hosted file opens.
  *
  * THE FIX IS TO STOP CALLING PRODUCTION, not to widen the allowlist. Each
  * preview deploys the whole site, the site worker included, so it serves
@@ -25,15 +21,15 @@
  * hosts are precisely the ones the worker's own `DEV_ORIGIN` allows, and
  * the pattern here mirrors it deliberately: if the two ever disagree, the
  * symptom is this same refusal, so they are kept legible side by side
- * rather than derived from one another across a repo boundary.
+ * rather than derived from one another across a package boundary.
  */
 
 /** Production, for dev hosts that have no `/api` of their own. */
 export const PRODUCTION_DRIVE_PROXY_URL =
-  "https://gps.csutil.com/api/drive-proxy";
+  'https://gps.csutil.com/api/drive-proxy';
 
 /** The same-origin route every deployment of the site worker serves. */
-export const RELATIVE_DRIVE_PROXY_PATH = "/api/drive-proxy";
+export const RELATIVE_DRIVE_PROXY_PATH = '/api/drive-proxy';
 
 /**
  * Mirrors the site worker's `DEV_ORIGIN` (`drive-proxy.ts`): localhost,
@@ -43,8 +39,8 @@ export const RELATIVE_DRIVE_PROXY_PATH = "/api/drive-proxy";
  */
 function isDevHost(hostname: string): boolean {
   return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
     /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
     /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
     /^[\w-]+\.ngrok-free\.app$/.test(hostname)
@@ -56,8 +52,8 @@ function isDevHost(hostname: string): boolean {
  *
  * @param hostname the page's `location.hostname`.
  * @returns a same-origin path on any deployment (production, and every
- *   branch preview); the absolute production URL on a dev host, which the
- *   worker's CORS allowlist admits.
+ *   branch or commit preview); the absolute production URL on a dev host,
+ *   which the worker's CORS allowlist admits.
  */
 export function driveProxyBaseUrl(hostname: string): string {
   return isDevHost(hostname)

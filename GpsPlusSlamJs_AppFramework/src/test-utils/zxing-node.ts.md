@@ -30,5 +30,4 @@ const first = results[0]; // { text, position: { topLeft, ... }, isValid, ... }
 
 ## Related
 
-- Plan: `GpsPlusSlamJs_Docs/docs/2026-09-23-0034-qr-capture-decode-perf-and-zxing-oracle-plan.md` (M1).
 - [synthetic-qr-frame.ts.md](synthetic-qr-frame.ts.md), [qr-zxing-pipeline.ts.md](qr-zxing-pipeline.ts.md).

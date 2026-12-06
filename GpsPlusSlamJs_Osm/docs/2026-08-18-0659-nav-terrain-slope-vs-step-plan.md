@@ -16,7 +16,7 @@ Related documents:
   step threshold this plan splits in two.
 - [`../src/nav/column-space.ts.md`](../src/nav/column-space.ts.md) — where the
   ground level is derivable, and therefore where the split is applied.
-- `GpsPlusSlamJs_Docs/docs/2026-08-04-0812-osm-npc-navigation-design.md` §3.1 —
+- the osm npc navigation design -
   **the design specified this test and it was never built**: _"Is the slope
   between two adjacent points walkable? … the two-point rise-over-run is a few
   lines and belongs in pass B."_

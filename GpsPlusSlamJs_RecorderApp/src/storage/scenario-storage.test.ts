@@ -4,7 +4,7 @@
  * Covers the recorder-owned scenario directory layer that was carved out of the
  * framework's `storage/file-system.ts` in Iter 7 of the AppFramework /
  * RecorderApp boundary migration (see
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md).
+ * the appframework vs recorderapp boundary analysis).
  *
  * Why these tests matter:
  * - They pin the exact `scenarios/{name}/recording-{ts}/{actions,images}` OPFS

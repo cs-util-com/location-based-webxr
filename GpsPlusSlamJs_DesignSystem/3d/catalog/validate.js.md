@@ -1,8 +1,6 @@
 # catalog/validate.js - the material catalog's validator
 
-- Purpose: W5 material catalog plan
-  (`GpsPlusSlamJs_Docs/docs/2026-09-26-0549-material-catalog-plan.md`), M1.
-  Checks the catalog's entries before the page builds them, so the failures
+- Purpose: checks the catalog's entries before the page builds them, so the failures
   three never reports are caught by `node --test`.
 - Public API:
   - `CATEGORIES` - the categories, in grid order.

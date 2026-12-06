@@ -381,7 +381,7 @@ export const MOVED_CODE_FLOOR_M = 20;
 /**
  * The viewer's position rule, as the owner approved it on 2026-10-02 from
  * the real-walk recalibration (results:
- * `GpsPlusSlamJs_Docs/docs/2026-10-01-2040-moved-code-detection-results.md`,
+ * the moved code detection results,
  * "Recalibrated on real recordings"; sidecar): the rigid fit's displacement
  * against {@link MOVED_CODE_FLOOR_M} ALONE, once the evidence spans 60 s
  * and 2 m. M5a's synthetic rule (a 30 m floor coupled to

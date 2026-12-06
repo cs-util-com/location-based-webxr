@@ -2,17 +2,12 @@
 
 ## Purpose
 
-The scanned code's keep-alive (Tour Viewer authoring plan
-[2026-09-28-0953](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
-§3.2, milestone M2b; owner decisions D8/D9): from a scan's FIRST voted lock
+The scanned code's keep-alive: from a scan's FIRST voted lock
 on, re-vote after every device GPS fix from the stable pose of the code's
 latest voted lock, so the code holds the alignment for about two minutes
 after its last lock and then hands it back to GPS gradually. During the
 scan's own burst (the budget's 10 voted locks, ~1.25 s) its rings ride
-along with the lock votes; after it they are the code's only votes. (The
-docs said "after the budget is spent" until the M2b review, #7.)
-The schedule is the one measured in M0b/M0c
-([results](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-1433-viewer-vote-strength-results.md)).
+along with the lock votes; after it they are the code's only votes.
 Pure: every time is an argument.
 
 ## Public API

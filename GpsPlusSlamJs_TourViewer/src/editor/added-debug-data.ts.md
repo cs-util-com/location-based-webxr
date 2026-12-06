@@ -3,7 +3,7 @@
 ## Purpose
 
 The tour file leaves the debug data out by default (debug-captures plan
-`GpsPlusSlamJs_Docs/docs/2026-10-20-1159-debug-captures-and-codes-in-store-plan.md`,
+the debug captures and codes in store plan,
 M2, decision E2), so the desktop editor lets the creator add it back
 beside the tour (M2 step 5): a debug bundle (`../debug-bundle.ts`) or a
 plain Recorder zip, shown on the debug layer and never saved. Nothing on

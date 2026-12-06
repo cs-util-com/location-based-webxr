@@ -123,7 +123,7 @@ import { tourCodesUsable, wireVisitorScreen } from "./visitor-screen.js";
 import { wireVisitorStart } from "./visitor-start.js";
 import { wireFoldingLabel } from "./folding-label.js";
 import { pictureProblem } from "./image-cap.js";
-import { driveProxyBaseUrl } from "./drive-proxy-url.js";
+import { driveProxyBaseUrl } from "gps-plus-slam-app-framework/utils/drive-proxy-url";
 import {
   stepStoreOrUndefined,
   visitorLaunchHref,
@@ -155,12 +155,12 @@ startErrorReporting({
 /** Keep at most this many archives cached (LRU) — see BoundedLocalCacheStore. */
 const MAX_CACHED_ARCHIVES = 5;
 
-/** The site worker's Drive CORS proxy (drive-proxy plan, 2026-08-26):
- *  keyless Drive links 403 real browser fetches, so they rewrite to this
- *  route. Resolved per host rather than hard-coded: a branch preview is
- *  neither production nor a dev server, so the old single absolute URL
- *  made every preview call production cross-origin and be refused (F3,
- *  second testing session). See drive-proxy-url.ts. */
+/** The site worker's Drive CORS proxy: keyless Drive links 403 real
+ *  browser fetches, so they rewrite to this route. Resolved per host
+ *  rather than hard-coded: a branch preview is neither production nor a
+ *  dev server, so one absolute URL would make every preview call
+ *  production cross-origin and be refused. See the framework's
+ *  utils/drive-proxy-url.ts. */
 const DRIVE_PROXY_BASE_URL = driveProxyBaseUrl(location.hostname);
 
 function element<T extends HTMLElement>(id: string): T {

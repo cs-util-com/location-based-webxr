@@ -64,7 +64,7 @@ No dedicated spec — the module contains no logic, and adding one would test th
 library's implementation from the wrong package.
 
 - Conversion behaviour is pinned in the library:
-  `GpsPlusSlamJs/src/state/serializableTypes.test.ts` — `describe('nueToWebXR')`
+  the core library's `src/state/serializableTypes.test.ts` - `describe('nueToWebXR')`
   and `describe('webxrToNUE / nueToWebXR round-trip')`.
 - The framework-side composition that actually matters —
   `(alignment × WEBXR_TO_NUE) × arpose_WebXR = alignment × odom_NUE` — is pinned
