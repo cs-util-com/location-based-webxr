@@ -811,6 +811,12 @@ function checkAvif(b: Uint8Array): PictureStrip {
   const top = boxes(b, 0, b.length);
   if (top === null || top[0]?.type !== "ftyp")
     return refused("the AVIF is cut short");
+  // One file type box: a major brand, a version and whole 4-byte brands,
+  // so no payload rides behind them.
+  const ftyp = only(top, "ftyp");
+  const brands = ftyp === null ? -1 : ftyp.end - ftyp.body;
+  if (brands < 8 || brands % 4 !== 0)
+    return refused("the AVIF's file type box is not one list of brands");
   const unknown = top.find((x) => !AVIF_TOP.has(x.type));
   if (unknown !== undefined)
     return refused(`the AVIF holds a ${unknown.type} box`);

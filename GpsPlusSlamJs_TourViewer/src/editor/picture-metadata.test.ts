@@ -404,18 +404,31 @@ describe("a kept header longer than its fields", () => {
     }
   });
 
+  // Each case pads one header alone, so the check it names is the one
+  // that refuses (a padded header earlier in the file would refuse first).
   it("is refused in a WebP's VP8X or ANIM chunk", () => {
-    for (const frames of [0, 2]) {
-      expect(
-        refusal(webpWith({ extended: true, frames, paddedHeaders: true })),
-      ).toMatchObject({ ok: false });
-    }
+    expect(
+      refusal(webpWith({ extended: true, paddedHeaders: true })),
+    ).toMatchObject({ ok: false });
+    expect(
+      refusal(webpWith({ extended: true, frames: 2, paddedAnim: true })),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("ANIM") });
   });
 
   it("is refused in a GIF's loop or frame control extension", () => {
     expect(refusal(gifWith({ loop: true, paddedHeaders: true }))).toMatchObject(
       { ok: false },
     );
+    // Without a loop extension the frame control is the first padded one.
+    expect(refusal(gifWith({ paddedHeaders: true }))).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("is refused in an AVIF's file type box", () => {
+    expect(refusal(avifWith({ paddedFtyp: true }))).toMatchObject({
+      ok: false,
+    });
   });
 });
 

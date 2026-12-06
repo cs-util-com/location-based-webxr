@@ -411,6 +411,8 @@ export interface WebpOptions {
   readonly seed?: number;
   /** SECRET after the fields of VP8X (10 bytes) and ANIM (6 bytes). */
   readonly paddedHeaders?: boolean;
+  /** SECRET after the fields of ANIM alone. */
+  readonly paddedAnim?: boolean;
 }
 
 export function riffChunk(fourcc: string, data: Part): Bytes {
@@ -446,7 +448,13 @@ export function webpWith(options: WebpOptions = {}): Bytes {
     if (options.icc === true)
       chunks.push(riffChunk("ICCP", latin1("a colour profile")));
     if (frames > 0) {
-      chunks.push(riffChunk("ANIM", [0, 0, 0, 0, 0, 0, ...pad]));
+      chunks.push(
+        riffChunk("ANIM", [
+          ...[0, 0, 0, 0, 0, 0],
+          ...pad,
+          ...(options.paddedAnim === true ? latin1(SECRET) : []),
+        ]),
+      );
       for (let f = 0; f < frames; f++) {
         chunks.push(
           riffChunk(
@@ -608,6 +616,8 @@ export interface AvifOptions {
   readonly nestedUuid?: boolean;
   /** SECRET in the media data where no item points. */
   readonly orphanBytes?: boolean;
+  /** SECRET (and a byte, so no whole brand) after the ftyp's brands. */
+  readonly paddedFtyp?: boolean;
 }
 
 /** An AVIF's box structure: ftyp, meta (with its item list, item
@@ -683,7 +693,13 @@ export function avifWith(options: AvifOptions = {}): Bytes {
     );
   const before = (mdatAt: number) =>
     concat(
-      box("ftyp", latin1("avifmif1miafavif")),
+      box(
+        "ftyp",
+        concat(
+          latin1("avifmif1miafavif"),
+          options.paddedFtyp === true ? latin1(`${SECRET}!`) : [],
+        ),
+      ),
       meta(mdatAt),
       options.moov === true ? box("moov", latin1(SECRET)) : [],
       options.uuid === true

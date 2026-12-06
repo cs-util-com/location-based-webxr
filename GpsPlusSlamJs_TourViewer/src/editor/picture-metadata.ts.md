@@ -69,16 +69,17 @@ re-encode.
     cleared, Exif set only when written) and the RIFF size fixed; what
     follows the RIFF is dropped.
   - GIF: has no Exif, but an XMP packet rides in an application
-    extension and text in a comment. Keeps the frame controls, plain text
-    and the loop and colour-profile application extensions (NETSCAPE2.0,
+    extension and text in a comment. Keeps the frame controls and the
+    loop and colour-profile application extensions (NETSCAPE2.0,
     ANIMEXTS1.0, ICCRGBG1012); drops comments and every other application
     extension, plain text (text drawn over the picture, which no browser
     draws) and what follows the trailer. The frame control and the loop
     count must hold their fields and nothing more. A block it does not
     know, a missing trailer or no image is refused.
   - AVIF: checked, not rewritten (its item locations are absolute
-    offsets). Kept as it is when its top level is `ftyp`, one `meta` and
-    `mdat` boxes; its `meta` holds only known boxes; its properties
+    offsets). Kept as it is when its top level is one `ftyp` (a list of
+    whole 4-byte brands and nothing behind it), one `meta` and `mdat`
+    boxes; its `meta` holds only known boxes; its properties
     (`iprp`/`ipco`) only the known still-picture properties; its data
     reference says "this file"; every item is an image (av01, grid,
     iovl, iden, tmap); and its `iloc` extents fill every byte of every
@@ -91,8 +92,9 @@ re-encode.
 - What it cannot catch: data hidden inside the image data itself (it
   sees containers, not pixels), and bytes a file was crafted to hide
   inside a field it keeps but does not parse to its end: an ICC
-  profile's own description text, an AVIF handler's name, a property's
-  body. The guarantee is for metadata cameras and tools write; a crafted
+  profile's payload (JPEG, PNG, WebP, GIF and AVIF keep it whole), an
+  AVIF handler's name, an AVIF item's name, the brands of its file type
+  box, a property's body. The guarantee is for metadata cameras and tools write; a crafted
   file is the creator's own.
 - Cost: one pass over the file and one copy of what is kept; no
   allocation per scan byte.
