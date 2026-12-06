@@ -154,7 +154,12 @@ async function convertZip(
     blob: glbBlob(result.glb),
     extension: "glb",
     conversion: {
-      notes: [...result.notes, ...zipBundleNotes(bundle, [...result.used])],
+      // A left-out GIF is not unused either: in a zip nothing adds it on
+      // its own, and its left-out note is its one message.
+      notes: [
+        ...result.notes,
+        ...zipBundleNotes(bundle, [...result.used, ...result.shownAlone]),
+      ],
       used: [...result.used],
     },
   };

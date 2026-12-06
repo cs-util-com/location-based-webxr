@@ -81,11 +81,15 @@ lets through (those are in
   added on its own, where the same check refused it again.
 - **How it was closed:** `used` (`RepackResult`, `ConversionReport`) now
   lists every given file the model names, the left-out pictures
-  included; their left-out note is their one message.
+  included; their left-out note is their one message. A GIF is the
+  exception: a `.glb` cannot carry it but a tour shows it on its own, so
+  it is listed in `shownAlone` instead, and a loose one is still added on
+  its own.
 - **Tests:** `model-import-runner.test.ts` follows a drop with a refused
   JPEG and a BMP through the real converter step (one note each, nothing
   released); `import-step.test.ts` does the same for a zip; the cases
-  table of `gltf-repack.test.ts` checks `used` for every left-out case.
+  table of `gltf-repack.test.ts` checks `used` and `shownAlone` for every
+  left-out case, and a dropped GIF the model names is released.
 
 ## The placeholder checks of a refused picture stood in a test of their own
 

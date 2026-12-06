@@ -541,6 +541,25 @@ describe("the model import runner", () => {
     expect(t.released).toEqual([]);
   });
 
+  // Why: a GIF is the one kind a .glb cannot carry that a tour shows on
+  // its own. Left out of the model, it must still be added on its own, or
+  // the creator's picture is gone with no message but the model's note.
+  it("adds a GIF the model names and left out on its own, with the left-out note", async () => {
+    const t = setup(undefined, stepHost);
+    const gltf = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "logo.gif" }],
+    });
+    const gif = Uint8Array.of(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0);
+    t.drop([new File([gltf], "model.gltf"), new File([gif], "logo.gif")]);
+    await vi.waitFor(() => expect(t.delivered).toHaveLength(1));
+    await t.settle();
+    expect(notesOf(t, 1)).toEqual([
+      note.unsupportedPicture("logo.gif", "PNG, JPEG, WebP and AVIF"),
+    ]);
+    expect(t.released.map((p) => p.map((f) => f.name))).toEqual([["logo.gif"]]);
+  });
+
   it("holds a failed model's pictures until it is removed", async () => {
     const t = setup();
     const [id] = t.drop([file("a.gltf"), file("wood.png")]);

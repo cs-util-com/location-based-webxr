@@ -35,6 +35,7 @@ import {
   checkGlbInert,
   checkImageWithinCap,
   TOUR_MAX_IMAGE_PIXELS,
+  tourMediaTypeOf,
 } from "gps-plus-slam-app-framework/ar/tour-media";
 import { DEFAULT_ARCHIVE_LIMITS } from "gps-plus-slam-app-framework/storage";
 import {
@@ -78,8 +79,13 @@ export type RepackResult =
       /** The given files the model names, besides the `.gltf` itself:
        *  each one it carries, and each picture file it left out with a
        *  note (that note is the file's one message, so a caller neither
-       *  names it as unused nor adds it on its own). */
+       *  names it as unused nor adds it on its own), except a kind a tour
+       *  shows on its own, which is in `shownAlone`. */
       readonly used: readonly string[];
+      /** The given picture files it left out whose kind a tour shows on
+       *  its own (a GIF): the note says the model does not carry it, and a
+       *  loose one is still added on its own, so it is not lost. */
+      readonly shownAlone: readonly string[];
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -136,6 +142,8 @@ interface Context {
   readonly resolve: ReturnType<typeof referenceResolver>;
   readonly limits: RepackLimits;
   readonly used: Set<string>;
+  /** Left-out picture files a tour shows on its own (`shownAlone`). */
+  readonly shownAlone: Set<string>;
   /** What was left out or guessed, in words. */
   readonly notes: string[];
   /** Bytes of data taken so far, against `limits.maxBytes`. */
@@ -349,6 +357,12 @@ function readImages(
       return leaveOut(note.unreadablePicture(label), fetched.file);
     }
     if (!sniffed.embeddable) {
+      // A kind the tour shows on its own (a GIF) stays out of `used`, so a
+      // loose one is still added on its own.
+      if (tourMediaTypeOf(sniffed.type)?.kind === "image") {
+        if (fetched.file !== null) ctx.shownAlone.add(fetched.file);
+        return leaveOut(note.unsupportedPicture(label, SHOWN));
+      }
       return leaveOut(note.unsupportedPicture(label, SHOWN), fetched.file);
     }
     const cap = checkImageWithinCap(fetched.bytes, ctx.limits.maxImagePixels);
@@ -500,6 +514,7 @@ export function repackGltf(
     resolve: referenceResolver([...files.keys()]),
     limits: { ...DEFAULT_REPACK_LIMITS, ...limits },
     used: new Set(),
+    shownAlone: new Set(),
     notes: [],
     budget: 0,
   };
@@ -563,5 +578,11 @@ function repack(ctx: Context): RepackResult {
     maxImagePixels: ctx.limits.maxImagePixels,
   });
   if (!inert.ok) throw new Refusal(refusal.notInert(ctx.model, inert.reason));
-  return { ok: true, glb, notes: ctx.notes, used: [...ctx.used] };
+  return {
+    ok: true,
+    glb,
+    notes: ctx.notes,
+    used: [...ctx.used],
+    shownAlone: [...ctx.shownAlone],
+  };
 }
