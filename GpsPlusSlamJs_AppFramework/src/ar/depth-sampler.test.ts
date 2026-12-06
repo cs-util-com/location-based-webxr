@@ -402,7 +402,7 @@ describe('DepthSampler', () => {
      * acquired at most ONCE per *emitted* sample — never per frame or per
      * point — because acquisition is a GPU-stall blit+readback; (2) the
      * `rgb` recording option must actually gate the work (a dead knob here
-     * silently burns GPU time, the Iter-6 lesson in reverse); (3) every
+     * silently burns GPU time); (3) every
      * failure path (no callback, null lookup, throwing callback, null per
      * point) degrades to color-less points, never a crash in the XR frame
      * loop.
@@ -463,7 +463,7 @@ describe('DepthSampler', () => {
       const sample = vi.mocked(callbacks.onSampleCaptured).mock.calls[0][0];
       expect(sample.points[0].rgb).toBeUndefined();
       // The field must be ABSENT, not undefined, so persisted JSON is
-      // identical to the pre-Iter-8 format.
+      // identical to the format from before per-point color.
       expect('rgb' in sample.points[0]).toBe(false);
     });
 

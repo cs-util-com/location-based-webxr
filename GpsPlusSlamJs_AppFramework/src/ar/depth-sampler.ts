@@ -52,12 +52,11 @@ export interface DepthSamplerCallbacks {
    */
   onDepthUnavailable?: (() => void) | undefined;
   /**
-   * Lazily acquire a camera-color lookup for the CURRENT XR frame.
-   *  Invoked at most once per *emitted*
-   * sample (never per frame or per point — acquisition is a GPU-stall
-   * blit+readback) and only while `config.rgb` is true. Returning `null`
-   * (or throwing) yields color-less points; the returned lookup is used
-   * synchronously within the same frame callback.
+   * Lazily acquire a camera-color lookup for the CURRENT XR frame. Invoked at
+   * most once per *emitted* sample (never per frame or per point — acquisition
+   * is a GPU-stall blit+readback) and only while `config.rgb` is true.
+   * Returning `null` (or throwing) yields color-less points; the returned
+   * lookup is used synchronously within the same frame callback.
    */
   acquireRgbLookup?: () => RgbLookup | null;
 }
@@ -427,8 +426,9 @@ export class DepthSampler {
         // Sample depth at this position
         const depthM = depthInfo.getDepthInMeters(screenX, screenY);
 
-        // Spread keeps `rgb` ABSENT (not `undefined`) when there is no
-        // color, so persisted JSON stays identical to the pre-Iter-8 format
+        // Spread keeps `rgb` ABSENT (not `undefined`) when there is no color,
+        // so persisted JSON stays identical to the format from before per-point
+        // color
         const rgb = rgbLookup?.(screenX, screenY);
         points.push({
           screenX,

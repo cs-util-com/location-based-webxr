@@ -98,14 +98,14 @@ export const DEFAULT_OCCUPANCY_CELL_SIZE_M = 0.16;
 export const DEFAULT_OCCUPANCY_MIN_OBSERVATIONS = 2;
 
 /**
- * Per-cell state, deliberately FLAT
- * (to cut long-session heap and GC cost): one plain object with eight scalar fields instead of the former
- * `{ cell, posSum: [..], colorSum: [..] }` shape (~5 heap objects per cell,
- * ~201 B/cell measured on 2026-06-30). The cell coordinates are
- * NOT stored — `cellKey` is bijective, so every tuple a public API returns is
- * recovered via {@link unpackCellKey}. At ~100k cells after a 5-minute walk
- * this roughly halves the grid's long-lived heap and, more importantly, the
- * old-generation GC mark workload that reads as creeping jank.
+ * Per-cell state, deliberately FLAT (to cut long-session heap and GC cost): one
+ * plain object with eight scalar fields instead of the former `{ cell, posSum:
+ * [..], colorSum: [..] }` shape (~5 heap objects per cell, ~201 B/cell measured
+ * on 2026-06-30). The cell coordinates are NOT stored — `cellKey` is bijective,
+ * so every tuple a public API returns is recovered via {@link unpackCellKey}.
+ * At ~100k cells after a 5-minute walk this roughly halves the grid's
+ * long-lived heap and, more importantly, the old-generation GC mark workload
+ * that reads as creeping jank.
  */
 interface CellRecord {
   /** Number of depth points observed in this cell. */
@@ -579,9 +579,9 @@ export class OccupancyGrid {
   }
 
   /**
-   * Running-average color of the cell's colored observations, or
-   * null when the cell is unknown or was only ever observed without color
-   * (rgb option off / pre-Iter-8 recordings) — consumers fall back to
+   * Running-average color of the cell's colored observations, or null when the
+   * cell is unknown or was only ever observed without color (rgb option off /
+   * recordings from before per-point color) — consumers fall back to
    * height-based coloring. Channels are rounded and clamped to 0–255.
    */
   getCellColor(cell: GridCell): RgbTuple | null {

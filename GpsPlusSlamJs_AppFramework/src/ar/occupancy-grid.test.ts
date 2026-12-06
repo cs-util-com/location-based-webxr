@@ -46,7 +46,7 @@ function makeSample(
 
 /**
  * Build a single-cell sample (center-screen point) carrying an optional
- * per-point color — the Iter-8 RGB voxel-coloring shape.
+ * per-point color — the RGB voxel-coloring shape.
  */
 function makeColoredSample(
   cameraPos: Vector3,

@@ -1,6 +1,7 @@
 # Process references left in `src/ar/`
 
-- **Status:** done. Comments, sidecars and test titles under `src/ar/` no
+- **Status:** process labels done; dated design-doc names left (below).
+  Comments, sidecars and test titles under `src/ar/` no
   longer carry finding numbers, milestone or polish-round names, decision
   codes or plan section signs. Each fact stays in plain words; where a value
   rested on a decision, the comment now gives the reason or the date. Paths
@@ -19,8 +20,13 @@
     the camera frame source as the single cadence `owner`, and
     "mode-finding" in the rotation mean;
   - math symbols and outside version numbers: `P00`/`P11`, `G1`/`G2`/`G12`,
-    `P0`, three.js `r184`/`r158` and three.js issue 33404;
-  - references to a dated design doc by name ("QR perf plan 2026-09-23"),
-    which a reader can find in the docs folder.
+    `P0`, three.js `r184`/`r158` and three.js issue 33404.
+- **What is left, and why:** names of dated design docs ("QR perf plan
+  2026-09-23", `2026-06-14-0009-webxr-depth-occlusion-plan.md`). Across
+  `src/ar/` and `src/utils/qr-payload/` they name 32 distinct docs, and 31
+  of them are not in this repository, so a reader cannot follow them either.
+  This sweep left them alone: it covered process labels, and a doc name is
+  a pointer outside the repo, a separate class with its own guard. The next
+  step is one pass that replaces each name with the fact it stood for.
 - **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
   follow none of these labels.

@@ -587,11 +587,11 @@ function recordedSightings(
 
 /**
  * The alignment the SHIPPED path mints this code through (the first mature
- * alignment, a3, at 40 m since 2026-10-04): the Recorder's feeder reports every detection and every
- * alignment change to `createQrMintAlignmentTracker`, in time order, and
- * the save asks it with the alignment at save as the live one. Each fix is
- * reported before a detection at the same instant, because a detection
- * reads the newest fix at or before it (`fixAt`).
+ * alignment, a3, at 40 m since 2026-10-04): the Recorder's feeder reports every
+ * detection and every alignment change to `createQrMintAlignmentTracker`, in
+ * time order, and the save asks it with the alignment at save as the live one.
+ * Each fix is reported before a detection at the same instant, because a
+ * detection reads the newest fix at or before it (`fixAt`).
  */
 function shippedMintAlignment(
   rec: Recording,

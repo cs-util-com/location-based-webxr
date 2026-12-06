@@ -18,26 +18,26 @@
  * 2. **Which alignment?** ONE for every sighting: the one the caller passes
  *    as `currentAlignment` when it is in their odometry segment, else the
  *    newest sighting's own snapshot. The caller decides which (decided
- *    2026-10-02, `qr-mint-alignment-tracker.ts`): the
- *    FIRST MATURE alignment (40 m of session GPS extent, lowered from 80 m on 2026-10-04 so short walks mature) at or after the
- *    code's last sighting; before maturity the alignment at save, or the one
- *    the code's segment closed with. This superseded the per-sighting rule (each sighting
- *    through the alignment as it stood AT that sighting): a sighting taken
- *    before the alignment had any walk behind it carries an arbitrary yaw,
- *    and through it a recording that started at the code minted a heading
- *    72 degrees off p50 and a position 2.9 m off p50, against 1.0-4.9
- *    degrees from 30 m walks up (7-10 at 15 m) and 1.3 m through a matured
- *    alignment (`qr-anchor-mint.start-at-code.test.ts`). It also superseded
- *    the alignment at save for every code (a2, shipped for one day), under
- *    which a code seen mid-recording and then walked away from inherited all
- *    SLAM drift after its sighting: 8.6 m p50 at 500 m with 1 % and 1 degree
- *    per 100 m, against 1.1-1.7 m through the first mature alignment (the
- *    same file, `left`).
+ *    2026-10-02, `qr-mint-alignment-tracker.ts`): the FIRST MATURE alignment
+ *    (40 m of session GPS extent, lowered from 80 m on 2026-10-04 so short
+ *    walks mature) at or after the code's last sighting; before maturity the
+ *    alignment at save, or the one the code's segment closed with. This
+ *    superseded the per-sighting rule (each sighting through the alignment as
+ *    it stood AT that sighting): a sighting taken before the alignment had any
+ *    walk behind it carries an arbitrary yaw, and through it a recording that
+ *    started at the code minted a heading 72 degrees off p50 and a position 2.9
+ *    m off p50, against 1.0-4.9 degrees from 30 m walks up (7-10 at 15 m) and
+ *    1.3 m through a matured alignment
+ *    (`qr-anchor-mint.start-at-code.test.ts`). It also superseded the alignment
+ *    at save for every code (a2, shipped for one day), under which a code seen
+ *    mid-recording and then walked away from inherited all SLAM drift after its
+ *    sighting: 8.6 m p50 at 500 m with 1 % and 1 degree per 100 m, against
+ *    1.1-1.7 m through the first mature alignment (the same file, `left`).
  *
  * 3. **How are they combined?** The position is a recency-weighted median,
- *    the rotation a robust unweighted average. The weighting is what is left
- *    of the per-sighting rule, and its original reason (a later sighting carried a later,
- *    better alignment) went with the per-sighting alignment: with one
+ *    the rotation a robust unweighted average. The weighting is what is left of
+ *    the per-sighting rule, and its original reason (a later sighting carried a
+ *    later, better alignment) went with the per-sighting alignment: with one
  *    alignment it only prefers the later viewpoints, which also carry more
  *    drift. On the start-at-code sweep it changes nothing measurable (a 1e9 s
  *    half-life gives the same p50 to 0.1 m and 0.1 degrees), so it stays,
@@ -81,8 +81,9 @@ export const DEFAULT_MAX_FIXED_ROTATION_SPREAD_DEG = 15;
 export const DEFAULT_RECENCY_HALF_LIFE_S = 60;
 
 /**
- * GPS extent (m) of the alignment a code is composed through below which
- * the level is saved but marked `headingUncertain` (saved, because refusing it would lose a short session).
+ * GPS extent (m) of the alignment a code is composed through below which the
+ * level is saved but marked `headingUncertain` (saved, because refusing it
+ * would lose a short session).
  *
  * Measured (`qr-anchor-mint.start-at-code.test.ts`, `extent` sweep: a
  * recording that starts at the code, 3 looks, out-and-back walks of 0-30 m,

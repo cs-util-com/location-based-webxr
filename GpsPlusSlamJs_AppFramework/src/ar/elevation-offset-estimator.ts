@@ -209,7 +209,10 @@ const CONFIDENCE_SATURATION_TICK_MASS = 10;
  * confidence (see the hold branch in `feed`), it does not flap to null.
  */
 const MIN_OUTPUT_WEIGHT = 2;
-/** Threshold multiplier while the horizontal extent is small (DEC: halves). */
+/**
+ * Threshold multiplier while the horizontal extent is small: it halves the
+ * threshold, because a climb on the spot has no horizontal walk behind it.
+ */
 const SMALL_EXTENT_THRESHOLD_FACTOR = 0.5;
 /**
  * Leading-reference length for the CUSUM baseline, ticks. The median of

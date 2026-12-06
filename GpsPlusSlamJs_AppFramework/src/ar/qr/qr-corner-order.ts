@@ -16,10 +16,10 @@ import type { RgbaImage } from './qr-frontend.js';
 type Quad = [Point2, Point2, Point2, Point2];
 
 /**
- * Where a detection's corner order came from (so a field test can tell a confidently wrong order from a fallback):
- * the finder patterns (`confident`), the canonicaliser's chain (the
- * code's last known order, carried from frame to frame), or the
- * detector's own (image) order.
+ * Where a detection's corner order came from (so a field test can tell a
+ * confidently wrong order from a fallback): the finder patterns (`confident`),
+ * the canonicaliser's chain (the code's last known order, carried from frame to
+ * frame), or the detector's own (image) order.
  */
 export type CornerOrderSource = 'finder' | 'memory' | 'native';
 

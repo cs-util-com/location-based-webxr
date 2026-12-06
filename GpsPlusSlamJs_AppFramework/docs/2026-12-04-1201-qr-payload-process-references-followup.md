@@ -1,6 +1,7 @@
 # Process references left in `src/utils/qr-payload/`
 
-- **Status:** done. Comments, sidecars and test titles under
+- **Status:** process labels done; dated design-doc names left (below).
+  Comments, sidecars and test titles under
   `src/utils/qr-payload/` no longer carry decision codes, benchmark phase,
   hypothesis, milestone, polish-round or review-finding labels, or plan
   section signs. Each fact stays in plain words; where a value rested on a
@@ -11,7 +12,9 @@
   - RFC 4648 section signs, which point at a public standard;
   - the benchmark's candidate and corpus names (`A0`-`A7`, `C1`-`C5`):
     they are keys in the benchmark's code and its results table, not
-    process labels;
-  - references to a dated design doc by name ("QR-pose plan 2026-08-25").
+    process labels.
+- **What is left, and why:** names of dated design docs ("QR-pose plan
+  2026-08-25") that are not in this repository; the `src/ar/` note counts
+  them for both directories and says why this sweep left them.
 - **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
   follow none of these labels.

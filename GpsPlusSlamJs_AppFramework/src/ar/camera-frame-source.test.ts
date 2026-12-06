@@ -2,9 +2,10 @@
  * Tests for CameraFrameSource — the throttled RGBA capturer.
  *
  * Why these tests matter:
- * - The whole point of the camera-frame source is that the camera-frame blit runs at the DETECTION
- *   cadence, not per render frame. The "performance regression" test below pins
- *   that: it would fail loudly if a change reverted to per-frame capturing.
+ * - The whole point of the camera-frame source is that the camera-frame blit
+ *   runs at the DETECTION cadence, not per render frame. The "performance
+ *   regression" test below pins that: it would fail loudly if a change reverted
+ *   to per-frame capturing.
  * - The throttle must be deterministic (driven by the injected frame timestamp)
  *   and a capture failure must degrade gracefully, never throw into the frame
  *   loop.

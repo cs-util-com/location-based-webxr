@@ -768,11 +768,12 @@ export interface SessionFeatureOptions {
  * Build XR session init options.
  * Extracted as a pure function for testability.
  *
- * Exported for unit testing only (surface reduction, following the 2026-07-10 code-health precedent):
- * production code reaches this exclusively through {@link initAR}; the export
- * exists so `webxr-session.test.ts` can pin the full session-negotiation
- * matrix (isolation flags × session features) without mocking a renderer and
- * `navigator.xr` for every combination. Not re-exported by the ar/ barrel.
+ * Exported for unit testing only (surface reduction, following the 2026-07-10
+ * code-health precedent): production code reaches this exclusively through
+ * {@link initAR}; the export exists so `webxr-session.test.ts` can pin the full
+ * session-negotiation matrix (isolation flags × session features) without
+ * mocking a renderer and `navigator.xr` for every combination. Not re-exported
+ * by the ar/ barrel.
  *
  * @param rootElement - The DOM element for DOM overlay
  * @param isolationOptions - Crash-isolation diagnostic flags (DOM overlay,
@@ -1411,10 +1412,9 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     imageManager.onFrame(time);
   }
 
-  // Check if we need to sample depth. The provider is lazy
-  // the sampler only invokes it when a sample is due, so the
-  // getDepthInformation + wrap cost is paid ~1×/interval instead of every
-  // render frame.
+  // Check if we need to sample depth. The provider is lazy: the sampler only
+  // invokes it when a sample is due, so the getDepthInformation + wrap cost is
+  // paid ~1×/interval instead of every render frame.
   const { sampler: depthSampler } = activeSession.depth;
   if (depthSampler) {
     depthSampler.onFrame(time, () => getDepthInfoFromFrame(frame, pose));
