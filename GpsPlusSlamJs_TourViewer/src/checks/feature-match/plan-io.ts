@@ -357,6 +357,9 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
       const name = zipNameOf(state(), savedAt);
       // Right after a load the stored log and results may not be back yet.
       await fm.restore();
+      // The counts the end view tells what the zip lacks by: from the
+      // state packed here, with the results the restore brought back.
+      store.dispatch(A.runZipCounted());
       const zip = await packRun(state(), name, savedAt);
       const saved = await downloadBlob(zip, name, ZIP_FILE_TYPE);
       if (saved) {

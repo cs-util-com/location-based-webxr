@@ -668,14 +668,18 @@ const planCase =
     // read the stored photos back, which drops a lost one: when a pair goes,
     // its counts are taken again, so they never name a pair the plan lacks.
     if (s.runZip.phase === "preparing" && droppedPair(before, next)) {
-      const p = measureProgress(s);
-      s.runZip = {
-        ...s.runZip,
-        missing: p.total - p.done - p.failed,
-        done: p.done,
-      };
+      s.runZip = { ...s.runZip, ...zipCounts(s) };
     }
   };
+
+/**
+ * The counts a zip keeps: the ready pairs neither done nor failed (their
+ * results are not in it) and the results done.
+ */
+function zipCounts(s: Draft): { missing: number; done: number } {
+  const p = measureProgress(s);
+  return { missing: p.total - p.done - p.failed, done: p.done };
+}
 
 /** A ready pair of `before` is not one of `next`. */
 function droppedPair(before: RunPlan, next: RunPlan): boolean {
@@ -993,13 +997,25 @@ const slice = createSlice({
       }
       s.busy = "saving";
       s.guided = { ...s.guided, count: null };
-      const p = measureProgress(s);
       s.runZip = {
         phase: "preparing",
         text: "Packing the photos. Keep this page open.",
-        missing: p.total - p.done - p.failed,
-        done: p.done,
+        ...zipCounts(s),
       };
+    },
+    /**
+     * The zip reads the state it packs: its counts are taken from that
+     * state (the stored results read back since the start are in it).
+     * Only while the zip is in preparation.
+     */
+    runZipCounted(s: Draft) {
+      if (s.runZip.phase !== "preparing") {
+        return;
+      }
+      const c = zipCounts(s);
+      if (c.missing !== s.runZip.missing || c.done !== s.runZip.done) {
+        s.runZip = { ...s.runZip, ...c };
+      }
     },
     /** The zip was saved, failed, or not saved ("idle": the dialog was closed). */
     runZipEnded(

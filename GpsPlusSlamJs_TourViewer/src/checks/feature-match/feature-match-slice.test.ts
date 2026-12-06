@@ -435,6 +435,28 @@ describe("Download all", () => {
     expect(run([A.planMoved(3)], going).runZip).toEqual(going.runZip);
   });
 
+  // Why: the zip packs the state it reads once the stored results are
+  // back; its counts come from that state, so a result read back after
+  // the start counts as in the zip. Outside a zip in preparation, or with
+  // nothing new, the state stays the very same object.
+  it("takes the counts from the state the zip packs", () => {
+    const pair = run(
+      [A.restoreFinished({ stored: [], results: {}, log: [] })],
+      withPair(),
+    );
+    expect(featureMatchReducer(pair, A.runZipCounted())).toBe(pair);
+    const going = run([A.runZipStarted()], pair);
+    expect(featureMatchReducer(going, A.runZipCounted())).toBe(going);
+    const [key] = [...planResultKeys(going.plan).keys()];
+    const back = run([A.resultStored({ key: key!, text: "ok" })], going);
+    expect(back.runZip).toEqual(going.runZip);
+    expect(run([A.runZipCounted()], back).runZip).toEqual({
+      ...going.runZip,
+      missing: 0,
+      done: 1,
+    });
+  });
+
   // Why: a result done when the zip started and then dropped with its
   // photo would leave `done` too high, so the full zip offered once
   // measuring ends would count one result too few.

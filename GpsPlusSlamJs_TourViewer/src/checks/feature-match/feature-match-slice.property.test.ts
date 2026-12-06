@@ -9,6 +9,7 @@ import {
   flatPhase,
   initialFeatureMatchState,
   measureProgress,
+  planResultKeys,
   type FeatureMatchAction,
   type FeatureMatchState,
 } from "./feature-match-slice";
@@ -41,8 +42,49 @@ const planPhoto = fc.record({
 
 const SHOTS = ["light-s1/L1", "light-s1/L2", "light-s1/L3", "flat-s1/F1"];
 
+/** An action, or one made from the state it is applied to. */
+type Step = FeatureMatchAction | ((s: FeatureMatchState) => FeatureMatchAction);
+
+/** Every state on the way, a step made from the state before it. */
+const stepStates = (steps: readonly Step[]): FeatureMatchState[] => {
+  const out = [start()];
+  for (const step of steps) {
+    const s = out.at(-1) ?? start();
+    out.push(
+      featureMatchReducer(s, typeof step === "function" ? step(s) : step),
+    );
+  }
+  return out;
+};
+
+/** The i-th ready pair's result key (wrapping), or a key no pair has. */
+const keyAt = (s: FeatureMatchState, i: number): string => {
+  const keys = [...planResultKeys(s.plan).keys()];
+  return keys[i % Math.max(1, keys.length)] ?? "no-pair";
+};
+
+/** Results of the ready pairs, measured or read back by the restore. */
+const resultStep: fc.Arbitrary<Step> = fc.oneof(
+  fc
+    .nat(3)
+    .map(
+      (i) => (s: FeatureMatchState) =>
+        A.resultStored({ key: keyAt(s, i), text: "ok" }),
+    ),
+  fc.nat(3).map(
+    (i) => (s: FeatureMatchState) =>
+      A.restoreFinished({
+        stored: [],
+        results: {
+          [keyAt(s, i)]: { status: "done", text: "ok", persisted: true },
+        },
+        log: [],
+      }),
+  ),
+);
+
 /** Every action of runs, saves and shot photos, valid or not. */
-const busyAction: fc.Arbitrary<FeatureMatchAction> = fc.oneof(
+const busyAction: fc.Arbitrary<Step> = fc.oneof(
   fc
     .record({ shot: fc.constantFrom(...SHOTS), photo: planPhoto })
     .map((p) => A.planShotTaken(p)),
@@ -53,10 +95,12 @@ const busyAction: fc.Arbitrary<FeatureMatchAction> = fc.oneof(
   fc.string({ maxLength: 4 }).map((t) => A.runProgressed(t)),
   fc.constant(A.runFinished({ text: "done" })),
   fc.constant(A.runZipStarted()),
+  fc.constant(A.runZipCounted()),
   fc
     .constantFrom("idle" as const, "saved" as const, "failed" as const)
     .map((phase) => A.runZipEnded({ phase, text: phase })),
   fc.constant(A.planReset()),
+  resultStep,
 );
 
 describe("one run or save at a time, properties", () => {
@@ -64,8 +108,8 @@ describe("one run or save at a time, properties", () => {
   // a user can produce must keep them.
   it("keeps busy, the run kind and the zip consistent", () => {
     fc.assert(
-      fc.property(fc.array(busyAction, { maxLength: 40 }), (actions) => {
-        for (const s of states(actions)) {
+      fc.property(fc.array(busyAction, { maxLength: 40 }), (steps) => {
+        for (const s of stepStates(steps)) {
           expect(s.busy === "running").toBe(s.running !== null);
           // "saving" is exactly the run zip in preparation.
           expect(s.busy === "saving").toBe(s.runZip.phase === "preparing");
@@ -76,9 +120,60 @@ describe("one run or save at a time, properties", () => {
           expect(z.phase !== "preparing" || m <= measureProgress(s).total).toBe(
             true,
           );
+          // The results the zip holds are results this plan still has, so
+          // the results done since never count below zero.
+          expect(
+            z.phase !== "preparing" || z.done <= measureProgress(s).done,
+          ).toBe(true);
           expect(z.phase !== "idle" || z.text !== "" || m === 0).toBe(true);
         }
       }),
+    );
+  });
+
+  /** Only valid photos, lost photos, the zip and results: pairs come and go while a zip is prepared. */
+  const zipStep: fc.Arbitrary<Step> = fc.oneof(
+    fc
+      .record({
+        shot: fc.constantFrom(...SHOTS),
+        id: fc.constantFrom("p1", "p2", "p3"),
+      })
+      .map(({ shot, id }) =>
+        A.planShotTaken({
+          shot,
+          photo: {
+            id,
+            width: 640,
+            height: 480,
+            source: { width: 1920, height: 1080 },
+            greyMean: 120,
+          },
+        }),
+      ),
+    fc.constantFrom(...SHOTS).map((s) => A.planShotLost(s)),
+    fc.constant(A.runZipStarted()),
+    fc.constant(A.runZipCounted()),
+    fc.constant(A.runZipEnded({ phase: "saved", text: "saved" })),
+    resultStep,
+  );
+
+  // Why: the end view says what a saved zip lacks from the counts it
+  // keeps; a pair dropped or a result read back while the zip is prepared
+  // must never leave them naming pairs or results the plan does not have.
+  it("keeps the zip's counts within the plan while it is prepared", () => {
+    fc.assert(
+      fc.property(fc.array(zipStep, { maxLength: 20 }), (steps) => {
+        for (const s of stepStates(steps)) {
+          const z = s.runZip;
+          const p = measureProgress(s);
+          // The pairs it counts are this plan's, its results this plan's.
+          expect(
+            z.phase !== "preparing" ||
+              (z.missing + z.done <= p.total && z.done <= p.done),
+          ).toBe(true);
+        }
+      }),
+      { numRuns: 1000 },
     );
   });
 });

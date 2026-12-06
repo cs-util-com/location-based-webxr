@@ -103,7 +103,9 @@ add after a surprise.
 - Download all counted the pairs not yet measured when it started, then
   awaited the read-back of the stored photos, which drops a photo the
   browser no longer holds. The zip packed the smaller plan while the count
-  still named the dropped pair. A random-action property found it on one
-  seed in a few thousand runs.
-- Rule: state an async job counts at its start is taken again when an
-  action the job itself awaits changes what it counts.
+  still named the dropped pair; the same read-back also brings back stored
+  results the zip packs while the count said it lacked them. A
+  random-action property found the first on one seed in a few thousand
+  runs.
+- Rule: an async job counts what it holds at the moment it reads the
+  state it works on, not at its start.
