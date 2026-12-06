@@ -14,6 +14,13 @@
   (the recorder's `CameraFollower`); with the default parent (the camera)
   the map turns with the head.
 
+- **Heading-up mode no longer draws the heading line on the user dot.**
+  `LeafletMapOverlay` passes `showUserHeading: false` to `drawMapData`
+  while heading-up is on, and redraws when `setHeadingUpEnabled()` switches
+  the mode; north-up keeps the line. The line holds the heading of the last
+  GPS fix, while straight ahead on a heading-up map already is the live
+  heading, so the line lagged every turn between fixes.
+
 - **Replay no longer paces the RecorderApp's `refPoints/addRefPointEntry`
   by itself.** `extractActionTimestamp` returns `null` for that action, so
   a `ReplayEngine` or `startReplaySession` without a `timestampOf` replays
@@ -50,6 +57,9 @@
   branch and commit previews included, and production's absolute URL on a
   dev host. The Tour Viewer and the RecorderApp's QR level source use it,
   so Drive-hosted QR levels now load on a preview.
+- **`drawMapData` option `showUserHeading`** (on by default): `false`
+  draws the user dot without its view-direction line. The heading-up
+  `LeafletMapOverlay` turns it off.
 
 - **Revisit correction** (experimental): corrects the drift of the raw
   odometry when the camera comes back to a place seen earlier, from the
