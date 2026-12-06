@@ -354,13 +354,16 @@
           data out" in the editor's "Done editing" dialog takes it out of the
           tour file. A photo you take with the camera is saved as a new image
           that holds no location or other EXIF data. A picture file you add
-          keeps what it holds, which can include where and when a photo was
-          taken, until the editor has made it smaller: the smaller copy is a new
-          image without that data. A picture the editor keeps as it is keeps
-          whatever it holds: an animated GIF, one whose smaller copy would not
-          be small enough, a character's picture, one you chose to keep as the
-          original, or one the editor could not make smaller (for example a file
-          it cannot read, or a browser that cannot write the smaller format).
+          (JPEG, PNG, WebP, GIF or AVIF) is stored without where and when it
+          was taken and without its other metadata (EXIF, XMP, IPTC, comments
+          and text) from the moment it comes in, also when the editor keeps it
+          as it is rather than making it smaller; only a note of which way up
+          a photo stands is kept. A picture file the editor cannot read to its
+          end is not added. This takes out the metadata, not what the picture
+          shows, and not data hidden in its pixels. A 3D model file you add is
+          kept as it is, with any pictures and data inside it, and a tour saved
+          by an earlier version of the editor can still hold pictures with
+          their metadata.
         </p>
 
         <h3 id="privacy-recorder">Recorder (/recorder/)</h3>
@@ -506,7 +509,7 @@
              agree. The date is not set at build time: a build changes
              nothing a reader is told. -->
         <p class="updated" data-testid="last-updated">
-          Last updated: 2026-12-05.
+          Last updated: 2026-12-06.
         </p>
       </section>
     </main>

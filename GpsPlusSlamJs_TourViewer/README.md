@@ -55,6 +55,13 @@ nothing of it goes into the tour file. Opening that tour again offers
 "Show the scan again", which asks the browser to let the page read the
 file once more; a file moved or deleted since is said, and forgotten.
 
+A picture file brought into the tour (JPEG, PNG, WebP, GIF, AVIF) loses
+its metadata as it comes in, before anything stores it: where and when it
+was taken, the camera's other notes, comments and text. Its image data
+stays byte for byte; a photo that must be turned keeps only that one tag.
+A picture the editor cannot read to its end is refused in words
+(`src/editor/picture-metadata.ts`).
+
 ## The creator's setup, step by step
 
 1. **How do you want to start?** - four answers, and a tap only routes:

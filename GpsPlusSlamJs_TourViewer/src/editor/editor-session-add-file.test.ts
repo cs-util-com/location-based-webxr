@@ -18,6 +18,7 @@ import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import { readStoredEntryBytes } from "gps-plus-slam-app-framework/test-utils/zip-central-directory";
 import { describe, expect, it, vi } from "vitest";
+import { pngBlob } from "../test-support/png-blob.js";
 
 import { editorStore } from "../test-support/editor-store.js";
 import { stationIdOf, tourOf } from "../test-support/tour-of.js";
@@ -53,17 +54,10 @@ const MANIFEST: TourManifest = parseTourManifest(
   JSON.parse(serializeTourManifest(tourOf([ESSAY]))),
 );
 
-/** A PNG's header bytes (what the picture's size is read from). */
-function png(width: number, height: number): Blob {
-  const out = new Uint8Array(33);
-  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const view = new DataView(out.buffer);
-  view.setUint32(8, 13);
-  out.set(new TextEncoder().encode("IHDR"), 12);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return new Blob([out]);
-}
+/** A whole PNG of that size (header and end chunk, checksums right):
+ * the editor reads a picture's size from its header and takes out its
+ * metadata, refusing a file it cannot read to the end. */
+const png = pngBlob;
 
 async function openedTour(): Promise<TourSession> {
   const zip = await packFilesAsZip([

@@ -1,0 +1,730 @@
+/**
+ * Picture files with metadata, built from bytes for the tests of the
+ * metadata strip (`editor/picture-metadata.ts`) and of the paths that
+ * bring a picture into a tour. No real photo: every file is assembled
+ * here, its image data is filler of the right shape, and every metadata
+ * block (Exif GPS, XMP, IPTC, text chunks, comments, unknown chunks, the
+ * bytes after a file's end) carries the text `SECRET`, so a test asks one
+ * question of any output: does `SECRET` survive?
+ *
+ * `imageDataOf` is the tests' own reader of the parts a decoder draws
+ * from (JPEG tables, frame and scans; PNG header, palette and data; WebP
+ * bitstreams; GIF images): a strip must leave them byte-identical. It is
+ * written apart from the strip on purpose, so the two do not share a bug.
+ */
+import { crc32 } from "../characters/png-text.js";
+
+/** The text every metadata block of these files holds. */
+const SECRET = "SECRET-PLACE";
+
+type Bytes = Uint8Array<ArrayBuffer>;
+type Part = Uint8Array | readonly number[];
+
+const latin1 = (text: string): number[] =>
+  [...text].map((c) => c.charCodeAt(0) & 0xff);
+
+export function concat(...parts: readonly Part[]): Bytes {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+const be16 = (v: number): number[] => [(v >>> 8) & 255, v & 255];
+const be32 = (v: number): number[] => [
+  (v >>> 24) & 255,
+  (v >>> 16) & 255,
+  (v >>> 8) & 255,
+  v & 255,
+];
+const le32 = (v: number): number[] => be32(v).reverse();
+const le24 = (v: number): number[] => [
+  v & 255,
+  (v >>> 8) & 255,
+  (v >>> 16) & 255,
+];
+
+/** Whether `bytes` still hold `SECRET` anywhere. */
+export function holdsSecret(bytes: Uint8Array): boolean {
+  const needle = latin1(SECRET);
+  outer: for (let i = 0; i + needle.length <= bytes.length; i++) {
+    for (let k = 0; k < needle.length; k++) {
+      if (bytes[i + k] !== needle[k]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- Exif
+
+export interface ExifOptions {
+  /** The Orientation tag's value; absent: no such tag. */
+  readonly orientation?: number | undefined;
+  /** Intel byte order ("II") instead of Motorola ("MM"). */
+  readonly littleEndian?: boolean;
+  /** A GPS IFD (latitude reference and an area text holding SECRET). */
+  readonly gps?: boolean;
+}
+
+/**
+ * An Exif body (a TIFF structure): IFD0 with the orientation and the GPS
+ * pointer, then the GPS IFD, then its text.
+ */
+export function exifTiff(options: ExifOptions = {}): Bytes {
+  const { orientation, littleEndian = false, gps = true } = options;
+  const u16 = (v: number) => (littleEndian ? be16(v).reverse() : be16(v));
+  const u32 = (v: number) => (littleEndian ? le32(v) : be32(v));
+  const entries: number[][] = [];
+  const ifd0Count = (orientation === undefined ? 0 : 1) + (gps ? 1 : 0) || 1;
+  const gpsAt = 8 + 2 + ifd0Count * 12 + 4;
+  const secret = latin1(SECRET);
+  const textAt = gpsAt + 2 + 2 * 12 + 4;
+  if (orientation !== undefined) {
+    entries.push([
+      ...u16(0x0112),
+      ...u16(3),
+      ...u32(1),
+      ...u16(orientation),
+      0,
+      0,
+    ]);
+  }
+  if (gps) entries.push([...u16(0x8825), ...u16(4), ...u32(1), ...u32(gpsAt)]);
+  if (entries.length === 0) {
+    // ImageDescription, so IFD0 is never empty; its text holds SECRET too.
+    entries.push([
+      ...u16(0x010e),
+      ...u16(2),
+      ...u32(secret.length),
+      ...u32(gpsAt),
+    ]);
+  }
+  const ifd0 = [...u16(entries.length), ...entries.flat(), ...u32(0)];
+  const gpsIfd = gps
+    ? [
+        ...u16(2),
+        ...u16(0x0001),
+        ...u16(2),
+        ...u32(2),
+        0x4e,
+        0,
+        0,
+        0,
+        ...u16(0x001c),
+        ...u16(7),
+        ...u32(secret.length),
+        ...u32(textAt),
+        ...u32(0),
+      ]
+    : [];
+  return concat(
+    littleEndian ? [0x49, 0x49] : [0x4d, 0x4d],
+    u16(42),
+    u32(8),
+    ifd0,
+    gpsIfd,
+    secret,
+  );
+}
+
+const XMP_PACKET = latin1(
+  `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:Description exif:GPSLatitude="${SECRET}"/></x:xmpmeta>`,
+);
+
+// ---------------------------------------------------------------- JPEG
+
+export interface JpegOptions {
+  readonly width?: number;
+  readonly height?: number;
+  /** An Exif APP1 with this body (`exifTiff`). */
+  readonly exif?: Uint8Array | undefined;
+  readonly jfif?: boolean;
+  readonly xmp?: boolean;
+  /** A Photoshop APP13 (IPTC). */
+  readonly iptc?: boolean;
+  readonly comment?: boolean;
+  readonly icc?: boolean;
+  readonly adobe?: boolean;
+  /** An APPn of a camera vendor (APP6 here). */
+  readonly vendor?: boolean;
+  /** A Multi-Picture APP2. */
+  readonly mpf?: boolean;
+  /** How many scans (a progressive file has several); default 1. */
+  readonly scans?: number;
+  /** Bytes after the end marker (a motion photo's video). */
+  readonly trailer?: boolean;
+  /** Fill bytes (0xFF) before a marker. */
+  readonly fill?: boolean;
+  /** Metadata between two scans (allowed by the format). */
+  readonly metadataBetweenScans?: boolean;
+  /** Filler image data: the same seed gives the same bytes. */
+  readonly seed?: number;
+}
+
+function segment(marker: number, body: Part): number[] {
+  return [0xff, marker, ...be16(body.length + 2), ...body];
+}
+
+/** Entropy-coded filler: no 0xFF except a stuffed one and a restart. */
+function scanData(seed: number, length: number): number[] {
+  const out: number[] = [];
+  let x = seed * 2654435761 + 1;
+  for (let i = 0; i < length; i++) {
+    x = (x * 1103515245 + 12345) >>> 0;
+    out.push((x >>> 16) % 0xff);
+  }
+  return [...out, 0xff, 0x00, 0x12, 0xff, 0xd0, 0x34, 0x56];
+}
+
+/** A baseline or progressive JPEG with the asked metadata. */
+export function jpegWith(options: JpegOptions = {}): Bytes {
+  const { width = 16, height = 8, scans = 1, seed = 1 } = options;
+  const meta: number[] = [];
+  if (options.jfif !== false) {
+    meta.push(
+      ...segment(0xe0, [...latin1("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+    );
+  }
+  if (options.exif !== undefined) {
+    meta.push(...segment(0xe1, [...latin1("Exif\0\0"), ...options.exif]));
+  }
+  if (options.xmp === true) {
+    meta.push(
+      ...segment(0xe1, [
+        ...latin1("http://ns.adobe.com/xap/1.0/\0"),
+        ...XMP_PACKET,
+      ]),
+    );
+  }
+  if (options.icc === true) {
+    meta.push(
+      ...segment(0xe2, [
+        ...latin1("ICC_PROFILE\0"),
+        1,
+        1,
+        ...latin1("a colour profile"),
+      ]),
+    );
+  }
+  if (options.mpf === true) {
+    meta.push(...segment(0xe2, [...latin1("MPF\0"), ...latin1(SECRET)]));
+  }
+  if (options.vendor === true) {
+    meta.push(...segment(0xe6, [...latin1("GoPro\0"), ...latin1(SECRET)]));
+  }
+  if (options.iptc === true) {
+    meta.push(
+      ...segment(0xed, [
+        ...latin1("Photoshop 3.0\0"),
+        ...latin1(`8BIM${SECRET}`),
+      ]),
+    );
+  }
+  if (options.adobe === true) {
+    meta.push(...segment(0xee, [...latin1("Adobe"), 0, 100, 0, 0, 0, 0, 1]));
+  }
+  if (options.comment === true) meta.push(...segment(0xfe, latin1(SECRET)));
+  const fill = options.fill === true ? [0xff, 0xff] : [];
+  const dqt = segment(0xdb, [
+    0x00,
+    ...Array.from({ length: 64 }, (_, i) => (i % 50) + 1),
+  ]);
+  const sof = segment(0xc0, [
+    8,
+    ...be16(height),
+    ...be16(width),
+    3,
+    1,
+    0x22,
+    0,
+    2,
+    0x11,
+    0,
+    3,
+    0x11,
+    0,
+  ]);
+  const dht = segment(0xc4, [
+    0x00,
+    1,
+    ...Array.from({ length: 15 }, () => 0),
+    0x05,
+  ]);
+  const sos = segment(0xda, [3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 63, 0]);
+  const body: number[] = [...dqt, ...sof, ...dht];
+  for (let s = 0; s < scans; s++) {
+    if (s > 0 && options.metadataBetweenScans === true) {
+      body.push(...segment(0xfe, latin1(SECRET)));
+    }
+    if (s > 0) body.push(...dht);
+    body.push(...fill, ...sos, ...scanData(seed + s, 40 + s));
+  }
+  return concat(
+    [0xff, 0xd8],
+    meta,
+    body,
+    fill,
+    [0xff, 0xd9],
+    options.trailer === true ? latin1(`ftypmp42${SECRET}`) : [],
+  );
+}
+
+// ---------------------------------------------------------------- PNG
+
+export interface PngOptions {
+  readonly width?: number;
+  readonly height?: number;
+  /** An eXIf chunk with this body; `exifPrefixed` puts "Exif\0\0" first. */
+  readonly exif?: Uint8Array | undefined;
+  readonly exifPrefixed?: boolean;
+  /** The eXIf chunk after the image data instead of before it. */
+  readonly exifAfterData?: boolean;
+  readonly text?: boolean;
+  readonly xmp?: boolean;
+  /** ImageMagick's hex Exif in a zTXt chunk. */
+  readonly rawProfile?: boolean;
+  readonly time?: boolean;
+  /** An ancillary chunk no reader knows (a content credential, say). */
+  readonly unknown?: boolean;
+  readonly icc?: boolean;
+  /** An animated PNG (acTL, fcTL, fdAT). */
+  readonly animated?: boolean;
+  readonly trailer?: boolean;
+  readonly seed?: number;
+}
+
+export function pngChunk(type: string, data: Part): Bytes {
+  const body = concat(latin1(type), data);
+  return concat(be32(data.length), body, be32(crc32(body)));
+}
+
+/** A PNG with the asked metadata; its data chunks are filler. */
+export function pngWith(options: PngOptions = {}): Bytes {
+  const { width = 4, height = 3, seed = 1 } = options;
+  const chunks: Bytes[] = [
+    pngChunk("IHDR", [...be32(width), ...be32(height), 8, 6, 0, 0, 0]),
+  ];
+  const exif =
+    options.exif === undefined
+      ? null
+      : pngChunk(
+          "eXIf",
+          concat(
+            options.exifPrefixed === true ? latin1("Exif\0\0") : [],
+            options.exif,
+          ),
+        );
+  if (options.icc === true) {
+    chunks.push(pngChunk("iCCP", [...latin1("profile\0"), 0, 1, 2, 3]));
+  }
+  if (exif !== null && options.exifAfterData !== true) chunks.push(exif);
+  if (options.text === true)
+    chunks.push(pngChunk("tEXt", latin1(`Comment\0${SECRET}`)));
+  if (options.xmp === true) {
+    chunks.push(
+      pngChunk("iTXt", [
+        ...latin1("XML:com.adobe.xmp\0\0\0\0\0"),
+        ...XMP_PACKET,
+      ]),
+    );
+  }
+  if (options.rawProfile === true) {
+    chunks.push(
+      pngChunk("zTXt", [
+        ...latin1("Raw profile type exif\0"),
+        0,
+        ...latin1(SECRET),
+      ]),
+    );
+  }
+  if (options.time === true)
+    chunks.push(pngChunk("tIME", [7, 234, 12, 5, 10, 0, 0]));
+  if (options.unknown === true) chunks.push(pngChunk("caBX", latin1(SECRET)));
+  if (options.animated === true) {
+    chunks.push(pngChunk("acTL", [...be32(2), ...be32(0)]));
+    chunks.push(
+      pngChunk("fcTL", [
+        ...be32(0),
+        ...be32(width),
+        ...be32(height),
+        ...Array.from({ length: 14 }, () => 0),
+      ]),
+    );
+  }
+  chunks.push(pngChunk("IDAT", scanData(seed, 24)));
+  if (options.animated === true) {
+    chunks.push(
+      pngChunk("fcTL", [
+        ...be32(1),
+        ...be32(width),
+        ...be32(height),
+        ...Array.from({ length: 14 }, () => 0),
+      ]),
+    );
+    chunks.push(pngChunk("fdAT", [...be32(2), ...scanData(seed + 1, 12)]));
+  }
+  if (exif !== null && options.exifAfterData === true) chunks.push(exif);
+  chunks.push(pngChunk("IEND", []));
+  return concat(
+    [137, 80, 78, 71, 13, 10, 26, 10],
+    ...chunks,
+    options.trailer === true ? latin1(SECRET) : [],
+  );
+}
+
+// ---------------------------------------------------------------- WebP
+
+export interface WebpOptions {
+  /** The extended format (a VP8X chunk); needed for every option below. */
+  readonly extended?: boolean;
+  readonly exif?: Uint8Array | undefined;
+  readonly exifPrefixed?: boolean;
+  readonly xmp?: boolean;
+  readonly icc?: boolean;
+  readonly alpha?: boolean;
+  /** Animation frames, each with an unknown chunk inside. */
+  readonly frames?: number;
+  /** A chunk no reader knows. */
+  readonly unknown?: boolean;
+  /** A lossless bitstream (VP8L) instead of a lossy one. */
+  readonly lossless?: boolean;
+  readonly trailer?: boolean;
+  /** The bitstream's length (an odd one needs a pad byte). */
+  readonly dataLength?: number;
+  readonly seed?: number;
+}
+
+export function riffChunk(fourcc: string, data: Part): Bytes {
+  return concat(
+    latin1(fourcc),
+    le32(data.length),
+    data,
+    data.length % 2 === 1 ? [0] : [],
+  );
+}
+
+/** A WebP (simple or extended) with the asked metadata; its bitstreams
+ *  are filler. */
+export function webpWith(options: WebpOptions = {}): Bytes {
+  const { seed = 1, dataLength = 21 } = options;
+  const bitstream = riffChunk(
+    options.lossless === true ? "VP8L" : "VP8 ",
+    scanData(seed, dataLength),
+  );
+  const chunks: Bytes[] = [];
+  if (options.extended === true) {
+    const frames = options.frames ?? 0;
+    const flags =
+      (options.icc === true ? 0x20 : 0) |
+      (options.alpha === true ? 0x10 : 0) |
+      (options.exif !== undefined ? 0x08 : 0) |
+      (options.xmp === true ? 0x04 : 0) |
+      (frames > 0 ? 0x02 : 0);
+    chunks.push(riffChunk("VP8X", [flags, 0, 0, 0, ...le24(15), ...le24(7)]));
+    if (options.icc === true)
+      chunks.push(riffChunk("ICCP", latin1("a colour profile")));
+    if (frames > 0) {
+      chunks.push(riffChunk("ANIM", [0, 0, 0, 0, 0, 0]));
+      for (let f = 0; f < frames; f++) {
+        chunks.push(
+          riffChunk(
+            "ANMF",
+            concat(
+              Array.from({ length: 16 }, (_, i) => (i === 15 ? 0 : f)),
+              riffChunk("ALPH", scanData(seed + f, 5)),
+              riffChunk("VP8 ", scanData(seed + f, 9)),
+              riffChunk("ZZZZ", latin1(SECRET)),
+            ),
+          ),
+        );
+      }
+    } else {
+      if (options.alpha === true)
+        chunks.push(riffChunk("ALPH", scanData(seed, 7)));
+      chunks.push(bitstream);
+    }
+    if (options.exif !== undefined) {
+      chunks.push(
+        riffChunk(
+          "EXIF",
+          concat(
+            options.exifPrefixed === true ? latin1("Exif\0\0") : [],
+            options.exif,
+          ),
+        ),
+      );
+    }
+    if (options.xmp === true) chunks.push(riffChunk("XMP ", XMP_PACKET));
+    if (options.unknown === true)
+      chunks.push(riffChunk("ZZZZ", latin1(SECRET)));
+  } else {
+    chunks.push(bitstream);
+    if (options.unknown === true)
+      chunks.push(riffChunk("ZZZZ", latin1(SECRET)));
+  }
+  const body = concat(latin1("WEBP"), ...chunks);
+  return concat(
+    latin1("RIFF"),
+    le32(body.length),
+    body,
+    options.trailer === true ? latin1(SECRET) : [],
+  );
+}
+
+// ---------------------------------------------------------------- GIF
+
+export interface GifOptions {
+  readonly comment?: boolean;
+  readonly xmp?: boolean;
+  readonly loop?: boolean;
+  readonly frames?: number;
+  readonly trailer?: boolean;
+  readonly seed?: number;
+}
+
+function subBlocks(data: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < data.length; i += 255) {
+    const part = data.slice(i, i + 255);
+    out.push(part.length, ...part);
+  }
+  return [...out, 0];
+}
+
+/** A GIF with the asked metadata; its image data is filler. */
+export function gifWith(options: GifOptions = {}): Bytes {
+  const { frames = 1, seed = 1 } = options;
+  const out: number[] = [
+    ...latin1("GIF89a"),
+    4,
+    0,
+    3,
+    0,
+    0x80,
+    0,
+    0,
+    0,
+    0,
+    0,
+    255,
+    255,
+    255,
+  ];
+  if (options.loop === true) {
+    out.push(0x21, 0xff, 11, ...latin1("NETSCAPE2.0"), 3, 1, 0, 0, 0);
+  }
+  if (options.xmp === true) {
+    out.push(
+      0x21,
+      0xff,
+      11,
+      ...latin1("XMP DataXMP"),
+      ...subBlocks(XMP_PACKET),
+    );
+  }
+  if (options.comment === true)
+    out.push(0x21, 0xfe, ...subBlocks(latin1(SECRET)));
+  for (let f = 0; f < frames; f++) {
+    out.push(0x21, 0xf9, 4, 0, 10, 0, 0, 0);
+    out.push(
+      0x2c,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      2,
+      ...subBlocks(scanData(seed + f, 300)),
+    );
+  }
+  out.push(0x3b);
+  return concat(out, options.trailer === true ? latin1(SECRET) : []);
+}
+
+// ---------------------------------------------------------------- AVIF
+
+function box(type: string, body: Part): Bytes {
+  return concat(be32(body.length + 8), latin1(type), body);
+}
+
+function fullBox(type: string, version: number, body: Part): Bytes {
+  return box(type, concat([version, 0, 0, 0], body));
+}
+
+export interface AvifOptions {
+  /** An Exif item (with SECRET in its data). */
+  readonly exifItem?: boolean;
+  /** An XMP item (`mime`). */
+  readonly xmpItem?: boolean;
+  /** A top-level box no still picture needs (`uuid`, holding SECRET). */
+  readonly uuid?: boolean;
+  /** An animated AVIF's `moov`. */
+  readonly moov?: boolean;
+}
+
+/** An AVIF's box structure: ftyp, meta (with its item list), mdat. */
+export function avifWith(options: AvifOptions = {}): Bytes {
+  const infe = (id: number, type: string) =>
+    fullBox("infe", 2, [...be16(id), 0, 0, ...latin1(type), 0]);
+  const items = [infe(1, "av01")];
+  if (options.exifItem === true) items.push(infe(2, "Exif"));
+  if (options.xmpItem === true) items.push(infe(3, "mime"));
+  const meta = fullBox(
+    "meta",
+    0,
+    concat(
+      fullBox("hdlr", 0, [
+        0,
+        0,
+        0,
+        0,
+        ...latin1("pict"),
+        ...Array.from({ length: 13 }, () => 0),
+      ]),
+      fullBox("pitm", 0, be16(1)),
+      fullBox("iloc", 0, [0x44, 0, ...be16(0)]),
+      fullBox("iinf", 0, concat(be16(items.length), ...items)),
+      box("iprp", box("ipco", [])),
+    ),
+  );
+  return concat(
+    box("ftyp", latin1("avifmif1miafavif")),
+    meta,
+    options.moov === true ? box("moov", latin1(SECRET)) : [],
+    options.uuid === true
+      ? box("uuid", latin1(`0123456789abcdef${SECRET}`))
+      : [],
+    box(
+      "mdat",
+      concat(scanData(1, 30), options.exifItem === true ? latin1(SECRET) : []),
+    ),
+  );
+}
+
+// ---------------------------------------------------- the image data
+
+/**
+ * The parts of a picture a decoder draws from, in order: what a metadata
+ * strip must leave byte-identical. JPEG: every marker segment that is no
+ * APPn or comment, and every scan's data; PNG: IHDR, PLTE, tRNS, IDAT,
+ * acTL, fcTL, fdAT; WebP: VP8, VP8L, ALPH and ANIM (an animation frame's
+ * header and bitstreams too); GIF: the screen, palettes, frame controls
+ * and images. Throws on a file it cannot walk (these tests build them).
+ */
+export function imageDataOf(bytes: Uint8Array): Bytes {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return jpegImageData(bytes);
+  if (bytes[0] === 137 && bytes[1] === 80) return pngImageData(bytes);
+  if (String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") {
+    return webpImageData(
+      bytes.subarray(
+        8,
+        8 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true),
+      ),
+    );
+  }
+  if (bytes[0] === 0x47) return gifImageData(bytes);
+  throw new Error("no picture these tests build");
+}
+
+function jpegImageData(b: Uint8Array): Bytes {
+  const parts: Uint8Array[] = [];
+  let at = 2;
+  for (;;) {
+    while (b[at] === 0xff && b[at + 1] === 0xff) at++;
+    const marker = b[at + 1] ?? 0;
+    if (marker === 0xd9) return concat(...parts);
+    const end = at + 2 + (((b[at + 2] ?? 0) << 8) | (b[at + 3] ?? 0));
+    const isMeta = (marker >= 0xe0 && marker <= 0xef) || marker === 0xfe;
+    if (!isMeta) parts.push(b.subarray(at + 1, end));
+    at = end;
+    if (marker === 0xda) {
+      let i = at;
+      while (!(
+        b[i] === 0xff &&
+        b[i + 1] !== 0 &&
+        !((b[i + 1] ?? 0) >= 0xd0 && (b[i + 1] ?? 0) <= 0xd7)
+      ))
+        i++;
+      parts.push(b.subarray(at, i));
+      at = i;
+    }
+  }
+}
+
+function pngImageData(b: Uint8Array): Bytes {
+  const keep = new Set([
+    "IHDR",
+    "PLTE",
+    "tRNS",
+    "IDAT",
+    "acTL",
+    "fcTL",
+    "fdAT",
+  ]);
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const parts: Uint8Array[] = [];
+  let at = 8;
+  while (at < b.length) {
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(...b.subarray(at + 4, at + 8));
+    if (keep.has(type)) parts.push(b.subarray(at, at + 12 + length));
+    at += 12 + length;
+    if (type === "IEND") break;
+  }
+  return concat(...parts);
+}
+
+function webpImageData(body: Uint8Array): Bytes {
+  const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  const parts: Part[] = [];
+  let at = 4;
+  while (at + 8 <= body.length) {
+    const fourcc = String.fromCharCode(...body.subarray(at, at + 4));
+    const size = view.getUint32(at + 4, true);
+    const data = body.subarray(at + 8, at + 8 + size);
+    if (["VP8 ", "VP8L", "ALPH", "ANIM"].includes(fourcc))
+      parts.push(latin1(fourcc), data);
+    if (fourcc === "ANMF") {
+      parts.push(
+        data.subarray(0, 16),
+        webpImageData(concat(latin1("WEBP"), data.subarray(16))),
+      );
+    }
+    at += 8 + size + (size % 2);
+  }
+  return concat(...parts);
+}
+
+function gifImageData(b: Uint8Array): Bytes {
+  const parts: Uint8Array[] = [];
+  const table = (packed: number) =>
+    packed & 0x80 ? 3 * (1 << ((packed & 7) + 1)) : 0;
+  let at = 13 + table(b[10] ?? 0);
+  parts.push(b.subarray(6, at));
+  const blocks = (from: number) => {
+    let i = from;
+    while ((b[i] ?? 0) !== 0) i += (b[i] ?? 0) + 1;
+    return i + 1;
+  };
+  for (;;) {
+    const kind = b[at];
+    if (kind === 0x3b) return concat(...parts);
+    if (kind === 0x2c) {
+      const end = blocks(at + 10 + table(b[at + 9] ?? 0) + 1);
+      parts.push(b.subarray(at, end));
+      at = end;
+    } else {
+      const end = blocks(at + 2);
+      if (b[at + 1] === 0xf9) parts.push(b.subarray(at, end));
+      at = end;
+    }
+  }
+}

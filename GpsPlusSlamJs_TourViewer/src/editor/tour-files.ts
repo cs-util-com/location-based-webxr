@@ -23,6 +23,7 @@ import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-si
 import { imageInfoOfBlob } from "gps-plus-slam-app-framework/utils/image-header";
 import { sha256Hex } from "gps-plus-slam-app-framework/utils/sha256-hex";
 
+import { stripPictureMetadata } from "./picture-metadata.js";
 import type { VideoLook } from "./video-poster.js";
 
 /** The sizes an import is judged by: the archive reader's caps, and a
@@ -117,6 +118,10 @@ const UNREAD = "That file could not be read. Is it still where it was?";
 const NO_SHAPE =
   "That 3D model has nothing to show: it has no mesh, or its size is zero.";
 const MODEL_UNREAD = "That 3D model could not be read.";
+/** Said for a picture whose metadata could not be taken out: it is not
+ *  stored as it came, since it may hold where it was taken. */
+export const UNCHECKED_PICTURE =
+  "That picture could not be read to take out where and when it was taken, so it was not added. Saving it again in an image program may help.";
 
 /** The extensions of `kinds`, for the refusal's words. */
 function extensionsOf(kinds: readonly TourAssetKind[] | undefined): string {
@@ -136,7 +141,7 @@ function extensionOf(name: string): string {
  * Read `file` (named `fileName`) for the tour: its type by the extension,
  * its size against the caps, its bytes now (a dropped `File` is read from
  * the disk only when asked: a source moved later must not fail a save),
- * then its hash. Never rejects: every failure is a refusal in words.
+ * a picture's metadata taken out, then its hash. Never rejects: every failure is a refusal in words.
  */
 export async function readTourFile(
   file: Blob,
@@ -184,6 +189,13 @@ export async function readTourFile(
   } catch {
     return refused(UNREAD);
   }
+  if (type.kind === "image") {
+    // Before the hash and before anything writes it: no copy of a
+    // picture, the draft's included, holds where it was taken.
+    const stripped = stripPictureMetadata(data);
+    if (!stripped.ok) return refused(UNCHECKED_PICTURE);
+    data = stripped.bytes;
+  }
   const blob = new Blob([data], { type: type.mime });
   // Hashed before the room is judged: bytes the tour already holds add
   // nothing, so a tour near its cap still takes them.
@@ -195,7 +207,7 @@ export async function readTourFile(
   const checked = await checkKind(type.kind, data, blob, context, shrinks);
   if (typeof checked === "object") return checked;
   const over =
-    checked || file.size > maxEntry ? { oversized: true as const } : {};
+    checked || data.length > maxEntry ? { oversized: true as const } : {};
   if (type.kind !== "video" || context.videoLookOf === undefined) {
     return { kind: "read", ...named, ...over };
   }
@@ -304,6 +316,15 @@ async function posterFor(
 
 /** The id the tour gives a file: the hash of its bytes, so the same bytes
  *  are one asset however often they come in. */
-export function tourFileId(data: Uint8Array): Promise<string> {
+function tourFileId(data: Uint8Array): Promise<string> {
   return sha256Hex(data);
+}
+
+/** The id a picture file gets when `readTourFile` takes it: the hash of
+ *  its bytes without their metadata (of the bytes as they are when they
+ *  cannot be read, which no tour takes). The Characters list knows a
+ *  library character's poses in a tour by it. */
+export function tourPictureId(data: Uint8Array): Promise<string> {
+  const stripped = stripPictureMetadata(data);
+  return tourFileId(stripped.ok ? stripped.bytes : data);
 }

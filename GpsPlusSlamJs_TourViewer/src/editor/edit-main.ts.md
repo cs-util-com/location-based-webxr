@@ -1200,7 +1200,8 @@ on a desktop.
   - Its tour adapter (`charactersTour`) wraps the session's character
     methods, and refreshes and tells the autosave after each change; each
     change (the Undo's restore too) ends a pending delete Undo first.
-    `fileId` names a file as the tour does (`tourFileId`).
+    `fileId` names a picture as the tour does (`tourPictureId`: the hash
+    of its bytes without their metadata).
   - The library is opened once (`characterLibraryNow`).
 - `dialogOpen()` counts the list and the maker, and the page's Escape
   handler leaves them to their own dialog.

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "gps-plus-slam-app-framework/utils/sha256-hex";
 import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-manifest";
-import { readTourFile, TOUR_FILE_LIMITS } from "./tour-files.js";
+import {
+  readTourFile,
+  TOUR_FILE_LIMITS,
+  tourPictureId,
+  UNCHECKED_PICTURE,
+} from "./tour-files.js";
+import { pngBlob } from "../test-support/png-blob.js";
+import {
+  exifTiff,
+  holdsSecret,
+  jpegWith,
+  pngWith,
+} from "../test-support/metadata-pictures.js";
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(text);
@@ -24,17 +36,10 @@ function glb(json: object): Blob {
   return new Blob([out]);
 }
 
-/** A 1 x 1 PNG's header bytes (what `imageInfoOfBlob` reads). */
-function png(width: number, height: number): Blob {
-  const out = new Uint8Array(33);
-  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const view = new DataView(out.buffer);
-  view.setUint32(8, 13);
-  out.set(bytes("IHDR"), 12);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return new Blob([out]);
-}
+/** A whole PNG of that size (header and end chunk, checksums right):
+ * the editor reads a picture's size from its header and takes out its
+ * metadata, refusing a file it cannot read to the end. */
+const png = pngBlob;
 
 describe("readTourFile", () => {
   // Why this test matters: a dropped File is lazy - its bytes are read
@@ -363,5 +368,44 @@ describe("readTourFile", () => {
     expect(without).toMatchObject({ kind: "read", asset: { kind: "video" } });
     expect("poster" in without && without.poster).toBeFalsy();
     expect("seconds" in without).toBe(false);
+  });
+
+  // Why: a picture's location is taken out as it is read, so the asset's
+  // id and bytes are the stripped ones; a picture that cannot be read to
+  // its end is refused in words rather than stored with what it carries.
+  it("takes out a picture's metadata as it reads it, and refuses one it cannot read", async () => {
+    const photo = jpegWith({ exif: exifTiff({ orientation: 6 }), xmp: true });
+    const read = await readTourFile(new Blob([photo]), "p.jpg", {
+      tourBytes: 0,
+      known: none,
+    });
+    if (read.kind !== "read") throw new Error(read.reason);
+    const stored = new Uint8Array(await read.blob.arrayBuffer());
+    expect(holdsSecret(stored)).toBe(false);
+    expect(stored.length).toBeLessThan(photo.length);
+    expect(read.asset.id).toBe(await sha256Hex(stored));
+    const cut = await readTourFile(
+      new Blob([photo.subarray(0, photo.length - 2)]),
+      "p.jpg",
+      { tourBytes: 0, known: none },
+    );
+    expect(cut).toEqual({ kind: "refused", reason: UNCHECKED_PICTURE });
+  });
+
+  // Why: the Characters list finds a library picture in the tour by its
+  // id; a character PNG carries its record in a text chunk the strip
+  // takes out, so the id must be the stripped file's, as the tour has it.
+  it("names a picture by the same id the tour gives it", async () => {
+    const exchange = pngWith({
+      text: true,
+      exif: exifTiff({ orientation: 3 }),
+    });
+    const read = await readTourFile(new Blob([exchange]), "c.png", {
+      tourBytes: 0,
+      known: none,
+    });
+    if (read.kind !== "read") throw new Error(read.reason);
+    expect(await tourPictureId(exchange)).toBe(read.asset.id);
+    expect(read.asset.id).not.toBe(await sha256Hex(exchange));
   });
 });

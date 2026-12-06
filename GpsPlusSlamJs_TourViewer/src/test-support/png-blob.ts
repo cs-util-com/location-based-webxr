@@ -1,8 +1,10 @@
 /**
- * A header-only PNG of a given size, for tests that bring a picture into
- * a tour: the editor reads a file's kind and size from its header, so this
- * is enough to be taken as an image. Two sizes give two different files
- * (and two different content hashes).
+ * A PNG of a given size with no image data (its header and end chunk,
+ * checksums right), for tests that bring a picture into a tour: the
+ * editor reads a file's kind and size from its header and walks its
+ * chunks to take out metadata, so this is enough to be taken as an
+ * image. Two sizes give two different files (and two different content
+ * hashes).
  */
 import { crc32 } from "../characters/png-text.js";
 
