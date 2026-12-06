@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { solarPosition } from '../geo/solar-position.js';
-import { viewAzimuthDeg } from '../visualization/heading-up-rotation.js';
+import { headingUpQuat } from '../visualization/heading-up-rotation.js';
 import {
   alignmentYawDeg,
   azElOfNue,
@@ -141,17 +141,21 @@ describe('the alignment yaw', () => {
     expect(() => alignmentYawDeg([1, 2, 3])).toThrow(RangeError);
   });
 
-  // The trap: viewAzimuthDeg (the minimap's atan2(x, −z) frame) is
-  // NOT an NUE bearing. A camera in the NUE scene facing north reads 0 as a
-  // bearing of its forward vector and 90 through viewAzimuthDeg.
-  it('is not the minimap’s viewAzimuthDeg convention', () => {
+  // The trap: the minimap's atan2(x, −z) scene azimuth is NOT an NUE
+  // bearing. A camera in the NUE scene facing north reads 0 as a bearing of
+  // its forward vector, while the minimap needs `headingUpQuat(90)` to point
+  // its north edge the same way.
+  it('is not the minimap’s atan2(x, −z) scene azimuth convention', () => {
     const camera = new THREE.PerspectiveCamera();
     camera.lookAt(new THREE.Vector3(1, 0, 0)); // NUE north
     camera.updateMatrixWorld();
     const forward = camera.getWorldDirection(new THREE.Vector3());
     const bearing = azElOfNue([forward.x, forward.y, forward.z]).azimuthDeg;
     expect(bearing).toBeCloseTo(0, 9);
-    expect(viewAzimuthDeg(camera.matrixWorld.elements)).toBeCloseTo(90, 9);
+    const northEdge = new THREE.Vector3(0, 1, 0).applyQuaternion(
+      new THREE.Quaternion(...headingUpQuat(90))
+    );
+    expect(northEdge.distanceTo(forward)).toBeCloseTo(0, 6);
   });
 });
 

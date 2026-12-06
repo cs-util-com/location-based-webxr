@@ -5,12 +5,17 @@ import type { Frame } from "./bench-image";
 import type { BenchEngine } from "./bench-engine";
 import type { DeviceInfo } from "./bench-report";
 import type { CameraControl } from "./camera-control";
-import { featureMatchActions as A, RELOAD_LINE } from "./feature-match-slice";
+import {
+  featureMatchActions as A,
+  planResultKeys,
+  RELOAD_LINE,
+} from "./feature-match-slice";
 import {
   createFeatureMatchStore,
   LOG_KEY,
   photoKey,
   PLAN_KEY,
+  resultDbKey,
   type KeyValueStorage,
 } from "./feature-match-store";
 import { createPlanIo } from "./plan-io";
@@ -255,6 +260,62 @@ describe("the photo and the run zip", () => {
     expect(log.indexOf(RELOAD_LINE)).toBeGreaterThan(
       log.indexOf("earlier load"),
     );
+  });
+
+  // Why: the end view tells what a zip saved early lacks from the counts
+  // the zip keeps. A result the restore brings back while the zip waits
+  // for it is packed, so the counts must say it is in the zip, not that
+  // the zip lacks it.
+  it("counts a result the restore brings back as in the zip", async () => {
+    const plan = ["light-s1/L1", "light-s1/L2"].reduce(
+      (p, shot, i) =>
+        planReducer(p, {
+          type: "photo",
+          shot,
+          photo: {
+            id: `p${String(i)}`,
+            width: 4,
+            height: 3,
+            source: { width: 8, height: 6 },
+            greyMean: 120,
+          },
+        }),
+      EMPTY_PLAN,
+    );
+    const [key] = [...planResultKeys(plan).keys()];
+    const { db } = mapDb({
+      [photoKey("p0")]: new Blob(["a"]),
+      [photoKey("p1")]: new Blob(["b"]),
+      [resultDbKey(key!)]: {
+        entry: { status: "done", text: "12 matches", persisted: true },
+      },
+    });
+    let release: () => void = () => undefined;
+    const held: KeyValueStore = {
+      ...db,
+      get: (k: string) =>
+        k === LOG_KEY
+          ? new Promise((r) => {
+              release = () => {
+                r(db.get(k));
+              };
+            })
+          : db.get(k),
+    };
+    const { fm, io } = setUp(memory({ [PLAN_KEY]: planText(plan) }), held);
+    const restoring = fm.restore();
+    await settle();
+    const zipping = io.downloadAll();
+    await settle();
+    release();
+    await Promise.all([restoring, zipping]);
+    const s = fm.store.getState();
+    expect(s.results[key!]?.status).toBe("done");
+    expect(s.runZip).toMatchObject({
+      phase: "saved",
+      missingKeys: [],
+      doneKeys: [key],
+    });
   });
 });
 

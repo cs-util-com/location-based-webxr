@@ -42,12 +42,13 @@ the map rings transparency and view direction user feedback).
   input is non-finite** — a `NaN`/`Infinity` quaternion or alignment-matrix
   component propagates into the derived `len`/`horiz`, whose finiteness is guarded
   so a bad sensor sample degrades to `null` instead of emitting a `NaN` bearing
-  that would poison `headingUpQuat`. The guard is on the derived values (not a
-  per-element input scan) to avoid a per-frame closure allocation at 30–60 Hz.
+  that would reach `MapData.userHeadingDeg` (`buildMapData`) and the heading
+  line on the map's user dot. The guard is on the derived values (not a
+  per-element input scan) to avoid a per-call closure allocation.
 - **Zero-copy, read-only inputs (2026-07-04).** The caller's quaternion and
   alignment matrix are passed straight into gl-matrix (`Quaternion` satisfies
   `ReadonlyQuat`, `Matrix4` satisfies `ReadonlyMat4`) — no per-call
-  `mat4.fromValues` copy on this 30–60 Hz path. The transforms only read them;
+  `mat4.fromValues` copy. The transforms only read them;
   the frozen-input test pins that contract (a write would throw under strict
   mode and fail the value comparison).
 - **Position-independent.** The heading is a pure direction; the consumer draws

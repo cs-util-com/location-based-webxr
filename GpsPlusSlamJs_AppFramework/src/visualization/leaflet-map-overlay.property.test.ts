@@ -72,7 +72,7 @@ describe('F1: map-plane corners never cross the viewer plane at pitch ≥ θ*', 
 
           // Four corners, rotated by the heading-up yaw ψ about the plane's
           // own vertical axis (this is exactly what updatePosition() does to
-          // the CSS3DObject's quaternion each frame in heading-up mode).
+          // the CSS3DObject's quaternion in heading-up mode).
           const half = DEFAULT_WORLD_SIZE / 2;
           for (const [dx, dz] of [
             [half, half],

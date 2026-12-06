@@ -4,6 +4,16 @@
 
 ### ⚠️ Breaking changes
 
+- **`LeafletMapOverlay.updatePosition()` takes no arguments.** It was
+  `updatePosition(dtSeconds = 0, camera?)`; a frame loop that passes either
+  argument no longer compiles. Heading-up mode no longer reads the camera:
+  it points the map's north edge once at true north of the scene root
+  (`headingUpQuat(90)`), so the map shows the live heading between GPS
+  fixes. That orientation is written into the map's local frame, so
+  heading-up needs a `mapParent` at the scene root with identity rotation
+  (the recorder's `CameraFollower`); with the default parent (the camera)
+  the map turns with the head.
+
 - **Replay no longer paces the RecorderApp's `refPoints/addRefPointEntry`
   by itself.** `extractActionTimestamp` returns `null` for that action, so
   a `ReplayEngine` or `startReplaySession` without a `timestampOf` replays

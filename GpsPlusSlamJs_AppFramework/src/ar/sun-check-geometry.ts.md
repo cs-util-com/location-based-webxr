@@ -59,7 +59,7 @@ elevationDeg, separationDeg }`; heading via `utils/bearing-degrees.ts`'s
 - **Heading ticks sit on the almucantar**, not at a tangent offset: a tick
   for N heading degrees is `Δaz = N` at the sun's elevation, so its on-sky
   distance is `N · cos e`.
-- **Not `viewAzimuthDeg`**: the minimap's `atan2(x, −z)` convention reads a
+- **Not the minimap's scene azimuth**: its `atan2(x, −z)` convention reads a
   north-facing camera in the NUE scene as 90° (a test pins it).
 - Every function validates finiteness and shape and throws `RangeError`.
 
@@ -79,9 +79,9 @@ const { headingDeg } = sightingErrorDeg(ray, sun);
   directions; a vertical direction (azimuth 0, heading refused); the camera
   ray against three.js unprojection with an off-centre principal point, and
   rejection of orthographic, mirrored and malformed projections; the
-  alignment yaw convention and its degenerate cases; the `viewAzimuthDeg`
-  trap; the exact, signed tilt coupling (`atan(tan e · sin τ)` across the
-  sun's vertical plane, pure elevation along it); the ticks at `a + N` and
+  alignment yaw convention and its degenerate cases; the minimap scene
+  azimuth trap (pinned against `headingUpQuat(90)`); the exact, signed tilt
+  coupling (`atan(tan e · sin τ)` across the sun's vertical plane, pure elevation along it); the ticks at `a + N` and
   `+v` up at four (azimuth, elevation) pairs; true angles on both axes; the
   basis direction at the zenith; the range guards; and the
   known-answer test, with the camera aimed from `solarPosition`'s angles by
