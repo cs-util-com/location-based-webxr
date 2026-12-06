@@ -636,18 +636,20 @@ function rowOf(s: FeatureMatchState, sc: Scene, p: MeasureProgress): EndRow {
 
 /**
  * How many results a zip saved early lacks: while pairs still measure the
- * pairs pending at its start, after that the results done since (a stop or
- * failures leave fewer). 0 for any zip not saved.
+ * pairs pending when it read its state, after that the results done
+ * beyond those it holds (a stop or failures leave fewer). 0 for any zip
+ * not saved.
  */
 function zipLacks(
   z: FeatureMatchState["runZip"],
   p: MeasureProgress,
   still: boolean,
 ): number {
-  if (z.phase !== "saved" || z.missing <= 0) {
+  const missing = z.missingKeys.length;
+  if (z.phase !== "saved" || missing <= 0) {
     return 0;
   }
-  return still ? z.missing : Math.max(0, p.done - z.done);
+  return still ? missing : Math.max(0, p.done - z.doneKeys.length);
 }
 
 function downloadOf(

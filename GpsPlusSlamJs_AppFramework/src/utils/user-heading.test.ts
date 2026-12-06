@@ -2,8 +2,7 @@
  * Unit tests for the true-north user-heading kernel.
  *
  * Why this test matters:
- * Finding 2 of 2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md
- * replaces the live-overlay blue dot with a dot + a thin blue line pointing in
+ * the live overlay replaces its blue dot with a dot + a thin blue line pointing in
  * the user's absolute (true-geographic-north) view direction. This kernel turns
  * the latest AR camera rotation (a NUE quaternion, as stored in
  * `gpsEvents.odometryRotations`) plus the GPS+SLAM alignment matrix into a
@@ -190,8 +189,9 @@ describe('computeUserHeadingDeg', () => {
   // Why this test matters: the function's contract is `number | null`, and the
   // map overlay only treats `null` as "heading unavailable". A single non-finite
   // sensor sample (NaN/Infinity in the odometry quaternion or alignment matrix)
-  // must NOT propagate a NaN bearing into `headingUpQuat`, which would poison the
-  // CSS3D quaternion. Such samples must degrade to `null`. (PR #131 review.)
+  // must NOT propagate a NaN bearing into `MapData.userHeadingDeg`, which would
+  // poison the heading line on the map's user dot. Such samples must degrade to
+  // `null`.
   describe('non-finite inputs degrade to null (never NaN)', () => {
     const NON_FINITE = [NaN, Infinity, -Infinity];
 

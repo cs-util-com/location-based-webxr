@@ -2,9 +2,8 @@
 
 ## Purpose
 
-One printed code's world pose from the poses several AR visits measured
-(authoring plan `2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.3, milestone M3a). Each AR visit is its own WebXR session with its own
+One printed code's world pose from the poses several AR visits measured.
+Each AR visit is its own WebXR session with its own
 GPS alignment and its own GPS error, so each visit's measurement of the
 code is an independent estimate; this module combines them the way the
 M3a spike (`code-estimate-across-visits.test.ts`) measured best.

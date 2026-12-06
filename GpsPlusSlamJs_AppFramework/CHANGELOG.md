@@ -4,6 +4,16 @@
 
 ### ⚠️ Breaking changes
 
+- **`LeafletMapOverlay.updatePosition()` takes no arguments.** It was
+  `updatePosition(dtSeconds = 0, camera?)`; a frame loop that passes either
+  argument no longer compiles. Heading-up mode no longer reads the camera:
+  it points the map's north edge once at true north of the scene root
+  (`headingUpQuat(90)`), so the map shows the live heading between GPS
+  fixes. That orientation is written into the map's local frame, so
+  heading-up needs a `mapParent` at the scene root with identity rotation
+  (the recorder's `CameraFollower`); with the default parent (the camera)
+  the map turns with the head.
+
 - **Replay no longer paces the RecorderApp's `refPoints/addRefPointEntry`
   by itself.** `extractActionTimestamp` returns `null` for that action, so
   a `ReplayEngine` or `startReplaySession` without a `timestampOf` replays
@@ -187,6 +197,22 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   dense QR size measurer found no plane at 16 or 32 reads and lost its
   outlier robustness at 48. It now steps an exact 32-bit generator and
   takes each index from the high bits.
+
+- **A link to the production Drive proxy opens on a branch or commit
+  preview** (`storage/share-link`, `normalizeShareUrl`). With a proxy base
+  configured, `https://gps.csutil.com/api/drive-proxy?id=<id>` rewrites to
+  `<base>?id=<id>`, so a preview's relative base fetches it from its own
+  proxy instead of production's, which refuses a preview origin. Only that
+  exact origin and path; every other address still passes through. The
+  rewritten address is also the key of what is stored per archive, and no
+  migration moves the old keys:
+  - An archive cached earlier under the absolute address is downloaded
+    once more on a deployment; it then shares one entry with a Drive share
+    link of the same file. Offline, it does not open until that download.
+    The old cache entry stays orphaned in storage.
+  - A link trust record keyed under the absolute address is not found, so
+    an open whose trust rests only on the link starts from no record once
+    after the update.
 
 ## [1.32.0] - 2026-11-24
 
@@ -1323,8 +1349,7 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   `'wireframe'` or `'off'` style (three does not rebuild a program when the
   normal attribute disappears), so AR ball shadows vanished with those
   skins. Without a receiver, `'off'` and `'wireframe'` stay normal-free.
-- **`rebindTrackingStore` keeps the host's tracking callbacks alive**
-  (`2026-07-11-1811-tracking-rebind-dormant-phase-subscription-followup.md`):
+- **`rebindTrackingStore` keeps the host's tracking callbacks alive**:
   a mid-session store swap (the recorder's, on every Start Recording) now
   MOVES the phase subscription to the new store instead of only tearing it
   down, so `onLost` / `onRestarted` / `onRecovered` keep firing for the

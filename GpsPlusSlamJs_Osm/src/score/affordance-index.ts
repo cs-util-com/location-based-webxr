@@ -997,8 +997,8 @@ export class AffordanceIndex {
    * features, so a tree "saves ~1 ms per move" -
    * and NOT defensible on capability: the index design reframes the index as a
    * requirement for AR frame-loop queries, which this shape cannot answer at
-   * all. That index was planned (`…2026-08-10-0634-osm-spatial-index-build-plan.md`
-   * §1 proposed `flatbush` as a runtime dependency); the supporting modules
+   * all. That index was planned (with `flatbush` proposed as a runtime
+   * dependency); the supporting modules
    * landed and the index did not, so `flatbush` is only a devDependency, used
    * by tests and benchmarks, nothing of it is bundled, and `package.json` has
    * no `dependencies` block.

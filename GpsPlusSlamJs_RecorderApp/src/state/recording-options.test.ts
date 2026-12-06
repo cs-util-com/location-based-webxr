@@ -85,8 +85,7 @@ describe('recording-options', () => {
     // so the apps would silently share localStorage if their keys collided.
     // The starter uses `gps-plus-slam-anchor-starter:*`; the recorder MUST
     // keep its own `gps-plus-slam-recorder` prefix so the namespaces stay
-    // disjoint. See docs: 2026-06-01-0424-multi-app-subpath-deployment-plan.md
-    // (Step 6).
+    // disjoint: the apps share one origin under their own subpaths.
     it('namespaces its localStorage key under the app-specific prefix', () => {
       expect(STORAGE_KEY).toMatch(/^gps-plus-slam-recorder/);
     });
@@ -559,10 +558,8 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why these matter (2026-06-13-0004-occupancy-mesh-options-plan.md +
-     * 2026-06-29-1414-occupancy-mesh-followups.md +
-     * 2026-07-01-0733-occluder-worker-and-chunked-remesh-plan.md): both occluders
-     * round-trip as booleans — a corrupted stored value must not silently switch
+     * Why these matter: both occluders
+     * round-trip as booleans; a corrupted stored value must not silently switch
      * either on. Since 2026-07-01 the **persistent** mesh occluder ships ON by
      * default (Web-Worker offload removed the render stall; surface-nets mesher —
      * see occluderMeshMode below); the **live** CPU-depth occluder stays OFF
@@ -1148,8 +1145,7 @@ describe('recording-options', () => {
 
   describe('validateVisualizationOptions', () => {
     /**
-     * Why these tests matter (Finding B / DB-1b of
-     * 2026-06-14-0012-frame-tile-legacy-aspect-and-live-toggle-followup.md): the new
+     * Why these tests matter: the
      * `visualization` group gates the four live debug overlays (frame tiles,
      * occupancy cubes, GPS+VIO alignment markers, compass cubes) plus the
      * heading-up minimap preference (2026-06-29). All MUST default ON so the

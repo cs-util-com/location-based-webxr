@@ -256,9 +256,8 @@ describe("the total length of the entry animation (DEC-L2)", () => {
    * in at 1.5 m/s, so a 10 m residual takes ~6.7 s from the moment the
    * estimator engages. Against a 6 s animation that correction landed after the
    * veil had gone and was visible as late movement. It does not GUARANTEE the
-   * correction is hidden — engagement time standing still is unmeasured, see
-   * `2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`
-   * — but 12 s makes it far more likely.
+   * correction is hidden (engagement time standing still is unmeasured),
+   * but 12 s makes it far more likely.
    */
 
   it("has NOT landed at 11.9 s, and has landed at exactly 12 s", () => {

@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The summary after Finish, on the page (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§1 item 5, §3.3, milestone M3b): one row per code with its two verdicts -
+The summary after Finish, on the page: one row per code with its two verdicts -
 "What visitors get" (the stored pose, primary) and "What your visits now
 suggest" (the visits' estimate, secondary; M3a/M3b review #2) - and the
 numbers behind them (folded away), the map, and the way back into AR. The

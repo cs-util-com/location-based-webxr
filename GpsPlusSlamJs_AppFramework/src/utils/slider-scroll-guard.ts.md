@@ -174,9 +174,8 @@ cancelled (below `intentPx`, so the direction rule cannot see it).
   lost; at 800 ms only the 1000 ms one; with no window none.
 - **Kept at 300 ms.** Whether a hold that never became a scroll should set
   the value is a product decision, not a measurement: "a short tap still sets
-  the value, a longer hold does not" is the owner's decision of 2026-07-28
-  (`2026-07-27-2349-settings-slider-scroll-gesture-plan.md`, "Tap
-  handling"). The sweep removes its stated reason ("a hold is how a scroll
+  the value, a longer hold does not" was decided on 2026-07-28. The sweep
+  removes its stated reason ("a hold is how a scroll
   begins": a hold that turns into a scroll is caught without the window), so
   the question is back with the owner.
 

@@ -270,6 +270,15 @@ wired into its logic: every interaction is faked.
   `?relief=` (1 is the real height), `?shadow=`, `?shadowmax=`, `?rim=`,
   `?steps=`, `?exp=`, `?dpr=`. Measure and Copy log time the sky and the
   relief separately on a phone; made 2026-12-05.
+- `map-look-b/` - the painted-miniature map look, variant B (shading
+  first): a 4 km square of a rural river valley from OSM over Mapterhorn
+  terrain, drawn as one terrain mesh plus one building mesh. Forest crowns
+  exist only in the fragment shader (a jittered crown grid inside the forest
+  mask, lit domes that shade their neighbours) and fade to an averaged
+  canopy far away; field parcels get their own crop colour and stroke
+  texture; hill shadow and sky occlusion are baked once for a low sun. An
+  OSM fixture ships beside the page (`?live=1` asks Overpass). The header
+  comment lists the parameters; the Measure button times frames on a phone.
 - `world-items-1-real-objects/` ... `world-items-3-tap-a-card/` - three
   directions for video, audio and a character standing free in the world:
   real objects in the place, a quiet marker that starts when you are near,
@@ -502,6 +511,12 @@ wired into its logic: every interaction is faked.
     short pale-yellow pillar at the nearest hidden egg.
   - `quiz-r5-3-character-guides/` - a tap on the character's name asks her;
     she says which way to turn, and a second ask lights a pillar.
+- `map-look-a/` - a look for the map, variant A, geometry first: a 6 km
+  rural square from an OpenStreetMap snapshot and elevation tiles, woods
+  filled with instanced tree crowns (flat stand-ins far away), painted
+  field parcels and soft sun shadows baked from the heights, trees and
+  houses. Switches for view, density and shadows are in its notes;
+  `window.__mapLook.sample(ms)` returns frame, CPU and GPU times.
 
 **Kept, the chosen and the unchosen** (decided 2026-10-11 evening): another
 developer may prefer a variant that was not chosen and ask their own

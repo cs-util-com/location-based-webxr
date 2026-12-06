@@ -9,8 +9,6 @@
  * with the raw shape intact; (2) nothing is written while stopped; (3) a
  * non-whitelisted control action is never written; (4) the recorder opts into
  * the longer live history cap without persisting that setup action.
- *
- * @see docs 2026-06-17-1914-recorder-live-qr-detection-recording-plan.md (WS-1).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';

@@ -128,9 +128,8 @@ export class MapView {
   private readonly containerResize: ResizeObserver | undefined;
 
   /**
-   * FORENSICS FOR THE GEO-EVENT SETTLE FLAKE, not a feature (docs:
-   * `2026-08-26-0105-osm-demo-geo-event-settle-flake-followup.md` — the
-   * owner-approved instrumentation step). Failing runs report the winner
+   * FORENSICS FOR THE GEO-EVENT SETTLE FLAKE, not a feature: an
+   * instrumentation step. Failing runs report the winner
    * marker stuck at exactly HALF a recent `#map` height delta for a full
    * 15 s poll, which the one-frame `invalidateSize` model cannot explain —
    * it predicts the observer corrects it. This records whether the

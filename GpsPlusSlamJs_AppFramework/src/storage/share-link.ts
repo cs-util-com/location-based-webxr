@@ -28,14 +28,25 @@
  *   (`/v1.0/shares/u!<base64url>/root/content`), which 302s to a temporary
  *   download URL; `fetch` follows the redirect.
  *
- * Anything else — already-direct URLs, CORS-proxy URLs (relative or absolute),
- * unknown hosts — passes through byte-identical, so this layer is invisible
- * unless a known share page is recognized. Everything downstream (probe, byte
- * sources, fallback) stays provider-agnostic.
+ * - The production Drive proxy spelled absolutely
+ *   (`https://gps.csutil.com/api/drive-proxy?id=<id>`) → the configured
+ *   proxy base with the same id, when one is configured. A branch or commit
+ *   preview configures its own relative proxy, and production's proxy
+ *   refuses a preview origin by its CORS rule.
+ *
+ * Anything else passes through byte-identical: already-direct URLs, other
+ * CORS-proxy URLs (relative or absolute), unknown hosts. So this layer is
+ * invisible unless a known share page is recognized. Everything downstream
+ * (probe, byte sources, fallback) stays provider-agnostic.
  */
 
+import { PRODUCTION_DRIVE_PROXY_URL } from '../utils/drive-proxy-url';
 import { encodeBase64Url } from '../utils/qr-payload/base64url';
 import { utf8Encode } from '../utils/qr-payload/utf8';
+
+/** Production's proxy, parsed once: its origin and the one path the site
+ *  worker routes to it. */
+const PRODUCTION_DRIVE_PROXY = new URL(PRODUCTION_DRIVE_PROXY_URL);
 
 export interface NormalizeShareUrlOptions {
   /** Google Drive API key: unlocks the `drive/v3 … alt=media` URL — Range +
@@ -79,7 +90,13 @@ export function normalizeShareUrl(
   } catch {
     return rawUrl; // relative (e.g. a dev-proxy path) or not a URL — untouched
   }
-  return resolveKnownProvider(url, rawUrl, opts) ?? rawUrl;
+  // Production's proxy is matched on its whole origin, not its host name,
+  // so it sits beside the provider switch rather than in it.
+  return (
+    resolveKnownProvider(url, rawUrl, opts) ??
+    normalizeProductionDriveProxy(url, opts) ??
+    rawUrl
+  );
 }
 
 /** The provider dispatch: a raw download URL, or null when not a share page. */
@@ -113,6 +130,31 @@ function resolveKnownProvider(
     default:
       return null;
   }
+}
+
+/**
+ * Production's own proxy address → `<configured base>?id=<id>`, or `null`
+ * (passthrough) when no proxy is configured.
+ *
+ * Only production's exact origin and the exact path the site worker routes:
+ * any other address on that host is no proxy address anywhere, and the same
+ * path on another host is a stranger's. The proxy reads `id` alone, so other
+ * query keys are dropped. Any id is taken and kept opaque, as for a share
+ * link.
+ */
+function normalizeProductionDriveProxy(
+  url: URL,
+  opts: NormalizeShareUrlOptions
+): string | null {
+  if (
+    url.origin !== PRODUCTION_DRIVE_PROXY.origin ||
+    url.pathname !== PRODUCTION_DRIVE_PROXY.pathname
+  ) {
+    return null;
+  }
+  const id = url.searchParams.get('id');
+  if (id === null || id === '') return null;
+  return proxiedDriveUrl(opts.corsProxyBaseUrl, id);
 }
 
 function normalizeDropbox(url: URL): string | null {

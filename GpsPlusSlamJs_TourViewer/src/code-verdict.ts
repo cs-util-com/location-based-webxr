@@ -1,10 +1,9 @@
 /**
- * The per-code verdict of the summary after Finish (authoring plan
- * 2026-09-28-0953 §3.3, milestone M3b): "Good", or the first thing the
+ * The per-code verdict of the summary after Finish: "Good", or the first thing the
  * author should do to make the code's estimate good enough.
  *
- * The rule is the M3a spike's proposal
- * (`2026-10-01-0354-code-estimate-across-visits-results.md`, Q3), computed
+ * The rule is the one a spike over synthetic multi-visit replays proposed,
+ * computed
  * from what `combineCodeVisits` predicts - never from the actual error,
  * which the page cannot know:
  *

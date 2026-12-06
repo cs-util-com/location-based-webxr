@@ -40,9 +40,8 @@ water. `WaterSurface` (`water-surface-material.ts`) takes the switches as
 
 - `WATER_POLISH_SWITCHES`: the six names in canonical order (the program
   key's order).
-- `WATER_POLISH`: every constant's default (picked by the stream-W
-  sweeps, logged in the record `2026-09-28-1936-water-polish-results.md`
-  in the private docs). Swept ones become uniforms;
+- `WATER_POLISH`: every constant's default (picked by browser
+  sweeps). Swept ones become uniforms;
   `sunAngularRadiusRad`, `tilePhaseRad`, `tileMaskEdges`, `gustWind` and
   `crestColor` are FIXED (compiled in).
 - `normalizeWaterPolish(flags?)` → every switch named, frozen; RangeError

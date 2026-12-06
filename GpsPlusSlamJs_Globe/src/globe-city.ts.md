@@ -8,10 +8,8 @@
   globe's Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`:
   the frame at the target, scaled from the library's ruler to the true
   ellipsoid, R2). A frame recentre therefore moves nothing (R16). Moved
-  out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor
-  (editor-on-the-full-globe plan
-  `2026-10-27-1850-editor-on-the-full-globe-plan.md`, primary repo, the
-  city slice).
+  out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor,
+  so the editor can show the full globe.
 - Public API: `createGlobeCity(options)` with `GlobeCityOptions`:
   - `parent` (the lab passes `globe.group`), `ellipsoid`;
   - `createWorker()` (required): makes the city's worker, on the first

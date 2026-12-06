@@ -186,8 +186,7 @@ describe('FrameTileVisualizer', () => {
     expect(mesh.scale.toArray()).toEqual([0.5, 0.5, 0.5]);
   });
 
-  // Why (Finding 1 / D1 of 2026-06-13-1311-frame-tile-rendering-bugs-user-feedback.md):
-  // the raw JPEGs are captured at the camera aspect ratio (non-square), but
+  // Why: the raw JPEGs are captured at the camera aspect ratio (non-square), but
   // tiles were rendered on a hardcoded square plane, stretching the texture.
   // With persisted width/height the tile must be scaled non-uniformly so its
   // footprint matches the image shape — the LONGER edge equals sizeMeters so

@@ -1141,8 +1141,7 @@ test.describe("the geo-event", () => {
         "no geo-event was drawn for the fixture tile in the CURRENT quarter-hour, " +
           "so this test cannot exercise clearing one. The event is a pure function " +
           "of tile and quarter-hour; the fix is to pin the clock or choose a " +
-          "tile/instant known to yield one, not to skip. See " +
-          "2026-08-17-0019-geo-event-e2e-wall-clock-skip-followup.md",
+          "tile/instant known to yield one, not to skip.",
       ).toBeGreaterThan(0);
 
       await page.locator("#geo-event-clear").click();
@@ -1195,8 +1194,8 @@ test.describe("the geo-event", () => {
       expect(
         drawn,
         "no geo-event was drawn for the fixture tile in the CURRENT quarter-hour, " +
-          "so this test cannot exercise the markers coming down. See " +
-          "2026-08-17-0019-geo-event-e2e-wall-clock-skip-followup.md",
+          "so this test cannot exercise the markers coming down; pin the " +
+          "clock or choose a tile/instant known to yield one, never skip.",
       ).toBeGreaterThan(0);
 
       const other = await page.evaluate(() => {

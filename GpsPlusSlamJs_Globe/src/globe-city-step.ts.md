@@ -4,9 +4,8 @@
   2026-10-05-0040 §12.5 C4): which place to load and when, the retry of a
   failed build, the fade by altitude, the flight's warm-up, and the gates
   the lab's test hooks read. Moved out of the globe lab's frame loop
-  (`labs/globe/globe-lab.js`) as a pure refactor (editor-on-the-full-globe
-  plan `2026-10-27-1850-editor-on-the-full-globe-plan.md`, primary repo,
-  the city slice), with one later fix: the retry's cap (the tries count
+  (`labs/globe/globe-lab.js`) as a pure refactor, so the editor can show
+  the full globe, with one later fix: the retry's cap (the tries count
   per place, see the invariants).
 - Public API:
   - `GLOBE_CITY_RETRY` `{ afterMs: 10000, times: 3 }` (frozen): a failed

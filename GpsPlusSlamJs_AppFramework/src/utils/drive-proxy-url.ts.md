@@ -4,6 +4,8 @@
 its own origin's, or production's. The one implementation, shared by the
 Tour Viewer (viewer and editor) and the RecorderApp's QR level source;
 deep-imported as `gps-plus-slam-app-framework/utils/drive-proxy-url`.
+`storage/share-link.ts` reads `PRODUCTION_DRIVE_PROXY_URL` to rewrite a
+link to production's proxy onto the page's configured one.
 
 ## Public API
 

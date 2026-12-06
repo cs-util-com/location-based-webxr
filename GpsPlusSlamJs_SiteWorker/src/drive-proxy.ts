@@ -65,7 +65,8 @@ function canonicalHeaderName(name: string): string {
  *  needs CORS. Covers the repo's documented device-test flows too (vite
  *  `host: true` on the LAN, ngrok for HTTPS — milestone review, finding 2);
  *  widening this costs nothing, because CORS was never the abuse guard
- *  (it binds browsers alone — the free-tier request cap is the bound). */
+ *  (it binds browsers alone — the free-tier request cap is the bound).
+ *  `GpsPlusSlamJs_AppFramework/src/utils/drive-proxy-url.ts` mirrors it. */
 const DEV_ORIGIN =
   /^(?:http:\/\/(?:localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::\d+)?|https:\/\/[\w-]+\.ngrok-free\.app)$/;
 

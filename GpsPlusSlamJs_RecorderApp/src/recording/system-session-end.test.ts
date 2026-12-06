@@ -8,7 +8,6 @@
  * reaction: a single back gesture mid-recording must yield a clean,
  * explained exit (auto-stop + save + summary + toast) instead of the old
  * "haunted scene" (black camera, recording still running, stale history).
- * See docs/2026-07-04-1626-ar-clipping-planes-and-lifecycle-plan.md (F3 app part).
  *
  * @vitest-environment jsdom
  */

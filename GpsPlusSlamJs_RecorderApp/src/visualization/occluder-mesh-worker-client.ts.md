@@ -16,7 +16,7 @@ file, `../workers/occlusion-mesher.worker.ts`. The worker is created here becaus
 ## Invariants & assumptions
 
 - The synchronous fallback, error forwarding and termination are the framework's (its
-  sidecar). See `2026-07-01-0733-occluder-worker-and-chunked-remesh-plan.md`.
+  sidecar).
 
 ## Tests
 

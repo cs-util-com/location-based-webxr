@@ -181,6 +181,12 @@
         <p id="toc-title" class="toc-title">Sections, newest first</p>
         <ol>
           <li>
+            <a href="#2026-12-05-map-look-b"><time datetime="2026-12-05">2026-12-05</time> The painted map look, variant B: forest crowns drawn by the shader</a>
+          </li>
+          <li>
+            <a href="#2026-12-05-map-look-variant-a"><time datetime="2026-12-05">2026-12-05</time> A map look, variant A: instanced forests on sun-lit terrain</a>
+          </li>
+          <li>
             <a href="#2026-12-05-atmosphere-scattering"><time datetime="2026-12-05">2026-12-05</time> Globe atmosphere: physical scattering and relief light</a>
           </li>
           <li>
@@ -2669,6 +2675,7 @@
           >
         </li>
       </ul>
+
       <h2 id="2026-12-05-atmosphere-scattering">
         <time datetime="2026-12-05">2026-12-05</time> Globe atmosphere: physical scattering and relief light
         <a class="anchor" href="#2026-12-05-atmosphere-scattering" aria-label="Link to this section: Globe atmosphere: physical scattering and relief light">#</a>
@@ -2685,6 +2692,47 @@
             ><strong>Atmosphere and relief light</strong
             ><span
               >Side by side at the same view and sun; drag the sun's elevation over the Alps.</span
+            ></a
+          >
+        </li>
+      </ul>
+
+      <h2 id="2026-12-05-map-look-variant-a">
+        <time datetime="2026-12-05">2026-12-05</time> A map look, variant A: instanced forests on sun-lit terrain
+        <a class="anchor" href="#2026-12-05-map-look-variant-a" aria-label="Link to this section: A map look, variant A: instanced forests on sun-lit terrain">#</a>
+      </h2>
+      <p>
+        A rural square of 6 km from OpenStreetMap and elevation tiles: every wood filled with single instanced tree
+        crowns that turn into flat stand-ins far away, fields painted as parcels, and the ground lit by a low sun with
+        soft shadows baked from the heights, the trees and the houses. A fixed view and a free orbit.
+      </p>
+      <ul>
+        <li>
+          <a href="map-look-a/"
+            ><strong>Map look A, geometry first</strong
+            ><span
+              >180 000 trees, river, villages and baked sun shadows, with a frame meter.</span
+            ></a
+          >
+        </li>
+      </ul>
+
+      <h2 id="2026-12-05-map-look-b">
+        <time datetime="2026-12-05">2026-12-05</time> The painted map look, variant B: forest crowns drawn by the shader
+        <a class="anchor" href="#2026-12-05-map-look-b" aria-label="Link to this section: The painted map look, variant B: forest crowns drawn by the shader">#</a>
+      </h2>
+      <p>
+        A painted-miniature look for the map over real terrain and OpenStreetMap data: rolling hills under a low
+        warm sun, fields as separate parcels, dense forest as dark crowns that cast shadows, a river in a wooded
+        valley and villages with red roofs. This variant puts the work in the shading: no tree geometry at any
+        distance, two draw calls in all.
+      </p>
+      <ul>
+        <li>
+          <a href="map-look-b/"
+            ><strong>Map look B, shader crowns</strong
+            ><span
+              >Crowns, field strokes and hill shadow from one terrain shader; a fixed view and free orbit.</span
             ></a
           >
         </li>

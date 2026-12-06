@@ -98,6 +98,18 @@ add after a surprise.
   (`min(size, 100% - room)`), and the layout test runs at the narrowest
   phone the page supports.
 
+## A count taken when an async job starts goes stale inside the job
+
+- Download all counted the pairs not yet measured when it started, then
+  awaited the read-back of the stored photos, which drops a photo the
+  browser no longer holds. The zip packed the smaller plan while the count
+  still named the dropped pair; the same read-back also brings back stored
+  results the zip packs while the count said it lacked them. A
+  random-action property found the first on one seed in a few thousand
+  runs.
+- Rule: an async job counts what it holds at the moment it reads the
+  state it works on, not at its start.
+
 ## A guard that becomes a full verdict takes over the rules below it
 
 - The picture strip's PNG palette check once tested only `length % 3`

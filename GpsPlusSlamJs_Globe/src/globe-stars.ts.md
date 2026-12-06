@@ -4,8 +4,7 @@
   round-2 Q2: **procedural stars, not a catalogue.** No star catalogue with
   a clearly public-domain or attribution-only licence was found (the Yale
   Bright Star Catalogue states no licence at its sources; Hipparcos and
-  Gaia are non-commercial; HYG is share-alike: the evidence is in the
-  stream-F record `2026-09-27-0743-globe-sky-results.md` §2). So the field
+  Gaia are non-commercial; HYG is share-alike). So the field
   is generated in code from a seed, nothing is added to the committed
   assets (which were 99 % of their 4.5 MB budget then; 10 MB since round-4
   DEC-GL4-9), and the lab's credits

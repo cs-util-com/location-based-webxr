@@ -13,6 +13,7 @@ import {
   logText,
   measureProgress,
   nextMeasureKey,
+  planResultKeys,
   type FeatureMatchAction,
   type FeatureMatchState,
 } from "./feature-match-slice";
@@ -364,8 +365,8 @@ describe("Download all", () => {
     expect(going.runZip).toEqual({
       phase: "preparing",
       text: "Packing the photos. Keep this page open.",
-      missing: 1,
-      done: 0,
+      missingKeys: [...planResultKeys(withPair().plan).keys()],
+      doneKeys: [],
     });
     expect(featureMatchReducer(going, A.runZipStarted())).toBe(going);
     expect(featureMatchReducer(going, A.planReset())).toBe(going);
@@ -398,8 +399,8 @@ describe("Download all", () => {
       expect(done.runZip).toEqual({
         phase,
         text: `t-${phase}`,
-        missing: 1,
-        done: 0,
+        missingKeys: [...planResultKeys(withPair().plan).keys()],
+        doneKeys: [],
       });
     }
   });
@@ -414,10 +415,103 @@ describe("Download all", () => {
     expect(run([shot("light-s1/L3")], saved).runZip).toEqual({
       phase: "idle",
       text: "",
-      missing: 0,
-      done: 0,
+      missingKeys: [],
+      doneKeys: [],
     });
     expect(run([A.planMoved(3)], saved).runZip.phase).toBe("saved");
+  });
+
+  // Why: Download all reads the stored photos back after it starts, and a
+  // photo the browser no longer holds is dropped then; the zip packs the
+  // plan as it stands after that. Counts kept from the start would name a
+  // pair the plan no longer has, so the end view would say the saved zip
+  // lacks a result no measuring can bring.
+  it("recounts a zip in preparation when a lost photo drops a pair", () => {
+    const going = run([A.runZipStarted()], withPair());
+    const lost = run([A.planShotLost("light-s1/L1")], going);
+    expect(lost.busy).toBe("saving");
+    expect(lost.runZip).toEqual({
+      ...going.runZip,
+      missingKeys: [],
+      doneKeys: [],
+    });
+    // A move changes no pair: the counts from the start stay.
+    expect(run([A.planMoved(3)], going).runZip).toEqual(going.runZip);
+  });
+
+  // Why: the zip packs the state it reads once the stored results are
+  // back; its keys come from that state, so a result read back after
+  // the start counts as in the zip. Outside a zip in preparation, or with
+  // nothing new, the state stays the very same object.
+  it("takes the counts from the state the zip packs", () => {
+    const pair = run(
+      [A.restoreFinished({ stored: [], results: {}, log: [] })],
+      withPair(),
+    );
+    expect(featureMatchReducer(pair, A.runZipCounted())).toBe(pair);
+    const going = run([A.runZipStarted()], pair);
+    expect(featureMatchReducer(going, A.runZipCounted())).toBe(going);
+    const [key] = [...planResultKeys(going.plan).keys()];
+    const back = run([A.resultStored({ key: key!, text: "ok" })], going);
+    expect(back.runZip).toEqual(going.runZip);
+    expect(run([A.runZipCounted()], back).runZip).toEqual({
+      ...going.runZip,
+      missingKeys: [],
+      doneKeys: [key],
+    });
+  });
+
+  // Why: the measuring goes on while the zip is packed, so a result that
+  // arrives after the zip read its state is not in the zip. A pair dropped
+  // after that must not make the counts take that result as packed, or
+  // the end view stops saying the zip lacks it.
+  it("keeps a result measured during the packing out of the zip", () => {
+    const base = run(
+      [
+        A.restoreFinished({ stored: [], results: {}, log: [] }),
+        shot("light-s1/L3", "p3"),
+      ],
+      withPair(),
+    );
+    const survivors = [
+      ...planResultKeys(run([A.planShotLost("light-s1/L3")], base).plan).keys(),
+    ];
+    expect(survivors.length).toBeGreaterThan(0);
+    const going = run([A.runZipStarted(), A.runZipCounted()], base);
+    const after = run(
+      [
+        A.resultStored({ key: survivors[0]!, text: "ok" }),
+        A.planShotLost("light-s1/L3"),
+      ],
+      going,
+    );
+    expect(after.runZip).toMatchObject({
+      missingKeys: survivors,
+      doneKeys: [],
+    });
+  });
+
+  // Why: a result done when the zip started and then dropped with its
+  // photo would leave `done` too high, so the full zip offered once
+  // measuring ends would count one result too few.
+  it("recounts the results done when a lost photo drops a measured pair", () => {
+    const measured = run(
+      [
+        A.restoreFinished({ stored: [], results: {}, log: [] }),
+        shot("light-s1/L3", "p3"),
+      ],
+      withPair(),
+    );
+    const keys = [...planResultKeys(measured.plan).keys()];
+    const both = run(
+      keys.map((key) => A.resultStored({ key, text: "ok" })),
+      measured,
+    );
+    const going = run([A.runZipStarted()], both);
+    expect(going.runZip).toMatchObject({ missingKeys: [], doneKeys: keys });
+    const lost = run([A.planShotLost("light-s1/L3")], going);
+    expect(lost.runZip.doneKeys).toEqual([...planResultKeys(lost.plan).keys()]);
+    expect(lost.runZip.doneKeys.length).toBeLessThan(keys.length);
   });
 });
 
