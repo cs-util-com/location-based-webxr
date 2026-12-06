@@ -1,0 +1,57 @@
+# burst-pipeline.ts (EXPERIMENTAL)
+
+## Purpose
+
+Part of the experimental burst photo merge: the whole pipeline from a
+burst of camera frames to one image. The experiment asks whether a burst
+of WebXR camera frames, each with its pose, can give a better single photo
+(less noise, less motion blur, maybe more detail) than the best frame
+alone. The measured answer is in the findings doc next to the plan.
+
+## Public API
+
+- `selectBurstFrames(sharpness, keepFraction)` returns
+  `{ reference, kept }`: the sharpest frame and the sharpest
+  `max(1, round(keepFraction * n))` frames, sharpest first; non-finite
+  scores rank last; `RangeError` for an empty list.
+- `mergeBurst(frames, options)` returns
+  `{ image, reference, kept, sharpness, frames, timingsMs }`.
+  - `frames`: `{ image, seed? }[]`, one or three channels, one size;
+    `seed` maps the frame to a common frame (from `transformFromPoses`).
+  - Options:
+    - `scale` (integer 1..4, default 1), `pixfrac` (default 0.7),
+      `keepFraction` (default 0.5).
+    - `registration`: `pose-seeded` (default), `image-only` or `pose-only`.
+    - `windowSize` (default 256), `sharpenAmount` (default 0),
+      `exposureMatch` (default true).
+    - `now`: the clock for the timings (default `performance.now`).
+  - Result `frames`: per kept frame its `transform` to the reference, how
+    it was placed (`reference`, `image`, `seed` or `none`), the
+    correlation `peak` and the exposure `gain`.
+  - `timingsMs`: select, register, merge, sharpen and total.
+
+## How it works
+
+1. Sharpness (variance of the Laplacian, `sharpnessScore` of
+   `image-quality.ts`) on the luma of every frame; the sharpest is the
+   reference, the sharpest share is kept. This is the motion-blur half:
+   blurred frames are left out, never deblurred.
+2. Each kept frame is registered against the reference on luma
+   (`registerFrame`), seeded with the pose transform relative to the
+   reference when both frames have one.
+3. Exposure gains and the drizzle merge on all channels, holes filled from
+   the bicubic upscale of the reference.
+4. Optional unsharp mask.
+
+## Invariants & assumptions
+
+- Pure and synchronous; on a phone it should run off the render loop.
+- The result has the reference frame's geometry (scaled by `scale`).
+
+## Tests
+
+- `burst-pipeline.test.ts` - selection order, more than 4 dB over the best
+  single frame on 8 noisy frames, the sharp frame chosen as reference, the
+  per-frame method of each registration mode, frames without a seed,
+  injected-clock timings, channels and size, the error cases.
+- `burst-sweep.test.ts` - the synthetic sweep behind the findings doc.
