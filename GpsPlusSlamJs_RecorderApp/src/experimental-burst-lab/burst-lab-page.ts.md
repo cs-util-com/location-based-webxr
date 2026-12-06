@@ -1,0 +1,30 @@
+# `burst-lab-page.ts` (EXPERIMENTAL)
+
+## Purpose
+
+DOM side of `experimental-burst-photo-lab.html`: the Start AR and Capture
+burst buttons, the three settings, the status line and the result (two
+canvases and the summary list).
+
+## Public API
+
+- `createBurstLabPage(document)` returns the view, the overlay root,
+  `settings` and `connect`.
+  - `view.status(text, tone)`, `view.setState(state)` and
+    `view.showResult(result)`.
+  - `settings()` reads the selects as `{ frames, cropSize, scale }`.
+  - `connect({ toggle, capture })` wires the two buttons.
+- `LabState`: `checking`, `unavailable`, `idle`, `starting`, `running`,
+  `capturing`, `merging`. Each sets both button labels and enabled states;
+  the settings are locked while capturing and merging.
+
+## Invariants
+
+- A tap on the panel never reaches the AR scene (`beforexrselect` is
+  cancelled).
+- Without a 2D context (jsdom) the canvases are still sized and the summary
+  still shown.
+
+## Tests
+
+- `burst-lab-page.test.ts`, against the real markup.

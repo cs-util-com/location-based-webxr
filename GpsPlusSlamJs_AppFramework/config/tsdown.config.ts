@@ -179,6 +179,11 @@ const entryFiles = [
   'src/ar/qr/qr-pose.ts',
   'src/ar/qr/qr-size-depth-context.ts',
   'src/ar/qr/qr-size-measurer.ts',
+  // EXPERIMENTAL burst photo merge - deep-imported by the recorder's burst
+  // photo lab page only.
+  'src/ar/experimental-burst-photo/burst-image.ts',
+  'src/ar/experimental-burst-photo/burst-pipeline.ts',
+  'src/ar/experimental-burst-photo/burst-pose-seed.ts',
 
   // core/ (curated re-export of gps-plus-slam-js for app consumers)
   'src/core/index.ts',
