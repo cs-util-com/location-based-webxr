@@ -1,5 +1,5 @@
 /**
- * Tests for `qr-detection-controller.ts` — the thin RAW producer (D-X/D-A).
+ * Tests for `qr-detection-controller.ts` — the thin RAW producer.
  *
  * Why this matters: this is the live record path. It must emit ONE raw
  * observation per accepted decode (after the N-consecutive lock), carrying the

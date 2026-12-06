@@ -55,7 +55,7 @@ export {
   solveQrPose,
 } from './qr-pose.js';
 
-// --- qr-derived-pose (decision D-A — derive size/pose from RAW on read) ---
+// --- qr-derived-pose (derive size/pose from RAW on read) ---
 export {
   type RawQrObservation,
   type DeriveQrPoseDeps,
@@ -71,7 +71,7 @@ export {
 // --- qr-debug-view (shared 3D debug axis+cube consumer) ---
 export { createQrDebugView, type QrDebugView } from './qr-debug-view.js';
 
-// --- qr-detection-controller (the thin geo-less RAW producer, D-X) ---
+// --- qr-detection-controller (the thin geo-less RAW producer) -------
 export {
   type QrScanStatus,
   type RawObservationSink,

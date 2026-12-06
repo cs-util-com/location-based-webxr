@@ -2,13 +2,13 @@
 
 ## Purpose
 
-The **thin, geo-less RAW producer** for live QR detection (decision **D-X** of the recorder
+The **thin, geo-less RAW producer** for live QR detection (from the recorder
 live-QR plan, realized as "thin producer + shared derive-on-read consumer"). Per accepted
 decode it emits ONE `RawQrObservation` — raw corners + capture-time camera pose + projection + frame size
 
 - timestamp (+ the decode's `orderSource` when the front end says) — and nothing derived. No size measure, no PnP: those moved to
   [`qr-derived-pose.ts`](./qr-derived-pose.ts.md) so the recording stays algorithm-agnostic /
-  re-testable (D-A).
+  re-testable.
 
 ## Public API
 
@@ -25,7 +25,7 @@ decode it emits ONE `RawQrObservation` — raw corners + capture-time camera pos
 ## Invariants & assumptions
 
 - **Cadence** is owned by `createDetectionScheduler` (throttle + N-consecutive-lock); this
-  controller adds no second throttle (D-B refinement — the per-marker record throttle is
+  controller adds no second throttle (the per-marker record throttle is
   deferred to this cadence).
 - **Rejects** mirrored / degenerate quads (`validateQuad`) — the same reads `solveQrPose`
   rejects — and **skips** when `getProjectionMatrix()` is `null`, so a recording never

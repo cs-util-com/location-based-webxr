@@ -18,7 +18,7 @@
  * WHY THE STORE CANNOT ANSWER IT. The store keeps only the current
  * alignment, no history, so the snapshot has to be taken while the
  * alignment evolves. The caller reports each sighting and each alignment
- * change; nothing here is dispatched or persisted (decision D-A: a replay
+ * change; nothing here is dispatched or persisted (the recording keeps raw input only: a replay
  * re-solves the same alignments at the same points).
  *
  * SEE `qr-anchor-mint.start-at-code.test.ts` (all measurements) and

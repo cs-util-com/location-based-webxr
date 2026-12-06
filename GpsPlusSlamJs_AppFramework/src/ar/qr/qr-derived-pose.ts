@@ -1,5 +1,5 @@
 /**
- * Derive-on-read layer for QR detections (decision D-A of the recorder live-QR
+ * Derive-on-read layer for QR detections (the recorder live-QR
  * plan, docs `2026-06-17-1914-recorder-live-qr-detection-recording-plan.md`).
  *
  * The `qrDetected` slice persists the RAW detector output per observation —
@@ -42,10 +42,11 @@ import {
 } from './qr-size-measurer.js';
 
 /**
- * One RAW QR observation — the authoritative recorded shape (D-A). Everything
- * the derive layer needs to recompute size + pose is here EXCEPT depth (injected
- * via `resolveDepthAt`). Structural on purpose: the slice's `QrDetectionEntry`
- * supplies these fields; this module never imports the slice.
+ * One RAW QR observation — the authoritative recorded shape: the recording
+ * keeps raw input, never derived values. Everything the derive layer needs to
+ * recompute size + pose is here EXCEPT depth (injected via `resolveDepthAt`).
+ * Structural on purpose: the slice's `QrDetectionEntry` supplies these fields;
+ * this module never imports the slice.
  */
 export interface RawQrObservation {
   /** Decoded payload (text/URL) — also the marker key. */

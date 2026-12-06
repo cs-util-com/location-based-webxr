@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Derive-on-read layer for QR detections (decision **D-A** of the recorder live-QR plan).
+Derive-on-read layer for QR detections (recorder live-QR plan: record raw, derive on read).
 Given the **raw** detector output per observation, recompute the metric **size** and the
 solved **world pose** on read — so swapping the size/PnP algorithm and re-running a
 recording yields a new result ("record raw, re-test"). Live and replay run the _same_

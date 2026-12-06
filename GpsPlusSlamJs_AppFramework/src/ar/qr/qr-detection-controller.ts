@@ -1,9 +1,9 @@
 /**
- * QR detection controller — the THIN, geo-less RAW producer (decision D-X of the
+ * QR detection controller — the THIN, geo-less RAW producer (from the
  * recorder live-QR plan, realized as "thin producer + shared derive-on-read
  * consumer").
  *
- * Under the RAW model (decision D-A) the record path collapses to
+ * Under the RAW model (record raw, derive on read) the record path collapses to
  * `detect → validateQuad → emit RAW observation`. There is NO size measure and
  * NO PnP solve here — those moved to the derive-on-read layer
  * (`qr-derived-pose.ts`), so they no longer gate the record and the same raw

@@ -56,7 +56,7 @@ so it is the alignment at save there).
 - **The extent is monotonic within a segment's store**, so once mature at a
   sighting, every later sighting is mature at once: the snapshot is then the
   alignment of the code's LAST detection.
-- **Memory only.** Nothing here is dispatched or persisted (decision D-A);
+- **Memory only.** Nothing here is dispatched or persisted (the recording keeps raw input only);
   a replay re-solves the same alignments.
 - **The caller reports in time order:** detections and alignment changes as
   they happen, a frame change BEFORE it reaches the store (a restart's reducer

@@ -314,7 +314,7 @@ export function createQrTrackingController(
 
     // The RAW record is emitted HERE — on a validated decode, before the level
     // is fetched and before the size gate. It must not depend on either: a
-    // consumer that records raw observations (decision D-A) has to capture
+    // consumer that records raw observations has to capture
     // every decode a session saw, including codes whose level is missing,
     // unreachable, or not yet authored. Gating it on a solved pose, as an
     // earlier draft did, meant the FIRST recording of an authoring walk -
