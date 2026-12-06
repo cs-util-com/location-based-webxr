@@ -163,6 +163,8 @@ export interface JpegOptions {
   readonly metadataBetweenScans?: boolean;
   /** Filler image data: the same seed gives the same bytes. */
   readonly seed?: number;
+  /** SECRET after the fields of the kept JFIF and Adobe segments. */
+  readonly paddedHeaders?: boolean;
 }
 
 function segment(marker: number, body: Part): number[] {
@@ -184,9 +186,14 @@ function scanData(seed: number, length: number): number[] {
 export function jpegWith(options: JpegOptions = {}): Bytes {
   const { width = 16, height = 8, scans = 1, seed = 1 } = options;
   const meta: number[] = [];
+  const pad = options.paddedHeaders === true ? latin1(SECRET) : [];
   if (options.jfif !== false) {
     meta.push(
-      ...segment(0xe0, [...latin1("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+      ...segment(0xe0, [
+        ...latin1("JFIF\0"),
+        ...[1, 1, 0, 0, 1, 0, 1, 0, 0],
+        ...pad,
+      ]),
     );
   }
   if (options.exif !== undefined) {
@@ -225,7 +232,9 @@ export function jpegWith(options: JpegOptions = {}): Bytes {
     );
   }
   if (options.adobe === true) {
-    meta.push(...segment(0xee, [...latin1("Adobe"), 0, 100, 0, 0, 0, 0, 1]));
+    meta.push(
+      ...segment(0xee, [...latin1("Adobe"), 0, 100, 0, 0, 0, 0, 1, ...pad]),
+    );
   }
   if (options.comment === true) meta.push(...segment(0xfe, latin1(SECRET)));
   const fill = options.fill === true ? [0xff, 0xff] : [];
@@ -295,6 +304,8 @@ export interface PngOptions {
   readonly animated?: boolean;
   readonly trailer?: boolean;
   readonly seed?: number;
+  /** SECRET inside the end chunk, whose length must be 0. */
+  readonly paddedHeaders?: boolean;
 }
 
 export function pngChunk(type: string, data: Part): Bytes {
@@ -368,7 +379,9 @@ export function pngWith(options: PngOptions = {}): Bytes {
     chunks.push(pngChunk("fdAT", [...be32(2), ...scanData(seed + 1, 12)]));
   }
   if (exif !== null && options.exifAfterData === true) chunks.push(exif);
-  chunks.push(pngChunk("IEND", []));
+  chunks.push(
+    pngChunk("IEND", options.paddedHeaders === true ? latin1(SECRET) : []),
+  );
   return concat(
     [137, 80, 78, 71, 13, 10, 26, 10],
     ...chunks,
@@ -396,6 +409,8 @@ export interface WebpOptions {
   /** The bitstream's length (an odd one needs a pad byte). */
   readonly dataLength?: number;
   readonly seed?: number;
+  /** SECRET after the fields of VP8X (10 bytes) and ANIM (6 bytes). */
+  readonly paddedHeaders?: boolean;
 }
 
 export function riffChunk(fourcc: string, data: Part): Bytes {
@@ -424,11 +439,14 @@ export function webpWith(options: WebpOptions = {}): Bytes {
       (options.exif !== undefined ? 0x08 : 0) |
       (options.xmp === true ? 0x04 : 0) |
       (frames > 0 ? 0x02 : 0);
-    chunks.push(riffChunk("VP8X", [flags, 0, 0, 0, ...le24(15), ...le24(7)]));
+    const pad = options.paddedHeaders === true ? latin1(SECRET) : [];
+    chunks.push(
+      riffChunk("VP8X", [flags, 0, 0, 0, ...le24(15), ...le24(7), ...pad]),
+    );
     if (options.icc === true)
       chunks.push(riffChunk("ICCP", latin1("a colour profile")));
     if (frames > 0) {
-      chunks.push(riffChunk("ANIM", [0, 0, 0, 0, 0, 0]));
+      chunks.push(riffChunk("ANIM", [0, 0, 0, 0, 0, 0, ...pad]));
       for (let f = 0; f < frames; f++) {
         chunks.push(
           riffChunk(
@@ -484,6 +502,11 @@ export interface GifOptions {
   readonly frames?: number;
   readonly trailer?: boolean;
   readonly seed?: number;
+  /** A plain text extension (text drawn over the picture) with SECRET. */
+  readonly plainText?: boolean;
+  /** SECRET in a sub-block after the fields of the loop and frame
+   *  control extensions. */
+  readonly paddedHeaders?: boolean;
 }
 
 function subBlocks(data: readonly number[]): number[] {
@@ -514,8 +537,19 @@ export function gifWith(options: GifOptions = {}): Bytes {
     255,
     255,
   ];
+  const pad =
+    options.paddedHeaders === true ? [SECRET.length, ...latin1(SECRET)] : [];
   if (options.loop === true) {
-    out.push(0x21, 0xff, 11, ...latin1("NETSCAPE2.0"), 3, 1, 0, 0, 0);
+    out.push(0x21, 0xff, 11, ...latin1("NETSCAPE2.0"), 3, 1, 0, 0, ...pad, 0);
+  }
+  if (options.plainText === true) {
+    out.push(
+      0x21,
+      0x01,
+      12,
+      ...Array.from({ length: 12 }, () => 0),
+      ...subBlocks(latin1(SECRET)),
+    );
   }
   if (options.xmp === true) {
     out.push(
@@ -529,7 +563,7 @@ export function gifWith(options: GifOptions = {}): Bytes {
   if (options.comment === true)
     out.push(0x21, 0xfe, ...subBlocks(latin1(SECRET)));
   for (let f = 0; f < frames; f++) {
-    out.push(0x21, 0xf9, 4, 0, 10, 0, 0, 0);
+    out.push(0x21, 0xf9, 4, 0, 10, 0, 0, ...pad, 0);
     out.push(
       0x2c,
       0,
@@ -568,45 +602,99 @@ export interface AvifOptions {
   readonly uuid?: boolean;
   /** An animated AVIF's `moov`. */
   readonly moov?: boolean;
+  /** A `free` box holding SECRET (how a tool "removes" a box in place). */
+  readonly free?: boolean;
+  /** A `uuid` box with SECRET among the item properties. */
+  readonly nestedUuid?: boolean;
+  /** SECRET in the media data where no item points. */
+  readonly orphanBytes?: boolean;
 }
 
-/** An AVIF's box structure: ftyp, meta (with its item list), mdat. */
+/** An AVIF's box structure: ftyp, meta (with its item list, item
+ *  locations and properties), mdat. Every item's data sits in the mdat,
+ *  where `iloc` points at it. */
 export function avifWith(options: AvifOptions = {}): Bytes {
   const infe = (id: number, type: string) =>
     fullBox("infe", 2, [...be16(id), 0, 0, ...latin1(type), 0]);
-  const items = [infe(1, "av01")];
-  if (options.exifItem === true) items.push(infe(2, "Exif"));
-  if (options.xmpItem === true) items.push(infe(3, "mime"));
-  const meta = fullBox(
-    "meta",
-    0,
+  const image = scanData(1, 30);
+  const items: Bytes[] = [infe(1, "av01")];
+  /** Item id and its data, in mdat order. */
+  const data: [number, readonly number[]][] = [[1, image]];
+  if (options.exifItem === true) {
+    items.push(infe(2, "Exif"));
+    data.push([2, [0, 0, 0, 0, ...latin1(SECRET)]]);
+  }
+  if (options.xmpItem === true) {
+    items.push(infe(3, "mime"));
+    data.push([3, XMP_PACKET]);
+  }
+  const mdatBody = concat(
+    ...data.map(([, d]) => d),
+    options.orphanBytes === true ? latin1(SECRET) : [],
+  );
+  const iloc = (mdatAt: number) => {
+    const entries: number[] = [];
+    let at = mdatAt;
+    for (const [id, d] of data) {
+      entries.push(
+        ...be16(id),
+        0,
+        0,
+        ...be16(1),
+        ...be32(at),
+        ...be32(d.length),
+      );
+      at += d.length;
+    }
+    return fullBox("iloc", 0, [0x44, 0, ...be16(data.length), ...entries]);
+  };
+  const meta = (mdatAt: number) =>
+    fullBox(
+      "meta",
+      0,
+      concat(
+        fullBox("hdlr", 0, [
+          0,
+          0,
+          0,
+          0,
+          ...latin1("pict"),
+          ...Array.from({ length: 13 }, () => 0),
+        ]),
+        fullBox("pitm", 0, be16(1)),
+        iloc(mdatAt),
+        fullBox("iinf", 0, concat(be16(items.length), ...items)),
+        box(
+          "iprp",
+          concat(
+            box(
+              "ipco",
+              concat(
+                fullBox("ispe", 0, [...be32(4), ...be32(3)]),
+                options.nestedUuid === true
+                  ? box("uuid", latin1(`0123456789abcdef${SECRET}`))
+                  : [],
+              ),
+            ),
+            fullBox("ipma", 0, [...be32(1), ...be16(1), 1, 0x81]),
+          ),
+        ),
+      ),
+    );
+  const before = (mdatAt: number) =>
     concat(
-      fullBox("hdlr", 0, [
-        0,
-        0,
-        0,
-        0,
-        ...latin1("pict"),
-        ...Array.from({ length: 13 }, () => 0),
-      ]),
-      fullBox("pitm", 0, be16(1)),
-      fullBox("iloc", 0, [0x44, 0, ...be16(0)]),
-      fullBox("iinf", 0, concat(be16(items.length), ...items)),
-      box("iprp", box("ipco", [])),
-    ),
-  );
-  return concat(
-    box("ftyp", latin1("avifmif1miafavif")),
-    meta,
-    options.moov === true ? box("moov", latin1(SECRET)) : [],
-    options.uuid === true
-      ? box("uuid", latin1(`0123456789abcdef${SECRET}`))
-      : [],
-    box(
-      "mdat",
-      concat(scanData(1, 30), options.exifItem === true ? latin1(SECRET) : []),
-    ),
-  );
+      box("ftyp", latin1("avifmif1miafavif")),
+      meta(mdatAt),
+      options.moov === true ? box("moov", latin1(SECRET)) : [],
+      options.uuid === true
+        ? box("uuid", latin1(`0123456789abcdef${SECRET}`))
+        : [],
+      options.free === true ? box("free", latin1(SECRET)) : [],
+    );
+  // The boxes before the mdat have the same size whatever offset `iloc`
+  // holds, so a first build places the mdat's body for the second.
+  const mdatAt = before(0).length + 8;
+  return concat(before(mdatAt), box("mdat", mdatBody));
 }
 
 // ---------------------------------------------------- the image data

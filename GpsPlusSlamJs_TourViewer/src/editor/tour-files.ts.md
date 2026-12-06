@@ -63,7 +63,9 @@ editor session keeps what it returns in its one files table
 ## Invariants & assumptions
 
 - Order of checks: the extension's type (and `kinds`), the entry cap
-  (on the file's size), the read (a dropped `File` whose source moved or
+  (on the file's size; for a picture on its size after the strip, below,
+  since what the strip drops can be most of the file), the ceiling, the
+  read (a dropped `File` whose source moved or
   went is refused here, never later at a save), for a picture the
   metadata strip (`picture-metadata.ts`: location, time and every other
   block out, the image data untouched; a picture it cannot read is

@@ -162,17 +162,23 @@ export async function readTourFile(
   const maxEntry = limits.maxEntryBytes - limits.marginBytes;
   const shrinks = context.shrinks?.(type.kind) === true;
   const ceiling = limits.ceilingBytes ?? ASSET_CEILING_BYTES;
-  const tooLarge = `That file is too large for a tour (${formatFileSize(file.size)}; a file can be at most ${formatFileSize(maxEntry)}`;
-  if (file.size > maxEntry && !shrinks) {
-    return refused(
-      context.shrinks === undefined
-        ? `${tooLarge}).`
-        : `${tooLarge}), and ${KIND_WORDS[type.kind]} cannot be made smaller here yet.`,
-    );
-  }
+  const tooLarge = (size: number) =>
+    `That file is too large for a tour (${formatFileSize(size)}; a file can be at most ${formatFileSize(maxEntry)}`;
+  const overCap = (size: number): TourFileRefusal | null =>
+    size <= maxEntry || shrinks
+      ? null
+      : refused(
+          context.shrinks === undefined
+            ? `${tooLarge(size)}).`
+            : `${tooLarge(size)}), and ${KIND_WORDS[type.kind]} cannot be made smaller here yet.`,
+        );
+  // A picture is judged after its metadata is out (below): what the
+  // strip drops (a motion photo's video) can be most of the file.
+  const early = type.kind === "image" ? null : overCap(file.size);
+  if (early !== null) return early;
   if (file.size > ceiling) {
     return refused(
-      `${tooLarge}, and one larger than ${formatFileSize(ceiling)} cannot be made smaller here).`,
+      `${tooLarge(file.size)}, and one larger than ${formatFileSize(ceiling)} cannot be made smaller here).`,
     );
   }
   const room = (bytes: number, more: number): TourFileRefusal | null => {
@@ -195,6 +201,8 @@ export async function readTourFile(
     const stripped = stripPictureMetadata(data);
     if (!stripped.ok) return refused(UNCHECKED_PICTURE);
     data = stripped.bytes;
+    const late = overCap(data.length);
+    if (late !== null) return late;
   }
   const blob = new Blob([data], { type: type.mime });
   // Hashed before the room is judged: bytes the tour already holds add

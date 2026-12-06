@@ -88,6 +88,10 @@ describe("exifOrientation", () => {
   });
 });
 
+// Why: a JPEG decoder needs its frame, tables and scans, the JFIF header,
+// the colour profile and Adobe's colour transform; every other APPn is a
+// place for metadata (Exif, XMP, MPF, a vendor's), and so are comments
+// and the bytes after the end (a motion photo's video).
 describe("JPEG", () => {
   it("drops Exif with GPS, XMP, IPTC, comments, vendor and multi-picture segments and the bytes after the end", () => {
     const photo = jpegWith({
@@ -160,6 +164,10 @@ describe("JPEG", () => {
   });
 });
 
+// Why: a PNG's critical chunks and its colour and animation chunks are
+// what a decoder draws; text chunks carry XMP and hex Exif, eXIf the
+// location. The orientation must stay where it was, so the new eXIf takes
+// the old one's place with a checksum a strict reader accepts.
 describe("PNG", () => {
   it("drops eXIf, every text chunk, the time and unknown chunks, and the bytes after the end", () => {
     const out = expectClean(
@@ -218,6 +226,9 @@ describe("PNG", () => {
   });
 });
 
+// Why: a WebP's EXIF and XMP are chunks of its RIFF, announced again in
+// the VP8X flags; dropping a chunk without fixing the flags and the RIFF
+// length makes a file some readers refuse.
 describe("WebP", () => {
   it("leaves a simple lossy or lossless file's bitstream and drops what follows it", () => {
     for (const lossless of [false, true]) {
@@ -294,6 +305,15 @@ describe("GIF", () => {
     expect(String.fromCharCode(...out)).toContain("NETSCAPE2.0");
   });
 
+  // Why: no browser draws a plain text extension, so its text is stored
+  // but never seen: as hidden as a comment.
+  it("drops a plain text extension", () => {
+    const input = gifWith({ plainText: true });
+    const out = expectClean(input);
+    expect(countOf(out, [0x21, 0x01])).toBe(0);
+    expect(countOf(input, [0x21, 0x01])).toBe(1);
+  });
+
   it("refuses a file without its trailer or an image, or with a block it does not know", () => {
     const gif = gifWith({});
     expect(refusal(gif.subarray(0, gif.length - 1))).toMatchObject({
@@ -323,6 +343,7 @@ describe("AVIF", () => {
       { xmpItem: true },
       { moov: true },
       { uuid: true },
+      { nestedUuid: true },
     ]) {
       expect(refusal(avifWith(options))).toMatchObject({ ok: false });
     }
@@ -330,6 +351,71 @@ describe("AVIF", () => {
     expect(refusal(avif.subarray(0, avif.length - 1))).toMatchObject({
       ok: false,
     });
+  });
+
+  // Why: a tool that "removes" metadata from an AVIF without moving its
+  // offsets retypes the box to free, or drops the item and leaves its
+  // bytes in the media data; either way the bytes are still in the file.
+  it("refuses one with a free box or media data no item points at", () => {
+    expect(refusal(avifWith({ free: true }))).toMatchObject({ ok: false });
+    expect(refusal(avifWith({ orphanBytes: true }))).toMatchObject({
+      ok: false,
+    });
+  });
+});
+
+// Why: a header of a fixed size that declares more than its fields is
+// a hidden payload: the strip cannot vouch for those bytes, so a file
+// with one is refused like any other damage.
+describe("a kept header longer than its fields", () => {
+  it("is refused in a JPEG's JFIF or Adobe segment", () => {
+    for (const options of [{ jfif: true }, { adobe: true, jfif: false }]) {
+      expect(
+        refusal(jpegWith({ ...options, paddedHeaders: true })),
+      ).toMatchObject({ ok: false });
+    }
+  });
+
+  it("is refused in a PNG chunk whose length its type fixes", () => {
+    expect(refusal(pngWith({ paddedHeaders: true }))).toMatchObject({
+      ok: false,
+    });
+    const png = pngWith({});
+    const secret = new TextEncoder().encode("SECRET-PLACE");
+    for (const [type, size] of [
+      ["gAMA", 4],
+      ["cHRM", 32],
+      ["sRGB", 1],
+      ["cICP", 4],
+      ["pHYs", 9],
+      ["mDCV", 24],
+      ["cLLI", 8],
+      ["acTL", 8],
+      ["sBIT", 4],
+      ["bKGD", 6],
+      ["IHDR", 13],
+    ] as const) {
+      const padded = concat(
+        png.subarray(0, 33),
+        pngChunk(type, concat(new Uint8Array(size), secret)),
+        png.subarray(33),
+      );
+      expect(refusal(padded), type).toMatchObject({ ok: false });
+    }
+  });
+
+  it("is refused in a WebP's VP8X or ANIM chunk", () => {
+    for (const frames of [0, 2]) {
+      expect(
+        refusal(webpWith({ extended: true, frames, paddedHeaders: true })),
+      ).toMatchObject({ ok: false });
+    }
+  });
+
+  it("is refused in a GIF's loop or frame control extension", () => {
+    expect(refusal(gifWith({ loop: true, paddedHeaders: true }))).toMatchObject(
+      { ok: false },
+    );
   });
 });
 

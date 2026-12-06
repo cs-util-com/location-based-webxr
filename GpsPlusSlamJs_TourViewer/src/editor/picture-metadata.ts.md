@@ -41,8 +41,11 @@ re-encode.
     Adobe (the colour transform), every frame, table and scan; drops every
     other APPn (Exif, XMP, extended XMP, MPF, vendor blocks), APP13
     (IPTC), comments, fill bytes and everything after the end marker (a
-    motion photo's video). Tables are checked against their lengths; an
-    unknown marker, a cut segment or an end before any scan is refused.
+    motion photo's video). Tables are checked against their lengths, and
+    the kept JFIF and Adobe segments against their fields (JFIF: 14 bytes
+    and its thumbnail's pixels; Adobe: 12), so no payload rides behind
+    them; an unknown marker, a cut segment or an end before any scan is
+    refused.
     The scan data is copied as it is (stuffed bytes and restart markers
     included).
   - PNG: keeps the critical chunks and the ancillary ones that change
@@ -51,29 +54,46 @@ re-encode.
     and ImageMagick's raw profiles ride in these), tIME, every unknown
     ancillary chunk and what follows IEND. The first eXIf becomes the
     minimal one in its place, its CRC computed. An unknown critical chunk,
-    a missing IHDR or a cut chunk is refused. A character PNG loses its
+    a missing IHDR or a cut chunk is refused, and so is a kept chunk whose
+    length is not the one its fields fix (`PNG_LENGTHS`: IEND 0, gAMA 4,
+    pHYs 9 and the rest; a second IHDR). A PNG without IDAT is taken (the
+    tests' size-only pictures rely on it); it holds nothing to strip. A
+    character PNG loses its
     exchange record (a text chunk): the tour keeps that record in its
     document, and the library's own file is not touched.
   - WebP: the simple format keeps its one bitstream. The extended format
     keeps VP8X, VP8, VP8L, ALPH, ICCP, ANIM and each ANMF frame's header,
     alpha and bitstream; drops EXIF (but for the orientation), XMP and
-    unknown chunks, inside frames too. The VP8X flags are recomputed (XMP
+    unknown chunks, inside frames too. VP8X must be 10 bytes and ANIM 6,
+    or the file is refused. The VP8X flags are recomputed (XMP
     cleared, Exif set only when written) and the RIFF size fixed; what
     follows the RIFF is dropped.
   - GIF: has no Exif, but an XMP packet rides in an application
     extension and text in a comment. Keeps the frame controls, plain text
     and the loop and colour-profile application extensions (NETSCAPE2.0,
     ANIMEXTS1.0, ICCRGBG1012); drops comments and every other application
-    extension, and what follows the trailer. A block it does not know, a
-    missing trailer or no image is refused.
+    extension, plain text (text drawn over the picture, which no browser
+    draws) and what follows the trailer. The frame control and the loop
+    count must hold their fields and nothing more. A block it does not
+    know, a missing trailer or no image is refused.
   - AVIF: checked, not rewritten (its item locations are absolute
-    offsets). Kept as it is when it holds image items only (av01, grid,
-    iovl, iden, tmap) in known boxes, with its image data in an `mdat` or
-    `idat`; refused when it carries an Exif or XMP item, an animation
-    (`moov`), a `uuid` box or any box this check does not know.
+    offsets). Kept as it is when its top level is `ftyp`, one `meta` and
+    `mdat` boxes; its `meta` holds only known boxes; its properties
+    (`iprp`/`ipco`) only the known still-picture properties; its data
+    reference says "this file"; every item is an image (av01, grid,
+    iovl, iden, tmap); and its `iloc` extents fill every byte of every
+    `mdat` and of the `idat`. Refused otherwise: an Exif or XMP item, an
+    animation (`moov`), a `uuid` box at any level checked, a `free` or
+    `skip` box (where a tool leaves a metadata box it "removed" in
+    place), media data no item points at (an item dropped, its bytes
+    left), an entity group list (`grpl`).
   - Any other bytes are refused.
-- What it cannot catch: data hidden inside the image data itself. It
-  sees containers, not pixels.
+- What it cannot catch: data hidden inside the image data itself (it
+  sees containers, not pixels), and bytes a file was crafted to hide
+  inside a field it keeps but does not parse to its end: an ICC
+  profile's own description text, an AVIF handler's name, a property's
+  body. The guarantee is for metadata cameras and tools write; a crafted
+  file is the creator's own.
 - Cost: one pass over the file and one copy of what is kept; no
   allocation per scan byte.
 

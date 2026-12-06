@@ -119,6 +119,7 @@ const gifArb = fc
     comment: fc.boolean(),
     xmp: fc.boolean(),
     loop: fc.boolean(),
+    plainText: fc.boolean(),
     frames: fc.integer({ min: 1, max: 5 }),
     trailer: fc.boolean(),
     seed,

@@ -408,4 +408,40 @@ describe("readTourFile", () => {
     expect(await tourPictureId(exchange)).toBe(read.asset.id);
     expect(read.asset.id).not.toBe(await sha256Hex(exchange));
   });
+
+  // Why: the bytes the strip throws away can be most of a file (a motion
+  // photo's video after its picture); the cap judges what the tour would
+  // store, so such a photo is taken when its picture fits.
+  it("judges a picture's size against the entry cap after its metadata is out", async () => {
+    const photo = jpegWith({ trailer: true, xmp: true, comment: true });
+    const stripped = await readTourFile(new Blob([photo]), "p.jpg", {
+      tourBytes: 0,
+      known: none,
+    });
+    if (stripped.kind !== "read") throw new Error(stripped.reason);
+    const kept = stripped.blob.size;
+    const limits = {
+      maxEntryBytes: kept + 10,
+      maxArchiveBytes: 10 * photo.length,
+      marginBytes: 10,
+    };
+    expect(photo.length).toBeGreaterThan(kept);
+    const read = await readTourFile(new Blob([photo]), "p.jpg", {
+      tourBytes: 0,
+      known: none,
+      limits,
+      shrinks: () => false,
+    });
+    expect(read).toMatchObject({ kind: "read" });
+    expect("oversized" in read).toBe(false);
+    const tight = { ...limits, maxEntryBytes: kept + 9 };
+    const over = await readTourFile(new Blob([photo]), "p.jpg", {
+      tourBytes: 0,
+      known: none,
+      limits: tight,
+      shrinks: () => false,
+    });
+    expect(over).toMatchObject({ kind: "refused" });
+    expect("reason" in over && over.reason).toContain(`(${kept} B;`);
+  });
 });

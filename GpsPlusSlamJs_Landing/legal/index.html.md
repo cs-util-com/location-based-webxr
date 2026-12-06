@@ -60,9 +60,11 @@ Where each claim comes from:
   before the hash and before the first draft write, so no stored copy (the
   draft's, the tour's, a kept original's) holds what it came with. The
   strip walks JPEG, PNG, WebP and GIF and drops every block but the image
-  data, the colour profile and the loop count, keeping only the
-  orientation tag ("a note of which way up a photo stands"); an AVIF is
-  kept only when it holds image items alone. A file it cannot read to its
+  data, the colour profile and the loop count (GIF plain text included:
+  "comments and text"), keeping only the orientation tag ("a note of
+  which way up a photo stands"); a kept header longer than its fields is
+  refused. An AVIF is kept only when it holds image items alone and every
+  byte of its media data belongs to one. A file it cannot read to its
   end is refused with `UNCHECKED_PICTURE` ("is not added").
 - "Also when the editor keeps it as it is": the shelf keeps the stripped
   original for a GIF (`GIF_KEPT` in `editor/asset-shelf/picture-step.ts`),

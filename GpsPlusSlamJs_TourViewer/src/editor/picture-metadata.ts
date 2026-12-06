@@ -199,6 +199,16 @@ const KEPT_APP = new Map<number, number[]>([
   [APP14, codes("Adobe")],
 ]);
 
+/** Whether a kept APPn holds its fields and nothing after them: JFIF is
+ *  14 bytes and its thumbnail's RGB pixels, Adobe 12 bytes. The ICC
+ *  profile's length is its own. */
+function appFits(marker: number, body: Uint8Array): boolean {
+  if (marker === APP0)
+    return body.length === 14 + 3 * (body[12] ?? 0) * (body[13] ?? 0);
+  if (marker === APP14) return body.length === 12;
+  return true;
+}
+
 /** Whether a table or header segment's length is what its own fields
  *  say, so a damaged marker cannot pass metadata off as a table. */
 function tableFits(marker: number, body: Uint8Array): boolean {
@@ -256,8 +266,11 @@ function stripJpeg(b: Uint8Array): PictureStrip {
     at = end;
     if (marker >= APP0 && marker <= 0xef) {
       const id = KEPT_APP.get(marker);
-      if (id !== undefined && startsWith(body, 0, id)) parts.push(whole);
-      else if (
+      if (id !== undefined && startsWith(body, 0, id)) {
+        if (!appFits(marker, body))
+          return refused("a JPEG header is longer than its fields");
+        parts.push(whole);
+      } else if (
         marker === APP1 &&
         !exifSeen &&
         startsWith(body, 0, EXIF_HEADER)
@@ -336,6 +349,37 @@ const PNG_KEPT = new Set([
   "fdAT",
 ]);
 
+/** The lengths a kept chunk may have, [least, most], for every chunk
+ *  whose fields fix them: anything past those fields would be a payload
+ *  the strip cannot vouch for. iCCP, IDAT and fdAT hold compressed data
+ *  of their own length; PLTE and hIST must also be whole entries. */
+const PNG_LENGTHS = new Map<string, readonly [number, number]>([
+  ["IHDR", [13, 13]],
+  ["IEND", [0, 0]],
+  ["gAMA", [4, 4]],
+  ["cHRM", [32, 32]],
+  ["sRGB", [1, 1]],
+  ["cICP", [4, 4]],
+  ["mDCV", [24, 24]],
+  ["cLLI", [8, 8]],
+  ["pHYs", [9, 9]],
+  ["acTL", [8, 8]],
+  ["fcTL", [26, 26]],
+  ["sBIT", [1, 4]],
+  ["bKGD", [1, 6]],
+  ["PLTE", [3, 768]],
+  ["tRNS", [1, 256]],
+  ["hIST", [2, 512]],
+]);
+
+function pngLengthFits(type: string, length: number, first: boolean): boolean {
+  if (type === "IHDR" && !first) return false; // one header, first
+  if (type === "PLTE" && length % 3 !== 0) return false;
+  if (type === "hIST" && length % 2 !== 0) return false;
+  const range = PNG_LENGTHS.get(type);
+  return range === undefined || (length >= range[0] && length <= range[1]);
+}
+
 const isLetter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 
 function pngChunk(type: string, data: Uint8Array): Bytes {
@@ -365,8 +409,11 @@ function stripPng(b: Uint8Array): PictureStrip {
     if (at === 8 && (type !== "IHDR" || length !== 13)) {
       return refused("the PNG does not start with its header");
     }
-    if (PNG_KEPT.has(type)) parts.push(b.subarray(at, end));
-    else if (type === "eXIf") {
+    if (PNG_KEPT.has(type)) {
+      if (!pngLengthFits(type, length, at === 8))
+        return refused(`a PNG ${type} chunk is not the length it must be`);
+      parts.push(b.subarray(at, end));
+    } else if (type === "eXIf") {
       if (!exifSeen) {
         exifSeen = true;
         const orientation = exifOrientation(b.subarray(at + 8, end - 4));
@@ -437,11 +484,14 @@ function stripWebp(b: Uint8Array): PictureStrip {
   if (WEBP_BITSTREAMS.has(first.fourcc)) {
     // The simple format: one bitstream, which holds no metadata.
     out.push(riffChunk(first.fourcc, first.data));
-  } else if (first.fourcc === "VP8X" && first.data.length >= 10) {
+  } else if (first.fourcc === "VP8X" && first.data.length === 10) {
     let image = false;
     let exif = false;
     for (const chunk of chunks.slice(1)) {
       const { fourcc, data } = chunk;
+      if (fourcc === "ANIM" && data.length !== 6) {
+        return refused("a WebP ANIM chunk is not the length it must be");
+      }
       if (
         WEBP_BITSTREAMS.has(fourcc) ||
         ["ALPH", "ICCP", "ANIM"].includes(fourcc)
@@ -499,14 +549,16 @@ function animationFrame(data: Uint8Array): Bytes | null {
 // ---------------------------------------------------------------- GIF
 
 /** Application extensions kept: the loop count (two spellings) and the
- *  colour profile. Others (XMP among them) are dropped, as are comments. */
+ *  colour profile. Others (XMP among them) are dropped, as are comments
+ *  and plain text. */
 const GIF_KEPT_APPS = new Set(["NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012"]);
 const GIF_IMAGE = 0x2c;
 const GIF_EXTENSION = 0x21;
 const GIF_TRAILER = 0x3b;
 const GIF_FRAME_CONTROL = 0xf9;
-const GIF_PLAIN_TEXT = 0x01;
 const GIF_APPLICATION = 0xff;
+/** The loop count's application extensions: one sub-block of 3 bytes. */
+const GIF_LOOP_APPS = new Set(["NETSCAPE2.0", "ANIMEXTS1.0"]);
 
 /** The size of a colour table a packed field announces (0 for none). */
 const colourTable = (packed: number) =>
@@ -548,12 +600,20 @@ function stripGif(b: Uint8Array): PictureStrip {
     } else if (kind === GIF_EXTENSION) {
       const label = b[at + 1];
       end = subBlocksEnd(b, at + 2);
-      keep =
-        label === GIF_FRAME_CONTROL ||
-        label === GIF_PLAIN_TEXT ||
-        (label === GIF_APPLICATION &&
-          b[at + 2] === 11 &&
-          GIF_KEPT_APPS.has(ascii(b, at + 3, 11)));
+      const app =
+        label === GIF_APPLICATION && b[at + 2] === 11
+          ? ascii(b, at + 3, 11)
+          : "";
+      // A plain text extension (0x01) is dropped: no browser draws it.
+      keep = label === GIF_FRAME_CONTROL || GIF_KEPT_APPS.has(app);
+      // The frame control and the loop count have fields of fixed size
+      // and nothing after them.
+      if (
+        (label === GIF_FRAME_CONTROL && (b[at + 2] !== 4 || end !== at + 8)) ||
+        (GIF_LOOP_APPS.has(app) && (b[at + 14] !== 3 || end !== at + 19))
+      ) {
+        return refused("a GIF extension is longer than its fields");
+      }
     } else {
       return refused("the GIF holds a block it cannot read");
     }
@@ -593,8 +653,9 @@ function boxes(b: Uint8Array, from: number, to: number): Box[] | null {
 }
 
 /** Top-level boxes of a still AVIF; anything else (an animation's
- *  `moov`, a `uuid` box with XMP) is refused. */
-const AVIF_TOP = new Set(["ftyp", "meta", "mdat", "free", "skip"]);
+ *  `moov`, a `uuid` box with XMP, a `free` box a tool retyped a metadata
+ *  box to) is refused. */
+const AVIF_TOP = new Set(["ftyp", "meta", "mdat"]);
 /** The children of its `meta` box. */
 const AVIF_META = new Set([
   "hdlr",
@@ -605,17 +666,146 @@ const AVIF_META = new Set([
   "iprp",
   "idat",
   "dinf",
-  "grpl",
+]);
+/** Item properties (`iprp`/`ipco`) of a still picture: its size, bit
+ *  depth, codec setup, colour, aspect, crop, turn, mirror, auxiliary
+ *  kind, HDR levels, operating point, layers. */
+const AVIF_PROPERTIES = new Set([
+  "ispe",
+  "pixi",
+  "av1C",
+  "colr",
+  "pasp",
+  "clap",
+  "irot",
+  "imir",
+  "auxC",
+  "clli",
+  "mdcv",
+  "cclv",
+  "amve",
+  "a1op",
+  "a1lx",
+  "lsel",
+  "rloc",
 ]);
 /** Item types that are image data: an AV1 image, a grid or overlay of
  *  them, a derived identity image, a tone map (HDR gain map). An `Exif`
  *  or `mime` (XMP) item is refused. */
 const AVIF_IMAGE_ITEMS = new Set(["av01", "grid", "iovl", "iden", "tmap"]);
 
+/** The single child box of that type, or null when there is none or
+ *  more than one. */
+function only(list: readonly Box[], type: string): Box | null {
+  const found = list.filter((x) => x.type === type);
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+/** Where an item's bytes are: `method` 0 is a file offset (in an mdat),
+ *  1 an offset in the `idat` box. */
+interface Extent {
+  readonly method: number;
+  readonly start: number;
+  readonly length: number;
+}
+
+/** The extents an `iloc` box lists; null when it does not read or uses
+ *  a form this check does not take (an extent "to the end", a data
+ *  reference to another file, an item's bytes made of another item). */
+function ilocExtents(b: Uint8Array, box: Box): Extent[] | null {
+  const version = b[box.body] ?? 9;
+  if (version > 2) return null;
+  let at = box.body + 4;
+  const read = (n: number): number | null => {
+    if (at + n > box.end) return null;
+    let v = 0;
+    if (n === 2) v = u16be(b, at);
+    else if (n === 4) v = u32be(b, at);
+    else if (n === 8) v = u32be(b, at) === 0 ? u32be(b, at + 4) : -1;
+    else if (n !== 0) v = -1;
+    at += n;
+    return v < 0 ? null : v;
+  };
+  const sizes = read(2);
+  if (sizes === null) return null;
+  const [offsetSize, lengthSize, baseSize, indexSize] = [
+    sizes >> 12,
+    (sizes >> 8) & 15,
+    (sizes >> 4) & 15,
+    version === 0 ? 0 : sizes & 15,
+  ];
+  const count = read(version < 2 ? 2 : 4);
+  if (count === null) return null;
+  const out: Extent[] = [];
+  for (let item = 0; item < count; item++) {
+    if (read(version < 2 ? 2 : 4) === null) return null; // its id
+    const method = version === 0 ? 0 : (read(2) ?? 9) & 15;
+    const reference = read(2);
+    const base = read(baseSize);
+    const extents = read(2);
+    if (method > 1 || reference !== 0 || base === null || extents === null)
+      return null;
+    for (let e = 0; e < extents; e++) {
+      if (read(indexSize) === null) return null;
+      const offset = read(offsetSize);
+      const length = read(lengthSize);
+      if (offset === null || length === null || length === 0) return null;
+      out.push({ method, start: base + offset, length });
+    }
+  }
+  return at === box.end ? out : null;
+}
+
+/** Whether the extents fill [from, to) exactly: every one inside it and
+ *  no byte of it outside them. */
+function filledBy(extents: readonly Extent[], from: number, to: number) {
+  const sorted = [...extents].sort((x, y) => x.start - y.start);
+  let reached = from;
+  for (const { start, length } of sorted) {
+    if (start < from || start + length > to || start > reached) return false;
+    reached = Math.max(reached, start + length);
+  }
+  return reached === to;
+}
+
+/** The `iprp` and `dinf` boxes hold what this check knows and nothing
+ *  else; null when they do, else the reason to refuse. */
+function avifInnerBoxes(b: Uint8Array, children: readonly Box[]) {
+  const iprp = only(children, "iprp");
+  const parts = iprp === null ? null : boxes(b, iprp.body, iprp.end);
+  const ipco = parts === null ? null : only(parts, "ipco");
+  if (parts === null || ipco === null)
+    return "the AVIF's properties do not read";
+  if (parts.some((x) => x.type !== "ipco" && x.type !== "ipma"))
+    return "the AVIF's properties hold a box it does not know";
+  const properties = boxes(b, ipco.body, ipco.end);
+  const odd = properties?.find((x) => !AVIF_PROPERTIES.has(x.type));
+  if (properties === null || odd !== undefined)
+    return `the AVIF holds a ${odd?.type ?? "cut"} property`;
+  const dinf = children.find((x) => x.type === "dinf");
+  if (dinf !== undefined) {
+    // The data is in this file: one `url ` entry flagged self-contained.
+    const dref = boxes(b, dinf.body, dinf.end);
+    const ref = dref?.length === 1 ? dref[0] : undefined;
+    const entries =
+      ref?.type === "dref" ? boxes(b, ref.body + 8, ref.end) : null;
+    const url = entries?.length === 1 ? entries[0] : undefined;
+    if (
+      url?.type !== "url " ||
+      url.end - url.body !== 4 ||
+      ((b[url.body + 3] ?? 0) & 1) === 0
+    )
+      return "the AVIF points at data outside the file";
+  }
+  return null;
+}
+
 /**
  * An AVIF is not rewritten (its item locations are absolute offsets):
- * it is kept as it is when its boxes hold image items only, and refused
- * when it carries an Exif or XMP item or a box this check does not know.
+ * it is kept as it is when its boxes hold image items only and every
+ * byte of its media data belongs to one, and refused when it carries an
+ * Exif or XMP item, a box this check does not know, or bytes no item
+ * points at.
  */
 function checkAvif(b: Uint8Array): PictureStrip {
   const top = boxes(b, 0, b.length);
@@ -624,25 +814,16 @@ function checkAvif(b: Uint8Array): PictureStrip {
   const unknown = top.find((x) => !AVIF_TOP.has(x.type));
   if (unknown !== undefined)
     return refused(`the AVIF holds a ${unknown.type} box`);
-  const metas = top.filter((x) => x.type === "meta");
-  const meta = metas[0];
-  if (meta === undefined || metas.length > 1)
-    return refused("the AVIF has no single item list");
+  const meta = only(top, "meta");
+  if (meta === null) return refused("the AVIF has no single item list");
   const children = boxes(b, meta.body + 4, meta.end);
   if (children === null) return refused("the AVIF's items are cut short");
   const odd = children.find((x) => !AVIF_META.has(x.type));
   if (odd !== undefined) return refused(`the AVIF holds a ${odd.type} box`);
-  // Its image data sits in an `mdat` box or in the item list's `idat`;
-  // a file with neither was cut before it.
-  if (
-    !top.some((x) => x.type === "mdat") &&
-    !children.some((x) => x.type === "idat")
-  )
-    return refused("the AVIF has no image data");
-  const lists = children.filter((x) => x.type === "iinf");
-  const list = lists[0];
-  if (list === undefined || lists.length > 1)
-    return refused("the AVIF has no single item list");
+  const inner = avifInnerBoxes(b, children);
+  if (inner !== null) return refused(inner);
+  const list = only(children, "iinf");
+  if (list === null) return refused("the AVIF has no single item list");
   const count = b[list.body] === 0 ? 2 : 4;
   const entries = boxes(b, list.body + 4 + count, list.end);
   if (entries === null) return refused("the AVIF's items are cut short");
@@ -656,5 +837,34 @@ function checkAvif(b: Uint8Array): PictureStrip {
     if (!AVIF_IMAGE_ITEMS.has(type))
       return refused(`the AVIF carries a ${type} item`);
   }
+  // Every byte of the media data (`mdat`, `idat`) belongs to an item: a
+  // tool that dropped an item but left its bytes is caught here, and so
+  // is a file cut before its data.
+  const iloc = only(children, "iloc");
+  const extents = iloc === null ? null : ilocExtents(b, iloc);
+  if (extents === null) return refused("the AVIF's item locations do not read");
+  const mdats = top.filter((x) => x.type === "mdat");
+  const idats = children.filter((x) => x.type === "idat");
+  if (mdats.length + idats.length === 0 || idats.length > 1)
+    return refused("the AVIF has no image data");
+  const inFile = extents.filter((x) => x.method === 0);
+  const inIdat = extents.filter((x) => x.method === 1);
+  const idat = idats[0];
+  const mdatsFilled = mdats.every((m) =>
+    filledBy(
+      inFile.filter((x) => x.start >= m.body && x.start < m.end),
+      m.body,
+      m.end,
+    ),
+  );
+  const outside = inFile.filter(
+    (x) => !mdats.some((m) => x.start >= m.body && x.start < m.end),
+  );
+  const idatFilled =
+    idat === undefined
+      ? inIdat.length === 0
+      : filledBy(inIdat, 0, idat.end - idat.body);
+  if (!mdatsFilled || outside.length > 0 || !idatFilled)
+    return refused("the AVIF holds bytes no item points at");
   return kept([b]);
 }
