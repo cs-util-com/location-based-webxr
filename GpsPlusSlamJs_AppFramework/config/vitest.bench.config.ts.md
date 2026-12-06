@@ -7,7 +7,7 @@ Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `
 ## Public API (config exports)
 
 - `test.benchmark.include` — globs for benchmark files (`src/**/*.bench.ts`). Note this does NOT match the pre-existing env-gated `*.bench.test.ts` wall-clock tests — those are plain vitest tests run via `test:unit` with `BENCH=1` and are unrelated to this harness.
-- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, and nothing read the old JSON (harness-majors plan M1b, 2026-09-07).
+- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, and nothing read the old JSON.
 
 ## Invariants & assumptions
 

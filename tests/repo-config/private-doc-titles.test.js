@@ -32,10 +32,11 @@
 // Limits: only tracked files are read (a new file is seen once staged, as by
 // the sibling guards that list through `tracked-tree.js`); only text files of
 // the extensions below; a title with an upper-case word ("the QR near-frontal
-// pose plan") is missed unless it also carries a "plan §" label or a date.
-// Ordinary prose that matches ("each time the summary is built") is
-// reworded, so the zero stays exact. The guard is a floor: the rule in
-// `AGENTS.md` binds every line.
+// pose plan") is missed unless it also carries a "plan §" label or a date; so
+// is a title without "the" before it ("(guided-setup plan M1)"), which a later
+// batch clears by hand. Ordinary prose that matches ("each time the summary is
+// built") is reworded, so the zero stays exact. The guard is a floor: the rule
+// in `AGENTS.md` binds every line.
 
 import { describe, expect, it } from 'vitest';
 
