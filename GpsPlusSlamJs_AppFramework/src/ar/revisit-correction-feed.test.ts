@@ -733,6 +733,24 @@ describe('revisit correction feed: what a recording keeps', () => {
     ]);
   });
 
+  // Why: applyMs is the field measure of what a correction costs; the
+  // feed's own log line (mirrored into the session log, which can be slow on
+  // a phone) is not part of that cost and must not inflate it.
+  it('leaves the switch log line out of applyMs', () => {
+    const { worker, feed, store, switches, advance } = withSwitches();
+    feed.attach(store);
+    store.subscribe(() => advance(7));
+    const unsubscribe = subscribeToLogs((e) => {
+      if (e.message.includes('switch 1')) advance(50);
+    });
+    try {
+      worker.emit({ type: 'correction', correction: WIRE });
+    } finally {
+      unsubscribe();
+    }
+    expect(switches[0]).toMatchObject({ outcome: 'stored', applyMs: 7 });
+  });
+
   // Why: a correction the page drops or cannot store is still a switch the
   // page received; the recording must say what came of it and why.
   it('reports a dropped switch and a not-stored one with their reasons', () => {

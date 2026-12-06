@@ -17,6 +17,8 @@ reads the frame loop, `renderer.info` and the visualizers.
 
 - `PERF_SAMPLE_KIND`: `'perf-sample'`.
 - `PERF_SAMPLE_WINDOW_MS`: `10_000`.
+- `round1(value)`: rounds to 0.1, the notes' ms precision (the revisit
+  notes use it too).
 - `createPerfSampleWindow({ dispatchNote, nowEpochMs, sources? })` returns a
   `PerfSampleWindow`:
   - `frame(intervalMs, render)`: one rendered frame. A non-finite or

@@ -104,7 +104,8 @@ export interface PerfSampleWindow {
   finish(): void;
 }
 
-const round1 = (value: number): number => Math.round(value * 10) / 10;
+/** Rounds to 0.1 (the perf and revisit notes' ms precision). */
+export const round1 = (value: number): number => Math.round(value * 10) / 10;
 const orNull = (value: number | null): number | null =>
   value !== null && Number.isFinite(value) ? round1(value) : null;
 

@@ -479,8 +479,11 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
       reportSwitch(c, t, 'not-stored', 'no recording attached', null);
       return;
     }
+    // Only the dispatch and the listeners it runs (the re-placement): the
+    // log line above is the feed's own cost, not the correction's.
+    const dispatchedAt = now();
     const reason = dispatchCorrection(store, c);
-    const applyMs = now() - t;
+    const applyMs = now() - dispatchedAt;
     if (reason !== null) note(`not stored: ${reason}`, 'warn');
     reportSwitch(
       c,

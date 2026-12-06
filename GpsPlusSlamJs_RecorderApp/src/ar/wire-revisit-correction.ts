@@ -54,6 +54,7 @@ import type { DiagnosticNote } from 'gps-plus-slam-app-framework/state';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
+import { round1 } from '../recording/perf-sample-window';
 import { followRecordings } from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
 
@@ -137,7 +138,9 @@ export interface WireRevisitCorrectionDeps {
   readonly licenseKey?: string;
   /** Makes the module worker ({@link createRevisitWorker} by default); a throw or `null` turns the feature off. */
   readonly createWorker?: () => RevisitWorkerLike | null;
-  /** The capture clock, epoch ms; `performance.timeOrigin + performance.now()` by default. */
+  /** The capture clock's base, epoch ms; `performance.timeOrigin` by default. XR frame times are `timeOriginMs + elapsed * 1000`. */
+  readonly timeOriginMs?: number;
+  /** The capture clock, epoch ms; `timeOriginMs + performance.now()` by default. */
   readonly now?: () => number;
 }
 
@@ -160,8 +163,6 @@ const OFF: RevisitCorrectionWiring = {
   startRecording: () => null,
   dispose: () => {},
 };
-
-const round1 = (ms: number): number => Math.round(ms * 10) / 10;
 
 /** One XR frame: its time on the capture clock and its interval, ms. */
 interface FrameTime {
@@ -329,7 +330,8 @@ export function wireRevisitCorrection({
   enabled,
   licenseKey = COMMUNITY_LICENSE_KEY,
   createWorker = createRevisitWorker,
-  now = () => performance.timeOrigin + performance.now(),
+  timeOriginMs = performance.timeOrigin,
+  now = () => timeOriginMs + performance.now(),
 }: WireRevisitCorrectionDeps): RevisitCorrectionWiring {
   if (!enabled) return OFF;
   /** The running recording's notes, or null outside a recording. */
@@ -338,6 +340,7 @@ export function wireRevisitCorrection({
     createWorker,
     licenseKey,
     now,
+    timeOriginMs,
     onSwitch: (event) => notes?.onSwitch(event),
   });
   if (!feed.isEnabled()) {
@@ -365,7 +368,7 @@ export function wireRevisitCorrection({
   const frames: FrameTime[] = [];
   const unregisterFrames = registerXrFrameUpdate(({ elapsed, dt }) => {
     const frame = {
-      t: performance.timeOrigin + elapsed * 1000,
+      t: timeOriginMs + elapsed * 1000,
       intervalMs: round1(dt * 1000),
     };
     frames.push(frame);
