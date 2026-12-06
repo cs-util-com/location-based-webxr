@@ -10,15 +10,15 @@
   - `openOsmStore({ storage?, warn? })` -> the framework's
     `openPersistentOsmStore` (`gps-plus-slam-app-framework/osm-bridge`; it
     lived here until 2026-10-06, when the globe's city became a third
-    caller), or a `MemoryBlobStore`
-    (the worker's store: it must start without OPFS). `warn` is where the
-    store reports failures (the worker passes the framework logger,
-    `worker/osm-store-warn.ts`; the default is `console.warn`).
+    caller), or a `MemoryBlobStore` (the worker's store: it must start
+    without OPFS). `warn` is where the store reports failures (the worker
+    passes the framework logger, `worker/osm-store-warn.ts`; the default is
+    `console.warn`).
   - `createOsmTileSource(store, { fetchImpl?, staticTiles?, onForegroundDownload? })` -> the Osm library's
     `createCityTileSource` (`CachingSource` over `OverpassSource`, the one
-    construction the globe's city uses too)
-    with the demo's user agent. Every OsmDemo tile fetch
-    (foreground or ring prefetch) goes through one of these. With
+    construction the globe's city uses too) with the demo's user agent.
+    Every OsmDemo tile fetch (foreground or ring prefetch) goes through one
+    of these. With
     `staticTiles: true` (the worker's init, unless the URL says `tiles=off`)
     the project's static tile host `OSM_TILES_BASE_URL` is asked first and
     any refusal falls back to the race at once (the library's
