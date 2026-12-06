@@ -24,7 +24,7 @@ export interface XrSessionLike {
 
 interface XrSessionInit {
   readonly requiredFeatures: readonly string[];
-  readonly optionalFeatures: readonly string[];
+  readonly optionalFeatures?: readonly string[];
   readonly domOverlay: { readonly root: Element };
 }
 
