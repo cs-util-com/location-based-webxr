@@ -112,9 +112,9 @@ describe('the burst sweep verdicts (fast form)', () => {
   // at real crop sizes. The seed's roll is never refined, and the loss
   // follows the corner error (roll times corner radius), whatever the
   // frame size. 8 mrad at 128 px gives 0.72 px RMS at the corners
-  // nominally (0.87 px measured at seed 1, the error 4 mrad gives at
-  // 256 px), and must turn the 1x merge into a loss; if it does not, the
-  // doc's reversal is wrong. The precondition on the corner error guards
+  // nominally (0.89 px measured at seed 1, the error 4 mrad gives at
+  // 256 px), and must turn the 1x merge into a loss (measured: 2.5 dB
+  // below the single frame); if it does not, the doc's reversal is wrong. The precondition on the corner error guards
   // against a change in the random stream that re-rolls the draw.
   it('loses to the single frame when seed roll error moves the corners', () => {
     const row = averaged(
@@ -175,8 +175,6 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
         ),
       ],
       ['registration', [['image-only', { registration: 'image-only' }]]],
-      // Frame size times seed roll error: roll is never refined and moves
-      // a pixel in proportion to its radius.
       // The roll reversal at 512 px against the noise it trades with.
       ...[2, 5].map(
         (sigma) =>
@@ -196,6 +194,8 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
             ),
           ] as const
       ),
+      // Frame size times seed roll error: roll is never refined and moves
+      // a pixel in proportion to its radius.
       ...[96, 256, 512].map(
         (size) =>
           [

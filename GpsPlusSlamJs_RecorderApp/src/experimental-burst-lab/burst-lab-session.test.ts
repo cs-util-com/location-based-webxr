@@ -27,7 +27,7 @@ function grab(timeMs: number): LabGrab {
 
 function harness(
   options: {
-    xr?: 'none' | 'unsupported' | 'rejects';
+    xr?: 'none' | 'unsupported' | 'rejects' | 'not-supported';
     /** scene.start() rejects after the session was granted. */
     sceneRejects?: boolean;
     /** session.end() rejects without firing 'end'. */
@@ -61,6 +61,11 @@ function harness(
     isSessionSupported: () => Promise.resolve(options.xr !== 'unsupported'),
     requestSession: (mode, init) => {
       requests.push([mode, init]);
+      if (options.xr === 'not-supported') {
+        const error = new Error('features not supported');
+        error.name = 'NotSupportedError';
+        return Promise.reject(error);
+      }
       return options.xr === 'rejects'
         ? Promise.reject(new Error('camera-access denied'))
         : Promise.resolve(session);
@@ -162,6 +167,20 @@ describe('the burst lab session', () => {
     expect(h.states.at(-1)).toBe('idle');
     expect(h.statuses.at(-1)).toEqual([
       'Could not start AR: camera-access denied',
+      'error',
+    ]);
+  });
+
+  // Why this test matters: with dom-overlay required, a browser that has
+  // camera access but no overlay refuses the session as NotSupportedError.
+  // The raw browser text does not say which feature is missing; the page
+  // must say that it needs both.
+  it('says both features are needed when the browser cannot give them', async () => {
+    const h = harness({ xr: 'not-supported' });
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.statuses.at(-1)).toEqual([
+      'Could not start AR: this browser cannot give camera access together with the panel overlay, and the lab needs both.',
       'error',
     ]);
   });

@@ -68,6 +68,12 @@ const MAX_MISSES = 60;
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+/** Why a start failed, in words the operator can act on. */
+const startFailure = (error: unknown) =>
+  error instanceof Error && error.name === 'NotSupportedError'
+    ? 'this browser cannot give camera access together with the panel overlay, and the lab needs both.'
+    : message(error);
+
 export function createBurstLab(deps: BurstLabDeps): BurstLab {
   const { view } = deps;
   let state: LabState = 'checking';
@@ -160,7 +166,11 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         domOverlay: { root: deps.overlayRoot },
       });
       session = s;
-      s.addEventListener('end', onEnd);
+      // Only the current session's end counts: a session dropped after a
+      // failed start must not reset a newer one.
+      s.addEventListener('end', () => {
+        if (session === s) onEnd();
+      });
       await deps.scene.start(s, onFrame);
       setState('running');
       view.status(
@@ -168,12 +178,14 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         'info'
       );
     } catch (error) {
-      // A session granted before the scene failed is ended, not kept.
+      // A session granted before the scene failed is ended, not kept. The
+      // page shows the failure first, so a late end() cannot overwrite a
+      // newer start.
       const s = session;
       session = null;
-      if (s) await s.end().catch(() => undefined);
-      view.status(`Could not start AR: ${message(error)}`, 'error');
+      view.status(`Could not start AR: ${startFailure(error)}`, 'error');
       setState('idle');
+      if (s) void s.end().catch(() => undefined);
     }
   };
 

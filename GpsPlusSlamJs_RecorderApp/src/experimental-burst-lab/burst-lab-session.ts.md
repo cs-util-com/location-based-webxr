@@ -14,7 +14,9 @@ the merge.
     and `defer`.
 - The session requires `camera-access` and `dom-overlay` (the panel as
   root): the Capture button lives in the panel, so a session without the
-  overlay could not take a burst.
+  overlay could not take a burst. A browser that cannot give both refuses
+  the session with `NotSupportedError`, and the page says that the lab
+  needs camera access together with the panel overlay.
 
 ## Invariants
 
@@ -24,8 +26,10 @@ the merge.
   and a session that ends mid-burst each show an error and return to idle;
   a partial burst is never merged.
 - A start that fails after the session was granted (the scene does not
-  start) ends that session before it shows the error, so no session stays
-  open behind an idle page.
+  start) drops and ends that session, so no session stays open behind an
+  idle page. The error and the idle state are shown first, and only the
+  current session's `end` event resets the page, so a late end of the
+  dropped session cannot overwrite a newer start.
 - A `session.end()` that rejects fires no `end` event: the session is
   dropped. During a merge nothing else changes (the merge keeps its frames
   and sets the state); otherwise the page returns to idle and shows the
