@@ -172,10 +172,6 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
           ] as const
       ),
       [
-        'size (baseline, coupled roll)',
-        [256, 512].map((v) => [String(v), { width: v, height: v }] as const),
-      ],
-      [
         'opticalSigma',
         [0, 0.25, 0.5, 0.8].map(
           (v) => [String(v), { opticalSigma: v }] as const

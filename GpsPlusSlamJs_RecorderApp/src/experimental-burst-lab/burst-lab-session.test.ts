@@ -214,8 +214,25 @@ describe('the burst lab session', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(g.states.at(-1)).toBe('idle');
-    expect(g.statuses.at(-1)?.[0]).toMatch(/Could not end AR/);
+    expect(g.statuses.at(-1)?.[0]).toMatch(/was camera access granted/);
     await g.lab.toggle();
     expect(g.states.at(-1)).toBe('running');
+  });
+
+  // Why this test matters: the burst is full and the merge is deferred
+  // when AR is ended; a rejecting end() must not throw the captured frames
+  // away before the merge runs.
+  it('still merges a full burst when ending AR fails', async () => {
+    const h = harness({ endRejects: true });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    await Promise.resolve();
+    await Promise.resolve();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    expect(h.states.at(-1)).toBe('idle');
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('running');
   });
 });
