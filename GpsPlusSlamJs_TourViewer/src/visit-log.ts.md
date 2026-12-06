@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The page-side log of the creator's AR visits (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.3 and §7 #4, milestone M3b): each visit's GPS track and fused path, and
+The page-side log of the creator's AR visits: each visit's GPS track and fused path, and
 each code as that visit measured it, for the summary after Finish
 (`summary-model.ts`). The store wipes the track, the odometry and the
 alignment at every AR exit (`teardownArSessionState`), so the settle - which
@@ -48,8 +46,7 @@ maxPoints?)`, `maxHorizontalExtentM(positions)`.
 
 ## What a visit stores for a code (the M3a record)
 
-The M3a results (`2026-10-01-0354-code-estimate-across-visits-results.md`,
-"What the draft must store") ask for, per code and per visit, one key per
+Combining visits needs, per code and per visit, one key per
 visit written at the settle: the level id, a visit id that survives a
 reload (`arSessionGeneration` restarts at 0 on every load, so the id is a
 random page id plus the generation), the time, the code's geo through THAT

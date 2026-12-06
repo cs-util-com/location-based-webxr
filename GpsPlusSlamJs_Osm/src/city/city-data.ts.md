@@ -2,9 +2,8 @@
 
 - Purpose: the one answer to "which Overpass tiles and which height tiles
   does a city at this place need", a loader that loads exactly that, and the
-  one cached Overpass source construction (round-4 plan
-  `2026-10-11-0122-globe-round-4-owner-feedback-plan.md` §5, the owner's
-  question why the globe's city ran different logic from OsmDemo's). Before
+  one cached Overpass source construction, so the globe's city and
+  OsmDemo's run the same logic. Before
   it, OsmDemo's arrival plan and the globe worker's working set derived the
   tiles twice, the source was built twice, and the globe warmed z13 heights
   from two sources while its city read z12 from one (validation finding F6).

@@ -4,9 +4,7 @@
 
 One-line: how far the author has walked in the running visit so far - the
 odometry path length over the store's device fixes - folded incrementally
-as the GPS list grows (review R1 and R3 of D33, authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§7p).
+as the GPS list grows.
 
 Why: SLAM drift grows with the distance walked, not with time. The settle
 (`visit-settle.ts`) therefore measures "a note near a code event of this

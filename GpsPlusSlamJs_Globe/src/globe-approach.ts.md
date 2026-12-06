@@ -6,9 +6,7 @@
   continuous flight down to it, as one state machine that returns the
   camera's pose for each frame. Moved out of the globe lab
   (`labs/globe/globe-lab.js`, its former `introFlight`) as a pure
-  refactor (editor-on-the-full-globe plan
-  `2026-10-27-1850-editor-on-the-full-globe-plan.md`, primary repo, the
-  approach slice).
+  refactor, so the editor can show the full globe.
 - Public API:
   - `SPIN_DEG_PER_S` (-3): the spin's rate while it waits for a target; the
     view's longitude falls, so the surface moves west to east.

@@ -141,8 +141,7 @@ describe("occupancy mesher — 'smooth' surface-nets (dual contouring)", () => {
     // voxel, a 4×1×1 line and a 1×1×3 pillar emitted the full per-face
     // triangle COUNT but ZERO total area, i.e. they were invisible to the
     // (default-on) occluder. Count-only assertions can never catch that, so
-    // this area assertion is the permanent regression gate (see
-    // 2026-07-01-1455-smooth-mesher-single-corner-degeneracy-followup.md).
+    // this area assertion is the permanent regression gate.
     // Guaranteed: non-zero total area (the n === 1 end/corner vertices spread
     // apart). NOT guaranteed, by design: interior shaft segments of a 1×1×N
     // feature stay degenerate — their n === 2 rings are locally

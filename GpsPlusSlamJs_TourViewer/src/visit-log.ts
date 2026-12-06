@@ -10,9 +10,8 @@
  * summary needs into one entry per visit, and the creator setup writes
  * that entry into the draft (one key per visit), so a reload keeps it.
  *
- * WHAT A VISIT STORES FOR A CODE is what the M3a results ask for
- * (`2026-10-01-0354-code-estimate-across-visits-results.md`, "What the
- * draft must store"): the code's geo through THAT visit's own end-of-visit
+ * WHAT A VISIT STORES FOR A CODE is what combining visits needs: the
+ * code's geo through THAT visit's own end-of-visit
  * alignment WITHOUT the code correction (each visit is one independent
  * GPS estimate; a corrected one would just repeat the stored pose), the
  * visit's median GPS accuracy and its walked baseline, a visit id that

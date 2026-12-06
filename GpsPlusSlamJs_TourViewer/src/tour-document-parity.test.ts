@@ -6,9 +6,8 @@
  * the same tour file and leave the same draft records.
  *
  * Why this test matters: the two pages kept two working copies of one
- * tour that meant different things (the state audit
- * 2026-10-18-1126-tour-viewer-shared-state-foundation-audit.md), and two
- * real bugs came from that split in one review (plan §19 #1, #2). Every
+ * tour that meant different things, and two real bugs came from that
+ * split. Every
  * row here is one operation sequence; a row the two pages disagree on is
  * marked `it.fails` and names the step that removes the divergence. When
  * that step lands the marked row turns red, and the marker comes off:

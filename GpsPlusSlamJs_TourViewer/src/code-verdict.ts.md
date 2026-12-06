@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The per-code verdict of the summary after Finish (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.3, milestone M3b): "Good", or the first thing the author should do to
+The per-code verdict of the summary after Finish: "Good", or the first thing the author should do to
 make the code's estimate good enough - computed from what
 `combineCodeVisits` PREDICTS, since the page cannot know the actual error.
 
@@ -45,8 +43,7 @@ make the code's estimate good enough - computed from what
 ## THE THRESHOLDS ARE PROVISIONAL
 
 Measured on SYNTHETIC multi-visit replays only
-(`2026-10-01-0354-code-estimate-across-visits-results.md`; no owner field
-recording existed). Re-measured with the best-prefix position rule
+(no field recording existed). Re-measured with the best-prefix position rule
 (M3a/M3b review #3 and #4; 5,000 codes of 1-5 visits per row, yaw noise
 3 degrees): with independent bias directions about 44 % of codes get
 "Good"; of those 71 % are within 5 m and 5 degrees and 96 % within 8 m and

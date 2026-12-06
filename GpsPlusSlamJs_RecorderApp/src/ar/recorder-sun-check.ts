@@ -1,6 +1,5 @@
 /**
- * The recorder's glue for the AR sun check (sun-overlay plan
- * 2026-09-24-0100-ar-sun-overlay-heading-check-plan.md, M3): builds the
+ * The recorder's glue for the AR sun check: builds the
  * `SunCheckUi` over the framework controller with the recorder's store
  * handle, and ties it to the AR session's life.
  */

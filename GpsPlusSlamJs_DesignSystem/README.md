@@ -105,7 +105,7 @@ them when a change targets the globe lab's look or cost, and before a look
 decision. The look-dev page, `labs/terrain/` and the AR shadows lab have only
 the fast tier now;
 before a look change there, restore their specs from git history, as
-`3d/README.md` says. Plan: `2026-10-04-1002-design-system-fast-e2e-tier-plan.md`.
+`3d/README.md` says.
 
 ## Vendoring into an app
 

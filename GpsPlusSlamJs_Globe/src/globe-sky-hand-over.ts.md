@@ -2,9 +2,8 @@
 
 ## Purpose
 
-The arithmetic of the sky hand-over on the descent from space to the ground
-(globe F2 plan `2026-10-03-1922-globe-f2-frame-and-atmosphere-hand-over-plan.md`,
-F2b): the space halo's thickness on the way down, the ground sky's
+The arithmetic of the sky hand-over on the descent from space to the ground:
+the space halo's thickness on the way down, the ground sky's
 cross-fade weight, the ground sky's observer height in rebuild steps, the
 exposure eased between the two skies, and the sun's rebuild step. Pure
 functions with no imports beyond `globe-ease.ts`, so the globe lab and the

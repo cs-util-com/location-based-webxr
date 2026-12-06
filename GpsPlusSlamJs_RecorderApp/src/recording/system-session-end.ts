@@ -19,8 +19,7 @@
  *   explicit-stop flows already handle everything.
  *
  * Dependencies are injected so the module is unit-testable without the DOM
- * heavy main.ts wiring. See
- * docs/2026-07-04-1626-ar-clipping-planes-and-lifecycle-plan.md (F3 app part).
+ * heavy main.ts wiring.
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';

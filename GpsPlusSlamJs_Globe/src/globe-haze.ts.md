@@ -1,8 +1,6 @@
 # globe-haze.ts - the haze over the relief
 
-- Purpose: the haze over the relief below the hand-over edge (globe F2
-  plan `2026-10-03-1922-globe-f2-frame-and-atmosphere-hand-over-plan.md`,
-  F2b): the framework's sky-matched aerial perspective (`AtmosphereHaze`)
+- Purpose: the haze over the relief below the hand-over edge: the framework's sky-matched aerial perspective (`AtmosphereHaze`)
   on the relief's tiles, its strength following the ground sky's weight
   (`globe-ground-sky.ts`). Moved out of the globe lab
   (`labs/globe/globe-haze.js`) as a pure refactor; the framework module is

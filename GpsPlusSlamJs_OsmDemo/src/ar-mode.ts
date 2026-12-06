@@ -198,8 +198,7 @@ export interface ArModeDeps {
    * argument turns on how long engagement takes while a user stands still,
    * which has never been measured and which **no gate here can measure**: the
    * estimator needs depth observations built from motion, and every fixture
-   * that reaches an engaged state does so by walking. See
-   * `2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`.
+   * that reaches an engaged state does so by walking.
    *
    * **Its ABSENCE is also a measurement**: a session where this never fires
    * says the estimator never engaged, which is the outcome that followup

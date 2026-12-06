@@ -48,9 +48,8 @@ export const DESCENT_HOLD_S = 2;
  *
  * ⚠️ **It does not GUARANTEE that.** The 6.7 s runs from engagement, not from
  * the first frame, and how long engagement takes while standing still has never
- * been measured — the open question in
- * `2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`,
- * which this change improves the odds of and does not settle.
+ * been measured: an open question, which this improves the odds of and
+ * does not settle.
  *
  * **`entryVeilAlpha` runs on this same clock**, so the sphere and the fly-in
  * cannot drift apart. It no longer tracks this animation's PROGRESS, though
@@ -164,9 +163,8 @@ export function descentComplete(input: DescentInput): boolean {
  * ceiling path. So on this fallback path the descent starts at `firstFrame +
  * 4…10 s`, lands at `firstFrame + 16…22 s`, and the correction is hidden if
  * the estimator engages within ~9.3–15.3 s of the first frame; a 20 m
- * residual outlasts the animation at any engagement time. Filed with the
- * arithmetic and the field measurement to take, in
- * `2026-08-21-1120-ar-entry-gate-fallback-may-be-the-normal-path-followup.md`.
+ * residual outlasts the animation at any engagement time; a field
+ * measurement of the engagement time standing still would settle it.
  *
  * **And at today's constants this wait is never the binding gate.** The veil's
  * 4 s minimum subsumes this 3 s, so by the time `descentMayStart` is consulted

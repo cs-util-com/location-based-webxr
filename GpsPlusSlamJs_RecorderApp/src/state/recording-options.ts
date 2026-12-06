@@ -300,7 +300,7 @@ export interface OccupancyOptions {
    * **Migration:** this field replaces the former `occlusionMeshEnabled`
    * boolean — `validateOccupancyOptions` maps a persisted
    * `occlusionMeshEnabled === true` onto `persistentOcclusion` (see that
-   * function and `2026-06-29-1414-occupancy-mesh-followups.md`).
+   * function).
    */
   persistentOcclusion: boolean;
   /**
@@ -308,8 +308,8 @@ export interface OccupancyOptions {
    * hides virtual content behind the real surface the camera sees *right now*,
    * sharp and registration-free (no out-of-view memory). It composes with
    * {@link persistentOcclusion}: both can be on (the live occluder wins where
-   * this frame has depth, the persistent mesh fills out-of-view / depth holes —
-   * `2026-06-14-0009-webxr-depth-occlusion-plan.md` §5). Requires the
+   * this frame has depth, the persistent mesh fills out-of-view / depth holes).
+   * Requires the
    * `requestDepthOcclusion` session feature so `cpu-optimized` depth is
    * negotiated even without depth recording. **Live-AR only** — replay has no
    * live depth stream, so this flag is a no-op there (persistent still applies).
@@ -398,8 +398,7 @@ export interface FrameTileDisplayOptions {
 }
 
 /**
- * Visibility toggles for the live AR debug overlays (Finding B / DB-2 of
- * 2026-06-14-0012-frame-tile-legacy-aspect-and-live-toggle-followup.md).
+ * Visibility toggles for the live AR debug overlays.
  *
  * These gate **only what is drawn live during recording** — they never change
  * what is captured (frame blobs, depth samples, occupancy data, GPS events all
@@ -443,9 +442,7 @@ export interface VisualizationOptions {
 }
 
 /**
- * Configuration for live QR detection + RAW recording (decision §0 of the
- * recorder live-QR follow-up,
- * `2026-06-17-2111-recorder-live-qr-next-steps-followup.md`).
+ * Configuration for live QR detection + RAW recording.
  *
  * OPT-IN (`enabled` defaults to `false`): turning it on adds per-frame RGBA
  * capture + a `BarcodeDetector` decode to the session, so it is operator-gated
@@ -573,7 +570,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   occupancy: {
     cellSizeM: DEFAULT_OCCUPANCY_CELL_SIZE_M, // 16 cm voxels — framework default (2026-07-16 EVENING on-device pass, between the sweep-tested 0.15 fidelity and 0.18 speed). Shared with the PhysicsDemo.
     minConfidence: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS, // ≥2 observations to render a voxel — framework noise floor, set by the same 2026-07-16 evening pass (the 07-16-0557 corpus sweep's floor of 3 was measured under LEGACY carving; the decay carve guard closes the floater gap). 1 = legacy/unfiltered. Shared with the PhysicsDemo.
-    persistentOcclusion: true, // persistent depth-only mesh occluder ON by default (2026-07-01: Web-Worker offload removed the render stall — see 2026-07-01-0733-occluder-worker-and-chunked-remesh-plan.md)
+    persistentOcclusion: true, // persistent depth-only mesh occluder ON by default (a Web Worker builds the mesh, so the render does not stall)
     liveOcclusion: false, // live CPU-depth occluder OFF by default (device-gated quality; replay no-op)
     occluderDebugStyle: 'off', // debug visualization of the persistent occluder mesh OFF by default (occlusion is invisible in normal use)
     occluderMeshMode: 'smooth', // persistent-occluder mesher: Naive Surface Nets by default (smoothest/lightest); 'greedy' = blocky cubes (watertight), 'corner-fit' = surface-hugging + watertight
@@ -1005,7 +1002,6 @@ function resolveOccluderDebugStyle(
  * `true → persistentOcclusion: true` (the old mesh occluder is the persistent
  * one); the legacy shape never enabled a live occluder, so `liveOcclusion`
  * stays at its default. A present new field always wins over the legacy one.
- * See `2026-06-29-1414-occupancy-mesh-followups.md`.
  */
 export function validateOccupancyOptions(
   options: Partial<OccupancyOptions>

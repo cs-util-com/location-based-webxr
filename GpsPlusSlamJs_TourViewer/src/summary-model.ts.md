@@ -2,9 +2,7 @@
 
 ## Purpose
 
-What the summary after Finish shows (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§1 item 5, §3.3, milestone M3b): every AR visit's walk, each code with its
+What the summary after Finish shows: every AR visit's walk, each code with its
 position, its facing line, its uncertainty rings and its two verdicts (what
 visitors get, what the visits now suggest), and the placed pins and
 photos. Pure: it is exactly the data `summary-map-view.ts`

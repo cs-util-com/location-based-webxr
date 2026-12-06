@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The summary's map (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.3, milestone M3b): the model of `summary-model.ts` drawn with Leaflet
+The summary's map: the model of `summary-model.ts` drawn with Leaflet
 through the framework's summary map shell
 (`gps-plus-slam-app-framework/visualization/summary-map-shell`, moved out of
 the Recorder under the shared-helper rule) and its shared trajectory drawing

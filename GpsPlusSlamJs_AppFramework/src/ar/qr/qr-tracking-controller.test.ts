@@ -454,8 +454,7 @@ describe('createQrTrackingController — the raw facts of the solve', () => {
     }
   });
   it('solves and records against the pose and time the FRAME was captured at', async () => {
-    // Why this test matters (QR perf plan 2026-09-23, M4; closes
-    // 2026-08-30-0620-qr-pose-frame-pairing-followup.md): `detection.corners`
+    // Why this test matters: `detection.corners`
     // come from one frame's pixels and `qrPoseWorld` is `cameraPose o
     // qrPoseInCamera`, so the pose must be the camera pose of THAT frame. It
     // used to be read after `await detect` (and, before PR #379, after the
