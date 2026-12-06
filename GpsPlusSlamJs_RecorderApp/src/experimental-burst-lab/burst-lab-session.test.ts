@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import type { LabGrab, LabMergeResult } from './burst-lab-burst';
+import type { LabSettings, LabState, BurstLabView } from './burst-lab-page';
+import {
+  createBurstLab,
+  type LabScene,
+  type XrSessionLike,
+  type XrSystemLike,
+} from './burst-lab-session';
+
+/** A 16 x 16 textured grab, still pose. */
+function grab(timeMs: number): LabGrab {
+  const size = 16;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = 128 + 60 * Math.sin(i * 0.7) * Math.cos(i * 0.13);
+    data.set([v, v, v, 255], i * 4);
+  }
+  return {
+    rgba: { data, width: size, height: size },
+    pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    intrinsics: { fx: 100, fy: 100, cx: 8, cy: 8 },
+    timeMs,
+    readbackMs: 2,
+  };
+}
+
+function harness(
+  options: {
+    xr?: 'none' | 'unsupported' | 'rejects';
+    settings?: LabSettings;
+  } = {}
+) {
+  const states: LabState[] = [];
+  const statuses: Array<[string, 'info' | 'error']> = [];
+  const results: LabMergeResult[] = [];
+  const view: BurstLabView = {
+    status: (text, tone) => statuses.push([text, tone]),
+    setState: (s) => states.push(s),
+    showResult: (r) => results.push(r),
+  };
+  const endListeners: Array<() => void> = [];
+  let ended = 0;
+  const session: XrSessionLike = {
+    end: () => {
+      ended++;
+      for (const l of endListeners) l();
+      return Promise.resolve();
+    },
+    addEventListener: (_type, listener) => endListeners.push(listener),
+  };
+  const requests: unknown[] = [];
+  const xr: XrSystemLike = {
+    isSessionSupported: () => Promise.resolve(options.xr !== 'unsupported'),
+    requestSession: (mode, init) => {
+      requests.push([mode, init]);
+      return options.xr === 'rejects'
+        ? Promise.reject(new Error('camera-access denied'))
+        : Promise.resolve(session);
+    },
+  };
+  let onFrame: ((grab: () => LabGrab | null) => void) | null = null;
+  const scene: LabScene = {
+    start: (_s, cb) => {
+      onFrame = cb;
+      return Promise.resolve();
+    },
+  };
+  const deferred: Array<() => void> = [];
+  const overlayRoot = { id: 'root' } as unknown as Element;
+  const lab = createBurstLab({
+    xr: options.xr === 'none' ? undefined : xr,
+    overlayRoot,
+    scene,
+    view,
+    settings: () => options.settings ?? { frames: 4, cropSize: 16, scale: 1 },
+    defer: (fn) => deferred.push(fn),
+  });
+  let grabs = 0;
+  const frame = (g: LabGrab | null = grab(grabs * 33)) =>
+    onFrame?.(() => {
+      grabs++;
+      return g;
+    });
+  return {
+    lab,
+    states,
+    statuses,
+    results,
+    requests,
+    overlayRoot,
+    frame,
+    grabs: () => grabs,
+    ended: () => ended,
+    runDeferred: () => deferred.splice(0).forEach((fn) => fn()),
+  };
+}
+
+describe('the burst lab session', () => {
+  // Why this test matters: on a browser without WebXR AR the page must say
+  // so instead of offering a button that cannot work.
+  it('reports AR as unavailable without WebXR or without immersive-ar', async () => {
+    for (const xr of ['none', 'unsupported'] as const) {
+      const h = harness({ xr });
+      expect(await h.lab.checkSupport()).toBe(false);
+      expect(h.states.at(-1)).toBe('unavailable');
+      expect(h.statuses.at(-1)?.[1]).toBe('error');
+    }
+  });
+
+  // Why this test matters: the raw camera image needs camera-access; the
+  // panel must stay on screen over the camera through the dom overlay.
+  it('asks for camera-access and the panel as dom overlay', async () => {
+    const h = harness();
+    await h.lab.checkSupport();
+    await h.lab.toggle();
+    expect(h.requests).toEqual([
+      [
+        'immersive-ar',
+        {
+          requiredFeatures: ['camera-access'],
+          optionalFeatures: ['dom-overlay'],
+          domOverlay: { root: h.overlayRoot },
+        },
+      ],
+    ]);
+    expect(h.states).toEqual(['idle', 'starting', 'running']);
+  });
+
+  // Why this test matters: the async-UI rule: a failed start is shown and
+  // the button returns to its start state.
+  it('shows a failed start and returns to idle', async () => {
+    const h = harness({ xr: 'rejects' });
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.statuses.at(-1)).toEqual([
+      'Could not start AR: camera-access denied',
+      'error',
+    ]);
+  });
+
+  // Why this test matters: the whole lab in one pass. No readback before
+  // the capture (it costs frame time), exactly the burst size read after
+  // it, then the session ends, the merge runs once the page has shown the
+  // merging state, and the result is shown.
+  it('captures the burst, ends AR, merges and shows the result', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.frame();
+    expect(h.grabs()).toBe(0);
+    h.lab.capture();
+    for (let i = 0; i < 6; i++) h.frame();
+    expect(h.grabs()).toBe(4);
+    expect(h.ended()).toBe(1);
+    expect(h.states.at(-1)).toBe('merging');
+    expect(h.results).toHaveLength(0);
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]!.lines.join(' ')).toContain('4 frames');
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: without a camera image (camera-access not
+  // really granted) the capture must not wait forever.
+  it('gives up when no camera image arrives', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 61; i++) h.frame(null);
+    expect(h.ended()).toBe(1);
+    expect(h.statuses.at(-1)?.[1]).toBe('error');
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: AR can end mid-burst (the user, the system);
+  // the page must say the burst was not completed and not merge part of it.
+  it('reports a session that ends before the burst is full', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.lab.capture();
+    h.frame();
+    await h.lab.toggle();
+    h.runDeferred();
+    expect(h.results).toHaveLength(0);
+    expect(h.statuses.at(-1)?.[0]).toMatch(/ended before the burst/);
+    expect(h.states.at(-1)).toBe('idle');
+  });
+});
