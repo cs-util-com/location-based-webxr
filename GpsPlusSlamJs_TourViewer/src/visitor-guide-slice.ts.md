@@ -3,7 +3,7 @@
 ## Purpose
 
 The visitor's guide state in the page's store (visitor plan
-`GpsPlusSlamJs_Docs/docs/2026-10-18-2349-visitor-station-content-at-radius-plan.md`
+the visitor station content at radius plan
 §3 "State in Redux", cold review MEDIUM-4; root `CLAUDE.md`, the Redux rule):
 the one station whose content shows, the "show all stations' content"
 override, and whether the guide waits for a heading (`headingPending`, D34 of

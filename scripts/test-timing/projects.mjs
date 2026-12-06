@@ -347,7 +347,7 @@ export const PROJECTS = [
     // (adoption plan M1, 2026-09-02) it is no longer format-only: stylelint
     // over the two sheets, and the token-contract checks that used to run
     // only when a human asked for screenshots. Its decision log lives in
-    // the private repo's GpsPlusSlamJs_Docs design-system plans.
+    // the private docs design-system plans.
     name: "GpsPlusSlamJs_DesignSystem",
     dir: "GpsPlusSlamJs_DesignSystem",
     chainNames: [],

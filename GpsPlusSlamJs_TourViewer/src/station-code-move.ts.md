@@ -3,7 +3,7 @@
 ## Purpose
 
 A re-measured code takes whole stations with it (tour editor plan
-`GpsPlusSlamJs_Docs/docs/2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`,
+the tour editor 3d and desktop entry plan,
 D17, and the owner's condition). When a code's saved position is IMPROVED,
 every station whose ANCHOR is within the code's reach and no nearer to
 another of the tour's codes moves rigidly with it. The station's geo pose

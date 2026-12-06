@@ -6,7 +6,7 @@ The hosted file's name from a `content-disposition` header, whether a
 phone keeps that name when it saves the rebuilt zip, and the nearest name
 it does keep (TourViewer Drive
 replace plan,
-`GpsPlusSlamJs_Docs/docs/2026-09-28-0653-tour-viewer-drive-replace-flow-plan.md`
+the tour viewer drive replace flow plan
 §2 decision 3, §5 #7). Drive offers "Replace" only when the uploaded file
 has the SAME name as the one in Drive, and a Drive link carries no name - so
 the rebuilt zip takes the name from the host's header.

@@ -7,7 +7,7 @@ orphan offer (`recording-offer.ts`) against the page's OPFS, clean up what
 the cleanup bound names, and offer what a killed tab left unsaved - wherever
 the recording's controls show (a creator's page, and a visitor's with
 `?debug=1`). Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1, M1b (and the M1b review, #7). Moved out of `main.ts` so the wiring is
 tested in node.
 

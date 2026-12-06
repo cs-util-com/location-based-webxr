@@ -223,9 +223,10 @@ listed in `index.html.md`. The concerns and their modules:
   browser without the Cache API means no cache store (the Storage section
   hides).
 - The cache is `BoundedLocalCacheStore(CacheApiStore, 5)`; Drive links go
-  through the site worker's proxy (`DRIVE_PROXY_BASE_URL`, absolute on
-  purpose - production is same-origin, dev servers are on the worker's
-  CORS allowlist).
+  through the site worker's proxy (`DRIVE_PROXY_BASE_URL`, the framework's
+  `utils/drive-proxy-url` for `location.hostname`: the page's own
+  `/api/drive-proxy` on production and every preview, production's
+  absolute URL on a dev host, which the worker's CORS allowlist admits).
 - `#ar-status` and `#enter-ar` must stay DOM children of `#ar-root` (the
   DOM-overlay root; `tests/repo-config/hud-overlay-nesting.test.js`).
 - The `?qr=` boot's rejection reaches the error box: a printed code is the

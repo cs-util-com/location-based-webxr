@@ -13,8 +13,7 @@
  * bit: the ceiling is derived from a LOCAL median, and `decideRecording`
  * refuses to record on CI — so the GitHub runner contributes no data point yet
  * was judged against the developer machine's number. It failed two PRs on runs
- * where all 51 tests passed. See
- * `GpsPlusSlamJs_Docs/docs/2026-08-10-0507-e2e-budget-ci-false-positive-findings.md`.
+ * where all 51 tests passed.
  */
 
 import { describe, expect, it } from 'vitest';

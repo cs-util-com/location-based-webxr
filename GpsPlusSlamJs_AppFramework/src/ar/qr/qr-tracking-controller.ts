@@ -364,7 +364,7 @@ export function createQrTrackingController(
     // the decode, or after the level fetch (a network round trip on a first
     // sighting, PR #379) - anchored the code wherever the phone had moved to.
     // QR perf plan 2026-09-23 M4 closes
-    // ../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-30-0620-qr-pose-frame-pairing-followup.md
+    // the qr pose frame pairing followup
     const intrinsics = getIntrinsics(image);
     if (!intrinsics) {
       active = null;

@@ -654,6 +654,32 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
     expect(open).toHaveBeenCalled();
   });
 
+  it('allows an absolute production proxy address under a relative proxy base', async () => {
+    // Why this test matters: on every deployment the recorder passes the
+    // RELATIVE proxy base, so the base contributes no host to the archive
+    // allowlist. Without a fixed entry, an absolute
+    // `https://gps.csutil.com/api/drive-proxy?id=X` payload (a spelling this
+    // app hands out) was refused as not ours on production and previews,
+    // while a dev host, which passes the absolute base, still accepted it:
+    // an allowlist that changes with the environment.
+    const open = vi.fn(() =>
+      Promise.resolve({ source: {}, dispose: () => undefined })
+    );
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      corsProxyBaseUrl: '/api/drive-proxy',
+      openArchive: open,
+      readLevels: () => Promise.resolve(new Map()),
+    });
+    const proxied = 'https://gps.csutil.com/api/drive-proxy?id=FILEID';
+    const text = `https://gps.csutil.com/?qr=${encodeURIComponent(proxied)}`;
+    await source.fetchLevel(text);
+
+    expect(source.stateFor(text)?.kind).not.toBe('not-ours');
+    expect(open).toHaveBeenCalled();
+  });
+
   it('still refuses a stranger that no normalisation rewrites', async () => {
     // The widened READ must not widen the gate: an address our normaliser
     // does not recognise passes through byte-identical and is still refused.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Parses the `?qrperf` URL switch that turns on the QR pipeline performance instrument (plan `GpsPlusSlamJs_Docs/docs/2026-09-23-0034-qr-capture-decode-perf-and-zxing-oracle-plan.md`, M2).
+Parses the `?qrperf` URL switch that turns on the QR pipeline performance instrument.
 
 ## Public API
 

@@ -4,7 +4,7 @@
 
 The viewer's one way into the store for code votes, per visitor AR entry
 (Tour Viewer authoring plan
-[2026-09-28-0953](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+the tour viewer authoring recording anchoring and editing plan
 §3.2, M2e; owner decisions D9, D17, D18). Two jobs, kept together because
 both must hold for EVERY vote:
 
@@ -29,8 +29,6 @@ outlierFalloffExponent: 1, outlierRejectionEnabled: false }`. From r863 to r868 
   sharing its timestamp; equal to the key in all 384 swept viewer cases), so
   the key is gone and no compass key may return without a measurement. The
   rule needs this ring's reach: under 2.5 m radius it does nothing. Background:
-  `GpsPlusSlamJs_Docs/docs/2026-10-15-0511-code-rotation-overwritten-by-compass-investigation.md`
-  and `GpsPlusSlamJs/docs/2026-10-15-1246-qr-votes-one-rule-for-every-app-plan.md`.
   - **Scope:** the keys go on right before the entry's first vote, so an
     entry that never votes meets the core's own solver; from then on EVERY
     solve of the entry runs with them - the GPS-only ones after the

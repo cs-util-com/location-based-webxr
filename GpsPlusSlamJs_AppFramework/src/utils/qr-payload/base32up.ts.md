@@ -9,7 +9,7 @@ intersection of the QR alphanumeric charset (5.5 bits/char) and the
 URL-unreserved set. base45 (RFC 9285, 1.5 chars/byte vs base32's 1.6) was
 benchmarked too but pruned in P5: its ` `/`%`/`+` are not URL-safe and the
 density edge was only ~5 % of QR bits — see the 2026-07-05 benchmark
-results doc in `GpsPlusSlamJs_Docs`.
+results doc in the private docs.
 
 ## Public API
 

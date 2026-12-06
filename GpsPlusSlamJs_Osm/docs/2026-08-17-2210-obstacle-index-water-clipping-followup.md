@@ -1,7 +1,6 @@
 # Water is indexed unclipped in production — follow-up
 
-**Filed:** 2026-08-17, from the PR #313 review pass
-([report](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/location-based-webxr_pr_review_comments_handled.md)).
+**Filed:** 2026-08-17.
 **Status:** open — needs an owner decision, not just an implementation.
 
 ## What is true today

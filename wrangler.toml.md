@@ -6,7 +6,7 @@ Cloudflare Workers config used by the Cloudflare Git integration to deploy the
 combined multi-app static site **plus the site worker**
 (`GpsPlusSlamJs_SiteWorker/src/site-worker.ts` — the Drive CORS proxy and
 asset dispatcher; see that package's README and the drive-proxy plan,
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-26-2145-drive-cors-proxy-worker-plan.md`).
+the drive cors proxy worker plan).
 Without this file, the deploy step (`npx wrangler versions upload`) fails with
 **"Missing entry-point to Worker script or to assets directory"** because
 Wrangler 4.x has no implicit default.
@@ -33,7 +33,7 @@ Not applicable — declarative config consumed by Cloudflare's build pipeline.
   blog, `/lookdev/` → the design system's look-dev page, and `/api/*` → the
   site worker (`main`). `scripts/build-site.mjs.md` is the source for what
   each path is built from. See
-  [2026-06-01-0424-multi-app-subpath-deployment-plan.md](../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-01-0424-multi-app-subpath-deployment-plan.md).
+  the multi app subpath deployment plan.
 - `compatibility_date` is bumped to deploy date when Cloudflare APIs change.
 - `main` points at the site worker's TypeScript entry — wrangler bundles it
   itself at deploy; the wrangler version this config is written against is

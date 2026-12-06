@@ -36,8 +36,6 @@
  * well-known way to ship a subtly broken allowlist, and adding a dependency for
  * a capability nothing currently uses is the worse trade. Dropping is total, and
  * total is auditable.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 import { Marked } from "marked";

@@ -4,14 +4,12 @@
  *
  * Replaces the framework's old stateful `GpsAnchoredMeshManager` class.
  *
- * Design (see
- * GpsPlusSlamJs_Docs/docs/2026-05-07-csharp-features-not-yet-ported.md
- * sections P2 and "Next implementation step"):
+ * Design:
  *
  * - **Caller owns the handle map** (`Map<id, THREE.Mesh>`). The reconciler
  *   accepts the previous map, produces a new one, and never holds state
  *   between calls.
- * - **Scene is injected explicitly.** No `getScene()` call (P3 rule 1).
+ * - **Scene is injected explicitly.** No `getScene()` call.
  * - **Id-based incremental diff.** Items present only in the new list are
  *   created and added to the scene; items present only in the previous map
  *   are removed from the scene; items present in both have their position

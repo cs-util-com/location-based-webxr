@@ -130,8 +130,6 @@ export const REPAINT = { timeout: 15000 };
  * yielding an event if the fixture data or the scoring changes. If that happens
  * the failure is now deterministic and reproducible instead of appearing in one
  * quarter-hour out of several — which is the whole gain.
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-08-17-0019-geo-event-e2e-wall-clock-skip-followup.md
  */
 export const QUEST_FIXTURE_INSTANT = new Date("2026-06-15T00:00:00.000Z");
 

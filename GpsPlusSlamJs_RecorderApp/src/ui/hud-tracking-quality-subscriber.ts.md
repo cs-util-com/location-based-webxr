@@ -5,7 +5,7 @@
 Wires the recorder app's HUD (`updateTrackingQuality`) to the
 tracking-quality slice of the live store, following the store reset that
 happens on `Start Recording`. F1 fix from
-[2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
+the tracking quality regression and replay gaps user feedback.
 
 ## Public API
 

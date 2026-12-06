@@ -14,8 +14,6 @@
  * Precedence is explicit rather than best-effort, because "the blog is
  * out of date" is the symptom of every mistake in this area and it never
  * points at its own cause.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /** The public wiki repo. Cloneable without credentials. */

@@ -13,8 +13,6 @@
  * Children of the follower (map mesh, compass cubes) stay
  * flat / world-oriented regardless of camera rotation or
  * orbit / FPS controls.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-03-12-user-feedback.md Issue 8
  */
 
 import * as THREE from 'three';

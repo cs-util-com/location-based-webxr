@@ -20,7 +20,7 @@
 // so the next addition is a reviewed decision rather than a habit, and so the
 // list can be worked down deliberately.
 //
-// Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-1520-wall-clock-bounds-out-of-the-gate-plan.md
+// the wall clock bounds out of the gate plan
 // (closed repo). Argument: ...-0847-wall-clock-assertions-in-the-unit-gate-followup.md
 
 import { describe, it, expect } from 'vitest';

@@ -261,6 +261,15 @@ wired into its logic: every interaction is faked.
   `?pr=tier`, `?grade=aces-bright|aces|neutral|agx`
   (the globe's own colour presets, default `aces-bright`), `?gradeexp=`. The meter
   and the Measure button are for measuring on a phone; made 2026-11-05.
+- `atmosphere-scattering/` - the Globe's air as it ships next to a closer
+  look, in one WebGL2 pass that shares the air tables: the real air
+  thickness, the air applied per colour channel, sunlight that crossed the
+  air on the ground, sky light, and relief from Terrarium heights (slopes
+  and cast shadows near the terminator). `?look=current|closer|split`,
+  `?view=orbit|nadir|disc`, `?sun=` (elevation over the Alps), `?az=`,
+  `?relief=` (1 is the real height), `?shadow=`, `?shadowmax=`, `?rim=`,
+  `?steps=`, `?exp=`, `?dpr=`. Measure and Copy log time the sky and the
+  relief separately on a phone; made 2026-12-05.
 - `world-items-1-real-objects/` ... `world-items-3-tap-a-card/` - three
   directions for video, audio and a character standing free in the world:
   real objects in the place, a quiet marker that starts when you are near,

@@ -40,7 +40,7 @@ of a production build run on this machine, apart from the live site's.
   loopback is "this machine". A production build reached over the LAN or
   a tunnel (a phone test) is rare, and either label keeps it out of
   production, which is what matters; the dev-host list of the Drive proxy
-  (`GpsPlusSlamJs_TourViewer/src/drive-proxy-url.ts`) mirrors the site
+  (`drive-proxy-url.ts`) mirrors the site
   worker's CORS rule and is not reused for that reason.
 - Letter case and one trailing dot are ignored, as for any host name.
 - Pure; reads nothing but its argument.

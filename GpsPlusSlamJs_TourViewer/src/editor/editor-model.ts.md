@@ -7,7 +7,7 @@ items (codes, pins, photos, stations) with their positions. Built on
 the summary's model (`summary-model.ts` `buildSummaryModel`) and the one
 naming rule (`object-describe.ts`), so a code and a note carry the same
 name on the phone and on the desktop (M6 E1 plan review #1, #3). Design:
-`GpsPlusSlamJs_Docs/docs/2026-10-13-0832-tour-desktop-editor-and-scan-data-design.md`
+the tour desktop editor and scan data design
 §9. Pure.
 
 ## Public API

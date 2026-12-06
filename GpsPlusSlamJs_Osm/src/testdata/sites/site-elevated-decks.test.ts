@@ -13,7 +13,7 @@ import type { LatLng, OsmFeature } from "../../model/osm-feature.js";
 
 /**
  * WHY THIS TEST MATTERS. The bridge-deck follow-up
- * (`GpsPlusSlamJs_Docs/docs/2026-08-08-2344-osm-bridge-deck-drawn-at-ground-level-followup.md`)
+ * (the osm bridge deck drawn at ground level followup)
  * measured how many `layer > 0` roads the demo draws flat on the ground, and how
  * many of them cross something — then used those numbers to size three design
  * options for the owner.

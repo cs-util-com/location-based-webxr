@@ -1,6 +1,6 @@
 /**
  * Frame blob source for replay mode — F3.5a of
- * [2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
+ * the tracking quality regression and replay gaps user feedback.
  *
  * Wraps a recording-zip `Uint8Array` and returns a lookup function
  * compatible with `wireFrameTileSubscribers`'s `blobSource` slot.

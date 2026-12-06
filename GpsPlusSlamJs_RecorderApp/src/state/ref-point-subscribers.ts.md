@@ -52,7 +52,6 @@ for ref points in the recorder.
 
 ## Related docs
 
-- `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-27-collapse-refpoint-and-frame-slices-plan.md`
 - `recorder-store.ts.md`
 - `ref-points-slice.ts.md`
 - `ref-point-visualizer.ts.md`

@@ -1,6 +1,6 @@
 /**
  * THE ONE-CODE ORACLE (code book refactor plan
- * GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md,
+ * the tour viewer code book refactor plan,
  * M1, second review #5, M1 review #3/#4/#8): the settle's outputs for many
  * seeded one-code scenarios, frozen BEFORE the settle is generalised to
  * several codes (M4). M4 must reproduce every one of them - through a

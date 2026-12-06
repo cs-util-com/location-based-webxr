@@ -4,7 +4,7 @@
 
 Where the REAL sun is for the map's place and a date, and how the time
 control moves it (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2149-osm-demo-real-sun-and-twilight-plan.md`,
+the osm demo real sun and twilight plan,
 M2; owner decisions DEC-SUN-1..8). It replaces the "plausible day" of
 `sun-position.ts`'s retired `sunAt` (a fixed 55° noon, no date or place).
 Positions come from the framework's `geo/solar-position` (NOAA, geometric).

@@ -6,7 +6,7 @@
  * draw their ref-point markers through this single helper rather than through
  * the shared framework overlay module (which is deliberately
  * ref-point-agnostic). See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md
+ * the unified trajectory map phase3 plan
  * § Step 5.
  *
  * Prior vs. current is derived from each marker's OWN `timestamp` relative to

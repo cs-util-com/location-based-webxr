@@ -3,7 +3,7 @@
 - Purpose: the relief's fallback where its source has no tile (tour editor
   plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` §13, G1
   step 2; G0 spikes, "Coverage"; G1 review M2, all in the primary repo's
-  `GpsPlusSlamJs_Docs/docs/`). Mapterhorn answers 404 where it has no
+  the private docs). Mapterhorn answers 404 where it has no
   tile: at z13-14 outside national coverage, and over deep ocean at every
   zoom finer than about z5 (probed 2026-10-18: Marrakesh z14 and z13 404,
   z12 200; mid-Atlantic 404 from z12 down to z6, z5 200; Munich present to

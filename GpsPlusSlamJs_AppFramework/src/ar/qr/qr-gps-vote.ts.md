@@ -2,7 +2,7 @@
 
 **Purpose:** Turn a solved QR pose into synthetic GPS observation(s) for the
 existing weighted alignment + outlier-rejection fusion — Phase 5 / §6 of the
-[QR-code detection & tracking plan](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-15-0806-qr-code-detection-tracking-plan.md).
+QR-code detection & tracking plan.
 A QR does **not** rigidly re-anchor the scene; it votes via the normal
 `recordGpsEvent` path, so under the core's default hard outlier trim a bad
 detection is still rejectable as an outlier. Each vote weighs about as much as
@@ -67,7 +67,7 @@ recency of its votes.
   5 m fix, not the ~10x an earlier version of this page claimed. The accuracy
   therefore cannot make a vote dominant; the Tour Viewer's measurement of what
   does (ring radius, votes per lock, a keep-alive) is in
-  [the vote-strength results](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-1433-viewer-vote-strength-results.md).
+  the vote-strength results.
 - **4 corners are coplanar.** They constrain the in-plane axes and translation
   well; the QR-normal (depth) DOF stays weakest — exactly what
   [qr-occupancy-check.ts.md](qr-occupancy-check.ts.md) guards. Do not treat the

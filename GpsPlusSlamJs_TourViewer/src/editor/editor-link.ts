@@ -33,7 +33,7 @@ type OpenArchive = (
 ) => Promise<Pick<OpenedArchive, "size" | "source" | "dispose">>;
 
 export interface FetchTourOptions {
-  /** The site worker's Drive proxy (`drive-proxy-url.ts`). */
+  /** The site worker's Drive proxy (the framework's `utils/drive-proxy-url.ts`). */
   readonly corsProxyBaseUrl?: string;
   /** The transport; the framework's `openRemoteArchive` by default. */
   readonly open?: OpenArchive;

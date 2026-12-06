@@ -6,8 +6,7 @@
  * **independent of the alignment matrix**. The earlier example-based tests
  * all used an identity alignment, which makes a whole family of *wrong*
  * implementations (identity, double-application, inverse, transpose) look
- * correct — that degeneracy hid the alignment-frame bug
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md).
+ * correct - that degeneracy hid the alignment-frame bug.
  *
  * A single property — "world pose is invariant under the alignment matrix" —
  * is the cleanest executable spec of what `GpsAnchor` *is*, and it would have

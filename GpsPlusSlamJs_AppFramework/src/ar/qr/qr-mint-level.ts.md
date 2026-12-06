@@ -11,7 +11,7 @@ frame composition and the level assembly — lived in the tour viewer. A second
 authoring surface (the recorder, minting from a whole recording) would
 otherwise copy both, and the composition is the single easiest thing in this
 stack to get wrong. Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+the recorder qr anchor authoring plan
 §3 M-A / M-C.
 
 ## Public API

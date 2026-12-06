@@ -6,9 +6,9 @@ Pure builder that turns store-derived trajectory slices into a single
 `MapData` snapshot shared by **both** map renderers (the live/replay 3D
 Leaflet overlay and the 2D session-summary map). It is the data half of the
 unified-map work (decisions **D1–D4** in
-[2026-05-31-unified-trajectory-map-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-user-feedback.md);
+the unified trajectory map user feedback;
 plan in
-[2026-05-31-unified-trajectory-map-phase3-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md)).
+the unified trajectory map phase3 plan).
 
 ## Public API
 
@@ -25,9 +25,7 @@ This model owns only the genuinely-shared SLAM/GPS trajectory layers. **Referenc
 points are a recorder concept and are NOT modelled here** — the recorder draws
 them via its own [`ui/draw-ref-point-markers.ts`](../../../GpsPlusSlamJs_RecorderApp/src/ui/draw-ref-point-markers.ts)
 helper, keeping the framework ref-point-agnostic and the dependency direction
-(recorder → framework) intact. See the
-[Phase 3 plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md)
-§ Step 5.
+(recorder → framework) intact.
 
 ## Invariants & assumptions
 
@@ -44,7 +42,7 @@ helper, keeping the framework ref-point-agnostic and the dependency direction
   conversion, so dot and line can never drift apart) → else the last
   `rawGpsPath` entry (pre-alignment fallback so the dot stays visible during
   startup) → else `null`. See
-  [2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md).
+  the recorder live map user dot fused pose user feedback.
 - **`userHeadingDeg` (Finding 2):** the absolute view-direction bearing for the
   overlay's heading line, computed by
   [`computeUserHeadingDeg`](../utils/user-heading.ts) from the LATEST
@@ -53,7 +51,7 @@ helper, keeping the framework ref-point-agnostic and the dependency direction
   ONLY so pre-existing direct literals (e.g. the static summary map, out of
   scope) keep compiling; `drawMapData` treats a missing value exactly like
   `null` (no line). See
-  [2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md).
+  the map rings transparency and view direction user feedback.
 
 ## Examples
 

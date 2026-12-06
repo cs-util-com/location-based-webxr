@@ -7,8 +7,6 @@
  * reasoned about (ordering, slug collisions) rather than any single page.
  * Both functions refuse drafts: the D14 gate is enforced at every layer that
  * could leak one, not only at the parser.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /** @typedef {import('./post-meta.mjs').Post} Post */

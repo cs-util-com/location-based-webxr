@@ -3,7 +3,7 @@
 ## Purpose
 
 The recorder's AR sun check UI (sun-overlay plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-0100-ar-sun-overlay-heading-check-plan.md`
+the ar sun overlay heading check plan
 §4.1, M3). It shows:
 
 - the HUD status line;

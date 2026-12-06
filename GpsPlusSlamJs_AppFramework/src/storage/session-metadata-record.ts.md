@@ -13,7 +13,7 @@ troubleshooting recording (at "Save the recording"). It moved here from
 `GpsPlusSlamJs_RecorderApp/src/recording/` on 2026-09-28 for that reason
 (shared behaviour has one implementation), with the build info
 injected instead of read from the Recorder's `utils/build-info`. Plan:
-[2026-09-28-0953 authoring recording plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+the tour viewer authoring recording anchoring and editing plan
 §3.1, decision 2 of M1a.
 
 ## Public API

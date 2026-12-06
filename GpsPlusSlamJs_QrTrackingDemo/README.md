@@ -24,8 +24,7 @@ code" — which is the only check that proves marker tracking actually works.
   can be told from a fixed one (the framework's QR motion detector).
 - Debug flag `?qrperf=1` (plus `&baseline=1`, or `?qrperf=zxing`) shows
   per-stage capture/decode timings and a same-frame comparison with zxing-wasm;
-  see `src/qrperf/*.md` and the field-test protocol in the QR perf plan
-  (`GpsPlusSlamJs_Docs/docs/2026-09-23-0034-qr-capture-decode-perf-and-zxing-oracle-plan.md`).
+  see `src/qrperf/*.md` and the field-test protocol in the QR perf plan.
   The zxing binary it loads is attributed in `THIRD_PARTY_NOTICES.md`.
 
 It is **GPS-free** and **level-file-free**: it casts no GPS vote and only
@@ -50,7 +49,7 @@ for the auto-size path; without it the app degrades to a manual size.
 ## Develop / test
 
 ```bash
-cd c:\gps\location-based-webxr\GpsPlusSlamJs_QrTrackingDemo
+cd GpsPlusSlamJs_QrTrackingDemo   # from the repository root
 pnpm test            # full gate: format + lint + checks + typecheck + unit + e2e
 pnpm run test:unit   # vitest unit tests only
 pnpm run test:e2e    # Playwright e2e only

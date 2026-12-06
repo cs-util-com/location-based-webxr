@@ -230,10 +230,9 @@ them, and an unknown one fails the test until someone decides.
 
 ## Where the design lives
 
-The guided setup and the mandatory code are the guided-setup plan
-(`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-08-tour-viewer-improvements/2026-09-08-1459-tour-viewer-guided-setup-and-mandatory-code-plan.md`),
+The guided setup and the mandatory code are the guided-setup plan,
 which superseded the flows plan
-(`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-07-2259-tour-viewer-creator-and-visitor-flows-plan.md`)
+(the tour viewer creator and visitor flows plan)
 after the first on-phone session. Origin of the printed-QR story:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-25-0544-zip-streaming-transport-production-plan.md`
+the zip streaming transport production plan
 (§6).

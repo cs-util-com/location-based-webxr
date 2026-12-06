@@ -3,7 +3,7 @@
 ## Purpose
 
 The light dialog's two readouts from an RGBA frame (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-2140-osm-demo-light-settings-dialog-plan.md`,
+the osm demo light settings dialog plan,
 DEC-LIGHT-3): the brightness of the lit buildings and roads, and the frame's
 mean chroma, whose difference with and without the heat grid is the
 DEC-R4-5 margin.

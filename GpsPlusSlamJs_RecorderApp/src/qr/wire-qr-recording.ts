@@ -68,6 +68,10 @@ import {
   type QrLevelLookupState,
 } from './qr-level-source';
 import { QR_LAUNCH_HOSTS } from './qr-launch-hosts';
+// The site worker's Drive CORS proxy: keyless Drive links refuse a real
+// browser fetch, so they are rewritten through it. Per page host, because a
+// preview must call its own worker, not production's.
+import { driveProxyBaseUrl } from 'gps-plus-slam-app-framework/utils/drive-proxy-url';
 // Shared with the TourViewer rather than re-decided here: the
 // controller votes on every locked FRAME, so an unbudgeted code pins the
 // alignment centroid to the poster.
@@ -85,10 +89,6 @@ import { createQrFusedVotes } from './qr-fused-votes';
 const DEFAULT_ASSET_PREFIX =
   'https://raw.githubusercontent.com/cs-util-com/GeoTales/refs/heads/main/';
 
-/** The site worker's Drive CORS proxy: keyless Drive links refuse a real
- *  browser fetch, so they are rewritten through this route. */
-const DRIVE_PROXY_BASE_URL = 'https://gps.csutil.com/api/drive-proxy';
-
 /** Vote shape, carried over from the shipped viewer unchanged — the reasons
  *  those numbers are what they are live in the QR-pose plan's M4. */
 const VOTE_ACCURACY_M = 5;
@@ -100,6 +100,13 @@ export interface WireQrRecordingOptions {
   store: RecorderStore;
   /** The `arWorldGroup` the debug objects parent under (`null` until ready). */
   getArWorldGroup: () => Object3D | null;
+  /**
+   * The page's `location.hostname`, injected so tests need no DOM. Picks
+   * the Drive proxy a level fetch goes through (`driveProxyBaseUrl`): the
+   * page's own `/api/drive-proxy` on every deployment, production's on a
+   * dev host.
+   */
+  pageHostname: string;
   /** QR capture settings (`enabled` is assumed true by the caller's gate). */
   qr: QrCaptureOptions;
   /**
@@ -241,7 +248,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
     const levelSource = createQrLevelSource({
       allowedHosts: QR_LAUNCH_HOSTS,
       assetPrefix: DEFAULT_ASSET_PREFIX,
-      corsProxyBaseUrl: DRIVE_PROXY_BASE_URL,
+      corsProxyBaseUrl: driveProxyBaseUrl(options.pageHostname),
       onState: (text, state) => {
         options.onLevelState?.(text, state);
       },

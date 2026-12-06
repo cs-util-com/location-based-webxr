@@ -8,7 +8,7 @@
  * inside the acceptable band (default 300-380 days). Closes the
  * "no core release for >12 months but framework keeps releasing" edge
  * case from
- * `../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-community-key-resign-cross-repo-issue.md`
+ * the community key resign cross repo issue
  * §3.6.
  *
  * No `NPM_SIGNING_PRIVATE_KEY` needed — this only reads the constant and

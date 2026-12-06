@@ -1,7 +1,7 @@
 # A moved-code veto is recorded BEFORE the fix that triggered it
 
 Found by the QR-first M0 replay instrument (plan
-`GpsPlusSlamJs_Docs/docs/2026-10-14-0445-qr-first-alignment-field-study-plan.md`
+the qr first alignment field study plan
 in the primary repo, §3 M0; harness `src/test-support/qr-hold-recording.ts`)
 on the 2026-10-10 visitor recording. Filed, not fixed (DEC-A3: the honest fix
 changes how the viewer reacts to the store, which needs a design decision).
@@ -14,7 +14,7 @@ changes how the viewer reacts to the store, which needs a design decision).
   re-fed batches) synchronously from that subscription.
 - The recorder numbers an action when its dispatch RETURNS, so the
   retraction is recorded before the fix batch whose notification triggered
-  it - exactly the pitfall in `GpsPlusSlamJs_Docs/docs/lessons-learned.md`
+  it - exactly the pitfall in the lessons learned notes
   ("Never dispatch a persisted action synchronously from `store.subscribe`",
   2026-06-28 ordering plan).
 - In the 2026-10-10 recording: actions #421-#423 (the retraction) precede

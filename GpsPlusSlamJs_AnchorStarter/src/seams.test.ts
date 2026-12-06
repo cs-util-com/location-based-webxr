@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnchorStarterSeams } from "./seams.js";
 
 /**
- * Prod-inert guarantee for the DEV-only `window.__anchorStarterSeams` override
- * (see GpsPlusSlamJs_Docs/docs/2026-06-01-0447-anchor-starter-e2e-test-plan.md §5/§8).
+ * Prod-inert guarantee for the DEV-only `window.__anchorStarterSeams` override.
  *
  * Why this test matters: the seam exists solely so the Playwright e2e suite can
  * inject AR/GPS fakes. It must NEVER swap behaviour for real users. The guard is

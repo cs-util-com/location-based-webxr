@@ -19,7 +19,7 @@
  * change as its own local matrix — the same role `basisChangeNode` plays
  * for the camera — so every cube's world pose follows the camera's
  * `alignment × WEBXR_TO_NUE` chain (see the hit-test-reticle entry in
- * `GpsPlusSlamJs_Docs/docs/lessons-learned.md`). Parenting the mesh at
+ * the lessons learned notes). Parenting the mesh at
  * the scene root instead leaves the cubes axis-swapped and unaligned.
  *
  * The parent node is injected explicitly (no `getArWorldGroup()` call)

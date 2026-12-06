@@ -34,15 +34,15 @@ entirely after confirming they were only transitively pulled in.
 ## Per-workspace configuration notes
 
 - **GpsPlusSlamJs_AppFramework** — barrels listed under
-  [`src/index.ts`](../GpsPlusSlamJs_AppFramework/src/index.ts) and
+  [`src/index.ts`](GpsPlusSlamJs_AppFramework/src/index.ts) and
   per-module `index.ts` files are entry points because the package is
   consumed externally via the `exports` map. Test utilities under
-  [`src/test-utils/`](../GpsPlusSlamJs_AppFramework/src/test-utils/)
+  [`src/test-utils/`](GpsPlusSlamJs_AppFramework/src/test-utils/)
   are also entries (consumed by sibling packages' tests). The ambient
   declaration files
-  [`src/types/global.d.ts`](../GpsPlusSlamJs_AppFramework/src/types/global.d.ts)
+  [`src/types/global.d.ts`](GpsPlusSlamJs_AppFramework/src/types/global.d.ts)
   and
-  [`src/types/webxr.d.ts`](../GpsPlusSlamJs_AppFramework/src/types/webxr.d.ts)
+  [`src/types/webxr.d.ts`](GpsPlusSlamJs_AppFramework/src/types/webxr.d.ts)
   are listed as entries too: they carry only `declare global`
   augmentations (no named exports), so knip cannot trace their usage
   and would otherwise flag them as unused files (an `error`-severity
@@ -94,7 +94,7 @@ entirely after confirming they were only transitively pulled in.
   ignored because knip cannot trace them through their own configs.
 - **GpsPlusSlamJs_MinimalExample** — `gps-plus-slam-js` is in
   `dependencies` to demonstrate the install path (anonymous npm
-  registry resolution, see [§C9 in the public-repo plan](../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-03-30-separate-public-repo-plan.md#phase-c-public-repo-infrastructure))
+  registry resolution)
   even though `main.ts` only imports from
   `gps-plus-slam-app-framework`. Ignored to keep that dependency
   declaration honest.
@@ -190,7 +190,7 @@ entirely after confirming they were only transitively pulled in.
 
 This config is verified by running it: `pnpm run check:deadcode`. No
 unit tests cover it — knip itself is the gate. The
-[follow-up doc](../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-28-knip-unused-exports-followup.md)
+follow-up doc
 lists the current findings; the report is also visible in CI.
 
 ## `tailwindcss` in the recorder's `ignoreDependencies` (2026-08-19)

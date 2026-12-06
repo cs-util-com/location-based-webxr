@@ -7,8 +7,8 @@
  * to, and `globe-reference-shots-compare.mjs` puts two such folders side by
  * side.
  *
- *   GLOBE_SHOTS_DIR=C:/gps/shots/before pnpm run test:e2e labs/globe/globe-reference-shots.smoke.spec.mjs
- *   node labs/globe/globe-reference-shots-compare.mjs C:/gps/shots/before C:/gps/shots/after C:/gps/shots/diff
+ *   GLOBE_SHOTS_DIR=/tmp/globe-shots/before pnpm run test:e2e labs/globe/globe-reference-shots.smoke.spec.mjs
+ *   node labs/globe/globe-reference-shots-compare.mjs /tmp/globe-shots/before /tmp/globe-shots/after /tmp/globe-shots/diff
  *
  * The page is the owner's reference link with time and motion pinned: the
  * time is fixed (the sun stands and the stars do not turn), the clouds' far
