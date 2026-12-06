@@ -583,7 +583,7 @@ describe('permission-checker', () => {
     });
 
     /**
-     * Why this test matters (D6 item 2, 2026-06-16 RecorderApp user feedback):
+     * Why this test matters:
      * the permission prompts must be requested AR-essentials-first with
      * Location/GPS LAST — testers found GPS interrupting the AR+camera flow
      * confusing. This locks the request order: WebXR → Camera → Geolocation

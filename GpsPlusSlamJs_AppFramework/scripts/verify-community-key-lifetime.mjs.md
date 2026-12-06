@@ -13,9 +13,8 @@ the 300-day floor keeps a framework-only release publishable until the
 last core release is about 65 days old. Past that, release a new core
 version first (it re-signs the key), then the framework.
 
-This is the public-repo defense-in-depth half of Option F documented in
-the community key resign cross repo issue
-§3.6 ("F. Move ownership of the community license key into the core lib").
+This is the public-repo defense-in-depth half of moving ownership of the
+community license key into the core lib.
 
 It closes this edge case:
 

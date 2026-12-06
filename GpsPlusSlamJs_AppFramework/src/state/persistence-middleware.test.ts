@@ -134,8 +134,7 @@ describe('Persistence Middleware', () => {
     );
   });
 
-  // Why: refPoints/ actions are the canonical mark log after the
-  // 2026-05-27 slice-collapse plan (Step 5.7a-3). The persistence layer
+  // Why: refPoints/ actions are the canonical mark log. The persistence layer
   // must include them so live recordings replay marks correctly.
   //
   // NOTE: the production `refPoints` slice lives in the consuming
@@ -444,7 +443,7 @@ describe('Persistence Middleware', () => {
     );
   });
 
-  // --- Derived-prefix contract (architecture review 2026-05-29 §5 P0) ---
+  // --- Derived-prefix contract ---
   //
   // Why these tests matter: the persistence whitelist used to hard-code the
   // slice prefixes (`gpsData/`, `refPoints/`, `recording/`) as string

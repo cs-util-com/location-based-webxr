@@ -71,8 +71,8 @@ archive-format-agnostic; zip.js enters only where a caller wraps
   CORS block and a dead network are otherwise indistinguishable (both
   `TypeError`). The saved copy is always tried first, so either cause means
   there is no usable saved copy - the Tour Viewer's "download the file and
-  open it here" advice relies on that order (tour kit plan K0).
-- **`acceptLocalCopy` (tour kit plan K1, §8 D3).** Every COMPLETE copy
+  open it here" advice relies on that order.
+- **`acceptLocalCopy`.** Every COMPLETE copy
   this module produces - the warm download, a range-ignore recovery, an
   eager or a full download - is handed to it before the copy backs the
   session or reaches the store; a rejection keeps it out of both (the warm

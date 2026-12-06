@@ -1068,14 +1068,14 @@ export function createTrackingQualityListenerMiddleware(
   // Use `isAnyOf` matcher equivalent via predicate.
   const listenerMiddleware = createListenerMiddleware();
 
-  // E-1 (2026-07-10 quality review): `tracking/poseReceived` is dispatched on
-  // EVERY XR frame (60–90 Hz) but the only report input that changes on pose
-  // actions is the tracking phase — every other input moves on GPS/session
-  // actions, which always recompute. Skip the O(history) recompute (incl.
-  // `computeCoverage`'s full walk + sort) when the phase is unchanged and a
-  // report already exists. Side benefit: the degraded-holdoff counter now
-  // advances per sub-threshold OBSERVATION as its documentation always said,
-  // instead of per frame (which collapsed the holdoff to ~50 ms).
+  // `tracking/poseReceived` is dispatched on EVERY XR frame (60–90 Hz) but the
+  // only report input that changes on pose actions is the tracking phase: every
+  // other input moves on GPS/session actions, which always recompute. Skip the
+  // O(history) recompute (incl. `computeCoverage`'s full walk + sort) when the
+  // phase is unchanged and a report already exists. Side benefit: the
+  // degraded-holdoff counter now advances per sub-threshold OBSERVATION as its
+  // documentation always said, instead of per frame (which collapsed the
+  // holdoff to ~50 ms).
   let lastPoseActionPhase: string | null = null;
 
   listenerMiddleware.startListening({

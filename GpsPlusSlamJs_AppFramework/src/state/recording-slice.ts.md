@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Redux Toolkit slice for recorder session management. Extracted from inline code in `store.ts` (§4 — `configureStore` migration) to break circular dependencies with `persistence-middleware.ts` and follow the same pattern as `ref-points-slice.ts` and `routing-slice.ts`.
+Redux Toolkit slice for recorder session management. Extracted from inline code in `store.ts` (the `configureStore` migration) to break circular dependencies with `persistence-middleware.ts` and follow the same pattern as `ref-points-slice.ts` and `routing-slice.ts`.
 
 ## Public API
 

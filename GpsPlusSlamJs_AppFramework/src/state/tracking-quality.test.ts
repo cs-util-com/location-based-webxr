@@ -1117,10 +1117,10 @@ describe('createTrackingQualityListenerMiddleware', () => {
     expect(reportRefChanges).toBe(0);
   });
 
-  // Why this test matters: E-1 (2026-07-10 quality review) skips the
-  // per-frame report recompute when the tracking phase is unchanged. The
-  // skip must NOT swallow the first pose frame after a reset — the HUD
-  // would otherwise show no report until the next GPS event (~1 s).
+  // Why this test matters: the listener skips the per-frame report recompute
+  // when the tracking phase is unchanged. The skip must NOT swallow the first
+  // pose frame after a reset - the HUD would otherwise show no report until the
+  // next GPS event (~1 s).
   it('recomputes the report on the first pose frame after a session reset', () => {
     const store = makeListenerStore(snapshotGpsAfter(null, [], []));
     store.dispatch(

@@ -266,7 +266,7 @@ describe('GPS Module', () => {
     });
 
     /**
-     * Why this test matters (Issue 4, 2026-02-27 user feedback):
+     * Why this test matters:
      * startGpsWatch must be idempotent — calling it a second time with a
      * new handler must clear the previous watch first. Without this,
      * the warm-up watch would leak (never cleared via clearWatch) when
@@ -470,7 +470,7 @@ describe('GPS Module', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {

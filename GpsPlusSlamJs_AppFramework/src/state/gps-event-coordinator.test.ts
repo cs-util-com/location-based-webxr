@@ -179,7 +179,7 @@ describe('Recording Coordinator', () => {
 
     /**
      * Why this test matters:
-     * Weight computation belongs in the core library (IP protection §3.2).
+     * Weight computation belongs in the core library (IP protection).
      * The framework no longer passes weight at all — it's computed by the reducer.
      */
     it('does not set weight (core library computes it in reducer)', () => {

@@ -14,8 +14,8 @@ This holds any run in constant memory (about 64 KB at the defaults).
 
 ## Public API
 
-- `FRAME_HITCH_THRESHOLDS_MS` - `[33, 50, 100]`, the plan's thresholds
-  (§4.3); the default of `thresholdsMs`.
+- `FRAME_HITCH_THRESHOLDS_MS` - `[33, 50, 100]`, the default of
+  `thresholdsMs`.
 - `createFrameHistogram(options?)`:
   - options: `binMs` (0.25), `rangeMs` (1000; longer intervals share one
     overflow bin), `thresholdsMs` (default above; deduplicated, sorted),

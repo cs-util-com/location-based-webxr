@@ -124,7 +124,7 @@ export function buildRawGpsPoint(
   // `deviceOrientation` is still accepted (and consumed by the live
   // odometry-restart snapshot path elsewhere) but the legacy
   // `compassAbsolute` field is no longer populated — it was dead data on
-  // recorded GPS events (§5b dead-code removal, 2026-06-28).
+  // recorded GPS events.
   void deviceOrientation;
   return {
     id: `gps-${++gpsEventCounter}`,
@@ -187,8 +187,7 @@ export function buildRecordGpsEventPayload(
   // recorded GPS events — it was dead data (the library derived
   // `deviceRotation`/`compassAbsolute` from it but nothing consumed them).
   // The live odometry-restart orientation snapshot reads the cached
-  // orientation via getLastDeviceOrientation instead (§5b dead-code
-  // removal, 2026-06-28).
+  // orientation via getLastDeviceOrientation instead.
   const rawAbsoluteOrientation = toRawAbsoluteOrientation(absoluteOrientation);
   return {
     odomPosition: extractOdomPosition(arPose),

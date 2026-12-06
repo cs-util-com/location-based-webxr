@@ -4,12 +4,12 @@
  * Translated from the `TrackingStateManager` example-based tests
  * (`ar/tracking-state.test.ts`). The slice's reducer MUST preserve every
  * behaviour the old class locked in (same Case 1 / Case 2 split, same payload
- * fields, same edge cases) so the host migration in sub-step 3 is a mechanical
+ * fields, same edge cases) so that moving the host onto it stays a mechanical
  * refactor.
  *
  * Why this test file matters:
- * - The slice has no production consumer yet (sub-step 2 lands the slice
- *   only); these tests are the entire correctness signal until sub-step 3.
+ * - The slice has no production consumer yet; these tests are its entire
+ *   correctness signal until the host moves onto it.
  * - They double as executable spec for the reducer transitions while the
  *   manager class is still in place.
  */

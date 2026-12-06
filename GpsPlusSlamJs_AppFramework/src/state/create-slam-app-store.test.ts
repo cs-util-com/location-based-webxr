@@ -317,9 +317,9 @@ describe('createSlamAppStore', () => {
       expect(s?.consensusSolverComparisonEnabled).toBeFalsy();
     });
 
-    // Why: the vote-weight slider (2026-07-19 weight-curve follow-up) rides
-    // this option — a number, not a flag, so it is dispatched only when the
-    // caller provides one (absent ⇒ library default, byte-identical).
+    // Why: the vote-weight slider rides this option - a number, not a flag, so
+    // it is dispatched only when the caller provides one (absent ⇒ library
+    // default, byte-identical).
     it('compassVoteWeight dispatches the weight once gpsData exists', async () => {
       const store = createSlamAppStore({
         storageBackend: backend,

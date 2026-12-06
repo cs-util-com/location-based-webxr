@@ -195,12 +195,12 @@ export function wireStoreSubscribers(
    * fused-dot feedback, Slice B), or `null` when there is no overlay or it
    * has no `render` (the minimal `setGpsPosition`-only dep shape).
    */
-  // E-6 (2026-07-10 quality review): one `recordGpsEvent` dispatch changes
-  // BOTH the alignment matrix and the GPS positions, so the two change-gated
-  // subscriptions below each called rebuildMap — 2× O(full history) per GPS
-  // event. Memoize on the input references (immutable store slices + the
-  // snapshot count this module owns); the second same-dispatch call becomes a
-  // cache hit that still returns the MapData the centering logic needs.
+  // One `recordGpsEvent` dispatch changes BOTH the alignment matrix and the GPS
+  // positions, so the two change-gated subscriptions below each called
+  // rebuildMap - 2× O(full history) per GPS event. Memoize on the input
+  // references (immutable store slices + the snapshot count this module owns);
+  // the second same-dispatch call becomes a cache hit that still returns the
+  // MapData the centering logic needs.
   let lastGpsPositionsRef: unknown = null;
   let lastOdomPositionsRef: unknown = null;
   let lastMatrixRef: unknown = null;

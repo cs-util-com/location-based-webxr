@@ -233,8 +233,8 @@ describe('buildFrameExport', () => {
     expect((e.device['ua'] as string).length).toBeLessThanOrEqual(500);
   });
 
-  // The plan's paste budget (§4.1: about 5-10 KB): a quick sweep is 12
-  // runs; each with eight event kinds and the 20 worst frames overall.
+  // The paste budget (about 5-10 KB): a quick sweep is 12 runs; each with eight
+  // event kinds and the 20 worst frames overall.
   it('fits a quick sweep of 12 runs in 10 KB', () => {
     const kinds = [
       'e-step',

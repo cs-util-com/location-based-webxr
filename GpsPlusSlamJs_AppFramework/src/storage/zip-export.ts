@@ -32,8 +32,6 @@ const log = createLogger('ZipExport');
 /**
  * Result of a ZIP export operation.
  * Provides the blob and metadata for share + summary display.
- *
- * @see 2026-02-06 User Feedback Issue #2 (Share) and Issue #3 (ZIP Stats)
  */
 export interface ZipExportResult {
   /** The ZIP blob ready for download or sharing */

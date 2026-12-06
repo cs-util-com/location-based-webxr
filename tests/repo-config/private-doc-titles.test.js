@@ -14,29 +14,33 @@
 //
 // What counts as a pointer (the shapes the backlog used):
 //
-//  - "the <two or more lower-case words> <type>", or one hyphenated word
-//    ("the bench-infra plan"), where <type> is a document kind such as
-//    plan, followup, findings or review;
-//  - "plan §<n>", in any case;
-//  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), and a dated
-//    name "<yyyy-mm-dd-hhmm>" standing alone.
+//  - "the <two or more lower-case words> <type>", where <type> is a document
+//    kind such as plan, followup, findings, review or doc; or one hyphenated
+//    word before a kind that nearly always names a document ("the
+//    bench-infra plan", "the user-feedback doc");
+//  - "plan §<n>", in any case, and a bare section number ("(§4.7)");
+//  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), a dated
+//    name "<yyyy-mm-dd-hhmm>" standing alone, and the date before the title
+//    ("2026-07-19 enablement plan").
 //
 // Shapes that are not pointers and are left alone: a doc's own heading,
 // whose title ends "- followup" by the docs naming convention; a type word
 // that describes the noun after it ("the summary map", "the plan
-// percentiles", from the DESCRIBED list); and the file name of a doc in the
-// tree, where the dated name goes on with "-<title>.md". Such a file name
-// counts when no tracked file carries it: a link to a doc that is not here
-// is the same dead end as its title.
+// percentiles", "the doc comment", from the DESCRIBED list); a section of a
+// standard, of the licence or of a file in the tree ("RFC 4648 §10"); and
+// the file name of a doc in the tree, where the dated name goes on with
+// "-<title>.md". Such a file name counts when no tracked file carries it: a
+// link to a doc that is not here is the same dead end as its title.
 //
 // Limits: only tracked files are read (a new file is seen once staged, as by
 // the sibling guards that list through `tracked-tree.js`); only text files of
 // the extensions below; a title with an upper-case word ("the QR near-frontal
-// pose plan") is missed unless it also carries a "plan §" label or a date; so
-// is a title without "the" before it ("(guided-setup plan M1)"), which a later
-// batch clears by hand. Ordinary prose that matches ("each time the summary is
-// built") is reworded, so the zero stays exact. The guard is a floor: the rule
-// in `AGENTS.md` binds every line.
+// pose plan") is missed unless it also carries a section label or a date; so is
+// a title without "the" before it ("(guided-setup plan M1)"), which a later
+// batch clears by hand. Review and finding labels ("E-1", "G-8") are not
+// doc pointers and are out of scope here. Ordinary prose that matches ("each
+// time the summary is built") is reworded, so the zero stays exact. The guard
+// is a floor: the rule in `AGENTS.md` binds every line.
 
 import { describe, expect, it } from 'vitest';
 
@@ -53,16 +57,37 @@ export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
 ];
 
-const TYPES = 'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide';
+const TYPES =
+  'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide|doc|document';
+// The kinds that nearly always name a document, for a title of one
+// hyphenated word: "the on-screen summary" is prose, "the bench-infra plan"
+// is not.
+const DOC_TYPES = 'plan|followup|follow-up|findings|audit|investigation|doc|document';
 // Nouns a type word can describe ("the summary map"): after one of them the
 // type word is an adjective, not the end of a document title.
-const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?';
-const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,}|[a-z0-9]+-[a-z0-9-]+ )(${TYPES})\\b(?![ \\t]+(?:${DESCRIBED})\\b)`, 'g');
-const SECTION = /\bplan §/gi;
-// "plan 2026-09-23" or "plan 2026-09-28-0953", or a dated name standing
-// alone ("2026-09-26-2055 M3g", the title on the line before). A doc file
-// name in the tree goes on with "-<title>.md" and is not matched.
-const DATED = /\bplan \d{4}-\d{2}-\d{2}(?:-\d{4})?(?![\w-])|(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}(?![\w-])/gi;
+const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?|comments?';
+const TITLE = new RegExp(
+  `\\bthe (?:((?:[a-z0-9-]+ ){2,})(?:${TYPES})|([a-z0-9]+-[a-z0-9-]+ )(?:${DOC_TYPES}))\\b(?![ \\t]+(?:${DESCRIBED})\\b)`,
+  'g'
+);
+// "plan §4.1", or a bare section number ("(§4.7)") with no title beside it.
+// A section of a standard ("RFC 4648 §10", "the W3C ... spec §3.1"), of the
+// licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
+// reference and stays.
+const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|EULA(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
+// "plan 2026-09-23" or "plan 2026-09-28-0953"; a dated name standing alone
+// ("2026-09-26-2055 M3g", the title on the line before); or the date before
+// the title ("2026-07-19 enablement plan"), unless "the" leads it and the
+// title pattern has it. A doc file name in the tree goes on with
+// "-<title>.md" and is not matched.
+const DATED = new RegExp(
+  [
+    String.raw`\bplan \d{4}-\d{2}-\d{2}(?:-\d{4})?(?![\w-])`,
+    String.raw`(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}(?![\w-])`,
+    String.raw`(?<![\w-]|\bthe )\d{4}-\d{2}-\d{2} (?:[a-z][\w-]* ){0,4}(?:${DOC_TYPES}|review|feedback)\b`,
+  ].join('|'),
+  'gi'
+);
 
 // A doc's file name, with or without its folder: "docs/2026-05-16-metrics-plan.md".
 const DOC_NAME = /(?<![\w-])(?:[\w.-]+\/)*\d{4}-\d{2}-\d{2}(?:-\d{4})?-[\w.-]+\.md\b/g;
@@ -80,12 +105,12 @@ export function findDocPointers(line) {
   const found = [];
   for (const match of line.matchAll(TITLE)) {
     // A doc's own title: "<title> - followup".
-    if (match[1].endsWith(' - ')) continue;
-    found.push(match[0]);
+    if (match[1]?.endsWith(' - ')) continue;
+    found.push(match);
   }
-  for (const match of line.matchAll(SECTION)) found.push(match[0]);
-  for (const match of line.matchAll(DATED)) found.push(match[0]);
-  return found;
+  for (const match of line.matchAll(SECTION)) found.push(match);
+  for (const match of line.matchAll(DATED)) found.push(match);
+  return found.sort((a, b) => a.index - b.index).map((match) => match[0]);
 }
 
 /**
@@ -162,6 +187,26 @@ describe('private document pointers', () => {
       expect(findDocPointers('(authoring plan 2026-09-28-0953, D18)')).toEqual(['plan 2026-09-28-0953']);
     });
 
+    // The reverse order is the commoner one: the date first, then the title.
+    it('finds a plan named after its date', () => {
+      expect(findDocPointers('see 2026-05-27 collapse-refpoint-and-frame-slices plan')).toEqual([
+        '2026-05-27 collapse-refpoint-and-frame-slices plan',
+      ]);
+      expect(findDocPointers('(2026-07-19 enablement plan)')).toEqual(['2026-07-19 enablement plan']);
+      expect(findDocPointers('since 2026-07-25 the watch runs')).toEqual([]);
+    });
+
+    // A section number with no title beside it is the same dead end; a
+    // section of a standard or of a file in the tree is a real reference.
+    it('finds a bare section label, but not one of a standard or a file here', () => {
+      expect(findDocPointers('to drive the phase gate (§4.7) during replay')).toEqual(['§4.7']);
+      expect(findDocPointers("'tracking-quality field recordings (§3)',")).toEqual(['§3']);
+      expect(findDocPointers('Vectors are RFC 4648 §10 with padding stripped')).toEqual([]);
+      expect(findDocPointers('per the W3C DeviceOrientation spec §3.1.')).toEqual([]);
+      expect(findDocPointers('(see `gps-event-markers.ts` §3).')).toEqual([]);
+      expect(findDocPointers('// §Invariants.')).toEqual([]);
+    });
+
     // A title is a pointer wherever it stands in the sentence, not only at
     // the end of a clause.
     it('finds a title in the middle of a sentence', () => {
@@ -172,10 +217,13 @@ describe('private document pointers', () => {
     });
 
     // A file name of one hyphenated word is still a file name; one bare
-    // word ("the summary plan") is prose and stays out.
+    // word ("the summary plan") is prose and stays out. With one word the
+    // kind must be one that nearly always names a document.
     it('finds a title of one hyphenated word', () => {
       expect(findDocPointers('per the bench-infra plan, the')).toEqual(['the bench-infra plan']);
+      expect(findDocPointers('See §3.1 of the user-feedback doc')).toEqual(['§3.1', 'the user-feedback doc']);
       expect(findDocPointers('keeps the summary plan small')).toEqual([]);
+      expect(findDocPointers('Causes named in the on-screen summary: the three')).toEqual([]);
     });
 
     // A guard that flags ordinary prose gets worked around by rewording good

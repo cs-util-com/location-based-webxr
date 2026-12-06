@@ -52,7 +52,7 @@ Converts WebXR ARPose (object format) to store ArPose (array format).
 
 #### `buildGpsEventPayload(gpsPosition, arPose, deviceOrientation): GpsEventPayload`
 
-Builds a complete payload for the `recordGpsEvent` action. Returns `{ odomPosition, odomRotation, rawGpsPoint, rawAbsoluteOrientation? }` — raw sensor values only, no derived fields. The reducer computes `coordinates`, `weight`, and `zeroRef` from the raw values + state. The legacy `rawDeviceOrientation` field is no longer populated (§5b dead-code removal, 2026-06-28) — it was dead data on recorded GPS events; the live odometry-restart orientation snapshot reads the cached orientation via `getLastDeviceOrientation` instead.
+Builds a complete payload for the `recordGpsEvent` action. Returns `{ odomPosition, odomRotation, rawGpsPoint, rawAbsoluteOrientation? }` - raw sensor values only, no derived fields. The reducer computes `coordinates`, `weight`, and `zeroRef` from the raw values + state. The legacy `rawDeviceOrientation` field is no longer populated: it was dead data on recorded GPS events; the live odometry-restart orientation snapshot reads the cached orientation via `getLastDeviceOrientation` instead.
 
 - **Input:**
   - `gpsPosition` - GpsPosition from Geolocation API
@@ -123,7 +123,7 @@ fix carries the sensor's latest reading.
 3. **Recording state check** - Only dispatches when `isRecording` is true
 4. **Device orientation is optional** - Recorded if available, undefined otherwise
 5. **Coordinate convention — `extractOdomPosition`**: Returns raw WebXR `[x, y, z]` directly (identity pass-through). The reducer converts to NUE via `webxrToNUE()`. **Old recordings** (pre-2026-03-15 fix, no `odomCoordVersion` in session.json) also store raw WebXR positions; era-2 recordings (`odomCoordVersion: 2`) store NUE and require reverse-migration.
-6. **GPS field fidelity** - `buildRawGpsPoint()` preserves all Geolocation API fields: `altitudeAccuracy`, `heading`, `speed` (mapped from `null` → `undefined`). The legacy `compassAbsolute` field is no longer populated (§5b dead-code removal, 2026-06-28). No derived fields (coordinates, weight, zeroRef) are computed — the reducer handles those.
+6. **GPS field fidelity** - `buildRawGpsPoint()` preserves all Geolocation API fields: `altitudeAccuracy`, `heading`, `speed` (mapped from `null` → `undefined`). The legacy `compassAbsolute` field is no longer populated. No derived fields (coordinates, weight, zeroRef) are computed - the reducer handles those.
 
 ## Examples
 

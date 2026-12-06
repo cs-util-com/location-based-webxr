@@ -200,7 +200,7 @@ describe('normalizeShareUrl — Google Drive via the CORS proxy', () => {
   it('does NOT let an API key alone switch a usercontent link onto drive/v3', () => {
     // Same finding: the inverted precedence protects SHARE links from a
     // later-added key, and a pasted usercontent link deserves the same —
-    // drive/v3 is the endpoint the 0757 doc records as never live-verified.
+    // drive/v3 is the endpoint recorded as never verified live.
     const raw =
       'https://drive.usercontent.google.com/download?id=ID42&export=download&confirm=t';
     expect(normalizeShareUrl(raw, { googleDriveApiKey: 'KEY' })).toBe(raw);

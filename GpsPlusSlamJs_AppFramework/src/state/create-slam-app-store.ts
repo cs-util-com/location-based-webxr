@@ -320,7 +320,7 @@ export interface SlamAppStoreOptions<
    * cannot reinterpret an existing recording. A recording carrying
    * `setColdStartOverrideEnabled(true)` replays with the override on; one
    * carrying `false` replays with it off, regardless of the library default.
-   * **For Stage-A/§6a field-calibration recordings, turn this OFF** (recorder
+   * **For field-calibration recordings, turn this OFF** (recorder
    * settings) so the captured compass behaviour is unmodified.
    *
    * Caveat for recordings made BEFORE 1.16.0 with the override off: they carry no
@@ -349,13 +349,13 @@ export interface SlamAppStoreOptions<
   enableCompassWebXRConsistency?: boolean;
 
   /**
-   * **Field-test flag (2026-07-19 enablement plan)** — enable the library's
-   * compass EXPERIMENT combo: Stage-C rotation prior + trust tolerance 15°
-   * (the census-backed activating value) + C′ compass-guided pair selection.
-   * Dispatches `setCompassExperimentEnabled(true)` once `gpsData` exists; the
-   * combo itself lives in the library (single boolean crosses the boundary).
-   * Default `false` ⇒ byte-identical. The action persists into recordings, so
-   * replays/censuses can attribute. Keep OFF for §6a calibration recordings.
+   * **Field-test flag**: enable the library's compass EXPERIMENT combo: Stage-C
+   * rotation prior + trust tolerance 15° (the census-backed activating value) +
+   * C′ compass-guided pair selection. Dispatches
+   * `setCompassExperimentEnabled(true)` once `gpsData` exists; the combo itself
+   * lives in the library (single boolean crosses the boundary). Default `false`
+   * ⇒ byte-identical. The action persists into recordings, so replays/censuses
+   * can attribute. Keep OFF for calibration recordings.
    */
   enableCompassExperiment?: boolean;
 
@@ -372,10 +372,10 @@ export interface SlamAppStoreOptions<
 
   /**
    * **Field-test knob** — steady-state compass vote weight ∈ [0,1] for the
-   * rotation prior / compass experiment (the recorder's vote-weight slider,
-   * 2026-07-19 weight-curve follow-up). Dispatches `setCompassVoteWeight(w)`
-   * once `gpsData` exists. Absent ⇒ the library default; only consulted while
-   * a rotation prior is active. The action persists into recordings.
+   * rotation prior / compass experiment (the recorder's vote-weight slider).
+   * Dispatches `setCompassVoteWeight(w)` once `gpsData` exists. Absent ⇒ the
+   * library default; only consulted while a rotation prior is active. The
+   * action persists into recordings.
    */
   compassVoteWeight?: number;
 
@@ -576,7 +576,7 @@ export function createSlamAppStore<
       enableCompassColdStartOverride = true,
       enableCompassRotationPrior = false,
       enableCompassWebXRConsistency = false,
-      // Field-test opt-ins (2026-07-19 enablement plan): default OFF.
+      // Field-test opt-ins: default OFF.
       enableCompassExperiment = false,
       enableConsensusSolverComparison = false,
       compassVoteWeight,
@@ -735,15 +735,15 @@ export function createSlamAppStore<
     reducer,
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
-        // E-7 (2026-07-10 quality review): both dev checks deep-walk on every
-        // dispatch, and `tracking/poseReceived` dispatches at 60–90 Hz — so
-        // the per-frame action (serializable) and the per-frame slice
-        // (immutable) are excluded specifically. Everything else stays fully
-        // checked in dev builds; RTK strips both checks from production
-        // builds entirely, so this is a dev-experience fix, not a prod one.
-        // CONSUMER EXEMPTIONS ARE APPENDED, NEVER SUBSTITUTED. Replacing the
-        // framework defaults would silently reintroduce the deep walk on the
-        // 60-90 Hz pose action that E-7 removed.
+        // Both dev checks deep-walk on every dispatch, and
+        // `tracking/poseReceived` dispatches at 60–90 Hz - so the per-frame
+        // action (serializable) and the per-frame slice (immutable) are
+        // excluded specifically. Everything else stays fully checked in dev
+        // builds; RTK strips both checks from production builds entirely, so
+        // this is a dev-experience fix, not a prod one. CONSUMER EXEMPTIONS ARE
+        // APPENDED, NEVER SUBSTITUTED. Replacing the framework defaults would
+        // silently reintroduce the deep walk on the 60-90 Hz pose action that
+        // E-7 removed.
         serializableCheck: enableDevChecks
           ? {
               ignoredActions: [

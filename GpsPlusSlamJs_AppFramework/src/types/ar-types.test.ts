@@ -658,7 +658,7 @@ describe('AR Types', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {

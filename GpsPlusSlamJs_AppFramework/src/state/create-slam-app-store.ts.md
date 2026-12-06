@@ -113,8 +113,7 @@ now lives at
   `slicePrefixOf(addRefPointEntry.type)` (`refPoints`). Callers MUST derive
   these from the slice (never hand-type a literal) so a slice rename cannot
   silently drop its actions from recordings — see
-  [persistence-middleware.ts.md](persistence-middleware.ts.md) and the
-  2026-05-29 architecture review (§5 P0).
+  [persistence-middleware.ts.md](persistence-middleware.ts.md).
 - **Compass opt-ins (`enableCompass*`) are applied by a prepended listener
   middleware, never a synchronous `store.subscribe` dispatch.** Each opt-in lives
   on the `gpsData` slice, which is null until the first `setZeroPos`, so

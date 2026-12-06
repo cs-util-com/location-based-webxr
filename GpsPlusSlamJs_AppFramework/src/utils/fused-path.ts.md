@@ -27,7 +27,7 @@ Transforms odometry positions from AR-local coordinates to GPS lat/lng.
 
 Re-exported from `gps-plus-slam-js` core library. Single-point version of the alignment→GPS pipeline. Transforms one AR odometry position to GPS coordinates.
 
-The implementation was moved to the core library (IP audit §4.3) since it directly implements the alignment output computation. This module re-exports it for backward compatibility.
+The implementation was moved to the core library since it directly implements the alignment output computation. This module re-exports it for backward compatibility.
 
 Used by `ref-point-handlers` (fusedGpsPoint at mark time), `store-subscribers` (fused point on map), and can replace inline mat4/vec3/calcGpsCoords boilerplate wherever a single odom→GPS transformation is needed.
 

@@ -961,9 +961,9 @@ describe('openRemoteArchive - the warm and recovery downloads stop at the sessio
   });
 });
 
-describe('openRemoteArchive - acceptLocalCopy (tour kit plan K1, tier 3)', () => {
+describe('openRemoteArchive - acceptLocalCopy (tier 3)', () => {
   // Why these tests matter: a signed tour is checked as a whole once its
-  // complete copy exists (§8 D3), and a copy that fails that check must
+  // complete copy exists, and a copy that fails that check must
   // never be cached or saved - not even briefly, since a cached copy is
   // served offline on the next visit. The hook runs BEFORE a copy backs
   // the session or reaches the store, on every path that produces one.

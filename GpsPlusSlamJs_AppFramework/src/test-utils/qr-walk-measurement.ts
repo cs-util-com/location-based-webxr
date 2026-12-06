@@ -35,7 +35,7 @@ import { solveQrPoseMultiView } from '../ar/qr/qr-multi-view-pose';
 const PAYLOAD =
   'https://gps-plus-slam.csutil.workers.dev/tour/?t=S/k7Qm2xPz9LbV4nRw8TcY3hFd6JsA1eGu5oKi0MNq';
 const SIZE_M = 0.16;
-/** The owner's phone, folded (QR summary §4a); fovY is an assumption. */
+/** The test phone, folded; fovY is an assumption. */
 const PHONE = { width: 439, height: 1024, fovYDeg: 64 };
 const ALL_VARIANTS: MultiViewVariant[] = [
   'rotSharedFixedT',

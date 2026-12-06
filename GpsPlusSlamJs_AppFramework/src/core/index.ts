@@ -76,7 +76,7 @@ export type {
   GpsPoint,
 
   // Frame-tile payload (used by the recorder's frame-tile visualizer
-  // subscriber; see 2026-05-27 collapse-refpoint-and-frame-slices plan).
+  // subscriber).
   ArImageCapture,
 
   // Live loop-closure handler contract (see createLoopClosureHandler above)
