@@ -228,39 +228,6 @@ describe("repackGltf", () => {
     expect(result.notes).toEqual([]);
   });
 
-  // Why: fail-closed as on the add path: a picture whose metadata cannot
-  // be taken out (a cut JPEG, an AVIF with an Exif item) must not reach
-  // the .glb; it is left out with a note and the model is still made.
-  it("leaves out a picture the strip refuses, with a note, and still makes the model", async () => {
-    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
-    for (const [name, bytes] of [
-      ["cut.jpg", cut],
-      ["exif.avif", avifWith({ exifItem: true })],
-    ] as const) {
-      const files = editGltf(
-        splitGlb(partsOf(await textured()), { images: ["file", "view"] }),
-        (json) => {
-          json.images[0].uri = `textures/${name}`;
-        },
-      );
-      files.set(`model/textures/${name}`, bytes);
-      const result = repacked(files);
-      expect(result.notes, name).toEqual([note.uncheckedPicture(name)]);
-      const [left] = contentOf(partsOf(result.glb)).images;
-      expect(left && holdsSecret(left), name).toBe(false);
-      // The 1 x 1 placeholder PNG stands at its index, not the bytes given.
-      expect([...(left ?? new Uint8Array()).subarray(0, 8)], name).toEqual([
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      ]);
-      expect([...(left ?? new Uint8Array()).subarray(12, 24)], name).toEqual([
-        ...[0x49, 0x48, 0x44, 0x52],
-        ...[0, 0, 0, 1],
-        ...[0, 0, 0, 1],
-      ]);
-      expect(result.used, name).not.toContain(`model/textures/${name}`);
-    }
-  });
-
   it("refuses a missing .bin in words that name both files", async () => {
     const files = splitGlb(partsOf(await textured()));
     files.delete("model/part0.bin");
@@ -308,6 +275,7 @@ describe("repackGltf", () => {
     const tiff = Uint8Array.of(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0);
     const pngSignatureOnly = pngHeader(4, 4).subarray(0, 8);
     const cutJpeg = jpegHeader().subarray(0, jpegHeader().length - 2);
+    const gif = Uint8Array.of(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0);
     const cases: [string, Uint8Array | null, string][] = [
       ["textures/gone.jpg", null, note.missingPicture("gone.jpg")],
       ["https://example.invalid/x.png", null, note.remotePicture("x.png")],
@@ -326,6 +294,12 @@ describe("repackGltf", () => {
         note.unreadablePicture("noise.png"),
       ],
       ["textures/cut.png", pngSignatureOnly, note.unreadablePicture("cut.png")],
+      // A kind a .glb cannot carry but a tour shows on its own.
+      [
+        "textures/logo.gif",
+        gif,
+        note.unsupportedPicture("logo.gif", "PNG, JPEG, WebP and AVIF"),
+      ],
       // The metadata strip refuses these: left out like the rest.
       ["textures/cut.jpg", cutJpeg, note.uncheckedPicture("cut.jpg")],
       [
@@ -346,12 +320,31 @@ describe("repackGltf", () => {
       if (bytes !== null) files.set(`model/${uri}`, bytes);
       const result = repacked(files);
       expect(result.notes, uri).toEqual([words]);
-      // `used` names the files the model carries: a given file that was
-      // left out is not one of them (a caller adds unused pictures as
-      // pictures of their own, so a false "used" would lose one).
-      expect(result.used, uri).not.toContain(`model/${uri}`);
+      // Why: `used` names the given files the model names. A given file it
+      // left out is among them, since its note is its one message (a
+      // caller names unused files and adds unused pictures on their own,
+      // which said the same file twice). A GIF is the exception: a tour
+      // shows it on its own, so it is `shownAlone` instead, and a loose
+      // one still goes on to be added rather than being lost.
+      const alone = uri.endsWith(".gif");
+      expect(result.used.includes(`model/${uri}`), uri).toBe(
+        bytes !== null && !alone,
+      );
+      expect(result.shownAlone, uri).toEqual(alone ? [`model/${uri}`] : []);
       const out = partsOf(result.glb);
       expect(out.json["images"], uri).toHaveLength(2);
+      // Why: whatever the reason, the bytes given never reach the .glb (a
+      // picture the strip refuses may still hold where it was taken): the
+      // 1 x 1 placeholder PNG stands at the left-out picture's index.
+      const [left = new Uint8Array()] = contentOf(out).images;
+      expect([...left.subarray(0, 8)], uri).toEqual([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+      expect([...left.subarray(12, 24)], uri).toEqual([
+        ...[0x49, 0x48, 0x44, 0x52],
+        ...[0, 0, 0, 1],
+        ...[0, 0, 0, 1],
+      ]);
       const material = JSON.stringify(out.json["materials"]);
       expect(material, uri).not.toContain("baseColorTexture");
       expect(material, uri).toContain("normalTexture");

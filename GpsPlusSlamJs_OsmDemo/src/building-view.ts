@@ -2094,6 +2094,14 @@ export class BuildingView {
     this.container.dataset["cityShadowRenders"] = String(
       this.cityShadows.renders,
     );
+    // The sun steps the maps have caught up with: written once a frame has
+    // rendered every map the steps asked for (none deferred). Between a step
+    // and its frame `data-sun-steps` already counts a step whose maps are
+    // still to come, so the timelapse e2e reads its counts only where the
+    // two agree.
+    if (!shadowPlan.again) {
+      this.container.dataset["cityShadowSunSteps"] = String(this.sunSteps);
+    }
     // A map deferred by split frames renders in the next one.
     if (shadowPlan.again) this.requestFrame();
     // THE ONE OBSERVABLE BEHIND "THE SCENE GOES QUIET" (stage 4, DEC-R11-15).
