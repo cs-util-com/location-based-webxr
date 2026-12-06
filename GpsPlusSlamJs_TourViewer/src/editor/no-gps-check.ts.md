@@ -3,9 +3,7 @@
 ## Purpose
 
 What the desktop editor warns about while a tour is marked "This tour needs
-no GPS" (QR-first M1b-2, plan `2026-10-14-0445-qr-first-alignment-field-study-plan.md`
-§8; tour editor plan `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md`
-D9, review 2 #3). Pure and page-free; the page (`edit-main.ts`) shows the
+no GPS". Pure and page-free; the page (`edit-main.ts`) shows the
 lines under the setting, non-blocking (`status-lines.ts` replaces them only
 when their text changes).
 

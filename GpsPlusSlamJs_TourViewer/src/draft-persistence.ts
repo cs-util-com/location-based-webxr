@@ -71,9 +71,6 @@ import {
  * and NO measurement - offered, restorable, and with Finish still refused
  * until the creator walked back to the poster. Now that same interruption
  * leaves the objects rejected, so nothing is offered at all.
- *
- * Design and costs:
- * `docs/2026-09-10-1345-draft-rejection-commit-point-plan.md` (docs repo).
  */
 export const META_KEY = "meta";
 /**
