@@ -188,6 +188,13 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   outlier robustness at 48. It now steps an exact 32-bit generator and
   takes each index from the high bits.
 
+- **A link to the production Drive proxy opens on a branch or commit
+  preview** (`storage/share-link`, `normalizeShareUrl`). With a proxy base
+  configured, `https://gps.csutil.com/api/drive-proxy?id=<id>` rewrites to
+  `<base>?id=<id>`, so a preview's relative base fetches it from its own
+  proxy instead of production's, which refuses a preview origin. Only that
+  exact origin and path; every other address still passes through.
+
 ## [1.32.0] - 2026-11-24
 
 ### ⚠️ Breaking changes

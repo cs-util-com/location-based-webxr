@@ -89,6 +89,14 @@ recording — the recorder's first network call on a session path.
     `https://gps.csutil.com/api/drive-proxy?id=X` payload was ours on a dev
     host only. Test: "allows an absolute production proxy address under a
     relative proxy base".
+  - **Under a relative base that payload is fetched from the page's own
+    proxy:** `normalizeShareUrl` rewrites production's proxy address onto
+    the configured base, and both this gate and `openRemoteArchive` see the
+    rewritten address. Fetched as printed, a preview would call production
+    cross-origin and be refused. The same path on any other host stays not
+    ours. Tests: "fetches an absolute production proxy payload through the
+    page's own proxy on a preview", "still refuses a stranger that serves
+    the proxy path on another host".
   - **Relative results are split by RESOLVING against a sentinel origin** (PR
     #381 review). A PATH-relative url keeps the sentinel origin and is ours by
     construction - that is the configured-proxy form whose own JSDoc names

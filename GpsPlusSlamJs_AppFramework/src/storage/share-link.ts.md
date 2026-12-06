@@ -20,6 +20,18 @@ user might paste.
   directly-pasted `drive.usercontent.google.com` links rewrite to
   `<base>?id=<fileId>` (built via `URL`/`searchParams`, so a base carrying
   a query stays valid and the id stays one opaque value).
+- The production proxy spelled absolutely
+  (`https://gps.csutil.com/api/drive-proxy?id=<id>`, from the framework's
+  `utils/drive-proxy-url`) rewrites to `<base>?id=<id>` too, when
+  `corsProxyBaseUrl` is set. A branch or commit preview configures its own
+  relative proxy, and production's proxy refuses a preview origin by its
+  CORS rule, so the address as printed would fail there only.
+  - Only production's exact origin (scheme, host, default port) and the
+    exact path the site worker routes; a trailing slash, another path, an
+    id-less or empty-id address, and the same path on any other host (a
+    preview included) pass through byte-identical.
+  - Other query keys are dropped (the proxy reads `id` alone); the id is
+    kept opaque. Without a configured base it passes through.
 
 ## Invariants & assumptions
 
@@ -76,4 +88,8 @@ changes its URL scheme, check both places.
 `share-link.test.ts` — per-provider rewrites (Dropbox scl/legacy/folder,
 GitHub blob/raw, Drive with/without API key and both id-param forms, OneDrive
 new-style and legacy) plus strict passthrough for six categories of
-already-fine URLs.
+already-fine URLs. "the production proxy spelled absolutely" sweeps that
+rewrite: with and without extra query keys, host case and an explicit
+default port, a hostile id, an absolute base, and the spellings that must
+pass through (trailing slash, other paths, no or empty id, another scheme
+or port, other hosts and a preview, no configured base).

@@ -680,6 +680,60 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
     expect(open).toHaveBeenCalled();
   });
 
+  it('fetches an absolute production proxy payload through the page’s own proxy on a preview', async () => {
+    // Why this test matters: a preview passes the RELATIVE proxy base, and
+    // production's proxy refuses a preview origin by its CORS rule. A
+    // payload spelling production's proxy absolutely passed the host gate
+    // and was fetched cross-origin from production, so the level failed as
+    // a fetch error on every preview while production and dev hosts worked.
+    // The address actually fetched must be the page's own proxy, same id.
+    for (const printed of [
+      'https://gps.csutil.com/api/drive-proxy?id=FILEID',
+      'https://gps.csutil.com/api/drive-proxy?id=FILEID&v=2',
+      'https://gps.csutil.com/api/drive-proxy?v=2&id=FILEID',
+    ]) {
+      const fetchImpl = vi.fn((_url: string) =>
+        Promise.reject(new Error('offline'))
+      );
+      const source = createQrLevelSource({
+        allowedHosts: HOSTS,
+        assetPrefix: 'https://assets.test/',
+        corsProxyBaseUrl: '/api/drive-proxy',
+        fetchImpl: fetchImpl as never,
+      });
+      const text = `https://gps.csutil.com/?qr=${encodeURIComponent(printed)}`;
+      await source.fetchLevel(text);
+
+      expect(fetchImpl, printed).toHaveBeenCalled();
+      for (const [url] of fetchImpl.mock.calls) {
+        expect(String(url), printed).toBe('/api/drive-proxy?id=FILEID');
+      }
+      source.dispose();
+    }
+  });
+
+  it('still refuses a stranger that serves the proxy path on another host', async () => {
+    // The rewrite above is for production's own proxy only: the same path
+    // on any other host, a preview included, stays a stranger's address.
+    const open = vi.fn();
+    const source = createQrLevelSource({
+      allowedHosts: HOSTS,
+      assetPrefix: 'https://assets.test/',
+      corsProxyBaseUrl: '/api/drive-proxy',
+      openArchive: open as never,
+    });
+    for (const printed of [
+      'https://evil.example/api/drive-proxy?id=FILEID',
+      'https://gps.csutil.com.evil.example/api/drive-proxy?id=FILEID',
+      'https://my-branch-gps-plus-slam.csutil.workers.dev/api/drive-proxy?id=FILEID',
+    ]) {
+      const text = `https://gps.csutil.com/?qr=${encodeURIComponent(printed)}`;
+      await source.fetchLevel(text);
+      expect(source.stateFor(text)?.kind, printed).toBe('not-ours');
+    }
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('still refuses a stranger that no normalisation rewrites', async () => {
     // The widened READ must not widen the gate: an address our normaliser
     // does not recognise passes through byte-identical and is still refused.

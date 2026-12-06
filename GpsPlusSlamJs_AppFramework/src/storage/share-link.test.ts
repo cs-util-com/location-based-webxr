@@ -213,6 +213,81 @@ describe('normalizeShareUrl — Google Drive via the CORS proxy', () => {
   });
 });
 
+describe('normalizeShareUrl - the production proxy spelled absolutely', () => {
+  // Why these tests matter: a printed code may carry the production proxy
+  // as a full address (`https://gps.csutil.com/api/drive-proxy?id=X`). On a
+  // branch or commit preview the configured base is the page's own relative
+  // proxy, and production's proxy refuses a preview origin by its CORS rule,
+  // so fetching that address as printed fails there while production and dev
+  // hosts read it. Rewriting it onto the configured base makes the same code
+  // work everywhere; every other address must keep passing through.
+  const ownProxy = '/api/drive-proxy';
+  const production = 'https://gps.csutil.com/api/drive-proxy';
+
+  it.each([
+    `${production}?id=ID42`,
+    `${production}?id=ID42&v=2`,
+    `${production}?v=2&id=ID42`,
+    'https://GPS.CSUTIL.COM/api/drive-proxy?id=ID42',
+    'https://gps.csutil.com:443/api/drive-proxy?id=ID42',
+  ])('rewrites %s onto a relative proxy base', (printed) => {
+    expect(normalizeShareUrl(printed, { corsProxyBaseUrl: ownProxy })).toBe(
+      '/api/drive-proxy?id=ID42'
+    );
+  });
+
+  it('rewrites onto an absolute proxy base too (a dev host)', () => {
+    // The proxy reads `id` alone, so extra keys are dropped on the way.
+    expect(
+      normalizeShareUrl(`${production}?v=2&id=ID42`, {
+        corsProxyBaseUrl: production,
+      })
+    ).toBe(`${production}?id=ID42`);
+  });
+
+  it('keeps a hostile id one opaque value', () => {
+    const printed = `${production}?id=${encodeURIComponent('ID42&export=view')}`;
+    const out = normalizeShareUrl(printed, { corsProxyBaseUrl: ownProxy });
+    expect(out.startsWith('/api/drive-proxy?id=')).toBe(true);
+    expect(new URL(out, 'https://page.example').searchParams.get('id')).toBe(
+      'ID42&export=view'
+    );
+  });
+
+  it.each([
+    // The site worker routes the exact path only, so these are not proxy
+    // addresses anywhere and must not start working on previews alone.
+    `${production}/?id=ID42`,
+    'https://gps.csutil.com/API/drive-proxy?id=ID42',
+    'https://gps.csutil.com/api/drive-proxy/x?id=ID42',
+    // No id: nothing to rewrite.
+    production,
+    `${production}?id=`,
+    `${production}?v=2`,
+    // Another origin on the production host name.
+    'http://gps.csutil.com/api/drive-proxy?id=ID42',
+    'https://gps.csutil.com:8443/api/drive-proxy?id=ID42',
+    // Other hosts serving the same path are strangers, previews included.
+    'https://evil.example/api/drive-proxy?id=ID42',
+    'https://gps.csutil.com.evil.example/api/drive-proxy?id=ID42',
+    'https://my-branch-gps-plus-slam.csutil.workers.dev/api/drive-proxy?id=ID42',
+  ])('passes %s through byte-identical', (printed) => {
+    expect(normalizeShareUrl(printed, { corsProxyBaseUrl: ownProxy })).toBe(
+      printed
+    );
+  });
+
+  it('passes it through byte-identical when no proxy is configured', () => {
+    for (const base of [undefined, '']) {
+      expect(
+        normalizeShareUrl(`${production}?v=2&id=ID42`, {
+          corsProxyBaseUrl: base,
+        })
+      ).toBe(`${production}?v=2&id=ID42`);
+    }
+  });
+});
+
 describe('normalizeShareUrl — OneDrive', () => {
   it('maps a new-style (SPO-migrated) link to the personal-content download form', () => {
     expect(

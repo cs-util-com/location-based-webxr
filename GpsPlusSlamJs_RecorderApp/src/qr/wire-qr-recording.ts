@@ -101,12 +101,13 @@ export interface WireQrRecordingOptions {
   /** The `arWorldGroup` the debug objects parent under (`null` until ready). */
   getArWorldGroup: () => Object3D | null;
   /**
-   * The page's `location.hostname`, injected so tests need no DOM. Picks
-   * the Drive proxy a level fetch goes through (`driveProxyBaseUrl`): the
-   * page's own `/api/drive-proxy` on every deployment, production's on a
-   * dev host.
+   * The page's `location`, injected so tests need no DOM. Its `hostname`
+   * picks the Drive proxy a level fetch goes through (`driveProxyBaseUrl`):
+   * the page's own `/api/drive-proxy` on every deployment, production's on
+   * a dev host. Never `host`, which carries a dev server's port and would
+   * make a dev host look unknown.
    */
-  pageHostname: string;
+  pageLocation: Pick<Location, 'hostname'>;
   /** QR capture settings (`enabled` is assumed true by the caller's gate). */
   qr: QrCaptureOptions;
   /**
@@ -248,7 +249,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
     const levelSource = createQrLevelSource({
       allowedHosts: QR_LAUNCH_HOSTS,
       assetPrefix: DEFAULT_ASSET_PREFIX,
-      corsProxyBaseUrl: driveProxyBaseUrl(options.pageHostname),
+      corsProxyBaseUrl: driveProxyBaseUrl(options.pageLocation.hostname),
       onState: (text, state) => {
         options.onLevelState?.(text, state);
       },
