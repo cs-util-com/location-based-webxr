@@ -66,7 +66,7 @@ function visibleText(html) {
  */
 const PINNED = {
   date: '2026-12-06',
-  sha256: 'ffec685e5fee48ead21afcce32005e275abd129ea83361496b57f67e4879d2d3',
+  sha256: 'c6e4c7bac4bfe99beb4b1385af562c24d0b209444381be18a520a6e19e54d6e7',
 };
 
 describe('the legal page date and text', () => {
@@ -151,7 +151,7 @@ describe('the legal page date and text', () => {
     const shelf = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-shelf.ts');
     const optimizers = read('GpsPlusSlamJs_TourViewer/src/editor/asset-shelf/asset-optimizers.ts');
     const repack = read('GpsPlusSlamJs_TourViewer/src/editor/model-convert/gltf-repack.ts');
-    expect(repack).toMatch(/stripPictureMetadata\(fetched\.bytes\);\s*const bytes = stripped\.ok \? stripped\.bytes : fetched\.bytes;/);
+    expect(repack).toMatch(/stripPictureMetadata\(fetched\.bytes\);\s*if \(!stripped\.ok\) return leaveOut\(note\.uncheckedPicture\(label\)\);/);
     expect(strip).toContain('export function stripPictureMetadata(');
     expect(files).toMatch(
       /stripPictureMetadata\(data\);\s*if \(!stripped\.ok\) return refused\(UNCHECKED_PICTURE\);\s*data = stripped\.bytes;/
@@ -172,7 +172,7 @@ describe('the legal page date and text', () => {
       'A picture file the editor cannot read to its end is not added',
       'not data hidden in its pixels',
       'A 3D model file you add is kept as it is',
-      'the pictures a .gltf model names beside it go in without their metadata, and as they are when the editor cannot read them',
+      'the pictures a .gltf model names beside it go in without their metadata, and one the editor cannot read is left out',
       "A new item is titled with its file's name, which can carry the date a photo was taken",
       'A tour saved, or unsaved changes kept, by an earlier version of the editor can still hold pictures with their metadata',
     ]) {

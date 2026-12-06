@@ -81,8 +81,9 @@ Where each claim comes from:
   (`OffscreenCanvas.convertToBlob`), so it holds no metadata either.
 - "The pictures a .gltf model names beside it": `repackGltf`
   (`editor/model-convert/gltf-repack.ts`) runs the same strip on each
-  picture it packs from a file or a `data:` URI, and packs one the strip
-  refuses as it came ("as they are when the editor cannot read them").
+  picture it packs from a file or a `data:` URI, and leaves out one the
+  strip refuses, with a note naming it ("one the editor cannot read is
+  left out"); the model is still made.
   A picture a `.gltf` already holds in a buffer view (inside its `.bin`
   or a `data:` buffer) is not one it names beside it: it is kept as it
   is, like a `.glb`'s own textures ("with any pictures and data inside

@@ -4,8 +4,7 @@ The editor strips the metadata of every picture a creator adds
 (`src/editor/picture-metadata.ts`, run by `readTourFile` in
 `src/editor/tour-files.ts`) and of the pictures a `.gltf` model names
 beside it (`src/editor/model-convert/gltf-repack.ts`). Video and audio
-files are not covered. This item was left open when the picture strip
-was built.
+files are not covered.
 
 ## Video and audio files keep their metadata
 

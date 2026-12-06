@@ -130,9 +130,15 @@ describe("JPEG", () => {
   // Why: a JFIF thumbnail is a second, older picture of the scene (often
   // the uncropped one); the header is written back without it.
   it("writes the JFIF header back without its thumbnail", () => {
-    const out = expectClean(jpegWith({ jfifThumbnail: true }));
+    const input = jpegWith({ jfifThumbnail: true });
+    const out = expectClean(input);
     const at = out.indexOf(0xe0, 2);
     expect([...out.subarray(at - 1, at + 3)]).toEqual([0xff, 0xe0, 0, 16]);
+    // The 12 header bytes before the thumbnail size are the input's own.
+    const from = input.indexOf(0xe0, 2) + 3;
+    expect([...out.subarray(at + 3, at + 15)]).toEqual([
+      ...input.subarray(from, from + 12),
+    ]);
     expect([...out.subarray(at + 15, at + 17)]).toEqual([0, 0]);
   });
 
@@ -489,6 +495,8 @@ describe("a kept header longer than its fields", () => {
       );
     expect(stripPictureMetadata(file(3, 1, 2)).ok).toBe(true);
     expect(stripPictureMetadata(file(2, 8, 256)).ok).toBe(true);
+    expect(stripPictureMetadata(file(6, 8, 256)).ok).toBe(true);
+    expect(stripPictureMetadata(file(3, 4, 16)).ok).toBe(true);
     for (const [colour, depth, entries] of [
       [2, 8, 257],
       [6, 8, 10_000],

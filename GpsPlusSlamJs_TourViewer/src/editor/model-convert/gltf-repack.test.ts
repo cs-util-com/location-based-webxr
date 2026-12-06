@@ -29,6 +29,7 @@ import {
   validatorErrors,
 } from "../asset-shelf/test-support/glb-fixtures.js";
 import {
+  avifWith,
   exifTiff,
   holdsSecret,
   jpegWith,
@@ -203,9 +204,7 @@ describe("repackGltf", () => {
   });
 
   // Why: a phone photo used as a texture carries where it was taken; the
-  // .glb the tour stores must not, as an added picture does not. A
-  // picture the strip cannot read (this header-only one) is packed as
-  // it came, which the legal page says.
+  // .glb the tour stores must not, as an added picture does not.
   it("packs a picture beside the model without its metadata", async () => {
     const source = partsOf(await textured());
     const photo = jpegWith({
@@ -214,20 +213,44 @@ describe("repackGltf", () => {
       comment: true,
     });
     const files = editGltf(
-      splitGlb(source, { images: ["file", "file"] }),
+      splitGlb(source, { images: ["file", "view"] }),
       (json) => {
         json.images[0].uri = "textures/photo.jpg";
-        json.images.splice(1, 1, { uri: "textures/header.jpg" });
       },
     );
     files.set("model/textures/photo.jpg", photo);
-    files.set("model/textures/header.jpg", jpegHeader());
-    const [packed, header] = contentOf(partsOf(repacked(files).glb)).images;
+    const result = repacked(files);
+    const [packed] = contentOf(partsOf(result.glb)).images;
     const stripped = stripPictureMetadata(photo);
     if (!stripped.ok) throw new Error(stripped.reason);
     expect(holdsSecret(photo)).toBe(true);
     expect(packed).toEqual(stripped.bytes);
-    expect(header).toEqual(jpegHeader());
+    expect(result.notes).toEqual([]);
+  });
+
+  // Why: fail-closed as on the add path: a picture whose metadata cannot
+  // be taken out (a cut JPEG, an AVIF with an Exif item) must not reach
+  // the .glb; it is left out with a note and the model is still made.
+  it("leaves out a picture the strip refuses, with a note, and still makes the model", async () => {
+    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    for (const [name, bytes] of [
+      ["cut.jpg", cut],
+      ["exif.avif", avifWith({ exifItem: true })],
+    ] as const) {
+      const files = editGltf(
+        splitGlb(partsOf(await textured()), { images: ["file", "view"] }),
+        (json) => {
+          json.images[0].uri = `textures/${name}`;
+        },
+      );
+      files.set(`model/textures/${name}`, bytes);
+      const result = repacked(files);
+      expect(result.notes, name).toContain(note.uncheckedPicture(name));
+      const [left] = contentOf(partsOf(result.glb)).images;
+      expect(left && holdsSecret(left), name).toBe(false);
+      expect(left?.length, name).toBeLessThan(100);
+      expect(result.used, name).not.toContain(`model/textures/${name}`);
+    }
   });
 
   it("refuses a missing .bin in words that name both files", async () => {

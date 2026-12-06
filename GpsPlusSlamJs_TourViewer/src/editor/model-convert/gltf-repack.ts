@@ -14,7 +14,7 @@
  *   original ones, typed by its bytes (`image-sniff.ts`), and measured
  *   against the tour's pixel cap before anything could decode it. It goes
  *   in without its metadata (`picture-metadata.ts`, as an added picture
- *   does), or as it came when the strip cannot read it.
+ *   does); one the strip refuses is left out with a note.
  * - A picture that is missing, remote, outside the given files,
  *   undecodable, unreadable or of a kind a `.glb`
  *   cannot carry is left out with a note: the textures that show only
@@ -352,13 +352,13 @@ function readImages(
       throw new Refusal(refusal.pictureTooLarge(ctx.model, label, cap.reason));
     }
     // Stored without its metadata, as a picture added on its own is
-    // (`picture-metadata.ts`); one the strip cannot read goes in as it
-    // came, which the legal page says.
+    // (`picture-metadata.ts`); one the strip refuses is left out like an
+    // unreadable one (fail-closed), the model still made.
     const stripped = stripPictureMetadata(fetched.bytes);
-    const bytes = stripped.ok ? stripped.bytes : fetched.bytes;
-    take(ctx, bytes.length);
+    if (!stripped.ok) return leaveOut(note.uncheckedPicture(label));
+    take(ctx, stripped.bytes.length);
     markUsed(ctx, fetched.file);
-    out.push([image, bytes, sniffed.mime]);
+    out.push([image, stripped.bytes, sniffed.mime]);
   });
   unlinkLeftOut(json, leftOut, ctx.notes);
   return out;

@@ -9,8 +9,8 @@ brings in (`tour-files.ts`, before the hash and the first draft write),
 so a kept original goes into the tour with nothing but what a decoder
 draws; one it cannot read is refused there. The `.gltf` repack
 (`model-convert/gltf-repack.ts`) runs it on the pictures it packs too,
-but packs one it cannot read as it came (a model is not refused for a
-texture; the legal page says so). Pure and dependency-free: bytes in, bytes out, no decode, no
+and leaves out one it refuses, with a note (the model is still made; the
+legal page says so). Pure and dependency-free: bytes in, bytes out, no decode, no
 re-encode.
 
 ## Public API
@@ -67,7 +67,10 @@ re-encode.
     one length the colour type gives them (tRNS in a palette picture at
     most one byte per entry), hIST exactly two bytes per palette entry. A
     palette (PLTE) belongs to colour types 2, 3 and 6 only, holds 1 to
-    256 entries, and for 3 no more entries than its bit depth can index. A PNG without IDAT is taken (the
+    256 entries, and for 3 no more entries than its bit depth can index. A known cost: a 4-bit
+    palette PNG with a full 256-entry PLTE (some encoders write one) is
+    refused; the bound is kept because otherwise up to 720 unused palette
+    bytes are room a crafted file could fill. A PNG without IDAT is taken (the
     tests' size-only pictures rely on it); it holds nothing to strip. A
     character PNG loses its
     exchange record (a text chunk): the tour keeps that record in its

@@ -137,6 +137,9 @@ const avifLayout = fc.record({
   extents: fc.integer({ min: 1, max: 4 }),
   mdats: fc.integer({ min: 1, max: 3 }),
   idat: fc.boolean(),
+  offsetSize: fc.constantFrom(4 as const, 8 as const),
+  lengthSize: fc.constantFrom(4 as const, 8 as const),
+  indexSize: fc.constantFrom(0 as const, 4 as const),
 });
 
 const avifArb = avifLayout.map((layout) => ({

@@ -654,6 +654,12 @@ export interface AvifOptions {
   readonly idat?: boolean;
   /** How many `dinf` boxes, each saying "the data is in this file". */
   readonly dinf?: number;
+  /** `iloc`'s offset field size in bytes; default 4. */
+  readonly offsetSize?: 4 | 8 | undefined;
+  /** `iloc`'s length field size in bytes; default 4. */
+  readonly lengthSize?: 4 | 8 | undefined;
+  /** `iloc`'s extent index size (written from version 1); default 0. */
+  readonly indexSize?: 0 | 4 | undefined;
 }
 
 /** An `iref` with one auxiliary-image reference from item 1. */
@@ -734,6 +740,12 @@ export function avifWith(options: AvifOptions = {}): Bytes {
     bodyOf(mdatCount - 1).push(...latin1(SECRET));
   const withBase = options.baseOffset === true;
   const count = (n: number) => (version < 2 ? be16(n) : be32(n));
+  const offsetSize = options.offsetSize ?? 4;
+  const lengthSize = options.lengthSize ?? 4;
+  const indexSize = version >= 1 ? (options.indexSize ?? 0) : 0;
+  /** A field of 4 or 8 bytes; an 8-byte one with a zero high word. */
+  const field = (size: 4 | 8, v: number) =>
+    size === 8 ? [...be32(0), ...be32(v)] : be32(v);
   const iloc = (starts: readonly number[]) => {
     const entries: number[] = [];
     for (const { id, method, extents } of placed) {
@@ -745,12 +757,16 @@ export function avifWith(options: AvifOptions = {}): Bytes {
       entries.push(...be16(extents.length));
       for (const e of extents) {
         const at = e.mdat < 0 ? e.at : (starts[e.mdat] ?? 0) + e.at;
-        entries.push(...be32(at - base), ...be32(e.length));
+        if (indexSize === 4) entries.push(...be32(0));
+        entries.push(
+          ...field(offsetSize, at - base),
+          ...field(lengthSize, e.length),
+        );
       }
     }
     return fullBox("iloc", version, [
-      0x44,
-      withBase ? 0x40 : 0,
+      (offsetSize << 4) | lengthSize,
+      (withBase ? 0x40 : 0) | indexSize,
       ...count(placed.length),
       ...entries,
     ]);
