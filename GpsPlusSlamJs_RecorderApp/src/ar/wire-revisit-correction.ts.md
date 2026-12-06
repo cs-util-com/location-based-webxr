@@ -25,7 +25,7 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
 
 Each is a `diagnostics/note` (`atMs` is `Date.now()`), so it is recorded only while a recording runs. `startRecording` is called by the recording's start right after `startSession`; `finish` by its Stop.
 
-- `revisit-config`, once at the start: `started` (false when the worker did not start or stopped), `reason` (why it is off, else null) and `tuning` (the effective tuning as one JSON string). Without a worker this is the only note.
+- `revisit-config`, once at the start: `started` (whether the worker started at all), `reason` (why it is off at the start, else null) and `tuning` (the effective tuning as one JSON string). Without a worker this is the only note.
 - `revisit-stats`, every 60 s and at Stop: the feed's `statsDetail()` (the copy log's stats line as numbers).
 - `revisit-switch`, one per correction the worker posts: `generation`, `segment`, `jumpM`, `tSwitch` (capture clock), `outcome` (`stored`, `not-stored`, `dropped`), `reason`, `objectsReplaced` (the registry's count for this correction, 0 when it applied another one, null when not stored), `applyMs` (dispatch and re-placement, 0.1 ms), `beforeMaxFrameMs` and `afterMaxFrameMs` (the longest XR frame interval in `(tSwitch - 1 s, tSwitch]` and `(tSwitch, tSwitch + 1 s]`, null without frames) and `afterWindowMs` (1000, or the part of the second covered when Stop came first). It is written once the second after has passed, or at Stop.
 - The frame times come from an XR frame hook of the wiring's own, on the capture clock (`performance.timeOrigin + elapsed * 1000`), registered only with the feature on and unregistered at `dispose`.

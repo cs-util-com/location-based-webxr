@@ -248,19 +248,27 @@ export function createRevisitCorrectionRegistry(options: {
     object.matrixWorldNeedsUpdate = true;
   }
 
-  /** Join or freeze `entry` for `c`, then place it; false when frozen. */
-  function follow(object: THREE.Object3D, entry: Entry, c: InForce): boolean {
+  /**
+   * Join or freeze `entry` for `c`, then place it: `placed`, `kept` (an
+   * older correction than the one it follows leaves it as it is) or
+   * `frozen`.
+   */
+  function follow(
+    object: THREE.Object3D,
+    entry: Entry,
+    c: InForce
+  ): 'placed' | 'kept' | 'frozen' {
     const segment = c.correction.segment;
     if (entry.segment === null) {
-      if (entry.t1 < c.firstNode) return false;
+      if (entry.t1 < c.firstNode) return 'frozen';
       entry.segment = segment;
     } else if (entry.segment < segment) {
-      return false;
+      return 'frozen';
     } else if (entry.segment > segment) {
-      return true; // an older correction than the one it follows: keep it
+      return 'kept';
     }
     place(object, entry, c);
-    return true;
+    return 'placed';
   }
 
   function apply(correction: RevisitCorrection | null): void {
@@ -274,8 +282,9 @@ export function createRevisitCorrectionRegistry(options: {
     let moved = 0;
     for (const [object, entry] of [...entries]) {
       try {
-        if (follow(object, entry, c)) moved++;
-        else unregister(object);
+        const outcome = follow(object, entry, c);
+        if (outcome === 'placed') moved++;
+        else if (outcome === 'frozen') unregister(object);
       } catch (error) {
         // One broken object must not keep the others from their place.
         log.error(`re-placing one object failed; frozen: ${String(error)}`);
@@ -338,7 +347,9 @@ export function createRevisitCorrectionRegistry(options: {
         segment: null,
         onRemoved: () => unregister(object, entry),
       };
-      if (current !== null && !follow(object, entry, current)) return;
+      if (current !== null && follow(object, entry, current) === 'frozen') {
+        return;
+      }
       entries.set(object, entry);
       object.addEventListener('removed', entry.onRemoved);
     },

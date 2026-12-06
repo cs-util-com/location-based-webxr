@@ -233,6 +233,28 @@ describe('createRevisitCorrectionRegistry', () => {
     });
   });
 
+  // Why: an object that follows a newer segment is kept as it is by an
+  // older segment's correction; the recording must not count it as moved.
+  it('counts no object that a correction of an older segment leaves in place', () => {
+    const { container, registry, store } = setup();
+    registry.register(placedObject(container), 45_000);
+    const next = correctionOf(
+      [
+        [40_000, 0, 0, 0, 0],
+        [50_000, 0.6, 0, 0.3, 5],
+      ],
+      { segment: 1, generation: 2 }
+    );
+    store.dispatch(revisitCorrectionReceived(next));
+    expect(registry.lastApplied).toMatchObject({ segment: 1, moved: 1 });
+    store.dispatch(revisitCorrectionReceived({ ...DRIFT, generation: 3 }));
+    expect(registry.lastApplied).toEqual({
+      generation: 3,
+      segment: DRIFT.segment,
+      moved: 0,
+    });
+  });
+
   it('unregisters a removed object', () => {
     const { container, registry } = setup();
     const object = placedObject(container);
