@@ -270,8 +270,13 @@ export interface BurstExperimentConfig {
   /** Longest motion blur in pixels; each frame draws its length uniformly up to it (default 1). */
   readonly blurPx?: number;
   readonly noiseSigma?: number;
-  /** Pose seed error, Gaussian sigma in pixels (rotation 0.001 rad per pixel) (default 1). */
+  /** Pose seed shift error, Gaussian sigma in pixels (default 1). */
   readonly poseErrorPx?: number;
+  /**
+   * Pose seed roll error, Gaussian sigma in radians; null couples it to
+   * the shift error at 0.001 rad per pixel (default null).
+   */
+  readonly seedRollErrorRad?: number | null;
   readonly opticalSigma?: number;
   readonly keepFraction?: number;
   readonly registration?: BurstRegistrationMode;
@@ -294,8 +299,13 @@ export interface BurstExperimentResult {
   /** Bicubic 2x of the sharpest frame against the 2x truth. */
   readonly bicubic2x: Score;
   readonly drizzle2x: Score;
-  /** RMS placement error of the kept frames at the image centre, pixels. */
+  /**
+   * RMS placement error of the kept frames at the image centre, pixels.
+   * Blind to roll error, which moves pixels in proportion to their radius.
+   */
   readonly registrationErrorPx: number;
+  /** The same at the four image corners, where roll error shows in full. */
+  readonly cornerErrorPx: number;
   readonly kept: number;
   readonly mergeMs1x: number;
   readonly mergeMs2x: number;
@@ -335,6 +345,7 @@ const EXPERIMENT_DEFAULTS: Required<BurstExperimentConfig> = {
   blurPx: 1,
   noiseSigma: 3,
   poseErrorPx: 1,
+  seedRollErrorRad: null,
   opticalSigma: 0.5,
   keepFraction: 0.5,
   registration: 'pose-seeded',
@@ -361,6 +372,7 @@ function renderBurst(
 ): { truths: BurstTransform[]; frames: BurstFrame[] } {
   const truths: BurstTransform[] = [];
   const frames: BurstFrame[] = [];
+  const rollError = c.seedRollErrorRad ?? 0.001 * c.poseErrorPx;
   for (let k = 0; k < c.frames; k++) {
     const truth = {
       dx: (rng() - 0.5) * c.spreadPx,
@@ -380,28 +392,53 @@ function renderBurst(
       seed: {
         dx: truth.dx + c.poseErrorPx * gauss(rng),
         dy: truth.dy + c.poseErrorPx * gauss(rng),
-        rotationRad: truth.rotationRad + 0.001 * c.poseErrorPx * gauss(rng),
+        rotationRad: truth.rotationRad + rollError * gauss(rng),
       },
     });
   }
   return { truths, frames };
 }
 
-/** RMS placement error of the merged frames (the reference left out), pixels. */
+/**
+ * RMS placement error of the merged frames (the reference left out), in
+ * pixels, at the image centre and at the four corners. Roll moves a pixel
+ * in proportion to its distance from the centre, so only the corners show
+ * a roll error.
+ */
 function placementError(
   merged: MergeBurstResult,
-  truths: readonly BurstTransform[]
-): number {
+  truths: readonly BurstTransform[],
+  width: number,
+  height: number
+): { centre: number; corners: number } {
   const ref = merged.reference;
-  let sq = 0;
+  const cx = width / 2;
+  const cy = height / 2;
+  const corners = [
+    [0, 0],
+    [width, 0],
+    [0, height],
+    [width, height],
+  ] as const;
+  let centreSq = 0;
+  let cornerSq = 0;
   let placed = 0;
   for (const f of merged.frames) {
     if (f.index === ref) continue;
     const rel = relativeTransform(truths[f.index]!, truths[ref]!);
-    sq += (f.transform.dx - rel.dx) ** 2 + (f.transform.dy - rel.dy) ** 2;
+    centreSq += (f.transform.dx - rel.dx) ** 2 + (f.transform.dy - rel.dy) ** 2;
+    for (const [x, y] of corners) {
+      const [ax, ay] = applyTransform(f.transform, x, y, cx, cy);
+      const [bx, by] = applyTransform(rel, x, y, cx, cy);
+      cornerSq += ((ax - bx) ** 2 + (ay - by) ** 2) / corners.length;
+    }
     placed += 1;
   }
-  return placed > 0 ? Math.sqrt(sq / placed) : 0;
+  if (placed === 0) return { centre: 0, corners: 0 };
+  return {
+    centre: Math.sqrt(centreSq / placed),
+    corners: Math.sqrt(cornerSq / placed),
+  };
 }
 
 /** Render a burst, merge it at 1x and 2x and score everything against the truth. */
@@ -429,13 +466,15 @@ export function runBurstExperiment(
     quantize: false,
   });
   const truth0 = renderFrame(scene, { toScene: truths[0]!, quantize: false });
+  const placement = placementError(m1, truths, c.width, c.height);
   return {
     first: score(frames[0]!.image, truth0, 8),
     single: score(frames[ref]!.image, truth1, 8),
     merged1x: score(m1.image, truth1, 8),
     bicubic2x: score(resizeBicubic(frames[ref]!.image, 2), truth2, 16),
     drizzle2x: score(m2.image, truth2, 16),
-    registrationErrorPx: placementError(m1, truths),
+    registrationErrorPx: placement.centre,
+    cornerErrorPx: placement.corners,
     kept: m1.kept.length,
     mergeMs1x: m1.timingsMs.total,
     mergeMs2x: m2.timingsMs.total,

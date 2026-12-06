@@ -27,9 +27,14 @@ splat capture. Feature matching is not the use.
   2x. It is rendered in the geometry of the frame the merge picks as its
   reference.
 - The pose seed is the true transform plus Gaussian error: `poseErrorPx` in
-  shift, `0.001 * poseErrorPx` rad in roll.
+  shift and, unless `seedRollErrorRad` sets it apart, `0.001 * poseErrorPx`
+  rad in roll.
 - Each frame draws its motion blur length uniformly between 0 and `blurPx`.
-- Frames are 96 x 96 pixels. Each point is the mean of three seeds.
+- Frames are 96 x 96 pixels, except the size rows (256 and 512 px square).
+  Each point is the mean of three seeds.
+- Placement error is the RMS over the merged frames at two places: the
+  image centre, which roll does not move and so cannot show a roll error,
+  and the four image corners, where roll error shows in full.
 - PSNR and SSIM are taken against the truth, with 8 pixels at 1x (16 at 2x)
   left out at every edge.
 - The scores compared:
@@ -51,8 +56,8 @@ splat capture. Feature matching is not the use.
 - **Noise: yes, when there is noise to remove.** At the baseline the 1x
   merge gains 2.9 dB PSNR over the sharpest frame (SSIM 0.960 to 0.989).
   The gain grows with the noise: 5.3 dB at sigma 5 and 7.1 dB at sigma 10.
-  It turns into a loss below about sigma 1.7: at sigma 2 the gain is 0.8 dB,
-  and without noise the merge loses 13.8 dB.
+  It turns into a loss between sigma 1.5 (-1.6 dB) and sigma 2 (+0.8 dB),
+  about 1.85 by interpolation; without noise the merge loses 13.8 dB.
 - **Motion blur: selection does the work, and it is cheap.** With blur up
   to 4 px, frame 0 scores 36.3 dB and the sharpest frame 38.5 dB, so
   selection alone gains 2.2 dB. The merge adds 1.4 dB on top.
@@ -60,17 +65,26 @@ splat capture. Feature matching is not the use.
   2x merge beats the bicubic upscale only in these cases:
   - with 16 frames (+0.9 dB, SSIM 0.952 to 0.978);
   - with all 8 frames kept (+0.9 dB);
-  - with no motion blur (+1.1 dB);
+  - with no motion blur (+1.0 dB);
   - with noise sigma 5 or more (+0.8 to +2.9 dB).
 
   With 4 kept frames it loses 1.3 dB PSNR, although its SSIM is still a
   little higher (0.951 to 0.962).
 
-- **Registration must come from the image; the pose is only the seed.**
-  - Pose-only placement fails already at 0.25 px of pose error: -6.2 dB
-    against the single frame, -10.8 dB at 0.5 px.
-  - Pose-seeded and image-only registration place frames to 0.02 to 0.03 px
-    RMS.
+- **Registration must come from the image; the pose is only the seed, and
+  its roll error limits the merge at real frame sizes.**
+  - Pose-only placement loses already at 0.1 px of pose error (-0.8 dB
+    against the single frame), -6.2 dB at 0.25 px and -10.8 dB at 0.5 px.
+  - Pose-seeded and image-only registration place frames to 0.01 to
+    0.03 px RMS at the image centre.
+  - The image refines only the shift; roll is taken from the seed. Roll
+    error moves a pixel in proportion to its distance from the centre, so
+    its cost grows with the frame size. At 96 px it is small (+3.4 dB
+    without roll error, +2.0 dB at 2 mrad). At 512 px the gain falls from
+    +3.3 dB without roll error to +1.4 dB at 1 mrad and -1.5 dB at 2 mrad.
+  - So the pose-seeded verdict holds for small crops, or for a seed roll
+    error below about 1 mrad at 512 px; it is provisional until the
+    relative roll error of real ARCore poses is measured.
   - Within half the correlation window, image-only is as good as
     pose-seeded. The seed matters for larger shifts (the
     `registerFrame` unit tests) and for scenes with repeated patterns.
@@ -81,7 +95,8 @@ splat capture. Feature matching is not the use.
 
 ## Where a plausible value reverses the conclusion
 
-- **Noise sigma below about 1.7 (8-bit levels): the 1x merge loses.**
+- **Noise sigma below about 1.85 (8-bit levels, interpolated between the
+  measured 1.5 and 2): the 1x merge loses.**
   - Cause: drizzle resamples each frame by its sub-pixel offset, which
     softens the image a little. With nothing to average away, that softening
     is the whole effect.
@@ -94,15 +109,30 @@ splat capture. Feature matching is not the use.
   - Plausible for a frame read at the sensor's native pitch. The WebXR
     camera image is a processed stream (see the plan), so 0.5 to 0.8 px is
     the more likely range, and there the merge gains 2.9 to 4.9 dB.
+- **Frame size times seed roll error: the axis that decides the
+  pose-seeded verdict.**
+  - Roll is taken from the seed and never refined, and moves a pixel by
+    roll times its distance from the centre. The loss follows the corner
+    error that product gives, whatever the frame size:
+    - 256 px at 2 mrad: 0.44 px RMS at the corners, still +0.8 dB;
+    - 512 px at 1 mrad: 0.39 px, +1.4 dB;
+    - 512 px at 2 mrad: 0.79 px, -1.5 dB.
+  - The merge reverses near 0.5 to 0.6 px of corner error (interpolated).
+    For a burst crop that is about 1.5 mrad of seed roll error at 512 px
+    and about 1 mrad at 768 px (corner radius 543 px). At the full
+    886 x 1920 frame (corner radius about 1057 px) it is about 0.5 mrad.
+  - 8 mrad of roll moves the corners by about 0.5 px at 96 px, about
+    4.3 px at a 768 px crop and about 8.5 px at the full-frame corner.
+  - The relative roll error of ARCore poses between frames 33 ms apart is
+    not measured here. The 1x merge of a 512 or 768 px crop is a gain only
+    if it stays below about 1 mrad; refining roll from the image removes
+    the limit (see the follow-ups).
 - **Pose error.**
-  - In pose-only mode, any error above about 0.1 px reverses the result.
-  - Pose-seeded registration holds the gain to 2 px of seed error (+2.0 dB)
-    and reverses at 8 px (-2.6 dB). The cause is roll, not shift: roll is
-    taken from the seed and never refined. 8 mrad of roll moves the frame
-    corners by about 0.5 px here. On an 886 px wide frame the same roll
-    moves the corners by about 3.5 px.
-  - Relative ARCore roll between frames 33 ms apart is expected to be far
-    below 8 mrad, but this is untested.
+  - In pose-only mode the merge already loses at 0.1 px of pose error
+    (-0.8 dB); the threshold lies below 0.1 px and is not measured further.
+  - Pose-seeded registration at 96 px holds the gain to 2 px of seed error
+    (+2.0 dB) and reverses at 8 px (-2.6 dB). The cause is the roll coupled
+    to it (8 mrad), not the shift: the centre error stays at 0.08 px.
 - **Burst size at 2x.** 8 frames with half kept (4) lose to bicubic. Below
   about 8 merged frames, drizzle at 2x leaves uneven coverage. Keep every
   frame that is not blurred for 2x, and the sharpest half for 1x:
@@ -150,7 +180,7 @@ then SSIM single / merge 1x / bicubic 2x / drizzle 2x, then the RMS
 registration error.
 
 - Baseline: 38.58 / 38.54 / 41.49; 37.78 / 36.46; SSIM 0.960 / 0.989 /
-  0.951 / 0.962; 0.028 px.
+  0.951 / 0.962; 0.028 px at the centre, 0.133 px at the corners.
 - Burst size (frames, keeping half):
   - 2: 38.58 / 38.57 / 38.57; 37.70 / 32.21; SSIM 0.960 / 0.960 / 0.951 /
     0.893.
@@ -171,6 +201,8 @@ registration error.
 - Noise sigma:
   - 0: 57.18 / 58.91 / 45.11; 41.17 / 37.73; SSIM 1.000 / 0.997 / 0.990 /
     0.979.
+  - 1: single 47.79, merge 1x 42.80; 40.52 / 37.69.
+  - 1.5: single 44.47, merge 1x 42.85; 39.95 / 37.06.
   - 2: 42.01 / 42.07 / 42.83; 39.31 / 36.83.
   - 5: 34.19 / 34.09 / 39.40; 34.82 / 35.61; SSIM 0.901 / 0.976 / 0.894 /
     0.935.
@@ -183,10 +215,35 @@ registration error.
   - 8: merge 35.99, drizzle 33.00, 0.081 px.
 - Pose error, pose-only (px):
   - 0: merge 41.66, drizzle 36.44.
+  - 0.1: merge 37.79, drizzle 34.78, 0.23 px.
   - 0.25: merge 32.39, drizzle 30.56, 0.57 px.
   - 0.5: merge 27.71, drizzle 26.71, 1.14 px.
   - 2: merge 20.47, drizzle 20.13, 4.55 px.
 - Image-only registration: merge 41.80, drizzle 36.67, 0.023 px.
+- Seed roll error, set apart from the shift error (1 px), by frame size.
+  Each line gives single / merge 1x, bicubic 2x / drizzle 2x, then the
+  centre and corner placement error:
+  - 96 px:
+    - 0: 38.54 / 41.90; 37.78 / 36.63; 0.022 / 0.022 px.
+    - 0.25 mrad: 38.54 / 41.91; 37.78 / 36.67; 0.023 / 0.042 px.
+    - 0.5 mrad: 38.54 / 41.84; 37.78 / 36.67; 0.024 / 0.071 px.
+    - 1 mrad (the baseline): 38.54 / 41.49; 37.78 / 36.46; 0.028 /
+      0.133 px.
+    - 2 mrad: 38.54 / 40.53; 37.78 / 35.92; 0.034 / 0.261 px.
+  - 256 px:
+    - 0: 38.54 / 42.27; 37.50 / 37.57; 0.014 / 0.014 px.
+    - 0.25 mrad: 38.54 / 42.16; 37.50 / 37.38; 0.014 / 0.056 px.
+    - 0.5 mrad: 38.54 / 41.89; 37.50 / 37.14; 0.014 / 0.110 px.
+    - 1 mrad: 38.54 / 41.13; 37.50 / 36.70; 0.014 / 0.218 px.
+    - 2 mrad: 38.54 / 39.35; 37.50 / 35.75; 0.015 / 0.435 px.
+  - 512 px:
+    - 0: 38.53 / 41.83; 37.58 / 37.48; 0.014 / 0.014 px.
+    - 0.25 mrad: 38.53 / 41.65; 37.58 / 37.28; 0.014 / 0.100 px.
+    - 0.5 mrad: 38.53 / 41.10; 37.58 / 36.88; 0.015 / 0.198 px.
+    - 1 mrad: 38.53 / 39.93; 37.58 / 36.11; 0.016 / 0.394 px.
+    - 2 mrad: 38.53 / 37.01; 37.58 / 34.34; 0.018 / 0.788 px.
+  - The baseline at 256 and 512 px (roll coupled, 1 mrad) equals the 1 mrad
+    lines.
 - Lens sigma (px):
   - 0: 38.24 / 38.51 / 35.89; 28.82 / 29.29; SSIM 0.966 / 0.978 / 0.878 /
     0.906.
@@ -217,7 +274,11 @@ registration error.
 ## Follow-ups (not done here)
 
 - Refine roll from the image (two-window phase correlation, or roll in the
-  Lucas-Kanade step), so pose roll error stops being the limit.
+  Lucas-Kanade step), so pose roll error stops being the limit. This comes
+  first: at a 512 to 768 px crop the seed roll decides whether the merge
+  gains at all.
+- Measure the relative roll error of real ARCore poses inside a burst (the
+  lab page can log it against an image-refined roll).
 - Use a robust merge (per-pixel weights from the residual against the
   reference) against moving objects and registration outliers.
 - Model rolling shutter: a per-row shift from the pose rate.

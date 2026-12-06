@@ -50,6 +50,10 @@ Nothing is uploaded or stored.
 - The merge runs on the main thread after AR ends; a worker is a follow-up.
 - The pose seed assumes a scene about 2 m away; parallax at other depths is
   left to the image registration.
+- The image refines only the shift; roll comes from the poses. Its error
+  costs more the larger the crop: in the synthetic sweep a 512 px merge
+  gains at 1 mrad of seed roll error and loses at 2 mrad. Compare the 256,
+  512 and 768 px crops on the phone.
 - See the findings doc in the framework's `docs/` for the synthetic numbers
   and where they reverse.
 
