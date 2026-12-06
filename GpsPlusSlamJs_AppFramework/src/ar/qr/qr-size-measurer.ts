@@ -1,6 +1,6 @@
 /**
  * QR size measurer — the composable depth→size piece shared by the QR demo and
- * (next) the Recorder (framework-wiring-options Part B, Option 2).
+ * (next) the Recorder.
  *
  * Bundles the per-detection depth sampling + the per-marker running-median
  * accumulator that previously lived inside the demo's controller, so BOTH apps

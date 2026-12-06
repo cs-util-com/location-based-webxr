@@ -6,11 +6,10 @@ The printed QR encodes only a URL; the level file carries `physicalSizeM`
 (drives the pose solve + size self-check), the absolute `geo` pose (drives the
 synthetic vote), and the AR `content`.
 
-Both `physicalSizeM` and `geo` are **optional** (Note 3 of the
-follow-up plan:
+Both `physicalSizeM` and `geo` are **optional** (by design:
 flat optionals + capability model). Their **presence** gates capabilities and
 the use-cases combine: `geo` present → the GPS vote runs; `physicalSizeM`
-present → size is authored (else it must be **measured** first — the Note 4
+present → size is authored (else it must be **measured** first — the
 depth path — before size-dependent features unlock); neither → a
 debug/observe or trigger-only level. `qr` itself is still required as an object.
 

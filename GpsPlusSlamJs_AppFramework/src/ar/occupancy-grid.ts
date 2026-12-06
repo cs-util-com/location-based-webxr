@@ -114,7 +114,7 @@ interface CellRecord {
    * Per-axis sums of the EXACT unprojected points (raw WebXR) observed in
    * this cell. `sum / count` is the running-average surface point — what the
    * COLMAP export and the debug cubes draw, instead of the 15 cm-lattice
-   * `getCellCenter` (COLMAP export follow-up, Item A). Every observation has
+   * `getCellCenter`. Every observation has
    * a position, so the divisor is `count` (unlike the color sums).
    */
   posSumX: number;
@@ -557,7 +557,7 @@ export class OccupancyGrid {
    * cell (raw WebXR space), or null for an unknown cell. Unlike
    * {@link getCellCenter} (the geometric 15 cm-lattice center) this hugs the
    * real measured surface and noise-averages across viewpoints — used by the
-   * COLMAP `points3D` export and the debug cubes (follow-up Item A). Being a
+   * COLMAP `points3D` export and the debug cubes. Being a
    * centroid of points that fell in the cell, it always lies within
    * `cellSizeM/2` of the cell center per axis.
    */

@@ -202,7 +202,7 @@ describe('buildQrGpsVotes', () => {
     ).toThrow(RangeError);
   });
 
-  describe('wide-baseline mode (Note 2)', () => {
+  describe('wide-baseline mode', () => {
     it('produces `count` points on a polygon of radius baselineM in the QR plane', () => {
       const baselineM = 3;
       const votes = buildQrGpsVotes({

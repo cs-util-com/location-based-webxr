@@ -16,7 +16,7 @@
  *   `√2·side`, or the corners/interior points are non-planar (depth noise / not
  *   a planar square facing us). A caller rejects low-quality reads.
  * - {@link createQrSizeAccumulator} — a robust running MEDIAN over accepted
- *   observations, reporting the Note 3 size lifecycle (`unknown → measuring →
+ *   observations, reporting the size lifecycle (`unknown → measuring →
  *   estimated`). The median is robust to depth noise; the lifecycle gate
  *   (min sample count + low spread) is what later promotes a measured size to
  *   drive size-dependent features.
@@ -37,7 +37,7 @@ import { clamp01 } from '../../utils/clamp01.js';
 import { interpolatingMedian } from '../../utils/median.js';
 import { assertAspectRatio } from './qr-pose.js';
 
-/** Where the size lifecycle currently sits for one marker (Note 3 / Note 4). */
+/** Where the size lifecycle currently sits for one marker. */
 export type QrSizeStatus =
   /** No size authored and none measured yet — size-dependent features blocked. */
   | 'unknown'
@@ -46,7 +46,7 @@ export type QrSizeStatus =
   /** A reliably-estimated (or authored) size — size-dependent features unlock. */
   | 'estimated';
 
-/** Per-marker physical-size estimate (drives the Note 3 size lifecycle). */
+/** Per-marker physical-size estimate (drives the size lifecycle). */
 export interface QrSizeEstimate {
   status: QrSizeStatus;
   /** Running median side length, meters, or `null` while unknown. */
@@ -480,7 +480,7 @@ export function estimateQrSizeFromDepthDense(
   return { sizeM: shape.widthM, quality };
 }
 
-// --- Running-median accumulator (the Note 3 size lifecycle) ------------
+// --- Running-median accumulator (the size lifecycle) ------------------
 
 export interface QrSizeAccumulatorOptions {
   /** Minimum observation quality to ACCEPT a sample. Default 0.8. */

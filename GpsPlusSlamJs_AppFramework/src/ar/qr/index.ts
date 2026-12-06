@@ -7,7 +7,7 @@
  * everything here, so existing barrel consumers are unaffected.
  */
 
-// --- qr-size-from-depth (Note 4 — measure the QR size from the depth map) ---
+// --- qr-size-from-depth (measure the QR size from the depth map) ---
 export {
   type QrSizeStatus,
   type QrSizeEstimate,

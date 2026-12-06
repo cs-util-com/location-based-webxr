@@ -118,7 +118,7 @@ describe('buildQrGpsVotes — geo corners form a centered square of side sizeM',
 });
 
 describe('buildQrGpsVotes — wide-baseline geo ring is congruent to the odom ring', () => {
-  // The whole point of Note 2: the synthetic geo ring and odom ring must be the
+  // The whole point of the wide-baseline mode: the synthetic geo ring and odom ring must be the
   // SAME rigid polygon, so the alignment fit recovers the right rotation — and each
   // point sits at `baselineM` from the center (the lever arm that stiffens north).
   it('matches the odom ring geometry for any size/heading/location/baseline/count', () => {

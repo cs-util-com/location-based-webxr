@@ -108,7 +108,7 @@ export interface QrGpsVoteInput {
   /** 4 corner observations (default) vs. a single center observation. */
   multiCorrespondence?: boolean;
   /**
-   * WIDE-BASELINE north-stiffness knob (Note 2 of the follow-up plan). When > 0,
+   * WIDE-BASELINE north-stiffness knob. When > 0,
    * synthesize the correspondences on a regular polygon of THIS radius (meters)
    * in the QR plane instead of using the physical corners. Because the full
    * 6-DoF pose + geo + heading are known, these virtual points are consistent in
@@ -269,7 +269,7 @@ export function buildQrGpsVotes(
   }
 
   // Wide-baseline mode: a regular polygon of radius `baselineM` in the QR plane
-  // (Note 2). Otherwise the physical corners: `buildObjectPoints` validates
+  // Otherwise the physical corners: `buildObjectPoints` validates
   // sizeM (>0, finite) and gives TL,TR,BR,BL of the rectangle; or a single
   // center point.
   const localPoints: readonly Vector3[] = useWideBaseline

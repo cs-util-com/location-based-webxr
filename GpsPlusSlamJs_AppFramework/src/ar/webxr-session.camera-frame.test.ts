@@ -204,7 +204,7 @@ describe('initAR camera-frame delivery', () => {
   });
 
   /**
-   * Why this test matters (summary follow-up 6): the consumer hooks travel
+   * Why this test matters: the consumer hooks travel
    * through `startCameraFrameCapture` into the source and the blit. Dropping
    * one in that plumbing would pass every unit test of the parts, and a hook
    * that outlived its capture run would veto or time the next consumer's frames.

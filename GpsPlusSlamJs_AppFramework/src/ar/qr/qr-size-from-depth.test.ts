@@ -1,7 +1,7 @@
 /**
  * QR size from depth — unit tests.
  *
- * Why this test matters: this is the measuring stage of the Note 3 size
+ * Why this test matters: this is the measuring stage of the size
  * lifecycle. The estimator must recover a known printed size from depth-
  * unprojected corners (metric scale, no solvePnP), score a clean read high and
  * a noisy/non-square read low, and the accumulator must only promote a size to

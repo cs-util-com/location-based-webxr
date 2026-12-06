@@ -6,7 +6,7 @@
  * (≤ one start per interval), coalesce (no overlapping detections), and the
  * N-consecutive-lock gate with miss/error reset. The clock and the async detect
  * are injected so the timing is deterministic. The final block proves the
- * scheduler is generic over the result type (Note 1), not QR-coupled.
+ * scheduler is generic over the result type, not QR-coupled.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -268,7 +268,7 @@ describe('createDetectionScheduler<QrPoseSolution> (the QR path)', () => {
   });
 });
 
-describe('createDetectionScheduler<T> generality (Note 1)', () => {
+describe('createDetectionScheduler<T> generality', () => {
   it('works with a non-QR result type and a custom frame type', async () => {
     // A YOLO-shaped result + a custom frame — no QR types involved.
     interface Box {

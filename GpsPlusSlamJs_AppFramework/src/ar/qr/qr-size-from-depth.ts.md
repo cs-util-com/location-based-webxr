@@ -2,10 +2,9 @@
 
 ## Purpose
 
-Measure a QR's **printed physical size directly from the depth map** (Note 4 of
-the follow-up plan),
+Measure a QR's **printed physical size directly from the depth map**
 so the QR content/size are irrelevant and `qr.physicalSizeM` need not be hand-
-authored. This is the **measuring stage** of the Note 3 size lifecycle.
+authored. This is the **measuring stage** of the size lifecycle.
 
 ## Public API
 

@@ -25,7 +25,7 @@ recency of its votes.
     rectangular planar target, `sizeM` its width. The 4 corner votes sit at
     the rectangle's corners; the centre vote and the wide-baseline polygon do
     not depend on the shape.
-  - **Wide-baseline mode (Note 2):** `baselineM > 0` switches to `count` (≥3)
+  - **Wide-baseline mode:** `baselineM > 0` switches to `count` (≥3)
     correspondences on a regular polygon of that radius in the QR plane instead
     of the physical corners. Because the full pose + geo + heading are known, the
     virtual points are consistent in both odom and geo space by construction; the

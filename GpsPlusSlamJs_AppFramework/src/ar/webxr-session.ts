@@ -680,7 +680,7 @@ function acquireCameraFrame(
     return null;
   }
   // Size the readback to the camera ASPECT with the longer edge =
-  // slot.captureSize (Option 1) so a 4:3 frame becomes e.g. 512×384: the
+  // slot.captureSize so a 4:3 frame becomes e.g. 512×384: the
   // target reaches the detector undistorted instead of squashed into a square.
   // The camera dimensions are set alongside `latestCameraTexture` each frame;
   // `resizeIfNeeded` is a no-op once they stabilise, so the realloc only happens
@@ -1963,7 +1963,7 @@ function applyCameraFrameHooks(
  * initialized (group not passed to initAR).
  *
  * The source is the single cadence owner: drive your detection scheduler from
- * the delivered frames with its own `minIntervalMs: 0` (Option A).
+ * the delivered frames with its own `minIntervalMs: 0`.
  *
  * @param config - optional cadence / blit-resolution overrides.
  */

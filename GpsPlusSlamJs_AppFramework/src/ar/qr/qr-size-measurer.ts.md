@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The composable depth→size piece shared by the QR demo and (next) the Recorder
-(framework-wiring-options Part B, Option 2). Wraps the per-detection depth
+The composable depth→size piece shared by the QR demo and (next) the Recorder.
+Wraps the per-detection depth
 sampling + the per-marker running-median accumulator that used to live inside
 the demo controller, so each app wires **one measurer** instead of
 re-implementing the loop.

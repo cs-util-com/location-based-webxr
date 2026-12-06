@@ -21,12 +21,12 @@ import type { QrGeoPose } from './qr-gps-vote.js';
 /**
  * A validated QR level file.
  *
- * Both `physicalSizeM` and `geo` are OPTIONAL (Note 3 of the follow-up plan:
+ * Both `physicalSizeM` and `geo` are OPTIONAL (by design:
  * flat optionals + a capability model, not a discriminated union). Their
  * PRESENCE gates which capabilities activate, and the use-cases are combinable:
  * - `geo` present → the high-weight GPS vote (`buildQrGpsVotes`) runs.
  * - `physicalSizeM` present → size is authored; otherwise it must be MEASURED
- *   first (Note 4 depth path) before size-dependent features (PnP solve, vote)
+ *   first (the depth path) before size-dependent features (PnP solve, vote)
  *   unlock. See the size lifecycle in `state/qr-detected-slice.ts`.
  * - neither → a debug/observe or trigger-only level (still keyed by payload).
  */

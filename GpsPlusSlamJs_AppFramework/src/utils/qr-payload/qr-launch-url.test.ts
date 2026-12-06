@@ -77,7 +77,7 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
 
   it('offers the all-caps /S/<BASE32> path form only when opted in', async () => {
     // The path form needs a Cloudflare rewrite rule that does not exist
-    // yet (follow-ups doc #2), so it is opt-in.
+    // yet, so it is opt-in.
     const withoutOptIn = await buildQrLaunchUrl(BASE, MAP_URL);
     expect(
       withoutOptIn.candidates.some((c) => c.strategy === 'path-base32')

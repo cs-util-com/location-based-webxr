@@ -66,7 +66,7 @@ export interface RawQrObservation {
    * (`DepthSample.timestamp = performance.timeOrigin + frameTs`); the RAW recorder
    * path stamps the frame's epoch capture time (`performance.timeOrigin +
    * xrTime`, QR perf plan), NOT relative `performance.now()`, or the
-   * `≤` join in {@link deriveQrSizeM} never matches. See open topic A.
+   * `≤` join in {@link deriveQrSizeM} never matches.
    */
   timestamp: number;
   /**
@@ -209,7 +209,7 @@ export function deriveSolvedQrPose(
  * measurer and replays the WHOLE observation history on every call; driven by a
  * store subscriber that fires on every action, that is O(history) per action and
  * caused an on-device framerate ramp-down once the per-marker ring filled
- * (perf-degradation follow-up; open topic D). This deriver instead keeps one
+ * (found in a performance investigation). This deriver instead keeps one
  * persistent size measurer and folds in **only observations newer than the last
  * fold** — O(1) per new detection, matching the demo's incremental accumulator.
  *
@@ -226,7 +226,7 @@ export interface IncrementalQrPlacement {
   /**
    * Fold any observations newer than the last fold for `text`, then return the
    * current best-effort placement (or `null` when not yet sizeable / PnP-rejected).
-   * **F1 (memo):** if the newest observation's timestamp is unchanged since the
+   * **Memo:** if the newest observation's timestamp is unchanged since the
    * last call, returns the cached placement WITHOUT folding or re-solving — so
    * unrelated store changes (depth, GPS) cost a `Map` lookup, not a re-derive.
    */
@@ -251,7 +251,7 @@ export function createIncrementalQrPlacement(
       const newestTs = observations[observations.length - 1]!.timestamp;
       const foldedTs = lastFoldedTs.get(text) ?? -Infinity;
 
-      // F1: nothing new for this marker → return the cached placement untouched.
+      // Nothing new for this marker → return the cached placement untouched.
       if (newestTs <= foldedTs) return lastPlacement.get(text) ?? null;
 
       // Fold ONLY the observations newer than the last fold (each obs at most

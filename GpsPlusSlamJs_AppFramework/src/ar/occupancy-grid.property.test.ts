@@ -96,7 +96,7 @@ describe('OccupancyGrid properties', () => {
   });
 
   /**
-   * Why this property matters (follow-up Item A): `getCellPoint` is a centroid
+   * Why this property matters: `getCellPoint` is a centroid
    * of the exact points that fell in the cell, so it must always lie INSIDE
    * the cell — within cellSizeM/2 of the center per axis. A drifting or
    * mis-divided average (e.g. dividing by the wrong count) would push the

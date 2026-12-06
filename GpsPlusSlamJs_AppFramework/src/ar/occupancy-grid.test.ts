@@ -142,7 +142,7 @@ describe('OccupancyGrid', () => {
     });
   });
 
-  describe('cell points (exact surface points — follow-up Item A)', () => {
+  describe('cell points (exact surface points)', () => {
     /**
      * Why these tests matter:
      * `getCellPoint` is what the COLMAP `points3D` export and the debug cubes

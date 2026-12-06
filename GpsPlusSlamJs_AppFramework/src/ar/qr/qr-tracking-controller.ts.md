@@ -37,8 +37,8 @@ imageHeight, intrinsics, orderSource? }`, emitted via `onDetection` on every loc
   (QR near-frontal pose plan: the fused window ignores a `native`
   detection of a code whose order is known). Its `timestamp` is
   the lock time (`now()`), not the frame's capture time. `intrinsics` are
-  those `getIntrinsics(image)` returned for the solve - REQUIRED since the fused window
-  b3 (QR near-frontal pose plan), because the fused QR window re-solves the
+  those `getIntrinsics(image)` returned for the solve - REQUIRED by the fused QR window,
+  which re-solves the
   corners of several detections jointly and a producer that left them out
   would silently fall back to averaging. The corners, pose and image size are
   the RAW facts behind the solve, carried so a consumer needing both a solved
@@ -89,7 +89,7 @@ imageHeight, intrinsics }`, eight fields (seven until the fused window; the line
     deliver a frame without a pose, so there is no "pose unavailable" skip here
     any more. See
     the qr pose frame pairing followup.
-- **Size lifecycle gate (Note 3):** the solve needs a size. Order: the level's
+- **Size lifecycle gate:** the solve needs a size. Order: the level's
   authored `physicalSizeM`, else `resolveSizeM(text, level)` (e.g. a measured
   median). A `null`/absent size — OR a degenerate measured one (≤ 0, `NaN`,
   `Infinity`, which `resolveSizeM` can yield before it converges) — BLOCKS the
@@ -98,7 +98,7 @@ imageHeight, intrinsics }`, eight fields (seven until the fused window; the line
   left to crash `buildObjectPoints` (RangeError) and wedge the controller in
   `error`.
 - **qrDetected emission is unconditional; the vote is conditional on `geo`**
-  (Note 3). Every lock fires `onDetection`; `buildQrGpsVotes` (4-corner
+  Every lock fires `onDetection`; `buildQrGpsVotes` (4-corner
   multi-correspondence) runs **only** when `level.qr.geo` is present, so geo-less
   levels (debug/observe, trigger, AR-root-anchored spawn) emit the detection but
   cast no vote.
