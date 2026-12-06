@@ -435,14 +435,13 @@ describe('selectSolvedQrPose (derive-on-read, D-A)', () => {
 });
 
 describe('the frame epoch (M3b b2)', () => {
-  // Why this test matters: after an
-  // odometry restart or a loop closure, older detections live in another
-  // coordinate frame, and the fused window must not combine them with newer
-  // ones. The slice stamps every detection with the frame epoch it arrived
-  // in; the epoch moves on the recorded gpsData actions (so a replay of an
-  // old recording reproduces it with no new action), on the session's own
-  // restart bookkeeping (`tracking/clearLastRestartedPayload`, which reaches
-  // any store holding the tracking slice), and on an explicit
+  // Why this test matters: after an odometry restart or a loop closure, older
+  // detections live in another coordinate frame, and the fused window must not
+  // combine them with newer ones. The slice stamps every detection with the
+  // frame epoch it arrived in; the epoch moves on the recorded gpsData actions
+  // (so a replay of an old recording reproduces it with no new action), on the
+  // session's own restart bookkeeping (`tracking/clearLastRestartedPayload`,
+  // which reaches any store holding the tracking slice), and on an explicit
   // `qrFrameChanged` for apps that have neither.
   it('stamps each detection with the current frame epoch', () => {
     let s = init();
@@ -668,10 +667,9 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     ).toBe('native');
   });
 
-  // Why this test matters: the fused tracker caches on the
-  // entries ARRAY; the TourViewer reads this every XR frame. The selector
-  // must hand out the SAME array until a new detection arrives, or the
-  // joint solve runs per frame.
+  // Why this test matters: the fused tracker caches on the entries ARRAY; the
+  // TourViewer reads this every XR frame. The selector must hand out the SAME
+  // array until a new detection arrives, or the joint solve runs per frame.
   it('returns the same array until the detections change', () => {
     let s = qrDetectedReducer(
       init(),

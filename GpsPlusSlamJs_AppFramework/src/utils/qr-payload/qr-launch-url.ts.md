@@ -71,7 +71,7 @@ const svg = await QRCode.toString(plan.url, {
 });
 ```
 
-## extraQuery (QR-pose plan 2026-08-25)
+## extraQuery
 
 - `options.extraQuery` prints extra query params (e.g. the per-code
   discriminator `{ c: '2' }`) into every candidate BEFORE size estimation,

@@ -165,8 +165,8 @@ describe('multi-view QR pose prototype (M0)', () => {
     ).toBeNull();
   });
 
-  // Why this test matters: the invalid IPPE root must not
-  // be offered as a start; each view gives at most its two real candidates.
+  // Why this test matters: the invalid IPPE root must not be offered as a
+  // start; each view gives at most its two real candidates.
   it('offers at most two real candidates per view', () => {
     for (const v of arcViews(tilted(8), 30, 4)) {
       const starts = realCandidateStarts(v, SIZE_M);

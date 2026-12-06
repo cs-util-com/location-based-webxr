@@ -1,6 +1,6 @@
 /**
  * Synthetic camera walks around a static QR code, for measuring multi-view
- * pose estimation offline (QR near-frontal pose plan 2026-09-23-2314, M0).
+ * pose estimation offline.
  *
  * Test-only. The world is WebXR's (y up). The camera always looks at the code
  * centre, upright, as a phone held by a walking user would. See

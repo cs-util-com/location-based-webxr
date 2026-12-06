@@ -8,7 +8,7 @@ import { computeFusedPath, type FusedPathInput } from './fused-path';
  *
  * computeFusedPath transforms the full odometry trajectory through the
  * alignment matrix and converts every point to GPS lat/lng for the summary
- * map. It runs over the whole trajectory each time the summary is built, so
+ * map. It runs over the whole trajectory, each time the summary is built, so
  * its cost scales with recording length — the two sizes below measure that
  * scaling (≈1.5 min and ≈15 min of 10 Hz odometry).
  *

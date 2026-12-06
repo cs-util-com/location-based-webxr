@@ -5,8 +5,9 @@
 The one place that knows both of the core's GPS actions (core 1.26):
 `gpsData/recordGpsEvent` carries one observation, `gpsData/recordGpsEventBatch`
 carries several that the store solves once (the Tour Viewer's code votes and
-keep-alive ticks). Every reader of a recording that wants "the GPS events" goes through
-it, so a fix inside a batch never vanishes from a reader (three readers once knew only the single action).
+keep-alive ticks). Every reader of a recording that wants "the GPS events" goes
+through it, so a fix inside a batch never vanishes from a reader (three readers
+once knew only the single action).
 
 ## Public API
 

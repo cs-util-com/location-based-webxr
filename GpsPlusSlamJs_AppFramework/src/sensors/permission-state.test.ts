@@ -1,10 +1,9 @@
 /**
  * Why this test matters: `permission-state.ts` is the ONE prompt-free
- * Permissions-API query. The permission checker builds its
- * geolocation and camera rows on it, and the globe lab reads it to decide
- * whether a position may be asked for at load at all (round-5 plan
- * 2026-10-01-0945 §3.1). A wrong mapping would either prompt nobody who
- * granted (no fly-in to the user) or treat iOS's 'prompt' as granted.
+ * Permissions-API query. The permission checker builds its geolocation and
+ * camera rows on it, and the globe lab reads it to decide whether a position
+ * may be asked for at load at all. A wrong mapping would either prompt nobody
+ * who granted (no fly-in to the user) or treat iOS's 'prompt' as granted.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

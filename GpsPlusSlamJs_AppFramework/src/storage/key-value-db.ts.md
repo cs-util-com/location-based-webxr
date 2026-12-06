@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A string-keyed store in the browser's IndexedDB: one database with one object store, for pages that keep a few values across reloads. In the Tour Viewer the editor's scan memory keeps file handles in it (`editor/scan-memory.ts`) and the feature matching check (`checks/feature-match/feature-match-store.ts`) its run plan's photos; the Recorder keeps the handle of each recording's picked zip in it (`storage/picked-zip-handles.ts`). One implementation for both apps, so it lives in the framework.
+A string-keyed store in the browser's IndexedDB: one database with one object store, for pages that keep a few values across reloads. In the Tour Viewer the editor's scan memory keeps file handles in it (`editor/scan-memory.ts`) and the feature matching check (`checks/feature-match/feature-match-store.ts`) keeps its run plan's photos; the Recorder keeps the handle of each recording's picked zip in it (`storage/picked-zip-handles.ts`). One implementation for both apps, so it lives in the framework.
 
 ## Public API
 

@@ -8,9 +8,9 @@ import {
 } from './codec-dictionary';
 
 /**
- * A static substitution
- * dictionary (hypothesis H2: beats generic deflate on short URL pointers
- * because it has no header overhead and knows the domain's long prefixes).
+ * A static substitution dictionary (hypothesis H2: beats generic deflate on
+ * short URL pointers because it has no header overhead and knows the domain's
+ * long prefixes).
  */
 describe('dictionary codec (A4)', () => {
   const POINTER =

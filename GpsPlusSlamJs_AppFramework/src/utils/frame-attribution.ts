@@ -1,7 +1,6 @@
 /**
  * The hitch attribution join: which events are over-represented in slow
- * frames (globe zoom performance plan 2026-10-03-2017, §4.1 "Attribution
- * rule", review Major 5; PERF-0).
+ * frames.
  *
  * Streaming and constant-memory per event kind: a run of 26,000 frames
  * keeps only the last `max(lag)` frames' events and a table of counts, so

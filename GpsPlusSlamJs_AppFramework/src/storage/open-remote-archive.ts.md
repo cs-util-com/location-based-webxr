@@ -129,13 +129,12 @@ try {
 `open-remote-archive.test.ts` — ranged open + instrumentation, share-link
 normalization, warm switch/persist, the size-mismatch persist refusal,
 dispose-aborts-warm, warm opt-out, fresh/stale/validator-less/offline cache
-paths, skipCache + evict, eager-local degrade, the missing/cors reject
-causes. The warm and recovery caps are
-watched on a real stream: a body longer than the session size is
-cancelled within a few chunks, never drained (without the cap the outcome
-looks the same, but only after the whole body was held). Tour kit K1
-added `acceptLocalCopy`: the warm offers its copy then switches and
-persists; a refused warm, eager or recovery copy is neither used nor
-stored; a wrong-size warm and a cache hit never reach the hook.
-`zip-streaming-request-budget.test.ts` — the measured request/byte
-ceilings against a real zip.
+paths, skipCache + evict, eager-local degrade, the missing/cors reject causes.
+The warm and recovery caps are watched on a real stream: a body longer than the
+session size is cancelled within a few chunks, never drained (without the cap
+the outcome looks the same, but only after the whole body was held). Tour kit K1
+added `acceptLocalCopy`: the warm offers its copy then switches and persists; a
+refused warm, eager or recovery copy is neither used nor stored; a wrong-size
+warm and a cache hit never reach the hook.
+`zip-streaming-request-budget.test.ts` - the measured request/byte ceilings
+against a real zip.

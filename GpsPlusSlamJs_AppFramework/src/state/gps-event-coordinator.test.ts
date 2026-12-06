@@ -550,12 +550,12 @@ describe('Recording Coordinator', () => {
     });
 
     /**
-     * Why this test matters (Tour Viewer authoring plan 2026-09-28-0953,
-     * D18): an app that sends other observations WITH a device fix in one
-     * solve - the viewer's keep-alive ring, as one `recordGpsEventBatch` -
-     * must receive the built fix instead of it being dispatched alone. The
-     * zero is still set first, so the app's router dispatches into a store
-     * that can take it; nothing else is dispatched for the fix.
+     * Why this test matters: an app that sends other observations WITH a device
+     * fix in one solve - the viewer's keep-alive ring, as one
+     * `recordGpsEventBatch` - must receive the built fix instead of it being
+     * dispatched alone. The zero is still set first, so the app's router
+     * dispatches into a store that can take it; nothing else is dispatched for
+     * the fix.
      */
     it('hands the built fix to `recordFix` instead of dispatching it, after setting the zero', () => {
       store.dispatch(

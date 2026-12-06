@@ -52,8 +52,8 @@ interface LatLngLike {
  *
  * Cells are returned in first-seen (chronological) order and deduplicated, so a
  * tour that dwells in one ~25 m cell contributes a single cell. This keeps the
- * stored index small. Non-finite coordinates are skipped defensively — bad sensor data
- * must not poison the index or throw inside `latLngToCell`.
+ * stored index small. Non-finite coordinates are skipped defensively - bad
+ * sensor data must not poison the index or throw inside `latLngToCell`.
  */
 export function gpsPathToCoverageCells(path: readonly LatLngLike[]): string[] {
   const seen = new Set<string>();

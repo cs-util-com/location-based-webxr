@@ -1,9 +1,9 @@
 /**
- * The real sun for a place and an instant (plan 2026-09-23-2149, M1;
- * DEC-SUN-2): the NOAA solar-calculator algorithm (Meeus, "Astronomical
- * Algorithms", ch. 25, low-precision form). Measured within 0.019° of a
- * VSOP87 reference (astronomy-engine) over 1800-2100; the sun's disc is
- * 0.53° wide. A few dozen trigonometric operations, no dependency.
+ * The real sun for a place and an instant: the NOAA solar-calculator algorithm
+ * (Meeus, "Astronomical Algorithms", ch. 25, low-precision form). Measured
+ * within 0.019° of a VSOP87 reference (astronomy-engine) over 1800-2100; the
+ * sun's disc is 0.53° wide. A few dozen trigonometric operations, no
+ * dependency.
  *
  * GEOMETRIC positions: no atmospheric refraction (the sky model is
  * geometric). An augmented-reality overlay on the REAL sun would add

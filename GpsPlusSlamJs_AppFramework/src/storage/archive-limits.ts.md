@@ -6,7 +6,8 @@ The caps that keep a crafted archive (a zip bomb: kilobytes that inflate to
 gigabytes, or a central directory listing millions of entries) from crashing
 the page that opens it. Pure values and arithmetic; the reads that enforce
 them live in `capped-response-body.ts` (transport) and
-`capped-zip-entries.ts` (entry count, inflated bytes): three SEPARATE caps.
+`capped-zip-entries.ts` (entry count, inflated bytes). These are three
+SEPARATE caps: transport bytes, entry count and inflated bytes.
 
 ## Public API
 

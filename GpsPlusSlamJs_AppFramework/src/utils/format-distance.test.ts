@@ -45,7 +45,7 @@ describe('formatDistance', () => {
     }
   });
 
-  it('reproduces the recorder session summary exactly', () => {
+  it("reproduces the recorder's session summary exactly", () => {
     // Was metres to one decimal, km to two.
     const previous = (m: number) =>
       m < 1000 ? `${m.toFixed(1)} m` : `${(m / 1000).toFixed(2)} km`;

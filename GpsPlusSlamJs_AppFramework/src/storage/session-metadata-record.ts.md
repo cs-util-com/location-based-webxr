@@ -55,8 +55,7 @@ injected instead of read from the Recorder's `utils/build-info`.
   `synthetic-qr` (a scanned code's vote, up to 30 m along the code's face,
   where nobody walked) or with any stamp the core's `gpsPointSourceOf` does not
   know is left out; no stamp means a device fix. Both apps store votes as GPS
-  samples (Tour Viewer authoring plan 2026-09-28-0953, M2e milestone review
-  #8), so without this a tour landed on map cells it never touched.
+  samples, so without this a tour landed on map cells it never touched.
 - **`actionCount` is the GPS sample count**, which is what it has always been
   (votes included).
   The name suggests the action log; it does not mean that, and a test pins it so

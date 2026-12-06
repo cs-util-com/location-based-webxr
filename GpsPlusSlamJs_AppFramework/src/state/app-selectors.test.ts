@@ -191,9 +191,8 @@ describe('app-level selectors', () => {
   // --- selectFrameTilesInWebXR ---
 
   describe('selectFrameTilesInWebXR', () => {
-    // Why: Step 3 of the 2026-05-27 slice-collapse plan replaces the
-    // `framesInScene` slice with a memoized selector over
-    // `state.gpsData.odometryPath.points`. The library reducer NUE-converts
+    // Why: a memoized selector over `state.gpsData.odometryPath.points`
+    // stands in for a `framesInScene` slice. The library reducer NUE-converts
     // the WebXR pose on the way in (see gpsDataSlice.ts add2dImage), so this
     // selector must convert back to WebXR for the visualizer that lives in
     // the live WebXR scene.

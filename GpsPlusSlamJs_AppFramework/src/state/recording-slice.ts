@@ -60,10 +60,9 @@ export interface RecordingState {
   failedWriteCount: number;
   /**
    * The most recent depth sample, kept ONLY so subscribers can observe new
-   * samples via reference comparison (the AR-space occupancy grid is fed
-   * this way). The persisted
-   * action stream remains the source of truth; no history is kept here.
-   * The payload stays in raw WebXR coordinates — conversion-free.
+   * samples via reference comparison (the AR-space occupancy grid is fed this
+   * way). The persisted action stream remains the source of truth; no history
+   * is kept here. The payload stays in raw WebXR coordinates - conversion-free.
    */
   latestDepthSample: DepthSample | null;
 }

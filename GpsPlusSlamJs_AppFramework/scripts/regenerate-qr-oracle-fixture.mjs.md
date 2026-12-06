@@ -4,7 +4,8 @@
 
 Writes `src/utils/qr-payload/qr-size-estimator.oracle.json`, the stored
 answers of the `qrcode` oracle that `qr-size-estimator.test.ts` checks the
-size estimator against (gate-speed plan 2026-10-04, G3; milestone review R10).
+size estimator against. The answers never change with our code, so storing
+them keeps the test fast.
 
 ## Public API
 

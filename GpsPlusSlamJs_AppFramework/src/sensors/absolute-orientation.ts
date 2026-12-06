@@ -233,7 +233,7 @@ export async function startAbsoluteOrientationWatch(
  * Start the watch only if none was requested since the last stop; otherwise
  * a no-op that leaves the running (or pending, or unavailable) watch, its
  * cached reading and its `onStatus` callback untouched. This is the start
- * `createGpsPositionHandler` uses by default (compass cold start, D30), so
+ * `createGpsPositionHandler` uses by default (compass cold start), so
  * an app that started the watch itself, e.g. with a HUD status callback, is
  * never restarted underneath. An unavailable platform is not retried until
  * an explicit stop. Never throws.

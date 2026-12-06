@@ -824,7 +824,7 @@ describe('session-spanning recordings (persistWhile, continuousActionIndex)', ()
   // overwrites the entries before it. A replay then mixes two entries'
   // alignments. The two options make such a recording possible; the
   // defaults must stay exactly as they were, because the Recorder relies
-  // on them (plan 2026-09-28-0953 §2.3, review findings 1 and 2).
+  // on them.
   function backend() {
     return {
       createSession: vi.fn().mockResolvedValue({ sessionName: 'test' }),

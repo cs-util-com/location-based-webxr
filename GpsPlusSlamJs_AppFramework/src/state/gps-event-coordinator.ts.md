@@ -70,10 +70,9 @@ Creates a GPS callback function that dispatches combined events.
   - `config.recordFix` (optional) - where the built fix goes instead of
     `store.dispatch(recordGpsEvent(payload))`: called once per recorded fix,
     after the session zero is set, with exactly the payload the default
-    dispatches. The Tour Viewer routes its device fixes through it so a fix
-    and its code keep-alive ring reach the store as ONE
-    `recordGpsEventBatch` (authoring plan 2026-09-28-0953, D18). The router
-    owns the dispatch and must record the fix, alone or in a batch.
+    dispatches. The Tour Viewer routes its device fixes through it so a fix and
+    its code keep-alive ring reach the store as ONE `recordGpsEventBatch`. The
+    router owns the dispatch and must record the fix, alone or in a batch.
   - `config.absoluteOrientation` (optional, `'auto'` by default, or
     `'off'`) - the compass cold start.
     See "Compass cold start by default" below. Any other value throws a

@@ -196,8 +196,8 @@ const entryFiles = [
 
   'src/geo/index.ts',
   'src/geo/h3-proximity.ts',
-  // The real sun (plan 2026-09-23-2149) — deep-imported by OsmDemo's sun clock
-  // via `./geo/*`; kept out of the geo barrel (it feeds the root export).
+  // The real sun, deep-imported by OsmDemo's sun clock via `./geo/*`; kept out
+  // of the geo barrel (it feeds the root export).
   'src/geo/solar-position.ts',
 
   // sensors/
@@ -471,9 +471,8 @@ const entryFiles = [
   'src/utils/mulberry32.ts',
   // The locate buttons' shared behaviour (labels, error mapping, the fix
   // each failure names, one request) - deep-imported by the OSM demo's
-  // locate control and served to the globe lab's pin (round-2 plan
-  // 2026-09-26-2055 M3g). Built per-file for the `./utils/*`
-  // wildcard, like the above.
+  // locate control and served to the globe lab's pin. Built per-file for
+  // the `./utils/*` wildcard, like the above.
   'src/utils/locate-state.ts',
   'src/utils/toast-core.ts',
   // An image's size from its header (tour kit K4 review R2): the Tour
@@ -551,8 +550,8 @@ const entryFiles = [
   // gate their dispatchVotes on it, so it must be deep-importable.
   'src/ar/qr/qr-vote-budget.ts',
   'src/ar/qr/qr-tracking-controller.ts',
-  // The fused QR pose per code: the
-  // TourViewer votes and mints with it, deep-imported like the controller.
+  // The fused QR pose per code: the TourViewer votes and mints with it,
+  // deep-imported like the controller.
   'src/ar/qr/qr-fused-pose-source.ts',
   'src/ar/qr/qr-fused-pose.ts',
 
@@ -562,10 +561,9 @@ const entryFiles = [
   // Ambient occlusion for the 3D apps, deep-imported by OsmDemo via the
   // `./visualization/*` wildcard (never the barrel).
   'src/visualization/ambient-occlusion.ts',
-  // The physical sky (plan 2026-09-23-0048, M3) — deep-imported by OsmDemo
-  // via `./visualization/*` (the wildcard spans the `atmosphere/` folder).
-  // The auto-exposure's parameters: OsmDemo's light dialog starts from
-  // them (plan 2026-09-24-2140).
+  // The physical sky, deep-imported by OsmDemo via `./visualization/*` (the
+  // wildcard spans the `atmosphere/` folder). The auto-exposure's parameters:
+  // OsmDemo's light dialog starts from them.
   'src/visualization/atmosphere/atmosphere-exposure.ts',
   'src/visualization/atmosphere/atmosphere-fallback.ts',
   'src/visualization/atmosphere/atmosphere-haze.ts',
@@ -588,8 +586,8 @@ const entryFiles = [
   'src/visualization/atmosphere/cloud-sheet.ts',
   'src/visualization/atmosphere/cloud-slab.ts',
   'src/visualization/alignment-lerper.ts',
-  // AR shadows on the room mesh (plan 2026-09-26-0549), deep-imported by the
-  // PhysicsDemo via `./visualization/*`.
+  // AR shadows on the room mesh, deep-imported by the PhysicsDemo via
+  // `./visualization/*`.
   'src/visualization/ar-shadows.ts',
   'src/visualization/ar-world-group-alignment.ts',
   'src/visualization/camera-follower.ts',
@@ -636,8 +634,8 @@ const entryFiles = [
   // must be a per-file dist entry (a missing entry breaks Vite resolution at
   // runtime — see 2026-04-29-recorder-e2e-import-resolution-failure.md).
   'src/visualization/perf-stats-overlay.ts',
-  // The AR sun shadow prototype (plan 2026-09-23-2343): the shadow-casting
-  // sun light (M2) and its pure rig (M1).
+  // The AR sun shadow prototype: the shadow-casting sun light and its pure
+  // rig.
   'src/visualization/sun-shadow.ts',
   'src/visualization/sun-shadow-rig.ts',
   // The cached two-map city shadow: controller, shader rewrite, fit, rules

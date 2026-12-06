@@ -365,7 +365,7 @@ describe('AbsoluteOrientationSensor capture', () => {
     });
   });
 
-  // Why these tests matter (compass cold start default, D30, 2026-10-02):
+  // Why these tests matter (compass cold start default):
   // `createGpsPositionHandler` now starts the watch on its own. An app that
   // already started it (the Recorder passes its HUD status callback) must NOT
   // be restarted underneath: a restart stops the live sensor, clears the

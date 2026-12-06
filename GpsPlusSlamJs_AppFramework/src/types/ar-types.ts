@@ -62,9 +62,8 @@ export interface ARPose {
  * pattern).
  * WebXR local-floor frame: X=East, Y=Up, Z=South (toward viewer / backward).
  *
- * Lives next to the type (quality-review G-8 — it used to sit in
- * `state/gps-event-coordinator.ts`, forcing an ar→state import in
- * `ar/depth-sampler.ts`).
+ * Lives next to the type, so `ar/depth-sampler.ts` needs no ar→state
+ * import.
  */
 export function extractOdomPosition(arPose: ARPose): Vector3 {
   return [arPose.position.x, arPose.position.y, arPose.position.z];

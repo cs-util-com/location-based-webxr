@@ -1,7 +1,7 @@
 /**
  * One recorder run: a whole-run histogram, the hitch attribution join and
  * the worst frames, fed by one `endFrame` per frame; and the idle refresh
- * calibration (globe zoom performance plan 2026-10-03-2017, §4.1, PERF-0).
+ * calibration.
  *
  * @see frame-run.ts.md
  */

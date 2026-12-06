@@ -1,8 +1,8 @@
 /**
  * The frame recorder's phone-readable summary and its paste-able export.
  *
- * Pure text and data: the summary's page, and the Copy and
- * Download buttons that carry the export, are the globe lab's.
+ * Pure text and data: the summary's page, and the Copy and Download buttons
+ * that carry the export, are the globe lab's.
  *
  * @see frame-run-report.ts.md
  */
@@ -146,8 +146,8 @@ type DeviceValue = string | number | boolean | null;
 
 export interface FrameExportInput extends FrameReportOptions {
   /**
-   * Who and what ran: user agent, GPU strings, DPR,
-   * viewport, the hash flags, extensions, build. Opaque to this module.
+   * Who and what ran: user agent, GPU strings, DPR, viewport, the hash flags,
+   * extensions, build. Opaque to this module.
    */
   readonly device: Readonly<Record<string, DeviceValue>>;
   readonly runs: readonly {

@@ -123,11 +123,11 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
   });
 });
 
-// Why these tests matter (QR-pose plan 2026-08-25, delta review #3): the
-// per-code discriminator `&c=<n>` must live INSIDE the size optimization —
-// a suffix appended after the winner is picked voids both the returned
-// estimate and the fits-a-QR guarantee, and the all-caps /S/ form cannot
-// carry '&'/'='/lowercase at all, so that candidate must simply not compete.
+// Why these tests matter: the per-code discriminator `&c=<n>` must live INSIDE
+// the size optimization - a suffix appended after the winner is picked voids
+// both the returned estimate and the fits-a-QR guarantee, and the all-caps /S/
+// form cannot carry '&'/'='/lowercase at all, so that candidate must simply not
+// compete.
 describe('buildQrLaunchUrl — extraQuery', () => {
   const DATA_URL =
     'https://raw.githubusercontent.com/user/repo/main/recording.zip';

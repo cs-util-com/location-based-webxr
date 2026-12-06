@@ -1,8 +1,7 @@
 /**
  * PROTOTYPE (test-only) of the joint multi-view QR pose solve, for measuring
- * the formulations side by side before M3a builds one for production (QR
- * near-frontal pose plan 2026-09-23-2314, M0). See
- * qr-multiview-prototype.ts.md.
+ * the formulations side by side; production uses `solveQrPoseMultiView`.
+ * See qr-multiview-prototype.ts.md.
  *
  * The code's world rotation is shared by every view; its position is either
  * shared too (`shared6`), free per view (`rotSharedFreeT`), or fixed per view

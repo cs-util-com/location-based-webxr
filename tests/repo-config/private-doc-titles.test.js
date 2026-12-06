@@ -16,18 +16,23 @@
 //
 //  - "the <two or more lower-case words> <type>", where <type> is a document
 //    kind such as plan, followup, findings or review;
-//  - "plan §<n>", in any case.
+//  - "plan §<n>", in any case;
+//  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), and a dated
+//    name "<yyyy-mm-dd-hhmm>" standing alone.
 //
-// Two shapes of the first one are not pointers and are left alone: a doc's
-// own heading, whose title ends "- followup" by the docs naming convention,
-// and a type word that only describes the next word ("the summary map", "the
-// plan percentiles").
+// Shapes that are not pointers and are left alone: a doc's own heading,
+// whose title ends "- followup" by the docs naming convention; a type word
+// that describes the noun after it ("the summary map", "the plan
+// percentiles", from the DESCRIBED list); and the file name of a doc in the
+// tree, where the dated name goes on with "-<title>.md".
 //
 // Limits: only tracked files are read (a new file is seen once staged, as by
 // the sibling guards that list through `tracked-tree.js`); only text files of
 // the extensions below; a title with an upper-case word ("the QR near-frontal
-// pose plan") is missed by the first shape unless it also carries a "plan §"
-// label. The guard is a floor: the rule in `AGENTS.md` binds every line.
+// pose plan") is missed unless it also carries a "plan §" label or a date.
+// Ordinary prose that matches ("each time the summary is built") is
+// reworded, so the zero stays exact. The guard is a floor: the rule in
+// `AGENTS.md` binds every line.
 
 import { describe, expect, it } from 'vitest';
 
@@ -45,8 +50,15 @@ export const CLEANED = [
 ];
 
 const TYPES = 'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide';
-const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,})(${TYPES})\\b(?![ \\t]+[a-z])`, 'g');
+// Nouns a type word can describe ("the summary map"): after one of them the
+// type word is an adjective, not the end of a document title.
+const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?';
+const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,})(${TYPES})\\b(?![ \\t]+(?:${DESCRIBED})\\b)`, 'g');
 const SECTION = /\bplan §/gi;
+// "plan 2026-09-23" or "plan 2026-09-28-0953", or a dated name standing
+// alone ("2026-09-26-2055 M3g", the title on the line before). A doc file
+// name in the tree goes on with "-<title>.md" and is not matched.
+const DATED = /\bplan \d{4}-\d{2}-\d{2}(?:-\d{4})?(?![\w-])|(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}(?![\w-])/gi;
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
 
@@ -65,6 +77,7 @@ export function findDocPointers(line) {
     found.push(match[0]);
   }
   for (const match of line.matchAll(SECTION)) found.push(match[0]);
+  for (const match of line.matchAll(DATED)) found.push(match[0]);
   return found;
 }
 
@@ -126,12 +139,37 @@ describe('private document pointers', () => {
       expect(findDocPointers('(plan §4.1: the 20 worst); Plan §2')).toEqual(['plan §', 'Plan §']);
     });
 
+    // The commonest shape: a plan named by its file's date, often with the
+    // title on the line before ("(round-2 plan" / "2026-09-26-2055 M3g)").
+    it('finds a plan named by its date, and a bare dated name', () => {
+      expect(findDocPointers('(QR perf plan 2026-09-23, M4)')).toEqual(['plan 2026-09-23']);
+      expect(findDocPointers(' * 2026-09-26-2055 M3g). Built per-file')).toEqual(['2026-09-26-2055']);
+      expect(findDocPointers('(authoring plan 2026-09-28-0953, D18)')).toEqual(['plan 2026-09-28-0953']);
+    });
+
+    // A title is a pointer wherever it stands in the sentence, not only at
+    // the end of a clause.
+    it('finds a title in the middle of a sentence', () => {
+      expect(findDocPointers('// Step 3 of the 2026-05-27 slice-collapse plan replaces the')).toEqual([
+        'the 2026-05-27 slice-collapse plan',
+      ]);
+      expect(findDocPointers('the defect the round-1 feedback reported')).toEqual(['the defect the round-1 feedback']);
+    });
+
     // A guard that flags ordinary prose gets worked around by rewording good
     // comments; these are the false positives the backlog showed.
     it('leaves a doc heading and a describing type word alone', () => {
       expect(findDocPointers('# XR frame loop: the one viewer pose read is not guarded - followup')).toEqual([]);
       expect(findDocPointers('the red snapshot polyline the same way the summary map does.')).toEqual([]);
       expect(findDocPointers('returns the run max as p100 and the plan percentiles in order')).toEqual([]);
+      expect(findDocPointers('keeps the live and summary maps in step')).toEqual([]);
+    });
+
+    // A doc that is in the tree is linked by its file name, which carries
+    // the date followed by the title: a path, not a pointer.
+    it('leaves the file name of a doc in the tree alone', () => {
+      expect(findDocPointers('`docs/2026-10-02-1551-qr-level-re-mint-path-followup.md`')).toEqual([]);
+      expect(findDocPointers('[note](2026-12-05-2104-map-heading-line-per-fix-followup.md)')).toEqual([]);
     });
   });
 

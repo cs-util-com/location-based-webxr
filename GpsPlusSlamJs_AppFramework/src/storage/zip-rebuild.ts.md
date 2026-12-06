@@ -36,7 +36,7 @@ package).
     archive failed: ...") with the `ArchiveLimitError` as its `cause`.
     The same caps reach `embedCoverageInSessionJson`'s re-emit (whose
     failure contract returns the input untouched).
-  - `remove` (Tour Viewer authoring plan 2026-09-28-0953, M4): archive
+  - `remove`: archive
     paths left OUT of the output - a deleted photo's `content/<id>.jpg`.
     Matched under the archive's `./` convention like a replacement (either
     spelling names the same file); a path the archive does not carry is

@@ -10,19 +10,19 @@ Computes a single `TrackingQualityReport` from already-public Redux state
 Four sub-scores, each in `[0, 1]`, gate a single overall `confidence` value
 (`min(...)`):
 
-- **convergence** (§4.1) — how stable consecutive alignment matrices are.
+- **convergence** - how stable consecutive alignment matrices are.
   Aggregated by **sum** (not max) across the last `matrixHistorySize - 1`
   pairs in the ring buffer (Finding 6, 2026-05-23). The raw sums are
   exposed on `diagnostics.recentSumRotationDeltaDeg` /
   `recentSumTranslationDeltaM` and surfaced in the recorder HUD as
   `ΣΔrot:` / `ΣΔpos:`.
-- **residualConsensus** (§4.2) — agreement between odometry-projected pose and
+- **residualConsensus** - agreement between odometry-projected pose and
   GPS fixes, normalised by `latLongAccuracy`.
-- **gpsAccuracy** (§4.4) — median reported `latLongAccuracy` over the recent
+- **gpsAccuracy** - median reported `latLongAccuracy` over the recent
   K samples.
-- **coverage** (§4.5) — combination of walked distance and direction spread.
+- **coverage** - combination of walked distance and direction spread.
 
-> The legacy §4.3 compass cross-check (`computeCompassAgreement`) and its
+> The legacy compass cross-check (`computeCompassAgreement`) and its
 > first-agreement detector were removed (2026-06-28): the sub-score returned
 > `null` whenever `absolute !== true` and was excluded from the aggregate, so
 > on the devices that mattered it was inert dead code. The live odometry-restart
@@ -38,11 +38,11 @@ state machine collapses the score to `'warming-up' | 'ar-lost' | 'degraded' |
 - **Functions**
   - `computeTrackingQualityReport(state, options?)` — pure aggregator over the
     base `SlamAppRootState` (extended with `trackingQuality`).
-  - `computeConvergence(snapshots, options?)` / `matrixDelta(a, b)` — §4.1.
-  - `computeResidualConsensus(matrix, gps, odom, zeroRef, options?)` — §4.2.
-  - `computeGpsAccuracy(gpsPoints, options?)` — §4.4.
-  - `computeCoverage(odomPositions, options?)` — §4.5.
-  - `computeGpsVsFusedDivergence(...)` — §4.6 diagnostic only.
+  - `computeConvergence(snapshots, options?)` / `matrixDelta(a, b)`.
+  - `computeResidualConsensus(matrix, gps, odom, zeroRef, options?)`.
+  - `computeGpsAccuracy(gpsPoints, options?)`.
+  - `computeCoverage(odomPositions, options?)`.
+  - `computeGpsVsFusedDivergence(...)` - diagnostic only.
   - `createTrackingQualityListenerMiddleware(options?)` — Redux listener that
     buffers alignment matrices and recomputes the report on relevant actions:
     `recordGpsEvent`, `recordGpsEventBatch` (core 1.26: one solve, so at
@@ -59,7 +59,7 @@ state machine collapses the score to `'warming-up' | 'ar-lost' | 'degraded' |
 - **Selectors**
   - `selectTrackingQuality(state)`, `selectRecentAlignments(state)`.
 - **Constants / types**
-  - `DEFAULT_TRACKING_QUALITY_OPTIONS` (corpus-derived values from the §6.1
+  - `DEFAULT_TRACKING_QUALITY_OPTIONS` (corpus-derived values from the corpus
     parameter sweep; locked by a regression test).
   - `TrackingQualityState`, `TrackingQualityReport`, `TrackingQualityOptions`,
     `AlignmentSnapshot`, `TrackingQualitySliceState`,
@@ -97,16 +97,16 @@ receive — copies are taken before sorting or sliding-window operations.
   is unchanged since the last pose-action recompute AND a report already
   exists — the phase is the only report input pose actions carry. Phase
   transitions and the first pose after a reset always recompute (pinned by
-  tests). This also makes the §4.8 holdoff genuinely per-observation (below).
+  tests). This also makes the holdoff genuinely per-observation (below).
 - Reset triggers (`recording/startSession`, `tracking/resetTracking`) clear
   both the matrix buffer, the cached report, and the `degradedConsecutiveCount`.
-- §4.8 hysteresis: the `ok → degraded` transition is held off for
+- Hysteresis: the `ok → degraded` transition is held off for
   `degradedHoldoff` (default 3) consecutive sub-threshold observations.
   `degraded → ok` is immediate. `ar-lost` bypasses holdoff entirely.
   (Before E-1 the counter actually advanced per FRAME, collapsing the
   holdoff to ~50 ms; the pose-action phase gate restored the documented
   per-observation cadence.)
-- §4.8b EMA-smoothed convergence (Finding 4): the convergence sub-score
+- EMA-smoothed convergence: the convergence sub-score
   reported by `computeTrackingQualityReport` is blended with the previously
   persisted `smoothedConvergence` using `α = convergenceEmaAlpha`
   (default `0.25` — re-tuned from `0.3` with E-1, since the EMA now advances
@@ -124,21 +124,26 @@ receive — copies are taken before sorting or sliding-window operations.
   `computeTrackingQualityReport` to the matching `compute*` helper, so
   overriding the store / aggregator options actually takes effect. In
   particular `convergenceRotationWarnDeg` / `convergenceTranslationWarnM`
-  (§4.1) reach `computeConvergence`. The helpers' own single-arg defaults
+  reach `computeConvergence`. The helpers' own single-arg defaults
   fall back to `DEFAULT_TRACKING_QUALITY_OPTIONS` so direct callers (e.g. the
   Investigation harness) get the same calibrated values.
 
 ## Defensive measures
 
 - `matrixDelta` validates length-16 matrices and returns zero deltas otherwise. It also finite-guards both outputs: a NaN/Infinity-bearing matrix (degenerate alignment solve) would otherwise propagate `NaN` through `getRotation`/`vec3.distance` into `computeConvergence` and turn the whole score `NaN`. On non-finite output it falls back to `0` (no delta).
-- `computeConvergence` treats a **corrupt** alignment matrix — non-finite OR wrong-length (`AlignmentSnapshot.matrix` is typed `number[]`, not a 16-tuple) — as evidence of instability, NOT stability. Its `isFiniteMatrix` guard rejects both cases, so such a pair is scored on the FAIL side (thresholds added) rather than slipping through to `matrixDelta`'s zero-delta length fallback, which reads as "perfectly stable" and would _inflate_ the score.
-  Internally `matrixDelta` uses `mat4.getRotation` + the shared `geodesicAngleRad` kernel + `mat4.getTranslation`
-  from gl-matrix — the same kernel the downstream corpus-analysis harness
-  re-exports as `computeStabilityDelta`. These two
-  functions share one numeric definition so the §6.1 corpus sweep's
-  correlations are computed against the same kernel the AppFramework
-  reports at runtime. Numerical agreement is locked in by the
-  "matches the gl-matrix quat-based reference kernel" tests.
+- `computeConvergence` treats a **corrupt** alignment matrix (non-finite, OR
+  wrong-length: `AlignmentSnapshot.matrix` is typed `number[]`, not a 16-tuple)
+  as evidence of instability, NOT stability. Its `isFiniteMatrix` guard rejects
+  both cases, so such a pair is scored on the FAIL side (thresholds added)
+  rather than slipping through to `matrixDelta`'s zero-delta length fallback,
+  which reads as "perfectly stable" and would _inflate_ the score. Internally
+  `matrixDelta` uses `mat4.getRotation` + the shared `geodesicAngleRad` kernel +
+  `mat4.getTranslation` from gl-matrix - the same kernel the downstream
+  corpus-analysis harness re-exports as `computeStabilityDelta`. These two
+  functions share one numeric definition so the corpus sweep's correlations are
+  computed against the same kernel the AppFramework reports at runtime.
+  Numerical agreement is locked in by the "matches the gl-matrix quat-based
+  reference kernel" tests.
 - `computeResidualConsensus` returns score 0 (and `null` median) when alignment
   matrix or zero reference is missing.
 - `computeGpsAccuracy` skips entries with non-finite `latLongAccuracy`.
@@ -170,10 +175,9 @@ store.subscribe(() => {
 ## Tests
 
 - Co-located unit tests: [tracking-quality.test.ts](tracking-quality.test.ts) —
-  covering pure helpers, slice reducers, the aggregator
-  state-machine, anti-validation cases, the listener
-  middleware contract, corpus-derived defaults regression, and
-  the hysteresis.
+  covering pure helpers, slice reducers, the aggregator state-machine,
+  anti-validation cases, the listener middleware contract, corpus-derived
+  defaults regression, and the hysteresis.
 - Field-recording integration:
   [tracking-quality.field-recordings.test.ts](tracking-quality.field-recordings.test.ts)
   replays two real recorded sessions (outdoor walking, indoor stationary)
@@ -184,7 +188,7 @@ store.subscribe(() => {
   hardcoded literal there went stale once when the upstream alignment improved
   and the fixture's measured value moved.
 - Corpus sweep (Phase A (c)): exercised in the downstream analysis
-  harness — 5 tests replaying the full recording corpus (§6.1 sweep,
+  harness - 5 tests replaying the full recording corpus (corpus sweep,
   compass perturbation, anti-validation).
 
 ## Related docs

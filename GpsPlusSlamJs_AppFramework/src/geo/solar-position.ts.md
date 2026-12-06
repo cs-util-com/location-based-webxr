@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The real sun for a place and an instant: the NOAA solar-calculator algorithm (Meeus, "Astronomical
-Algorithms", ch. 25, low-precision form). Dependency-free, a few dozen
-trigonometric operations per call.
+The real sun for a place and an instant: the NOAA solar-calculator algorithm
+(Meeus, "Astronomical Algorithms", ch. 25, low-precision form). Dependency-free,
+a few dozen trigonometric operations per call.
 
 ## Public API
 

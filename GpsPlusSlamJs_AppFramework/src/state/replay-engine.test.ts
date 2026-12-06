@@ -291,11 +291,10 @@ describe('extractActionTimestamp', () => {
     expect(extractActionTimestamp(bare)).toBeNull();
   });
 
-  // Why (core 1.26, Tour Viewer authoring plan 2026-09-28-0953 D18): a
-  // recording can carry its fixes in `recordGpsEventBatch` - a device fix
-  // with its keep-alive ring, a lock's votes. Unpaced, a batch reads as "no
-  // timestamp", which nulls the delay on BOTH sides of it, so a viewer
-  // recording made of batches replayed its whole walk with no pauses
+  // Why (core 1.26): a recording can carry its fixes in `recordGpsEventBatch` -
+  // a device fix with its keep-alive ring, a lock's votes. Unpaced, a batch
+  // reads as "no timestamp", which nulls the delay on BOTH sides of it, so a
+  // viewer recording made of batches replayed its whole walk with no pauses
   // (M2e/M2f milestone review #5).
   describe('a recordGpsEventBatch', () => {
     const batch = (...events: unknown[]) => ({

@@ -199,12 +199,11 @@ describe('opfs-storage', () => {
   });
 
   describe('createSessionInDirectory', () => {
-    // Why: the Tour Viewer's troubleshooting recording shares this origin
-    // with the Recorder but must NOT land in the Recorder's `sessions/`
-    // folder (plan 2026-09-28-0953, review finding 16). It needs the same
-    // session layout, the same same-second collision probe and the same
-    // write functions - in a parent directory of its own - without a second
-    // copy of the probe.
+    // Why: the Tour Viewer's troubleshooting recording shares this origin with
+    // the Recorder but must NOT land in the Recorder's `sessions/` folder. It
+    // needs the same session layout, the same same-second collision probe and
+    // the same write functions - in a parent directory of its own - without a
+    // second copy of the probe.
     it('creates the session layout under the given parent and targets the writes at it', async () => {
       const parent = (await opfsRoot.getDirectoryHandle('tour-viewer', {
         create: true,

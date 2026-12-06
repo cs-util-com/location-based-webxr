@@ -4,8 +4,8 @@
   permission (one implementation of shared behaviour). It never
   prompts and never rejects. `permission-checker.ts` builds its geolocation
   and camera rows on it; the design system's globe lab reads it at load
-  (round-5 plan 2026-10-01-0945 §3.1: a position only where the permission
-  is already granted, never a prompt at load).
+  (a position only where the permission is already granted, never a
+  prompt at load).
 - Why a module of its own: it has NO imports. The design system's no-build
   server serves the framework's TypeScript under `/fw/` by mapping `.js` to
   `.ts`, and resolves no extensionless import; `permission-checker.ts`

@@ -1,11 +1,11 @@
 /**
  * OPFS-backed persistence for the OSM package's injected blob store.
  *
- * WHY THIS LIVES IN THE FRAMEWORK AND NOT IN `osm-h3`. That package
- * is pure data by design: persistence is *injected* precisely so
- * it runs unchanged in Node, in a Worker, and in the Investigation harness, none
- * of which have OPFS. The framework is where browser APIs are allowed to appear,
- * so the adapter belongs here.
+ * WHY THIS LIVES IN THE FRAMEWORK AND NOT IN `osm-h3`. That package is pure
+ * data by design: persistence is *injected* precisely so it runs unchanged in
+ * Node, in a Worker, and in the Investigation harness, none of which have OPFS.
+ * The framework is where browser APIs are allowed to appear, so the adapter
+ * belongs here.
  *
  * WHY IT TAKES NO DEPENDENCY ON `osm-h3` AT ALL, and this turned out
  * to be load-bearing rather than fastidious: the framework is **published to
@@ -31,12 +31,12 @@
  * @see opfs-osm-blob-store.ts.md
  */
 
-// EXTENSIONS ON EVERY IMPORT, AND NO LOGGER. The design system's no-build
-// labs import this file as served TypeScript (the globe warms this cache
-// before it hands over to OsmDemo; round-5 plan 2026-10-01-0945 §3.6). The
-// served routes resolve only `.js` specifiers, and the framework logger
-// imports `@sentry/browser`, which no lab can resolve. So warnings go to an
-// injected `warn` instead (see `OpfsOsmBlobStoreOptions.warn`).
+// EXTENSIONS ON EVERY IMPORT, AND NO LOGGER. The design system's no-build labs
+// import this file as served TypeScript (the globe warms this cache before it
+// hands over to OsmDemo). The served routes resolve only `.js` specifiers, and
+// the framework logger imports `@sentry/browser`, which no lab can resolve. So
+// warnings go to an injected `warn` instead (see
+// `OpfsOsmBlobStoreOptions.warn`).
 import { writeFileOrAbort } from '../storage/write-file-or-abort.js';
 import { fileNameFor, keyForFileName } from '../storage/opfs-file-names.js';
 

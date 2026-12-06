@@ -275,8 +275,8 @@ describe('createSlamAppStore', () => {
     });
   });
 
-  // Why these tests matter: the 2026-07-19 recorder enablement plan exposes
-  // two on-device field-test opt-ins. `enableCompassExperiment` must set the
+  // Why these tests matter: the store factory exposes two on-device
+  // field-test opt-ins. `enableCompassExperiment` must set the
   // library's `compassExperimentEnabled` flag (which threads the decided
   // combo: rotation prior + trust tolerance 15° + C′ pair selection — the
   // combo itself is pinned in the LIBRARY's gpsDataSlice tests, not here);
