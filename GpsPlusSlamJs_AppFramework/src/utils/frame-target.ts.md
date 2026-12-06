@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The frame target, checked from a run's exact threshold counts: in a warm
-run of the scripted zoom on a phone, no frame over 50 ms and at most 5
+The frame target, checked from a run's exact threshold counts: in a warm run of
+the scripted zoom on the measurement phone, no frame over 50 ms and at most 5
 over 33 ms; "a handful" also reported at 3 and 10.
 
 ## Public API

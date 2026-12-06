@@ -238,10 +238,9 @@ const entryFiles = [
   'src/state/segmenting-actions.ts',
   'src/state/recording-replayer.ts',
   'src/state/replay-engine.ts',
-  // Desktop-replay composer + its occupancy subscriber (2026-07-15 replay-harness
-  // Part A) — deep-imported by consumer apps (PhysicsDemo) via the `./state/*`
-  // wildcard, so each must be a per-file dist entry (missing entry breaks Vite
-  // resolution at runtime; see 2026-04-29-recorder-e2e-import-resolution doc).
+  // Desktop-replay composer + its occupancy subscriber - deep-imported by
+  // consumer apps (PhysicsDemo) via the `./state/*` wildcard, so each must be
+  // a per-file dist entry (a missing entry breaks Vite resolution at runtime).
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
@@ -607,11 +606,11 @@ const entryFiles = [
   'src/visualization/gps-compass-cubes.ts',
   'src/visualization/gps-event-markers.ts',
   'src/visualization/occlusion-mesh.ts',
-  // Instanced debug-cube visualizer of the occupancy grid — promoted from the
-  // recorder (2026-07-15 replay-harness Part A) so every consumer gets both
-  // mesh styles. Deep-imported by the recorder (main.ts / replay-mode.ts) and
-  // the PhysicsDemo via the `./visualization/*` wildcard, so it must be a
-  // per-file dist entry (a missing entry breaks Vite resolution at runtime).
+  // Instanced debug-cube visualizer of the occupancy grid - promoted from the
+  // recorder so every consumer gets both mesh styles. Deep-imported by the
+  // recorder (main.ts / replay-mode.ts) and the PhysicsDemo via the
+  // `./visualization/*` wildcard, so it must be a per-file dist entry (a
+  // missing entry breaks Vite resolution at runtime).
   'src/visualization/occupancy-cubes-visualizer.ts',
   // Main-thread driver for the occluder Web Worker offload — deep-imported by
   // the recorder's worker client, so it must be a dist entry.
@@ -628,8 +627,8 @@ const entryFiles = [
   // dynamically, by the Tour Viewer's summary via `./visualization/*`.
   'src/visualization/osm-tile-layer.ts',
   'src/visualization/summary-map-shell.ts',
-  // Engine-free desktop pointer raycast helper (2026-07-15 replay-harness Part B)
-  // — deep-imported by consumer apps (PhysicsDemo) via `./visualization/*`.
+  // Engine-free desktop pointer raycast helper - deep-imported by consumer
+  // apps (PhysicsDemo) via `./visualization/*`.
   'src/visualization/pointer-picking.ts',
   // Shared Stats.js perf overlay (2026-07-17 promotion of the recorder +
   // PhysicsDemo copies) — deep-imported by both via `./visualization/*`, so it

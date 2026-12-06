@@ -1393,8 +1393,8 @@ describe('hysteresis (degradedHoldoff)', () => {
 // The listener knew only `recordGpsEvent`, so a session fed by batches never
 // pushed an alignment snapshot nor recomputed the report on them: the tracking
 // phase a visitor's placement waits for (`isPlacementReady`) would freeze at
-// whatever the last single fix left (M2e/M2f milestone review #5). Driven
-// through the REAL store and the batch action as the framework re-exports it.
+// whatever the last single fix left. Driven through the REAL store and the
+// batch action as the framework re-exports it.
 describe('the listener on a recordGpsEventBatch (core 1.26)', () => {
   const fixAt = (i: number) => ({
     odomPosition: [i * 2, 0, -i] as Vector3,

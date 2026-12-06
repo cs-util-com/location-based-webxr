@@ -1,8 +1,8 @@
 // Repo-meta test: no pointers to documents that are not in this repository.
 //
 // Why this test matters: comments, sidecars and docs named planning documents
-// kept elsewhere by a title built from their file name ("see the compass cold
-// start default plan") or by a section label ("plan §4.1"). A reader of this
+// kept elsewhere by a title built from their file name ("see the lamp warm up
+// timeout plan") or by a section label ("plan §4.1"). A reader of this
 // repository can follow none of them, and the habit spreads because every new
 // comment copies its neighbour (`AGENTS.md`, "Writing"). A sentence states the
 // reason itself instead, and links a doc only when that doc is in this tree.
@@ -15,13 +15,14 @@
 // What counts as a pointer (the shapes the backlog used):
 //
 //  - "the <two or more lower-case words> <type>", where <type> is a document
-//    kind such as plan, followup, findings, review or doc; or one hyphenated
-//    word before a kind that nearly always names a document ("the
-//    bench-infra plan", "the user-feedback doc");
+//    kind such as plan, followup, findings, review or doc, and no word of the
+//    run is an article ("the writer accepts the document" is prose); or one
+//    hyphenated word before a kind that nearly always names a document ("the
+//    lamp-rig plan", "the lamp-rig doc");
 //  - "plan §<n>", in any case, and a bare section number ("(§4.7)");
-//  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), a dated
+//  - "plan <date>" ("plan 2026-03-02", "plan 2026-03-11-0830"), a dated
 //    name "<yyyy-mm-dd-hhmm>" standing alone, and the date before the title
-//    ("2026-07-19 enablement plan").
+//    ("2026-03-30 rollout plan").
 //
 // Shapes that are not pointers and are left alone: a doc's own heading,
 // whose title ends "- followup" by the docs naming convention; a type word
@@ -34,9 +35,9 @@
 //
 // Limits: only tracked files are read (a new file is seen once staged, as by
 // the sibling guards that list through `tracked-tree.js`); only text files of
-// the extensions below; a title with an upper-case word ("the QR near-frontal
-// pose plan") is missed unless it also carries a section label or a date; so is
-// a title without "the" before it ("(guided-setup plan M1)"), which a later
+// the extensions below; a title with an upper-case word ("the LED near-white
+// tint plan") is missed unless it also carries a section label or a date; so is
+// a title without "the" before it ("(lamp-setup plan M1)"), which a later
 // batch clears by hand. Review and finding labels ("E-1", "G-8") are not
 // doc pointers and are out of scope here. Ordinary prose that matches ("each
 // time the summary is built") is reworded, so the zero stays exact. The guard
@@ -66,8 +67,9 @@ const DOC_TYPES = 'plan|followup|follow-up|findings|audit|investigation|doc|docu
 // Nouns a type word can describe ("the summary map"): after one of them the
 // type word is an adjective, not the end of a document title.
 const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?|comments?';
+// An article ends the word run: "the writer accepts the document" is prose.
 const TITLE = new RegExp(
-  `\\bthe (?:((?:[a-z0-9-]+ ){2,})(?:${TYPES})|([a-z0-9]+-[a-z0-9-]+ )(?:${DOC_TYPES}))\\b(?![ \\t]+(?:${DESCRIBED})\\b)`,
+  `\\bthe (?:((?:(?!(?:the|a|an) )[a-z0-9-]+ ){2,})(?:${TYPES})|([a-z0-9]+-[a-z0-9-]+ )(?:${DOC_TYPES}))\\b(?![ \\t]+(?:${DESCRIBED})\\b)`,
   'g'
 );
 // "plan §4.1", or a bare section number ("(§4.7)") with no title beside it.
@@ -75,9 +77,9 @@ const TITLE = new RegExp(
 // licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
 // reference and stays.
 const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|EULA(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
-// "plan 2026-09-23" or "plan 2026-09-28-0953"; a dated name standing alone
-// ("2026-09-26-2055 M3g", the title on the line before); or the date before
-// the title ("2026-07-19 enablement plan"), unless "the" leads it and the
+// "plan 2026-03-02" or "plan 2026-03-11-0830"; a dated name standing alone
+// ("2026-03-09-1415 M2b", the title on the line before); or the date before
+// the title ("2026-03-30 rollout plan"), unless "the" leads it and the
 // title pattern has it. A doc file name in the tree goes on with
 // "-<title>.md" and is not matched.
 const DATED = new RegExp(
@@ -89,7 +91,7 @@ const DATED = new RegExp(
   'gi'
 );
 
-// A doc's file name, with or without its folder: "docs/2026-05-16-metrics-plan.md".
+// A doc's file name, with or without its folder: "docs/<yyyy-mm-dd>-<title>-plan.md".
 const DOC_NAME = /(?<![\w-])(?:[\w.-]+\/)*\d{4}-\d{2}-\d{2}(?:-\d{4})?-[\w.-]+\.md\b/g;
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
@@ -167,32 +169,28 @@ describe('private document pointers', () => {
     // The shapes the backlog used: a title from a file name, and a section
     // label. Missing either lets the habit back in.
     it('finds a title built from a file name and a section label', () => {
-      expect(findDocPointers(' * the compass cold start default plan).')).toEqual([
-        'the compass cold start default plan',
-      ]);
-      expect(findDocPointers('the byte source eof contract followup')).toEqual([
-        'the byte source eof contract followup',
-      ]);
-      expect(findDocPointers('per the 2026-06-11 occupancy-grid port plan')).toEqual([
-        'the 2026-06-11 occupancy-grid port plan',
+      expect(findDocPointers(' * the lamp warm up timeout plan).')).toEqual(['the lamp warm up timeout plan']);
+      expect(findDocPointers('the tile cache lru bound followup')).toEqual(['the tile cache lru bound followup']);
+      expect(findDocPointers('per the 2026-03-14 tile-cache split plan')).toEqual([
+        'the 2026-03-14 tile-cache split plan',
       ]);
       expect(findDocPointers('(plan §4.1: the 20 worst); Plan §2')).toEqual(['plan §', 'Plan §']);
     });
 
     // The commonest shape: a plan named by its file's date, often with the
-    // title on the line before ("(round-2 plan" / "2026-09-26-2055 M3g)").
+    // title on the line before ("(round-2 plan" / "2026-03-09-1415 M2b)").
     it('finds a plan named by its date, and a bare dated name', () => {
-      expect(findDocPointers('(QR perf plan 2026-09-23, M4)')).toEqual(['plan 2026-09-23']);
-      expect(findDocPointers(' * 2026-09-26-2055 M3g). Built per-file')).toEqual(['2026-09-26-2055']);
-      expect(findDocPointers('(authoring plan 2026-09-28-0953, D18)')).toEqual(['plan 2026-09-28-0953']);
+      expect(findDocPointers('(lamp perf plan 2026-03-02, M4)')).toEqual(['plan 2026-03-02']);
+      expect(findDocPointers(' * 2026-03-09-1415 M2b). Built per-file')).toEqual(['2026-03-09-1415']);
+      expect(findDocPointers('(editor plan 2026-03-11-0830, D7)')).toEqual(['plan 2026-03-11-0830']);
     });
 
     // The reverse order is the commoner one: the date first, then the title.
     it('finds a plan named after its date', () => {
-      expect(findDocPointers('see 2026-05-27 collapse-refpoint-and-frame-slices plan')).toEqual([
-        '2026-05-27 collapse-refpoint-and-frame-slices plan',
+      expect(findDocPointers('see 2026-03-21 merge-cache-and-index-slices plan')).toEqual([
+        '2026-03-21 merge-cache-and-index-slices plan',
       ]);
-      expect(findDocPointers('(2026-07-19 enablement plan)')).toEqual(['2026-07-19 enablement plan']);
+      expect(findDocPointers('(2026-03-30 rollout plan)')).toEqual(['2026-03-30 rollout plan']);
       expect(findDocPointers('since 2026-07-25 the watch runs')).toEqual([]);
     });
 
@@ -210,18 +208,25 @@ describe('private document pointers', () => {
     // A title is a pointer wherever it stands in the sentence, not only at
     // the end of a clause.
     it('finds a title in the middle of a sentence', () => {
-      expect(findDocPointers('// Step 3 of the 2026-05-27 slice-collapse plan replaces the')).toEqual([
-        'the 2026-05-27 slice-collapse plan',
+      expect(findDocPointers('// Step 3 of the 2026-03-21 cache-merge plan replaces the')).toEqual([
+        'the 2026-03-21 cache-merge plan',
       ]);
-      expect(findDocPointers('the defect the round-1 feedback reported')).toEqual(['the defect the round-1 feedback']);
+    });
+
+    // An article ends the word run, so the title is the one after the last
+    // "the", and a sentence with two of them is not read as one title.
+    it('keeps articles out of a title', () => {
+      expect(findDocPointers('the defect the lamp rig feedback reported')).toEqual(['the lamp rig feedback']);
+      expect(findDocPointers('the writer accepts the document')).toEqual([]);
+      expect(findDocPointers('the reader skips a stale review')).toEqual([]);
     });
 
     // A file name of one hyphenated word is still a file name; one bare
     // word ("the summary plan") is prose and stays out. With one word the
     // kind must be one that nearly always names a document.
     it('finds a title of one hyphenated word', () => {
-      expect(findDocPointers('per the bench-infra plan, the')).toEqual(['the bench-infra plan']);
-      expect(findDocPointers('See §3.1 of the user-feedback doc')).toEqual(['§3.1', 'the user-feedback doc']);
+      expect(findDocPointers('per the lamp-rig plan, the')).toEqual(['the lamp-rig plan']);
+      expect(findDocPointers('See §3.1 of the lamp-rig doc')).toEqual(['§3.1', 'the lamp-rig doc']);
       expect(findDocPointers('keeps the summary plan small')).toEqual([]);
       expect(findDocPointers('Causes named in the on-screen summary: the three')).toEqual([]);
     });
@@ -229,7 +234,7 @@ describe('private document pointers', () => {
     // A guard that flags ordinary prose gets worked around by rewording good
     // comments; these are the false positives the backlog showed.
     it('leaves a doc heading and a describing type word alone', () => {
-      expect(findDocPointers('# XR frame loop: the one viewer pose read is not guarded - followup')).toEqual([]);
+      expect(findDocPointers('# Tile cache: the one eviction pass is not bounded - followup')).toEqual([]);
       expect(findDocPointers('the red snapshot polyline the same way the summary map does.')).toEqual([]);
       expect(findDocPointers('returns the run max as p100 and the plan percentiles in order')).toEqual([]);
       expect(findDocPointers('keeps the live and summary maps in step')).toEqual([]);
@@ -238,8 +243,10 @@ describe('private document pointers', () => {
     // A doc that is in the tree is linked by its file name, which carries
     // the date followed by the title: a path, not a pointer.
     it('leaves the file name of a doc in the tree alone', () => {
-      expect(findDocPointers('`docs/2026-10-02-1551-qr-level-re-mint-path-followup.md`')).toEqual([]);
-      expect(findDocPointers('[note](2026-12-05-2104-map-heading-line-per-fix-followup.md)')).toEqual([]);
+      // Built at run time, so the outside-path guard sees no literal dead link.
+      const named = ['2026-03-09-1415', 'lamp-rig-re-run-path-followup.md'].join('-');
+      expect(findDocPointers(`\`docs/${named}\``)).toEqual([]);
+      expect(findDocPointers(`[note](${named})`)).toEqual([]);
     });
   });
 
@@ -270,8 +277,8 @@ describe('private document pointers', () => {
     // from the message alone.
     it('reports file, line and phrase, and skips non-text and unreadable files', () => {
       const texts = {
-        'Pkg/a.ts': '// ok\n// see the absolute orientation sensor plan\n',
-        'Pkg/b.png': 'the absolute orientation sensor plan',
+        'Pkg/a.ts': '// ok\n// see the night mode dimmer plan\n',
+        'Pkg/b.png': 'the night mode dimmer plan',
       };
       const read = (file) => {
         if (!(file in texts)) throw new Error('ENOENT');
@@ -279,7 +286,7 @@ describe('private document pointers', () => {
       };
       const cleaned = [{ path: 'Pkg/', pending: [] }];
       expect(scanCleaned(['Pkg/a.ts', 'Pkg/b.png', 'Pkg/gone.md'], cleaned, read)).toEqual([
-        'Pkg/a.ts:2: the absolute orientation sensor plan',
+        'Pkg/a.ts:2: the night mode dimmer plan',
       ]);
     });
 
@@ -287,7 +294,7 @@ describe('private document pointers', () => {
     // to one that is not is the same dead end as a title, found later.
     it('reports a dated doc name that no tracked file has', () => {
       // Built at run time, so the outside-path guard sees no literal dead link.
-      const missing = ['2026-05-16', 'metrics-plan.md'].join('-');
+      const missing = ['2026-03-05', 'lamp-rig-plan.md'].join('-');
       const kept = ['2026-10-02-1551', 'kept-followup.md'].join('-');
       const texts = {
         'Pkg/a.ts': `// see \`docs/${missing}\` and\n// docs/${kept}\n`,

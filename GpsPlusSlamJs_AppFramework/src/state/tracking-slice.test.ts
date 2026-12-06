@@ -1,17 +1,13 @@
 /**
  * Tracking slice unit tests.
  *
- * Translated from the `TrackingStateManager` example-based tests
- * (`ar/tracking-state.test.ts`). The slice's reducer MUST preserve every
- * behaviour the old class locked in (same Case 1 / Case 2 split, same payload
- * fields, same edge cases) so that moving the host onto it stays a mechanical
- * refactor.
+ * The slice replaced `TrackingStateManager`; these tests, translated from its
+ * example-based tests, pin the same transitions (same Case 1 / Case 2 split,
+ * same payload fields, same edge cases), so the move kept every behaviour the
+ * old class locked in.
  *
- * Why this test file matters:
- * - The slice has no production consumer yet; these tests are its entire
- *   correctness signal until the host moves onto it.
- * - They double as executable spec for the reducer transitions while the
- *   manager class is still in place.
+ * Why this test file matters: they are the executable spec of the reducer's
+ * transitions, which the host's tracking state is built on.
  */
 
 import { describe, it, expect } from 'vitest';

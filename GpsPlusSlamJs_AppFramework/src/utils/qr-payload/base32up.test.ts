@@ -4,8 +4,9 @@ import { decodeBase32Up, encodeBase32Up } from './base32up';
 /**
  * Uppercase RFC 4648 base32 is the URL-SAFE alphanumeric-mode candidate:
  * unlike base45, its alphabet (A–Z, 2–7) needs no percent-escaping in a query
- * string while still qualifying for the 5.5-bit QR alphanumeric mode
- * (hypothesis H3). Vectors are RFC 4648 §10 with padding stripped.
+ * string while still qualifying for the 5.5-bit QR alphanumeric mode. The
+ * hypothesis: that mix makes it the shortest URL-safe encoding. Vectors are
+ * RFC 4648 §10 with padding stripped.
  */
 describe('base32up', () => {
   const VECTORS: readonly [string, string][] = [

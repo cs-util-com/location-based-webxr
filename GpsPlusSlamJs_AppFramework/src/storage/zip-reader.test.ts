@@ -785,9 +785,9 @@ describe('loadGpsPathFromBlob', () => {
   it('reads every fix inside a recordGpsEventBatch, in order, between the single fixes around it', async () => {
     // Why (core 1.26): a viewer recording carries a device fix together with
     // its keep-alive ring as ONE batch action. A reader that knew only
-    // `recordGpsEvent` drew a track with every such fix missing (M2e/M2f
-    // milestone review #5). Each event is read as the single action is read -
-    // an event without coordinates is skipped alone, as a single one would be.
+    // `recordGpsEvent` drew a track with every such fix missing. Each event is
+    // read as the single action is read - an event without coordinates is
+    // skipped alone, as a single one would be.
     const fix = (lat: number, accuracy?: number) => ({
       odomPosition: [0, 0, 0],
       odomRotation: [0, 0, 0, 1],

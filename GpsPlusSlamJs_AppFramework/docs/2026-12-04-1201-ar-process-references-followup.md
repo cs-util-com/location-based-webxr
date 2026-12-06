@@ -31,16 +31,15 @@
 - **What is left, and why:** names of dated design docs ("QR perf plan
   2026-09-23", a replay-mode doc by its dated file name), and the one option
   letter tied to such a name in `occupancy-mesher.*`. A later sweep of dated doc
-  names on main cut most of them; across `src/ar/` and `src/utils/qr-payload/`
-  about 20 distinct docs are still named, and only one of them is in this
-  repository, so a reader cannot follow the rest either. This sweep left them
-  alone: it covered process labels, and a doc name is a pointer outside the
-  repo, a separate class with its own guard. The next step is one pass that
-  replaces each name with the fact it stood for. The same pass covers the bare
-  plan pointers ("the plan", "see the plan's ..." and the like): about 150
-  comment and sidecar lines in 114 files of both directories still point at a
-  plan this way, and none of those plans is in this repository. This sweep cut
-  such pointers only in lines it had already changed, stating the reason in
-  place.
+  names on main cut most of them; across `src/ar/` about 20 distinct docs are
+  still named, and only one of them is in this repository, so a reader cannot
+  follow the rest either. This sweep left them alone: it covered process labels,
+  and a doc name is a pointer outside the repo, a separate class with its own
+  guard. The next step is one pass that replaces each name with the fact it
+  stood for. The same pass covers the bare plan pointers ("the plan", "see the
+  plan's ..." and the like): about 150 comment and sidecar lines in 114 files of
+  both directories still point at a plan this way, and none of those plans is in
+  this repository. This sweep cut such pointers only in lines it had already
+  changed, stating the reason in place.
 - **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
   follow none of these labels.
