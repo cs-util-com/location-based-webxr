@@ -254,3 +254,4 @@ Four plans that each remove one coupling between packages or folders, written to
 - [AppFramework runtime core: one direction between `ar/`, `state/`, `visualization/` and `composition/`](2026-12-05-2107-framework-runtime-core-layering-plan.md)
 - [Site origin and the printed-QR launch route: refactoring plan](2026-12-05-2107-site-origin-and-qr-route-plan.md)
 - [Design system labs: import other packages by name, and check every lab import](../../GpsPlusSlamJs_DesignSystem/docs/2026-12-05-2107-design-system-labs-public-imports-plan.md)
+- [Recorder review step, and the editor blocks it needs: the plan that builds on these four](../../GpsPlusSlamJs_EditorKit/docs/2026-12-06-0752-recorder-review-editor-blocks-plan.md)

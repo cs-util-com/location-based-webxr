@@ -273,3 +273,4 @@ Four plans that each remove one coupling between packages or folders, written to
 - [AppFramework runtime core: one direction between `ar/`, `state/`, `visualization/` and `composition/`](../../GpsPlusSlamJs_AppFramework/docs/2026-12-05-2107-framework-runtime-core-layering-plan.md)
 - [Recording format: one owner for the action stream and its time - plan](../../GpsPlusSlamJs_AppFramework/docs/2026-12-05-2107-recording-format-owner-plan.md)
 - [Site origin and the printed-QR launch route: refactoring plan](../../GpsPlusSlamJs_AppFramework/docs/2026-12-05-2107-site-origin-and-qr-route-plan.md)
+- [Recorder review step, and the editor blocks it needs: the plan that builds on these four](../../GpsPlusSlamJs_EditorKit/docs/2026-12-06-0752-recorder-review-editor-blocks-plan.md)
