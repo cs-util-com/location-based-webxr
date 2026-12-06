@@ -201,7 +201,9 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
     link of the same file. The old cache entry stays orphaned in storage.
   - The Tour Viewer's editor drafts and link trust records are keyed on the
     opened archive's address, so those saved under the absolute address
-    are not found after the update.
+    are not found after the update. On the first open after the update, a
+    link trust record keyed under the absolute address is stored afresh, so
+    the source-key-changed warning does not fire once for each such source.
 
 ## [1.32.0] - 2026-11-24
 
