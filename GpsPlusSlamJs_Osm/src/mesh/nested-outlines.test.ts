@@ -267,8 +267,7 @@ describe("the Südturm — `man_made=tower` with no `building` tag (F34)", () =>
   const volumes = buildCathedral(features);
 
   it("is NOT extruded, because its own spire parts stand inside it", () => {
-    // CHANGED BY THE 2026-11-07 GEOMETRY FIX (bug 3 of
-    // `2026-11-07-0920-osm-building-geometry-bugs-findings.md`). F34 first drew
+    // CHANGED BY THE 2026-11-07 GEOMETRY FIX (its third building bug). It first drew
     // the Südturm as a flat 157 m prism, on the belief that its parts reach only
     // 70.95 m. That is the five `Sockel` parts; the spire itself is modelled as
     // `building:part`s up to 155 m (`way/416846388` and its pinnacles), all

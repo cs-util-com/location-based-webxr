@@ -3,9 +3,7 @@
 - Purpose: turn a city load's real signals (`city-data.ts`; moved from
   OsmDemo's `arrival-progress.ts`, round-4 plan 2026-10-11-0122 §5) (jobs settled as cache
   hits, fetches or failures) into the one number the globe's flight clock
-  reads every frame (round-5 plan
-  `2026-10-01-0945-globe-round-5-fly-in-and-terrain-blend-plan.md` §3.6;
-  the globe package's `flight-pace.ts`). Pure.
+  reads every frame (the globe package's `flight-pace.ts`). Pure.
 - Public API:
   - `CityJobCounts` `{ total, warm, fetched, failed }`, `CityLoadCounts`
     `{ overpass, dem }`.
