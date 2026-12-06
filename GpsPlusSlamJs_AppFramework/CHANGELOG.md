@@ -200,16 +200,9 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
     once more on a deployment; it then shares one entry with a Drive share
     link of the same file. Offline, it does not open until that download.
     The old cache entry stays orphaned in storage.
-  - The Tour Viewer's editor keys its draft on the opened archive's
-    address, so a draft it saved under the absolute address is not offered
-    after the update. The viewer's own draft offer keys on the link as
-    typed and is unaffected.
   - A link trust record keyed under the absolute address is not found, so
-    an open whose only trust source is that link stores the record afresh:
-    the source-key-changed and source-lost-signature warnings do not fire
-    on that open, and the new signer stays pinned. A scan or a `?qr=` boot
-    keeps its code record and a signed tour its series record; those still
-    warn.
+    an open whose trust rests only on the link starts from no record once
+    after the update.
 
 ## [1.32.0] - 2026-11-24
 
