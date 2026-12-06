@@ -46,6 +46,9 @@ alone. The measured answer is in the findings doc next to the plan.
    keeps full weight: a weak peak mostly means a low-contrast window,
    where a misplacement costs little, and it is one frame among the
    image-placed ones. The sweep's pose-only rows bound what it can cost.
+   A blank or dim scene can put every frame below the peak threshold;
+   the merge is then pose-only, and the lab page shows the placement
+   counts beside the result.
 4. Optional unsharp mask.
 
 ## Invariants & assumptions

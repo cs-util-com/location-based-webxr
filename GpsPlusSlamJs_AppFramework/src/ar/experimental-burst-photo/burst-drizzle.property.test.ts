@@ -38,8 +38,9 @@ describe('drizzle conservation', () => {
         for (const w of out.weights) total += w;
         const expected = frames * width * height * (pixfrac * scale) ** 2;
         // The weight sum is a float32 accumulation of thousands of drops,
-        // so it drifts with its own size; a lost or doubled drop moves it
-        // by about 1, far above this.
+        // so it drifts with its own size and the bound is relative. A lost
+        // or doubled drop moves the sum by (pixfrac * scale)^2, at least
+        // 170x this bound anywhere in the arbitrary.
         expect(Math.abs(total - expected)).toBeLessThan(1e-5 * expected + 1e-9);
         const off = Array.from(out.weights).flatMap((w, i) =>
           w > 0 && Math.abs(out.image.data[i]! - value) > 1e-3 ? [i] : []
