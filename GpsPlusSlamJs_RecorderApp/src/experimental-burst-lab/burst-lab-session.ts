@@ -1,0 +1,186 @@
+/**
+ * WebXR side of `experimental-burst-photo-lab.html` (EXPERIMENTAL): checks
+ * for AR, starts and stops the session with camera access, reads back the
+ * burst after Capture, ends the session when it is full and runs the merge.
+ * WebXR and the scene arrive through small interfaces, so all of it is
+ * tested with fakes.
+ *
+ * Sidecar: `burst-lab-session.ts.md`.
+ */
+
+import {
+  createBurstCollector,
+  cropGrab,
+  runLabMerge,
+  type BurstCollector,
+  type LabGrab,
+} from './burst-lab-burst';
+import type { BurstLabView, LabSettings, LabState } from './burst-lab-page';
+
+export interface XrSessionLike {
+  end(): Promise<void>;
+  addEventListener(type: 'end', listener: () => void): void;
+}
+
+export interface XrSessionInit {
+  readonly requiredFeatures: readonly string[];
+  readonly optionalFeatures: readonly string[];
+  readonly domOverlay: { readonly root: Element };
+}
+
+export interface XrSystemLike {
+  isSessionSupported(mode: 'immersive-ar'): Promise<boolean>;
+  requestSession(
+    mode: 'immersive-ar',
+    init: XrSessionInit
+  ): Promise<XrSessionLike>;
+}
+
+/** The renderer: runs the session and calls `onFrame` once per XR frame. */
+export interface LabScene {
+  start(
+    session: XrSessionLike,
+    onFrame: (grab: () => LabGrab | null) => void
+  ): Promise<void>;
+}
+
+export interface BurstLabDeps {
+  readonly xr: XrSystemLike | undefined;
+  readonly overlayRoot: Element;
+  readonly scene: LabScene;
+  readonly view: BurstLabView;
+  readonly settings: () => LabSettings;
+  /** Run after the page has painted the merging state (normally a timeout). */
+  readonly defer: (fn: () => void) => void;
+}
+
+export interface BurstLab {
+  checkSupport(): Promise<boolean>;
+  /** Start AR, or end it while it runs. */
+  toggle(): Promise<void>;
+  /** Start reading back the burst; only while AR runs. */
+  capture(): void;
+}
+
+/** Frames in a row without a camera image before the capture gives up. */
+const MAX_MISSES = 60;
+
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+export function createBurstLab(deps: BurstLabDeps): BurstLab {
+  const { view } = deps;
+  let state: LabState = 'checking';
+  let session: XrSessionLike | null = null;
+  let collector: BurstCollector | null = null;
+  let cropSize = 0;
+  let misses = 0;
+
+  const setState = (next: LabState) => {
+    state = next;
+    view.setState(next);
+  };
+
+  const merge = (settings: LabSettings) => {
+    const frames = collector?.frames ?? [];
+    collector = null;
+    try {
+      view.showResult(runLabMerge(frames, { scale: settings.scale }));
+      view.status('Done. Compare the two pictures below.', 'info');
+    } catch (error) {
+      view.status(`The merge failed: ${message(error)}`, 'error');
+    }
+    setState('idle');
+  };
+
+  const onEnd = () => {
+    session = null;
+    if (state === 'merging') return;
+    if (state === 'capturing') {
+      collector = null;
+      view.status('AR ended before the burst was full; try again.', 'error');
+    }
+    setState('idle');
+  };
+
+  const giveUp = () => {
+    collector = null;
+    setState('idle');
+    view.status(
+      'No camera image arrived: was camera access granted? AR ended.',
+      'error'
+    );
+    void session?.end();
+  };
+
+  const onFrame = (grab: () => LabGrab | null) => {
+    if (!collector || state !== 'capturing') return;
+    const g = grab();
+    if (!g) {
+      misses += 1;
+      if (misses > MAX_MISSES) giveUp();
+      return;
+    }
+    misses = 0;
+    if (!collector.add(cropGrab(g, cropSize))) return;
+    const settings = deps.settings();
+    setState('merging');
+    view.status(`Merging ${collector.frames.length} frames...`, 'info');
+    void session?.end();
+    deps.defer(() => merge(settings));
+  };
+
+  const start = async (xr: XrSystemLike) => {
+    setState('starting');
+    try {
+      const s = await xr.requestSession('immersive-ar', {
+        requiredFeatures: ['camera-access'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: deps.overlayRoot },
+      });
+      session = s;
+      s.addEventListener('end', onEnd);
+      await deps.scene.start(s, onFrame);
+      setState('running');
+      view.status(
+        'Aim at fine detail, hold still, then press Capture burst.',
+        'info'
+      );
+    } catch (error) {
+      view.status(`Could not start AR: ${message(error)}`, 'error');
+      setState('idle');
+    }
+  };
+
+  return {
+    async checkSupport() {
+      const ok = deps.xr
+        ? await deps.xr.isSessionSupported('immersive-ar').catch(() => false)
+        : false;
+      setState(ok ? 'idle' : 'unavailable');
+      view.status(
+        ok
+          ? 'Ready. Press Start AR.'
+          : 'This browser has no WebXR AR (Android Chrome with ARCore needed).',
+        ok ? 'info' : 'error'
+      );
+      return ok;
+    },
+    async toggle() {
+      if (session) {
+        await session.end();
+        return;
+      }
+      if (deps.xr) await start(deps.xr);
+    },
+    capture() {
+      if (state !== 'running') return;
+      const settings = deps.settings();
+      collector = createBurstCollector(settings.frames);
+      cropSize = settings.cropSize;
+      misses = 0;
+      setState('capturing');
+      view.status('Capturing: hold still...', 'info');
+    },
+  };
+}
