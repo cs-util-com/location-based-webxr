@@ -74,14 +74,12 @@ const entryFiles = [
   'src/ar/depth-unprojection.ts',
   // Pure column-histogram + plane-fit floor estimator over the occupancy
   // grid — deep-importable via the `./ar/*` wildcard, so it must be built
-  // per-file (a missing entry breaks Vite resolution at runtime; see
-  // 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // per-file (a missing entry breaks Vite resolution at runtime).
   'src/ar/floor-estimator.ts',
   // Production elevation-offset estimator (slew-limited weighted median +
   // CUSUM freeze layer over baseline-free floor-vs-terrain deltas) — deep-
   // importable via the `./ar/*` wildcard, so it must be built per-file (a
-  // missing entry breaks Vite resolution at runtime; see
-  // 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // missing entry breaks Vite resolution at runtime).
   'src/ar/elevation-offset-estimator.ts',
   'src/ar/occupancy-grid.ts',
   // Pure voxel→surface mesher — deep-importable (the `./ar/*` wildcard
@@ -608,8 +606,7 @@ const entryFiles = [
   // recorder (2026-07-15 replay-harness Part A) so every consumer gets both
   // mesh styles. Deep-imported by the recorder (main.ts / replay-mode.ts) and
   // the PhysicsDemo via the `./visualization/*` wildcard, so it must be a
-  // per-file dist entry (a missing entry breaks Vite resolution at runtime —
-  // see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // per-file dist entry (a missing entry breaks Vite resolution at runtime).
   'src/visualization/occupancy-cubes-visualizer.ts',
   // Main-thread driver for the occluder Web Worker offload — deep-imported by
   // the recorder's worker client, so it must be a dist entry.
@@ -632,7 +629,7 @@ const entryFiles = [
   // Shared Stats.js perf overlay (2026-07-17 promotion of the recorder +
   // PhysicsDemo copies) — deep-imported by both via `./visualization/*`, so it
   // must be a per-file dist entry (a missing entry breaks Vite resolution at
-  // runtime — see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // runtime).
   'src/visualization/perf-stats-overlay.ts',
   // The AR sun shadow prototype: the shadow-casting sun light and its pure
   // rig.
@@ -654,7 +651,7 @@ const entryFiles = [
   // Wayfinding HUD presenter + pure placement seam (2026-07-17 graduation) —
   // deep-imported by consumer apps (WayfindingHudDemo) via `./visualization/*`,
   // so each must be a per-file dist entry (a missing entry breaks Vite
-  // resolution at runtime — see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // resolution at runtime).
   'src/visualization/wayfinding-hud.ts',
   'src/visualization/wayfinding-placement.ts',
   // Advertised as a deep import by the CHANGELOG and the `./visualization/*`

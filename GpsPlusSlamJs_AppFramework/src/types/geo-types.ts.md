@@ -4,8 +4,6 @@
 
 Canonical shared definitions for Leaflet-convention GPS coordinate types (`lng`, NOT `lon`). Consolidates formerly duplicated `GpsCoord` interfaces from `fused-path.ts` and `summary-map.ts`, and replaces inline `{ lat: number; lng: number }` shapes across the codebase.
 
-**Code Review Reference:** Finding #3 in `docs/2026-03-03-code-review-inline-type-duplication.md`.
-
 ## Public API
 
 ### `GpsCoord`

@@ -847,12 +847,11 @@ describe('permission-checker', () => {
   });
 
   /**
-   * Tests for subscribePermissionChanges — the recorder app must learn
-   * about out-of-band permission flips (user toggling location in browser
-   * settings) without a page reload. See
-   * docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md
-   * (Issue 2). The subscription wires the PermissionStatus `'change'` event
-   * plus `document.visibilitychange` / `window.focus` fallbacks.
+   * Tests for subscribePermissionChanges: the recorder app must learn about
+   * out-of-band permission flips (user toggling location in browser settings)
+   * without a page reload. The subscription wires the PermissionStatus
+   * `'change'` event plus `document.visibilitychange` / `window.focus`
+   * fallbacks.
    */
   describe('subscribePermissionChanges', () => {
     // A minimal `PermissionStatus` fake. The production code attaches a

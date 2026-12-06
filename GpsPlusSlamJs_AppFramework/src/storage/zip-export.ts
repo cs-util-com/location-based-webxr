@@ -69,8 +69,6 @@ export type ZipContributorAddFile = (
  *    this by routing every `addFile` call through the prefix).
  *  - Tolerate an empty source (e.g. a session with no ref points) by
  *    returning `0` instead of throwing.
- *
- * @see 2026-05-03-appframework-vs-recorderapp-boundary-analysis.md — Iter 2.
  */
 export interface ZipExportContributor {
   /** Top-level subdirectory inside the ZIP (no leading or trailing `/`). */

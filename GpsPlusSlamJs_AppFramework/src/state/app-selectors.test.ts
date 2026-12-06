@@ -11,8 +11,6 @@
  * - Null/missing state returns correct fallback (null or empty array)
  * - Same state input → same output reference (memoization)
  * - Different state input with same relevant data → same output reference
- *
- * @see docs/2026-04-07-architecture-observations-consolidated.md §1
  */
 
 import { describe, it, expect } from 'vitest';

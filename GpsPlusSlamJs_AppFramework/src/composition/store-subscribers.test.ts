@@ -1625,7 +1625,6 @@ describe('wireStoreSubscribers', () => {
    * The onNewGpsLatLng callback enables live ref point button label updates
    * by forwarding raw lat/lng from each GPS event to the caller. This follows
    * the same optional callback pattern as onNewGpsPosition / onNewOdomPose.
-   * See: docs/2026-03-21-live-ref-point-button-plan.md, Change C.
    */
 
   it('calls onNewGpsLatLng with latitude and longitude of each new GPS event', () => {

@@ -16,7 +16,6 @@ import type { Vector3, Quaternion, Matrix4 } from 'gps-plus-slam-js';
  * poses are persisted as plain number arrays in JSON.
  *
  * @see ARPose for the object-form variant used in live AR tracking
- * @see 2026-03-03-code-review-inline-type-duplication.md Finding #6
  */
 export interface ArPoseTuples {
   readonly position: Vector3;

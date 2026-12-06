@@ -30,7 +30,7 @@ export const SUMMARY_MAX_LINE_CHARS = 40;
 /** The export's schema tag; bump it when a field changes meaning. */
 export const FRAME_EXPORT_SCHEMA = 'frame-export/1';
 
-/** Causes named in the on-screen summary: the three strongest. */
+/** How many causes the summary on screen names: the three strongest. */
 const SUMMARY_CAUSES = 3;
 /** Supported or provisional causes per run, with their raw counts. */
 const EXPORT_CAUSES = 3;

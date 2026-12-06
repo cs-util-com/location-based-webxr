@@ -14,8 +14,9 @@
 //
 // What counts as a pointer (the shapes the backlog used):
 //
-//  - "the <two or more lower-case words> <type>", where <type> is a document
-//    kind such as plan, followup, findings or review;
+//  - "the <two or more lower-case words> <type>", or one hyphenated word
+//    ("the bench-infra plan"), where <type> is a document kind such as
+//    plan, followup, findings or review;
 //  - "plan §<n>", in any case;
 //  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), and a dated
 //    name "<yyyy-mm-dd-hhmm>" standing alone.
@@ -24,7 +25,9 @@
 // whose title ends "- followup" by the docs naming convention; a type word
 // that describes the noun after it ("the summary map", "the plan
 // percentiles", from the DESCRIBED list); and the file name of a doc in the
-// tree, where the dated name goes on with "-<title>.md".
+// tree, where the dated name goes on with "-<title>.md". Such a file name
+// counts when no tracked file carries it: a link to a doc that is not here
+// is the same dead end as its title.
 //
 // Limits: only tracked files are read (a new file is seen once staged, as by
 // the sibling guards that list through `tracked-tree.js`); only text files of
@@ -53,12 +56,15 @@ const TYPES = 'plan|followup|follow-up|findings|review|notes|feedback|results|au
 // Nouns a type word can describe ("the summary map"): after one of them the
 // type word is an adjective, not the end of a document title.
 const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?';
-const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,})(${TYPES})\\b(?![ \\t]+(?:${DESCRIBED})\\b)`, 'g');
+const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,}|[a-z0-9]+-[a-z0-9-]+ )(${TYPES})\\b(?![ \\t]+(?:${DESCRIBED})\\b)`, 'g');
 const SECTION = /\bplan §/gi;
 // "plan 2026-09-23" or "plan 2026-09-28-0953", or a dated name standing
 // alone ("2026-09-26-2055 M3g", the title on the line before). A doc file
 // name in the tree goes on with "-<title>.md" and is not matched.
 const DATED = /\bplan \d{4}-\d{2}-\d{2}(?:-\d{4})?(?![\w-])|(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}(?![\w-])/gi;
+
+// A doc's file name, with or without its folder: "docs/2026-05-16-metrics-plan.md".
+const DOC_NAME = /(?<![\w-])(?:[\w.-]+\/)*\d{4}-\d{2}-\d{2}(?:-\d{4})?-[\w.-]+\.md\b/g;
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
 
@@ -97,14 +103,18 @@ export function isCleaned(file, cleaned) {
 }
 
 /**
- * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files.
+ * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files,
+ * and for every dated doc file name that no tracked file carries.
  *
  * @param {readonly string[]} files repo-relative paths
  * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
  * @param {(path: string) => string} read
+ * @param {readonly string[]} [tracked] every tracked path, to resolve doc
+ *   names against; `files` when left out
  * @returns {string[]}
  */
-export function scanCleaned(files, cleaned, read) {
+export function scanCleaned(files, cleaned, read, tracked = files) {
+  const known = new Set(tracked.map((path) => path.slice(path.lastIndexOf('/') + 1)));
   const hits = [];
   for (const file of files) {
     if (!TEXT.test(file) || !isCleaned(file, cleaned)) continue;
@@ -117,6 +127,10 @@ export function scanCleaned(files, cleaned, read) {
     }
     text.split('\n').forEach((line, index) => {
       for (const phrase of findDocPointers(line)) hits.push(`${file}:${index + 1}: ${phrase}`);
+      for (const [name] of line.matchAll(DOC_NAME)) {
+        if (known.has(name.slice(name.lastIndexOf('/') + 1))) continue;
+        hits.push(`${file}:${index + 1}: ${name} (not in the tree)`);
+      }
     });
   }
   return hits;
@@ -154,6 +168,13 @@ describe('private document pointers', () => {
         'the 2026-05-27 slice-collapse plan',
       ]);
       expect(findDocPointers('the defect the round-1 feedback reported')).toEqual(['the defect the round-1 feedback']);
+    });
+
+    // A file name of one hyphenated word is still a file name; one bare
+    // word ("the summary plan") is prose and stays out.
+    it('finds a title of one hyphenated word', () => {
+      expect(findDocPointers('per the bench-infra plan, the')).toEqual(['the bench-infra plan']);
+      expect(findDocPointers('keeps the summary plan small')).toEqual([]);
     });
 
     // A guard that flags ordinary prose gets worked around by rewording good
@@ -212,6 +233,22 @@ describe('private document pointers', () => {
         'Pkg/a.ts:2: the absolute orientation sensor plan',
       ]);
     });
+
+    // A doc file name is a path only when the doc is in the tree; a link
+    // to one that is not is the same dead end as a title, found later.
+    it('reports a dated doc name that no tracked file has', () => {
+      // Built at run time, so the outside-path guard sees no literal dead link.
+      const missing = ['2026-05-16', 'metrics-plan.md'].join('-');
+      const kept = ['2026-10-02-1551', 'kept-followup.md'].join('-');
+      const texts = {
+        'Pkg/a.ts': `// see \`docs/${missing}\` and\n// docs/${kept}\n`,
+        [`Pkg/docs/${kept}`]: '# kept\n',
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      expect(scanCleaned(Object.keys(texts), cleaned, (file) => texts[file])).toEqual([
+        `Pkg/a.ts:1: docs/${missing} (not in the tree)`,
+      ]);
+    });
   });
 
   it('the cleaned paths carry no pointer to a document outside the tree', () => {
@@ -219,6 +256,6 @@ describe('private document pointers', () => {
     // pointer when the sentence reads complete without it, or link the doc
     // when it is in this repository, by its path rather than such a title.
     const files = trackedFiles(...CLEANED.map(({ path }) => path));
-    expect(scanCleaned(files, CLEANED, readTracked)).toEqual([]);
+    expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
   });
 });

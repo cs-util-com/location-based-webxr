@@ -4,7 +4,7 @@
  * Controls timed playback of recorded sessions by dispatching actions
  * to a RecorderStore with delays derived from action timestamps.
  *
- * Key design decisions (from 2026-02-19-replay-mode.md):
+ * Key design decisions:
  * - Cancellable async loop with AbortController for pause/resume
  * - Speed factor as a mutable variable, changeable mid-playback
  * - extractActionTimestamp explicitly returns null for depthSample

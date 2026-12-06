@@ -6,8 +6,7 @@
  * directly so that:
  *   - Apps need only one direct npm dependency (the framework). The core is
  *     declared as a regular `dependency` of the framework, so every package
- *     manager installs it automatically — see
- *     2026-05-01-app-single-package-dep-analysis.md (Option C).
+ *     manager installs it automatically.
  *   - The framework can curate which core symbols are part of the public app
  *     surface, providing a real architectural boundary.
  *   - Coordinated releases only need to update the framework's dependency range,

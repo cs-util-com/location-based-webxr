@@ -6,8 +6,6 @@
  * These tests verify that action persistence, filtering, error handling,
  * and per-instance action indexing behave identically to the original
  * implementation.
- *
- * @see docs/2026-04-07-architecture-observations-consolidated.md §4
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';

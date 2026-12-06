@@ -20,8 +20,7 @@ export {
 export { type DiagnosticNote, recordDiagnostic } from './diagnostics-action.js';
 
 // --- tracking-slice (AR tracking state machine; ports the AR-tracking
-//     state machine that previously lived in `ar/tracking-state.ts` — see
-//     P2 step 2 in 2026-05-07-csharp-features-not-yet-ported.md). ---
+//     state machine that previously lived in `ar/tracking-state.ts`). ---
 export {
   type TrackingPhase,
   type TrackingSliceState,
@@ -275,8 +274,7 @@ export {
   selectFrameTilesInWebXR,
 } from './app-selectors.js';
 
-// --- tracking-quality (Phase A of
-//     docs/2026-05-16-tracking-quality-metrics-plan.md) ---
+// --- tracking-quality ---
 export {
   trackingQualityReducer,
   createTrackingQualityListenerMiddleware,
