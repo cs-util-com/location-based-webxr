@@ -97,3 +97,13 @@ add after a surprise.
 - Rule: a float's width is capped by the room its neighbours need
   (`min(size, 100% - room)`), and the layout test runs at the narrowest
   phone the page supports.
+
+## A count taken when an async job starts goes stale inside the job
+
+- Download all counted the pairs not yet measured when it started, then
+  awaited the read-back of the stored photos, which drops a photo the
+  browser no longer holds. The zip packed the smaller plan while the count
+  still named the dropped pair. A random-action property found it on one
+  seed in a few thousand runs.
+- Rule: state an async job counts at its start is taken again when an
+  action the job itself awaits changes what it counts.

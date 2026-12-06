@@ -664,7 +664,24 @@ const planCase =
     ) {
       s.runZip = { phase: "idle", text: "", missing: 0, done: 0 };
     }
+    // A zip in preparation packs the plan as it stands once Download all has
+    // read the stored photos back, which drops a lost one: when a pair goes,
+    // its counts are taken again, so they never name a pair the plan lacks.
+    if (s.runZip.phase === "preparing" && droppedPair(before, next)) {
+      const p = measureProgress(s);
+      s.runZip = {
+        ...s.runZip,
+        missing: p.total - p.done - p.failed,
+        done: p.done,
+      };
+    }
   };
+
+/** A ready pair of `before` is not one of `next`. */
+function droppedPair(before: RunPlan, next: RunPlan): boolean {
+  const keys = planResultKeys(next);
+  return [...planResultKeys(before).keys()].some((k) => !keys.has(k));
+}
 
 /** Drops the stored ids and results the plan no longer names. */
 function keepNamed(s: Draft): void {

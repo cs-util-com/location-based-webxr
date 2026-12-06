@@ -13,6 +13,7 @@ import {
   logText,
   measureProgress,
   nextMeasureKey,
+  planResultKeys,
   type FeatureMatchAction,
   type FeatureMatchState,
 } from "./feature-match-slice";
@@ -418,6 +419,43 @@ describe("Download all", () => {
       done: 0,
     });
     expect(run([A.planMoved(3)], saved).runZip.phase).toBe("saved");
+  });
+
+  // Why: Download all reads the stored photos back after it starts, and a
+  // photo the browser no longer holds is dropped then; the zip packs the
+  // plan as it stands after that. Counts kept from the start would name a
+  // pair the plan no longer has, so the end view would say the saved zip
+  // lacks a result no measuring can bring.
+  it("recounts a zip in preparation when a lost photo drops a pair", () => {
+    const going = run([A.runZipStarted()], withPair());
+    const lost = run([A.planShotLost("light-s1/L1")], going);
+    expect(lost.busy).toBe("saving");
+    expect(lost.runZip).toEqual({ ...going.runZip, missing: 0, done: 0 });
+    // A move changes no pair: the counts from the start stay.
+    expect(run([A.planMoved(3)], going).runZip).toEqual(going.runZip);
+  });
+
+  // Why: a result done when the zip started and then dropped with its
+  // photo would leave `done` too high, so the full zip offered once
+  // measuring ends would count one result too few.
+  it("recounts the results done when a lost photo drops a measured pair", () => {
+    const measured = run(
+      [
+        A.restoreFinished({ stored: [], results: {}, log: [] }),
+        shot("light-s1/L3", "p3"),
+      ],
+      withPair(),
+    );
+    const keys = [...planResultKeys(measured.plan).keys()];
+    const both = run(
+      keys.map((key) => A.resultStored({ key, text: "ok" })),
+      measured,
+    );
+    const going = run([A.runZipStarted()], both);
+    expect(going.runZip).toMatchObject({ missing: 0, done: keys.length });
+    const lost = run([A.planShotLost("light-s1/L3")], going);
+    expect(lost.runZip.done).toBe(measureProgress(lost).done);
+    expect(lost.runZip.done).toBeLessThan(keys.length);
   });
 });
 
