@@ -49,3 +49,23 @@ lets through (those are in
 - **How to close it:** drop the row, or keep it and drop the earlier
   check, so one place says it.
 - **Tests:** the existing IHDR refusals still pass.
+
+## The property sweep holds the PNG colour type and the JPEG kind fixed
+
+- **Status: open.**
+- **What:** `pngArb` in `src/editor/picture-metadata.property.test.ts`
+  builds every PNG with `pngWith`, which writes colour type 6 at 8 bits
+  and no palette. So `PNG_BY_COLOUR` is only read at colour type 6, and
+  the `PLTE`, `hIST` and palette `tRNS` rules are never reached by the
+  sweep. `jpegArb` never sets `progressive`, so `SOF2` and the
+  progressive scan shapes are swept by one example test only.
+- **Why it matters:** the file's docblock says it sweeps the parameters
+  the conclusions rest on, and the colour type is the parameter four
+  rules read. The unit tests in `picture-metadata.test.ts` read every
+  `PNG_BY_COLOUR` row and the palette ceilings, so this is a gap in
+  coverage, not a known leak.
+- **How to close it:** give `pngWith` options for the colour type, bit
+  depth and a palette (with `hIST` and a palette `tRNS`), and sweep them
+  in `pngArb`; sweep `progressive` in `jpegArb`.
+- **Tests:** the sweeps keep taking every legal layout unchanged and
+  refusing every one with metadata.
