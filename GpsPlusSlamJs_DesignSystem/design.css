@@ -14,9 +14,7 @@
    shadows carry the edges), orange accent #f2971f rationed to strip/
    engaged, brand red for the failure family, Corbel-then-Noto-Sans
    stack 500 uppercase at the atom boundary, rounded shapes, carved
-   slider groove. Decision log: the private repo's
-   docs/2026-08-27-0614-design-system-extension-plan.md and
-   docs/2026-08-27-1914-design-system-adoption-plan.md.
+   slider groove.
    ========================================================== */
 @layer reset, tokens, base, atoms, screen;
 
