@@ -3,7 +3,7 @@
 ## Purpose
 
 The light settings the owner tunes in OsmDemo's light dialog (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-2140-osm-demo-light-settings-dialog-plan.md`):
+the osm demo light settings dialog plan):
 
 - the noon surface gain's ramp (maximum, start and full elevation);
 - the sky light on buildings;

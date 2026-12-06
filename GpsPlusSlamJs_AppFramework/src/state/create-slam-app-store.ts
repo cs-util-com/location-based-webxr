@@ -13,8 +13,6 @@
  * This is the framework's ONLY store factory (the legacy
  * `createRecorderStore`/`store.ts` it replaced moved out in Iter 1D); the
  * core library's license error messages point here as the remediation.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md — Iter 1
  */
 
 import {
@@ -294,8 +292,6 @@ export interface SlamAppStoreOptions<
   /**
    * Optional overrides for the tracking-quality reporter
    * (matrix-history size, residual window, thresholds, etc.).
-   *
-   * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-16-tracking-quality-metrics-plan.md
    */
   trackingQualityOptions?: Partial<TrackingQualityOptions>;
 
@@ -331,8 +327,6 @@ export interface SlamAppStoreOptions<
    * opt-in action at all, so faithful replay depends on the replaying consumer
    * passing `false` — which `RecorderApp`'s replay mode does (see
    * `replay-mode.ts`).
-   *
-   * @see GpsPlusSlamJs_Docs/docs/2026-06-26-0701-stage0-field-collection-and-enablement.md
    */
   enableCompassColdStartOverride?: boolean;
 
@@ -362,8 +356,6 @@ export interface SlamAppStoreOptions<
    * combo itself lives in the library (single boolean crosses the boundary).
    * Default `false` ⇒ byte-identical. The action persists into recordings, so
    * replays/censuses can attribute. Keep OFF for §6a calibration recordings.
-   *
-   * @see GpsPlusSlamJs_Docs/docs/2026-07-19-0813-compass-experiment-recorder-enablement-plan.md
    */
   enableCompassExperiment?: boolean;
 
@@ -568,7 +560,7 @@ export function createSlamAppStore<
   // after the trigger unwinds, so the opt-in is a top-level dispatch persisted
   // AFTER setZeroPos — correct replay order by construction, no `queueMicrotask`
   // / re-entrancy guard to hand-maintain. See `slam-app-store-listener.ts` and
-  // GpsPlusSlamJs_Docs/docs/2026-06-28-0751-subscriber-dispatch-persistence-ordering-plan.md.
+  // the subscriber dispatch persistence ordering plan.
   // The five boolean opt-ins share one shape — an options flag, the gpsData
   // field that records it, and the library action that sets it — so they are
   // one table row each: adding a compass toggle means adding a row (plus its

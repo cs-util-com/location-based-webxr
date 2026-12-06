@@ -6,10 +6,6 @@ One-line: turn "the camera saw this printed code eight times over three
 minutes" into one geo pose a later visitor can relocalize against — or into an
 honest refusal.
 
-Decision record:
-`GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
-§3 M-C (DEC-4; DEC-3 superseded by the owner on 2026-10-02, see below).
-
 ## Public API
 
 - `DEFAULT_MAX_FIXED_ROTATION_SPREAD_DEG`, `DEFAULT_RECENCY_HALF_LIFE_S` —

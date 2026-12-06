@@ -7,7 +7,7 @@ quizzes in order, and FREE blocks, which stand in the world at a local pose
 in the station's frame (`tour-blocks.ts`) while their station is shown. A
 station may have no children: an automatic station only groups what was
 placed there, and finding it completes it. Design:
-`GpsPlusSlamJs_Docs/docs/2026-10-25-0845-station-blocks-model-proposal-design.md`.
+the station blocks model proposal design.
 
 ## Public API
 

@@ -22,8 +22,6 @@
  * import; dev.to accepts `canonical_url` on article creation; X has no free
  * API tier for new developers, so the composer is prefilled and a human
  * presses Post.
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /**

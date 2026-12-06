@@ -5,9 +5,7 @@
 Step 2's link check (polish round M2, the owner's A13/A16): the plain-language
 line under the pasted link, which failures still go on to printing (marked
 "not verified yet"), and the light re-check the print step runs before the
-PDF. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-11-0049-tour-viewer-polish-round-plan.md`
-(§2a M2).
+PDF.
 
 ## Public API
 

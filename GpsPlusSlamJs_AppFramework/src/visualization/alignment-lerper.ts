@@ -10,8 +10,6 @@
  * convergence in ~0.3 s at 60 fps).
  *
  * The first target is applied instantly (no animation from identity).
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-03-21-user-feedback.md Issue 4
  */
 
 import * as THREE from 'three';

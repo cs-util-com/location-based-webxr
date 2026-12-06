@@ -3,12 +3,12 @@
 ## Purpose
 
 The one owner of the codes while authoring (code book refactor plan
-`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`,
+the tour viewer code book refactor plan,
 M4a; the M2 milestone review's #1): the code in hand, its measurement, the
 visit's sighting of it, the visit's latest sighting of every stored code,
 and the levels a Finish of this page wrote. Every creator module reads and
 writes these through it. Since the debug-captures plan
-(`GpsPlusSlamJs_Docs/docs/2026-10-20-1159-debug-captures-and-codes-in-store-plan.md`,
+(the debug captures and codes in store plan,
 M3a) it is a FACADE over the page's store with the same API: the tour's
 codes are the tour document's (`tour-document.ts` `codes`: the code book,
 `code-book.ts`, whose rules its reducers apply, and the hosted texts held

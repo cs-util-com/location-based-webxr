@@ -146,7 +146,7 @@ Removed in surface-reduction step 3 (zero consumers): `getLiveCss3dManager()` an
 
 ## Internal State
 
-- `activeSession` — the per-session `ArSessionHandle`, and since **Stage 3** of the [staged ArSession refactor](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-18-2045-webxr-session-arsession-handle-refactor-plan.md) the module's ONLY mutable. Owns this session's clusters:
+- `activeSession` - the per-session `ArSessionHandle`, and since **Stage 3** of the staged ArSession refactor the module's ONLY mutable. Owns this session's clusters:
   - `sceneGraph` (Stage 3): `renderer` (THREE.WebGLRenderer), `scene` (with lights, GPS world frame), `camera` (child of the arpose node; the handle keeps no reference to arpose itself — it stays at identity during live sessions and lives purely in the scene graph; replay's arpose is owned by `replay-scene.ts`), `arWorldGroup` (transformed by alignment), and the CSS3D manager `css3d`.
   - `xrSession` (Stage 3) — the current XRSession; `latestArPose` (Stage 3) — most recent raw AR pose, updated every frame; `onFrame` (Stage 3) — the per-frame host callback.
   - The resolved crash-isolation options, the session-end pair (`onSessionEnd` callback + `endRequestedByApp` discriminator), and the frame diagnostics (`lastFrameTime`, `latestCameraTexture`/width/height, camera-access log latches) — Stage 0.
@@ -212,7 +212,7 @@ Unit tests in `webxr-session.test.ts` cover:
 - Null-safety regression test
 - DOM overlay root binding
 - `hit-test` is off by default and added as an _optional_ feature only when `requestHitTest: true`
-- `depth-sensing` (cpu-optimized) is requested when **either** `enableDepthSensingFeature` **or** `requestDepthOcclusion` is set — requested exactly once when both are, with no conflict/throw (grid sampler + live occluder are two consumers of one cpu-optimized stream). Live-occluder Iter 1, [2026-06-14-0009-webxr-depth-occlusion-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-14-0009-webxr-depth-occlusion-plan.md) §6/§8.
+- `depth-sensing` (cpu-optimized) is requested when **either** `enableDepthSensingFeature` **or** `requestDepthOcclusion` is set - requested exactly once when both are, with no conflict/throw (grid sampler + live occluder are two consumers of one cpu-optimized stream).
 
 **`extractPoseFromViewer()`:**
 

@@ -41,7 +41,7 @@ interface RawDeviceOrientation {
 ## Invariants & Assumptions
 
 - Geolocation API available (`navigator.geolocation`)
-- `watchPosition` options are Android-tuned (see [docs/2026-05-20-android-altitude-accuracy-audit.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-20-android-altitude-accuracy-audit.md), R1):
+- `watchPosition` options are Android-tuned:
   - `enableHighAccuracy: true` — forces GNSS instead of Wi-Fi / cell triangulation (required for non-null `altitudeAccuracy` on Android)
   - `maximumAge: 5000` — allow reuse of fixes up to 5 s old; avoids spurious TIMEOUT errors on weak-fix devices
   - `timeout: 15000` — gives a cold GNSS chip enough time for a satellite lock

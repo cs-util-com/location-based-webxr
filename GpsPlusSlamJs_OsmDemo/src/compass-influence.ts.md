@@ -128,7 +128,7 @@ DEC-Y12 live-diagnostics readout (target vs applied weight and trust phase).
   forwards the callback. Dispatch order carries no precedence — the library
   derives its config from final state, and no combo is dispatched that could
   overwrite a standalone setting.
-- `GpsPlusSlamJs_Docs/docs/2026-08-16-1123-ar-elevation-and-compass-controls-plan.md`
+- the ar elevation and compass controls plan
   §3 — DEC-E2 and the analysis this module implements.
 
 ## The mapping moved to the framework (2026-09-02)

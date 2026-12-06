@@ -6,7 +6,7 @@ The visitor's story panel (tour kit plan K4, §4.2): plays a found station's
 scene (`scene-player.ts`) in the DOM overlay with its media and captions,
 the tap to continue, the timed advance, scene choices, and ONE story at a
 time. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 What each kind shows, and which files it reads, lives in `item-card.ts`; this
 panel is its host: when a step starts and stops, the sound, the stage, the

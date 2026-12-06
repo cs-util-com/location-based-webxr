@@ -5,9 +5,7 @@
  * `PlaneGeometry`, per-tile `MeshBasicMaterial` with the frame's image
  * as its texture).
  *
- * Part of F3 of
- * [2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md):
- * gives the operator a visible 3D breadcrumb of what the camera
+ * Gives the operator a visible 3D breadcrumb of what the camera
  * already captured along the recording path so they can spot bad
  * tracking quality during live recording and audit coverage during
  * replay.
@@ -21,7 +19,7 @@
  * (`arWorldGroup`, which receives the alignment matrix). Parenting at
  * the scene root instead leaves tiles East/North axis-swapped and
  * detached from alignment — see
- * `GpsPlusSlamJs_Docs/docs/2026-06-12-1628-frame-tile-visualizer-frame-check-followup.md`
+ * the frame tile visualizer frame check followup
  * and the hit-test-reticle / occupancy-cube entries in lessons-learned.
  * (Step 5.7a-2 deleted the legacy `framesInScene` slice +
  * `add-2d-image-listener` mirror — the selector is now the sole source.)

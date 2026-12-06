@@ -3,9 +3,7 @@
 How the globe's global maps (the night lights, the clouds' preview and
 the four pieces of their full map, the first look's two halves) are
 fetched: decoded off the main thread where the browser can, so the cloud
-maps (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`,
-M1 and §18) do not stall a frame as the flight starts.
+maps do not stall a frame as the flight starts.
 
 ## Public API
 

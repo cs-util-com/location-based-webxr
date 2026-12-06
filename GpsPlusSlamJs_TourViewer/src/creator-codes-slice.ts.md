@@ -3,7 +3,7 @@
 ## Purpose
 
 The `creatorCodes` slice of the page's store (debug-captures plan
-`GpsPlusSlamJs_Docs/docs/2026-10-20-1159-debug-captures-and-codes-in-store-plan.md`,
+the debug captures and codes in store plan,
 M3a): the creator's code state that belongs to the page or to the running
 AR visit, never to the tour - the code in hand, its fresh measurement, the
 visit's sighting of it and the visit's latest sighting of every stored

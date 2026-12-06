@@ -9,7 +9,7 @@ carrying the two review-ordered guardrails and the deferred negative cache.
 ## Public API
 
 - The measured vote geometry (authoring plan 2026-09-28-0953, M0b/M0c/M2a;
-  [results](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-1433-viewer-vote-strength-results.md)):
+  results):
   `VIEWER_VOTE_BASELINE_M = 30` (ring radius in the code's plane),
   `VIEWER_VOTE_COUNT = 16` (votes per lock and per keep-alive fix at full
   strength; owner decision D13 on M2a's count lever: 8 left the code

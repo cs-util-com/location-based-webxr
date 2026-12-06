@@ -304,9 +304,9 @@ Permissions are requested in the **SETUP** state before entering AR:
 
 When `isWebXRSupported()` returns `false` (desktop browsers **and iOS**, where browsers do not provide `immersive-ar` at all), the app automatically switches to a **Replay Mode** — no dead-end. The setup modal is replaced with a replay-focused UX for loading and replaying previously recorded sessions in an interactive 3D visualization. This enables desktop-based debugging, UX verification, and parameter tuning without an AR device.
 
-To avoid leaving mobile users confused about why recording is unavailable, a prominent **unsupported-platform notice** (`#unsupported-platform-notice`, revealed by `showUnsupportedPlatformNotice()`) explains the cause (the browser lacks the AR camera tracking the recorder needs — notably iOS) and the fix (open the app in **Chrome on Android** with ARCore), while making clear that replay still works on the current device (D1, [docs/2026-06-16-2053-team1-user-feedback.md](../GpsPlusSlamJs_Docs/docs/2026-06-16-2053-team1-user-feedback.md)). **Recording is supported only on Chromium-based browsers on Android with WebXR `immersive-ar` (ARCore).**
+To avoid leaving mobile users confused about why recording is unavailable, a prominent **unsupported-platform notice** (`#unsupported-platform-notice`, revealed by `showUnsupportedPlatformNotice()`) explains the cause (the browser lacks the AR camera tracking the recorder needs - notably iOS) and the fix (open the app in **Chrome on Android** with ARCore), while making clear that replay still works on the current device. **Recording is supported only on Chromium-based browsers on Android with WebXR `immersive-ar` (ARCore).**
 
-For the full design investigation, code analysis, and alternatives considered, see [docs/2026-02-19-replay-mode.md](../GpsPlusSlamJs_Docs/docs/2026-02-19-replay-mode.md).
+For the full design investigation, code analysis, and alternatives considered, see the replay mode notes.
 
 ### Design Decisions
 
@@ -1359,7 +1359,7 @@ const deviceRotation = eulerToQuaternion(
 
 ### Phase 7: Replay Mode
 
-See the detailed implementation checklist in [docs/2026-02-19-replay-mode.md](../GpsPlusSlamJs_Docs/docs/2026-02-19-replay-mode.md#implementation-checklist). Covers: WebXR detection → REPLAY_SETUP, session browser UI, replay scene, replay engine, store wiring, and unit tests.
+The implementation covers: WebXR detection → REPLAY_SETUP, session browser UI, replay scene, replay engine, store wiring, and unit tests.
 
 ---
 

@@ -8,8 +8,6 @@
  * when the recording slice is in recording state. The whitelist is supplied
  * by the store factory and derived from the actual slices, never hand-typed
  * here.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-07-architecture-observations-consolidated.md §4
  */
 
 import type { Middleware, UnknownAction } from '@reduxjs/toolkit';
@@ -257,7 +255,6 @@ export function createPersistenceMiddleware(
   // created the state it depends on and is dropped on replay — a silent,
   // replay-only failure. We warn ONCE (per instance) to turn that into a loud
   // dev-time signal even if the listener-middleware convention is bypassed.
-  // See GpsPlusSlamJs_Docs/docs/2026-06-28-0751-subscriber-dispatch-persistence-ordering-review.md.
   let dispatchDepth = 0;
   let hasWarnedReentrant = false;
 

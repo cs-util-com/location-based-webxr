@@ -16,7 +16,6 @@
  * - pose error, and the fraction of frames inside each candidate tolerance,
  * - zxing decode time on this machine per capture size (a laptop, not a phone).
  * The gate tests in `qr-zxing-oracle.test.ts` take their tolerances from here.
- * Results: GpsPlusSlamJs_Docs/docs/2026-09-23-0104-qr-zxing-synthetic-sweep-findings.md.
  */
 
 import { describe, expect, it } from 'vitest';

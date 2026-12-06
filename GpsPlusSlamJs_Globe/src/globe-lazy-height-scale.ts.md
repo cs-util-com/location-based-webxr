@@ -9,7 +9,7 @@ of `heightScale`: a new `EllipsoidRegion` and `OBB` per node, and the tree is
 never pruned. The frame-hitch recorder counted 6,614 nodes at the first E step
 of one descent and 19,926 at the last; at 5-14 us a node that is one long
 frame per step (perf plan
-[2026-10-03-2017](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md)
+the globe zoom frame hitches performance plan
 H1, PERF-2b option A, DEC-PERF-4).
 
 ## Public API

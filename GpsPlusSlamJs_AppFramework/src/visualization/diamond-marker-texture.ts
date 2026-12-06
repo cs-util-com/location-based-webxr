@@ -24,7 +24,7 @@
  * then — a settled marker costs no upload. Tolerates a null 2D context
  * (jsdom, no canvas backend): the texture exists, `apply` returns false,
  * `dispose` is safe. Plan:
- * `GpsPlusSlamJs_Docs/docs/2026-09-05-2138-hud-diamond-entrance-animation-plan.md`
+ * the hud diamond entrance animation plan
  * (M2).
  *
  * @see diamond-marker-texture.ts.md

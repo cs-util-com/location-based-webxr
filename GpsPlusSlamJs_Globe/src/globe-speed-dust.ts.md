@@ -4,14 +4,13 @@ Speed dust: streaks that pour past the camera, faster and longer the faster
 it flies, so the user feels how fast the flight rushes at the Earth. Behind
 the globe lab's `dust=1`.
 
-Source: round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-10-08-2345-globe-round-3-owner-feedback-plan.md`
-(D1, DEC-R3-2). The owner (2026-10-08) found the first dust (a world-fixed
-field, `globe-space-dust.ts`, round 2's R5) buggy and ugly: it clumped over
-the city when he zoomed back out (a box that grows with the altitude never
-wrapped a single point) and carried no sense of speed (its screen motion
-was speed over altitude, nearly constant on a logarithmic descent). He
-asked for a screen-space effect tied to the speed in metres per second.
+The first dust (2026-10-08, a world-fixed
+field, `globe-space-dust.ts`) was buggy and ugly: it clumped over
+the city when the camera zoomed back out (a box that grows with the
+altitude never wrapped a single point) and carried no sense of speed (its
+screen motion was speed over altitude, nearly constant on a logarithmic
+descent). The replacement is a screen-space effect tied to the speed in
+metres per second.
 
 ## Public API
 

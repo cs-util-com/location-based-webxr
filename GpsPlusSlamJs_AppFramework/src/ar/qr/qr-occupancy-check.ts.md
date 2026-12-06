@@ -2,7 +2,7 @@
 
 **Purpose:** Pure geometry self-check that uses the depth-built occupancy grid as
 a "physical sanity oracle" for a solved QR pose — Phase 4 / §7 of the
-[QR-code detection & tracking plan](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-15-0806-qr-code-detection-tracking-plan.md).
+QR-code detection & tracking plan.
 Because the encoded QR size scales `tvec` linearly (see
 [qr-pose.ts.md](qr-pose.ts.md)), a wrong size puts the solved center off the real
 surface; this check catches that.

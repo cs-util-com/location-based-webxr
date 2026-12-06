@@ -63,7 +63,7 @@ intrinsics, cameraPose })`. Rotation no longer inherits per-corner depth noise.
   outlier-rejected pose), else the raw frame pose. `recordDetection` runs first,
   so the window already includes the current frame. The ring keeps the RAW poses —
   the filtered pose is never written back. See
-  [2026-06-16-0858-qr-pose-stabilization-sliding-window-followup.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-16-0858-qr-pose-stabilization-sliding-window-followup.md).
+  the qr pose stabilization sliding window followup.
 - Fully injected → unit-testable without WebXR / camera / depth.
 
 ## Tests

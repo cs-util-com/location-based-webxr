@@ -7,7 +7,7 @@
  * handful in the example-based suite. Property testing fuzzes both, which is
  * the strongest guard against a frame regression like the original
  * alignment-frame bug
- * (gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md)
+ * (the gps anchor alignment frame bug)
  * sneaking back in.
  *
  * The alignment arbitrary mirrors the real alignment matrix: a RIGID

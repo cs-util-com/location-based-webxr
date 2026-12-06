@@ -5,8 +5,6 @@
  * `recording-slice`. It moved into the recorder app in Iter 1D of the
  * AppFramework/RecorderApp boundary migration so the framework's recording
  * lifecycle slice has nothing scenario-specific in it.
- *
- * @see ../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md — Iter 1D
  */
 
 import { describe, it, expect } from 'vitest';

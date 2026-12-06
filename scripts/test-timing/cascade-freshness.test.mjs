@@ -42,7 +42,7 @@ describe('assessCascadeFreshness', () => {
       cascadeSha: SHA,
       shaKnown: true,
       changedSince: [
-        'GpsPlusSlamJs_Docs/docs/2026-08-15-1550-summary-and-followups.md',
+        'docs/summary-and-followups.md',
         'README.md',
       ],
     });

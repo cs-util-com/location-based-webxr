@@ -20,8 +20,6 @@
  *     tags: webxr, gps
  *     slug: why-outdoor-webxr-drifts
  *     -->
- *
- * Plan: GpsPlusSlamJs_Docs/docs/2026-08-20-0555-marketing-content-automation-plan.md
  */
 
 /**

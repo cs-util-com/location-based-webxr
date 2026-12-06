@@ -19,7 +19,7 @@
  *    all not to test against it.
  *
  * @see osm-geometry.ts.md
- * @see GpsPlusSlamJs_Docs/docs/2026-07-28-0624-osm-h3-affordance-index-plan.md §4.2.1
+ * @see the osm h3 affordance index plan
  */
 
 import { describe, it, expect } from "vitest";

@@ -12,9 +12,6 @@ deploys on merge). Two jobs:
   site behaves exactly as the previous assets-only deployment.
   See `src/site-worker.ts.md`.
 
-Plan and decisions:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-26-2145-drive-cors-proxy-worker-plan.md`.
-
 ## Develop & test
 
 ```bash

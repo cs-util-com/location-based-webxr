@@ -3,7 +3,7 @@
 ## Purpose
 
 The page-level flow state and the copy derived from it (flows plan M1,
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-07-2259-tour-viewer-creator-and-visitor-flows-plan.md`).
+the tour viewer creator and visitor flows plan).
 The AR status line is the visitor's only feedback during a session
 (`#error` sits outside the DOM overlay), so its composition lives here,
 DOM-free and string-exact under test, instead of inline in `main.ts`.

@@ -18,7 +18,7 @@ Visualizes GPS events as 3D markers during recording and replay. Shows three typ
 
 ### GpsEventVisualizer Class
 
-- `setZeroRef(zero: LatLong): void` — record that a GPS origin exists. This is a **readiness gate only**: `addGpsEvent` refuses to add markers until a zero is set. It is **NOT** used for any coordinate math — `gpsCoords` arrive already converted to metres-from-origin by the library reducer (`rawGpsPointToGpsPoint` → `calcRelativeCoordsInMeters`), frozen at record time. Consequently a stale or changed zero on this visualizer can **not** offset existing markers (contrast `RefPointVisualizer`, whose `zeroRef` IS load-bearing for lat/lon → metres conversion). See the [state-outside-store audit](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-18-1846-state-outside-store-audit.md) F2.
+- `setZeroRef(zero: LatLong): void` - record that a GPS origin exists. This is a **readiness gate only**: `addGpsEvent` refuses to add markers until a zero is set. It is **NOT** used for any coordinate math - `gpsCoords` arrive already converted to metres-from-origin by the library reducer (`rawGpsPointToGpsPoint` → `calcRelativeCoordsInMeters`), frozen at record time. Consequently a stale or changed zero on this visualizer can **not** offset existing markers (contrast `RefPointVisualizer`, whose `zeroRef` IS load-bearing for lat/lon → metres conversion).
 - `getZeroRef(): LatLong | null` — return the readiness-gate value (null until set).
 - `addGpsEvent(gpsCoords: [x,y,z], odomPos: [x,y,z], accuracy?: GpsEventAccuracy): void` — add markers for a GPS event.
   - When `accuracy` is omitted (recording mode), the yellow raw-GPS marker is a fixed 4 cm sphere at opacity 0.3 (legacy behaviour, all existing call sites unchanged).
@@ -58,7 +58,7 @@ export const gpsEventVisualizer: GpsEventVisualizer;
 
 ## Marker Sizing
 
-> **Sizes halved 2026-06-16 (D5).** The raw-GPS / fused / snapshot debug spheres were shrunk (`GPS_MARKER_RADIUS` 0.08 → **0.04**, `SNAPSHOT_MARKER_RADIUS` 0.1 → **0.05**) so they stop cluttering the AR scene and hiding the ref-point markers — which, in the RecorderApp, grow to double instead (`ref-point-visualizer.ts`). This framework constant renders in **both live recording and replay**, so replays of older recordings also show the smaller debug spheres (intended and accepted; a plain constant change, no live-vs-replay flag). See [`2026-06-16-2053-team1-user-feedback.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-16-2053-team1-user-feedback.md) D5.
+> **Sizes halved 2026-06-16.** The raw-GPS / fused / snapshot debug spheres were shrunk (`GPS_MARKER_RADIUS` 0.08 → **0.04**, `SNAPSHOT_MARKER_RADIUS` 0.1 → **0.05**) so they stop cluttering the AR scene and hiding the ref-point markers - which, in the RecorderApp, grow to double instead (`ref-point-visualizer.ts`). This framework constant renders in **both live recording and replay**, so replays of older recordings also show the smaller debug spheres (intended and accepted; a plain constant change, no live-vs-replay flag).
 
 - **Cyan fused** and **red snapshot** spheres: fixed radius (4 cm / 5 cm), identity scale, opacity 0.3 / 0.5. Geometry is `SphereGeometry` with 12 segments; `MeshBasicMaterial` is transparent with `depthWrite: false` to prevent z-fighting.
 - **Yellow raw-GPS** sphere has two rendering modes:
@@ -109,7 +109,7 @@ Unit tests in `gps-event-markers.test.ts`:
 - `setZeroRef / getZeroRef` — verify zero reference storage.
 - `setSceneSource` — markers land in the override scene while the live getters are null (replay), `null` restores the live default, `clearAll` removes from the override scene.
 - `addGpsEvent` — marker creation, colors, placement, guard checks.
-- `addGpsEvent accuracy-aware ellipsoid (§3)` — non-uniform scale on the raw marker, defensive fallback on missing/non-positive accuracy, lowered opacity, `renderOrder = -1`, cyan/red unaffected. See [`2026-05-19-investigate-rec31-altitude-drop.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-19-investigate-rec31-altitude-drop.md) §3 for the motivation.
+- `addGpsEvent accuracy-aware ellipsoid` - non-uniform scale on the raw marker, defensive fallback on missing/non-positive accuracy, lowered opacity, `renderOrder = -1`, cyan/red unaffected.
 - `scene-graph propagation` — world position via `arWorldGroup.matrix`.
 - `setVisible`: hides/shows all three marker types, later-added markers get no mesh while off (and do not pop into view), and `clearAll` restores visibility (replay safety). The `markers switched off` describe pins that no mesh is allocated while off, the snapshot positions still come back, a later show builds only the markers added after it, and `clearAll` forgets the snapshot positions.
 - `clearAll` — cleanup and disposal.

@@ -6,9 +6,8 @@ The running AR visit's per-moment alignments for the creator (owner
 decision D33): each object placed or moved, the code measured and each
 sighting of the code in hand is settled through the first mature alignment
 after its own moment (`visit-alignment-picks.ts`), not the drifted end one.
-Split out of `creator-setup.ts` unchanged in the code book refactor plan's
-M2 (`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`);
-M4 makes the sightings per code, and this is where they will live.
+Split out of `creator-setup.ts` unchanged. Once sightings are kept per
+code, this is where they will live.
 
 ## Public API
 

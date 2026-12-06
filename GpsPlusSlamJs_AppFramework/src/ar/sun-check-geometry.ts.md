@@ -3,7 +3,7 @@
 ## Purpose
 
 The pure geometry of the AR sun check (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-24-0100-ar-sun-overlay-heading-check-plan.md`,
+the ar sun overlay heading check plan,
 M1): the real sun's direction in the GPS world, a camera's centre ray, and
 the sighting's error split into HEADING and ELEVATION. No three.js; the
 marker's vertex shader has its JS twin here.

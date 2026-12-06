@@ -6,7 +6,7 @@ The Tour Viewer's editor page, for a computer (and a phone without AR):
 open a tour zip, a link or the example, edit its stations, pins, photos
 and other blocks in the 3D view on the globe, and save the tour back into
 its file or as a copy. Design and decisions:
-`GpsPlusSlamJs_Docs/docs/2026-10-13-0832-tour-desktop-editor-and-scan-data-design.md`
+the tour desktop editor and scan data design
 (§5, §9). The page has no 2D map: the 3D view is the editor, and where it
 cannot open a page says so (`#view3d-failed`).
 

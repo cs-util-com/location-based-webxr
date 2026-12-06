@@ -3,7 +3,7 @@
 ## Purpose
 
 Zebra crossings from the map (city objects plan
-`GpsPlusSlamJs_Docs/docs/2026-11-07-2315-city-objects-and-roofscape-into-library-plan.md`,
+the city objects and roofscape into library plan,
 M4b; the O3 lab's look, chosen by the owner). Stripes run along every
 zebra-marked crossing way, and across the road under every zebra-marked
 crossing node that no striped way passes through. Nothing is invented: a

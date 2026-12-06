@@ -7,7 +7,7 @@ sources: four from B (`school`, `post_office`, `bank`, `sports_centre`), one
 from D (`bar`) and one from E (`post_box`). Completes stage 0c's 27.
 
 **Sources:** `poi-symbol-gallery-b.html`, `-d.html`, `-e.html` under
-`GpsPlusSlamJs_Docs/docs/poi-prototypes/`.
+the private docs.
 
 ## Public API
 

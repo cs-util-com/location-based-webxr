@@ -34,7 +34,7 @@
  * zero and make the differential's assertions pass vacuously.
  *
  * A capture script's own size estimate is a guess until a file exists. See
- * `GpsPlusSlamJs_Docs/docs/2026-08-04-0709-pr-249-diff-weight-audit.md`.
+ * the diff weight audit.
  *
  * ONE REQUEST, ON DEMAND. It hits donated public infrastructure, so it is a
  * script and never a gate — the same rule `capture-fixtures.mjs` and

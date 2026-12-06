@@ -63,7 +63,7 @@ and the home of every item of the plan's §5.3 network discipline.
   - **The order came from a measurement with a shelf life.** All six known free
     global instances were timed on 2026-07-28 by
     `scripts/benchmark-endpoints.mjs`; see
-    `GpsPlusSlamJs_Docs/docs/2026-07-28-2344-overpass-endpoint-benchmark-results.md`.
+    the overpass endpoint benchmark results.
     One sample per host, one location, one time of day — re-run rather than
     trusting it indefinitely.
   - **It is three operators, not five entries of headroom.** `z.` and `lz4.` are

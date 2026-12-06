@@ -14,8 +14,6 @@
  *   - it RE-APPLIES when gpsData is recreated (store-swap / origin-reset
  *     semantics — the 2026-06-27 field bug), and
  *   - nothing fires when no opt-in was requested.
- *
- * See GpsPlusSlamJs_Docs/docs/2026-06-28-0751-subscriber-dispatch-persistence-ordering-plan.md
  */
 // Activates the core library's licence before any module under test loads.
 import '../test-setup';

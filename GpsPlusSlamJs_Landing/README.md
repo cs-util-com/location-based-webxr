@@ -6,7 +6,7 @@ non-technical decision makers, and routes builders to the live demo apps
 (`/starter/`, `/minimal/`, `/qr-demo/`, `/recorder/`).
 
 Requirements, story beats, and all product decisions live in the plan doc:
-`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-12-2046-landing-page-3d-scroll-redesign-plan.md`.
+the landing page 3d scroll redesign plan.
 
 ## Development
 

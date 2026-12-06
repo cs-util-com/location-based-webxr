@@ -50,7 +50,7 @@ put it there is worth not repeating.**
   the shape is still O(markers × candidates) … making it linear needs either a
   broad-phase index over candidates or clipping the mesh input to the rendered
   extent"_ (see
-  `GpsPlusSlamJs_Docs/docs/2026-08-15-1051-osm-demo-mesh-cost-plan.md`
+  the osm demo mesh cost plan
   §4.1b/§4.2). `host-grid.ts` is that index.
   - **Pairs reached at nine copies: 5 331 420 → 1 754**, and 9× the input now
     costs **11×** the pairs rather than 81×.

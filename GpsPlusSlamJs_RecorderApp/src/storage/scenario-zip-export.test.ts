@@ -8,7 +8,7 @@
  *
  * Carved out of the framework's `zip-export.ts` scenario branch in Iter 7C of
  * the AppFramework / RecorderApp boundary migration (see
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md).
+ * the appframework vs recorderapp boundary analysis).
  *
  * @vitest-environment jsdom
  */

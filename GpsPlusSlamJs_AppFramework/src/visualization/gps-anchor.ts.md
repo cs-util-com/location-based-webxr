@@ -15,7 +15,7 @@ when to commit the new pose using a configurable mode flag.
 
 See the alignment-frame bug doc for why the inverse is required and how
 the regression was found:
-[2026-05-31-gps-anchor-alignment-frame-bug.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md).
+the gps anchor alignment frame bug.
 
 This is the JS port of the C# `GpsAnchor` / `GpsAnchorForNonEcsGos`
 sibling pair, merged into one component because in the JS scene-graph
@@ -23,7 +23,7 @@ world they only differ by the steady-state commit policy.
 
 For the design rationale, state machine, threshold formulas, and
 parenting rules see the dedicated port plan:
-[2026-05-13-gps-anchor-port-plan.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-13-gps-anchor-port-plan.md).
+the gps anchor port plan.
 
 ## Status
 
@@ -169,7 +169,7 @@ object as an `@internal` testing seam in lieu of pumping the global
   (instantly). A previous per-anchor lerp (`lerpCorrections` /
   `correctionLerpRate`, D1′) was removed once the alignment was applied at
   `arWorldGroup` — see
-  `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-05-0650-gps-anchor-frame-architecture-bug-and-plan.md`.
+  the gps anchor frame architecture bug and plan.
 - **`snap-when-offscreen` corrections land only out of view, at a release or
   in a frame-switch window, and the first placement**: a correction above
   the threshold is pending while any drawable part of the object (its
@@ -196,7 +196,7 @@ object as an `@internal` testing seam in lieu of pumping the global
   that the whole frame rides one `arWorldGroup.matrix`, a large jump moves the
   whole view together, landing in one frame, so a per-anchor on-screen snap only
   manufactured the AnchorStarter cache-hit hard-jump — see
-  `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-06-1210-anchor-starter-cachehit-jump-investigation.md`.
+  the anchor starter cachehit jump investigation.
 - **`snap-every-tick` is not gated by the view**: it commits every
   above-threshold correction at once, in view or not, as its name says; the
   anchor set only runs it. A difference within the set's
@@ -298,7 +298,7 @@ Coverage of `gps-anchor.test.ts`:
 
 ## Related docs
 
-- [port plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-13-gps-anchor-port-plan.md) —
+- port plan -
   full design, sub-step list, test matrix.
 - [`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md) - the anchor set
   the anchor joins: view gate, release, window, budget and log.

@@ -3,7 +3,7 @@
 ## Purpose
 
 The archive side of a tour's `manifest.json` (tour kit plan K1, §8 D3,
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`):
+the tour kit stations scenes quiz and signed tours plan):
 reading the list out of an open archive and checking the archive against
 it in THREE TIERS, so a range-streamed tour is checked as its bytes arrive
 rather than only after a download that may never finish. The format and

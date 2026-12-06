@@ -570,7 +570,7 @@ describe('wireStoreSubscribers', () => {
     // the fix. Centering must consume the rebuilt MapData's userPosition —
     // one source of truth, no duplicated fused conversion. With alignment
     // present, that is the fused tip, NOT the raw fix. See
-    // gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md.
+    // the recorder live map user dot fused pose user feedback.
     const gpsPoint = {
       id: 'gps-1',
       zeroRef: { lat: 50, lon: 8 },
@@ -2100,7 +2100,7 @@ describe('wireStoreSubscribers', () => {
 
   // RefPoint visualizer subscriptions moved to RecorderApp in Iter 3 of the
   // AppFramework / RecorderApp boundary migration. See
-  // gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
+  // the appframework vs recorderapp boundary analysis
 
   describe('hidden map overlay', () => {
     // Why these tests matter: every GPS tick rebuilds the whole trajectory

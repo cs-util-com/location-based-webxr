@@ -14,7 +14,7 @@ last core release is about 65 days old. Past that, release a new core
 version first (it re-signs the key), then the framework.
 
 This is the public-repo defense-in-depth half of Option F documented in
-[../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-community-key-resign-cross-repo-issue.md](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-community-key-resign-cross-repo-issue.md)
+the community key resign cross repo issue
 §3.6 ("F. Move ownership of the community license key into the core lib").
 
 It closes this edge case:
@@ -89,4 +89,4 @@ Test groups (with the "why this matters" rationale on each test):
   number `exp` is rejected as `invalid-exp`.
 
 The corresponding behavior in the core library is fully tested in
-[../../gps-plus-slam/GpsPlusSlamJs/scripts/verify-community-key-lifetime.mjs.md](../../gps-plus-slam/GpsPlusSlamJs/scripts/verify-community-key-lifetime.mjs.md).
+its own repository, next to its copy of this script.

@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The cloud COLUMN (round-3 plan
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0532-owner-feedback-round-3-plan.md`,
-stream D; DEC-FB3-6 and -7): how thick the cloud layer is above a point of
+The cloud COLUMN: how thick the cloud layer is above a point of
 the noise, and how much of a straight line of light it lets through. The
 slab (`cloud-slab.ts`) marches this column along the view; every other
 straight line toward the sun reads it ONCE: the sun disc behind the clouds

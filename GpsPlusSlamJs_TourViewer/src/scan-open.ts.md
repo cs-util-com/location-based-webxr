@@ -3,7 +3,7 @@
 ## Purpose
 
 Step 4's scan-to-open policy (TourViewer scan-to-open plan,
-`GpsPlusSlamJs_Docs/docs/2026-09-27-0725-tour-viewer-creator-scan-to-open-plan.md`
+the tour viewer creator scan to open plan
 §2, §9, §13). The printed code carries the tour's link, so the first code
 the creator's camera reads with no tour open opens the tour it names; no link
 is pasted. Once a tour is open there is no wrong code (§13, owner): a code of

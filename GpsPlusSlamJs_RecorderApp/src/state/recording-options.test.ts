@@ -1743,8 +1743,7 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why this test matters: the 2026-07-10 splat-orbit finding
-     * (GpsPlusSlamJs_Docs/docs/2026-07-10-0802-splat-orbit-capture-rate-finding.md)
+     * Why this test matters: the 2026-07-10 splat-orbit measurement
      * showed the old 1000 ms minimum caps a slow object orbit at ~1 frame/s —
      * too sparse for Gaussian-splat reconstruction (50–150+ frames/object).
      * min/step were lowered 1000/500 → 250/250 so the slider reaches 4 Hz.
