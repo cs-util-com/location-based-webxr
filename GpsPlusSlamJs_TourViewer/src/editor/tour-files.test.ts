@@ -4,7 +4,7 @@ import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
   readTourFile,
   TOUR_FILE_LIMITS,
-  tourPictureId,
+  tourPictureIds,
   UNCHECKED_PICTURE,
 } from "./tour-files.js";
 import { pngBlob } from "../test-support/png-blob.js";
@@ -405,8 +405,15 @@ describe("readTourFile", () => {
       known: none,
     });
     if (read.kind !== "read") throw new Error(read.reason);
-    expect(await tourPictureId(exchange)).toBe(read.asset.id);
+    // The id it gets now first, then the one an earlier version gave it
+    // (the hash of the bytes as they came), which older tours still hold.
+    expect(await tourPictureIds(exchange)).toEqual([
+      read.asset.id,
+      await sha256Hex(exchange),
+    ]);
     expect(read.asset.id).not.toBe(await sha256Hex(exchange));
+    const plain = pngWith({});
+    expect(await tourPictureIds(plain)).toEqual([await sha256Hex(plain)]);
   });
 
   // Why: the bytes the strip throws away can be most of a file (a motion

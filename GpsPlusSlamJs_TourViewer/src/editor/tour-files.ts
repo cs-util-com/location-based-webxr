@@ -328,11 +328,18 @@ function tourFileId(data: Uint8Array): Promise<string> {
   return sha256Hex(data);
 }
 
-/** The id a picture file gets when `readTourFile` takes it: the hash of
- *  its bytes without their metadata (of the bytes as they are when they
- *  cannot be read, which no tour takes). The Characters list knows a
- *  library character's poses in a tour by it. */
-export function tourPictureId(data: Uint8Array): Promise<string> {
+/** The ids a tour may know a picture file by: first the one
+ *  `readTourFile` gives it now (the hash of its bytes without their
+ *  metadata), then, when it differs, the one an earlier version gave it
+ *  (the hash of the bytes as they came), which tours saved before the
+ *  strip still hold. The Characters list knows a library character's
+ *  poses in a tour by them. */
+export async function tourPictureIds(
+  data: Uint8Array,
+): Promise<readonly string[]> {
   const stripped = stripPictureMetadata(data);
-  return tourFileId(stripped.ok ? stripped.bytes : data);
+  const raw = await tourFileId(data);
+  if (!stripped.ok) return [raw];
+  const now = await tourFileId(stripped.bytes);
+  return now === raw ? [now] : [now, raw];
 }

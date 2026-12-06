@@ -47,7 +47,11 @@ re-encode.
     them; an unknown marker, a cut segment or an end before any scan is
     refused.
     The scan data is copied as it is (stuffed bytes and restart markers
-    included).
+    included). A JFIF thumbnail (a second, older picture of the scene,
+    often uncropped) is dropped: the header goes back with a 0 x 0 one.
+    An Ultra HDR photo loses its gain map (the second image after the end
+    marker, found through MPF and XMP) and shows as its standard-range
+    picture.
   - PNG: keeps the critical chunks and the ancillary ones that change
     how it looks (tRNS, colour space and profile, HDR, background,
     histogram, pixel size, animation). Drops eXIf, tEXt, zTXt, iTXt (XMP
@@ -58,7 +62,9 @@ re-encode.
     length is not the one its fields fix (`PNG_LENGTHS`: IEND 0, gAMA 4,
     pHYs 9 and the rest; a second IHDR). sBIT, bKGD and tRNS have the
     one length the colour type gives them (tRNS in a palette picture at
-    most one byte per entry), hIST exactly two bytes per palette entry. A PNG without IDAT is taken (the
+    most one byte per entry), hIST exactly two bytes per palette entry. A
+    palette (PLTE) belongs to colour types 2, 3 and 6 only, and for 3
+    holds no more entries than its bit depth can index. A PNG without IDAT is taken (the
     tests' size-only pictures rely on it); it holds nothing to strip. A
     character PNG loses its
     exchange record (a text chunk): the tour keeps that record in its
@@ -86,7 +92,8 @@ re-encode.
     reference says "this file"; its primary item and item references
     (`pitm`, `iref`) hold ids of its items and nothing else; every item is an image (av01, grid,
     iovl, iden, tmap); and its `iloc` extents fill every byte of every
-    `mdat` and of the `idat`. Refused otherwise: an Exif or XMP item, an
+    `mdat` and of the `idat`, each extent for an item the list holds (an
+    Exif item whose entry alone was deleted is refused). Refused otherwise: an Exif or XMP item, an
     animation (`moov`), a `uuid` box at any level checked, a `free` or
     `skip` box (where a tool leaves a metadata box it "removed" in
     place), media data no item points at (an item dropped, its bytes
@@ -120,8 +127,11 @@ store(out.bytes);
 - `picture-metadata.property.test.ts` (fast-check): every combination of
   metadata blocks, sizes, scan and frame counts, byte orders and
   orientations gives no sentinel, the same image data, no growth and a
-  stable second run; every cut of a file is refused; changed and random
-  bytes never throw.
+  stable second run; every AVIF layout (iloc version 0 to 2, base
+  offsets, several extents, the idat, several mdats) is kept as it is,
+  and refused with a metadata item or unclaimed bytes; every cut of a
+  file is refused; changed and random bytes are never answered by the
+  catch-all.
 - The pictures are built from bytes in `test-support/metadata-pictures.ts`
   (never a real photo); `imageDataOf` there is an independent reader of
   the bytes a decoder draws from.

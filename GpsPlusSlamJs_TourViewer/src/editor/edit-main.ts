@@ -274,7 +274,7 @@ import {
   createCharactersPanel,
   type CharactersPanelTour,
 } from "./characters-panel.js";
-import { tourPictureId } from "./tour-files.js";
+import { tourPictureIds } from "./tour-files.js";
 import {
   addFileItem,
   FILE_ADD_FAILED,
@@ -714,8 +714,8 @@ function charactersTour(): CharactersPanelTour | null {
       endUndo();
       return changed(await open.declareCharacter(input));
     },
-    fileId: async (file) =>
-      tourPictureId(new Uint8Array(await file.arrayBuffer())),
+    fileIds: async (file) =>
+      tourPictureIds(new Uint8Array(await file.arrayBuffer())),
     remove: (id) => {
       endUndo();
       return changed(open.removeCharacter(id));

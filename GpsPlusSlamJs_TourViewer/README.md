@@ -60,7 +60,10 @@ its metadata as it comes in, before anything stores it: where and when it
 was taken, the camera's other notes, comments and text. Its image data
 stays byte for byte; a photo that must be turned keeps only that one tag.
 A picture the editor cannot read to its end is refused in words
-(`src/editor/picture-metadata.ts`).
+(`src/editor/picture-metadata.ts`). The pictures a `.gltf` model names
+beside it lose their metadata the same way when the model is packed
+into its `.glb`; video and audio files are kept as they come
+(`docs/2026-12-06-0230-video-audio-metadata-followups.md`).
 
 ## The creator's setup, step by step
 

@@ -14,7 +14,7 @@
  * deleted from this device. The tour gives the character an id of its
  * own; the device's id (which tells when he was made) never enters the
  * tour. A device character counts as in the tour when the tour holds his
- * four poses (the same file, named by its bytes: `fileId`).
+ * four poses (the same file, named by its bytes: `fileIds`).
  *
  * The add menu's "Character" goes through `makeForTour`: the maker opens
  * on a new character, and once it closes the newest character saved
@@ -46,8 +46,9 @@ export interface CharactersPanelTour {
   }): Promise<
     { readonly kind: "declared"; readonly character: TourCharacter } | Refused
   >;
-  /** The id the tour gives a file's bytes (its assets are named by them). */
-  fileId(file: Blob): Promise<string>;
+  /** The ids the tour may give a file's bytes (its assets are named by
+   *  them): the one it gives now first, then any an earlier version gave. */
+  fileIds(file: Blob): Promise<readonly string[]>;
   remove(id: string): { readonly kind: "removed" } | Refused;
   /** Declares again a character just removed (its pictures still held). */
   restore(character: TourCharacter): { readonly kind: "declared" } | Refused;
@@ -217,19 +218,17 @@ export function createCharactersPanel(
    *  learnt once per character (his files never change once saved); null
    *  where they could not be read. A character not in it yet cannot be
    *  told in the tour or not, so his row offers no "Add to tour". */
-  const sheetOf = new Map<string, string | null>();
+  const sheetOf = new Map<string, readonly string[] | null>();
   async function learnSheets(list: readonly CharacterRecord[]): Promise<void> {
     const tour = deps.tour();
     // An unread one is read again: a failed read is not his answer.
-    const todo = list.filter(
-      (e) => typeof sheetOf.get(e.libraryId) !== "string",
-    );
+    const todo = list.filter((e) => !Array.isArray(sheetOf.get(e.libraryId)));
     if (tour === null || todo.length === 0) return;
     const lib = await deps.library();
     for (const e of todo) {
       try {
         const files = await lib.files(e.libraryId);
-        sheetOf.set(e.libraryId, await tour.fileId(files.frames));
+        sheetOf.set(e.libraryId, await tour.fileIds(files.frames));
       } catch {
         // Unread: shown as not in the tour until the next look reads him
         // again; adding him meanwhile says what failed.
@@ -246,7 +245,7 @@ export function createCharactersPanel(
       : deps
           .tour()
           ?.characters()
-          .find((c) => c.frames === sheet);
+          .find((c) => c.frames !== undefined && sheet.includes(c.frames));
   };
   const inTour = (libraryId: string): boolean =>
     inTourAs(libraryId) !== undefined;
@@ -519,7 +518,7 @@ export function createCharactersPanel(
           return null;
         }
         if (out.character.frames !== undefined) {
-          sheetOf.set(e.libraryId, out.character.frames);
+          sheetOf.set(e.libraryId, [out.character.frames]);
         }
         pending = pending.filter((p) => p.libraryId !== e.libraryId);
         renderAll();

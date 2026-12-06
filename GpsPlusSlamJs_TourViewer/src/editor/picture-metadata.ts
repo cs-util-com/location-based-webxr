@@ -269,7 +269,13 @@ function stripJpeg(b: Uint8Array): PictureStrip {
       if (id !== undefined && startsWith(body, 0, id)) {
         if (!appFits(marker, body))
           return refused("a JPEG header is longer than its fields");
-        parts.push(whole);
+        // A JFIF thumbnail is a second, older picture of the scene (often
+        // the uncropped one): the header goes back without it.
+        parts.push(
+          marker === APP0 && body.length > 14
+            ? Uint8Array.of(0xff, APP0, 0, 16, ...body.subarray(0, 12), 0, 0)
+            : whole,
+        );
       } else if (
         marker === APP1 &&
         !exifSeen &&
@@ -381,6 +387,7 @@ const PNG_BY_COLOUR = new Map<string, Readonly<Record<number, number>>>([
 /** What a PNG's header and palette fix for the chunks after them. */
 interface PngLayout {
   readonly colour: number;
+  readonly depth: number;
   readonly entries: number;
 }
 
@@ -388,10 +395,18 @@ function pngLengthFits(
   type: string,
   length: number,
   first: boolean,
-  { colour, entries }: PngLayout,
+  { colour, depth, entries }: PngLayout,
 ): boolean {
   if (type === "IHDR" && !first) return false; // one header, first
-  if (type === "PLTE" && length % 3 !== 0) return false;
+  // A palette for colour types 2, 3 and 6 only, and for 3 no more
+  // entries than its bit depth can index.
+  if (type === "PLTE")
+    return (
+      length % 3 === 0 &&
+      (colour === 2 ||
+        colour === 6 ||
+        (colour === 3 && length / 3 <= 1 << depth))
+    );
   if (type === "hIST") return entries > 0 && length === 2 * entries;
   if (type === "tRNS" && colour === 3) return length >= 1 && length <= entries;
   const byColour = PNG_BY_COLOUR.get(type);
@@ -431,8 +446,9 @@ function stripPng(b: Uint8Array): PictureStrip {
       return refused("the PNG does not start with its header");
     }
     if (PNG_KEPT.has(type)) {
-      // IHDR's colour type is byte 9 of its data (file byte 25).
-      const layout = { colour: b[25] ?? 0, entries };
+      // IHDR's bit depth and colour type are bytes 8 and 9 of its data
+      // (file bytes 24 and 25).
+      const layout = { colour: b[25] ?? 0, depth: b[24] ?? 0, entries };
       if (!pngLengthFits(type, length, at === 8, layout))
         return refused(`a PNG ${type} chunk is not the length it must be`);
       if (type === "PLTE") entries = length / 3;
@@ -728,6 +744,7 @@ function only(list: readonly Box[], type: string): Box | null {
 /** Where an item's bytes are: `method` 0 is a file offset (in an mdat),
  *  1 an offset in the `idat` box. */
 interface Extent {
+  readonly id: number;
   readonly method: number;
   readonly start: number;
   readonly length: number;
@@ -762,7 +779,8 @@ function ilocExtents(b: Uint8Array, box: Box): Extent[] | null {
   if (count === null) return null;
   const out: Extent[] = [];
   for (let item = 0; item < count; item++) {
-    if (read(version < 2 ? 2 : 4) === null) return null; // its id
+    const id = read(version < 2 ? 2 : 4);
+    if (id === null) return null;
     const method = version === 0 ? 0 : (read(2) ?? 9) & 15;
     const reference = read(2);
     const base = read(baseSize);
@@ -774,7 +792,7 @@ function ilocExtents(b: Uint8Array, box: Box): Extent[] | null {
       const offset = read(offsetSize);
       const length = read(lengthSize);
       if (offset === null || length === null || length === 0) return null;
-      out.push({ method, start: base + offset, length });
+      out.push({ id, method, start: base + offset, length });
     }
   }
   return at === box.end ? out : null;
@@ -915,6 +933,10 @@ function checkAvif(b: Uint8Array): PictureStrip {
   const iloc = only(children, "iloc");
   const extents = iloc === null ? null : ilocExtents(b, iloc);
   if (extents === null) return refused("the AVIF's item locations do not read");
+  // An item whose entry was taken from the list but whose bytes stay
+  // (an Exif block "deleted" by its entry alone) is refused.
+  if (extents.some((x) => !ids.has(x.id)))
+    return refused("the AVIF locates an item its list does not hold");
   const mdats = top.filter((x) => x.type === "mdat");
   const idats = children.filter((x) => x.type === "idat");
   if (mdats.length + idats.length === 0 || idats.length > 1)

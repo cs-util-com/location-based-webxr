@@ -24,11 +24,13 @@ editor session keeps what it returns in its one files table
     entry cap or a picture over the pixel cap that `context.shrinks` took
     to be made smaller: no save writes it until a smaller file replaces it
     (`tour-document-save.ts` refuses the save in words).
-- `tourPictureId(data)`: the id the tour gives a picture file, the one
-  `readTourFile` names its asset by (an asset's id is the sha256 of the
-  bytes the tour holds): the hash
-  of its bytes without their metadata (`stripPictureMetadata`), or of the
-  bytes as they are when they cannot be read. The Characters list uses it
+- `tourPictureIds(data)`: the ids a tour may know a picture file by.
+  First the one `readTourFile` names its asset by (an asset's id is the
+  sha256 of the bytes the tour holds): the hash of its bytes without
+  their metadata (`stripPictureMetadata`). Then, when it differs, the
+  hash of the bytes as they came, the id an earlier version gave and a
+  tour saved before the strip still holds; only that one for bytes the
+  strip cannot read. The Characters list uses them
   to know a device character's four poses in a tour (a character PNG's
   record is a text chunk the strip takes out).
 - `UNCHECKED_PICTURE`: the refusal's words for a picture whose metadata
@@ -106,8 +108,8 @@ if (read.kind === "refused") toast(read.reason);
 ## Tests
 
 `tour-files.test.ts`: the metadata strip on the read (the stored bytes,
-the id, the refusal of a cut picture, `tourPictureId` equal to the
-asset's id), the read at the drop (a source that changes or
+the id, the refusal of a cut picture, `tourPictureIds` giving the
+asset's id, then the raw bytes' hash an earlier version gave), the read at the drop (a source that changes or
 fails afterwards), the hash naming, reuse of held bytes (also in a tour at its cap), the type refusal
 naming the types taken, the entry and archive caps (and that they stay
 below the reader's), models that are not inert, show nothing or cannot be

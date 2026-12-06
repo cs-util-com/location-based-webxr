@@ -3,7 +3,8 @@
  * become the one `.glb` a tour may carry. It must be lossless (every
  * buffer view kept with its index, so an extension that names a view
  * still names the same bytes; every accessor reads the same values; every
- * picture keeps its bytes), it must never fetch or reach outside the
+ * picture keeps its image data, its metadata taken out as an added
+ * picture's is), it must never fetch or reach outside the
  * files given, and every refusal must reach the creator in words that say
  * what to do. Fixtures are written by glTF-Transform and judged by the
  * Khronos validator, so the repack never judges its own output.
@@ -27,6 +28,12 @@ import {
   pngHeader,
   validatorErrors,
 } from "../asset-shelf/test-support/glb-fixtures.js";
+import {
+  exifTiff,
+  holdsSecret,
+  jpegWith,
+} from "../../test-support/metadata-pictures.js";
+import { stripPictureMetadata } from "../picture-metadata.js";
 import { repackGltf } from "./gltf-repack.js";
 import { note, refusal } from "./model-import-words.js";
 import {
@@ -193,6 +200,34 @@ describe("repackGltf", () => {
     const [image] = out.json["images"] as [EditableUri];
     expect(image.mimeType).toBe("image/jpeg");
     expect(image).not.toHaveProperty("uri");
+  });
+
+  // Why: a phone photo used as a texture carries where it was taken; the
+  // .glb the tour stores must not, as an added picture does not. A
+  // picture the strip cannot read (this header-only one) is packed as
+  // it came, which the legal page says.
+  it("packs a picture beside the model without its metadata", async () => {
+    const source = partsOf(await textured());
+    const photo = jpegWith({
+      exif: exifTiff({ orientation: 6, gps: true }),
+      xmp: true,
+      comment: true,
+    });
+    const files = editGltf(
+      splitGlb(source, { images: ["file", "file"] }),
+      (json) => {
+        json.images[0].uri = "textures/photo.jpg";
+        json.images.splice(1, 1, { uri: "textures/header.jpg" });
+      },
+    );
+    files.set("model/textures/photo.jpg", photo);
+    files.set("model/textures/header.jpg", jpegHeader());
+    const [packed, header] = contentOf(partsOf(repacked(files).glb)).images;
+    const stripped = stripPictureMetadata(photo);
+    if (!stripped.ok) throw new Error(stripped.reason);
+    expect(holdsSecret(photo)).toBe(true);
+    expect(packed).toEqual(stripped.bytes);
+    expect(header).toEqual(jpegHeader());
   });
 
   it("refuses a missing .bin in words that name both files", async () => {
@@ -678,7 +713,16 @@ describe("repackGltf on the real fixtures", () => {
       });
       const result = repacked(files);
       const out = partsOf(result.glb);
-      expect(contentOf(out)).toEqual(contentOf(source));
+      // Each picture as an added one is stored: its metadata out, its
+      // image data the same (as it came when the strip cannot read it).
+      const was = contentOf(source);
+      expect(contentOf(out)).toEqual({
+        accessors: was.accessors,
+        images: was.images.map((bytes) => {
+          const stripped = bytes && stripPictureMetadata(bytes);
+          return stripped?.ok === true ? stripped.bytes : bytes;
+        }),
+      });
       expect(result.notes).toEqual([]);
       expect(await newErrors(original, result.glb)).toEqual([]);
     }, 60_000);

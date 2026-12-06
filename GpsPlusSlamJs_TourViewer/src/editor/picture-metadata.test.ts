@@ -127,6 +127,15 @@ describe("JPEG", () => {
     expect(strippedOf(plain)).toEqual(plain);
   });
 
+  // Why: a JFIF thumbnail is a second, older picture of the scene (often
+  // the uncropped one); the header is written back without it.
+  it("writes the JFIF header back without its thumbnail", () => {
+    const out = expectClean(jpegWith({ jfifThumbnail: true }));
+    const at = out.indexOf(0xe0, 2);
+    expect([...out.subarray(at - 1, at + 3)]).toEqual([0xff, 0xe0, 0, 16]);
+    expect([...out.subarray(at + 15, at + 17)]).toEqual([0, 0]);
+  });
+
   it("walks a progressive file's scans, with metadata and fill bytes between them", () => {
     const out = expectClean(
       jpegWith({
@@ -459,6 +468,64 @@ describe("a kept header longer than its fields", () => {
     }
   });
 
+  // Why: a palette belongs to colour types 2, 3 and 6 only and holds at
+  // most 2^bit depth entries; anything more is bytes no pixel uses, and
+  // it would widen tRNS and hIST with it.
+  it("is refused in a PNG palette its header does not allow", () => {
+    const sig = pngWith({}).subarray(0, 8);
+    const file = (colour: number, depth: number, entries: number) =>
+      concat(
+        sig,
+        pngChunk("IHDR", [0, 0, 0, 4, 0, 0, 0, 3, depth, colour, 0, 0, 0]),
+        pngChunk("PLTE", new Uint8Array(3 * entries)),
+        pngChunk("IEND", []),
+      );
+    expect(stripPictureMetadata(file(3, 1, 2)).ok).toBe(true);
+    expect(stripPictureMetadata(file(2, 8, 256)).ok).toBe(true);
+    for (const [colour, depth, entries] of [
+      [0, 8, 2],
+      [4, 8, 2],
+      [3, 1, 3],
+      [3, 4, 17],
+    ] as const) {
+      expect(
+        refusal(file(colour, depth, entries)),
+        `colour ${String(colour)}`,
+      ).toMatchObject({ ok: false });
+    }
+  });
+
+  // Why: every row of the colour-chunk table is a length a valid file of
+  // that colour type has; a wrong number would refuse a camera's file.
+  it("takes each colour chunk at its colour type's length, and one more is refused", () => {
+    const sig = pngWith({}).subarray(0, 8);
+    const file = (colour: number, type: string, size: number) =>
+      concat(
+        sig,
+        pngChunk("IHDR", [0, 0, 0, 4, 0, 0, 0, 3, 8, colour, 0, 0, 0]),
+        colour === 3 ? pngChunk("PLTE", new Uint8Array(6)) : [],
+        pngChunk(type, new Uint8Array(size)),
+        pngChunk("IEND", []),
+      );
+    const lengths: Record<string, Record<number, number | null>> = {
+      sBIT: { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 },
+      bKGD: { 0: 2, 2: 6, 3: 1, 4: 2, 6: 6 },
+      tRNS: { 0: 2, 2: 6, 3: 2, 4: null, 6: null },
+    };
+    for (const [type, row] of Object.entries(lengths)) {
+      for (const [colour, size] of Object.entries(row)) {
+        const label = `${type} colour ${colour}`;
+        const c = Number(colour);
+        expect(stripPictureMetadata(file(c, type, size ?? 1)).ok, label).toBe(
+          size !== null,
+        );
+        expect(refusal(file(c, type, (size ?? 1) + 1)), label).toMatchObject({
+          ok: false,
+        });
+      }
+    }
+  });
+
   // Each case pads one header alone, so the check it names is the one
   // that refuses (a padded header earlier in the file would refuse first).
   it("is refused in a WebP's VP8X or ANIM chunk", () => {
@@ -482,6 +549,14 @@ describe("a kept header longer than its fields", () => {
 
   it("is refused in an AVIF's file type box", () => {
     expect(refusal(avifWith({ paddedFtyp: true }))).toMatchObject({
+      ok: false,
+    });
+  });
+
+  // Why: an item whose entry was deleted from the item list but whose
+  // location and bytes remain is an Exif or XMP block all the same.
+  it("is refused when its locations name an item the list does not hold", () => {
+    expect(refusal(avifWith({ exifWithoutInfe: true }))).toMatchObject({
       ok: false,
     });
   });

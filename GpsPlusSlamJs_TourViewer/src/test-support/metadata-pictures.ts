@@ -168,6 +168,8 @@ export interface JpegOptions {
   readonly seed?: number;
   /** SECRET after the fields of the kept JFIF and Adobe segments. */
   readonly paddedHeaders?: boolean;
+  /** A JFIF thumbnail (its pixels spell SECRET). */
+  readonly jfifThumbnail?: boolean;
 }
 
 function segment(marker: number, body: Part): number[] {
@@ -191,10 +193,13 @@ export function jpegWith(options: JpegOptions = {}): Bytes {
   const meta: number[] = [];
   const pad = options.paddedHeaders === true ? latin1(SECRET) : [];
   if (options.jfif !== false) {
+    const thumbnail = options.jfifThumbnail === true;
     meta.push(
       ...segment(0xe0, [
         ...latin1("JFIF\0"),
-        ...[1, 1, 0, 0, 1, 0, 1, 0, 0],
+        ...[1, 1, 0, 0, 1, 0, 1],
+        ...(thumbnail ? [SECRET.length, 1] : [0, 0]),
+        ...(thumbnail ? latin1(SECRET.repeat(3)) : []),
         ...pad,
       ]),
     );
@@ -635,6 +640,18 @@ export interface AvifOptions {
   readonly iref?: "valid" | "padded" | "hidden" | undefined;
   /** SECRET after the primary item's id. */
   readonly paddedPitm?: boolean;
+  /** An Exif item's location and data, its item entry deleted. */
+  readonly exifWithoutInfe?: boolean;
+  /** The `iloc` box's version (0 to 2); 1 at least with `idat`. */
+  readonly ilocVersion?: 0 | 1 | 2 | undefined;
+  /** Offsets given from a base offset (the first mdat's body). */
+  readonly baseOffset?: boolean;
+  /** How many extents each item's data is cut into; default 1. */
+  readonly extents?: number;
+  /** How many mdat boxes the extents are dealt round; default 1. */
+  readonly mdats?: number;
+  /** The image's data in the `idat` box (construction method 1). */
+  readonly idat?: boolean;
 }
 
 /** An `iref` with one auxiliary-image reference from item 1. */
@@ -657,8 +674,9 @@ function irefBox(kind: "valid" | "padded" | "hidden"): Bytes {
 }
 
 /** An AVIF's box structure: ftyp, meta (with its item list, item
- *  locations and properties), mdat. Every item's data sits in the mdat,
- *  where `iloc` points at it. */
+ *  locations and properties), one or more mdats. Each item's data sits
+ *  where `iloc` points at it: in its extents, dealt round the mdats in
+ *  turn, or in the `idat` for the image when asked. */
 export function avifWith(options: AvifOptions = {}): Bytes {
   const infe = (id: number, type: string) =>
     fullBox("infe", 2, [...be16(id), 0, 0, ...latin1(type), 0]);
@@ -666,35 +684,76 @@ export function avifWith(options: AvifOptions = {}): Bytes {
   const items: Bytes[] = [infe(1, "av01")];
   /** Item id and its data, in mdat order. */
   const data: [number, readonly number[]][] = [[1, image]];
-  if (options.exifItem === true) {
-    items.push(infe(2, "Exif"));
+  if (options.exifItem === true || options.exifWithoutInfe === true) {
+    if (options.exifItem === true) items.push(infe(2, "Exif"));
     data.push([2, [0, 0, 0, 0, ...latin1(SECRET)]]);
   }
   if (options.xmpItem === true) {
     items.push(infe(3, "mime"));
     data.push([3, XMP_PACKET]);
   }
-  const mdatBody = concat(
-    ...data.map(([, d]) => d),
-    options.orphanBytes === true ? latin1(SECRET) : [],
-  );
-  const iloc = (mdatAt: number) => {
-    const entries: number[] = [];
-    let at = mdatAt;
-    for (const [id, d] of data) {
-      entries.push(
-        ...be16(id),
-        0,
-        0,
-        ...be16(1),
-        ...be32(at),
-        ...be32(d.length),
-      );
-      at += d.length;
-    }
-    return fullBox("iloc", 0, [0x44, 0, ...be16(data.length), ...entries]);
+  const inIdat = options.idat === true;
+  const version = Math.max(options.ilocVersion ?? 0, inIdat ? 1 : 0);
+  const pieces = Math.max(1, options.extents ?? 1);
+  const mdatCount = Math.max(1, options.mdats ?? 1);
+  const bodies: number[][] = Array.from({ length: mdatCount }, () => []);
+  const bodyOf = (k: number): number[] => {
+    const body = bodies[k];
+    if (body === undefined) throw new Error(`no mdat ${String(k)}`);
+    return body;
   };
-  const meta = (mdatAt: number) =>
+  const idatBody: number[] = [];
+  interface Placed {
+    readonly id: number;
+    readonly method: number;
+    readonly extents: { mdat: number; at: number; length: number }[];
+  }
+  const placed: Placed[] = [];
+  let dealt = 0;
+  for (const [id, d] of data) {
+    const method = inIdat && id === 1 ? 1 : 0;
+    const extents: Placed["extents"] = [];
+    const size = Math.ceil(d.length / pieces);
+    for (let from = 0; from < d.length; from += size) {
+      const part = d.slice(from, from + size);
+      if (method === 1) {
+        extents.push({ mdat: -1, at: idatBody.length, length: part.length });
+        idatBody.push(...part);
+      } else {
+        const k = dealt++ % mdatCount;
+        const body = bodyOf(k);
+        extents.push({ mdat: k, at: body.length, length: part.length });
+        body.push(...part);
+      }
+    }
+    placed.push({ id, method, extents });
+  }
+  if (options.orphanBytes === true)
+    bodyOf(mdatCount - 1).push(...latin1(SECRET));
+  const withBase = options.baseOffset === true;
+  const count = (n: number) => (version < 2 ? be16(n) : be32(n));
+  const iloc = (starts: readonly number[]) => {
+    const entries: number[] = [];
+    for (const { id, method, extents } of placed) {
+      const base = withBase && method === 0 ? (starts[0] ?? 0) : 0;
+      entries.push(...count(id));
+      if (version >= 1) entries.push(...be16(method));
+      entries.push(...be16(0));
+      if (withBase) entries.push(...be32(base));
+      entries.push(...be16(extents.length));
+      for (const e of extents) {
+        const at = e.mdat < 0 ? e.at : (starts[e.mdat] ?? 0) + e.at;
+        entries.push(...be32(at - base), ...be32(e.length));
+      }
+    }
+    return fullBox("iloc", version, [
+      0x44,
+      withBase ? 0x40 : 0,
+      ...count(placed.length),
+      ...entries,
+    ]);
+  };
+  const meta = (starts: readonly number[]) =>
     fullBox(
       "meta",
       0,
@@ -712,7 +771,7 @@ export function avifWith(options: AvifOptions = {}): Bytes {
           0,
           concat(be16(1), options.paddedPitm === true ? latin1(SECRET) : []),
         ),
-        iloc(mdatAt),
+        iloc(starts),
         fullBox("iinf", 0, concat(be16(items.length), ...items)),
         options.iref === undefined ? [] : irefBox(options.iref),
         box(
@@ -730,9 +789,10 @@ export function avifWith(options: AvifOptions = {}): Bytes {
             fullBox("ipma", 0, [...be32(1), ...be16(1), 1, 0x81]),
           ),
         ),
+        inIdat ? box("idat", idatBody) : [],
       ),
     );
-  const before = (mdatAt: number) =>
+  const before = (starts: readonly number[]) =>
     concat(
       box(
         "ftyp",
@@ -741,17 +801,23 @@ export function avifWith(options: AvifOptions = {}): Bytes {
           options.paddedFtyp === true ? latin1(`${SECRET}!`) : [],
         ),
       ),
-      meta(mdatAt),
+      meta(starts),
       options.moov === true ? box("moov", latin1(SECRET)) : [],
       options.uuid === true
         ? box("uuid", latin1(`0123456789abcdef${SECRET}`))
         : [],
       options.free === true ? box("free", latin1(SECRET)) : [],
     );
-  // The boxes before the mdat have the same size whatever offset `iloc`
-  // holds, so a first build places the mdat's body for the second.
-  const mdatAt = before(0).length + 8;
-  return concat(before(mdatAt), box("mdat", mdatBody));
+  // The boxes before the mdats have the same size whatever offsets
+  // `iloc` holds, so a first build places the mdats' bodies for the
+  // second.
+  const starts: number[] = [];
+  let at = before(bodies.map(() => 0)).length + 8;
+  for (const body of bodies) {
+    starts.push(at);
+    at += body.length + 8;
+  }
+  return concat(before(starts), ...bodies.map((body) => box("mdat", body)));
 }
 
 // ---------------------------------------------------- the image data

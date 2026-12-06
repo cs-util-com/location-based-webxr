@@ -59,9 +59,11 @@ Where each claim comes from:
   `stripPictureMetadata` (`editor/picture-metadata.ts`) on every image
   before the hash and before the first draft write, so no stored copy (the
   draft's, the tour's, a kept original's) holds what it came with. The
-  strip walks JPEG, PNG, WebP and GIF and drops every block but the image
-  data, the colour profile and the loop count (GIF plain text included:
-  "comments and text"), keeping only the orientation tag ("a note of
+  strip walks JPEG, PNG, WebP and GIF and keeps the image data, the
+  colour profile, the JFIF header (without its thumbnail), Adobe's colour
+  transform, PNG's colour, size and animation chunks, WebP's frame
+  headers and GIF's frame controls and loop count; it drops every other
+  block (GIF plain text included: "comments and text"), keeping only the orientation tag ("a note of
   which way up a photo stands"); a kept header longer than its fields is
   refused. An AVIF is kept only when it holds image items alone and every
   byte of its media data belongs to one. A file it cannot read to its
@@ -77,11 +79,19 @@ Where each claim comes from:
   file), a refused swap or a crashed optimizer Worker (`OptimizerCrashed`,
   `asset-shelf.ts`). The smaller copy is decoded and re-encoded on a canvas
   (`OffscreenCanvas.convertToBlob`), so it holds no metadata either.
+- "The pictures a .gltf model names beside it": `repackGltf`
+  (`editor/model-convert/gltf-repack.ts`) runs the same strip on each
+  picture it packs from a file or a `data:` URI, and packs one the strip
+  refuses as it came ("as they are when the editor cannot read them").
+- "A new item is titled with its file's name": the add path names the
+  item after the file, and a phone's file name often holds the date and
+  time the photo was taken.
 - What it does not cover, as the page says: what the picture shows, data
   hidden in the pixels (the strip reads containers, not pixels), a 3D
   model's embedded textures (`.glb` files are checked to be inert, not
-  rewritten), and pictures a tour or draft stored before the strip existed
-  (an opened tour's assets are kept as they are).
+  rewritten), and pictures a tour stored, or a draft of unsaved changes
+  kept, before the strip existed (an opened tour's assets and a restored
+  draft's files are kept as they are, `editor-session.ts`).
 - `tests/repo-config/legal-page.test.js` holds the page's words to this
   wiring: the strip call and the refusal in `tour-files.ts`, and every
   named constant and message above, so a renamed case fails there.

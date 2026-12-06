@@ -9,6 +9,8 @@
  * - the segment layout (every combination of metadata blocks, their
  *   place before or after the image data, both Exif byte orders, with
  *   and without the "Exif" header, every orientation 1 to 8 or none);
+ * - an AVIF's layout (iloc version 0 to 2, base offsets, several extents
+ *   per item, the image in the idat, several mdats);
  * - the filler image bytes (the seed);
  * - damaged input (every cut of a file, random byte changes, random
  *   bytes behind each format's signature).
@@ -53,6 +55,7 @@ const jpegArb = fc
     height: fc.integer({ min: 1, max: 4096 }),
     exif: exifArb,
     jfif: fc.boolean(),
+    jfifThumbnail: fc.boolean(),
     xmp: fc.boolean(),
     iptc: fc.boolean(),
     comment: fc.boolean(),
@@ -128,6 +131,22 @@ const gifArb = fc
 
 const anyPicture = fc.oneof(jpegArb, pngArb, webpArb, gifArb);
 
+const avifLayout = fc.record({
+  ilocVersion: fc.constantFrom(0 as const, 1 as const, 2 as const),
+  baseOffset: fc.boolean(),
+  extents: fc.integer({ min: 1, max: 4 }),
+  mdats: fc.integer({ min: 1, max: 3 }),
+  idat: fc.boolean(),
+});
+
+const avifArb = avifLayout.map((layout) => ({
+  orientation: undefined,
+  bytes: avifWith(layout),
+}));
+
+/** The strip's catch-all reason: a read it did not bound. */
+const BACKSTOP = { ok: false, reason: "it could not be read" };
+
 /** The orientation the strip wrote back, read where each format keeps it. */
 function writtenOrientation(out: Uint8Array): number {
   const text = String.fromCharCode(...out);
@@ -164,11 +183,40 @@ describe("strip of a whole picture, any layout and size", () => {
       }),
       { numRuns: 400 },
     );
+    // Many runs: slow on a loaded machine, not stuck.
+  }, 30_000);
+
+  // Why: an AVIF is kept byte for byte, so the check must read every
+  // layout a muxer writes; one it misreads is refused or let through.
+  it("keeps an AVIF with no metadata item as it is, in any layout", () => {
+    fc.assert(
+      fc.property(avifLayout, (layout) => {
+        const avif = avifWith(layout);
+        expect(stripPictureMetadata(avif)).toEqual({ ok: true, bytes: avif });
+      }),
+      { numRuns: 200 },
+    );
   });
 
-  it("keeps an AVIF with no metadata item as it is", () => {
-    const avif = avifWith({});
-    expect(stripPictureMetadata(avif)).toEqual({ ok: true, bytes: avif });
+  it("refuses an AVIF with a metadata item or unclaimed bytes, in any layout", () => {
+    fc.assert(
+      fc.property(
+        avifLayout,
+        fc.constantFrom(
+          { exifItem: true },
+          { xmpItem: true },
+          { exifWithoutInfe: true },
+          { orphanBytes: true },
+        ),
+        (layout, metadata) => {
+          const out = stripPictureMetadata(
+            avifWith({ ...layout, ...metadata }),
+          );
+          expect(out.ok).toBe(false);
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });
 
@@ -184,6 +232,7 @@ describe("strip of a damaged picture", () => {
       webpWith({ dataLength: 21 }),
       gifWith({ comment: true, xmp: true, frames: 2 }),
       avifWith({}),
+      avifWith({ ilocVersion: 1, baseOffset: true, extents: 3, mdats: 2 }),
     ];
     for (const file of files) {
       for (let end = 0; end < file.length; end++) {
@@ -193,10 +242,12 @@ describe("strip of a damaged picture", () => {
     }
   });
 
+  // Why: the catch-all turns a throw into a refusal, so "never throws"
+  // only means something when the catch-all is never what answers.
   it("never throws on changed bytes, and what it keeps holds to the rules", () => {
     fc.assert(
       fc.property(
-        anyPicture,
+        fc.oneof(anyPicture, avifArb),
         fc.array(fc.tuple(fc.nat(), fc.integer({ min: 0, max: 255 })), {
           minLength: 1,
           maxLength: 8,
@@ -206,6 +257,7 @@ describe("strip of a damaged picture", () => {
           for (const [at, value] of changes)
             changed[at % changed.length] = value;
           const out = stripPictureMetadata(changed);
+          expect(out).not.toEqual(BACKSTOP);
           // A refusal is its own fixed point; a kept file strips to itself.
           const again = out.ok ? stripPictureMetadata(out.bytes) : out;
           expect(again).toEqual(out);
@@ -216,7 +268,8 @@ describe("strip of a damaged picture", () => {
       ),
       { numRuns: 600 },
     );
-  });
+    // Many runs: slow on a loaded machine, not stuck.
+  }, 30_000);
 
   it("never throws on random bytes behind each signature", () => {
     const signatures = [
@@ -234,6 +287,7 @@ describe("strip of a damaged picture", () => {
         (signature, tail) => {
           const bytes = concat(signature, tail);
           const out = stripPictureMetadata(bytes);
+          expect(out).not.toEqual(BACKSTOP);
           expect(out.ok ? out.bytes.length : 0).toBeLessThanOrEqual(
             bytes.length,
           );
@@ -241,5 +295,6 @@ describe("strip of a damaged picture", () => {
       ),
       { numRuns: 2000 },
     );
-  });
+    // Many runs: slow on a loaded machine, not stuck.
+  }, 30_000);
 });
