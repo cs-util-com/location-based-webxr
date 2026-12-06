@@ -114,9 +114,8 @@ export interface CapturedImage {
  * A captured frame blob together with the pixel dimensions it was encoded at.
  * Returned by the optional `captureFrame` (blit) callback so the pose-invariant
  * image size can be persisted as first-class metadata (frame-tile aspect-ratio
- * fix). The
- * dimensions are the blit render-target size — identical to the JPEG's own
- * width/height — so no decode is needed to learn the aspect ratio.
+ * fix). The dimensions are the blit render-target size, identical to the
+ * JPEG's own width/height, so no decode is needed to learn the aspect ratio.
  */
 export interface CapturedFrame {
   readonly blob: Blob;

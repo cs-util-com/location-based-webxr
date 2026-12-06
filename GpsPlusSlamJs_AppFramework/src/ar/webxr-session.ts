@@ -1601,11 +1601,10 @@ export function applyAlignmentMatrix(matrix: readonly number[]): void {
 
 /**
  * The ONE teardown for a session that has ended, shared by both trigger
- * paths via the XRSession 'end' listener. Before F3 the system-initiated
+ * paths via the XRSession 'end' listener. Before the fix the system-initiated
  * path (back gesture) only nulled `xrSession`/`latestArPose`, leaving the
  * renderer compositing the 3D scene over a black camera background and the
- * host app never notified — the "haunted scene" from
- * docs/2026-02-15-lifecycle-orphans.md §1.
+ * host app never notified: the "haunted scene".
  */
 function handleSessionEnded(): void {
   log.info('Session ended');

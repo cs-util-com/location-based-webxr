@@ -3,9 +3,8 @@
 ## Purpose
 
 Anchor MINTING for a printed QR, the authoring half of the QR-pose loop:
-compose
-the code's GPS-world pose, as observed under the current session alignment,
-into the `QrGeoPose` a level file carries.
+compose the code's GPS-world pose, as observed under the current session
+alignment, into the `QrGeoPose` a level file carries.
 
 ## Public API
 
