@@ -85,10 +85,11 @@ recording — the recorder's first network call on a session path.
   - **The production Drive proxy's host is always in the set** (from the
     framework's `PRODUCTION_DRIVE_PROXY_URL`). Every deployment passes the
     RELATIVE proxy base, which contributes no host, while a dev host passes
-    the absolute one; without the fixed entry an absolute
-    `https://gps.csutil.com/api/drive-proxy?id=X` payload was ours on a dev
-    host only. Test: "allows an absolute production proxy address under a
-    relative proxy base".
+    the absolute one, so the set does not change with the page's host. The
+    entry alone admits the addresses that reach the gate absolute on that
+    host: the proxy address when no proxy base is configured, and any other
+    archive on that host. Test: "keeps production's host ours for the
+    addresses no rewrite reaches".
   - **Under a relative base that payload is fetched from the page's own
     proxy:** `normalizeShareUrl` rewrites production's proxy address onto
     the configured base, and both this gate and `openRemoteArchive` see the

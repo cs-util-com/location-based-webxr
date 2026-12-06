@@ -193,7 +193,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   configured, `https://gps.csutil.com/api/drive-proxy?id=<id>` rewrites to
   `<base>?id=<id>`, so a preview's relative base fetches it from its own
   proxy instead of production's, which refuses a preview origin. Only that
-  exact origin and path; every other address still passes through.
+  exact origin and path; every other address still passes through. The
+  rewritten address is also the local cache key, so an archive saved
+  earlier under the absolute address is downloaded once more on a
+  deployment; it then shares one entry with a Drive share link of the same
+  file.
 
 ## [1.32.0] - 2026-11-24
 

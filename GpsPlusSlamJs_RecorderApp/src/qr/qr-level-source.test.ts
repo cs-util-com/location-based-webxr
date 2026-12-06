@@ -656,12 +656,12 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
 
   it('allows an absolute production proxy address under a relative proxy base', async () => {
     // Why this test matters: on every deployment the recorder passes the
-    // RELATIVE proxy base, so the base contributes no host to the archive
-    // allowlist. Without a fixed entry, an absolute
-    // `https://gps.csutil.com/api/drive-proxy?id=X` payload (a spelling this
-    // app hands out) was refused as not ours on production and previews,
-    // while a dev host, which passes the absolute base, still accepted it:
-    // an allowlist that changes with the environment.
+    // RELATIVE proxy base, which contributes no host to the archive
+    // allowlist. An absolute `https://gps.csutil.com/api/drive-proxy?id=X`
+    // payload (a spelling this app hands out) must still be ours there, as
+    // it is on a dev host. Under a relative base it is admitted because the
+    // normaliser rewrites it onto the page's own proxy, a path-relative
+    // address; the fixed host entry is pinned by the next test.
     const open = vi.fn(() =>
       Promise.resolve({ source: {}, dispose: () => undefined })
     );
@@ -678,6 +678,39 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
 
     expect(source.stateFor(text)?.kind).not.toBe('not-ours');
     expect(open).toHaveBeenCalled();
+  });
+
+  it('keeps production’s host ours for the addresses no rewrite reaches', async () => {
+    // Why this test matters: the production host is a fixed allowlist
+    // entry, so the set does not depend on the page's host. Two addresses
+    // reach the gate absolute and are admitted by that entry alone: the
+    // proxy address when no proxy base is configured (nothing rewrites it),
+    // and any other archive on that host under a relative base. Without the
+    // entry both were refused as not ours.
+    const cases: { printed: string; corsProxyBaseUrl?: string }[] = [
+      { printed: 'https://gps.csutil.com/api/drive-proxy?id=FILEID' },
+      {
+        printed: 'https://gps.csutil.com/levels/tour.zip',
+        corsProxyBaseUrl: '/api/drive-proxy',
+      },
+    ];
+    for (const { printed, corsProxyBaseUrl } of cases) {
+      const open = vi.fn(() =>
+        Promise.resolve({ source: {}, dispose: () => undefined })
+      );
+      const source = createQrLevelSource({
+        allowedHosts: HOSTS,
+        assetPrefix: 'https://assets.test/',
+        ...(corsProxyBaseUrl !== undefined ? { corsProxyBaseUrl } : {}),
+        openArchive: open,
+        readLevels: () => Promise.resolve(new Map()),
+      });
+      const text = `https://gps.csutil.com/?qr=${encodeURIComponent(printed)}`;
+      await source.fetchLevel(text);
+
+      expect(source.stateFor(text)?.kind, printed).not.toBe('not-ours');
+      expect(open, printed).toHaveBeenCalledWith(printed);
+    }
   });
 
   it('fetches an absolute production proxy payload through the page’s own proxy on a preview', async () => {
