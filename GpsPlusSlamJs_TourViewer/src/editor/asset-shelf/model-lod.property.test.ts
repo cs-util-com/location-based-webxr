@@ -77,90 +77,117 @@ function diagonalOf(p: Float32Array): number {
   return Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
 }
 
+/** One random case: the chain saved for `mesh` at `lodBudget`, or at the
+ *  author's `detailShare` when one is drawn. */
+async function checkChain(
+  mesh: TestMesh,
+  lodBudget: number,
+  detailShare: number | undefined,
+): Promise<void> {
+  const parts = partsOf(
+    await buildModel({
+      meshes: [
+        {
+          name: "m",
+          positions: mesh.positions as Float32Array<ArrayBuffer>,
+          normals: mesh.normals as Float32Array<ArrayBuffer>,
+          texcoords: mesh.uvs as Float32Array<ArrayBuffer>,
+          indices: mesh.indices as Uint32Array<ArrayBuffer>,
+        },
+      ],
+    }),
+  );
+  const report = simplifyModel(parts, {
+    lodBudget,
+    lodMinTriangles: 50,
+    ...(detailShare === undefined ? {} : { detailShare }),
+  });
+  expect(report.primitives).toBe(1);
+  const saved = partsOf(writeGlb(parts));
+  const prim = (
+    (saved.json["meshes"] as GltfObject[])[0]!["primitives"] as GltfObject[]
+  )[0]!;
+  const attributes = prim["attributes"] as Record<string, number>;
+  const positions = floats(saved, attributes["POSITION"]!);
+  const lod = (prim["extras"] as GltfObject)["lod"] as {
+    indices: number;
+    levels: { start: number; count: number; error: number }[];
+  };
+  const chain = ints(saved, lod.indices);
+  expect(Math.max(...chain)).toBeLessThan(positions.length / 3);
+  let at = 0;
+  let previous = { count: Infinity, error: 0 };
+  for (const level of lod.levels) {
+    expect(level.start).toBe(at);
+    expect(level.count % 3).toBe(0);
+    expect(level.count).toBeLessThan(previous.count);
+    expect(level.error).toBeGreaterThanOrEqual(previous.error);
+    at += level.count;
+    previous = level;
+  }
+  expect(at).toBe(chain.length);
+  expect(lod.levels.length).toBeLessThanOrEqual(1 + LOD_CHAIN_LEVELS);
+  const top = lod.levels[0]!.count / 3;
+  lod.levels.forEach((level, k) => {
+    if (k === 0 || k === lod.levels.length - 1) return;
+    expect(level.count / 3).toBeLessThanOrEqual(
+      Math.floor(top / LOD_CHAIN_RATIO ** k),
+    );
+  });
+  // no degenerate triangle in any level
+  for (let t = 0; t < chain.length; t += 3) {
+    const [a, b, c] = [chain[t]!, chain[t + 1]!, chain[t + 2]!];
+    expect(a !== b && b !== c && a !== c).toBe(true);
+  }
+  const author = ints(saved, prim["indices"] as number);
+  expect(author.length).toBe(lod.levels[0]!.count);
+  // an author's share may deviate as far as it likes
+  const bound = detailShare === undefined ? lodBudget : Infinity;
+  // A level's error is stored to four significant digits, rounded to
+  // nearest: the checked deviation is within the budget, and rounding
+  // never lowers a larger number below a smaller one's, so the stored
+  // error is within the budget rounded the same way, exactly. It can
+  // exceed the budget itself by under half a unit in the fourth digit
+  // when the budget has more digits than that.
+  const fourDigits = (x: number) => Number(x.toPrecision(4));
+  expect(fourDigits(lod.levels[0]!.error)).toBe(lod.levels[0]!.error);
+  expect(lod.levels[0]!.error).toBeLessThanOrEqual(fourDigits(bound));
+  const d = surfaceDistance(mesh.positions, mesh.indices, positions, author);
+  expect(d.max / diagonalOf(mesh.positions)).toBeLessThanOrEqual(
+    bound * 1.25 + 1e-9,
+  );
+}
+
+const chainProperty = fc.asyncProperty(
+  meshes,
+  fc.double({ min: 0.001, max: 0.01, noNaN: true }),
+  fc.option(fc.double({ min: 0, max: 1, noNaN: true }), {
+    nil: undefined,
+  }),
+  checkChain,
+);
+
 describe("simplifyModel (property)", () => {
   it("saves a chain the renderer can trust, and an automatic level within its budget", async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        meshes,
-        fc.double({ min: 0.001, max: 0.01, noNaN: true }),
-        fc.option(fc.double({ min: 0, max: 1, noNaN: true }), {
-          nil: undefined,
-        }),
-        async (mesh, lodBudget, detailShare) => {
-          const parts = partsOf(
-            await buildModel({
-              meshes: [
-                {
-                  name: "m",
-                  positions: mesh.positions as Float32Array<ArrayBuffer>,
-                  normals: mesh.normals as Float32Array<ArrayBuffer>,
-                  texcoords: mesh.uvs as Float32Array<ArrayBuffer>,
-                  indices: mesh.indices as Uint32Array<ArrayBuffer>,
-                },
-              ],
-            }),
-          );
-          const report = simplifyModel(parts, {
-            lodBudget,
-            lodMinTriangles: 50,
-            ...(detailShare === undefined ? {} : { detailShare }),
-          });
-          expect(report.primitives).toBe(1);
-          const saved = partsOf(writeGlb(parts));
-          const prim = (
-            (saved.json["meshes"] as GltfObject[])[0]![
-              "primitives"
-            ] as GltfObject[]
-          )[0]!;
-          const attributes = prim["attributes"] as Record<string, number>;
-          const positions = floats(saved, attributes["POSITION"]!);
-          const lod = (prim["extras"] as GltfObject)["lod"] as {
-            indices: number;
-            levels: { start: number; count: number; error: number }[];
-          };
-          const chain = ints(saved, lod.indices);
-          expect(Math.max(...chain)).toBeLessThan(positions.length / 3);
-          let at = 0;
-          let previous = { count: Infinity, error: 0 };
-          for (const level of lod.levels) {
-            expect(level.start).toBe(at);
-            expect(level.count % 3).toBe(0);
-            expect(level.count).toBeLessThan(previous.count);
-            expect(level.error).toBeGreaterThanOrEqual(previous.error);
-            at += level.count;
-            previous = level;
-          }
-          expect(at).toBe(chain.length);
-          expect(lod.levels.length).toBeLessThanOrEqual(1 + LOD_CHAIN_LEVELS);
-          const top = lod.levels[0]!.count / 3;
-          lod.levels.forEach((level, k) => {
-            if (k === 0 || k === lod.levels.length - 1) return;
-            expect(level.count / 3).toBeLessThanOrEqual(
-              Math.floor(top / LOD_CHAIN_RATIO ** k),
-            );
-          });
-          // no degenerate triangle in any level
-          for (let t = 0; t < chain.length; t += 3) {
-            const [a, b, c] = [chain[t]!, chain[t + 1]!, chain[t + 2]!];
-            expect(a !== b && b !== c && a !== c).toBe(true);
-          }
-          const author = ints(saved, prim["indices"] as number);
-          expect(author.length).toBe(lod.levels[0]!.count);
-          // an author's share may deviate as far as it likes
-          const bound = detailShare === undefined ? lodBudget : Infinity;
-          expect(lod.levels[0]!.error).toBeLessThanOrEqual(bound);
-          const d = surfaceDistance(
-            mesh.positions,
-            mesh.indices,
-            positions,
-            author,
-          );
-          expect(d.max / diagonalOf(mesh.positions)).toBeLessThanOrEqual(
-            bound * 1.25 + 1e-9,
-          );
-        },
-      ),
-      { numRuns: 25 },
-    );
+    await expect(
+      fc.assert(chainProperty, { numRuns: 25 }),
+    ).resolves.toBeUndefined();
+  }, 120_000);
+
+  // Why this test matters: this seed draws a sphere whose automatic level
+  // measured just under a budget that has more than four significant
+  // digits, and the stored error, rounded to four digits, came out above
+  // that budget. It replays the shrunk case, so it holds the property's
+  // statement of the stored error to what the code promises. A change to
+  // the arbitraries above moves what this seed draws: then find a seed
+  // that rounds above its budget again rather than drop the case.
+  it("keeps a stored error rounded from just under its budget within that budget", async () => {
+    await expect(
+      fc.assert(chainProperty, {
+        seed: 1523989339,
+        path: "1:1:18:3:1:2:2:1:2:4:1:2:1:5:1:5:2:3:1",
+        endOnFailure: true,
+      }),
+    ).resolves.toBeUndefined();
   }, 120_000);
 });
