@@ -1333,8 +1333,7 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   `'wireframe'` or `'off'` style (three does not rebuild a program when the
   normal attribute disappears), so AR ball shadows vanished with those
   skins. Without a receiver, `'off'` and `'wireframe'` stay normal-free.
-- **`rebindTrackingStore` keeps the host's tracking callbacks alive**
-  (`2026-07-11-1811-tracking-rebind-dormant-phase-subscription-followup.md`):
+- **`rebindTrackingStore` keeps the host's tracking callbacks alive**:
   a mid-session store swap (the recorder's, on every Start Recording) now
   MOVES the phase subscription to the new store instead of only tearing it
   down, so `onLost` / `onRestarted` / `onRecovered` keep firing for the

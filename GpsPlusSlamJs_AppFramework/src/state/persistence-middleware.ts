@@ -323,8 +323,7 @@ export function createPersistenceMiddleware(
           `Persisted action "${actionType}" was dispatched re-entrantly ` +
             `(inside another dispatch's next()). Its recorded order can invert ` +
             `on replay — react to actions via a prepended listener middleware, ` +
-            `not a synchronous store.subscribe dispatch. See ` +
-            `2026-06-28-0751-subscriber-dispatch-persistence-ordering-review.md.`
+            `not a synchronous store.subscribe dispatch.`
         );
       }
 

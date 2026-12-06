@@ -20,9 +20,8 @@ consumer to inject.
 ## Why it imports no logger (2026-10-01)
 
 The design system's no-build labs import this file as served TypeScript: the
-globe lab warms this same OPFS cache during its fly-in so OsmDemo opens warm
-(round-5 plan `2026-10-01-0945-globe-round-5-fly-in-and-terrain-blend-plan.md`
-§3.6, DEC-GL5-8). The served routes resolve only `.js` specifiers, and the
+globe lab warms this same OPFS cache during its fly-in so OsmDemo opens warm.
+The served routes resolve only `.js` specifiers, and the
 framework logger imports `@sentry/browser`, which no lab can resolve. So the
 logger import is gone and warnings go to the injected `warn`.
 
