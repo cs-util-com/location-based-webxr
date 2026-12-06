@@ -198,6 +198,22 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   outlier robustness at 48. It now steps an exact 32-bit generator and
   takes each index from the high bits.
 
+- **A link to the production Drive proxy opens on a branch or commit
+  preview** (`storage/share-link`, `normalizeShareUrl`). With a proxy base
+  configured, `https://gps.csutil.com/api/drive-proxy?id=<id>` rewrites to
+  `<base>?id=<id>`, so a preview's relative base fetches it from its own
+  proxy instead of production's, which refuses a preview origin. Only that
+  exact origin and path; every other address still passes through. The
+  rewritten address is also the key of what is stored per archive, and no
+  migration moves the old keys:
+  - An archive cached earlier under the absolute address is downloaded
+    once more on a deployment; it then shares one entry with a Drive share
+    link of the same file. Offline, it does not open until that download.
+    The old cache entry stays orphaned in storage.
+  - A link trust record keyed under the absolute address is not found, so
+    an open whose trust rests only on the link starts from no record once
+    after the update.
+
 ## [1.32.0] - 2026-11-24
 
 ### ⚠️ Breaking changes
