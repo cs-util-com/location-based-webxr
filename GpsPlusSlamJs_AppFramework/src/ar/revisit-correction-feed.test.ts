@@ -5,14 +5,17 @@ import {
   arLoopClosureDetected,
   gpsDataReducer,
   odometryTrackingRestarted,
+  REVISIT_TUNING_DEFAULTS,
   setZeroPos,
   type RevisitWorkerLike,
 } from 'gps-plus-slam-js';
+import { subscribeToLogs } from '../utils/logger';
 import { SEGMENTING_ACTION_TYPES } from '../state/segmenting-actions';
 import {
   createRevisitCorrectionFeed,
   startRevisitCorrectionFeed,
   type RevisitCaptureLike,
+  type RevisitSwitchEvent,
 } from './revisit-correction-feed';
 import { odometryFrameReducer } from '../state/odometry-frame-slice';
 import { originReset } from '../state/tracking-slice';
@@ -670,5 +673,233 @@ describe('startRevisitCorrectionFeed (XR frames)', () => {
     frameWith(read);
     expect(reads).toBe(1);
     feed.dispose();
+  });
+});
+
+describe('revisit correction feed: what a recording keeps', () => {
+  const { source: _s, ...WIRE } = CORRECTION;
+  /** The tuning as the note keeps it: a limit of Infinity as the string. */
+  const asKept = (tuning: object) =>
+    Object.fromEntries(
+      Object.entries(tuning).map(([k, v]) => [
+        k,
+        typeof v === 'number' && !Number.isFinite(v) ? String(v) : v,
+      ])
+    );
+
+  function withSwitches(store = newStore()) {
+    const worker = fakeWorker();
+    let clock = 50_000;
+    const switches: RevisitSwitchEvent[] = [];
+    const feed = createRevisitCorrectionFeed({
+      createWorker: () => worker,
+      licenseKey: 'test-key',
+      now: () => clock,
+      onSwitch: (e) => switches.push(e),
+    });
+    worker.emit({ type: 'ready' });
+    return {
+      worker,
+      feed,
+      store,
+      switches,
+      advance: (ms: number) => {
+        clock += ms;
+      },
+      at: () => clock,
+    };
+  }
+
+  // Why: the cost of a switch on the phone is the dispatch plus every
+  // store listener it runs, the tile re-placement among them; applyMs must
+  // cover both, and say the correction was stored.
+  it('reports a stored switch with the time its dispatch took', () => {
+    const { worker, feed, store, switches, advance, at } = withSwitches();
+    feed.attach(store);
+    // A listener that takes 7 ms, as the re-placement would.
+    store.subscribe(() => advance(7));
+    const t = at();
+    worker.emit({ type: 'correction', correction: WIRE });
+    expect(switches).toEqual([
+      {
+        generation: 1,
+        segment: 0,
+        jumpM: CORRECTION.jumpM,
+        t,
+        outcome: 'stored',
+        reason: null,
+        applyMs: 7,
+      },
+    ]);
+  });
+
+  // Why: applyMs is the field measure of what a correction costs; the
+  // feed's own log line (mirrored into the session log, which can be slow on
+  // a phone) is not part of that cost and must not inflate it.
+  it('leaves the switch log line out of applyMs', () => {
+    const { worker, feed, store, switches, advance } = withSwitches();
+    feed.attach(store);
+    store.subscribe(() => advance(7));
+    const unsubscribe = subscribeToLogs((e) => {
+      if (e.message.includes('switch 1')) advance(50);
+    });
+    try {
+      worker.emit({ type: 'correction', correction: WIRE });
+    } finally {
+      unsubscribe();
+    }
+    expect(switches[0]).toMatchObject({ outcome: 'stored', applyMs: 7 });
+  });
+
+  // Why: a correction the page drops or cannot store is still a switch the
+  // page received; the recording must say what came of it and why.
+  it('reports a dropped switch and a not-stored one with their reasons', () => {
+    const noZero = configureStore({
+      reducer: { gpsData: gpsDataReducer, odometryFrame: odometryFrameReducer },
+      middleware: (d) => d({ serializableCheck: false, immutableCheck: false }),
+    });
+    const a = withSwitches(noZero);
+    a.feed.attach(noZero);
+    a.worker.emit({ type: 'correction', correction: WIRE });
+    expect(a.switches[0]).toMatchObject({
+      outcome: 'not-stored',
+      reason: 'no GPS zero yet',
+    });
+    expect(typeof a.switches[0]!.applyMs).toBe('number');
+
+    const b = withSwitches();
+    b.worker.emit({ type: 'correction', correction: WIRE });
+    expect(b.switches[0]).toMatchObject({
+      outcome: 'not-stored',
+      reason: 'no recording attached',
+      applyMs: null,
+    });
+
+    const c = withSwitches();
+    c.feed.attach(c.store);
+    c.advance(-25_000); // the reset at 25 s
+    c.store.dispatch(originReset(null));
+    // A segment the worker started before the reset reached it.
+    const { source: _u, ...inFlight } = correctionOf(
+      [
+        [15_000, 0, 0, 0, 0],
+        [20_000, 0.4, 0, 0.1, 2],
+      ],
+      { segment: 1, generation: 2 }
+    );
+    c.worker.emit({ type: 'correction', correction: inFlight });
+    expect(c.switches[0]).toMatchObject({
+      generation: 2,
+      outcome: 'dropped',
+      reason: 'solved before the last reset',
+      applyMs: null,
+    });
+    for (const x of [a, b, c]) x.feed.dispose();
+  });
+
+  // Why: the stats line of the copy log is text; a recording needs the
+  // same counts as numbers, with one key per skip reason.
+  it('gives the stats line as numbers', () => {
+    const { feed } = setup();
+    expect(feed.offerCapture(capture(51_000))).toBe(false);
+    const detail = feed.statsDetail();
+    expect(detail).toMatchObject({
+      posted: 0,
+      corrections: 0,
+      workerResets: 0,
+      postedWithDepth: 0,
+      postedWithoutDepth: 0,
+      skipped: 1,
+      'skipped:no-projection-yet': 1,
+      stopped: null,
+    });
+    expect(feed.logText()).toMatch(/skipped: no projection yet 1$/);
+  });
+
+  // Why: a recording must say whether the worker ran and with which
+  // tuning, so two recordings can be compared; the tuning goes as one
+  // opaque value, so this code names none of its fields.
+  it('gives the start and the effective tuning as a config detail', () => {
+    const worker = fakeWorker();
+    const feed = createRevisitCorrectionFeed({
+      createWorker: () => worker,
+      licenseKey: 'secret-key',
+    });
+    const detail = feed.configDetail();
+    expect(detail.started).toBe(true);
+    expect(detail.reason).toBeNull();
+    expect(JSON.parse(detail.tuning as string)).toEqual(
+      asKept(REVISIT_TUNING_DEFAULTS)
+    );
+    expect(String(detail.tuning)).not.toContain('secret-key');
+    feed.dispose();
+
+    // A tuning the client refuses: off, with the client's reason and the
+    // tuning that was asked for.
+    const [key] = Object.keys(REVISIT_TUNING_DEFAULTS);
+    const refused = createRevisitCorrectionFeed({
+      createWorker: () => fakeWorker(),
+      licenseKey: 'k',
+      tuning: { [key!]: 12_345 },
+    });
+    const off = refused.configDetail();
+    expect(off.started).toBe(false);
+    expect(String(off.reason)).toMatch(/did not start/);
+    expect(JSON.parse(off.tuning as string)).toEqual(
+      asKept({ ...REVISIT_TUNING_DEFAULTS, [key!]: 12_345 })
+    );
+
+    const none = createRevisitCorrectionFeed({
+      createWorker: () => null,
+      licenseKey: 'k',
+    });
+    expect(none.configDetail()).toMatchObject({ started: false });
+    expect(String(none.configDetail().reason)).toMatch(/no worker/);
+    expect(none.statsDetail()).toBeNull();
+  });
+
+  // Why: the session log is what a field tester reads next to the app's
+  // other lines; switches, resets, skips and the session end belong there,
+  // the per-capture check lines (already notes) do not.
+  it('mirrors switch, reset, skip and stop lines into the app log, not check lines', () => {
+    const messages: string[] = [];
+    const unsubscribe = subscribeToLogs((e) => messages.push(e.message));
+    try {
+      const { worker, feed, store, setClock } = setup();
+      worker.emit({ type: 'correction', correction: WIRE });
+      setClock(61_000);
+      store.dispatch(originReset(null));
+      feed.offerCapture(capture(62_000));
+      const checked = {
+        kind: 'checked',
+        t: 62_000,
+        segment: 1,
+        decodeMs: 1,
+        extractMs: 2,
+        matchMs: 3,
+        solveMs: 0,
+        features: 100,
+        eligible: 2,
+        candidates: 2,
+        skipped: 0,
+        accepted: 0,
+      } as const;
+      worker.emit({ type: 'check', record: checked });
+      // The worker's own reset arrives as a check record but is a reset.
+      worker.emit({
+        type: 'check',
+        record: { ...checked, kind: 'reset', segment: 2, reason: 'pose gap' },
+      });
+      feed.dispose();
+      const text = messages.join('\n');
+      expect(text).toMatch(/switch 1 \(segment 0\)/);
+      expect(text).toMatch(/reset: odometry frame moved/);
+      expect(text).toMatch(/reset by the worker, segment 2: pose gap/);
+      expect(text).toMatch(/skipped capture \(no projection yet\)/);
+      expect(text).toMatch(/session end/);
+      expect(text).not.toMatch(/checked at/);
+    } finally {
+      unsubscribe();
+    }
   });
 });

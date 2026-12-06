@@ -1,8 +1,9 @@
 /**
  * The recording's perf samples: every 10 s, one `diagnostics/note` of kind
  * `perf-sample` with the frame statistics, render cost, heap, scene counts,
- * QR captures and image-quality rejections of that window, plus one final
- * note for the partial window at Stop.
+ * QR captures, image-quality rejections, revisit switches and GPS fix clock
+ * gaps of that window, the clock skew and the battery at its end, plus one
+ * final note for the partial window at Stop.
  *
  * WHY A DIAGNOSTICS NOTE. The replay engine paces `diagnostics/note` by its
  * `atMs`; a new action type would have no timestamp there and zero the
@@ -55,11 +56,21 @@ export interface PerfHeapStats {
   readonly limitMb: number;
 }
 
+/** The battery, where the browser answers (`navigator.getBattery`). */
+export interface PerfBatteryStats {
+  /** 0 to 1. */
+  readonly level: number;
+  readonly charging: boolean;
+}
+
 /** What the sampler reads at the end of each window; each may be absent. */
 export interface PerfSampleSources {
   readonly readHeap?: () => PerfHeapStats | null;
   /** Object counts by name, from count getters (never a scene traversal). */
   readonly readSceneCounts?: () => Readonly<Record<string, number | null>>;
+  /** `Date.now()` minus the capture clock, ms. */
+  readonly readClockSkewMs?: () => number | null;
+  readonly readBattery?: () => PerfBatteryStats | null;
 }
 
 export interface PerfSampleWindowDeps {
@@ -77,6 +88,13 @@ export interface PerfSampleWindow {
   qrCapture(ms: number): void;
   /** One recorded depth sample. */
   depthSample(): void;
+  /** One revisit switch the page dispatched, with its apply time in ms. */
+  revisitSwitch(applyMs: number): void;
+  /**
+   * One GPS fix: its own time and the capture clock at its arrival, both
+   * epoch ms; the window keeps the largest gap between them.
+   */
+  gpsFix(fixTimeMs: number, arrivalMs: number): void;
   /** One image-quality verdict. */
   qualityVerdict(verdict: {
     readonly accept: boolean;
@@ -86,7 +104,8 @@ export interface PerfSampleWindow {
   finish(): void;
 }
 
-const round1 = (value: number): number => Math.round(value * 10) / 10;
+/** Rounds to 0.1 (the perf and revisit notes' ms precision). */
+export const round1 = (value: number): number => Math.round(value * 10) / 10;
 const orNull = (value: number | null): number | null =>
   value !== null && Number.isFinite(value) ? round1(value) : null;
 
@@ -114,6 +133,15 @@ function heapFields(heap: PerfHeapStats | null): DetailFields {
   return {
     heapUsedMb: heap === null ? null : orNull(heap.usedMb),
     heapLimitMb: heap === null ? null : orNull(heap.limitMb),
+  };
+}
+
+function batteryFields(battery: PerfBatteryStats | null): DetailFields {
+  const level = battery?.level;
+  return {
+    batteryLevel:
+      typeof level === 'number' && Number.isFinite(level) ? level : null,
+    charging: typeof battery?.charging === 'boolean' ? battery.charging : null,
   };
 }
 
@@ -152,6 +180,9 @@ export function createPerfSampleWindow(
   let qrCaptures = 0;
   let qrCaptureMs = 0;
   let depthSamples = 0;
+  let revisitSwitches = 0;
+  let revisitApplyMsMax: number | null = null;
+  let fixClockGapMaxMs: number | null = null;
   let qualityChecked = 0;
   const rejections = new Map<string, number>();
   const failOpens = new Map<string, number>();
@@ -161,6 +192,8 @@ export function createPerfSampleWindow(
     const stats = histogram.snapshot();
     const heap = safeRead(sources.readHeap, 'the heap');
     const counts = safeRead(sources.readSceneCounts, 'the scene counts');
+    const skew = safeRead(sources.readClockSkewMs, 'the clock skew');
+    const battery = safeRead(sources.readBattery, 'the battery');
     const detail: DetailFields = {
       ...(counts ?? {}),
       windowMs: Math.max(0, now - windowStart),
@@ -181,6 +214,11 @@ export function createPerfSampleWindow(
       qrCaptures,
       qrCaptureMs: round1(qrCaptureMs),
       depthSamples,
+      revisitSwitches,
+      revisitApplyMsMax: orNull(revisitApplyMsMax),
+      fixClockGapMaxMs: orNull(fixClockGapMaxMs),
+      clockSkewMs: orNull(skew),
+      ...batteryFields(battery),
       qualityChecked,
       ...countFields('qualityRejected', 'rejected', rejections),
       ...countFields('qualityFailOpen', 'failOpen', failOpens),
@@ -201,6 +239,9 @@ export function createPerfSampleWindow(
     qrCaptures = 0;
     qrCaptureMs = 0;
     depthSamples = 0;
+    revisitSwitches = 0;
+    revisitApplyMsMax = null;
+    fixClockGapMaxMs = null;
     qualityChecked = 0;
     rejections.clear();
     failOpens.clear();
@@ -222,6 +263,16 @@ export function createPerfSampleWindow(
     },
     depthSample() {
       if (!finished) depthSamples++;
+    },
+    revisitSwitch(applyMs) {
+      if (finished || !(Number.isFinite(applyMs) && applyMs >= 0)) return;
+      revisitSwitches++;
+      revisitApplyMsMax = Math.max(revisitApplyMsMax ?? 0, applyMs);
+    },
+    gpsFix(fixTimeMs, arrivalMs) {
+      const gap = Math.abs(arrivalMs - fixTimeMs);
+      if (finished || !Number.isFinite(gap)) return;
+      fixClockGapMaxMs = Math.max(fixClockGapMaxMs ?? 0, gap);
     },
     qualityVerdict(verdict) {
       if (finished) return;

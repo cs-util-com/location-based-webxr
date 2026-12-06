@@ -97,6 +97,13 @@ export interface SessionRuntime {
    */
   perfSamples: PerfSampleWindow | null;
   /**
+   * This recording's revisit correction notes (config, stats, switches),
+   * when the correction runs. Started right after `startSession`, finished
+   * with the perf samples, which writes a switch still in its second after
+   * and the last stats.
+   */
+  revisitNotes: { finish(): void } | null;
+  /**
    * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
    * Opened at Start and collecting until the summary is left (so a
    * packaging failure after Stop is in it), then closed and dropped.

@@ -1,7 +1,7 @@
 /**
  * Where the Recorder's perf samples read their numbers: each XR frame's
- * interval and the main render's cost, the JS heap, and the scene's object
- * counts. The window itself (`perf-sample-window.ts`) is pure; this is the
+ * interval and the main render's cost, the JS heap, the scene's object
+ * counts, the clock skew and the battery. The window itself (`perf-sample-window.ts`) is pure; this is the
  * part that touches the frame loop, `renderer.info` and the visualizers.
  *
  * @see perf-sample-sources.ts.md
@@ -15,6 +15,7 @@ import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gp
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { getOccupancyGrid } from '../state/occupancy-grid-provider';
 import type {
+  PerfBatteryStats,
   PerfHeapStats,
   PerfRenderStats,
   PerfSampleSources,
@@ -72,10 +73,55 @@ export function readRecorderSceneCounts(): Record<string, number | null> {
   };
 }
 
+/**
+ * `Date.now()` minus the capture clock (`performance.timeOrigin +
+ * performance.now()`), ms; null without a `performance` clock.
+ */
+export function readClockSkewMs(
+  perf: { readonly timeOrigin: number; now(): number } | undefined,
+  dateNow: () => number
+): number | null {
+  if (perf === undefined) return null;
+  const skew = dateNow() - (perf.timeOrigin + perf.now());
+  return Number.isFinite(skew) ? skew : null;
+}
+
+/** The part of `navigator` the battery reader uses. */
+export interface BatteryNavigatorLike {
+  readonly getBattery?: () => Promise<PerfBatteryStats>;
+}
+
+/**
+ * Asks the browser for its battery once and reads it from then on (the
+ * browser keeps the object current); null until it answered, and where it
+ * has no battery API or refused. One reader per recording.
+ */
+export function createBatteryReader(
+  nav: BatteryNavigatorLike | undefined
+): () => PerfBatteryStats | null {
+  let battery: PerfBatteryStats | null = null;
+  try {
+    nav?.getBattery?.().then(
+      (answer) => {
+        battery = answer;
+      },
+      () => {}
+    );
+  } catch {
+    // No battery: the samples say null.
+  }
+  return () =>
+    battery === null
+      ? null
+      : { level: battery.level, charging: battery.charging };
+}
+
 /** The Recorder's sources for the window's end-of-window reads. */
 export const RECORDER_PERF_SOURCES: PerfSampleSources = {
   readHeap: () => readBrowserHeap(globalThis.performance),
   readSceneCounts: readRecorderSceneCounts,
+  readClockSkewMs: () =>
+    readClockSkewMs(globalThis.performance, () => Date.now()),
 };
 
 export interface PerfSampleFramesDeps {

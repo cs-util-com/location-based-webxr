@@ -21,7 +21,8 @@ flow that persists, packages and summarises what it produced.
   error toast. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
-  feeds-a-recording cluster: the perf samples (final note), captures, sensor
+  feeds-a-recording cluster: the perf samples (final note), the revisit
+  notes (pending switches, last stats), captures, sensor
   watches, the off-thread quality analyzer, and their HUD readouts. Every call is idempotent, so running it on
   an already-stopped session is a no-op. Imported back by the factory, which
   also calls it from `cleanupForNewRecording`.
