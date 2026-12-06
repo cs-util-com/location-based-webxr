@@ -1,10 +1,10 @@
-# Experimental burst photo merge: review findings - followup
+# Experimental burst photo merge: known gaps - followup
 
-Status: open. Filed 2026-12-06.
-
-Smaller findings from the review of the experimental burst photo merge
+Smaller gaps in the experimental burst photo merge
 ([findings](2026-12-06-0711-experimental-burst-photo-merge-findings.md)).
 None affects a sweep row; each line names the test that would show it.
+
+Status: open. Filed 2026-12-06.
 
 ## Framework (`src/ar/experimental-burst-photo/`, `src/ar/fft2d.ts`)
 
@@ -17,6 +17,14 @@ None affects a sweep row; each line names the test that would show it.
 - Pose seed: no property spec. Test: `burst-pose-seed.property.test.ts`,
   equal poses give the identity, and a quaternion sign flip changes
   nothing.
+- Registration and the burst image helpers: no property spec, and they
+  are where one earns the most (sign convention, wrap-around, the
+  sub-pixel fit). Test: for a random texture and a random shift inside
+  the window, both signs on both axes, `phaseCorrelate` returns the shift
+  within half a pixel and `registerFrame` within 0.05 px.
+- `unsharpMask` copies the whole merged image at its default amount 0,
+  which doubles the peak of the largest buffer. Test: at amount 0 the
+  pipeline returns the merged image itself, not a copy.
 - FFT: no property spec. Test: `fft2d.property.test.ts`, a forward and
   inverse round trip on small rectangular power-of-two buffers.
 - Phase correlation: the shift after refinement can leave the documented
@@ -37,6 +45,15 @@ None affects a sweep row; each line names the test that would show it.
   bursts. Test: none (wording).
 
 ## Recorder lab page (`experimental-burst-photo-lab.html`, `src/experimental-burst-lab/`)
+
+- Memory peak: 16 frames at a 768 px crop and 2x hold about 300 MB, a
+  combination no sweep measured; a phone tab may die with "Merging" on
+  screen. Test: measure the peak over the settings grid (frames 8/16,
+  crop 512/768, scale 1x/2x), then cap the combinations over a stated
+  budget in the lab settings, with a test for the cap.
+- A missing 2D canvas context is swallowed, and the page then shows
+  "Done" over blank canvases. Test: with `getContext` stubbed to null the
+  page shows the merge failure instead of "Done".
 
 - The viewport sets `user-scalable=no`, so the result cannot be zoomed.
   Test: the page's viewport meta has no `user-scalable=no`.
