@@ -3,8 +3,8 @@
 ## Purpose
 
 Where the perf samples (`perf-sample-window.ts`) read their numbers: each XR
-frame's interval and the main render's cost, the JS heap, and the scene's
-object counts. The window is pure; this module touches the frame loop,
+frame's interval and the main render's cost, the JS heap, the scene's
+object counts, the clock skew and the battery. The window is pure; this module touches the frame loop,
 `renderer.info` and the visualizers.
 
 ## Public API
@@ -25,11 +25,18 @@ object counts. The window is pure; this module touches the frame loop,
     set in a scenario with earlier reference points, even when none is taken in
     this recording; a point taken in a cell that already has a sphere does
     not add one.
-- `RECORDER_PERF_SOURCES`: the two reads above, as the window's `sources`.
+- `readClockSkewMs(perf, dateNow)`: `dateNow()` minus
+  `perf.timeOrigin + perf.now()`, ms; null without a `performance` clock.
+- `createBatteryReader(nav)`: asks `navigator.getBattery()` once and returns
+  a read of the live battery object (`{ level, charging }`), null until it
+  answered and where there is no battery API or it refused. `main.ts` makes
+  one per recording.
+- `RECORDER_PERF_SOURCES`: the heap, the scene counts and the clock skew,
+  as the window's `sources` (`main.ts` adds the battery reader).
 - `wirePerfSampleFrames({ getWindow, getRendererInfo, register? })`:
   registers one XR frame callback that feeds `dt * 1000` and the render
   stats into the current window. Returns the unregister.
-- Types: `RendererInfoLike`, `PerfSampleFramesDeps`.
+- Types: `RendererInfoLike`, `BatteryNavigatorLike`, `PerfSampleFramesDeps`.
 
 ## Invariants and defensive measures
 
@@ -50,4 +57,5 @@ object counts. The window is pure; this module touches the frame loop,
 
 - `perf-sample-sources.test.ts`: render stats and their null cases, heap in
   MB and its absence, the scene counts with a missing grid, the frame feed
-  in ms and its no-recording and dispose paths.
+  in ms and its no-recording and dispose paths, the clock skew, the
+  battery reader before and after its answer and without the API.

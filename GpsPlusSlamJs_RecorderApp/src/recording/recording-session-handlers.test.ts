@@ -536,6 +536,8 @@ function fakePerfSamples() {
     frame: vi.fn(),
     qrCapture: vi.fn(),
     depthSample: vi.fn(),
+    revisitSwitch: vi.fn(),
+    gpsFix: vi.fn(),
     qualityVerdict: vi.fn(),
     finish: vi.fn(),
   };
@@ -1035,6 +1037,61 @@ describe('handleStartRecording', () => {
     expect(handlers.getCurrentSessionName()).not.toBe('');
   });
 
+  // Why: the revisit notes (config, stats, switches) belong to this
+  // recording: started before startSession they would miss its zip. Each
+  // dispatched switch also counts into the perf sample of its window.
+  it('starts the revisit notes after startSession, counting switches into the perf samples', async () => {
+    const perf = fakePerfSamples();
+    const store = createMockStore();
+    const startRevisitNotes = vi.fn(
+      (
+        _dispatchNote: (note: DiagnosticNote) => void,
+        _onSwitchApplied: (applyMs: number) => void
+      ) => ({ finish: vi.fn() })
+    );
+    deps = createMockDeps({
+      getStore: () => store,
+      startPerfSamples: () => perf,
+      startRevisitNotes,
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+
+    expect(startRevisitNotes).toHaveBeenCalledTimes(1);
+    const [dispatchNote, onSwitchApplied] = startRevisitNotes.mock.calls[0]!;
+    dispatchNote({ kind: 'revisit-config', atMs: 1, detail: {} });
+    expect(store.dispatch).toHaveBeenLastCalledWith({
+      type: 'diagnostics/note',
+      payload: { kind: 'revisit-config', atMs: 1, detail: {} },
+    });
+    const types = vi
+      .mocked(store.dispatch)
+      .mock.calls.map(([action]) => action.type);
+    expect(
+      vi.mocked(store.dispatch).mock.invocationCallOrder[
+        types.indexOf('recording/startSession')
+      ]
+    ).toBeLessThan(startRevisitNotes.mock.invocationCallOrder[0]!);
+    onSwitchApplied(4.2);
+    expect(perf.revisitSwitch).toHaveBeenCalledWith(4.2);
+  });
+
+  // Why: a fix stamped far from the capture clock pairs with the wrong
+  // pose; the perf sample must see every fix's gap as it arrives.
+  it('reports each GPS fix time and its arrival to the perf samples', async () => {
+    const perf = fakePerfSamples();
+    deps = createMockDeps({ startPerfSamples: () => perf });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    const onFix = mockStartGpsWatch.mock.calls.at(-1)?.[0] as (
+      position: unknown
+    ) => void;
+    onFix({ timestamp: 1_234 });
+    expect(perf.gpsFix).toHaveBeenCalledTimes(1);
+    expect(perf.gpsFix.mock.calls[0]![0]).toBe(1_234);
+    expect(typeof perf.gpsFix.mock.calls[0]![1]).toBe('number');
+  });
+
   // Why: the device-info note names the device and build of THIS recording;
   // written before startSession or before the store reset, it would miss the zip.
   it('writes the device-info note once, after startSession, into the recording', async () => {
@@ -1394,7 +1451,11 @@ describe('handleStartRecording', () => {
   // started, and the session log would stay open as above.
   it('finishes the perf samples and closes the session log when a later step throws', async () => {
     const perf = fakePerfSamples();
-    deps = createMockDeps({ startPerfSamples: () => perf });
+    const revisit = { finish: vi.fn() };
+    deps = createMockDeps({
+      startPerfSamples: () => perf,
+      startRevisitNotes: () => revisit,
+    });
     handlers = createRecordingSessionHandlers(deps);
     mockStartGpsWatch.mockImplementationOnce(() => {
       throw new Error('watch failed');
@@ -1404,6 +1465,7 @@ describe('handleStartRecording', () => {
       'watch failed'
     );
     expect(perf.finish).toHaveBeenCalledTimes(1);
+    expect(revisit.finish).toHaveBeenCalledTimes(1);
     expect(handlers.getPerfSampleWindow()).toBeNull();
     expect(handlers.getSessionLogText()).toBeNull();
   });
@@ -1513,9 +1575,11 @@ describe('handleStopRecording', () => {
   // at Stop; written after the action writes drain, it would miss the zip.
   it('finishes the perf samples before the action writes drain', async () => {
     const perf = fakePerfSamples();
+    const revisit = { finish: vi.fn() };
     deps = createMockDeps({
       getStore: () => mockStore,
       startPerfSamples: () => perf,
+      startRevisitNotes: () => revisit,
     });
     handlers = createRecordingSessionHandlers(deps);
     await handlers.handleStartRecording();
@@ -1523,6 +1587,11 @@ describe('handleStopRecording', () => {
 
     expect(perf.finish).toHaveBeenCalledTimes(1);
     expect(perf.finish.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
+    );
+    // The revisit notes too (a switch in its last second, the last stats).
+    expect(revisit.finish).toHaveBeenCalledTimes(1);
+    expect(revisit.finish.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(mockStore.flushPendingActionWrites).mock.invocationCallOrder[0]!
     );
   });
@@ -1613,6 +1682,8 @@ describe('handleStopRecording', () => {
       frame: vi.fn(),
       qrCapture: vi.fn(),
       depthSample: vi.fn(),
+      revisitSwitch: vi.fn(),
+      gpsFix: vi.fn(),
       qualityVerdict: vi.fn(),
       finish: vi.fn(),
     };

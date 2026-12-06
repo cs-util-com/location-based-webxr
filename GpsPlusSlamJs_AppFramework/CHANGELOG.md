@@ -76,10 +76,15 @@
     `startRevisitCorrectionFeed` (the worker client on one AR session; posts
     corrections into the store as `revisitCorrectionReceived`, records every
     check record as a `diagnostics/note` of kind `revisit-check`, and keeps
-    a bounded copyable log).
+    a bounded copyable log). It reports each correction through
+    `onSwitch` (`RevisitSwitchEvent`: outcome, reason, apply time), gives
+    its stats and its config as note details (`statsDetail()`,
+    `configDetail()`), and mirrors its switch, reset, skip and stop lines
+    into the app log.
   - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
     (re-places registered scene objects from the store's correction; frozen
-    by a frame move), `selectRevisitCorrection`.
+    by a frame move; `lastApplied` counts the objects the last correction
+    re-placed), `selectRevisitCorrection`.
   - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
     worker file.
   - **`state/odometry-frame-slice`**: `odometryFrameReducer`,

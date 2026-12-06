@@ -96,6 +96,13 @@ export interface RevisitCorrectionRegistry {
   /** How many objects are registered. */
   readonly size: number;
   /**
+   * The last correction applied and how many objects it placed (those it
+   * froze, and those an older segment's correction left as they are, are
+   * not counted), or null before the first. Set inside the store
+   * listener, so it is current when the correction's dispatch returns.
+   */
+  readonly lastApplied: RevisitAppliedCount | null;
+  /**
    * Follow `store`: re-place on every new correction of `source`, freeze on
    * every frame move. A store attached before is detached and every object
    * frozen. The correction the store holds now is applied. Returns the
@@ -106,6 +113,14 @@ export interface RevisitCorrectionRegistry {
   reset(): void;
   /** Freeze everything and detach. */
   dispose(): void;
+}
+
+/** What the last applied correction did. */
+interface RevisitAppliedCount {
+  readonly generation: number;
+  readonly segment: number;
+  /** Objects placed by it. */
+  readonly moved: number;
 }
 
 /** `B`: raw WebXR to the group's odometry frame (NUE). */
@@ -177,6 +192,7 @@ export function createRevisitCorrectionRegistry(options: {
   let unsubscribe: (() => void) | null = null;
   let seenCorrection: RevisitCorrection | null = null;
   let seenMoves = 0;
+  let lastApplied: RevisitAppliedCount | null = null;
 
   function unregister(object: THREE.Object3D, only?: Entry): void {
     const entry = entries.get(object);
@@ -233,19 +249,27 @@ export function createRevisitCorrectionRegistry(options: {
     object.matrixWorldNeedsUpdate = true;
   }
 
-  /** Join or freeze `entry` for `c`, then place it; false when frozen. */
-  function follow(object: THREE.Object3D, entry: Entry, c: InForce): boolean {
+  /**
+   * Join or freeze `entry` for `c`, then place it: `placed`, `kept` (an
+   * older correction than the one it follows leaves it as it is) or
+   * `frozen`.
+   */
+  function follow(
+    object: THREE.Object3D,
+    entry: Entry,
+    c: InForce
+  ): 'placed' | 'kept' | 'frozen' {
     const segment = c.correction.segment;
     if (entry.segment === null) {
-      if (entry.t1 < c.firstNode) return false;
+      if (entry.t1 < c.firstNode) return 'frozen';
       entry.segment = segment;
     } else if (entry.segment < segment) {
-      return false;
+      return 'frozen';
     } else if (entry.segment > segment) {
-      return true; // an older correction than the one it follows: keep it
+      return 'kept';
     }
     place(object, entry, c);
-    return true;
+    return 'placed';
   }
 
   function apply(correction: RevisitCorrection | null): void {
@@ -259,14 +283,20 @@ export function createRevisitCorrectionRegistry(options: {
     let moved = 0;
     for (const [object, entry] of [...entries]) {
       try {
-        if (follow(object, entry, c)) moved++;
-        else unregister(object);
+        const outcome = follow(object, entry, c);
+        if (outcome === 'placed') moved++;
+        else if (outcome === 'frozen') unregister(object);
       } catch (error) {
         // One broken object must not keep the others from their place.
         log.error(`re-placing one object failed; frozen: ${String(error)}`);
         unregister(object);
       }
     }
+    lastApplied = {
+      generation: correction.generation,
+      segment: correction.segment,
+      moved,
+    };
     log.info(
       `correction ${correction.generation} (segment ${correction.segment}): ` +
         `${moved} objects re-placed in ${(performance.now() - startMs).toFixed(1)} ms`
@@ -318,7 +348,9 @@ export function createRevisitCorrectionRegistry(options: {
         segment: null,
         onRemoved: () => unregister(object, entry),
       };
-      if (current !== null && !follow(object, entry, current)) return;
+      if (current !== null && follow(object, entry, current) === 'frozen') {
+        return;
+      }
       entries.set(object, entry);
       object.addEventListener('removed', entry.onRemoved);
     },
@@ -326,6 +358,9 @@ export function createRevisitCorrectionRegistry(options: {
     has: (object) => entries.has(object),
     get size() {
       return entries.size;
+    },
+    get lastApplied() {
+      return lastApplied;
     },
     attach(store) {
       if (unsubscribe !== null) {
