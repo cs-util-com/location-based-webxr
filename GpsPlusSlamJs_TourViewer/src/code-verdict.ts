@@ -1,6 +1,5 @@
 /**
- * The per-code verdict of the summary after Finish (authoring plan
- * 2026-09-28-0953 §3.3, milestone M3b): "Good", or the first thing the
+ * The per-code verdict of the summary after Finish: "Good", or the first thing the
  * author should do to make the code's estimate good enough.
  *
  * The rule is the one a spike over synthetic multi-visit replays proposed,

@@ -1,7 +1,7 @@
 # city-progress.ts - a city load's progress, 0 to 1
 
 - Purpose: turn a city load's real signals (`city-data.ts`; moved from
-  OsmDemo's `arrival-progress.ts`, round-4 plan 2026-10-11-0122 §5) (jobs settled as cache
+  OsmDemo's `arrival-progress.ts`) (jobs settled as cache
   hits, fetches or failures) into the one number the globe's flight clock
   reads every frame (the globe package's `flight-pace.ts`). Pure.
 - Public API:

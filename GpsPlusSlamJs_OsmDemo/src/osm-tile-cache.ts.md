@@ -3,8 +3,7 @@
 - Purpose: the one place OsmDemo's worker builds the OSM tile cache's store
   and its Overpass source, the latter through the Osm library's
   `createCityTileSource` (the globe's city uses the same construction;
-  the globe's arrival prefetch, round-5 plan 2026-10-01-0945 §3.6, wrote
-  this cache through this module until then).
+  the globe's arrival prefetch wrote this cache through this module until then).
 - Public API:
   - `OSM_DEMO_USER_AGENT` - how the demo identifies itself to the Overpass
     operators (the `User-Agent` and `Referer` headers).

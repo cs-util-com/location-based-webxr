@@ -766,7 +766,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
 
   /**
    * Why this test matters: handleImageCaptured rebuilds the add2dImage payload field-by-field: the
-   * same seam shape as the F1 depth bug above. When CapturedImage gains a
+   * same seam shape as the depth-sample bug above. When CapturedImage gains a
    * persistable field it can be silently dropped before persistence with no
    * compile error (omitting an optional property still satisfies the target).
    * This test populates every CapturedImage field and asserts each persistable
