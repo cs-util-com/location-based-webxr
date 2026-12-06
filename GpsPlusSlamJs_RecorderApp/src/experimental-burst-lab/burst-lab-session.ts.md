@@ -23,7 +23,9 @@ the merge.
   and a session that ends mid-burst each show an error and return to idle;
   a partial burst is never merged.
 - A `session.end()` that rejects fires no `end` event: the session is
-  dropped, the error shown and the page returns to idle (unless merging).
+  dropped. During a merge nothing else changes (the merge keeps its frames
+  and sets the state); otherwise the page returns to idle and shows the
+  error, unless an error (no camera image) is already on screen.
 
 ## State
 

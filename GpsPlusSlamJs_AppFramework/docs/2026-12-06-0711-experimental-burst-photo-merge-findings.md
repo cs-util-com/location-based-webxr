@@ -242,8 +242,8 @@ registration error.
     - 0.5 mrad: 38.53 / 41.10; 37.58 / 36.88; 0.015 / 0.198 px.
     - 1 mrad: 38.53 / 39.93; 37.58 / 36.11; 0.016 / 0.394 px.
     - 2 mrad: 38.53 / 37.01; 37.58 / 34.34; 0.018 / 0.788 px.
-  - The baseline at 256 and 512 px (roll coupled, 1 mrad) equals the 1 mrad
-    lines.
+  - The baseline at 256 and 512 px (roll coupled at 1 mrad) is the 1 mrad
+    line: the same draws give the same numbers.
 - Lens sigma (px):
   - 0: 38.24 / 38.51 / 35.89; 28.82 / 29.29; SSIM 0.966 / 0.978 / 0.878 /
     0.906.
