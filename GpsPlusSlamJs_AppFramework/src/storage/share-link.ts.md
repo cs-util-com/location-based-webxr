@@ -36,7 +36,7 @@ user might paste.
 ## Invariants & assumptions
 
 - Returns anything it does not positively recognize **byte-identical** —
-  direct URLs, proxy URLs, relative paths, non-URLs. Never throws — and until
+  direct URLs, other proxy URLs, relative paths, non-URLs. Never throws — and until
   2026-08-29 that was not true: a RELATIVE `corsProxyBaseUrl` (the
   `/api/drive-proxy` form the option's own JSDoc documents) hit
   `new URL(relative)`, which throws, and the `TypeError` escaped this module

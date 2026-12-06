@@ -680,7 +680,7 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
     expect(open).toHaveBeenCalled();
   });
 
-  it('keeps production’s host ours for the addresses no rewrite reaches', async () => {
+  it("keeps production's host ours for the addresses no rewrite reaches", async () => {
     // Why this test matters: the production host is a fixed allowlist
     // entry, so the set does not depend on the page's host. Two addresses
     // reach the gate absolute and are admitted by that entry alone: the
@@ -713,7 +713,7 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
     }
   });
 
-  it('fetches an absolute production proxy payload through the page’s own proxy on a preview', async () => {
+  it("fetches an absolute production proxy payload through the page's own proxy on a preview", async () => {
     // Why this test matters: a preview passes the RELATIVE proxy base, and
     // production's proxy refuses a preview origin by its CORS rule. A
     // payload spelling production's proxy absolutely passed the host gate

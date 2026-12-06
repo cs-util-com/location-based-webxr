@@ -34,8 +34,8 @@
  *   preview configures its own relative proxy, and production's proxy
  *   refuses a preview origin by its CORS rule.
  *
- * Anything else — already-direct URLs, other CORS-proxy URLs (relative or
- * absolute), unknown hosts — passes through byte-identical, so this layer is
+ * Anything else passes through byte-identical: already-direct URLs, other
+ * CORS-proxy URLs (relative or absolute), unknown hosts. So this layer is
  * invisible unless a known share page is recognized. Everything downstream
  * (probe, byte sources, fallback) stays provider-agnostic.
  */
