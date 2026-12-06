@@ -6,7 +6,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 const BINARY =
   /\.(png|jpe?g|gif|webp|avif|ico|bmp|glb|gltf|bin|ktx2|hdr|exr|zip|gz|br|pdf|woff2?|ttf|otf|eot|mp3|mp4|webm|wav|ogg|pbf|mvt|wasm|onnx)$/i;
@@ -111,24 +111,40 @@ export function packageFolders(files) {
 // repository's own root folders.
 const PREFIXED_FOLDER = new RegExp(`\\b${PREFIX}_[A-Za-z0-9]+`, 'g');
 // The private repository's checkout as a folder: a sibling folder reached
-// with `../`, the folder under the workspace root of a developer machine, or
-// the repository on GitHub. The same name is also the apps' own OPFS folder
-// (`gps-plus-slam/sessions/`), which is why the bare name with a slash is not
-// a hit, unless one of the checkout's recordings folders (`TestDataJs*`)
-// follows it.
+// with `../` or from the home folder (`~/`), the folder under the workspace
+// root of a developer machine, or the repository on GitHub. The same name is
+// also the apps' own OPFS folder (`gps-plus-slam/sessions/`), which is why
+// the bare name with a slash is not a hit, unless one of the checkout's
+// recordings folders (`TestDataJs*`) follows it. The C# sibling checkout
+// (the same name with `-cs`) is a hit however it is written: no file here
+// has a reason to name it.
 const PRIVATE_REPO =
-  /(?:\.\.[\\/]+|(?<![\w-])gps[\\/]+|cs-util-com\/)gps-plus-slam(?![\w-])|(?<![\w-])gps-plus-slam[\\/]+TestDataJs/i;
+  /(?:\.\.[\\/]+|~[\\/]+|(?<![\w-])gps[\\/]+|cs-util-com\/)gps-plus-slam(?![\w-])|(?<![\w-])gps-plus-slam[\\/]+TestDataJs|(?<![\w-])gps-plus-slam(?=-cs(?![\w-]))/i;
 // The core library's own folder as a path: it lives in the private
 // repository, so a path into it cannot be opened here. The bare name (the
 // library's name in prose) is fine.
 const LIBRARY_FOLDER = new RegExp(`(?<![\\w.@-])${PREFIX}[\\\\/](?=[\\w.])`);
-// The workspace root on a developer machine. The machine-wide gate slot
-// folder is a convention every gate script shares, so it is not a hit.
-const MACHINE_PATH = /(?<![\w])[A-Za-z]:[\\/]+gps(?=[\\/])(?![\\/]+\.e2e-slots)/i;
-// A Markdown link target that climbs: how far is checked against the file's
-// depth. Only link targets, because only there is the base certain (the
-// file's folder); a relative path in prose may be meant from a package root.
-const CLIMB = /\]\(((?:\.\.\/)+)/g;
+// The workspace root on a developer machine, in any spelling a shell uses: a
+// drive letter, Git Bash (a slash and the drive letter), WSL (the same under
+// `/mnt`) or the home folder (`~/`), then the folder. The Git Bash form must not follow a word, a slash,
+// a dot or a colon, so a URL path or a relative folder is not read as one.
+// The machine-wide gate slot folder is a convention every gate script
+// shares, so it is not a hit.
+const MACHINE_PATH =
+  /(?:(?<![\w])[A-Za-z]:[\\/]+|(?<![\w/.:-])(?:\/mnt)?\/[A-Za-z]\/+|(?<![\w/.-])~[\\/]+)gps(?=[\\/])(?![\\/]+\.e2e-slots)/i;
+// A link target that climbs: how far is checked against the file's depth.
+// Only link targets, because only there is the base certain (the file's
+// folder); a relative path in prose may be meant from a package root. A
+// target is an inline Markdown link, a reference-style link definition
+// (`[x]: ../a.md`, the whole line) or an HTML `href` attribute.
+const CLIMBS = [
+  /\]\(((?:\.\.\/)+)/g,
+  /^\s*\[[^\]]+\]:\s*<?((?:\.\.\/)+)/g,
+  /(?<![\w-])href\s*=\s*["']?((?:\.\.\/)+)/gi,
+];
+// A dated doc name (`YYYY-MM-DD-HHMM-<topic>-<type>.md`): it is a pointer to
+// a doc, and a doc that no file in the tree carries is a private one.
+const DATED_DOC = /(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}-[A-Za-z0-9-]+\.md(?![\w-])/g;
 
 /**
  * The folder names with the package prefix in `text` that are not one of
@@ -150,9 +166,11 @@ export function outsideFolderNames(text, packages) {
  * @param {string} text the line
  * @param {string} file repo-relative path, forward slashes
  * @param {ReadonlySet<string>} packages from `packageFolders`
+ * @param {ReadonlySet<string>} [names] from `fileNames`: the file names of
+ *   the tree. Without it every dated doc name is a hit.
  * @returns {string[]} kinds, each at most once, in a fixed order
  */
-export function outsidePathKinds(text, file, packages) {
+export function outsidePathKinds(text, file, packages, names = new Set()) {
   const kinds = [];
   const add = (kind) => {
     if (!kinds.includes(kind) && !isExempt(file, kind)) kinds.push(kind);
@@ -162,10 +180,26 @@ export function outsidePathKinds(text, file, packages) {
   if (LIBRARY_FOLDER.test(text)) add('library folder');
   if (MACHINE_PATH.test(text)) add('machine path');
   const depth = file.split('/').length - 1;
-  for (const [, ups] of text.matchAll(CLIMB)) {
-    if (ups.length / 3 > depth) add('climbs out of the repository');
+  for (const climb of CLIMBS) {
+    for (const [, ups] of text.matchAll(climb)) {
+      if (ups.length / 3 > depth) add('climbs out of the repository');
+    }
+  }
+  for (const [name] of text.matchAll(DATED_DOC)) {
+    if (!names.has(name)) add('doc not in the tree');
   }
   return kinds;
+}
+
+/**
+ * The file names (the last path segment) of a repo-relative file list: a
+ * dated doc name is in the tree when any file in any folder carries it.
+ *
+ * @param {readonly string[]} files
+ * @returns {Set<string>}
+ */
+function fileNames(files) {
+  return new Set(files.map((file) => basename(file)));
 }
 
 /**
@@ -195,6 +229,7 @@ export function listFiles(root) {
  */
 export function scanTree(files, root, read = (file) => readFileSync(resolve(root, file), 'utf8')) {
   const packages = packageFolders(files);
+  const names = fileNames(files);
   const hits = [];
   for (const file of files) {
     if (BINARY.test(file) || /(^|\/)pnpm-lock\.yaml$/.test(file)) continue;
@@ -207,7 +242,7 @@ export function scanTree(files, root, read = (file) => readFileSync(resolve(root
     const text = read(file);
     if (text.includes('\0')) continue;
     text.split('\n').forEach((line, index) => {
-      const kinds = outsidePathKinds(line, file, packages);
+      const kinds = outsidePathKinds(line, file, packages, names);
       if (kinds.length > 0) hits.push({ file, line: index + 1, kinds });
     });
   }

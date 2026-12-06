@@ -32,8 +32,15 @@ import { readTracked, repoRoot } from './tracked-tree.js';
 const PRE = ['GpsPlus', 'SlamJs'].join('');
 const PRIVATE = ['gps', 'plus', 'slam'].join('-');
 const DRIVE = ['C', ':/'].join('');
+const BASH_ROOT = ['/c', '/gps'].join('');
+const CS_SIBLING = [PRIVATE, 'cs'].join('-');
+const UP = ['..', '/'].join('');
+// A dated doc name: the date, the local time, a topic and a type.
+const dated = (topic) => ['2099-01-01', '0000', topic].join('-');
+const IN_TREE = dated('kept-in-the-tree-followup.md');
 const PACKAGES = new Set([`${PRE}_Osm`, `${PRE}_TourViewer`]);
-const kinds = (text, file = 'pkg/src/a.ts') => outsidePathKinds(text, file, PACKAGES);
+const NAMES = new Set([IN_TREE]);
+const kinds = (text, file = 'pkg/src/a.ts') => outsidePathKinds(text, file, PACKAGES, NAMES);
 
 describe('outsidePathKinds', () => {
   // Why: each kind must fire on the shapes the tree held before the sweep.
@@ -48,6 +55,14 @@ describe('outsidePathKinds', () => {
     [`the fixture \`${PRIVATE}/TestDataJs/2099-01-01.zip\``, 'private repository'],
     [`cd ${DRIVE}gps\\location-based-webxr`, 'machine path'],
     [`GLOBE_SHOTS_DIR=${DRIVE}gps/shots/before`, 'machine path'],
+    [`cd ${BASH_ROOT}/location-based-webxr && pnpm test`, 'machine path'],
+    [`ls /mnt${BASH_ROOT}/shots`, 'machine path'],
+    [`the workspace at ~${BASH_ROOT.slice(2)}/location-based-webxr`, 'machine path'],
+    [`cd ~/${PRIVATE} && pnpm test`, 'private repository'],
+    [`the C# port in ../${CS_SIBLING}/src`, 'private repository'],
+    [`as the ${CS_SIBLING} checkout does`, 'private repository'],
+    [` * see ${dated('missing-topic-plan.md')} section 3`, 'doc not in the tree'],
+    [`(docs/${dated('other-missing-findings.md')})`, 'doc not in the tree'],
   ])('%s is a hit of kind %s', (line, kind) => {
     expect(kinds(line)).toContain(kind);
   });
@@ -63,6 +78,11 @@ describe('outsidePathKinds', () => {
     [`a texture at \`${DRIVE}Users/artist/tex/wood.png\``],
     [`[the package](../src/index.ts)`],
     [`\`"extends": "../../../tsconfig.json"\` from a package root`],
+    [`a URL https://example.com${BASH_ROOT}/x and a folder a${BASH_ROOT}/b`],
+    [`a GPS log at /c/gps-log.txt and ~/gps-notes.md`],
+    [`the npm cache in ~/.cache/${PRIVATE}-js and ~/${PRIVATE}-js`],
+    [`the doc docs/${IN_TREE} in this repository`],
+    [`a recording ${dated('walk.zip')} and a session 2099-01-01_00-00-00`],
   ])('%s is not a hit', (line) => {
     expect(kinds(line)).toEqual([]);
   });
@@ -73,6 +93,35 @@ describe('outsidePathKinds', () => {
     const link = `[x](../${PRE}_Osm/README.md)`;
     expect(kinds(link, 'docs/a.md')).toEqual([]);
     expect(kinds(link, 'a.md')).toEqual(['climbs out of the repository']);
+  });
+
+  // Why: a reference-style link definition and an HTML href are link targets
+  // too, so their base is the file's folder just as for an inline link.
+  it.each([
+    [`[the plan]: ${UP}${UP}outside/a.md`],
+    [`  [x]: <${UP}${UP}outside/a.md>`],
+    [`<a href="${UP}${UP}outside/index.html">`],
+    [`<link rel="stylesheet" href='${UP}${UP}outside/a.css'>`],
+  ])('counts the climb of %s against the file depth', (line) => {
+    expect(kinds(line, 'docs/a.md')).toEqual(['climbs out of the repository']);
+    expect(kinds(line, 'pkg/docs/a.md')).toEqual([]);
+  });
+
+  // Why: outside a link definition or an href no base is certain, so the
+  // prose rule holds and the climb is not counted.
+  it.each([[`see [x] in ${UP}${UP}a.md`], [`data-src="${UP}${UP}a.png"`]])(
+    '%s is not a climbing link',
+    (line) => {
+      expect(kinds(line, 'a.md')).toEqual([]);
+    }
+  );
+
+  // Why: a dated doc name that no file in the tree carries points at a
+  // private doc. With no list of tree names every dated name is a hit, so a
+  // caller that forgets the list fails loudly instead of passing them all.
+  it('checks a dated doc name against the names in the tree', () => {
+    expect(outsidePathKinds(`see ${IN_TREE}`, 'a.md', PACKAGES, NAMES)).toEqual([]);
+    expect(outsidePathKinds(`see ${IN_TREE}`, 'a.md', PACKAGES)).toEqual(['doc not in the tree']);
   });
 
   // Why: each kind is reported once per line, so the message stays short.
@@ -148,6 +197,23 @@ describe('scanTree', () => {
     }
   });
 
+  // Why: a dated doc name passes only when a file of the tree carries it, in
+  // any folder, so a doc that moved inside the tree stays a valid pointer.
+  it('accepts a dated doc name only when a file in the tree carries it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'outside-repo-paths-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      mkdirSync(join(dir, 'docs'));
+      writeFileSync(join(dir, 'docs', IN_TREE), 'kept\n');
+      const missing = dated('gone-plan.md');
+      writeFileSync(join(dir, 'a.md'), `see docs/${IN_TREE}\nsee ${missing}\n`);
+
+      expect(formatHits(scanTree(listFiles(dir), dir))).toBe('a.md:2  doc not in the tree');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // Why: git lists an untracked nested repository (an agent worktree, a
   // scratch clone) as one folder entry. Reading it as a file threw and took
   // the whole repo-config gate down for anyone gating in that checkout.
@@ -174,8 +240,12 @@ describe('the tree', () => {
   let hits;
   /** @type {Set<string>} */
   let packages;
-  // Reads every text file of the tree: seconds on a quiet machine, so the
-  // default hook timeout is too tight for one under gate load.
+  // Reads and matches every text file of the tree (about 10 000 files).
+  // Measured on an 8-core machine: about 5 s quiet, about 13 s with the whole
+  // repo-config suite on 4 workers plus six more scans running beside it, so
+  // the default hook timeout is too tight and 30 s keeps a 2x margin. The
+  // listing is under 0.3 s of that and must include untracked files, so the
+  // shared tracked-only listing would not shorten it; the time is the matching.
   beforeAll(() => {
     const files = listFiles(repoRoot);
     packages = packageFolders(files);
