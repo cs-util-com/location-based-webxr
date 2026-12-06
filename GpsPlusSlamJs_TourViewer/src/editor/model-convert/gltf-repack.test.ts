@@ -248,7 +248,15 @@ describe("repackGltf", () => {
       expect(result.notes, name).toContain(note.uncheckedPicture(name));
       const [left] = contentOf(partsOf(result.glb)).images;
       expect(left && holdsSecret(left), name).toBe(false);
-      expect(left?.length, name).toBeLessThan(100);
+      // The 1 x 1 placeholder PNG stands at its index, not the bytes given.
+      expect([...(left ?? new Uint8Array()).subarray(0, 8)], name).toEqual([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+      expect([...(left ?? new Uint8Array()).subarray(12, 24)], name).toEqual([
+        ...[0x49, 0x48, 0x44, 0x52],
+        ...[0, 0, 0, 1],
+        ...[0, 0, 0, 1],
+      ]);
       expect(result.used, name).not.toContain(`model/textures/${name}`);
     }
   });

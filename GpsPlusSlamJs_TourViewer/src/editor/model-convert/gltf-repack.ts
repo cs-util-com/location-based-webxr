@@ -16,8 +16,8 @@
  *   in without its metadata (`picture-metadata.ts`, as an added picture
  *   does); one the strip refuses is left out with a note.
  * - A picture that is missing, remote, outside the given files,
- *   undecodable, unreadable or of a kind a `.glb`
- *   cannot carry is left out with a note: the textures that show only
+ *   undecodable, unreadable, refused by the metadata strip or of a kind
+ *   a `.glb` cannot carry is left out with a note: the textures that show only
  *   left-out pictures are unlinked from the materials, and the image
  *   itself becomes a 1 x 1 placeholder, so no index anywhere changes.
  * - A buffer that is missing, remote, outside the given files or shorter

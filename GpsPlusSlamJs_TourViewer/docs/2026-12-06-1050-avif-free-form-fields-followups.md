@@ -14,20 +14,23 @@ location; they are room, not a known leak.
   - `hdlr`: the name string after the handler type, and a second `hdlr`
     in the same `meta`.
   - `infe`: the `item_name` string, and the item protection index.
-  - `ipma`: bytes after its entries, and a second `ipma` box.
+  - `iref`: each reference's own 4-byte type. `avifReferencesFit` checks
+    that a reference names items and nothing more, but any type is
+    taken; a still picture needs only `dimg`, `auxl`, `thmb` and
+    `prem`.
+  - `ipma`: bytes after its entries (it is not read to its end), and a
+    second `ipma` box.
   - `dref` and `iinf`: the entry counts are not checked against the
     entries that follow.
   - `iloc`: the reserved bits (the low four bits of the sizes byte in
     version 0, and above the construction method in versions 1 and 2).
   - The primary item (`pitm`) with no extents in `iloc`.
-  - `ipma` is not read to its end, so what follows the last entry it
-    uses is not looked at.
 - **Why it matters:** the legal page says a picture is stored without
   its metadata. A free-form string is somewhere a tool could write a
   name or a place; a file whose primary item has no data is no picture a
   tour can show.
 - **How to close it:** in the same fail-closed way as the rest of the
-  walk: refuse a second `hdlr` or `ipma`, a non-empty `hdlr` name or
+  walk: refuse a second `hdlr` or `ipma`, an `iref` type off that list, a non-empty `hdlr` name or
   `item_name` past a short bound, a set protection index, entry counts
   that do not match, set reserved bits, a primary item without extents,
   and an `ipma` with bytes after its entries.
