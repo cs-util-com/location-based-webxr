@@ -97,7 +97,7 @@ export function computeUserHeadingDeg(input: UserHeadingInput): number | null {
   // The alignment matrix is already the flat column-major 16-tuple
   // `vec3.transformMat4` reads (`Matrix4` satisfies `ReadonlyMat4`), so it is
   // used directly — copying it into a fresh `Float32Array(16)` per call used to
-  // dominate this 30–60 Hz frame-loop path's allocations. The transforms only
+  // dominate this function's allocations. The transforms only
   // READ the matrix (pinned by the frozen-input test), so sharing is safe.
   vec3.set(_origin, 0, 0, 0);
   vec3.transformMat4(_origin, _origin, alignmentMatrix);
@@ -111,10 +111,11 @@ export function computeUserHeadingDeg(input: UserHeadingInput): number | null {
   // A non-finite sensor sample (NaN/Infinity in the quaternion or alignment
   // matrix) propagates through the math above into `len`/`horiz`. Guarding their
   // finiteness here rejects every such sample as "heading undefined" (null)
-  // without the per-frame closure allocation that an explicit `.some()` input
-  // scan would cost — `computeUserHeadingDeg` runs at 30–60 Hz. Without this,
-  // `len`/`horiz` are NaN (so the magnitude guards pass) and a NaN bearing would
-  // leak into `headingUpQuat`, poisoning the CSS3D quaternion.
+  // without the per-call closure allocation that an explicit `.some()` input
+  // scan would cost. Without this, `len`/`horiz` are NaN (so the magnitude
+  // guards pass) and a NaN bearing would leak into `MapData.userHeadingDeg`
+  // (`buildMapData`) and from there into the heading line on the map's user
+  // dot.
   if (
     !Number.isFinite(len) ||
     !Number.isFinite(horiz) ||

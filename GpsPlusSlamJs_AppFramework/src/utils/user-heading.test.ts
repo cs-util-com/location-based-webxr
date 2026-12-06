@@ -190,8 +190,9 @@ describe('computeUserHeadingDeg', () => {
   // Why this test matters: the function's contract is `number | null`, and the
   // map overlay only treats `null` as "heading unavailable". A single non-finite
   // sensor sample (NaN/Infinity in the odometry quaternion or alignment matrix)
-  // must NOT propagate a NaN bearing into `headingUpQuat`, which would poison the
-  // CSS3D quaternion. Such samples must degrade to `null`. (PR #131 review.)
+  // must NOT propagate a NaN bearing into `MapData.userHeadingDeg`, which would
+  // poison the heading line on the map's user dot. Such samples must degrade to
+  // `null`.
   describe('non-finite inputs degrade to null (never NaN)', () => {
     const NON_FINITE = [NaN, Infinity, -Infinity];
 
