@@ -172,7 +172,7 @@ describe('registerFrame window size', () => {
   // without a word. It must be refused up front.
   it('refuses a window size that is not finite or below 8', () => {
     const ref = renderTexture(64, 64, ID);
-    for (const windowSize of [Number.NaN, 0, -16, 4]) {
+    for (const windowSize of [Number.NaN, Infinity, 0, -16, 4]) {
       expect(() => registerFrame(ref, ref, null, { windowSize })).toThrow(
         RangeError
       );

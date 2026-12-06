@@ -210,7 +210,7 @@ describe('mergeBurst window size', () => {
   // work, so a bad window fails fast with the merge's own message.
   it('refuses a window size that is not finite or below 8', () => {
     const { frames } = burst(2, 0, 3);
-    for (const windowSize of [Number.NaN, 0, -16]) {
+    for (const windowSize of [Number.NaN, Infinity, 0, -16, 4]) {
       expect(() => mergeBurst(frames, { windowSize })).toThrow(
         /mergeBurst: windowSize/
       );

@@ -53,7 +53,8 @@ alone. The measured answer is in the findings doc next to the plan.
    it); at `keepFraction` 1 it is merged, and a sharp frame of something
    else is merged at any `keepFraction`.
    A reduced weight for `seed` frames is not used because no sweep row
-   measures what it would cost the good ones. The sweep's pose-only rows bound what it can cost.
+   measures what it would cost the good ones. The sweep's pose-only rows
+   bound what a misplaced `seed` frame can cost.
    A blank or dim scene can put every frame below the peak threshold;
    the merge is then pose-only, and the lab page shows the placement
    counts beside the result.
