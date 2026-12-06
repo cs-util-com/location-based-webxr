@@ -109,8 +109,8 @@ const log = createLogger('WebXR');
 // frame loop / session wiring — no production code outside this module
 // imports them, and they are deliberately NOT re-exported by the ar/ barrel.
 // They stay `export`ed so `webxr-session.test.ts` can pin their contracts
-// directly (2026-07-11 surface-reduction step 3, matching the documented
-// test-only-export precedent from the 2026-07-10 quality review, B-5). If one
+// directly (2026-07-11 surface reduction, matching the documented
+// test-only-export precedent from the 2026-07-10 code-health pass). If one
 // of them ever gains a production consumer, move it out of this block and add
 // it to the barrel.
 // ---------------------------------------------------------------------------
@@ -377,7 +377,7 @@ interface ArSessionHandle {
      * THIS tick's viewer pose (null when the tick has none), set immediately
      * before the source is ticked. The capture pairs its pixels with this -
      * never with `latestArPose`, which keeps the last NON-null pose for other
-     * consumers (QR perf plan M4 review #1).
+     * consumers.
      */
     tickArPose: ARPose | null;
     /**
@@ -600,12 +600,12 @@ export function resetWebXRState(): void {
 // Object3D between basisChangeNode and the camera). It stays at identity during
 // recording and lives purely in the scene graph built by createSceneHierarchy();
 // its only reader was the replay-injection getter getArPose(), deleted by
-// surface-reduction step 2 — replay now uses its own arpose from replay-scene's
+// the surface reduction — replay now uses its own arpose from replay-scene's
 // getReplayState(). Kept as a comment because it is a deliberate ABSENCE: there
 // is no handle field to hang it on, so nothing else can record it.
 
 /**
- * Info passed to the session-end callback (F3, 2026-07-04 user feedback).
+ * Info passed to the session-end callback (2026-07-04 user feedback).
  * `requestedByApp` discriminates the app's own `endARSession()` from a
  * system-initiated end (e.g. the Android back gesture, which ends an
  * immersive XRSession directly — no popstate, no beforeunload, not
@@ -615,7 +615,7 @@ export interface SessionEndInfo {
   requestedByApp: boolean;
 }
 
-/** Readback size for the depth-RGB blit (plan §5: "e.g. 256×192 suffices"). */
+/** Readback size for the depth-RGB blit (256×192 suffices). */
 const DEPTH_RGB_BLIT_CONFIG = { width: 256, height: 192 };
 
 const GET_CAMERA_TEXTURE_LOG_THRESHOLD = 5;
@@ -663,7 +663,7 @@ function acquireDepthRgbLookup(): RgbLookup | null {
  * elsewhere self-healing. Reuses `latestCameraTexture`, like the depth-RGB path.
  *
  * The pose is `cameraFrame.tickArPose`, set by `onXRFrame` immediately before it
- * ticks the source - this frame's viewer pose, or null (QR perf plan M4).
+ * ticks the source - this frame's viewer pose, or null.
  *
  * `slot` is the consumer's own blit, size and timing hook: QR's cluster, or an
  * extra consumer's slot. Every consumer due on one XR frame reads the same
@@ -680,7 +680,7 @@ function acquireCameraFrame(
     return null;
   }
   // Size the readback to the camera ASPECT with the longer edge =
-  // slot.captureSize (Option 1) so a 4:3 frame becomes e.g. 512×384: the
+  // slot.captureSize so a 4:3 frame becomes e.g. 512×384: the
   // target reaches the detector undistorted instead of squashed into a square.
   // The camera dimensions are set alongside `latestCameraTexture` each frame;
   // `resizeIfNeeded` is a no-op once they stabilise, so the realloc only happens
@@ -768,11 +768,12 @@ export interface SessionFeatureOptions {
  * Build XR session init options.
  * Extracted as a pure function for testability.
  *
- * Exported for unit testing only (surface-reduction step 3, B-5 precedent):
- * production code reaches this exclusively through {@link initAR}; the export
- * exists so `webxr-session.test.ts` can pin the full session-negotiation
- * matrix (isolation flags × session features) without mocking a renderer and
- * `navigator.xr` for every combination. Not re-exported by the ar/ barrel.
+ * Exported for unit testing only (surface reduction, following the 2026-07-10
+ * code-health precedent): production code reaches this exclusively through
+ * {@link initAR}; the export exists so `webxr-session.test.ts` can pin the full
+ * session-negotiation matrix (isolation flags × session features) without
+ * mocking a renderer and `navigator.xr` for every combination. Not re-exported
+ * by the ar/ barrel.
  *
  * @param rootElement - The DOM element for DOM overlay
  * @param isolationOptions - Crash-isolation diagnostic flags (DOM overlay,
@@ -861,7 +862,7 @@ export async function isWebXRSupported(): Promise<boolean> {
 
 /**
  * Host callbacks for one AR session, passed to {@link initAR} as a single
- * struct (2026-07-11 surface-reduction step 1 — replaces the 13 pre-init
+ * struct (2026-07-11 surface reduction — replaces the 13 pre-init
  * setter exports, which forced every consumer to know a call order and
  * allowed half-wired states like a tracking store without its callbacks).
  *
@@ -997,8 +998,8 @@ export async function initAR(
   // "Try again", 2026-10-07; OsmDemo and AnchorStarter had each patched
   // around it). endARSession() is the one teardown: with no XR session yet
   // it only resets the module, with one it ends it. The host is NOT told a
-  // session ended: its initAR() rejects, so it never had one (webxr PR #559
-  // review - the Tour Viewer otherwise settled a visit that never began).
+  // session ended: its initAR() rejects, so it never had one (the
+  // Tour Viewer otherwise settled a visit that never began).
   try {
     await startArSession(xr, container, sessionFeatures);
   } catch (err) {
@@ -1021,7 +1022,7 @@ async function startArSession(
 ): Promise<void> {
   const { sceneGraph } = activeSession;
 
-  // G-7 (2026-07-10 quality review): apply the Chromium camera-access
+  // Apply the Chromium camera-access
   // tab-crash workaround here so every consumer gets it by default —
   // forgetting the manual bootstrap call meant a Chrome tab crash. Runs
   // before the renderer/session negotiation (three.js only probes the
@@ -1077,7 +1078,7 @@ async function startArSession(
   // the system-initiated end (Android back gesture — fires 'end' directly)
   // and the app's own endARSession() (its session.end() fires the same
   // event). handleSessionEnded() runs the full teardown and notifies the
-  // host exactly once (F3, 2026-07-04 user feedback).
+  // host exactly once (2026-07-04 user feedback).
   xrSession.addEventListener('end', () => {
     handleSessionEnded();
   });
@@ -1086,8 +1087,8 @@ async function startArSession(
 
   // Initialize the tracking pipeline when the host supplied the `tracking`
   // callbacks group. The store and its callbacks arrive together in one
-  // struct, so the old half-wired store/callbacks split (G-5, 2026-07-10
-  // quality review) is structurally impossible now. Without the group we
+  // struct, so the old half-wired store/callbacks split (2026-07-10)
+  // is structurally impossible now. Without the group we
   // keep the legacy no-op behaviour: `onXRFrame` never dispatches and no
   // callbacks ever fire. See docs/2026-05-13-tracking-state-slice-port-plan.md.
   const trackingStore = activeSession.tracking.store;
@@ -1133,16 +1134,16 @@ async function startArSession(
     const depthCallbacks: DepthSamplerCallbacks = {
       onSampleCaptured: onDepthSampleCaptured,
       getCurrentPose: getCurrentArPose,
-      // Iter 8: per-sample camera color for the occupancy-grid voxels.
+      // Per-sample camera color for the occupancy-grid voxels.
       // Gated inside the sampler by its `rgb` config (recording option).
       acquireRgbLookup: acquireDepthRgbLookup,
-      // Field Test Readiness Issue #8: Notify user if depth is unavailable
+      // Field test readiness: notify user if depth is unavailable
       onDepthUnavailable: activeSession.depth.onUnavailable ?? undefined,
     };
     activeSession.depth.sampler = new DepthSampler(depthCallbacks);
   }
 
-  // Initialize the camera frame source if a frame callback is set (B2). The
+  // Initialize the camera frame source if a frame callback is set. The
   // source owns the detection-cadence throttle; the session owns the blit
   // (acquireCameraFrame reuses `latestCameraTexture`), exactly like the
   // depth-RGB path. `startCameraFrameCapture` is what begins delivering frames.
@@ -1410,10 +1411,9 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     imageManager.onFrame(time);
   }
 
-  // Check if we need to sample depth. The provider is lazy (quality-review
-  // E-4): the sampler only invokes it when a sample is due, so the
-  // getDepthInformation + wrap cost is paid ~1×/interval instead of every
-  // render frame.
+  // Check if we need to sample depth. The provider is lazy: the sampler only
+  // invokes it when a sample is due, so the getDepthInformation + wrap cost is
+  // paid ~1×/interval instead of every render frame.
   const { sampler: depthSampler } = activeSession.depth;
   if (depthSampler) {
     depthSampler.onFrame(time, () => getDepthInfoFromFrame(frame, pose));
@@ -1503,10 +1503,10 @@ export function getDepthInfoFromFrame(
 //
 // These return the LIVE AR session's scene graph (set internally by initAR,
 // cleared by resetWebXRState) and are null at any other time — including
-// during desktop replay. The historical replay-mode "Risk R1" injection
+// during desktop replay. The historical replay-mode injection
 // exports (setScene/setArWorldGroup/setCamera/setArPose/getArPose — see
 // docs/2026-02-19-replay-mode.md, now superseded on this point) were deleted
-// by the 2026-07-11 webxr-session surface-reduction plan, step 2: replay owns
+// by the 2026-07-11 webxr-session surface-reduction plan: replay owns
 // its scene in replay-scene.ts and exposes it via getReplayState(); replay
 // consumers read those references instead of this module.
 // ---------------------------------------------------------------------------
@@ -1601,7 +1601,7 @@ export function applyAlignmentMatrix(matrix: readonly number[]): void {
 
 /**
  * The ONE teardown for a session that has ended, shared by both trigger
- * paths via the XRSession 'end' listener. Before the fix the system-initiated
+ * paths via the XRSession 'end' listener. Before this hook the system-initiated
  * path (back gesture) only nulled `xrSession`/`latestArPose`, leaving the
  * renderer compositing the 3D scene over a black camera background and the
  * host app never notified: the "haunted scene".
@@ -1826,12 +1826,12 @@ export function getImageCaptureFrameCount(): number {
  * Re-point the tracking pipeline at a NEW store mid-session.
  *
  * This is the ONE mutation that deliberately survived the fold of the
- * pre-init setters into initAR's `callbacks` (surface-reduction step 1):
+ * pre-init setters into initAR's `callbacks` (surface reduction):
  * it is a genuine RUNTIME need, not init-time wiring — the recorder swaps
  * its Redux store for every recording started inside a single AR session,
  * and without re-pointing, every per-frame `poseReceived` dispatch would
  * keep flowing into the orphaned previous store, pinning the new store's
- * `tracking.phase` at 'initializing' (Finding #1, 2026-05-23 user
+ * `tracking.phase` at 'initializing' (2026-05-23 user
  * feedback). Everything else about a session's callbacks stays fixed from
  * `initAR` until `resetWebXRState()`.
  *
@@ -1874,7 +1874,7 @@ export function rebindTrackingStore(store: TrackingSubscribableStore): void {
  *   `depth.intervalMs`/`depth.gridSize` recording options); applied via
  *   `DepthSampler.updateConfig` before sampling starts. Without this the
  *   sampler's own defaults apply — the settings knobs were dead before
- *   this parameter existed (occupancy-grid port plan, Iter 6).
+ *   this parameter existed (occupancy-grid port).
  */
 export function startDepthCapture(config?: Partial<DepthSamplerConfig>): void {
   const { sampler } = activeSession.depth;
@@ -1956,11 +1956,11 @@ function applyCameraFrameHooks(
  * `cameraFrame` callbacks group to have been passed to initAR (the source is
  * created there); the callback receives **top-left-origin** RGBA images (no
  * JPEG round-trip) at the throttled detection cadence — feed them straight to
- * a `BarcodeDetector` / OpenCV front-end (B2). No-op if the source was not
+ * a `BarcodeDetector` / OpenCV front-end. No-op if the source was not
  * initialized (group not passed to initAR).
  *
  * The source is the single cadence owner: drive your detection scheduler from
- * the delivered frames with its own `minIntervalMs: 0` (Option A).
+ * the delivered frames with its own `minIntervalMs: 0`.
  *
  * @param config - optional cadence / blit-resolution overrides.
  */

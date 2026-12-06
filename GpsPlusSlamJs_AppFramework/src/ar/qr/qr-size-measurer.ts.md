@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The composable depth→size piece shared by the QR demo and (next) the Recorder
-(framework-wiring-options Part B, Option 2). Wraps the per-detection depth
+The composable depth→size piece shared by the QR demo and (next) the Recorder.
+Wraps the per-detection depth
 sampling + the per-marker running-median accumulator that used to live inside
 the demo controller, so each app wires **one measurer** instead of
 re-implementing the loop.
@@ -44,7 +44,7 @@ re-implementing the loop.
 
 ## Invariants & assumptions
 
-- **Dense fit is primary (WS-A).** The size comes from the robust plane fit over
+- **Dense fit is primary.** The size comes from the robust plane fit over
   interior reads, not the noisy corner depths — so a small/tilted QR is sized from
   its face. The corner path is only a fallback for a too-sparse interior lattice.
 - **Pose-agnostic by design.** It returns the raw samples so a _future_ depth-fit

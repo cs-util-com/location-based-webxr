@@ -176,7 +176,7 @@ describe('initAR re-entry guard', () => {
    * whenever the user declines the AR/camera permission prompt. The
    * half-built session used to stay behind, so every retry hit the re-entry
    * guard ("AR session already initialized") until a page reload - the Tour
-   * Viewer's "Try again" (owner report 2026-10-07), and earlier OsmDemo and
+   * Viewer's "Try again" (field report 2026-10-07), and earlier OsmDemo and
    * AnchorStarter, which each patched around it. A failed initAR() leaves
    * nothing behind: the retry starts cleanly, and no stray canvas remains.
    */
@@ -199,7 +199,7 @@ describe('initAR re-entry guard', () => {
   });
 
   /**
-   * Why this test matters (webxr PR #559 review): a step AFTER the session
+   * Why this test matters: a step AFTER the session
    * was granted can fail too (`renderer.xr.setSession()` rejecting). The
    * teardown must end that XR session - but the host never got a session,
    * because its initAR() call rejects. Telling it "the session ended" ran a
@@ -238,7 +238,7 @@ describe('initAR re-entry guard', () => {
   });
 });
 
-describe('initAR Chromium workaround wiring (quality-review G-7)', () => {
+describe('initAR Chromium workaround wiring', () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {

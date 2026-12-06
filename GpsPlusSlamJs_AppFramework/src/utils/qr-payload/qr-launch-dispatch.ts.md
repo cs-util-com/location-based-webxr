@@ -17,8 +17,8 @@ copied.
 
 - `resolveQrPayload(payload: string, defaultAssetPrefix: string): Promise<string | null>`
   — `http…` → raw URL; `~…` → dictionary decode; `D/<id>` → the Drive
-  file `https://drive.google.com/file/d/<id>` (Tour Viewer r820 feedback
-  R5, checked before the template, which needs three parts); contains `/` → GitHub
+  file `https://drive.google.com/file/d/<id>` (Tour Viewer feedback,
+  checked before the template, which needs three parts); contains `/` → GitHub
   template `user/repo/path` → `raw.githubusercontent.com/...`; else bare name
   under the prefix. Null for empty/undecodable payloads; never throws.
 
@@ -27,7 +27,7 @@ copied.
 - The payload arrives already URL-decoded (from `URLSearchParams.get`).
 - **A reader ships before its writer.** Every printed code opens
   gps.csutil.com, i.e. `main`, so a form is decoded on `main` before any
-  code may carry it. The Drive short form's reader shipped on r821 with
+  code may carry it. The Drive short form's reader shipped first with
   its writer off (`allowDriveShortForm`).
 - The GitHub template is lossy by design on the encoder side
   (`/refs/heads/main/` and `/main/` collapse to one payload); decode emits

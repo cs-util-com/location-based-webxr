@@ -23,7 +23,7 @@
  *  3. welded + watertight on a closed (thick) region (even-edge-cover = 0);
  *  4. one AABB per occupied cell; `'greedy'` output stays distinct from
  *     `'smooth'` (the residual assertion of the removed `greedy:true` shim
- *     test — the shim itself was dropped 2026-07-10, quality-review C-3).
+ *     test — the shim itself was dropped 2026-07-10).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -198,7 +198,7 @@ describe("occupancy mesher — 'smooth' surface-nets (dual contouring)", () => {
     }
   });
 
-  it('rejects a non-finite getCellPoint result — falls back to the geometric centre instead of poisoning welded vertices (PR #152 review)', () => {
+  it('rejects a non-finite getCellPoint result — falls back to the geometric centre instead of poisoning welded vertices', () => {
     // Why this matters: the worker path (`packMeshRequest`/`runMeshRequest`)
     // uses NaN as its "no centroid" wire sentinel, so a NaN centroid already
     // degrades to the geometric fallback off-thread. Without the same guard
@@ -267,8 +267,8 @@ describe("occupancy mesher — 'smooth' surface-nets (dual contouring)", () => {
 
   it("'greedy' mode output stays distinct from 'smooth' on the same cells", () => {
     // Why this test matters: when the deprecated `greedy:true` boolean shim
-    // was removed (2026-07-10, quality-review C-3) this test degenerated into
-    // comparing two identical `{ mode: 'greedy' }` calls (PR #177 review).
+    // was removed (2026-07-10) this test degenerated into
+    // comparing two identical `{ mode: 'greedy' }` calls.
     // The assertion worth keeping is that the merged greedy path remains
     // selectable and produces a different mesh than dual-contouring smooth.
     const cells = raggedFloor();

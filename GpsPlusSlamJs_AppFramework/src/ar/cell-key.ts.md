@@ -7,15 +7,15 @@ cells: `occupancy-grid.ts` (Map of cell records + carve walks), `occupancy-meshe
 (neighbour tests + vertex welds) and `occlusion-mesh-worker.ts` (parallel-array centroid
 lookup). Packs three integer coordinates into one safe-integer Map/Set key — three 17-bit
 fields — replacing the per-lookup string keys that dominated the hot loops. Consolidated
-2026-07-04 (code-health plan step 3): the same algebra was previously hand-rolled three
-times with two different envelopes, and the review-log's aliasing / envelope-mismatch
-findings lived in the gaps between the copies.
+2026-07-04 (code-health pass): the same algebra was previously hand-rolled three
+times with two different envelopes, and the aliasing / envelope-mismatch
+bugs lived in the gaps between the copies.
 
 ## Public API
 
 - `packCellKey(x, y, z): number` — scalar pack (hot loops need no tuple).
 - `cellKey(cell: GridCell): number` — tuple convenience over `packCellKey`. Re-exported by
-  `occupancy-grid.ts` (its public API since Step 3.1 of the 2026-07-03 fps plan).
+  `occupancy-grid.ts` (part of its public API).
 - `unpackCellKey(key): GridCell` / `unpackCellCoord(key, axis)` — exact inverse over the
   full envelope; the per-axis form avoids the tuple allocation on hot paths.
 - `cellCoordsInKeyRange(cell, limit = CELL_KEY_LIMIT): boolean` — the aliasing guard callers
@@ -38,7 +38,7 @@ findings lived in the gaps between the copies.
 - **Aliasing outside the envelope.** `packCellKey(0, 65537, z) === packCellKey(1, −65535, z)`
   — beyond a caller's envelope the encoding wraps into the neighbouring field. Callers MUST
   range-check untrusted coordinates (`cellCoordsInKeyRange`) or an out-of-envelope cell
-  reads/deletes an unrelated record (the PR #144/#145/#147 findings).
+  reads/deletes an unrelated record.
 - Keys stay `< 2^53` (safe integers) over the full envelope — pinned by test.
 - `2·HALF_LATTICE_CELL_KEY_LIMIT + 1 ≤ CELL_KEY_LIMIT` — the tier relationship that makes
   every mesher-derived key collision-free — is pinned by test, so the two constants cannot
@@ -66,6 +66,6 @@ const [x, y, z] = unpackCellKey(key);
 
 ## Related
 
-- [occupancy-grid.ts.md](occupancy-grid.ts.md) §Memory & keying — the grid-side envelope
-  guards; [occupancy-mesher.ts.md](occupancy-mesher.ts.md) §Invariants — the mesher-tier
+- [occupancy-grid.ts.md](occupancy-grid.ts.md) section "Memory & keying" — the grid-side envelope
+  guards; [occupancy-mesher.ts.md](occupancy-mesher.ts.md) section "Invariants" — the mesher-tier
   skip; [occlusion-mesh-worker.ts.md](occlusion-mesh-worker.ts.md).

@@ -21,8 +21,7 @@
  * plausible-looking anchor. `noteFrameChange()` closes the open burst and
  * starts a new SEGMENT, and `spansFrameChange()` lets the mint decline.
  *
- * SEE the recorder qr anchor authoring plan
- * §3 M-B (DEC-3, DEC-4; cold-review blocker 4 and finding 11).
+ * SEE the recorder qr anchor authoring plan.
  */
 
 import { aggregateQrPose } from './qr-pose-aggregation.js';
@@ -234,8 +233,8 @@ export function createQrSightingAccumulator(
       // two and inflates the visit count the author acts on.
       burst.last = Math.max(burst.last, observation.timestamp);
       burst.detectionCount += 1;
-      // `tail` obeys the SAME no-rewind rule, and did not until now (PR #376
-      // review). It is where `summarize()` reads `alignmentMatrix`, `zero`
+      // `tail` obeys the SAME no-rewind rule, and did not until 2026-08-30. It
+      // is where `summarize()` reads `alignmentMatrix`, `zero`
       // and `alignmentSampleCount` — the fields `QrSighting` documents as
       // "as of the burst's LAST detection", and the ones `qr-anchor-mint`
       // mints its GPS reference from. Moving it unconditionally meant an

@@ -1,9 +1,9 @@
 /**
  * Canonical corner order from the finder patterns (QR near-frontal pose plan
- * 2026-09-23-2314, M1c).
+ * 2026-09-23-2314).
  *
- * Why these tests matter: the owner's phone reports QR corners in IMAGE order
- * (QR summary §4b runs 3-6: shifted in every frame viewed at 90/180/270 deg),
+ * Why these tests matter: the test phone reports QR corners in IMAGE order
+ * (QR summary, runs 3-6: shifted in every frame viewed at 90/180/270 deg),
  * which turns every solved pose by 90 or 180 deg about the code's normal and
  * no fit check can see it (a square is 4-fold symmetric). The frames here are
  * rendered at known poses with the synthetic renderer, and the detector's
@@ -142,7 +142,7 @@ describe('canonicalizeCorners', () => {
   });
 
   // Why this test matters: the phone's corners sit ~2 px from zxing's (QR
-  // summary §4b runs 4-8). The rule copes with 2 px either way on a small
+  // summary, runs 4-8). The rule copes with 2 px either way on a small
   // code; the opt-in sweep maps where it stops (3 px on codes under 4 px per
   // module), and a relaxed rule that passed a 3 px case measured WORSE across
   // the sweep (fewer confident, two wrong-confident), so it was reverted.
@@ -172,7 +172,7 @@ describe('canonicalizeCorners', () => {
     }
   );
 
-  // Why this test matters (milestone review 2026-09-24, finding 1): from the
+  // Why this test matters: from the
   // BR corner the diagonal crosses data modules and then the alignment
   // pattern's rings; for many printed codes they merge into a perfect
   // 1:1:3:1:1, so BR reads as a fourth finder and the order is never known.
@@ -350,7 +350,7 @@ describe('createCornerOrderCanonicalizer (memory for unsure frames)', () => {
   });
 });
 
-describe('corner order source (plan §39 F0a)', () => {
+describe('corner order source', () => {
   // Why this test matters: the field tests show pose jumps of ~90/180 deg
   // (corner-order flips), and the fix depends on whether those frames had
   // an order from the finder patterns (confident) or a fallback. The
@@ -389,10 +389,10 @@ describe('corner order source (plan §39 F0a)', () => {
   });
 });
 
-describe('createCornerOrderCanonicalizer chain (plan §42)', () => {
+describe('createCornerOrderCanonicalizer chain', () => {
   // Why these tests matter: on the phone every big pose jump was a frame in
   // the detector's own (image) order after the 500 ms memory ran out
-  // (plan §40). The chain keeps a code's order frame to frame; the roll
+  // The chain keeps a code's order frame to frame; the roll
   // check and the breaks keep it from carrying a WRONG order.
   /** A square code in the image, in symbol order, rolled `rollDeg`. */
   function quadAt(cx: number, cy: number, edge: number, rollDeg: number): Quad {
@@ -553,7 +553,7 @@ describe('createCornerOrderCanonicalizer chain (plan §42)', () => {
     return r;
   }
 
-  // The phone check that cannot pass by construction (plan §42 #3): on a
+  // The phone check that cannot pass by construction: on a
   // finder frame that follows a CHAINED one, what would the live chain have
   // chosen? A disagree there means the chain's last frame was wrong.
   it('audits the chain on a finder frame that follows a chained one', () => {
@@ -581,7 +581,7 @@ describe('createCornerOrderCanonicalizer chain (plan §42)', () => {
     ).toBeUndefined();
   });
 
-  // Milestone review 2026-09-25 #2: auditing finder-to-finder steps diluted
+  // Auditing finder-to-finder steps diluted
   // the phone's audit with steps the chain never took (they nearly always
   // agree), so "0 disagree" overstated how often the chain was checked.
   it('does not audit a finder frame that follows another finder frame', () => {
@@ -594,7 +594,7 @@ describe('createCornerOrderCanonicalizer chain (plan §42)', () => {
     ).toBeUndefined();
   });
 
-  // Milestone review 2026-09-25 #11: a NaN option compared false in every
+  // A NaN option compared false in every
   // check, so `memoryMs: NaN` never pruned and `maxRollDeg: NaN` ended
   // every chain. Invalid options fall back to the defaults (500 ms, 30 deg,
   // 1.5 edges), as the motion detector's do.

@@ -15,7 +15,7 @@ to the more human-readable form).
   - `baseUrl` — app origin (`https://gps.csutil.com`; scheme-less and
     trailing-slash inputs are normalised).
   - `dataUrl` — absolute http(s) asset URL ("map to load").
-  - `options.ecLevel` — default `'Q'` (print-robust, decision D2).
+  - `options.ecLevel` — default `'Q'` (print-robust).
   - `options.defaultAssetPrefix` — enables the bare-`name` strategy for
     asset URLs under the app's conventional home (include trailing `/`).
   - `options.allowPathForm` — also generate `HTTPS://<HOST>/S/<BASE32>`;

@@ -2,9 +2,9 @@
 
 **Purpose:** `manifest.sig.json` - an Ed25519 signature over the EXACT
 bytes of a tour's `manifest.json` by the key its `author` names as a
-`did:key`, verified with WebCrypto (tour kit plan K1, §4.1, K-D2;
+`did:key`, verified with WebCrypto (see
 the tour kit stations scenes quiz and signed tours plan).
-Key creation, signing and export for creators are K2's.
+Key creation, signing and export for creators are not part of this module.
 
 ## Public API
 
@@ -16,7 +16,7 @@ alg: "Ed25519", author: <Ed25519 did:key>, sig: <64 bytes, unpadded
 base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   `newer-format` for a format version above 1 or an algorithm other than
   Ed25519 (checked first: "made with a newer version of the app", never
-  tampering - K1 milestone review R9), else `malformed-signature` (no
+  tampering), else `malformed-signature` (no
   format version, an algorithm that is not a name, a bad author or
   signature).
 - `verifyManifestSignature(manifestBytes, signatureText, subtle?)` ->
@@ -25,20 +25,20 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
 - `signedMessage(manifestBytes)` - the bytes a signature covers.
 - `keyFingerprint(author): Promise<string>` - `"3f2a 91c0 77de 5b10 e4a9"`:
   the first 80 bits of the SHA-256 of the raw key, five groups of four hex
-  digits, for people to compare (K2 adds a nickname). Rejects for a string
+  digits, for people to compare (key creation adds a nickname). Rejects for a string
   that is not an Ed25519 did:key.
 
 ## Invariants & assumptions
 
-- **The fingerprint's 80 bits (K1 milestone review R11).** It is compared
+- **The fingerprint's 80 bits.** It is compared
   by eye, so a look-alike key only has to match what is shown: 48 bits
-  (the K1 build) is about 2^48 hashes, within reach of one GPU; 80 bits is
+  (the first build) is about 2^48 hashes, within reach of one GPU; 80 bits is
   about 2^80, out of reach. Reverses towards 128 bits if a well-funded
   attacker is in scope, and stops helping if visitors read only the first
-  group or two (K2's nickname is the answer there).
-- **A format version (R9).** `formatVersion` (1) is required, so a later
+  group or two (a key nickname is the answer there).
+- **A format version.** `formatVersion` (1) is required, so a later
   format or algorithm is recognised as newer, not as a broken signature.
-  No signature without it exists: signing arrives with K2.
+  No signature without it exists: signing arrives with key creation.
 
 - **Exact bytes, a context prefix.** No JSON canonicalisation has to agree
   between writer and reader; the prefix keeps a tour signature from being
@@ -60,13 +60,12 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   shows the current releases as supported (Chrome Android 154, Samsung
   Internet 30, Firefox Android 157, Safari iOS 17.0+); it lists only the
   latest Android version. Safari signs with randomised (not RFC 8032
-  deterministic) signatures - irrelevant to verification. The plan's §2
-  research named the same three versions.
+  deterministic) signatures - irrelevant to verification.
   - Where Ed25519 is missing (an older browser), `importKey` rejects with
     `NotSupportedError`; that is the `unsupported` path.
 - **The core library's license key** also
   verifies Ed25519, through a bundled library; the tour kit uses WebCrypto
-  as the plan decided (K-D2) and adds no dependency.
+  so it adds no dependency.
 
 ## Sources
 

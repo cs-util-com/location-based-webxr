@@ -3,8 +3,8 @@
  * exactly the list its author signed. Its answer must not depend on things
  * a re-zip changes harmlessly - the order of entries, a leading `./`,
  * `./` segments inside a name - and it must never accept the same file
- * twice, under any spelling, or a file more or less than listed (tour kit
- * plan K1, §8 D4). Hand-picked cases cannot cover the spellings; these
+ * twice, under any spelling, or a file more or less than listed.
+ * Hand-picked cases cannot cover the spellings; these
  * properties generate them.
  */
 

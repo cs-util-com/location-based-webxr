@@ -101,7 +101,7 @@ describe('qrCodeIsOurs', () => {
 
 // Probes of the WHATWG parser against known bypasses of the origin check,
 // plus one over-refusal and one contract the code did not hold before.
-describe('qrCodeIsOurs — the review probe cases', () => {
+describe('qrCodeIsOurs — the probe cases', () => {
   it('accepts our host written with a trailing dot', () => {
     // A resolver treats `gps.csutil.com.` as our host; the URL parser keeps
     // the dot. Without stripping it we quietly decline a code that IS ours -

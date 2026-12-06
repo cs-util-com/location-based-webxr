@@ -5,20 +5,19 @@
 A **generic** throttled RGBA camera-frame feed for computer-vision consumers (QR
 detection today; object detection / OpenCV tomorrow). A per-XR-frame tick that
 performs the camera-texture blit + readback **only at the detection cadence**
-(~8 Hz), not every render frame — the efficiency win behind plan option **B2**.
+(~8 Hz), not every render frame — its efficiency win.
 
 ## Public API
 
 - `class CameraFrameSource<TFrame = RgbaImage>` - generic over whatever
   `capture` builds; the session uses `CameraFrameSource<CapturedCameraFrame>`
   (pixels + capture pose + epoch-ms time, see `captured-camera-frame.ts.md`).
-  (QR perf plan 2026-09-23, M4.)
   - `constructor(callbacks: CameraFrameSourceCallbacks<TFrame>, config?: Partial<CameraFrameSourceConfig>)`
   - `start()` / `stop()` / `isRunning(): boolean`
   - `onFrame(timestamp: number): void` — call once per XR frame; captures at most
     once per `intervalMs`.
   - `getFrameCount(): number` — successful captures since `start()`.
-  - `setWantsFrame(fn | null)` — the consumer's veto (e.g. `() => !controller.isBusy()`). A due tick whose predicate returns `false` skips the capture **without consuming the interval**, so the first frame after the veto lifts is captured at once; a throwing predicate counts as "wanted" (never throws into the XR loop); `null` restores always-wanted. The interval cap still holds whatever the predicate says. (QR perf plan 2026-09-23, M3.)
+  - `setWantsFrame(fn | null)` — the consumer's veto (e.g. `() => !controller.isBusy()`). A due tick whose predicate returns `false` skips the capture **without consuming the interval**, so the first frame after the veto lifts is captured at once; a throwing predicate counts as "wanted" (never throws into the XR loop); `null` restores always-wanted. The interval cap still holds whatever the predicate says.
   - `getConfig()` / `updateConfig(partial)` — `intervalMs` only; invalid values
     ignored. The **constructor routes its optional `config` through
     `updateConfig`**, so the same validation applies at construction — an invalid
@@ -44,7 +43,7 @@ performs the camera-texture blit + readback **only at the detection cadence**
   tick after `start()` always captures.
 - `capture` is injected (no hard dependency on `CameraBlitCapture` /
   `WebGLRenderer`) so the throttle is unit-testable without a GPU.
-- **Single cadence owner (Option A):** when this source drives a
+- **Single cadence owner:** when this source drives a
   `createDetectionScheduler` (QR controller, object detector, …), make the source
   the ONE throttle — give it the detection `intervalMs` and set the scheduler's
   own `minIntervalMs` to `0`. The scheduler's coalescing still prevents
@@ -89,7 +88,7 @@ src.onFrame(time);
   throw-safety, stop/restart, and `updateConfig` validation — plus the
   **constructor-validation** block proving an invalid `intervalMs` passed at
   construction is rejected the same way (and does not bypass the throttle);
-  the `wantsFrame` veto block; and the **frame timestamp** block (M4) proving
+  the `wantsFrame` veto block; and the **frame timestamp** block proving
   `capture` receives the XR frame `timestamp` and `onCapture` gets whatever
   `capture` built.
 - `camera-frame-source.property.test.ts` - the `wantsFrame` veto under random

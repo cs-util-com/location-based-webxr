@@ -1,5 +1,5 @@
 /**
- * Tests for `qr-detection-controller.ts` — the thin RAW producer (D-X/D-A).
+ * Tests for `qr-detection-controller.ts` — the thin RAW producer.
  *
  * Why this matters: this is the live record path. It must emit ONE raw
  * observation per accepted decode (after the N-consecutive lock), carrying the
@@ -148,7 +148,7 @@ describe('createQrDetectionController', () => {
   });
 
   it('records the pose and time of the FRAME, not of the moment the decode resolved', async () => {
-    // Why this test matters (QR perf plan 2026-09-23, M4): the raw record is
+    // Why this test matters (QR perf plan 2026-09-23): the raw record is
     // solved later against its corners; a pose sampled after the async decode
     // would describe a different moment than the pixels.
     const capturePose: Pose = { position: [4, 5, 6], rotation: [0, 0, 0, 1] };
@@ -186,7 +186,7 @@ describe('createQrDetectionController', () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23, M3): isBusy is the camera
+ * Why this test matters (QR perf plan 2026-09-23): isBusy is the camera
  * source's wantsFrame veto - true exactly while a detect is in flight, so the
  * session skips the GPU readback of a frame the scheduler would drop anyway.
  */
@@ -204,7 +204,7 @@ describe('createQrDetectionController isBusy', () => {
     expect(controller.isBusy()).toBe(false);
   });
 
-  // Why this test matters (plan §61, b4b-1): the recorder tears its producer
+  // Why this test matters: the recorder tears its producer
   // down at session end; a decode in flight then must record nothing.
   it('records nothing and reports no status for a decode that settles after dispose()', async () => {
     let resolveDetect: (d: QrDetection | null) => void = () => {};
@@ -232,7 +232,7 @@ describe('createQrDetectionController isBusy', () => {
     expect(statuses).toHaveLength(before);
   });
 
-  // Why this test matters (plan §60, b4b-2): the recorder's default path
+  // Why this test matters: the recorder's default path
   // records this observation as is; a replay can ignore native-order frames
   // only if it carries where the corner order came from.
   it("records the decode's corner-order source", async () => {

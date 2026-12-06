@@ -1,6 +1,6 @@
 /**
  * Which recent detections of one code may be combined (QR near-frontal pose
- * plan 2026-09-23-2314, M3b b1, §19): the entry shape and the window
+ * plan 2026-09-23-2314): the entry shape and the window
  * selection shared by the fused pose (`qr-fused-pose.ts`) and the motion
  * detector (`qr-motion.ts`). See qr-fused-window.ts.md.
  */
@@ -42,8 +42,7 @@ export interface QrFusedWindowOptions {
   radiusM?: number;
   /**
    * Entries older than this (on the entries' clock) are left out. Default
-   * -Infinity (off); the fused tracker sets it from the motion detector
-   * (plan §26).
+   * -Infinity (off); the fused tracker sets it from the motion detector.
    */
   sinceMs?: number;
 }
@@ -93,7 +92,7 @@ function runStart(entries: readonly QrFusedEntry[], gapMs: number): number {
 /**
  * The entries without the `native` ones of the run ending at the newest
  * entry, when that run holds a `finder` or `memory` entry (QR near-frontal
- * pose plan §54-§55): once a code's corner order is known, its detector-
+ * pose plan): once a code's corner order is known, its detector-
  * order frames are 90/180 deg wrong whenever the code is rolled past 45 deg
  * in the image, and a majority of them agrees with itself. Entries without
  * an order source, an all-native run, and anything before a gap or in

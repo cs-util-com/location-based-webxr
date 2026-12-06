@@ -2,8 +2,8 @@
 
 ## Purpose
 
-UTF-8 encode/decode helpers shared by the QR payload codecs (benchmark plan
-§6 P3). One shared fatal `TextDecoder` instead of per-call construction.
+UTF-8 encode/decode helpers shared by the QR payload codecs (benchmark plan).
+One shared fatal `TextDecoder` instead of per-call construction.
 
 ## Public API
 
@@ -20,7 +20,7 @@ UTF-8 encode/decode helpers shared by the QR payload codecs (benchmark plan
 - **Lossless round-trip:** `utf8DecodeTotal(utf8Encode(s)) === s` for every
   valid Unicode string, including a leading U+FEFF — the decoder sets
   `ignoreBOM: true` because the default silently strips a leading BOM
-  (PR #163 review fix, 2026-07-06).
+  (fixed 2026-07-06).
 
 ## Examples
 

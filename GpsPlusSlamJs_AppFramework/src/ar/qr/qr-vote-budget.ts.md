@@ -12,12 +12,12 @@
   - `spentFor(text)` — batches already spent, for status lines.
   - `isSpent(text)` — whether the code is at THIS budget's cap; the
     TourViewer and the recorder skip the fused-pose solve for it (QR
-    near-frontal pose plan §71).
+    near-frontal pose plan).
   - `reset()` — forget every code (store swap, session end).
   - `forget(text)` - forget one code, so its next lock may vote again while
     the others keep their spend; a code never charged is a no-op. The Tour
     Viewer re-arms a code whose kept pose outlived its hold (authoring plan
-    2026-09-28-0953, M2b review).
+    2026-09-28-0953).
 
 ## Invariants & assumptions
 
@@ -32,9 +32,9 @@
   charging for dropped votes both wastes the budget and over-reports what
   landed. The acceptance test itself stays app-side — it is app state — but
   the ORDER is part of this contract.
-- **Shared rather than copied**. The TourViewer grew this in its M4
-  review; the RecorderApp wired the same controller with the same vote count
-  and no budget at all until PR #385 caught it. That asymmetry mattered more
+- **Shared rather than copied**. The TourViewer grew this
+  first; the RecorderApp wired the same controller with the same vote count
+  and no budget at all until 2026-08-30. That asymmetry mattered more
   in the recorder, whose alignment is what `qr-anchor-mint` mints every other
   code against — a pinned centroid propagates one code's error into every new
   `qr/<id>.json`.

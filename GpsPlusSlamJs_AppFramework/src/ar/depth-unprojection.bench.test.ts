@@ -48,7 +48,7 @@ function median(xs: number[]): number {
 }
 
 describe.skipIf(!RUN)('depth unprojection — perf benchmark', () => {
-  // Explicit timeout: benchmark runs exceed vitest's 5 s default (plan step 1).
+  // Explicit timeout: benchmark runs exceed vitest's 5 s default.
   it('times N unproject calls', { timeout: 120_000 }, () => {
     const N = 128_000;
     const RUNS = 15;

@@ -66,13 +66,13 @@
   - **Cold start accepts.** Before `minSamples` non-black frames exist there is no
     baseline, so every non-black frame is accepted — same "no data ⇒ don't block"
     rule as the motion gate's empty window. `minSamples` is **clamped to
-    `historySize`** in the constructor (PR #124/#127 review): the rolling window
+    `historySize`** in the constructor: the rolling window
     never grows past `historySize`, so an unclamped larger `minSamples` could
     never be reached and the blur check would silently never arm.
   - **A black frame never pollutes the baseline.** Its ~0 sharpness is NOT
     recorded; otherwise it would drag the median down and disarm the blur check.
   - A non-black frame's sharpness (accepted OR blurry-rejected) IS recorded, so a
-    genuinely softening scene gradually lowers the bar — the §10 "retry storm"
+    genuinely softening scene gradually lowers the bar — the "retry storm"
     regime where the manager's `maxWaitMs` fallback then guarantees progress.
   - `sharpnessScore` is **non-negative**, **invariant to a uniform brightness
     offset** (the Laplacian cancels the DC term), and **scales as s²** under
@@ -84,7 +84,7 @@
     with persisted pre-toggle configs); the gate's relative rule
     (`score < k · median(recent)`) is metric-agnostic, and the rolling history
     resets per recording, so switching metrics never mixes score scales.
-  - Default `enabled: false` (plan §10) — a mis-tuned blur threshold silently
+  - Default `enabled: false` — a mis-tuned blur threshold silently
     dropping good frames is worse than the motion gate's low-risk default-on.
     Numeric defaults are PLACEHOLDERS pending on-device tuning.
 

@@ -13,8 +13,7 @@
  * function that reads one by name, so the zip library stays on the caller's
  * side and this stays testable with a plain object.
  *
- * SEE the recorder qr anchor authoring plan
- * §3 M-A.
+ * SEE the recorder qr anchor authoring plan.
  */
 
 import { parseQrLevel, type QrLevel } from './qr-level.js';
@@ -62,8 +61,7 @@ export function qrLevelEntryName(id: string): string {
  *
  * The live caller is the Tour Viewer's draft reader: a draft file carrying
  * an unwritable id has to be recognised, because the alternative is an
- * opaque finish failure at the moment the creator has finished walking
- * (PR #438 review, second pass).
+ * opaque finish failure at the moment the creator has finished walking.
  */
 export function isWritableQrLevelId(id: unknown): id is string {
   return typeof id === 'string' && WRITABLE_ID.test(id) && !id.includes('..');

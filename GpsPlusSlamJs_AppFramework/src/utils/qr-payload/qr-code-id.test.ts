@@ -45,7 +45,7 @@ describe('qrCodeId', () => {
   });
 
   it('distinguishes URLs that differ only by the per-code token', async () => {
-    // Why this test matters: this is the whole point of DEC-2b. Four printed
+    // Why this test matters: this is the whole point of a per-code id. Four printed
     // codes for ONE zip differ only in that token; if the ids collided they
     // would all resolve to the same level file and three posters would be
     // silently mis-placed.

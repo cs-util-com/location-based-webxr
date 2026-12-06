@@ -104,7 +104,7 @@ describe('createBarcodeDetectorFrontEnd', () => {
 });
 
 /**
- * Why these tests matter (QR perf plan 2026-09-23, M3): the frame handed to
+ * Why these tests matter (QR perf plan 2026-09-23): the frame handed to
  * `detect` is already an owned buffer (`captureToRgba` returns a fresh copy),
  * so wrapping it in `ImageData` must not copy ~3 MB a second time. Node has no
  * `ImageData`, so a stub stands in: these tests prove the SAME array is handed
@@ -188,9 +188,9 @@ describe('createBarcodeDetectorFrontEnd toSource override', () => {
   });
 });
 
-describe('corner order (QR near-frontal pose plan 2026-09-23-2314, M1c)', () => {
-  // Why this test matters: the owner's phone reports corners in IMAGE order,
-  // which turned every solved pose by 90 or 180 deg (QR summary §4b runs
+describe('corner order (QR near-frontal pose plan 2026-09-23-2314)', () => {
+  // Why this test matters: the test phone reports corners in IMAGE order,
+  // which turned every solved pose by 90 or 180 deg (QR summary, runs
   // 3-6). The front end is the one path every app's detections take, so it
   // must hand out corners in SYMBOL order (TL, TR, BR, BL).
   it('hands out symbol-ordered corners when the detector reports image order', async () => {
@@ -225,9 +225,9 @@ describe('corner order (QR near-frontal pose plan 2026-09-23-2314, M1c)', () => 
     );
     const hit = await frontEnd.detect(f.image);
     expect(hit?.corners).toEqual(truth);
-    // Plan §39 F0a: the detection says where its order came from.
+    // The detection says where its order came from.
     expect(hit?.orderSource).toBe('finder');
-    // Plan §42 S4 / milestone review 2026-09-25 #2: only a finder frame
+    // Only a finder frame
     // that follows a CHAINED one is audited; finder-to-finder is not.
     const again = await frontEnd.detect(f.image);
     expect(again?.orderSource).toBe('finder');

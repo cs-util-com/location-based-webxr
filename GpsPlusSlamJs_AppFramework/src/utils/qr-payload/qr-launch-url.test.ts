@@ -42,7 +42,7 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
     // This is the complete "generate the perfect QR code" recipe:
     const svg = await QRCode.toString(plan.url, {
       type: 'svg',
-      errorCorrectionLevel: 'Q', // print-robust level, decision D2
+      errorCorrectionLevel: 'Q', // print-robust level
     });
     expect(svg).toContain('<svg');
     // (For a PNG data-URL instead: QRCode.toDataURL(plan.url, { errorCorrectionLevel: 'Q' }))
@@ -77,7 +77,7 @@ describe('buildQrLaunchUrl — developer walkthrough', () => {
 
   it('offers the all-caps /S/<BASE32> path form only when opted in', async () => {
     // The path form needs a Cloudflare rewrite rule that does not exist
-    // yet (follow-ups doc #2), so it is opt-in.
+    // yet, so it is opt-in.
     const withoutOptIn = await buildQrLaunchUrl(BASE, MAP_URL);
     expect(
       withoutOptIn.candidates.some((c) => c.strategy === 'path-base32')
@@ -187,7 +187,7 @@ describe('buildQrLaunchUrl — extraQuery', () => {
   });
 });
 
-describe('buildQrLaunchUrl — the Drive short form (Tour Viewer r820 feedback R5)', () => {
+describe('buildQrLaunchUrl — the Drive short form (Tour Viewer feedback)', () => {
   const ID = '1A4mU8eV16aaIvy6Msd76RC3_cbbftRkX';
   const SHARED = `https://drive.google.com/file/d/${ID}/view?usp=drivesdk`;
 

@@ -6,7 +6,7 @@
  * (`codec-dictionary.ts`). The module's contract is
  * "total, never silently mangled" — so encode→decode must be lossless for
  * EVERY valid Unicode string, and invalid byte sequences must yield `null`
- * (not U+FFFD). The BOM case was a real bug (PR #163 review, coderabbit):
+ * (not U+FFFD). The BOM case was a real bug (found 2026-07-06):
  * `TextDecoder`'s default `ignoreBOM: false` silently STRIPPED a leading
  * U+FEFF, so a name starting with a BOM round-tripped to a different string.
  */

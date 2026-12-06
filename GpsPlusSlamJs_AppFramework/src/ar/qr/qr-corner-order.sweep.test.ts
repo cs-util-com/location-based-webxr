@@ -1,19 +1,19 @@
 /**
  * The chained corner-order memory across its parameters (opt-in, not a
- * gate; QR near-frontal pose plan 2026-09-23-2314, §42).
+ * gate; QR near-frontal pose plan 2026-09-23-2314).
  *
  * Run with `QR_SWEEP=1`:
  *   $env:QR_SWEEP='1'; pnpm run test:unit src/ar/qr/qr-corner-order.sweep.test.ts --disable-console-intercept
  *
  * Why this exists: the chain's defaults (a 30 deg roll limit, a 500 ms max
- * gap, a 1.5-edge jump limit) were set by reasoning; the owner rule asks for
+ * gap, a 1.5-edge jump limit) were set by reasoning; the repo rule asks for
  * the verdict across the plausible range. No images are needed: the
  * single-frame orderer is injected - confident on a random share of frames
  * (the phone's finder share was 60-65 %), else unsure in image order - and
  * the code moves, rolls and jitters in the image at a frame rate, of which
  * only a share are hits (the phone's detections are irregular: ~50 % of
- * frames; milestone review 2026-09-25 #3 - a uniform rate hid a failure
- * band), and pans at a speed (so the jump limit is exercised, #4).
+ * frames; a uniform rate hid a failure band), and pans at a speed (so the
+ * jump limit is exercised).
  * Reported per cell: frames the chain got WRONG (the flips it would
  * create) and the longest run of them, frames left in the native order
  * (the flips it failed to prevent: wrong whenever the image roll is past

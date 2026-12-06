@@ -32,7 +32,7 @@ const SIGHTING: QrSighting = {
   segment: 0,
 };
 
-// Why this test matters (owner decision D31): the marker is a pure function
+// Why this test matters (the uncertain-heading marker): the marker is a pure function
 // of the extent the code was composed through, and it must reach the file.
 // For ANY non-negative finite extent the written level says exactly
 // "uncertain" below the threshold and "not uncertain" at or above it, and

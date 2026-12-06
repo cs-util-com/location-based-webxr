@@ -1,30 +1,28 @@
 # detection-scheduler.ts
 
 **Purpose:** A **generic** throttle + coalesce + N-consecutive-lock state machine
-over any async detector — Phase 2 / §9 + research2 runtime stability of the
-QR-code detection & tracking plan,
-generalized per **Note 1** of the
-follow-up plan
-so a future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
+over any async detector — from the research on runtime stability of the
+QR-code detection & tracking work, generalized over the result type so a
+future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
 
 ## Public API
 
 - `createDetectionScheduler<TResult, TImage = RgbaImage>(config): DetectionScheduler<TImage>`
   — `offerFrame(image)` (call per render frame), plus read-only `inFlight`,
-  `consecutiveLocks`, `locked`, and `dispose()` (QR near-frontal pose plan
-  §61): no new detection starts, and one in flight reaches no callback
+  `consecutiveLocks`, `locked`, and `dispose()`
+  (stop for good): no new detection starts, and one in flight reaches no callback
   (`onLocked` / `onMiss` / `onError`) when it settles - an app ending its
   AR session must not see a late lock land in the next one.
 - `DetectionSchedulerConfig<TResult, TImage>` — `detect(image) => Promise<TResult|null>`
   (the injected detect→solve step), `minIntervalMs`, `requiredLockCount` (3),
   `now` (injectable clock), `onLocked(result)`, `onMiss`, `onError`.
 - **The QR path instantiates the generic directly** with `TImage = CapturedCameraFrame`
-  (the frame paired with its capture pose, QR perf plan 2026-09-23 M4) and
+  (the frame paired with its capture pose, QR perf plan 2026-09-23) and
   `TResult = RawQrObservation` (`qr-detection-controller.ts`) or
   `TResult = QrPoseSolution` (`qr-tracking-controller.ts`). The former
   `createQrDetectionScheduler` / `QrDetectionScheduler` / `QrDetectionSchedulerConfig`
   aliases were removed 2026-09-04 (simplify loop): nothing but their own tests used
-  them. A MAJOR by semver (they were on the `/ar/qr` barrel), shipped in 1.24.0 - a MINOR by owner decision, in lock-step with `gps-plus-slam-js` 1.24.0; the changelog's Breaking section carries it.
+  them. A MAJOR by semver (they were on the `/ar/qr` barrel), shipped in 1.24.0 - a MINOR, in lock-step with `gps-plus-slam-js` 1.24.0; the changelog's Breaking section carries it.
 
 ## Invariants & assumptions
 
@@ -35,7 +33,7 @@ so a future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
 - **Lock gate:** `consecutiveLocks` increments on success (capped at
   `requiredLockCount`), resets to 0 on a miss or a rejected `detect`. `onLocked`
   fires on every success once `locked` (so a locked detection keeps voting —
-  fresh, time-decayed votes per §12), `onMiss`/`onError` on the respective settle.
+  fresh, time-decayed votes), `onMiss`/`onError` on the respective settle.
 - **Callback isolation:** `onLocked`/`onMiss`/`onError` are user code; each is
   invoked inside its own `try/catch` (errors logged, not rethrown). A throwing
   `onLocked`/`onMiss` therefore cannot fall through to the `.catch` (which would

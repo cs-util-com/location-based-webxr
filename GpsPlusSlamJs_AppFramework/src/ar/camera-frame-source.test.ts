@@ -2,9 +2,10 @@
  * Tests for CameraFrameSource — the throttled RGBA capturer.
  *
  * Why these tests matter:
- * - The whole point of B2 is that the camera-frame blit runs at the DETECTION
- *   cadence, not per render frame. The "performance regression" test below pins
- *   that: it would fail loudly if a change reverted to per-frame capturing.
+ * - The whole point of the camera-frame source is that the camera-frame blit
+ *   runs at the DETECTION cadence, not per render frame. The "performance
+ *   regression" test below pins that: it would fail loudly if a change reverted
+ *   to per-frame capturing.
  * - The throttle must be deterministic (driven by the injected frame timestamp)
  *   and a capture failure must degrade gracefully, never throw into the frame
  *   loop.
@@ -51,7 +52,7 @@ describe('CameraFrameSource', () => {
   });
 
   /**
-   * Why this test matters (performance regression — §A.4):
+   * Why this test matters (performance regression):
    * On a 60 fps device a render frame arrives ~every 16.7 ms. With the blit
    * gated to a 125 ms (~8 Hz) cadence, ~1 s of frames must produce ≈ 8
    * captures, NOT one per frame (~60). If someone wires the blit per-frame
@@ -220,7 +221,7 @@ describe('CameraFrameSource', () => {
   });
 
   /**
-   * Why these tests matter (QR perf plan 2026-09-23, M3): a frame captured
+   * Why these tests matter: a frame captured
    * while the detector is still busy is read back from the GPU, copied and then
    * thrown away by the scheduler. The consumer's wantsFrame predicate lets the
    * source skip that work - and because a skip does NOT consume the interval,
@@ -285,7 +286,7 @@ describe('CameraFrameSource', () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23, M4): the session stamps each
+ * Why this test matters: the session stamps each
  * captured frame with the XR frame time it was captured in, so `capture`
  * receives that timestamp - and a source can carry any frame type (the session
  * delivers a pose-paired `CapturedCameraFrame`, not a bare image).

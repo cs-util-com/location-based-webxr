@@ -1,5 +1,5 @@
 /**
- * Tests for `qr-derived-pose.ts` — the derive-on-read (D-A) layer.
+ * Tests for `qr-derived-pose.ts` — the derive-on-read layer.
  *
  * Why this matters: the recorder live-QR plan records the RAW detector output
  * (corners + camera pose + projection + frame size) and derives the metric size
@@ -354,7 +354,7 @@ describe('createIncrementalQrPlacement', () => {
     expect(depthCalls).toBe(N); // linear — a full replay would be N*(N+1)/2 = 78
   });
 
-  it('memoizes when no new observation arrived (F1) — no fold, no re-derive', () => {
+  it('memoizes when no new observation arrived — no fold, no re-derive', () => {
     let depthCalls = 0;
     const inc = createIncrementalQrPlacement({
       resolveDepthAt: () => {
@@ -404,7 +404,7 @@ describe('createIncrementalQrPlacement', () => {
    * a tick later. The fold cursor (`lastFoldedTs`) must only advance past
    * observations it actually folded — otherwise a depth-less observation is
    * permanently skipped (its size contribution lost forever) even once its depth
-   * arrives, because F1 short-circuits on `newestTs <= foldedTs`.
+   * arrives, because the memo short-circuits on `newestTs <= foldedTs`.
    */
   it('retries depth-less observations once their depth becomes available', () => {
     let depthReady = false;

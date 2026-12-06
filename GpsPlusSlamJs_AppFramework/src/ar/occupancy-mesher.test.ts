@@ -7,7 +7,7 @@
  * isolated voxel is a closed cube (6 faces / 12 tris), a shared face between
  * adjacent voxels is dropped, fully-enclosed voxels contribute nothing, and the
  * AABB list mirrors the unique occupied cells. Realistic-scale validation is a
- * separate skip-if-missing integration probe (see the plan's §8 test strategy).
+ * separate skip-if-missing integration probe (see its own test strategy).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -126,7 +126,7 @@ describe('meshOccupiedCells', () => {
   // corner-fit half-lattice keys `2·coord ± 1`) is only collision-safe for
   // integer coordinates, and a fractional cell is type-legal on this public
   // API (`GridCell` is just three numbers). It must be dropped like a
-  // non-finite one, not silently meshed with unmatchable keys (PR #147 review).
+  // non-finite one, not silently meshed with unmatchable keys.
   it('skips cells with a non-integer coordinate (defensive)', () => {
     const cells: GridCell[] = [
       [0, 0, 0],

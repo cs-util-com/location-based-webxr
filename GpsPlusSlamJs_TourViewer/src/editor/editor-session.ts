@@ -520,8 +520,9 @@ interface EditorSwapped {
   readonly backedUp: boolean;
 }
 
-/** How `addFile` brings a file in. `asMade`: the file stays byte for byte
- *  as given - never put on the asset shelf (whose optimizers re-encode),
+/** How `addFile` brings a file in. `asMade`: the file's image data stays
+ *  byte for byte as given (its metadata is taken out, as for every
+ *  picture) - never put on the asset shelf (whose optimizers re-encode),
  *  and judged by the caps as it is, never by what an optimizer would make
  *  of it. A character's pictures come in so: his four poses are cut by
  *  position, and a re-encoded sheet is no longer the one he was made as. */

@@ -31,8 +31,8 @@ import {
  *
  * The landing page owns `/` and forwards any `?qr=` launch untouched to the
  * viewer, precisely so printed codes never spend payload bits on a path — a
- * path in the printed base would forfeit the densest QR encodings forever
- * (ZD-9). Shared rather than duplicated per app: every app that prints a code
+ * path in the printed base would forfeit the densest QR encodings forever.
+ * Shared rather than duplicated per app: every app that prints a code
  * prints one that opens the SAME viewer, so the value is a property of the
  * product, not of the printing app.
  */

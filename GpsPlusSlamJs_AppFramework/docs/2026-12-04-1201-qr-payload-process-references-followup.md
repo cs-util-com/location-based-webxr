@@ -1,24 +1,21 @@
 # Process references left in `src/utils/qr-payload/`
 
-- **What:** the comments and sidecars of `src/utils/qr-payload/` lost their
-  plan section references, but other references to the process that built
-  them remain: decision codes, benchmark phase and milestone labels,
-  section signs, and paths into the private docs repository, all pointing
-  at a document the reader does not have.
-- **Where** (counted on 2026-12-04, about 90 lines in 34 files):
-  - first the print path: `qr-print-pdf.ts`, its sidecar and three tests,
-    and `pdf-text.*`, with polish-round, decision and review-finding labels;
-    seven of them are `describe`/`it` titles that print in every test run,
-    so they are the first thing to sweep;
-  - then `qr-payload-benchmark.test.ts`, `qr-size-estimator.test.ts`,
-    `qr-launch-url.*` (a decision code, a dated plan and a review number),
-    `qr-code-origin.ts` and its sidecar, `qr-code-id.ts`, `qr-print-plan.ts`
-    and their sidecars and tests;
-  - a separate class, and the worse one: 11 lines in 11 files still spell
-    out a path into the private docs repository (`qr-launch-url.*`,
-    `qr-code-origin.*`, `qr-code-id.*`, `qr-print-plan.*`, two tests and
-    `base32up.ts.md`).
-- **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader can follow
-  none of these labels.
-- **Suggested change:** one text-only sweep of the directory that keeps
-  each fact in plain words, leaving the RFC section signs alone.
+- **Status:** process labels done; dated design-doc names left (below).
+  Comments, sidecars and test titles under
+  `src/utils/qr-payload/` no longer carry decision codes, benchmark phase,
+  hypothesis, milestone, polish-round or review-finding labels, or plan
+  section signs. Each fact stays in plain words; where a value rested on a
+  decision, the comment now gives the reason (EC level Q for print
+  robustness, strict version equality with the `qrcode` oracle, a distinct
+  id per printed code). No comment or sidecar names a path in another
+  repository any more, except the dated doc names listed below.
+- **What stays, and why:**
+  - RFC 4648 section signs, which point at a public standard;
+  - the benchmark's candidate and corpus names (`A0`-`A7`, `C1`-`C5`):
+    they are keys in the benchmark's code and its results table, not
+    process labels.
+- **What is left, and why:** names of dated design docs ("QR-pose plan
+  2026-08-25") that are not in this repository; the `src/ar/` note counts
+  them for both directories and says why this sweep left them.
+- **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
+  follow none of these labels.

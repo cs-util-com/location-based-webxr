@@ -1,5 +1,5 @@
 /**
- * Bilinear depth lookup over the regular {@link DepthSampler} grid (WS-A 2a).
+ * Bilinear depth lookup over the regular {@link DepthSampler} grid.
  *
  * The depth sampler emits a `gridSize × gridSize` lattice of {@link DepthPoint}s
  * at the fixed screen positions `((col+1)/(g+1), (row+1)/(g+1))` (row-major:

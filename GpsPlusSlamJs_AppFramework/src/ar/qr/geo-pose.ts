@@ -21,7 +21,7 @@ import type { QrGeoOrientation, QrGeoPose } from './qr-gps-vote.js';
 
 /** Max tolerated disagreement between an authored `headingDeg` and the
  *  bearing its `rotation` implies before the document rejects as
- *  self-contradictory (QR-pose plan milestone review #5). */
+ *  self-contradictory. */
 export const HEADING_CONSISTENCY_TOLERANCE_DEG = 2;
 
 export interface ParseGeoPoseOptions {
@@ -146,7 +146,7 @@ function parseRotation(
     );
   }
   // The tolerance, the idempotent renormalization (the exact-round-trip
-  // guarantee stands on it - CI property seed on r574) and the -0
+  // guarantee stands on it - found by a CI property seed) and the -0
   // canonicalization all live in the shared writer/reader contract:
   // `renormalizeUnitQuaternion` in qr-geo-pose-minting.ts.
   const renormalized = renormalizeUnitQuaternion([x, y, z, w]);

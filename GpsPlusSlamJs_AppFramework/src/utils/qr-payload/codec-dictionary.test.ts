@@ -28,7 +28,7 @@ describe('dictionary codec (A4)', () => {
     expect(await decodeDictionaryPayload(encoded)).toBe(payload);
   });
 
-  // Why this test matters: H2's mechanism — known prefixes collapse to one
+  // Why this test matters: the hypothesis's mechanism — known prefixes collapse to one
   // byte each, so the packed byte count must undercut the raw UTF-8 length
   // substantially for a typical pointer.
   it('substitutes known prefixes down to a fraction of the raw bytes', async () => {

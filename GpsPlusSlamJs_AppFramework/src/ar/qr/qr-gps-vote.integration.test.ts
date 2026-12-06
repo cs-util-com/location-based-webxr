@@ -8,10 +8,10 @@
  * fusion ingests them and produces a finite alignment, and that adding one
  * grossly-wrong high-weight vote does not crash or produce a non-finite
  * alignment (the bridge relies on outlier rejection, not a trust-QR-absolutely
- * bypass — plan §6).
+ * bypass).
  *
  * The exact "alignment shifts toward the QR" magnitude is a library-fusion
- * behavior validated end-to-end by the Recorder demonstrator (Phase 6); here we
+ * behavior validated end-to-end by the Recorder demonstrator; here we
  * assert the integration contract that holds regardless of fusion internals.
  */
 

@@ -80,7 +80,7 @@ describe('bresenham3d', () => {
 
   it('still visits the start cell when stopDistance >= line length (Unity parity)', () => {
     // The visitor runs on the start cell before the stop check — this is
-    // the §2 edge case the occupancy grid must compensate for by skipping
+    // the edge case the occupancy grid must compensate for by skipping
     // carving entirely when start == end.
     expect(trace([0, 0, 0], [1, 0, 0], 5)).toEqual([[0, 0, 0]]);
   });

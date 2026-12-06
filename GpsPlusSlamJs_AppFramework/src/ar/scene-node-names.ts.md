@@ -20,7 +20,7 @@ export const SCENE_NODE: {
 - Values must match the strings expected by the Three.js scene hierarchy. Changing a value here changes it everywhere.
 - `BASIS_CHANGE` — the node holding the WebXR→NUE basis-change matrix; child of `arWorldGroup`.
 - `CAMERA_FOLLOWER` — the GPS-world-aligned node that tracks camera position; child of **scene root** (not `arWorldGroup`), so its world rotation stays identity regardless of the alignment matrix.
-- `AMBIENT_LIGHT`, `SUN_LIGHT` — the AR scene's two lights on the scene root; `SUN_LIGHT` is the directional light fixed at (0, 10, 5), which the AR sun shadow prototype finds by name, drives as the sun and restores (plan 2026-09-23-2343, §7 item 11).
+- `AMBIENT_LIGHT`, `SUN_LIGHT` — the AR scene's two lights on the scene root; `SUN_LIGHT` is the directional light fixed at (0, 10, 5), which the AR sun shadow prototype finds by name, drives as the sun and restores (plan 2026-09-23-2343).
 
 ## Consumers
 

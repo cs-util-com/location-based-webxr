@@ -1,16 +1,15 @@
 # qr-level.ts
 
-**Purpose:** Fetch + defensively validate the QR level file (§8) — Phase 6 of
+**Purpose:** Fetch + defensively validate the QR level file, from
 the QR-code detection & tracking plan.
 The printed QR encodes only a URL; the level file carries `physicalSizeM`
 (drives the pose solve + size self-check), the absolute `geo` pose (drives the
 synthetic vote), and the AR `content`.
 
-Both `physicalSizeM` and `geo` are **optional** (Note 3 of the
-follow-up plan:
+Both `physicalSizeM` and `geo` are **optional** (by design:
 flat optionals + capability model). Their **presence** gates capabilities and
 the use-cases combine: `geo` present → the GPS vote runs; `physicalSizeM`
-present → size is authored (else it must be **measured** first — the Note 4
+present → size is authored (else it must be **measured** first — the
 depth path — before size-dependent features unlock); neither → a
 debug/observe or trigger-only level. `qr` itself is still required as an object.
 
@@ -32,7 +31,7 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
   signal). `qr.geo`, **when present**, fully valid: `lat∈[-90,90]`,
   `lon∈[-180,180]`, `alt` finite, `headingDeg` finite (a partial geo throws —
   it would silently place the vote wrong). Both fields may be absent.
-- **`content` is opaque.** The AR content format is an open question (plan §12);
+- **`content` is opaque.** The AR content format is an open question;
   it is carried through untouched and NOT interpreted here.
 - **`qr.geo` is an optional `QrGeoPose`** — when present it feeds
   `buildQrGpsVotes` directly; when absent the controller skips the vote.
@@ -46,7 +45,7 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
   Renormalization is IDEMPOTENT: a norm already within 1e-12 of 1 passes
   the values through bit-exact (dividing anyway shifts components by a
   last-bit step per parse, which broke the exact serialize→parse
-  round-trip — CI property seed on r574).
+  round-trip — found by a CI property seed).
   `headingDeg` is optional when rotation is present — a floor/ceiling
   code has no honest heading, and geo with NEITHER rejects loudly.
 - `serializeQrLevel(level)` — the writer half: re-validates through
@@ -59,16 +58,16 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
   rotation-unaware consumer mis-places the code silently.
 - `qr.mintQuality` (optional, typed `QrMintQuality`): GPS accuracy,
   alignment sample count/RMSE and mint timestamp — validated when present
-  so M4 reads real fields, not a convention buried in opaque content. Plus
+  so the placement readout reads real fields, not a convention buried in opaque content. Plus
   the **session-mint** block, for a code minted from a whole recording
   rather than from one live moment: `sightingCount`, `detectionCount`,
   `rotationSpreadDeg`, `translationSpreadM`, `physicalSizeSpreadM`. And the
-  **uncertain-heading marker** (owner decision D31):
+  **uncertain-heading marker** (2026-10-02):
   `alignmentGpsExtentM` (non-negative, the GPS extent of the alignment the
   code was composed through) and `headingUncertain` (a boolean, `true` when
   that extent was under 10 m, `QR_MINT_HEADING_UNCERTAIN_EXTENT_M` in
   `qr-anchor-mint.ts`).
-  - **Absent means UNKNOWN** for both: every level minted before D31, and
+  - **Absent means UNKNOWN** for both: every level minted before the marker, and
     any mint that did not know the extent. A reader must not default
     `headingUncertain` to `false`; a reader that does not know the fields
     ignores them, so older readers keep working.
@@ -83,7 +82,7 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
     `serializeQrLevel` re-validates through `parseQrLevel` before
     stringifying. Adding a field to the writer without adding it here
     produces a green round-trip test and an empty field in the file — the
-    trap a 2026-08-28 cold review caught. The round-trip test therefore
+    trap found on 2026-08-28. The round-trip test therefore
     asserts each field **by name**.
   - Validation is table-driven (`MINT_QUALITY_FIELDS`) rather than one
     if-block per field; adding a field means adding one row.
@@ -94,12 +93,12 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
   the geo-less / size-less / bare-`qr` optional cases, rejection of a
   present-but-invalid size or partial geo and every malformed field; fetch
   success, non-OK, non-JSON, network failure, and propagated schema violation
-  (all via an injected fetch). The D31 fields: `headingUncertain` true and
+  (all via an injected fetch). The marker fields: `headingUncertain` true and
   false and `alignmentGpsExtentM` asserted by name through a serialize round
   trip, an older level without them read as absent, a zero extent accepted,
   and a non-boolean flag or a negative / NaN extent rejected.
 - `qr-level.property.test.ts` - the serialize round trip for any valid level,
-  the D31 fields included in its `mintQuality` arbitrary.
+  the marker fields included in its `mintQuality` arbitrary.
 
 ## Related
 

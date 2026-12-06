@@ -2,7 +2,7 @@
  * Scene-graph node name constants.
  *
  * Used in .name assignments and getObjectByName() lookups.
- * Centralised here (R4) so a rename is a single-point change
+ * Centralised here so a rename is a single-point change
  * with compile-time safety instead of grep-and-replace.
  */
 

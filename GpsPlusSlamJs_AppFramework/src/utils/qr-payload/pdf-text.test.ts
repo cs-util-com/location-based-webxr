@@ -32,7 +32,7 @@ describe('toWinAnsi', () => {
   });
 });
 
-describe('winAnsiText (M0c review, finding 8b)', () => {
+describe('winAnsiText', () => {
   // Why: the print step's preview tiles must show what the PDF prints - a
   // title the font cannot show in full ("Łódź") previewed whole and
   // printed "ód".

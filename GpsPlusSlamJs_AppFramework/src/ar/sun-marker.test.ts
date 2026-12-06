@@ -1,15 +1,15 @@
 /**
- * The AR sun marker (plan 2026-09-24-0100, M2, §3.3 and §8.2).
+ * The AR sun marker (plan 2026-09-24-0100).
  *
  * WHY THESE TESTS MATTER. The marker is a measuring instrument drawn over
  * the real sun, so what matters is geometry, not looks: rings at their TRUE
  * angular radius (the reader compares distances by eye), heading ticks at
- * azimuth a + N on the sun's almucantar (M1 review finding 6), a shader that
+ * azimuth a + N on the sun's almucantar, a shader that
  * uses the rotation-only view (anything else lags or shows parallax), and a
  * material that neither depth-tests against the city nor gets tone-mapped
  * into a different colour. Without a GPU these are checked through the JS
  * twin of the shader (`markerVertexDirection`) and structurally; the pixel
- * test with a real GPU path is the OsmDemo milestone's (§8.3).
+ * test with a real GPU path belongs in OsmDemo.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -88,7 +88,7 @@ describe('the marker geometry', () => {
   });
 
   // The outline is drawn first so the magenta line sits on a dark edge that
-  // keeps it visible on a white, blown-out sky (plan §3.3).
+  // keeps it visible on a white, blown-out sky.
   it('draws the dark outline before the colour, as triangles in pairs', () => {
     const marker = createSunMarker();
     const colours = marker.object.geometry.getAttribute('markerColor');
@@ -115,7 +115,7 @@ describe('the marker geometry', () => {
 });
 
 describe('the marker layout', () => {
-  // M2 review finding 2: the elevation ticks at ±1° and ±2° sat ON the
+  // The elevation ticks at ±1° and ±2° sat ON the
   // rings and vanished under their outlines. A tick's coloured line must
   // stay clear of every ring's outline band: at least half a line width plus
   // half an outline width away from the ring's radius.
@@ -133,7 +133,7 @@ describe('the marker layout', () => {
 describe('the reticle', () => {
   // The Mark measures the ray through NDC (0, 0) (principalRayCamera's
   // default), so the reticle must be drawn there, fixed on the screen, in
-  // clip space (M2 review finding 3).
+  // clip space.
   it('sits at NDC (0, 0) in clip space, symmetric, over everything', () => {
     const { reticle } = createSunMarker();
     const material = reticle.material as THREE.ShaderMaterial;
@@ -162,18 +162,18 @@ describe('the reticle', () => {
 describe('the marker material', () => {
   // Rotation-only view, like the sky: no lag, no parallax, correct per XR
   // view. A shader that used modelMatrix or the full viewMatrix would place
-  // the sun at a finite distance (plan §3.2).
+  // the sun at a finite distance.
   it('uses the rotation-only view and no model matrix', () => {
     const material = createSunMarker().object.material as THREE.ShaderMaterial;
     expect(material.vertexShader).toContain('mat3(viewMatrix)');
     expect(material.vertexShader).not.toContain('modelMatrix');
     expect(material.vertexShader).not.toContain('modelViewMatrix');
-    // Neither plane may clip a direction in front of the camera (M2 review
-    // finding 12: near 0.5 clipped anything beyond 60° off-axis).
+    // Neither plane may clip a direction in front of the camera (a
+    // near plane of 0.5 clipped anything beyond 60° off-axis).
     expect(material.vertexShader).toContain('gl_Position.z = 0.0');
   });
 
-  // M2 review finding 2: transparent + DoubleSide draws in two passes, back
+  // Transparent + DoubleSide draws in two passes, back
   // faces first, so the outline/colour order of the buffer was not the draw
   // order. Both meshes draw in one pass.
   it('draws in one pass, so the draw order is the buffer order', () => {

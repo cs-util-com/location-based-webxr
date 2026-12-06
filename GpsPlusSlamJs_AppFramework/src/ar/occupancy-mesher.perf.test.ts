@@ -1,7 +1,7 @@
 /**
- * Occupancy mesher — deterministic large-scene perf/memory harness (F3).
+ * Occupancy mesher — deterministic large-scene perf/memory harness.
  *
- * Why this test matters (2026-06-30 occluder-tuning session, Finding 3): the
+ * Why this test matters (2026-06-30 occluder-tuning session): the
  * maintainer asked to *validate with performance tests* that meshing a
  * hundreds-of-metres grid does not blow up triangle/memory budgets, and to
  * bench the mesher strategies side-by-side "at scale" to decide which is
@@ -15,12 +15,12 @@
  *
  * The cell COUNT is the scale proxy, not the physical extent: ~20k surface
  * cells is representative of a long walk's accumulated surfaces regardless of
- * the slab's metric size. Grid bounding/eviction is explicitly out of scope this
- * round (locked decision F3); this harness measures the *mesher*, not the grid's
+ * the slab's metric size. Grid bounding/eviction is explicitly out of scope
+ * here; this harness measures the *mesher*, not the grid's
  * unbounded growth.
  *
- * STRATEGY BENCH: `STRATEGIES` lists every selectable mesher mode. F2 ('smooth')
- * and F2b ('corner-fit') append here so all strategies are perf/quality-compared
+ * STRATEGY BENCH: `STRATEGIES` lists every selectable mesher mode. 'smooth'
+ * and 'corner-fit' append here so all strategies are perf/quality-compared
  * in one run — the "which approach is most sensible at scale" bench the
  * maintainer asked for.
  */
@@ -134,11 +134,11 @@ describe('occupancy mesher — deterministic large-scene perf/memory harness', (
   });
 
   /**
-   * The centroid the cube mesher discards (and F2/F2b consume) is present and
+   * The centroid the cube mesher discards (and smooth and corner-fit consume) is present and
    * correct: every observation for a cell lands at centre + the fixed sub-cell
    * offset, so getCellPoint() = centre + offset, ≠ centre, within cellSize/2.
    */
-  it('exposes a known sub-cell centroid per cell (F2/F2b input)', () => {
+  it('exposes a known sub-cell centroid per cell (smooth and corner-fit input)', () => {
     const { grid, cellSizeM, centroidOffsetM } = buildSyntheticSurfaceGrid({
       cellsX: 3,
       cellsZ: 3,
@@ -206,7 +206,7 @@ describe('occupancy mesher — deterministic large-scene perf/memory harness', (
         expect(mesh.positions.every((p) => Number.isFinite(p))).toBe(true);
         const verts = vertexCount(mesh);
         // One computed maximum, not one `expect` per index (about 700k per
-        // mesh, most of this test's time; gate-speed plan 2026-10-04, G3):
+        // mesh, most of this test's time):
         // for non-negative integer indices it is the same claim.
         expect(maxIndex(mesh.indices)).toBeLessThan(verts);
       }
@@ -226,7 +226,7 @@ describe('occupancy mesher — deterministic large-scene perf/memory harness', (
       const smooth = bench.find((b) => b.name === 'smooth')!.mesh;
       expect(triangleCount(smooth)).toBe(triangleCount(perFace));
       expect(vertexCount(smooth)).toBeLessThan(vertexCount(perFace));
-      // Corner-fit keeps the per-face topology (F2b "same face set") so its
+      // Corner-fit keeps the per-face topology ("same face set") so its
       // triangle count equals per-face exactly — only the vertices are displaced
       // (and welded, so its vertex buffer is smaller).
       const cornerFit = bench.find((b) => b.name === 'corner-fit')!.mesh;

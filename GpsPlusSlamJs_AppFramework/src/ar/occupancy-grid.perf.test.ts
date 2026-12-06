@@ -1,11 +1,10 @@
 /**
- * Occupancy grid — long-session scaling harness (2026-07-03 long-session fps
- * plan, acceptance criterion for Steps 1–3).
+ * Occupancy grid — long-session scaling harness.
  *
- * Why this test matters: the plan's core claim is that consumer refresh cost
+ * Why this test matters: the grid's core claim is that consumer refresh cost
  * is now **bounded by the local neighbourhood** — independent of total
  * explored area — via the chunk-indexed windowed queries. The 2026-07-02 walk
- * corpus measured 87k–124k real cells after ~5 minutes, so the plan
+ * corpus measured 87k–124k real cells after ~5 minutes, so this test
  * calibrates the harness at 20k vs 200k cells (a 10× spread bracketing the
  * corpus). Two gates:
  *
@@ -18,9 +17,9 @@
  *    CI timing is machine-dependent (same policy as
  *    `occupancy-mesher.perf.test.ts`); exact numbers are logged for humans.
  *
- * A bytes-per-cell probe (Step 3.1's CellRecord flattening) used to build a
+ * A bytes-per-cell probe (for the flat CellRecord) used to build a
  * third, 100k-cell grid here only to log a figure. It was removed on
- * 2026-10-04 (gate-speed plan, milestone review R11): heap deltas are
+ * 2026-10-04 to speed up the gate: heap deltas are
  * GC-noisy so it never gated, and the framework's vitest config runs
  * `silent`, so no run ever showed the line.
  */
@@ -64,7 +63,7 @@ function timeWindowedQuery(grid: OccupancyGrid, center: Vector3): number {
   return best;
 }
 
-describe('occupancy-grid long-session scaling (fps plan Steps 1–3 acceptance)', () => {
+describe('occupancy-grid long-session scaling', () => {
   it(
     'windowed query output and cost are independent of total explored area (20k vs 200k cells)',
     { timeout: 120_000 },

@@ -172,7 +172,7 @@ describe('camera-blit-capture property tests', () => {
     });
   });
 
-  describe('computeAspectFitSize (B2 aspect-correct QR blit)', () => {
+  describe('computeAspectFitSize (aspect-correct QR blit)', () => {
     /**
      * Property: for any valid camera dimensions and a valid maxEdge, the output
      * (a) is integer ≥ 1 on both axes, (b) never exceeds maxEdge on either axis

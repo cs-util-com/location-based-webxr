@@ -15,7 +15,7 @@
  *   `√2·side`, or the corners/interior points are non-planar (depth noise / not
  *   a planar square facing us). A caller rejects low-quality reads.
  * - {@link createQrSizeAccumulator} — a robust running MEDIAN over accepted
- *   observations, reporting the Note 3 size lifecycle (`unknown → measuring →
+ *   observations, reporting the size lifecycle (`unknown → measuring →
  *   estimated`). The median is robust to depth noise; the lifecycle gate
  *   (min sample count + low spread) is what later promotes a measured size to
  *   drive size-dependent features.
@@ -36,7 +36,7 @@ import { clamp01 } from '../../utils/clamp01.js';
 import { interpolatingMedian } from '../../utils/median.js';
 import { assertAspectRatio } from './qr-pose.js';
 
-/** Where the size lifecycle currently sits for one marker (Note 3 / Note 4). */
+/** Where the size lifecycle currently sits for one marker. */
 export type QrSizeStatus =
   /** No size authored and none measured yet — size-dependent features blocked. */
   | 'unknown'
@@ -45,7 +45,7 @@ export type QrSizeStatus =
   /** A reliably-estimated (or authored) size — size-dependent features unlock. */
   | 'estimated';
 
-/** Per-marker physical-size estimate (drives the Note 3 size lifecycle). */
+/** Per-marker physical-size estimate (drives the size lifecycle). */
 export interface QrSizeEstimate {
   status: QrSizeStatus;
   /** Running median side length, meters, or `null` while unknown. */
@@ -54,7 +54,7 @@ export interface QrSizeEstimate {
   sampleCount: number;
   /**
    * Robust confidence half-width of the estimate, meters (`1.4826·MAD/√N`), so
-   * it TIGHTENS as samples accumulate (WS-B) — not the raw max−min. 0 when <2
+   * it TIGHTENS as samples accumulate — not the raw max−min. 0 when <2
    * samples. The HUD renders this as the shrinking `±mm`.
    */
   spreadM: number;
@@ -73,7 +73,7 @@ const EPS = 1e-9;
 /**
  * Absolute floor (meters) for the robust plane-fit inlier band, used when the
  * MAD-derived σ is ~0 (a near-perfect plane). Comfortably above float round-
- * trip noise yet far below a real depth outlier at QR scale. See WS-A.
+ * trip noise yet far below a real depth outlier at QR scale.
  */
 const PLANE_INLIER_FLOOR_M = 0.005;
 
@@ -200,7 +200,7 @@ export function estimateQrSizeFromDepth(
   return { sizeM: shape.widthM, quality };
 }
 
-// --- Dense plane-fit size estimate (WS-A) ------------------------------
+// --- Dense plane-fit size estimate ------------------------------
 //
 // The corner-only estimate above unprojects the 4 corner depth reads directly.
 // On a SMALL QR over a coarse depth source the corners share one borrowed depth
@@ -479,7 +479,7 @@ export function estimateQrSizeFromDepthDense(
   return { sizeM: shape.widthM, quality };
 }
 
-// --- Running-median accumulator (the Note 3 size lifecycle) ------------
+// --- Running-median accumulator (the size lifecycle) ------------------
 
 export interface QrSizeAccumulatorOptions {
   /** Minimum observation quality to ACCEPT a sample. Default 0.8. */
@@ -495,7 +495,7 @@ export interface QrSizeAccumulatorOptions {
   maxSpreadM?: number;
   /**
    * Optional cap on retained accepted sizes. **Default: unbounded** (lifelong
-   * refinement — WS-B). The QR's physical size never changes, so keeping the
+   * refinement). The QR's physical size never changes, so keeping the
    * full session history lets the robust median tighten the longer the QR is
    * seen. Set a finite cap only if memory/perf demands a bounded window; the
    * estimate then becomes a sliding-window median again.
@@ -534,7 +534,7 @@ export function createQrSizeAccumulator(
 
   let sizes: number[] = [];
   // Latch: once the estimate has converged it STAYS `estimated` while refinement
-  // continues (WS-B) — `estimated` is a confidence signal, not a terminal state,
+  // continues — `estimated` is a confidence signal, not a terminal state,
   // so a later noisy frame can't flip it back to `measuring`.
   let everConverged = false;
 

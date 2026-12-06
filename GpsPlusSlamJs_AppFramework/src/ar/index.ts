@@ -85,7 +85,7 @@ export {
 // barrel consumers are unaffected by the ar/qr/ namespace split. ---
 export * from './qr/index.js';
 
-// --- camera-frame-source (B2 — generic throttled RGBA feed for CV) ---
+// --- camera-frame-source (generic throttled RGBA feed for CV) ---
 export {
   type CameraFrameSourceConfig,
   type CameraFrameSourceCallbacks,

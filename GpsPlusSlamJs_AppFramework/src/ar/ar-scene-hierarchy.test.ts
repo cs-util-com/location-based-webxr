@@ -65,18 +65,18 @@ describe('createSceneHierarchy', () => {
 
   /**
    * Why this test matters:
-   * F2 (2026-07-04 user feedback): objects 100–200 m away popped in late
+   * User feedback (2026-07-04): objects 100–200 m away popped in late
    * because the far plane was a hard-coded literal 100 in the camera
    * constructor. The frustum lives in the module-private AR_CAMERA_*
    * constants (a single source of truth — live AR and replay both go
    * through createSceneHierarchy(); the constants are un-exported because
    * nothing outside the module consumes them), and far is 200 m to cover
    * the reported range. Pinning the values on the constructed camera keeps
-   * the F2 regression guard: a silent revert of any constant trips this
+   * the regression guard: a silent revert of any constant trips this
    * test. Depth precision stays comfortable: far/near = 2×10⁴ on a 24-bit
    * buffer.
    */
-  it('camera frustum is fov 70°, near 0.01 m, far 200 m (F2)', () => {
+  it('camera frustum is fov 70°, near 0.01 m, far 200 m', () => {
     const { camera } = createSceneHierarchy();
 
     expect(camera.fov).toBe(70);
@@ -128,7 +128,7 @@ describe('createSceneHierarchy', () => {
   });
 
   /**
-   * Why this test matters (AR sun shadow plan 2026-09-23-2343, §7 item 11):
+   * Why this test matters:
    * the shadow prototype swaps the fixed shading light for the sun and must
    * find it by NAME, not by being the first DirectionalLight in the scene.
    */

@@ -7,7 +7,7 @@ for **image-capture** failures: count consecutive failures and warn the user
 once when they cross a threshold, so a phone silently failing to capture frames
 (typically low memory) does not produce a recording that only looks fine.
 
-Field Test Readiness Issue #11 — silent image-capture failures.
+Field test readiness: silent image-capture failures.
 
 ## Public API
 

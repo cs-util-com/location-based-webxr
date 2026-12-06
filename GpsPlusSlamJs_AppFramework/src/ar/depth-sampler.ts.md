@@ -19,7 +19,7 @@ Samples sparse depth points from the WebXR depth sensing API at a configurable i
 - **`getSampleCount(): number`** — number of samples captured since last `start()`.
 - **`getConfig(): DepthSamplerConfig`** — returns a copy of the current config.
 - **`updateConfig(config: Partial<DepthSamplerConfig>): void`** — applies partial overrides (the plumbing seam for the user's `depth.*` recording options, called by `startDepthCapture(config)`). Invalid values (non-finite, non-positive, fractional `gridSize`) are ignored defensively.
-- **`onFrame(timestamp: number, acquireDepthInfo: () => DepthInfo | null): void`** — call once per XR frame with a LAZY provider (quality-review E-4, 2026-07-10: the caller used to acquire+wrap depth every frame while ~59/60 acquisitions were thrown away at the interval check; the provider is now invoked only when a sample is due). Throttles sampling to `intervalMs`. Unavailability detection is preserved: `lastSampleTime` only advances on emitted samples, so while depth is unavailable the sampler stays due and probes every frame.
+- **`onFrame(timestamp: number, acquireDepthInfo: () => DepthInfo | null): void`** — call once per XR frame with a LAZY provider (2026-07-10: the caller used to acquire+wrap depth every frame while ~59/60 acquisitions were thrown away at the interval check; the provider is now invoked only when a sample is due). Throttles sampling to `intervalMs`. Unavailability detection is preserved: `lastSampleTime` only advances on emitted samples, so while depth is unavailable the sampler stays due and probes every frame.
 
 ### `wrapXRDepthInfo(raw, projectionMatrix)` (function)
 
@@ -27,8 +27,8 @@ Wraps a raw browser `XRDepthInformation` object into a `DepthInfo`: copies `widt
 
 ### Interfaces
 
-- **`DepthSamplerConfig`** — `{ intervalMs, gridSize, unavailabilityThresholdMs, rgb }`; `rgb` (default **true**) gates the Iter-8 per-point color enrichment and accepts boolean overrides via `updateConfig`.
-- **`DepthSamplerCallbacks`** — `{ onSampleCaptured, getCurrentPose, onDepthUnavailable?, acquireRgbLookup? }`; `acquireRgbLookup` lazily provides a camera-color lookup for the CURRENT frame — invoked at most once per **emitted** sample (never per frame/point; acquisition is a GPU-stall blit+readback) and only while `config.rgb` is true. Null/throwing acquisition degrades to color-less points (occupancy-grid port plan Iter 8).
+- **`DepthSamplerConfig`** — `{ intervalMs, gridSize, unavailabilityThresholdMs, rgb }`; `rgb` (default **true**) gates the per-point color enrichment and accepts boolean overrides via `updateConfig`.
+- **`DepthSamplerCallbacks`** — `{ onSampleCaptured, getCurrentPose, onDepthUnavailable?, acquireRgbLookup? }`; `acquireRgbLookup` lazily provides a camera-color lookup for the CURRENT frame — invoked at most once per **emitted** sample (never per frame/point; acquisition is a GPU-stall blit+readback) and only while `config.rgb` is true. Null/throwing acquisition degrades to color-less points.
 - **`DepthInfo`** — subset of `XRDepthInformation`: `{ width, height, getDepthInMeters, projectionMatrix?, data?, rawValueToMeters?, normDepthBufferFromNormView? }`. The last three are occluder-only plumbing (the sampler reads only `getDepthInMeters`/`projectionMatrix`); `data` is a live per-frame reference, the other two are validated copies.
 
 ## Invariants & Assumptions
@@ -40,7 +40,7 @@ Wraps a raw browser `XRDepthInformation` object into a `DepthInfo`: copies `widt
 5. **Pose required** — if `getCurrentPose()` returns null the frame is silently skipped.
 6. **Unavailability detection** — if no depth data arrives within `unavailabilityThresholdMs` of `start()`, `onDepthUnavailable` fires once.
 7. **Intrinsics travel with the sample** — when the `DepthInfo` carries a `projectionMatrix`, it is copied into the emitted `DepthSample` (additive persisted-format field). Samples without it (old recordings) stay byte-identical to the previous format; consumers must skip unprojection for them.
-8. **Per-point `rgb` is additive and absent when unavailable** (Iter 8) — when `config.rgb` is on and `acquireRgbLookup` yields a lookup, each point gains `rgb: [r, g, b]` (0–255); otherwise the field is ABSENT (not `undefined`) so persisted JSON stays identical to the pre-Iter-8 format. Every failure path (no callback, null acquisition, throw, per-point null) degrades to color-less points.
+8. **Per-point `rgb` is additive and absent when unavailable** — when `config.rgb` is on and `acquireRgbLookup` yields a lookup, each point gains `rgb: [r, g, b]` (0–255); otherwise the field is ABSENT (not `undefined`) so persisted JSON stays identical to the format from before per-point color. Every failure path (no callback, null acquisition, throw, per-point null) degrades to color-less points.
 
 ## Examples
 
@@ -67,5 +67,5 @@ sampler.onFrame(xrFrame.predictedDisplayTime, () =>
   - Raw-WebXR cameraPos convention
   - Epoch-ms timestamp conversion
   - projectionMatrix copy into samples + back-compat absence path
-  - RGB enrichment (Iter 8): once-per-sample acquisition, `rgb: false` gating, back-compat absent field, null/throwing acquisition, per-point null fallback
+  - RGB enrichment: once-per-sample acquisition, `rgb: false` gating, back-compat absent field, null/throwing acquisition, per-point null fallback
   - `wrapXRDepthInfo` binding, tuple copy, and defensive matrix validation

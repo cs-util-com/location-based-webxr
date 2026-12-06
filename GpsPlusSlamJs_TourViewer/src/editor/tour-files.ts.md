@@ -24,9 +24,18 @@ editor session keeps what it returns in its one files table
     entry cap or a picture over the pixel cap that `context.shrinks` took
     to be made smaller: no save writes it until a smaller file replaces it
     (`tour-document-save.ts` refuses the save in words).
-- `tourFileId(data)`: the id the tour gives these bytes (their sha256), the
-  one `readTourFile` names an asset by. The Characters list uses it to know
-  a device character's four poses in a tour.
+- `tourPictureIds(data)`: the ids a tour may know a picture file by.
+  First the one `readTourFile` names its asset by (an asset's id is the
+  sha256 of the bytes the tour holds): the hash of its bytes without
+  their metadata (`stripPictureMetadata`). Then, when it differs, the
+  hash of the bytes as they came, the id an earlier version gave and a
+  tour saved before the strip still holds; only that one for bytes the
+  strip cannot read. The Characters list uses them
+  to know a device character's four poses in a tour (a character PNG's
+  record is a text chunk the strip takes out).
+- `UNCHECKED_PICTURE`: the refusal's words for a picture whose metadata
+  cannot be taken out (it does not read to its end); they say re-saving
+  it in an image program may help.
 - `TourFileContext`
   - `tourBytes` - what the tour weighs now (`EditorSession.tourBytes()`).
   - `known(sha)` - the asset the tour holds for these bytes.
@@ -55,9 +64,14 @@ editor session keeps what it returns in its one files table
 
 ## Invariants & assumptions
 
-- Order of checks: the extension's type (and `kinds`), the entry cap, the
-  read (a dropped `File` whose source moved or went is refused here, never
-  later at a save), the hash, the room in the tour, the kind's own rule.
+- Order of checks: the extension's type (and `kinds`), the entry cap
+  (on the file's size; for a picture on its size after the strip, below,
+  since what the strip drops can be most of the file), the ceiling, the
+  read (a dropped `File` whose source moved or
+  went is refused here, never later at a save), for a picture the
+  metadata strip (`picture-metadata.ts`: location, time and every other
+  block out, the image data untouched; a picture it cannot read is
+  refused with `UNCHECKED_PICTURE`), the hash, the room in the tour, the kind's own rule.
   The room counts only what the import ADDS (a new asset, a new poster):
   bytes the tour already holds are taken however full it is.
 - A kind's own rule: an image's size read from its header and within
@@ -87,9 +101,15 @@ const read = await readTourFile(file, file.name, {
 if (read.kind === "refused") toast(read.reason);
 ```
 
+- A picture's asset, blob and id are its stripped bytes, from the first
+  write of the draft on: no copy with its location is stored. `oversized`
+  is judged on those bytes.
+
 ## Tests
 
-`tour-files.test.ts`: the read at the drop (a source that changes or
+`tour-files.test.ts`: the metadata strip on the read (the stored bytes,
+the id, the refusal of a cut picture, `tourPictureIds` giving the
+asset's id, then the raw bytes' hash an earlier version gave), the read at the drop (a source that changes or
 fails afterwards), the hash naming, reuse of held bytes (also in a tour at its cap), the type refusal
 naming the types taken, the entry and archive caps (and that they stay
 below the reader's), models that are not inert, show nothing or cannot be

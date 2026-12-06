@@ -1,5 +1,5 @@
 /**
- * The QR motion detector (QR near-frontal pose plan 2026-09-23-2314, §26):
+ * The QR motion detector (QR near-frontal pose plan 2026-09-23-2314):
  * per code and INDEPENDENTLY, whether it is being moved and whether it is
  * being turned, from a joint solve over its last few detections - in world
  * coordinates, so a camera walking around a still code reads "still".
@@ -33,7 +33,7 @@ export interface QrMotionOptions {
   /**
    * The newest view's corner error at the rotation solved from the OTHER
    * views above this = turning, px. Default 3 (provisional: phone fits run
-   * 0.6-1.5 px, plan §25; swept in §26).
+   * 0.6-1.5 px; swept).
    */
   turnPx?: number;
   /**
@@ -41,7 +41,7 @@ export interface QrMotionOptions {
    * ms. Default: the fused window's (4000); the fused tracker hands its own.
    */
   gapMs?: number;
-  /** Consecutive detections a new state must show before it is taken. Default 4 (owner, ~0.5 s). */
+  /** Consecutive detections a new state must show before it is taken. Default 4 (~0.5 s). */
   persistence?: number;
   /** The printed size, for positions only when the entries carry no raw poses (the rotation does not depend on it). Default 0.16. */
   sizeM?: number;
@@ -63,7 +63,7 @@ export interface QrMotionSignals {
   turnRateDegPerS: number | null;
   /**
    * The newest view's mean edge length, px - the code's size on screen,
-   * which the pixel signals are judged against (plan §34 R1); null without
+   * which the pixel signals are judged against; null without
    * entries.
    */
   newestEdgePx: number | null;
@@ -332,7 +332,7 @@ export function createQrMotionTracker(
   };
   return {
     update(input) {
-      // Native frames of an ordered code are not read at all (plan §54-§55):
+      // Native frames of an ordered code are not read at all:
       // a native newest entry is a re-read of the last ordered one.
       const entries = ignoreNativeWhenOrdered(input, o.gapMs);
       const newest = entries[entries.length - 1];

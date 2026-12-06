@@ -1,14 +1,14 @@
 /**
  * Depth RGB lookup — pure mapping from a depth point's normalized view
- * coordinates onto a camera-frame pixel buffer (occupancy-grid port plan
- * Iter 8, "RGB voxel coloring").
+ * coordinates onto a camera-frame pixel buffer (the
+ * "RGB voxel coloring").
  *
  * The buffer is the raw output of `readRenderTargetPixels` /
  * `gl.readPixels` (RGBA, **bottom-row-first** — WebGL's y-flip), produced
  * by `CameraBlitCapture.captureToPixels()`. Depth points use view
  * coordinates with y=0 at the TOP, so the lookup flips the row.
  *
- * Known limitation (plan §5 / Iter 8 field-verification item): the camera
+ * Known limitation (still to verify on a device): the camera
  * image's crop/aspect/rotation relative to the XR view is assumed to match
  * — i.e. normalized view coords address the camera frame directly, as on
  * ARCore. Whether that holds for WebXR's `getCameraTexture` can only be

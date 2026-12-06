@@ -438,8 +438,8 @@ describe('startHitTestReticle — onSelect (tap) handling', () => {
   it("hands the tap's target ray, relative to the viewer, as a second argument (backward compatible)", async () => {
     // Why this matters: the reticle sits at the screen centre, but a tap
     // can be anywhere on the screen. An app selecting what was TAPPED (the
-    // Tour Viewer's object pick, authoring plan 2026-09-28-0953 M4 review
-    // #4) needs the tap's own ray. WebXR gives it only inside the select
+    // Tour Viewer's object pick) needs the tap's own ray.
+    // WebXR gives it only inside the select
     // event (`frame.getPose(inputSource.targetRaySpace, space)`), so the
     // driver reads it there, against the 'viewer' space it already
     // requested for the hit-test - the camera's own frame. A one-argument
@@ -537,7 +537,7 @@ describe('startHitTestReticle — onSelect (tap) handling', () => {
   });
 });
 
-describe('startHitTestReticle — a surface pick (Tour Viewer polish round M5c)', () => {
+describe('startHitTestReticle — a surface pick', () => {
   // Why: with a mesh of the surroundings the ring follows the mesh, not the
   // hit-test (planes and feature points); the handle and the tap report
   // the mesh point, so placing and moving use it unchanged; without a mesh

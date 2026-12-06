@@ -12,10 +12,12 @@
  *   and would break an unknown extension that names one.
  * - A picture named by URI is put into the chunk as a new view after the
  *   original ones, typed by its bytes (`image-sniff.ts`), and measured
- *   against the tour's pixel cap before anything could decode it.
+ *   against the tour's pixel cap before anything could decode it. It goes
+ *   in without its metadata (`picture-metadata.ts`, as an added picture
+ *   does); one the strip refuses is left out with a note.
  * - A picture that is missing, remote, outside the given files,
- *   undecodable, unreadable or of a kind a `.glb`
- *   cannot carry is left out with a note: the textures that show only
+ *   undecodable, unreadable, refused by the metadata strip or of a kind
+ *   a `.glb` cannot carry is left out with a note: the textures that show only
  *   left-out pictures are unlinked from the materials, and the image
  *   itself becomes a 1 x 1 placeholder, so no index anywhere changes.
  * - A buffer that is missing, remote, outside the given files or shorter
@@ -49,6 +51,7 @@ import {
 } from "../asset-shelf/glb-file.js";
 import { ASSET_CEILING_BYTES } from "../tour-files.js";
 import { referenceResolver } from "./bundle-paths.js";
+import { stripPictureMetadata } from "../picture-metadata.js";
 import { sniffImage } from "./image-sniff.js";
 import { compressionOf, note, refusal } from "./model-import-words.js";
 
@@ -348,9 +351,14 @@ function readImages(
     if (!cap.ok) {
       throw new Refusal(refusal.pictureTooLarge(ctx.model, label, cap.reason));
     }
-    take(ctx, fetched.bytes.length);
+    // Stored without its metadata, as a picture added on its own is
+    // (`picture-metadata.ts`); one the strip refuses is left out like an
+    // unreadable one (fail-closed), the model still made.
+    const stripped = stripPictureMetadata(fetched.bytes);
+    if (!stripped.ok) return leaveOut(note.uncheckedPicture(label));
+    take(ctx, stripped.bytes.length);
     markUsed(ctx, fetched.file);
-    out.push([image, fetched.bytes, sniffed.mime]);
+    out.push([image, stripped.bytes, sniffed.mime]);
   });
   unlinkLeftOut(json, leftOut, ctx.notes);
   return out;

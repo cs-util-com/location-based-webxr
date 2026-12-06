@@ -1,6 +1,6 @@
 /**
  * The single packed-cell-key implementation shared by every module that keys
- * integer grid cells (2026-07-04 code-health pass, plan step 3).
+ * integer grid cells (2026-07-04 code-health pass).
  *
  * Packs three integer coordinates into ONE safe-integer Map/Set key — three
  * 17-bit fields (`(c + 2^16) · 2^34/2^17/2^0`), keeping the packed key under
@@ -9,8 +9,8 @@
  *
  * Before this module the SAME algebra was hand-rolled three times
  * (`occupancy-grid.ts`, `occupancy-mesher.ts`, `occlusion-mesh-worker.ts`)
- * with two different envelopes, and the review-log's envelope-mismatch and
- * key-aliasing findings lived exactly in the gaps between the copies. The two
+ * with two different envelopes, and the envelope-mismatch and
+ * key-aliasing bugs lived exactly in the gaps between the copies. The two
  * envelopes are now two documented constants over one packer:
  *
  * - {@link CELL_KEY_LIMIT} (±65 535) — the full field width. Keys of DIRECT

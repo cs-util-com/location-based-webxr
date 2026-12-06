@@ -4,7 +4,7 @@
 
 One counting rule for a QR code's size from parallax (QR size consensus plan
 the qr size consensus plan,
-§11-§13, S3a), shared by the QR demo's `?qrperf` report and the
+), shared by the QR demo's `?qrperf` report and the
 TourViewer's print check, and the rule for offering a measured size
 in place of a typed one.
 
@@ -28,8 +28,8 @@ in place of a typed one.
 - **Independent, not every window:** the estimate runs after every
   detection over the newest ~32 entries, so consecutive windows share most
   of their views; only a window starting after the last kept one ended is
-  new evidence (plan §12 #1). At 8 Hz that is one window per ~4 s of views.
-- **The offer errs toward silence** (plan §13): simulated creator sessions
+  new evidence. At 8 Hz that is one window per ~4 s of views.
+- **The offer errs toward silence**: simulated creator sessions
   (40 cm sweeps, 0.8-1.5 m, 1 px) gave 0/60 false offers on a correct print
   with three windows at 2 % for white tracker jitter up to 1 cm and drift up
   to 0.5 cm/s (2-4/60 at 1 cm/s), and caught a 96.6 % print in 38-93 % of

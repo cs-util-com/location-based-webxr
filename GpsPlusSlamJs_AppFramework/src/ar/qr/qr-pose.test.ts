@@ -200,7 +200,7 @@ describe('composePose / invertPose / transformPoint', () => {
 });
 
 describe('meanEdgePx', () => {
-  // The code's size on screen (plan §34 R1): what the pixel signals and
+  // The code's size on screen: what the pixel signals and
   // gates are compared against, so field tests can be read per size band.
   it('is the mean of the four edge lengths', () => {
     const square: Point2[] = [
@@ -422,7 +422,7 @@ describe('reprojectionErrorPx', () => {
   });
 });
 
-// Why these tests matter (M1 milestone review #3): rotateVectorByQuaternion
+// Why these tests matter: rotateVectorByQuaternion
 // is the double-precision kernel every geo-side rotation (vote offsets,
 // minting) rides on, and it shipped without a direct test — including zero
 // coverage of the quaternion cross-terms. The composite-axis case below is

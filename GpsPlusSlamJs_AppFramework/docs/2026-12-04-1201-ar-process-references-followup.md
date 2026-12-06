@@ -1,21 +1,46 @@
 # Process references left in `src/ar/`
 
+- **Status:** process labels done; dated design-doc names left (below).
+  Comments, sidecars and test titles under `src/ar/` no longer carry finding
+  numbers, milestone or polish-round names, decision codes, plan section signs
+  or plan item, note and open-topic labels. Each fact stays in plain words;
+  where a value rested on a decision, the comment now gives the reason or the
+  date. No comment or sidecar names a path in another repository any more,
+  except the dated doc names counted below, some of them written as a
+  `docs/` path.
 - **What:** the sun check's controller (`ar/sun-check.ts`, its sidecar and
-  test) lost its review and plan labels, but the same kind of label is in
-  most of the directory: review finding numbers, milestone and polish-round
-  names, decision codes, plan section signs, and paths into the private
-  docs repository, all pointing at a document the reader does not have.
-- **Where** (counted on 2026-12-04 under `src/ar/`): 372 lines in 128 files
-  carry a finding, plan-section, milestone or decision label, and 86 lines
-  in 59 files spell out a private document path.
-  - the sun check's siblings first, since they share its vocabulary:
-    `sun-check-geometry.*` and `sun-marker.*` with their sidecars and tests
-    (both sidecars also carry a private path);
-  - then `ar/qr/` (the largest share: `qr-zxing.sweep.test.ts`,
-    `qr-fused-pose.*`, `qr-multi-view-pose.*`, `qr-motion.*`) and
-    `depth-occluder.*`, `image-capture.*`.
-- **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader can follow
-  none of these labels.
-- **Suggested change:** a text-only sweep per area that keeps each fact in
-  plain words, describe and it titles first, since they print in every
-  test run.
+  test) lost its review and plan labels first; the same kind of label was in
+  most of the directory, each pointing at a document the reader does not
+  have.
+- **What stays, and why:**
+  - code strings and table headers that only look like labels: the
+    `'[occupancy-mesh F3 harness]'` log tag in
+    `occupancy-mesher.perf.test.ts` and the `M2` column of the
+    `qr-zxing.sweep.test.ts` table (the comments now call it "the `M2`
+    column's pick");
+  - the mint candidates `(a1)`, `(a2)` and `(a3)` in `qr-anchor-mint*`:
+    `qr-anchor-mint.start-at-code.test.ts` defines all three, each use is
+    glossed, and `a2`/`a3` are identifiers in that test;
+  - the tracking-recovery `Case 1` and `Case 2`, which `webxr-session.ts`
+    defines where it uses them;
+  - domain words: the tour game checker's `findings`, a game's `round 1`,
+    the camera frame source as the single cadence `owner`, and
+    "mode-finding" in the rotation mean;
+  - math symbols and outside version numbers: `P00`/`P11`, `G1`/`G2`/`G12`,
+    `P0`, three.js `r184`/`r158` and three.js issue 33404.
+- **What is left, and why:** names of dated design docs ("QR perf plan
+  2026-09-23", a replay-mode doc by its dated file name), and the one option
+  letter tied to such a name in `occupancy-mesher.*`. A later sweep of dated doc
+  names on main cut most of them; across `src/ar/` and `src/utils/qr-payload/`
+  about 20 distinct docs are still named, and only one of them is in this
+  repository, so a reader cannot follow the rest either. This sweep left them
+  alone: it covered process labels, and a doc name is a pointer outside the
+  repo, a separate class with its own guard. The next step is one pass that
+  replaces each name with the fact it stood for. The same pass covers the bare
+  plan pointers ("the plan", "see the plan's ..." and the like): about 150
+  comment and sidecar lines in 114 files of both directories still point at a
+  plan this way, and none of those plans is in this repository. This sweep cut
+  such pointers only in lines it had already changed, stating the reason in
+  place.
+- **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
+  follow none of these labels.

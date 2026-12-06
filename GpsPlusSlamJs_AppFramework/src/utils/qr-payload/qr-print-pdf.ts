@@ -16,7 +16,7 @@
  * own MediaBox and draws at absolute coordinates, so the only way to get
  * the size wrong is to ask the printer to scale it. It is also what makes
  * several numbered codes in one file possible, which is the actual request
- * (second testing session, §4).
+ * (second testing session).
  *
  * SIZE CONTRACT, unchanged from `qr-print-plan.ts`: the side length is the
  * SYMBOL - the dark module area WITHOUT the quiet zone. The quiet zone is
@@ -48,7 +48,7 @@ export type PaperSize = keyof typeof PAPER_SIZES_MM;
  * printers have an unprintable border of about 3-5 mm, and content inside
  * it is silently clipped - which for a QR code means it does not decode at
  * all. The quiet zone is blank paper, so it may reach into this margin
- * (polish round M0b: an 18 cm code on A4 fits only that way).
+ * (an 18 cm code on A4 fits only that way).
  */
 const DEFAULT_MARGIN_MM = 6;
 
@@ -62,7 +62,7 @@ const CHECK_BAR_BAND_MM = 9;
  * The quiet zone, as a fraction of the symbol side on each edge. IMPORTED
  * rather than restated, because two printing paths that disagree about the
  * quiet zone would produce two different physical artefacts from one
- * declared size — and until r665 the only thing preventing that was that
+ * declared size — and until 2026-09-09 the only thing preventing that was that
  * nobody had edited one of the two copies. It comes from
  * `qr-quiet-zone.ts`, which imports nothing, so this writer stays the
  * self-contained leaf its own header claims to be.
@@ -87,7 +87,7 @@ const DEFAULT_GAP_MM = 6;
 const ROW_OVERLAP = 0.02;
 
 /**
- * The poster's text (Tour Viewer polish round D-P7): the same for every
+ * The poster's text (the Tour Viewer's print poster): the same for every
  * code of a run. An empty or missing part is left off.
  */
 export interface PosterText {
@@ -102,9 +102,9 @@ export interface PosterText {
 type PosterPart = keyof PosterText;
 
 /**
- * Each part's size as a fraction of the SYMBOL side (D-P8: scaled to the
+ * Each part's size as a fraction of the SYMBOL side (scaled to the
  * code), its face, colour and line budget. The proportions follow the
- * chosen S1 design's poster (title over the explanation over the code, the
+ * chosen poster design (title over the explanation over the code, the
  * call to action under it).
  */
 const POSTER_STYLE: Record<
@@ -135,7 +135,7 @@ const POSTER_STYLE: Record<
  * The smallest em (mm) a part is printed at: about 6 pt, readable at arm's
  * length. A title or explanation that would come out smaller is left off;
  * the call to action is held AT this size instead, so it is the last part
- * to go (D-P8) - only when two lines of it no longer fit the code.
+ * to go - only when two lines of it no longer fit the code.
  */
 const MIN_TEXT_EM_MM = 2.2;
 
@@ -151,13 +151,13 @@ const TEXT_SHRINK_STEP = 0.05;
 /** Never shrink the proportional sizes below this share. */
 const TEXT_MIN_SCALE = 0.3;
 
-/** The drop order (D-P8): each set is tried at every scale before the
+/** The drop order: each set is tried at every scale before the
  *  next, smaller one. */
 const KEEP_SETS: readonly (readonly PosterPart[])[] = [
   ['title', 'explanation', 'callToAction'],
   ['title', 'callToAction'],
   // A title that cannot fit (one long word at a small size) keeps the
-  // explanation (M0c review, finding 8a).
+  // explanation.
   ['explanation', 'callToAction'],
   ['callToAction'],
 ];
@@ -352,7 +352,7 @@ interface Grid {
  * one fits. ONE fit test, used by the planner and by the ceiling, so a
  * size the refusal suggests is a size the planner accepts. The ceiling and
  * the refusal ask it WITHOUT text: the poster text never costs the code
- * its size (D-P8 - the text shrinks instead).
+ * its size (the text shrinks instead).
  *
  * The rule: the SYMBOL and all text stay `margin` inside the sheet (ink),
  * the quiet-zone box only has to be on it (blank paper), and each row's
@@ -373,7 +373,7 @@ function gridFor(
   const columns = Math.floor((paper.width - 2 * edge + gap) / (blockMm + gap));
   // A box top may reach the sheet's edge band; text above it may not.
   // Only text above it brings the margin in: without, the box keeps the
-  // whole edge band (the M0b rule that fits 18 cm on A4).
+  // whole edge band (the rule that fits 18 cm on A4).
   const blockTopMm =
     extra.aboveMm > 0
       ? Math.min(paper.height - edge, paper.height - margin - extra.aboveMm)
@@ -388,7 +388,7 @@ function gridFor(
 }
 
 /**
- * Size the poster text for this run and the grid it leaves (D-P8): each
+ * Size the poster text for this run and the grid it leaves: each
  * part in proportion to the code, shrunk step by step until the sheet
  * holds as many rows as it would without text; only where no readable size
  * does that, one row fewer, and so on. A part that would come out
@@ -406,7 +406,7 @@ function fitPoster(
   if (bare === null) throw new RangeError('no grid for this size');
   const texts = posterTexts(poster);
   // The order of what gives way: the text's SIZE first, then a row of
-  // codes per page (A11: a sheet of small codes must not go half empty for
+  // codes per page (a sheet of small codes must not go half empty for
   // its text), then a part of the text.
   for (const set of KEEP_SETS) {
     const keep = set.filter((part) => texts.has(part));
@@ -486,7 +486,7 @@ function stackText(
   // below it (Helvetica's ascender and descender, rounded up); lines of
   // one part sit LINE_HEIGHT_EM apart, parts a little further.
   // 0.96 em: an accented capital (Å, Ü) rises above the plain ascender
-  // (M0c review, finding 7); text at the top of the sheet must not reach
+  // text at the top of the sheet must not reach
   // into the margin with it.
   const ascent = 0.96;
   const descent = 0.25;
@@ -553,7 +553,7 @@ function resolveLayout(options: PrintPdfOptions) {
  * The largest symbol side, in metres, this writer can place on `paper`.
  *
  * Exported because the Tour Viewer's print step says "too large for A4:
- * up to ... fits" against THIS ceiling: since polish round M0b it prints by
+ * up to ... fits" against THIS ceiling: now it prints by
  * PDF only, and the browser-print ceiling (`homePrintWarning`, roughly
  * 7 mm stricter because the dialog's own margins are not ours) would refuse
  * sizes this writer prints correctly.
@@ -670,8 +670,8 @@ function pageContent(
     // never inside it: ink inside the quiet zone is exactly what the quiet
     // zone exists to prevent. At the SYMBOL's left edge, not the box's: the
     // box may reach into the margin, the caption is ink and may not.
-    // An empty caption draws nothing (the Tour Viewer prints none since the
-    // owner's verdict on r821; it passes captionMm 0 to free the band).
+    // An empty caption draws nothing (the Tour Viewer prints none since a
+    // tester asked; it passes captionMm 0 to free the band).
     const caption = toWinAnsi(code.caption);
     if (caption.length === 0) continue;
     parts.push('0 0 0 rg');
@@ -693,7 +693,7 @@ const CAPTION_EM_MM = (9 * 25.4) / 72;
  * wider than its code's symbol. It starts at the symbol's left edge, which
  * is inside the margin, so it then stays inside the margin and inside its
  * own column; at 9 pt a "Code 12 - 3 cm - print at 100%" ran over its
- * neighbours and off the sheet (M0c review, finding 4).
+ * neighbours and off the sheet.
  */
 export function captionEmMm(
   caption: string,
@@ -706,7 +706,7 @@ export function captionEmMm(
 }
 
 /**
- * The ruler check (polish round M0b, A10): a black bar exactly 10 cm long
+ * The ruler check: a black bar exactly 10 cm long
  * with a tick at each centimetre, and a line saying what to do with it. A
  * print that measures anything else was scaled on the way to the paper.
  */
@@ -820,7 +820,7 @@ function assemblePdf(
 
   const objects: string[] = [];
   // PrintScaling None asks the viewer's print dialog to start at 100 %
-  // instead of "fit to page" (polish round M0b, A10). A request, not a
+  // instead of "fit to page". A request, not a
   // guarantee - which is why every page also carries the check bar.
   objects.push(
     '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>'

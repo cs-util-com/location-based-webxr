@@ -69,7 +69,7 @@ function deviceFixes(spanM: number): Point[] {
   }));
 }
 
-/** A store with just what the binding and P1 read. */
+/** A store with just what the binding and the parent target read. */
 function makeStore(opts: { extentM: number; epochSlice?: boolean }) {
   const listeners = new Set<() => void>();
   let alignment: number[] = new THREE.Matrix4().toArray();

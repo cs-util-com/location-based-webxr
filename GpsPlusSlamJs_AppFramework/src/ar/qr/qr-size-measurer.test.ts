@@ -5,7 +5,7 @@
  * - This is the extraction the Recorder reuses; its contract (sample → estimate,
  *   per-marker accumulation, null when un-sampleable) must be pinned so the
  *   refactor of the demo controller didn't change behaviour.
- * - WS-A made the dense interior plane fit the PRIMARY path: corner depth is no
+ * - The dense interior plane fit the PRIMARY path: corner depth is no
  *   longer required (a small QR whose corners fall between depth nodes is still
  *   sized from the interior). The corner-based estimate remains a FALLBACK for
  *   when the interior lattice is too sparse to fit. These tests pin both paths.
@@ -157,7 +157,7 @@ describe('createQrSizeMeasurer', () => {
   });
 });
 
-describe('createQrSizeMeasurer — dense path is independent of corner depth (WS-A)', () => {
+describe('createQrSizeMeasurer — dense path is independent of corner depth', () => {
   // A ctx whose depth grid has HOLES on the corners (the high-contrast print
   // boundary where the coarse depth map has no near reading), depth 1 elsewhere.
   function holeyCtx(
@@ -177,7 +177,7 @@ describe('createQrSizeMeasurer — dense path is independent of corner depth (WS
   it('measures despite a corner hole even with the corner fallbacks disabled', () => {
     // The dense interior fit does not need corner depth, so a corner hole + a
     // disabled inset/reconstruct fallback no longer forces null (it did before
-    // WS-A). cornerSamples is null (corner un-sampleable) but the size is exact.
+    // the dense fit). cornerSamples is null (corner un-sampleable) but the size is exact.
     const ctx = holeyCtx([{ x: 0.4, y: 0.4, r: 0.05 }]);
     const measurer = createQrSizeMeasurer({
       minSamples: 1,

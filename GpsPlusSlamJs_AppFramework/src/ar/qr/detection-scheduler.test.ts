@@ -6,7 +6,7 @@
  * (≤ one start per interval), coalesce (no overlapping detections), and the
  * N-consecutive-lock gate with miss/error reset. The clock and the async detect
  * are injected so the timing is deterministic. The final block proves the
- * scheduler is generic over the result type (Note 1), not QR-coupled.
+ * scheduler is generic over the result type, not QR-coupled.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -268,7 +268,7 @@ describe('createDetectionScheduler<QrPoseSolution> (the QR path)', () => {
   });
 });
 
-describe('createDetectionScheduler<T> generality (Note 1)', () => {
+describe('createDetectionScheduler<T> generality', () => {
   it('works with a non-QR result type and a custom frame type', async () => {
     // A YOLO-shaped result + a custom frame — no QR types involved.
     interface Box {
@@ -299,7 +299,7 @@ describe('createDetectionScheduler<T> generality (Note 1)', () => {
     expect(locked).toEqual([{ label: 'chair', confidence: 0.9 }]);
   });
 
-  // Why this test matters (QR near-frontal pose plan §61, b4b-1): an app
+  // Why this test matters (QR near-frontal pose plan): an app
   // ends its AR session while a detection is in flight; after dispose() the
   // late result must reach no callback (a lock would record a dead-frame
   // detection into the next session and pass its gates), and no new frame

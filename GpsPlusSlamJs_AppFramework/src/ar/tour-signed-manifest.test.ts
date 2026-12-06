@@ -1,11 +1,11 @@
 /**
  * Why this test matters: `manifest.json` is what a signature vouches for
- * (tour kit plan K1, §8 D3/D4). If the list of files and the archive can
+ * If the list of files and the archive can
  * disagree without the check noticing - a file added beside the listed
  * ones, a name spelled `./x` in one and `x` in the other, the same name
  * twice in the zip, a size that changed - a tour can carry content its
- * author never signed and still read as signed. Each canonicalisation rule
- * of §8 D4 is pinned here by the case it exists for.
+ * author never signed and still read as signed. Each canonicalisation rule below
+ * is pinned here by the case it exists for.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -155,7 +155,7 @@ describe('parseSignedTourManifest', () => {
     );
   });
 
-  it('shows the first 64 links of a manifest that lists more, and stays valid (K1 milestone review R8)', () => {
+  it('shows the first 64 links of a manifest that lists more, and stays valid', () => {
     // Why: a signed list with a 65th link is not a modified tour. Failing
     // the whole manifest worded an honest (if long) list as tampering; the
     // reader shows the first 64 and ignores the rest, unread.
@@ -300,7 +300,7 @@ describe('checkEntriesAgainstManifest (tier 1: names and sizes)', () => {
   });
 });
 
-describe('successorManifest (K1 milestone review R7)', () => {
+describe('successorManifest', () => {
   // Why this matters: a writer that changes a tour (the creator's Finish)
   // used to DROP manifest.json, and with it the series id's only home: the
   // next version was a stranger to the phones that knew the series, and a

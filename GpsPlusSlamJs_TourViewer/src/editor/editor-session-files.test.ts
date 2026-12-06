@@ -32,6 +32,13 @@ import {
 import { createEditorDraft, type EditorDraft } from "./editor-draft.js";
 import { createEditorSession, type EditorSession } from "./editor-session.js";
 import { stationContent, storyOf } from "../test-support/station-content.js";
+import {
+  exifTiff,
+  holdsSecret,
+  imageDataOf,
+  jpegWith,
+} from "../test-support/metadata-pictures.js";
+import { exifOrientation } from "./picture-metadata.js";
 
 const K = "local-file:00000000000000000000000000000009";
 
@@ -141,6 +148,42 @@ describe("addFile: the files table", () => {
       fileName: "again.mp3",
     });
     expect(editor.nextSaveBytes()).toBe(editor.tourBytes());
+    await session.close();
+  });
+
+  // Why: a phone photo carries where and when it was taken. The draft is
+  // the first place a picture brought in is written, before any shelf job
+  // could make a smaller copy, and a picture the editor keeps as it is is
+  // saved into the tour from there: no copy of it may hold the location.
+  it("keeps no location or other metadata of a picture brought in, from the first write on", async () => {
+    const session = await openedTour();
+    const stores = memoryDraftStores();
+    const draft = draftOf(stores);
+    await draft.open(K, MANIFEST);
+    const { editor } = editorOf(session, draft);
+    const photo = jpegWith({
+      exif: exifTiff({ orientation: 6 }),
+      xmp: true,
+      iptc: true,
+      comment: true,
+      trailer: true,
+    });
+    expect(holdsSecret(photo)).toBe(true);
+    const added = await editor.addFile(new Blob([photo]), "photo.jpg");
+    if (added.kind !== "added") throw new Error(added.reason);
+    const written = [...stores.spaces.values()].flatMap((files) =>
+      [...files].filter(([key]) => key === `asset:${added.asset.id}`),
+    );
+    expect(written).toHaveLength(1);
+    const stored = written[0]?.[1];
+    if (!(stored instanceof Blob)) throw new Error("no file in the draft");
+    const bytes = new Uint8Array(await stored.arrayBuffer());
+    expect(holdsSecret(bytes)).toBe(false);
+    expect(imageDataOf(bytes)).toEqual(imageDataOf(photo));
+    // The orientation stays, so the photo stands as it was taken.
+    expect(exifOrientation(bytes.subarray(bytes.indexOf(0xe1) + 3))).toBe(6);
+    const held = await editor.contentOf(added.asset.path)?.arrayBuffer();
+    expect(new Uint8Array(held ?? new ArrayBuffer(0))).toEqual(bytes);
     await session.close();
   });
 

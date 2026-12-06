@@ -312,7 +312,7 @@ describe('image-capture', () => {
             // Legacy canvas.toBlob path: the captured image carries the canvas
             // backing-store dimensions (mock canvas is 1920×1080), which are
             // the encoded JPEG's true pixel size. Persisted for aspect-correct
-            // frame-tile rendering (D1).
+            // frame-tile rendering.
             width: 1920,
             height: 1080,
           })
@@ -327,7 +327,7 @@ describe('image-capture', () => {
       // use `performance.timeOrigin + time`). Using Date.now() instead would
       // introduce sub-frame drift, breaking precise alignment between images
       // and the AR pose captured in the same frame. See depth-sampler.ts and
-      // 2026-04-18-recorder-app-code-audit.md (Issue 9).
+      // 2026-04-18-recorder-app-code-audit.md.
       manager = new ImageCaptureManager(mockCanvas, mockCallbacks);
       manager.start();
 
@@ -448,7 +448,7 @@ describe('image-capture', () => {
     });
 
     /**
-     * Why this test matters (Issue #11 - Field Test Readiness):
+     * Why this test matters (field test readiness: silent capture failures):
      * When canvas.toBlob() fails and returns null (e.g., low memory on mobile),
      * the capture is silently skipped. Users don't know frames are being lost.
      * This test ensures the onCaptureFailed callback is invoked so the UI can
@@ -863,7 +863,7 @@ describe('image-capture', () => {
       });
 
       /**
-       * Why this test matters (field-drop audit F3):
+       * Why this test matters (field-drop audit):
        * resolutionDivisor was folded into ImageCaptureConfig so the whole user
        * image-options section flows through startImageCapture as one object
        * instead of a bolted-on positional parameter. The default must be 1
@@ -875,7 +875,7 @@ describe('image-capture', () => {
     });
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Issue 7: stop() must clear pending capture state
+    // stop() must clear pending capture state
     // ──────────────────────────────────────────────────────────────────────────
 
     describe('stop() cleanup', () => {
@@ -913,7 +913,7 @@ describe('image-capture', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {

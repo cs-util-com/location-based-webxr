@@ -64,8 +64,8 @@ function sighting(overrides: Partial<QrSighting> = {}): QrSighting {
 
 describe('maxPairwiseRotationDeg', () => {
   it('is OUTLIER-INCLUSIVE, unlike the robust aggregate', () => {
-    // Why this test matters, and why this function exists at all (cold review
-    // blocker 3): `aggregateQrPose`'s spread is the max angle among the
+    // Why this test matters, and why this function exists at all:
+    // `aggregateQrPose`'s spread is the max angle among the
     // INLIERS to its robust mean, with a 12-degree inlier threshold. Eight
     // agreeing sightings plus one turned by 25 degrees would be reported by
     // THAT as a small spread - the outlier discarded - which would make the
@@ -206,7 +206,7 @@ describe('mintQrAnchorFromSightings — combining', () => {
 
   it('leans toward the LATER sighting when they disagree', () => {
     // Why this test matters: the recency weighting is the one part of the
-    // old DEC-3 that is still in force (the per-sighting alignment was
+    // old per-sighting rule that is still in force (the per-sighting alignment was
     // retired on 2026-10-02). An implementation that ignored the weights
     // would place the anchor midway, and every other test here would still
     // pass.
@@ -236,7 +236,7 @@ describe('mintQrAnchorFromSightings — combining', () => {
 
   it('reports the unweighted answer alongside, so the difference is visible', () => {
     // The recency half-life is a guess until the field probe measures it.
-    // Showing both is what lets the owner see, on the phone, whether the
+    // Showing both is what lets the user see, on the phone, whether the
     // decision is doing anything.
     const result = mintQrAnchorFromSightings({
       sightings: [
@@ -290,7 +290,7 @@ describe('mintQrAnchorFromSightings — combining', () => {
   });
 });
 
-// Added after the M-B…M-G review (finding 6): the comparison must isolate the
+// The comparison must isolate the
 // WEIGHTING, not a change of estimator.
 describe('mintQrAnchorFromSightings — the unweighted comparison', () => {
   it('matches the weighted answer when the half-life is long enough to be inert', () => {
@@ -353,7 +353,7 @@ describe('mintQrAnchorFromSightings — the unweighted comparison', () => {
 describe('mintQrAnchorFromSightings — recencyHalfLifeS validation', () => {
   /**
    * Why these tests matter: `recencyHalfLifeS` is caller-supplied public API,
-   * and `recencyWeights` divides by it unguarded (PR #390 review). The failure
+   * and `recencyWeights` divides by it unguarded. The failure
    * was SILENT rather than loud, which is what makes it worth a throw:
    *
    * - `0` gives the newest sighting `1 / (1 + 0/0)` = NaN and every older one
@@ -425,7 +425,7 @@ describe('mintQrAnchorFromSightings — recencyHalfLifeS validation', () => {
   });
 });
 
-// Added for the start-at-code heading defect (M3a results, open question 5;
+// Added for the start-at-code heading defect (the spike's results, an open question;
 // reproduced in `qr-anchor-mint.start-at-code.test.ts`).
 describe('mintQrAnchorFromSightings - which alignment places the code', () => {
   /** An alignment turned by `deg` about Up, translated to (north, east). */
@@ -476,8 +476,8 @@ describe('mintQrAnchorFromSightings - which alignment places the code', () => {
   });
 
   it('composes the POSITION through the session alignment at mint time too', () => {
-    // Why this test matters: the owner retired DEC-3's per-sighting
-    // composition on 2026-10-02. A code seen only as the recording started
+    // Why this test matters: the per-sighting
+    // composition was retired on 2026-10-02. A code seen only as the recording started
     // was placed through an alignment fitted to a few fixes taken standing
     // still: 2.9 m p50 on the start-at-code sweep, against 1.3 m through the
     // alignment at mint time. Here the sighting's own alignment would put it
@@ -699,7 +699,7 @@ describe('mintQrAnchorFromSightings - which alignment places the code', () => {
   });
 });
 
-describe('mintQrAnchorFromSightings - the uncertain-heading marker (D31)', () => {
+describe('mintQrAnchorFromSightings - the uncertain-heading marker', () => {
   /** Mint one sighting through a session alignment with this GPS extent. */
   function mintWithExtent(
     gpsExtentM: number | undefined,
@@ -726,7 +726,7 @@ describe('mintQrAnchorFromSightings - the uncertain-heading marker (D31)', () =>
     return { ...result.level.level.qr.mintQuality };
   }
 
-  // Why this test matters: owner decision D31. A code composed through an
+  // Why this test matters: a code composed through an
   // alignment that rests on under 10 m of GPS walk is SAVED (refusing it
   // would lose the "scan the poster, stop" session), but its heading is
   // close to guesswork: 13.8 degrees p50 and 88 p90 for the codes the
@@ -770,8 +770,8 @@ describe('mintQrAnchorFromSightings - the uncertain-heading marker (D31)', () =>
   });
 
   // Why this test matters: the Tour Viewer's settle re-mints a code through
-  // an alignment of its own choosing (D33) and must mark it the same way
-  // (review R7 of D33: one marker rule, not a copy). The exported
+  // an alignment of its own choosing and must mark it the same way
+  // (one marker rule, not a copy). The exported
   // helper is that rule: both fields for a usable extent, nothing for an
   // unknown or broken one.
   it('exports the marker rule itself, for every other re-mint', () => {

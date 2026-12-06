@@ -11,11 +11,11 @@ content cannot become invisible through a drifted entry name.
 - `TOUR_MANIFEST_ENTRY = 'tour.json'`, `TOUR_CONTENT_FOLDER = 'content'`.
 - `TOUR_ID_PATTERN` - the one id rule (short, path-safe, one segment):
   a content file's stem here, an object's id in `tour-manifest.ts`, a
-  cover's id in `tour-details.ts` (M4a review #8: three copies before).
+  cover's id in `tour-details.ts` (there were three copies before).
 - `tourContentEntryName(id, extension): string` → `content/<id>.<ext>`;
   throws `TypeError` for an id that is not one path-safe segment, or an
   extension outside the media allowlist (`tour-media.ts`: raster images,
-  `glb`, browser-decoded audio and video; tour kit plan K0 - before it any
+  `glb`, browser-decoded audio and video; before this allowlist any
   1-5 characters passed, `svg` and `html` included).
 - `tourManifestEntryOf(entryNames): string | null` - the manifest entry,
   tolerating a wrapping folder (`mytour/tour.json`, any depth, like the

@@ -1,7 +1,7 @@
 /**
  * Occupancy-grid fold ORACLE property test.
  *
- * Why this test matters (2026-07-17 perf loop, iteration 1): `carve()` no
+ * Why this test matters (2026-07-17 performance pass): `carve()` no
  * longer calls the generic `bresenham3d` tracer — the walk is fused into the
  * method with an incrementally-maintained packed key (see the carve() doc
  * comment for the numbers). That fusion must be a PURE refactor: for every

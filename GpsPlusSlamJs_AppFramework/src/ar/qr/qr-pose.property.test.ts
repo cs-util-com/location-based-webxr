@@ -128,7 +128,7 @@ describe('qrInCameraFromOpenCv — agrees with both pinhole models', () => {
   });
 });
 
-describe('size ↔ distance linearity (the §7 self-check premise)', () => {
+describe('size ↔ distance linearity (the occupancy self-check premise)', () => {
   it('scaling object size and translation by k yields identical pixels', () => {
     const arbK = fc.double({ min: 1.1, max: 5, noNaN: true });
     const arbSize = fc.double({ min: 0.05, max: 0.4, noNaN: true });

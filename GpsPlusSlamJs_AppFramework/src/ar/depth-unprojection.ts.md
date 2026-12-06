@@ -15,7 +15,7 @@ Pure math helper that turns a persisted depth read (`screenX`, `screenY`, `depth
 
 ## Invariants & Assumptions
 
-1. **All NDC-flip decisions live here** (port-plan §6 mitigation): `ndcX = 2·sx − 1`, `ndcY = 1 − 2·sy` (screenY grows downward). If on-device verification reveals an orientation quirk, this file is the only place to adjust.
+1. **All NDC-flip decisions live here**: `ndcX = 2·sx − 1`, `ndcY = 1 − 2·sy` (screenY grows downward). If on-device verification reveals an orientation quirk, this file is the only place to adjust.
 2. **`depthM` is z-depth** (distance along the view direction, −z), not euclidean ray length — matches ARCore/WebXR depth semantics.
 3. **View space is the WebXR camera frame** (+x right, +y up, −z forward); the camera pose is applied as a rigid transform (`world = rot·view + pos`).
 4. **Defensive null returns** (never throws): missing/short matrix, singular matrix, `depthM ≤ 0` or non-finite, screen coordinates outside `[0, 1]` or non-finite, non-finite output. `null` for a missing matrix is the designed old-recordings path — callers skip the point.

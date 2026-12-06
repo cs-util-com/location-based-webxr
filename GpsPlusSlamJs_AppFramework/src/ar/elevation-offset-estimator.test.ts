@@ -177,7 +177,7 @@ describe('createElevationOffsetEstimator', () => {
     expect(last.confidence).toBeGreaterThan(0.9);
   });
 
-  it('normalizes confidence per TICK — hit count cannot inflate it (F6 recalibration)', () => {
+  it('normalizes confidence per TICK — hit count cannot inflate it', () => {
     // Why this test matters: the 88-recording corpus measured a median 28
     // FloorEstimate hits per production tick (p90 72) against the "~6
     // hits/tick" the old per-HIT saturation mass was sized on — so the

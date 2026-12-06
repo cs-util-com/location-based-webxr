@@ -1,6 +1,6 @@
 /**
- * QR detection front-ends — Phase 2 of the QR-code detection & tracking plan
- * (§3). The *detect + decode* hot path is abstracted behind {@link QrFrontEnd}.
+ * QR detection front-ends, from the QR-code detection & tracking plan
+ * The *detect + decode* hot path is abstracted behind {@link QrFrontEnd}.
  *
  * - {@link BarcodeDetectorFrontEnd} — the only implementation. Wraps the native
  *   Android-Chrome `BarcodeDetector` (GPU/SIMD-backed, zero WASM), returning the
@@ -15,10 +15,10 @@
  * Corners are emitted in **pixel** coordinates (top-left origin), in SYMBOL
  * order (TL, TR, BR, BL of the printed code) whenever the finder patterns say
  * so (`qr-corner-order.ts`): the native detector reports them in IMAGE order
- * on the owner's phone, which turned the solved pose in 90-degree steps
- * ("Cause A"; QR near-frontal pose plan 2026-09-23-2314, M1c). When the image
+ * on the test phone, which turned the solved pose in 90-degree steps
+ * ("Cause A"; QR near-frontal pose plan 2026-09-23-2314). When the image
  * cannot tell, the order is chained from the same code's last known order
- * (plan §42: at most 500 ms between detections, a small roll, no jump of
+ * (at most 500 ms between detections, a small roll, no jump of
  * the centre) or, failing that, comes from the detector.
  *
  * The native detector is INJECTED so this module and its tests need no DOM.
@@ -43,12 +43,12 @@ export interface QrDetection {
   corners: [Point2, Point2, Point2, Point2];
   text: string;
   /**
-   * Where the corner order came from (near-frontal pose plan §39 F0a):
+   * Where the corner order came from:
    * `finder`, `memory` or `native`; absent when the producer does not say.
    */
   orderSource?: CornerOrderSource;
   /**
-   * On a finder frame with a live chain (plan §42 S4): whether the chain
+   * On a finder frame with a live chain: whether the chain
    * would have chosen the same order - the chain's error rate on the phone.
    */
   orderAudit?: 'agree' | 'disagree' | 'reject';
@@ -96,7 +96,7 @@ export type ToImageBitmapSource = (image: RgbaImage) => unknown;
 
 /**
  * Default conversion: wrap the frame in `ImageData` WITHOUT copying (the frame
- * is already an owned copy; QR perf plan 2026-09-23, M3). The adopt-or-copy
+ * is already an owned copy; QR perf plan 2026-09-23). The adopt-or-copy
  * rule lives in one place, `../rgba-image-data.ts`.
  */
 const defaultToImageData: ToImageBitmapSource = rgbaToImageData;

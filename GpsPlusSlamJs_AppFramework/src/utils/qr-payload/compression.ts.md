@@ -3,7 +3,7 @@
 ## Purpose
 
 Thin `CompressionStream`/`DecompressionStream` byte helpers for the QR
-payload codecs — after the P5 pruning consumed by the
+payload codecs — after the benchmark pruning consumed by the
 [codec-dictionary.ts](codec-dictionary.ts.md) A4+A2 chain, the
 benchmark's `/S/<BASE32>` path candidates, and
 [qr-launch-url.ts](qr-launch-url.ts.md)'s opt-in path form.

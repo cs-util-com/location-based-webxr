@@ -2,8 +2,8 @@
  * Live depth occluder — unit tests for the {@link DepthOccluder} class and the
  * full-screen shader source.
  *
- * Why this test matters: the on-device occlusion is device-gated (plan §8 Iter
- * 2–3) and cannot run headless, but the class's CPU-observable contract CAN be
+ * Why this test matters: the on-device occlusion is device-gated
+ * and cannot run headless, but the class's CPU-observable contract CAN be
  * pinned in jsdom — and must be, because the wiring (main.ts) depends on it:
  *  - a frame missing the occluder metadata must NOT enable occlusion (frame-level
  *    holes policy) — otherwise virtual content would occlude against stale/absent

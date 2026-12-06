@@ -18,8 +18,6 @@
  * (XRWebGLBinding.getCameraImage + __webglTexture injection hack).
  * Replaced with the Three.js API since it handles the same logic
  * internally and uses the proper ExternalTexture type.
- *
- * @see the bug camera frames black 2 notes (reference tutorial)
  */
 
 import type * as THREE from 'three';

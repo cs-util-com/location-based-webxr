@@ -4,7 +4,7 @@
  * Why this test matters:
  * Face culling has a handful of invariants that must hold for ANY occupied set,
  * not just the hand-picked fixtures in the unit test. These are exact, oracle-
- * able properties (so real recordings are unnecessary here — see the plan's §8
+ * able properties (so real recordings are unnecessary here — see the
  * test strategy): (1) the emitted face count equals the number of empty
  * 6-neighbours summed over cells; (2) the surface is watertight — every edge is
  * covered an even number of times (the boundary of a solid voxel region is a

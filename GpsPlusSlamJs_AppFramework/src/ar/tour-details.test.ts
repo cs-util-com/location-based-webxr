@@ -27,7 +27,7 @@ import {
 const IMAGES = new Set(['f1', 'cover-art']);
 
 describe('checkTourTitle', () => {
-  // Both pages take a tour name with this one rule (D30): the desktop
+  // Both pages take a tour name with this one rule: the desktop
   // counted code points and refused a long name, the phone wrote any.
   it('keeps a name trimmed, up to 80 characters counted as a reader counts them', () => {
     expect(TOUR_TITLE_MAX_CHARS).toBe(80);
@@ -137,7 +137,7 @@ describe('checkTourCover', () => {
   it("keeps one of the tour's image ids, and nothing else", () => {
     expect(checkTourCover('f1', IMAGES)).toEqual({ ok: true, value: 'f1' });
     // A well-formed id whose image went says so (`image-gone`): the one
-    // drop a writer accepts quietly (PR #638 review).
+    // drop a writer accepts quietly.
     expect(checkTourCover('gone', IMAGES)).toEqual({
       ok: false,
       reason: '"cover" names no image of this tour',
@@ -168,7 +168,7 @@ describe('tourContactHref', () => {
   });
 
   it('leads a web link to the link as parsed, so a page never resolves it against itself', () => {
-    // Why (M4a review #4): "https:example.org" passes the check (the URL
+    // Why: "https:example.org" passes the check (the URL
     // parser reads it as https://example.org/), but as an <a href> on the
     // visitor's https page it resolved RELATIVE to that page and led to the
     // viewer itself.
@@ -179,7 +179,7 @@ describe('tourContactHref', () => {
   });
 
   it('says http(s) in its refusal, as the rule does', () => {
-    // Why (M4a review #7): http links are accepted, so a refusal saying
+    // Why: http links are accepted, so a refusal saying
     // "starting with https://" sent the creator after the wrong rule.
     expect(checkTourContact('call me')).toEqual({
       ok: false,

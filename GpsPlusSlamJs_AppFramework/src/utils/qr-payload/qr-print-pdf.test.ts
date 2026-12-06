@@ -54,7 +54,7 @@ function baselineFills(sideM: number): number {
 
 describe('planPrintPdf', () => {
   it('keeps all ink inside the margin and every quiet zone on the paper (property)', () => {
-    // THE property, restated for the polish round (M0b, the owner's P7: "as
+    // THE property, restated for the print poster ("as
     // large as possible, as little margin as possible"). The margin exists
     // because a printer cannot put INK into its unprintable border; the
     // quiet zone is blank paper and may reach into it. So: the symbol, its
@@ -145,8 +145,8 @@ describe('planPrintPdf', () => {
     expect(planPrintPdf(1, { sideM: 0.16 }).blockMm).toBeCloseTo(185.6, 6);
   });
 
-  it('packs as many codes as fit in rows and columns (A11)', () => {
-    // The owner printed five 5 cm codes and got two per page - most of each
+  it('packs as many codes as fit in rows and columns', () => {
+    // A field test printed five 5 cm codes and got two per page - most of each
     // sheet empty. The page now holds a grid of as many as fit.
     const small = planPrintPdf(5, { sideM: 0.05 });
     expect(small.pages).toHaveLength(1);
@@ -159,8 +159,8 @@ describe('planPrintPdf', () => {
     expect(planPrintPdf(2, { sideM: 0.16 }).perPage).toBe(1);
   });
 
-  it('fits an 18 cm code on A4 and on Letter, and names 18 cm as the A4 ceiling (P7)', () => {
-    // The owner's default: as large as A4 allows. 18 cm plus its quiet zone
+  it('fits an 18 cm code on A4 and on Letter, and names 18 cm as the A4 ceiling', () => {
+    // The default: as large as A4 allows. 18 cm plus its quiet zone
     // is 208.8 mm against a 210 mm sheet - it fits only because the quiet
     // zone may reach into the margin, which is blank paper.
     expect(() => planPrintPdf(1, { sideM: 0.18 })).not.toThrow();
@@ -209,7 +209,7 @@ describe('planPrintPdf', () => {
     }
   });
 
-  // Why (PR #586 review): a comment and the sidecar once called the grid
+  // Why: a comment and the sidecar once called the grid
   // "top-anchored" while the code centred it; nothing pinned either. The
   // stack sits midway between the check bar's band and the highest a box
   // top may sit (the sheet's edge band, as the quiet zone is blank paper).
@@ -566,8 +566,8 @@ describe('the parts nothing else watches', () => {
   });
 });
 
-describe('the print-scale guards (polish round M0b, A10)', () => {
-  // Why: the owner's 16 cm code measured 15.3-15.5 cm - a print scaled by
+describe('the print-scale guards', () => {
+  // Why: a 16 cm test code measured 15.3-15.5 cm - a print scaled by
   // the dialog. A PDF cannot stop a printer from scaling, but it can ask
   // the viewer not to, and give the person a ruler check on every page.
   it('asks the viewer not to scale the print', () => {
@@ -592,7 +592,7 @@ describe('the print-scale guards (polish round M0b, A10)', () => {
   });
 });
 
-describe('the authoring default size (polish round M0b, P7)', () => {
+describe('the authoring default size', () => {
   // Why: the Tour Viewer prefills this size and prints it by PDF only. A
   // default the PDF refuses would greet every creator with an error.
   it('is a size the PDF prints on A4 and on Letter', () => {

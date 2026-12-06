@@ -116,6 +116,8 @@ export const note = {
     `Made without its picture "${picture}": a tour shows ${shown} pictures here. Save it as PNG or JPEG and drop the model again with it.`,
   brokenPicture: (picture: string): string =>
     `Made without its picture "${picture}": it could not be decoded. Save it again as PNG or JPEG and drop the model again with it.`,
+  uncheckedPicture: (picture: string): string =>
+    `Made without its picture "${picture}": its metadata (where and when it was taken) could not be taken out, so it was not kept. Save it again as PNG or JPEG and drop the model again with it.`,
   unreadablePicture: (picture: string): string =>
     `Made without its picture "${picture}": it is broken, or of a kind this cannot read. Save it again as PNG or JPEG and drop the model again with it.`,
   outsidePicture: (picture: string): string =>

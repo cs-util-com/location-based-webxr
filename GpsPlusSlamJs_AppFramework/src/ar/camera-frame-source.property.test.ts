@@ -1,6 +1,5 @@
 /**
- * Property tests for the CameraFrameSource capture veto (QR perf plan
- * 2026-09-23, M3).
+ * Property tests for the CameraFrameSource capture veto.
  *
  * Why these tests matter: the veto exists so that NO frame is read back from
  * the GPU while the detector is still busy (it would be dropped), while the
