@@ -97,7 +97,8 @@ export interface RevisitCorrectionRegistry {
   readonly size: number;
   /**
    * The last correction applied and how many objects it placed (those it
-   * froze are not counted), or null before the first. Set inside the store
+   * froze, and those an older segment's correction left as they are, are
+   * not counted), or null before the first. Set inside the store
    * listener, so it is current when the correction's dispatch returns.
    */
   readonly lastApplied: RevisitAppliedCount | null;

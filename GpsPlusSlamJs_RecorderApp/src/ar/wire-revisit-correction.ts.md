@@ -27,8 +27,8 @@ Each is a `diagnostics/note` (`atMs` is `Date.now()`), so it is recorded only wh
 
 - `revisit-config`, once at the start: `started` (whether the worker started at all), `reason` (why it is off at the start, else null) and `tuning` (the effective tuning as one JSON string). Without a worker this is the only note.
 - `revisit-stats`, every 60 s and at Stop: the feed's `statsDetail()` (the copy log's stats line as numbers).
-- `revisit-switch`, one per correction the worker posts: `generation`, `segment`, `jumpM`, `tSwitch` (capture clock), `outcome` (`stored`, `not-stored`, `dropped`), `reason`, `objectsReplaced` (the registry's count for this correction, 0 when it applied another one, null when not stored), `applyMs` (dispatch and re-placement, 0.1 ms), `beforeMaxFrameMs` and `afterMaxFrameMs` (the longest XR frame interval in `(tSwitch - 1 s, tSwitch]` and `(tSwitch, tSwitch + 1 s]`, null without frames) and `afterWindowMs` (1000, or the part of the second covered when Stop came first). It is written once the second after has passed, or at Stop.
-- The frame times come from an XR frame hook of the wiring's own, on the capture clock (`performance.timeOrigin + elapsed * 1000`), registered only with the feature on and unregistered at `dispose`.
+- `revisit-switch`, one per correction the worker posts: `generation`, `segment`, `jumpM`, `tSwitch` (capture clock), `outcome` (`stored`, `not-stored`, `dropped`), `reason`, `objectsReplaced` (the registry's count for this correction, 0 when it applied another one, null when not stored), `applyMs` (the dispatch with every store listener it runs, the re-placement among them; 0.1 ms), `beforeMaxFrameMs` and `afterMaxFrameMs` (the longest XR frame interval in `(tSwitch - 1 s, tSwitch]` and `(tSwitch, tSwitch + 1 s]`, null without frames) and `afterWindowMs` (1000, or the part of the second covered when Stop came first). It is written once the second after has passed, or at Stop.
+- The frame times come from an XR frame hook of the wiring's own, on the capture clock (`timeOriginMs + elapsed * 1000`), registered only with the feature on and unregistered at `dispose`.
 - A note that fails to dispatch is logged and skipped; the recording goes on.
 
 ## Invariants & assumptions
@@ -70,8 +70,8 @@ revisit.dispose();
   - dispose terminates the worker and keeps the log;
   - a tile the registry refuses is skipped without a throw;
   - a correction during a recording writes one `revisit-switch` note with `applyMs`, the outcome and both frame windows, only once the second after passed;
-  - Stop writes a pending switch with the part of its window covered, and the last stats;
+  - Stop writes a pending switch with the part of its window covered, and the last stats; a frame past the second after is not counted, and a window without frames is null;
   - stats every 60 s and at Stop, and a config note at the start (also without a worker; none with the setting off);
-  - a second recording's notes go into its own store only (the store swap);
+  - a second recording's notes go into that recording only, across a store reset (one store, reset between recordings);
   - the switch line reaches the session log and the check lines do not.
 - `main.relocalization-wiring.test.ts` ("revisit correction session end") checks that an Enter AR with the setting off never calls `wireRevisitCorrection` (no worker, no XR frame hook), and that with it on the wiring is disposed at the session end.

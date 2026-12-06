@@ -215,7 +215,6 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(registry.has(object)).toBe(false);
   });
 
-  // Why: an object taken out of the scene must not be held or written.
   // Why: the recorder writes how many objects a switch re-placed into the
   // recording; the count must be the one of that correction: every object
   // it placed, and not one placed before its first node (that one freezes).
@@ -255,6 +254,7 @@ describe('createRevisitCorrectionRegistry', () => {
     });
   });
 
+  // Why: an object taken out of the scene must not be held or written.
   it('unregisters a removed object', () => {
     const { container, registry } = setup();
     const object = placedObject(container);

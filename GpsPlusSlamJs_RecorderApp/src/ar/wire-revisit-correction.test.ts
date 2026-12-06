@@ -535,11 +535,19 @@ describe('wireRevisitCorrection', () => {
     it('A Stop 0.5 s after a switch still writes its note, with afterWindowMs 500', () => {
       const { worker, notes, rec } = recording();
       worker.emit({ type: 'correction', correction: CORRECTION() });
+      // A long frame 1.1 s after the switch, delivered before the note is
+      // written: past the second after, so not counted.
+      tick(T_SWITCH + 1_100, 0, 900);
       vi.advanceTimersByTime(500);
       rec.finish();
       const switches = ofKind(notes, 'revisit-switch');
       expect(switches).toHaveLength(1);
-      expect(switches[0]!.detail.afterWindowMs).toBe(500);
+      expect(switches[0]!.detail).toMatchObject({
+        afterWindowMs: 500,
+        // No frame fell in either window.
+        beforeMaxFrameMs: null,
+        afterMaxFrameMs: null,
+      });
       // Stop also writes the last stats; nothing more comes after it.
       expect(ofKind(notes, 'revisit-stats')).toHaveLength(1);
       vi.advanceTimersByTime(120_000);
@@ -568,7 +576,7 @@ describe('wireRevisitCorrection', () => {
     // Why: the notes go into the recording that runs; a new recording on
     // the same store must get its own config and stats, and the switch of
     // the first must stay in the first.
-    it('records switch, stats and config notes through the store, across a store swap', async () => {
+    it('records switch, stats and config notes through the store, across a store reset', async () => {
       const { backend, writeAction } = spyBackend();
       const live = recordingStore(backend);
       const { worker } = setup(live, () => Date.now());
