@@ -23,7 +23,7 @@ Status: proposed, 2026-12-06. No code yet. Line numbers and line counts are at c
 
 ### Facts the decisions rest on
 
-- **Loop closure is not live in the Recorder;** only an offline step closes loops. A live "back at the start" signal is the cheap substitute.
+- **Live loop closure is an experimental Recorder setting, off by default** ("Correct drift on revisits"): a worker matches each capture against earlier ones and, on a verified revisit, moves the first lap's frame tiles back onto their place and records the correction in the zip. Reference points, fused GPS markers and replay do not use the correction yet, so the review shows it only where the tiles are drawn. The framework's handler for the AR system's own loop closures is not wired in any app.
 - **Photos are the automatic WebXR camera frames,** one every 2 s, below the main camera's resolution.
 - **Accuracy** (few recordings, one phone class, provisional):
   - shapes within one walk are good to decimetres;
