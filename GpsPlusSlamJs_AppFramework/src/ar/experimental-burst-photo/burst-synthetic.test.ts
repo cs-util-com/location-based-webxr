@@ -166,3 +166,28 @@ describe('the fixtures stay deterministic', () => {
     expect(renderFrame(scene, { toScene: ID }).width).toBe(16);
   });
 });
+
+describe('runBurstExperiment roll error', () => {
+  // Why this test matters: the seed's roll is never refined, and roll moves
+  // a pixel in proportion to its distance from the centre. The roll error
+  // must be a knob of its own, and the placement must be measured where
+  // roll shows (the corners), or a roll-limited merge looks perfectly
+  // placed.
+  it('measures seed roll error at the corners, apart from the shift error', () => {
+    const run = (seedRollErrorRad: number) =>
+      runBurstExperiment({
+        width: 64,
+        height: 64,
+        frames: 4,
+        keepFraction: 1,
+        registration: 'pose-only',
+        poseErrorPx: 0,
+        seedRollErrorRad,
+      });
+    const clean = run(0);
+    const rolled = run(0.004);
+    expect(clean.cornerErrorPx).toBeLessThan(1e-6);
+    expect(rolled.registrationErrorPx).toBeLessThan(0.02);
+    expect(rolled.cornerErrorPx).toBeGreaterThan(0.08);
+  });
+});

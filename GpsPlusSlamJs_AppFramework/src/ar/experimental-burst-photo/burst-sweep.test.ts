@@ -41,6 +41,7 @@ interface Row {
   readonly ssimBicubic2x: number;
   readonly ssimDrizzle2x: number;
   readonly registrationErrorPx: number;
+  readonly cornerErrorPx: number;
   readonly kept: number;
   readonly mergeMs: number;
 }
@@ -69,6 +70,7 @@ function averaged(
     ssimBicubic2x: mean((r) => r.bicubic2x.ssim),
     ssimDrizzle2x: mean((r) => r.drizzle2x.ssim),
     registrationErrorPx: mean((r) => r.registrationErrorPx),
+    cornerErrorPx: mean((r) => r.cornerErrorPx),
     kept: mean((r) => r.kept),
     mergeMs: mean((r) => r.mergeMs1x + r.mergeMs2x),
   };
@@ -120,6 +122,9 @@ describe('the burst sweep verdicts (fast form)', () => {
 
 const SWEEP = process.env['SWEEP'] === '1';
 
+/** Seed roll error sigmas (rad) swept at each frame size. */
+const ROLL_ERRORS = [0, 0.00025, 0.0005, 0.001, 0.002];
+
 describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
   it('measures every axis around the baseline', () => {
     const seeds = [1, 2, 3];
@@ -135,7 +140,9 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
       ['blurPx', [0, 1, 2, 4].map((v) => [String(v), { blurPx: v }] as const)],
       [
         'noiseSigma',
-        [0, 2, 5, 10].map((v) => [String(v), { noiseSigma: v }] as const),
+        [0, 1, 1.5, 2, 5, 10].map(
+          (v) => [String(v), { noiseSigma: v }] as const
+        ),
       ],
       [
         'poseErrorPx (pose-seeded)',
@@ -143,12 +150,31 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
       ],
       [
         'poseErrorPx (pose-only)',
-        [0, 0.25, 0.5, 2].map(
+        [0, 0.1, 0.25, 0.5, 2].map(
           (v) =>
             [String(v), { poseErrorPx: v, registration: 'pose-only' }] as const
         ),
       ],
       ['registration', [['image-only', { registration: 'image-only' }]]],
+      // Frame size times seed roll error: roll is never refined and moves
+      // a pixel in proportion to its radius.
+      ...[96, 256, 512].map(
+        (size) =>
+          [
+            `seedRollErrorRad (${size} px)`,
+            ROLL_ERRORS.map(
+              (v) =>
+                [
+                  String(v),
+                  { width: size, height: size, seedRollErrorRad: v },
+                ] as const
+            ),
+          ] as const
+      ),
+      [
+        'size (baseline, coupled roll)',
+        [256, 512].map((v) => [String(v), { width: v, height: v }] as const),
+      ],
       [
         'opticalSigma',
         [0, 0.25, 0.5, 0.8].map(
@@ -178,5 +204,5 @@ describe.skipIf(!SWEEP)('the full burst sweep (SWEEP=1)', () => {
       JSON.stringify(rows, null, 1)
     );
     expect(rows.length).toBeGreaterThan(30);
-  }, 900_000);
+  }, 3_600_000);
 });

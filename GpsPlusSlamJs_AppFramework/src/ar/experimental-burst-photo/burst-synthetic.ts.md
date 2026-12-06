@@ -31,10 +31,13 @@ generated, never a real photo.
   and scores the results.
   - The burst has `frames` frames with a uniform shift `spreadPx`, roll up
     to `maxRotationRad`, a blur length uniform up to `blurPx`, Gaussian
-    `noiseSigma`, and a pose seed with `poseErrorPx` of error.
+    `noiseSigma`, and a pose seed with `poseErrorPx` of shift error and
+    `seedRollErrorRad` of roll error (null, the default, couples it at
+    0.001 rad per pixel of shift error).
   - It returns PSNR and SSIM for `first`, `single`, `merged1x`, `bicubic2x`
-    and `drizzle2x`, plus the RMS placement error, the kept count and the
-    merge times.
+    and `drizzle2x`, the RMS placement error at the image centre
+    (`registrationErrorPx`, blind to roll) and at the four corners
+    (`cornerErrorPx`), the kept count and the merge times.
 
 ## Invariants & assumptions
 
@@ -53,4 +56,5 @@ generated, never a real photo.
   - the noise sigma and the quantisation;
   - motion blur lowering sharpness;
   - detail above the 1x Nyquist limit unless the lens blurs it;
-  - repeatability.
+  - repeatability;
+  - the roll error knob and the corner placement error.
