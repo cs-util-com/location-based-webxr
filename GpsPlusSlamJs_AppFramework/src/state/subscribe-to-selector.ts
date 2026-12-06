@@ -4,8 +4,6 @@
  * Replaces manual tracking variables (lastX patterns) in store subscribers
  * with automated reference-equality change detection. Only fires the
  * callback when the selector's output actually changes between dispatches.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-07-architecture-observations-consolidated.md §1
  */
 
 import type { CombinedRootState } from './combined-root-state';

@@ -4,7 +4,7 @@
  * Why these tests matter:
  * These port the Prototype-2 `ar-wayfinding-hud.test.js` parity suite
  * (AR_Wayfinding_HUD_Component/Task 2, PR #194) onto the framework API per
- * GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md.
+ * the wayfinding hud framework graduation plan.
  * The prototype exposed imperative waypoint mutations (setWaypoints /
  * addWaypoint / removeWaypoint); the framework presenter polls a single
  * `getTargets` callback per frame (plan decision), so the prototype's

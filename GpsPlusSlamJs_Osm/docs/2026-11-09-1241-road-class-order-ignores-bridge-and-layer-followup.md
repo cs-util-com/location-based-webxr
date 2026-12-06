@@ -5,11 +5,11 @@ primary road is now drawn UNDER the primary where the two overlap in plan view.
 
 **Related docs**
 
-- `GpsPlusSlamJs_Docs/docs/2026-08-08-2344-osm-bridge-deck-drawn-at-ground-level-followup.md`
+- the osm bridge deck drawn at ground level followup
   (primary repo) - the older and larger defect: every road ribbon, a bridge
   deck included, is draped on the ground, so a `layer=1` bridge sits at ground
   level. This follow-up is a consequence of it.
-- `GpsPlusSlamJs_Docs/docs/2026-11-07-2315-city-objects-and-roofscape-into-library-plan.md`
+- the city objects and roofscape into library plan
   (primary repo) §23-24 - M4a (the mitre strip and the class lift) and its
   review verdicts.
 - [`2026-08-17-2215-bridge-crossing-unwired-followup.md`](2026-08-17-2215-bridge-crossing-unwired-followup.md)

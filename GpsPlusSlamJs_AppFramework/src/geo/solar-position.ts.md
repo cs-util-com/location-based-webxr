@@ -3,7 +3,7 @@
 ## Purpose
 
 The real sun for a place and an instant (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2149-osm-demo-real-sun-and-twilight-plan.md`,
+the osm demo real sun and twilight plan,
 M1; DEC-SUN-2): the NOAA solar-calculator algorithm (Meeus, "Astronomical
 Algorithms", ch. 25, low-precision form). Dependency-free, a few dozen
 trigonometric operations per call.

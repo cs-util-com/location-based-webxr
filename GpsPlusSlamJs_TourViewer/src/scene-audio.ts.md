@@ -5,7 +5,7 @@
 The stories' one sound channel (tour kit plan K4, §8 G4 "audio unlock and
 battery"): ONE audio element for the page, unlocked by the visitor's
 "Start the tour" tap and reused for every clip. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 

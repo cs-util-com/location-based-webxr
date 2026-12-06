@@ -506,8 +506,7 @@ describe("loadCityData", () => {
     expect(progress.slice(0, -1).every((p) => p < 1)).toBe(true);
   });
 
-  // WHY (the owner, 2026-10-13, DEC-AW-1; GpsPlusSlamJs_Docs/docs/
-  // 2026-10-13-1341-arrival-13-of-14-tiles-findings.md): the globe's flight
+  // WHY (measured 2026-10-13, an arrival with 13 of 14 tiles): the globe's flight
   // paced on every tile, and on a cold arrival at Lucerne the public
   // Overpass servers refused for 209 s, so the outer ring held the landing.
   // The landing needs the first delivery only: the heights and the first

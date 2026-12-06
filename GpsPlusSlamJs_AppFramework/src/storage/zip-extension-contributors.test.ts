@@ -6,8 +6,6 @@
  * `zip-reader.ts`) must let consumers append + read app-specific subdirs
  * (recorder will plug `refPoints/` through this seam in Iter 3) without
  * forking the framework.
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-05-03-appframework-vs-recorderapp-boundary-analysis.md
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';

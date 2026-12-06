@@ -95,8 +95,7 @@ const AR_CAMERA_FAR = 200;
  * GPS-world content (a lat/lon → NUE point) is expressed in the scene-root
  * frame and must be pre-multiplied by alignment⁻¹ before being used as a
  * local position under arWorldGroup — see createGpsAnchor and the
- * alignment-frame bug doc
- * (GpsPlusSlamJs_Docs/docs/2026-05-31-gps-anchor-alignment-frame-bug.md).
+ * alignment-frame bug doc.
  *
  * **That rule is about placing GPS-world content UNDER arWorldGroup. It is not
  * a reason to avoid the scene root** — a reading this comment invited twice.

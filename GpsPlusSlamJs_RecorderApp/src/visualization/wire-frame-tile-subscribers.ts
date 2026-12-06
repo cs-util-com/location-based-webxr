@@ -1,9 +1,7 @@
 /**
  * Wire the `FrameTileVisualizer` to the recorder store.
  *
- * Background — F3.4 from
- * [2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md):
- * subscribes to the captured frames in the recorder store; for every
+ * Subscribes to the captured frames in the recorder store; for every
  * newly observed `imageFile`, fetches its blob from the injected
  * `blobSource`, applies a minimum-size threshold to skip broken/empty
  * frames, decodes the blob into a `THREE.Texture` via the injected

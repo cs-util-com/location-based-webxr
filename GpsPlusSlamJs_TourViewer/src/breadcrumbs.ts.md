@@ -6,7 +6,7 @@ Breadcrumbs as a guide (tour kit plan K4, §8 P2; the community PR idea,
 K-D4: the idea, not its implementation): a short line of dots on the ground
 from the visitor towards the next station, at the scene root in the
 session's GPS-world NUE. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 

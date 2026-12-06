@@ -5,7 +5,7 @@
 The surroundings as a mesh, for the creator's cursor (polish round M5, the owner's B3:
 the ring should follow the surface, like the RecorderApp and the physics demo). A
 creator's default since the owner's phone test of 2026-10-15 (Q-Mesh; `?mesh=0` turns it
-off - mesh-cursor smoothing plan 2026-10-15-0944 in `GpsPlusSlamJs_Docs/docs/`). Depth samples in the store fold
+off - mesh-cursor smoothing plan 2026-10-15-0944 in the private docs). Depth samples in the store fold
 into an occupancy grid, a mesher (off-thread when the app's worker loads) turns it into the
 framework's occluder mesh under the world group - kept as a HIDDEN pick target, it occludes
 nothing - and `pick()` casts the screen centre against it: the point the reticle sits on

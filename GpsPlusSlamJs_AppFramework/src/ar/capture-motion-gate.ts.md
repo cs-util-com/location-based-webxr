@@ -47,7 +47,7 @@
     than restating the ranges. The recorder's settings catalog used to carry
     its own copy of this table; that is what drifts.
   - Both windowed maxima are compared (not the instantaneous linear sample) so
-    linear motion is judged as robustly as angular (plan §4.2).
+    linear motion is judged as robustly as angular.
 
 - **Examples:**
 
@@ -69,6 +69,4 @@
   fires at `maxWaitMs`, glitch rejected without polluting the window, empty
   window not calm.
 
-- **Related docs:**
-  `GpsPlusSlamJs_Docs/docs/2026-06-23-2105-blurry-frame-motion-gating-plan.md`
-  (§4.2-4.4), `pose-motion.ts.md`, `image-capture.ts.md`.
+- **Related docs:** `pose-motion.ts.md`, `image-capture.ts.md`.

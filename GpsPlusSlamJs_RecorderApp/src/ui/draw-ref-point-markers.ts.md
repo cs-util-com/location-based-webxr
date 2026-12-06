@@ -10,9 +10,7 @@ is deliberately ref-point-agnostic. The 2D session-summary map
 live/replay AR minimaps render through it via the store-driven
 [ref-point-map-markers.ts](ref-point-map-markers.ts) wirer — one renderer,
 so the maps cannot diverge (2026-07-05 live-map feedback closed the gap where
-only the summary map actually used it). See the
-[Phase 3 plan](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md)
-§ Step 5.
+only the summary map actually used it).
 
 ## Public API
 

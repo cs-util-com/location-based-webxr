@@ -22,7 +22,7 @@ touched. Each session's own lock serialised only its own agents.
 **webxr runners only**: `run-gate.mjs` (every `pnpm test`), `timed-stage.mjs`
 (every single stage run) and `test-changed.mjs` in `location-based-webxr`,
 plus anything run through this module's CLI. The primary repo's gates
-(`GpsPlusSlamJs`, `GpsPlusSlamJs_Investigation`, `GpsPlusSlamJs_Docs`), the
+(`GpsPlusSlamJs`, the private investigation package, the private docs), the
 Investigation sweeps and the Atlas e2e do **not** take it (yet); until they
 do, the sessions' quiet flag stays the way to keep them apart.
 
@@ -154,11 +154,11 @@ arrived after it. Now:
   unusable` and stops trying. Nothing in the queue can hold a free slot for
   longer than one dead ticket's 60 s.
 - **The QUEUED line names the place**, e.g. `...; 2nd of 3 in the queue,
-  behind "test:changed in C:\gps\wt-x"` (the run directly ahead).
+  behind "test:changed in C:\work\wt-x"` (the run directly ahead).
 
 ## Invariants & assumptions
 
-- **The slot is a directory**, `C:\gps\.e2e-slots\gate`; `mkdir` is the
+- **The slot is a directory**, `C:\work\.e2e-slots\gate`; `mkdir` is the
   arbiter, so exactly one run takes a free slot. `owner.json` inside records
   `token`, `pid`, `startedAt` (epoch ms), `command` and `cwd`.
 - **The heartbeat is `owner.json`'s mtime.** The holder touches it every
@@ -203,7 +203,7 @@ arrived after it. Now:
 - **The queue line** names this run's command and the holder's pid, start
   time, age, command and cwd, and says `QUEUED (not hung)`; it is reprinted
   every `REMIND_EVERY_MS` (5 min), never once per poll.
-- **Off where the convention does not exist**: no `C:\gps\.e2e-slots` and no
+- **Off where the convention does not exist**: no `C:\work\.e2e-slots` and no
   `GATE_SLOT_DIR` means every call is a no-op (CI runners).
 - **The general escape is `GATE_SLOT_DIR=off`**: it switches the slot off for
   that run and everything it spawns, by name. The narrower knobs are

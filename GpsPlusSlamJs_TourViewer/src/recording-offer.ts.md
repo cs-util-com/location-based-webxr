@@ -5,7 +5,7 @@
 The offer of a troubleshooting recording a killed tab left unsaved: "The
 recording from <time> was not saved. Save it or delete it?", one recording
 at a time, inside the recording block beside the record switch. Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1 ("An unsaved recording left by a killed tab is offered on the next
 open, reusing the draft-offer machinery"), M1b.
 

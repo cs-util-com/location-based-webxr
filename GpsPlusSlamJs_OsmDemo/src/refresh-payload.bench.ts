@@ -22,7 +22,7 @@
  * correctness gate: a gate that must be green to commit is the worst place for a
  * load-sensitive measurement, because it fires under contention — which is
  * exactly when the session-end cascade and CI run. See
- * `GpsPlusSlamJs_Docs/docs/2026-08-20-0847-wall-clock-assertions-in-the-unit-gate-followup.md`.
+ * the wall clock assertions in the unit gate followup.
  *
  * **What the gate kept**, in `refresh-payload.test.ts`: that the packed form
  * still describes every cell it was given, which is machine-independent, plus

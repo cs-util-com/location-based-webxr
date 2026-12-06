@@ -19,7 +19,7 @@ and the mint itself — raw-WebXR stable pose → GPS-world NUE →
   `value` attribute in `index.html` must carry the SAME number - it is
   overwritten by the assignment above, so a differing one is dead text
   that reads like a decision (`printed-size-default.test.ts`). See
-  `GpsPlusSlamJs_Docs/docs/2026-09-08-tour-viewer-improvements/2026-09-09-0740-printed-code-size-ceiling-followup.md`.
+  the printed code size ceiling followup.
 - `syntheticAuthorLevel(sizeM): QrLevel` — `{version:1, qr:{physicalSizeM}}`;
   throws on a non-positive/non-finite size.
 - `buildAuthorControllerConfig(sizeM, deps: AuthorPipelineDeps)` — deps:

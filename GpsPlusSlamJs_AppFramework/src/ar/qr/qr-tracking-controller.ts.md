@@ -1,7 +1,6 @@
 # qr-tracking-controller.ts
 
-**Purpose:** The reusable orchestration "brain" of the QR demonstrator —
-Phase 6 of the [QR-code detection & tracking plan](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-15-0806-qr-code-detection-tracking-plan.md).
+**Purpose:** The reusable orchestration "brain" of the QR demonstrator.
 Wires front-end → level fetch → pose solve → GPS-vote bridge at a throttled,
 coalesced cadence and exposes an async-status state machine for the UI.
 
@@ -89,7 +88,7 @@ imageHeight, intrinsics }`, eight fields (seven until M3b b3; the line
     from the config, and nothing is read after an `await`. The session does not
     deliver a frame without a pose, so there is no "pose unavailable" skip here
     any more. See
-    [2026-08-30-0620-qr-pose-frame-pairing-followup.md](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-30-0620-qr-pose-frame-pairing-followup.md).
+    the qr pose frame pairing followup.
 - **Size lifecycle gate (Note 3):** the solve needs a size. Order: the level's
   authored `physicalSizeM`, else `resolveSizeM(text, level)` (e.g. a measured
   median). A `null`/absent size — OR a degenerate measured one (≤ 0, `NaN`,
@@ -110,7 +109,7 @@ imageHeight, intrinsics }`, eight fields (seven until M3b b3; the line
   into the slice synchronously, so `resolveStablePose` reads a window that already
   includes the current frame. Without a resolver, the raw solve pose drives the
   vote (back-compat). See
-  [2026-06-16-0858-qr-pose-stabilization-sliding-window-followup.md](../../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-16-0858-qr-pose-stabilization-sliding-window-followup.md).
+  the qr pose stabilization sliding window followup.
 - **Fully injected** (front-end, solve, fetch, dispatch, intrinsics
   accessor, clock; the camera pose arrives with each frame) → no WASM, device, or store needed to test. Production wires
   `solvePose` to `solveQrPose({...input, solver: new PlanarPnpSquare()})`,
@@ -139,4 +138,4 @@ imageHeight, intrinsics }`, eight fields (seven until M3b b3; the line
   [qr-level.ts.md](qr-level.ts.md), [qr-gps-vote.ts.md](qr-gps-vote.ts.md),
   [detection-scheduler.ts.md](detection-scheduler.ts.md), and optionally
   [qr-occupancy-check.ts.md](qr-occupancy-check.ts.md). Consumed by the Recorder
-  demonstrator (Phase 6c).
+  demonstrator.

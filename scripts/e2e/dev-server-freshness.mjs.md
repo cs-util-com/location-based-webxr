@@ -22,7 +22,7 @@ carry a content hash, so the rebuild renamed `mesh-CZafImwM.js` →
 gone name:
 
 ```
-404  /@fs/C:/gps/location-based-webxr/GpsPlusSlamJs_Osm/dist/mesh-CZafImwM.js
+404  /@fs/C:/work/location-based-webxr/GpsPlusSlamJs_Osm/dist/mesh-CZafImwM.js
 ```
 
 Playwright reused that server because `reuseExistingServer: !process.env.CI`
@@ -88,7 +88,7 @@ Two steps, in order:
 - **Specifiers are matched inside quotes only**, so sourcemap comments and prose
   cannot trigger a false positive.
 - **Path comparison is separator- and case-insensitive.** `realpathSync` returns
-  `C:\gps\…` while the URL carries `c:/gps/…`; compared raw, the prefix never
+  `C:\work\…` while the URL carries `c:/work/…`; compared raw, the prefix never
   matches and the guard would silently check nothing.
 - **Fail open on ambiguity, loudly.** Unreadable manifest, unreachable server, no
   specifiers → log and allow. The one exception is a linked library for which
@@ -132,4 +132,4 @@ bypass, and each fail-open path.
 
 Additionally verified live on 2026-08-16 against a running dev server whose
 library was rebuilt underneath it — see the plan doc
-`GpsPlusSlamJs_Docs/docs/2026-08-16-2255-stale-dev-server-guard-plan.md`.
+the stale dev server guard plan.

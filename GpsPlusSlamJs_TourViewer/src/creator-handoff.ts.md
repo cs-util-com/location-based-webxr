@@ -4,13 +4,8 @@
 
 The rebuilt zip's hand-off after a Finish: the Finish saves the zip by
 itself and the one button left saves it again, the result line, and the
-"replace the hosted file" steps a save earns (the 2026-10-08 field test,
-F4; owner decisions D-F4a, D-F4b). Split out of `creator-setup.ts` in the
-code book refactor plan's M2
-(`GpsPlusSlamJs_Docs/docs/2026-10-06-1601-tour-viewer-code-book-refactor-plan.md`);
-the automatic save is in
-`GpsPlusSlamJs_Docs/docs/2026-10-08-1455-tour-recording-field-test-2-findings.md`
-§8.
+"replace the hosted file" steps a save earns (the 2026-10-08 field test).
+Split out of `creator-setup.ts`.
 
 ## Public API
 

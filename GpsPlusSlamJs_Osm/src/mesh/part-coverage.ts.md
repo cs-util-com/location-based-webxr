@@ -3,8 +3,7 @@
 ## Purpose
 
 Measures how much of a building outline its `building:part`s cover, so
-`buildings.ts` hides an outline only when its parts fill it (bug 5 of
-`GpsPlusSlamJs_Docs/docs/2026-11-07-0920-osm-building-geometry-bugs-findings.md`).
+`buildings.ts` hides an outline only when its parts fill it.
 
 ## Public API
 

@@ -5,7 +5,7 @@
 The key a tour opened from a FILE is known by, in place of a link: the
 draft store's namespace, the open tour's `archive.url`, and the comparison
 key a scanned code is checked against. Tour kit plan K0
-(`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`,
+(the tour kit stations scenes quiz and signed tours plan,
 cold-review G3: "open a file" needs its own cache and draft key).
 
 ## Public API

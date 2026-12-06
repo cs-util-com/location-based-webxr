@@ -13,10 +13,8 @@
  *
  * The window size and glitch ceilings are INTERNAL constants, deliberately not
  * user-facing config: the user-facing surface is only enabled / maxAngular /
- * maxLinear / maxWaitMs (plan §5.1). Keeping the stateful policy here (not in a
- * speculative framework-wide service) matches the plan's §4.1 scope note.
- *
- * @see GpsPlusSlamJs_Docs/docs/2026-06-23-2105-blurry-frame-motion-gating-plan.md §4.2-4.4
+ * maxLinear / maxWaitMs. The stateful policy stays here rather than in a
+ * speculative framework-wide service.
  */
 
 import { validateOptionFields } from '../utils/validate-option-fields.js';
@@ -65,7 +63,7 @@ export interface MotionFilterConfig {
 }
 
 /**
- * Default motion-filter configuration. Enabled by default (plan §1).
+ * Default motion-filter configuration. Enabled by default.
  *
  * `maxLinearVelocity` was raised `0.5 → 2.5` m/s on 2026-07-02 after a
  * 5-recording field analysis: at 0.5 m/s (~⅓ of a ~1.4 m/s walking pace) the
@@ -76,11 +74,10 @@ export interface MotionFilterConfig {
  * clears steady and brisk walking while still deferring genuine lunges/jogging
  * — demoting the (weak-at-scanning-distance) linear signal to a gross-motion
  * safety net and letting the well-behaved angular gate be the primary blur
- * selector. See
- * `GpsPlusSlamJs_Docs/docs/2026-07-02-0117-image-capture-rate-motion-gate-finding.md`.
+ * selector.
  *
- * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning
- * (plan §7). `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.
+ * `maxAngularVelocity` remains a PLACEHOLDER pending on-device field tuning.
+ * `maxWaitMs` of 4000 ms is 2× the default 2000 ms image interval.
  */
 export const DEFAULT_MOTION_FILTER: MotionFilterConfig = {
   enabled: true,

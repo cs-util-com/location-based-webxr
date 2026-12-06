@@ -69,5 +69,5 @@ guard against accidentally dropping a symbol from the curated list.
 
 ## Related docs
 
-- [`2026-05-01-app-single-package-dep-analysis.md`](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-01-app-single-package-dep-analysis.md)
+- the app single package dep analysis
   — design rationale for Option C and the curated barrel.

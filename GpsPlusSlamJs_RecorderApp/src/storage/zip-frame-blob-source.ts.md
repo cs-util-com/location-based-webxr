@@ -1,7 +1,5 @@
 # zip-frame-blob-source.ts
 
-F3.5a of the [tracking-quality regression & replay-gaps feedback](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-26-tracking-quality-regression-and-replay-gaps-user-feedback.md).
-
 `createZipFrameBlobSource(zipData)` returns a `FrameBlobSource`
 (`(imageFile) => Promise<Blob | null>`) compatible with
 [`wireFrameTileSubscribers`](../visualization/wire-frame-tile-subscribers.ts.md)'s
@@ -39,5 +37,4 @@ F3.5a of the [tracking-quality regression & replay-gaps feedback](../../../../gp
   `frames/`↔`images/` prefix-swap fallback on mismatch, and a frame that
   inflates past the archive's total refused with `ArchiveLimitError`, and a
   recording of 20 001 entries, one past the default entry cap, accepted.
-- F3.6 will exercise it against the real field-recording fixture
-  `gps-plus-slam/TestDataJs/2026-05-19_15-43-55utc.zip`.
+- A test against a real field recording is still to come.

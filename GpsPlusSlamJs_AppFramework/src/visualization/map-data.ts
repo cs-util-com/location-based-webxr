@@ -7,7 +7,7 @@
  *
  * Before this builder existed the two maps were fed by separate code paths and
  * visibly diverged (see
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-user-feedback.md,
+ * the unified trajectory map user feedback,
  * Findings 1–2). `buildMapData` is a PURE function: both consumers call it —
  * the summary once from the final store state, the live/replay path on every
  * relevant store change — and render the same `MapData` through the shared
@@ -24,7 +24,7 @@
  * modelled here — the recorder draws them via its own helper
  * (`ui/draw-ref-point-markers.ts`) so the framework stays ref-point-agnostic
  * and the dependency direction (recorder → framework) is preserved. See
- * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-31-unified-trajectory-map-phase3-plan.md
+ * the unified trajectory map phase3 plan
  * § Step 5.
  */
 
@@ -45,7 +45,7 @@ export interface MapData {
    * (GPS-converted tip of `fusedPath`), so the dot keeps moving indoors where
    * the raw fix freezes; the last raw GPS fix is only the pre-alignment
    * fallback. See
-   * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-07-06-1526-recorder-live-map-user-dot-fused-pose-user-feedback.md.
+   * the recorder live map user dot fused pose user feedback.
    */
   userPosition: GpsCoord | null;
   /** Raw GPS samples (yellow polyline + per-event accuracy circles). */
@@ -59,7 +59,7 @@ export interface MapData {
    * north, `[0, 360)`) for the user-position heading line, or null when
    * undefined (no rotation/alignment yet, or camera near-vertical). See
    * Finding 2 of
-   * gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-28-1822-map-rings-transparency-and-view-direction-user-feedback.md.
+   * the map rings transparency and view direction user feedback.
    *
    * Optional only so pre-existing direct `MapData` literals (e.g. the static
    * summary map, which is out of scope and draws no heading line) keep

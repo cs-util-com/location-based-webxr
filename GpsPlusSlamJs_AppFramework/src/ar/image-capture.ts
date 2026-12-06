@@ -167,7 +167,6 @@ export interface ImageCaptureCallbacks {
    * @returns Promise resolving to the JPEG blob plus the pixel dimensions it
    *   was encoded at, or null if capture fails. The dimensions flow into the
    *   persisted `ArImageCapture.width`/`height` for aspect-correct rendering.
-   * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-02-06-bug-camera-frames-black.md
    */
   captureFrame?: (quality: number) => Promise<CapturedFrame | null>;
   /**
@@ -183,7 +182,7 @@ export interface ImageCaptureCallbacks {
    * callback MUST settle its promise; if it rejects, or does not settle within
    * `captureTimeoutMs`, the manager fails open (saves the frame) so a hung
    * analyzer cannot deadlock the pipeline. See `image-quality.ts` and
-   * `GpsPlusSlamJs_Docs/docs/2026-06-24-1057-image-quality-gate-plan.md`.
+   * the image quality gate plan.
    */
   analyzeFrame?:
     ((frame: CapturedFrame) => Promise<FrameQualityVerdict>) | undefined;

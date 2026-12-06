@@ -2,7 +2,7 @@
 
 - Purpose: puts two captures of the globe's reference views side by side,
   for a refactor that must leave the globe looking the same (the view-core
-  move, [the full-globe editor plan](../../../GpsPlusSlamJs_Docs/docs/2026-10-27-1850-editor-on-the-full-globe-plan.md)).
+  move, the full-globe editor plan).
   The captures come from `globe-reference-shots.smoke.spec.mjs`: the owner's
   reference link (`at=46.948,7.4474&land=1&flight=2&osm=1&eye=1&dust=1&time=2026-10-05T11:00:00Z`)
   with the time pinned, every view a held camera, and every network answer
@@ -34,9 +34,9 @@
 - Use:
 
   ```sh
-  GLOBE_SHOTS_DIR=C:/gps/shots/before node scripts/test-timing/machine-slot.mjs run -- pnpm --dir GpsPlusSlamJs_DesignSystem run test:e2e labs/globe/globe-reference-shots.smoke.spec.mjs
+  GLOBE_SHOTS_DIR=/tmp/globe-shots/before node scripts/test-timing/machine-slot.mjs run -- pnpm --dir GpsPlusSlamJs_DesignSystem run test:e2e labs/globe/globe-reference-shots.smoke.spec.mjs
   # ...the change, then the same with .../after...
-  node GpsPlusSlamJs_DesignSystem/labs/globe/globe-reference-shots-compare.mjs C:/gps/shots/before C:/gps/shots/after C:/gps/shots/diff
+  node GpsPlusSlamJs_DesignSystem/labs/globe/globe-reference-shots-compare.mjs /tmp/globe-shots/before /tmp/globe-shots/after /tmp/globe-shots/diff
   ```
 
   Keep the images out of git (they are about 1-2 MB a view).

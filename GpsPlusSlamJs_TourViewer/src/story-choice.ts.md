@@ -5,7 +5,7 @@
 The rule of a station with several stories: which of them a visitor can play,
 what the story panel shows for the station, and when the station ends. Pure;
 `scene-view.ts` renders the answers. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-11-01-1651-stories-as-station-children-plan.md`,
+the stories as station children plan,
 section 5.
 
 ## Public API

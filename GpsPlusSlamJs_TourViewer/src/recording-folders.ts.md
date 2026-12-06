@@ -6,7 +6,7 @@ The troubleshooting recordings ON DISK, across page lives: which recording
 folders exist, which of them were saved, packing a folder into its zip,
 rebuilding the `session.json` of a folder whose page was killed, the Web Lock
 a live page holds on its folder, and which folders the cleanup deletes. Plan:
-[authoring recording plan](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md)
+authoring recording plan
 §3.1, M1b (and §7a, the M1a review's finding 3: cleanup and saved vs unsaved).
 
 The live recording (`authoring-recording.ts`) writes a folder; this module is

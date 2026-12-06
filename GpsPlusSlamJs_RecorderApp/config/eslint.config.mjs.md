@@ -28,7 +28,7 @@ npm run lint
 
 ## Differences from Library
 
-Identical to `GpsPlusSlamJs/config/eslint.config.mjs` except:
+Identical to the core library's `config/eslint.config.mjs` except:
 
 - No mutation testing paths in ignores
 - Points to local `tsconfig.eslint.json`

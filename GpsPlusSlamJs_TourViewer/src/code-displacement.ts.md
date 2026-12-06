@@ -120,8 +120,6 @@ below is the synthetic history the first rule rested on.
 Harness: the M5a block of `viewer-vote-strength.test.ts` (opt-in
 `VOTE_STRENGTH_SWEEP=m5a-detect`, `m5a-breakdown`, `m5a-bias`, `m5a-two`,
 `m5a-recovery`; the default run keeps the frame sanity and the store pin).
-Full numbers: the results doc
-`GpsPlusSlamJs_Docs/docs/2026-10-01-2040-moved-code-detection-results.md`.
 **Every value is synthetic and provisional**: simulated GPS (no owner
 field recording existed), and the "no false alarm" figures rest on 12
 independent noise draws per cell (the noise is seeded by the seed alone;

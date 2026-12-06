@@ -5,8 +5,6 @@
  * break circular dependencies with persistence-middleware.ts.
  *
  * Manages: recording state, session metadata, write failure tracking.
- *
- * @see gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-07-architecture-observations-consolidated.md §4
  */
 
 import type { Draft, PayloadAction } from '@reduxjs/toolkit';

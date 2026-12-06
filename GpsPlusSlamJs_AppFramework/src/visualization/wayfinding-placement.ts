@@ -3,7 +3,7 @@
  *
  * TypeScript port of the field-validated Prototype-2 `hud-placement.js`
  * (AR_Wayfinding_HUD_Component/Task 2, PR #194), per the graduation plan
- * `GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md`.
+ * the wayfinding hud framework graduation plan.
  *
  * Computes, for one target and one camera, a view-model placement
  * (`hidden` | `circle` | `arrow`) on a HUD plane at `hudDistance` in front of

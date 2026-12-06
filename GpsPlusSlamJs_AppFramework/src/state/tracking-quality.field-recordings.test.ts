@@ -1,7 +1,7 @@
 /**
  * Integration test — reproduces field-test findings from recorded sessions.
  *
- * See [2026-05-23-tracking-quality-hud-user-feedback.md](../../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-05-23-tracking-quality-hud-user-feedback.md)
+ * See the tracking quality hud user feedback
  * §3 for the full plan. This test loads two real field-test recordings,
  * replays them through a production-shaped `createSlamAppStore`, and
  * asserts the observations documented in Findings 1–4 are reproducible.
@@ -316,7 +316,6 @@ describe.runIf(fixturesAvailable)(
         // is still broken by the product's own definition; only the arbitrary
         // literal had gone stale. Sibling `TRANSLATION_FAIL_M` above has
         // always been derived this way; the rotation axis had been missed.
-        // See GpsPlusSlamJs_Docs/docs/2026-07-27-2210-tracking-quality-f6-recalibration-followup.md
         //
         // Headroom warning: the margin is now 1.17× (28.09 / 24), down from
         // 5.5×. If a future alignment improvement drops this recording below

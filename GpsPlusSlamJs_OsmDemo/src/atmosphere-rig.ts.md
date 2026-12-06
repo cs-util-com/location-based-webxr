@@ -5,7 +5,7 @@
 The desktop view's physical sky and everything that must agree with it: the
 visible sky, the environment light, the sun light, the fog colour and the
 distance haze, from the framework's `SkyAtmosphere` and `AtmosphereHaze`
-(plan `GpsPlusSlamJs_Docs/docs/2026-09-23-0048-3d-sky-atmosphere-lookdev-plan.md`,
+(the 3d sky atmosphere lookdev plan,
 M3). It replaced `sky-rig.ts` (three's Preetham `Sky` into a PMREM), which
 blacked out every standard material above ~20° of sun and had a constant fog
 colour that matched the sky at one time of day.

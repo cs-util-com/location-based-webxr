@@ -13,7 +13,7 @@
  * function that reads one by name, so the zip library stays on the caller's
  * side and this stays testable with a plain object.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-A.
  */
 

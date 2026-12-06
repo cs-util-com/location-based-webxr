@@ -35,4 +35,4 @@ These are declared as optional globals because unit tests may intentionally omit
 ## Related
 
 - The framework's `utils/build-info.ts` (the reader) and `scripts/build-metadata-define.mjs` (the define block), moved there from this app on 2026-09-28
-- [2026-04-20-zip-debug-metadata-plan.md](../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-20-zip-debug-metadata-plan.md)
+- the zip debug metadata plan

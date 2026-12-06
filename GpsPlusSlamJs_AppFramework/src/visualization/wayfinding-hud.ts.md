@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Presenter of the wayfinding HUD: per-target frustum-locked indicators (edge arrow when off-screen, ring when on-screen far away, nothing when "arrived") plus a distance label, rendered as **children of the framework camera** and driven per frame by the pure seam [wayfinding-placement.ts](wayfinding-placement.ts.md). Graduation of the Prototype-2 `ARWayfindingHUD` — see `GpsPlusSlamJs_Docs/docs/2026-07-17-0756-wayfinding-hud-framework-graduation-plan.md` (decisions + hard constraints).
+Presenter of the wayfinding HUD: per-target frustum-locked indicators (edge arrow when off-screen, ring when on-screen far away, nothing when "arrived") plus a distance label, rendered as **children of the framework camera** and driven per frame by the pure seam [wayfinding-placement.ts](wayfinding-placement.ts.md). Graduation of the Prototype-2 `ARWayfindingHUD`.
 
 ## Public API
 

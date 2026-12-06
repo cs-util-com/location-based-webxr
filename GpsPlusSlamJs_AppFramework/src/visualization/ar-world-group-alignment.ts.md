@@ -80,6 +80,6 @@
   drive their own group; not used here),
   `ar/session-disposers.ts` (the teardown registry this binds to),
   `gps-anchor.ts` (anchors ride this alignment), the plan at
-  `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-05-0650-gps-anchor-frame-architecture-bug-and-plan.md`
+  the gps anchor frame architecture bug and plan
   (Slice 2 / Bug A), and the disposal plan at
-  `gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-06-08-2149-arworldgroup-alignment-session-scoped-disposal.md`.
+  the arworldgroup alignment session scoped disposal notes.

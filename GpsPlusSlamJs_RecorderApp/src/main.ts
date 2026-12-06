@@ -711,7 +711,7 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
  * - AR/WebXR session (ended — the setup screen requires Enter AR again, and
  *   initAR() throws on a live session, so a preserved session would make the
  *   first Enter AR after the reset fail; see
- *   GpsPlusSlamJs_Docs docs/2026-07-04-2319-soft-reset-end-ar-session-plan.md)
+ *   the soft reset end AR session plan)
  * - Store (reset for the new session; the keep-list survives)
  * - Session/scenario names
  * - Sync manager, trackers, map overlay

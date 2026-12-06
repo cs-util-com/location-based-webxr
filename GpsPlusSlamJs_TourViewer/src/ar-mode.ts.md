@@ -3,7 +3,7 @@
 ## Purpose
 
 The M2 AR foundation of the QR-pose loop (plan: gps-plus-slam
-`GpsPlusSlamJs_Docs/docs/2026-08-25-1227-qr-pose-tour-relocalization-plan.md`
+the qr pose tour relocalization plan
 §3 M2): the pure button view, the `enable()` configuration both modes share,
 and the on-running runtime start. Viewer and author mode are deliberately
 identical here — they diverge in M3/M4.

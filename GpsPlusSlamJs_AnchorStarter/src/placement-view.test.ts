@@ -2,7 +2,7 @@
  * Tests for the placement view-model.
  *
  * Why this matters: the repo async-UX rule
- * (`gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-04-29-ref-points-user-feedback.md`)
+ * (the ref points user feedback)
  * requires that an async action (here: place + save the anchor) shows a
  * distinguishable in-progress state and then a final state, with failures
  * reverting and surfacing the error. These tests assert that transitional

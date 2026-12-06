@@ -22,8 +22,6 @@
  * `overpass.kumi.systems` returning byte-identical 66 348 574-byte bodies. A
  * cooldown keyed on the hostname puts three times the intended rate on FOSSGIS
  * while reporting itself as polite.
- *
- * @see ../../../gps-plus-slam/GpsPlusSlamJs_Docs/docs/2026-08-01-1140-osm-demo-feedback-round-5-plan.md §3
  */
 
 /**

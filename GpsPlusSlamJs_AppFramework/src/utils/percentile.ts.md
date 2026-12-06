@@ -4,7 +4,7 @@
 
 The framework's one nearest-rank percentile, beside the median
 family in `median.ts`. Created on 2026-10-03 for the globe frame recorder
-(plan `GpsPlusSlamJs_Docs/docs/2026-10-03-2017-globe-zoom-frame-hitches-performance-plan.md`,
+(the globe zoom frame hitches performance plan,
 PERF-0 and review Minor 9), folding three private copies:
 
 - `ar/sun-check.ts` (the Mark's 80th-percentile spread);

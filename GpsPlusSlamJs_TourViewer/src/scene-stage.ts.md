@@ -15,7 +15,7 @@ land in one pass; without one (non-AR callers, the e2e fakes) or when the
 anchor refuses (no binding yet), on the scene root. A model in a story is not the
 stage's: it stands in the world through its row, as every placed model
 does. Plan:
-`GpsPlusSlamJs_Docs/docs/2026-10-03-2219-tour-kit-stations-scenes-quiz-and-signed-tours-plan.md`.
+the tour kit stations scenes quiz and signed tours plan.
 
 ## Public API
 

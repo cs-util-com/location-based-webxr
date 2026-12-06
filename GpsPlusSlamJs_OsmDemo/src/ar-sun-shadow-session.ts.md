@@ -3,7 +3,7 @@
 ## Purpose
 
 The AR sun shadow prototype's session (plan
-`GpsPlusSlamJs_Docs/docs/2026-09-23-2343-ar-sun-shadow-prototype-plan.md`,
+the ar sun shadow prototype plan,
 §10, M3c; the M3 review fixes in §11.1): what `ar-mode.ts` runs once per XR
 frame under `?sunShadow=1`. It owns:
 

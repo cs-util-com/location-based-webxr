@@ -13,7 +13,7 @@
  * file. Callers that only have a page URL must reconstruct the printed string
  * rather than pass `location.href`.
  *
- * SEE `GpsPlusSlamJs_Docs/docs/2026-08-28-0636-recorder-qr-anchor-authoring-plan.md`
+ * SEE the recorder qr anchor authoring plan
  * §3 M-A (DEC-2 / DEC-2b) for the decision and the collision argument.
  */
 
