@@ -42,7 +42,7 @@ function parts(plan: ReturnType<typeof planPrintPdf>): string[] {
   return [...new Set(plan.poster.lines.map((line) => line.part))];
 }
 
-describe('the poster text in the plan', () => {
+describe('the poster text of planPrintPdf', () => {
   it('changes nothing about the codes: same size, same ceiling, same refusal', () => {
     for (const sideM of [0.03, 0.05, 0.08, 0.12, 0.18]) {
       const bare = planPrintPdf(3, { sideM });

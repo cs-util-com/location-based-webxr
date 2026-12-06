@@ -1209,8 +1209,7 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
 
 ### ⚠️ Breaking changes
 
-- **`QrVoteBudget` gains a required `isSpent(text)`** (QR near-frontal pose
-  plan §71): whether a code is at the budget's own cap, so an app can skip
+- **`QrVoteBudget` gains a required `isSpent(text)`**: whether a code is at the budget's own cap, so an app can skip
   the fused-pose solve for a code that can no longer vote.
   - **Migration:** code that implements or stubs `QrVoteBudget` adds it
     (e.g. `isSpent: (text) => spentFor(text) >= cap`); code that only uses
@@ -1488,9 +1487,8 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   small on screen). Not yet wired into any app.
 - **`utils/debug-flag`** (deep import): `debugUiEnabledFromSearch`, the
   apps' `?debug=1` reader, moved here from the RecorderApp so the
-  TourViewer reads the flag by the same rule (QR near-frontal pose plan
-  §67 #3).
-- **`createFusedPoseTally` on `/ar/qr`** (QR near-frontal pose plan §66):
+  TourViewer reads the flag by the same rule.
+- **`createFusedPoseTally` on `/ar/qr`**:
   the lock counts of one stream of fused QR pose results - stable, each
   `notStableReason`, empty (`unknown`) results, locks with ignored native
   entries, and re-reads (same epoch, equal newest timestamp), which count
@@ -1530,10 +1528,9 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   once it is still again only the views since then are fused. Until the
   motion is confirmed the stable pose can trail it for up to 3 detections.
   New option `sinceMs` on `selectFusedWindow` / `evaluateFusedQrPose`.
-- **The TourViewer votes and mints with the FUSED QR pose** (QR near-frontal
-  pose plan §60-§61, b4b-3) instead of the average of single-frame poses;
-  the owner switched without the replay measurement §23 had planned (no
-  usable recordings existed). New: `createFusedQrPoseSource` on `/ar/qr`
+- **The TourViewer votes and mints with the FUSED QR pose** instead of the
+  average of single-frame poses, without a replay measurement (no usable
+  recordings existed). New: `createFusedQrPoseSource` on `/ar/qr`
   (and deep-importable), one fused tracker per code over the entries an app
   reads - the QR demo's former local copy, now shared. Behaviour
   changes for the TourViewer: after a tracking restart the old frame's
@@ -1541,19 +1538,19 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   translation-spread gate is gone (position agreement is policed by the
   motion detector); a gap of more than 4 s between two detections starts a
   new window; no vote while the views' fit exceeds 1.5 px (2.25 px to stay
-  stable; about 30 % of locks on a wall code in one demo run, plan §32 -
+  stable; about 30 % of locks on a wall code in one demo run -
   provisional, it depends on `maxFitPx` and the capture resolution), while
   the views disagree (fallback), while the code moves, or after 1 s of only
   native-order frames; the creator's status line names what the fused
   pose waits for; a code's budget-spent locks are not evaluated; a level
   lookup that finishes after the session ended is dropped.
-- **Raw QR records carry the corner-order source** (QR near-frontal pose
-  plan §60, b4b-2): `RawQrObservation.orderSource` (the thin producer) and
+- **Raw QR records carry the corner-order source**:
+  `RawQrObservation.orderSource` (the thin producer) and
   `orderSource` on the tracking controller's raw callback; the recorder
   stores it in both modes, so a replay can ignore native-order frames of an
   ordered code. Recordings made before carry none.
-- **`dispose()` on the QR controllers and the detection scheduler** (QR
-  near-frontal pose plan §61): `createQrTrackingController`,
+- **`dispose()` on the QR controllers and the detection scheduler**:
+  `createQrTrackingController`,
   `createQrDetectionController` and `createDetectionScheduler` stop for
   good - a decode or level fetch still in flight reaches no callback. Before,
   an AR session ended mid-decode let one late lock record a dead-frame
@@ -1562,8 +1559,7 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   `reset()` cannot do this. The TourViewer and the recorder now call it at
   session end.
 - **A QR code's native-order frames no longer reach its fused pose or
-  its motion reading once its corner order is known** (QR near-frontal
-  pose plan §54-§55). A detection in the detector's own corner order is 90
+  its motion reading once its corner order is known**. A detection in the detector's own corner order is 90
   or 180 deg wrong whenever the code is rolled past 45 deg in the image;
   six of eight such frames agreed on a STABLE pose 90 deg off, and a run
   of them could read as "turning" on a still code (one frame gives a
@@ -1578,8 +1574,7 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   only ignored native frames the stable pose is withdrawn, since the code
   may have moved meanwhile (native frames start where the chain ends -
   typical of a hand-held move).
-- **The corner order is chained frame to frame** (QR near-frontal pose
-  plan §42): when the finder patterns cannot be read, a detection takes the
+- **The corner order is chained frame to frame**: when the finder patterns cannot be read, a detection takes the
   cyclic shift closest in roll to the code's last known order (a finder
   frame or an earlier chained one) instead of the detector's own image
   order, which relabelled the corners - the 90/180 deg pose flips of the
@@ -1590,14 +1585,14 @@ Requires `gps-plus-slam-js` ≥ 1.26.0. The version matches the core library's 1
   `QrDetection.orderAudit` says whether the chain would have agreed.
   Non-finite or non-positive options fall back to the defaults. `createCornerOrderCanonicalizer` gains those
   options and an injectable `orderFrame`.
-- **Where a QR detection's corner order came from** (QR near-frontal pose
-  plan §39 F0a): `QrDetection.orderSource` - `finder` (the finder patterns),
+- **Where a QR detection's corner order came from**:
+  `QrDetection.orderSource` - `finder` (the finder patterns),
   `memory` (the order carried by the chain) or `native` (the
   detector's own order) - and `CornerOrderResult.source`; type
   `CornerOrderSource` on `/ar`. A `CornerOrderer` now returns `{ corners,
 source }` instead of the corners alone (unreleased API).
-- **The code's size on screen, and why a fused pose is not stable** (QR
-  near-frontal pose plan §34 R1): `meanEdgePx(corners)` on `/ar`;
+- **The code's size on screen, and why a fused pose is not stable**:
+  `meanEdgePx(corners)` on `/ar`;
   `QrMotionSignals.newestEdgePx`, `QrFusedPose.edgePx` (the window's median)
   and `QrFusedPose.notStableReason` (`views` | `fit` | `fallback` | `motion`,
   null when stable) - so field tests can judge every pixel threshold
@@ -1729,9 +1724,7 @@ source }` instead of the corners alone (unreleased API).
   - **Migration:** replace per-slider calls with one
     `guardSlidersIn(document)` in the page's entry; keeping a per-slider
     call under a page-wide install double-guards that slider.
-- **The compass cold start is on by default wherever GPS fixes are fed**
-  (owner decision D30, 2026-10-02; plan
-  the compass cold start default plan).
+- **The compass cold start is on by default wherever GPS fixes are fed**.
   `createGpsPositionHandler` now starts the `AbsoluteOrientationSensor`
   watch at the first fix that arrives while recording, so later fixes carry
   `rawAbsoluteOrientation` and the core's cold-start yaw override (default

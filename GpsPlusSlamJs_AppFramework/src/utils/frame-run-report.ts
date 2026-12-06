@@ -1,10 +1,8 @@
 /**
- * The frame recorder's phone-readable summary and its paste-able export
- * (globe zoom performance plan 2026-10-03-2017, §4.1 "Usable on a phone"
- * and "The export"; DEC-PERF-1, DEC-PERF-3; PERF-0).
+ * The frame recorder's phone-readable summary and its paste-able export.
  *
- * Pure text and data: the page that shows the summary, and the Copy and
- * Download buttons that carry the export, are the globe lab's (PERF-1).
+ * Pure text and data: the summary's page, and the Copy and
+ * Download buttons that carry the export, are the globe lab's.
  *
  * @see frame-run-report.ts.md
  */
@@ -32,11 +30,11 @@ export const SUMMARY_MAX_LINE_CHARS = 40;
 /** The export's schema tag; bump it when a field changes meaning. */
 export const FRAME_EXPORT_SCHEMA = 'frame-export/1';
 
-/** Causes named in the on-screen summary (plan §4.1: the three strongest). */
+/** Causes named in the on-screen summary: the three strongest. */
 const SUMMARY_CAUSES = 3;
 /** Supported or provisional causes per run, with their raw counts. */
 const EXPORT_CAUSES = 3;
-/** Worst frames across all runs in the export (plan §4.1). */
+/** Worst frames across all runs in the export. */
 const EXPORT_WORST = 20;
 /** A device string longer than this is cut (a user agent is about 150). */
 const DEVICE_STRING_MAX = 500;
@@ -148,7 +146,7 @@ type DeviceValue = string | number | boolean | null;
 
 export interface FrameExportInput extends FrameReportOptions {
   /**
-   * Who and what ran (plan §4.1, DEC-PERF-1): user agent, GPU strings, DPR,
+   * Who and what ran: user agent, GPU strings, DPR,
    * viewport, the hash flags, extensions, build. Opaque to this module.
    */
   readonly device: Readonly<Record<string, DeviceValue>>;

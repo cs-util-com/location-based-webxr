@@ -31,10 +31,7 @@ export interface ByteSource {
    * Callers must therefore not rely on either behaviour today. Which one
    * becomes the contract is an open decision - `open-remote-archive.ts`
    * reasons as though clamping were it, which is part of why this is worth
-   * settling rather than picking here. See
-   * the byte source eof contract followup
-   * (the two-root layout this repo is developed in; same convention as
-   * `detection-scheduler.ts`).
+   * settling rather than picking here.
    */
   read(offset: number, length: number): Promise<Uint8Array>;
 }

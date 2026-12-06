@@ -4,9 +4,7 @@
   a browser does (solve the parametric curve's x for the parameter, read y).
   Exists so the wayfinding HUD's diamond entrance follows the design
   system's `--ease-out: cubic-bezier(0, 0, 0.2, 1)` exactly rather than a
-  look-alike `easeOutCubic`. Plan:
-  the hud diamond entrance animation plan
-  §2 and M1.
+  look-alike `easeOutCubic`.
 - Public API:
   - `cubicBezierEasing(x1, y1, x2, y2): EasingFunction` - builds the timing
     function. `x1`, `x2` must be finite and within [0, 1] (CSS requires it;

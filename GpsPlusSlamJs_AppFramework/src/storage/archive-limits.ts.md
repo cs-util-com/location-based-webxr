@@ -6,9 +6,7 @@ The caps that keep a crafted archive (a zip bomb: kilobytes that inflate to
 gigabytes, or a central directory listing millions of entries) from crashing
 the page that opens it. Pure values and arithmetic; the reads that enforce
 them live in `capped-response-body.ts` (transport) and
-`capped-zip-entries.ts` (entry count, inflated bytes). Tour kit plan K0
-(the tour kit stations scenes quiz and signed tours plan,
-K-D1 and cold-review finding F1: three SEPARATE caps).
+`capped-zip-entries.ts` (entry count, inflated bytes): three SEPARATE caps.
 
 ## Public API
 
@@ -79,7 +77,7 @@ pass for the ratio.
   needing a single video file over 256 MB.
 - `maxTextEntryBytes`: **16 MiB = 80x** the largest JSON. Text sits on the
   JS heap, so it is the tighter cap.
-- `totalRatio` (raised from 10 to 20 by the K0 milestone review, R9): the
+- `totalRatio` (raised from 10 to 20): the
   binding case is not the 3.78x whole-archive ratio but a tour that is
   nearly all JSON, which re-deflates like the recording's JSON, **10.4x**.
   Against that: 10 = 0.96x (refuses it once past the floor - the old

@@ -13,7 +13,7 @@ import { composePose, invertPose } from '../ar/qr/qr-pose';
 type Vec3 = [number, number, number];
 type Quat = [number, number, number, number];
 
-/** The fixed walk shapes of the plan's done bar. */
+/** The fixed walk shapes. */
 export type WalkKind = 'approach' | 'sidestep' | 'arc' | 'still' | 'rise';
 
 export interface WalkOptions {

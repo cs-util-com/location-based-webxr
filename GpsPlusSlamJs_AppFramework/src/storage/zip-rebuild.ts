@@ -13,10 +13,10 @@
  * result over the hosted file, and an old zip handed back as "rebuilt"
  * would lose the measuring session silently.
  *
- * Two rules from the M1 review of the guided-setup plan:
+ * Two rules:
  * - Carried entries are read into BLOBS, not `Uint8Array`s: a browser keeps
  *   Blobs off the JS heap, so the peak cost is the output archive, not the
- *   input twice over (review #1; a recorder zip is hundreds of photos).
+ *   input twice over (a recorder zip is hundreds of photos).
  * - An archive that opened is re-emitted as it is, whatever its entry
  *   names (review #2): a duplicate name or a `./` segment in a hosted zip
  *   is not the creator's fault, and a rebuild that refused it would

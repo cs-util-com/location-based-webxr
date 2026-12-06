@@ -13,12 +13,12 @@
 import { nearestRank } from './percentile.js';
 
 /**
- * The hitch thresholds the plan reports every verdict at (§4.3): 33, 50 and
+ * The hitch thresholds every verdict is reported at: 33, 50 and
  * 100 ms. A parameter of {@link createFrameHistogram}; this is its default.
  */
 export const FRAME_HITCH_THRESHOLDS_MS: readonly number[] = [33, 50, 100];
 
-/** Bin width, ms (plan §4.1: 0.25 ms bins up to 1 s). */
+/** Bin width, ms: 0.25 ms bins up to 1 s. */
 const DEFAULT_BIN_MS = 0.25;
 /** Where the bins end and the one overflow bin begins, ms. */
 const DEFAULT_RANGE_MS = 1000;

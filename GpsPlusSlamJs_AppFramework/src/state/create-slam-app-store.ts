@@ -559,8 +559,7 @@ export function createSlamAppStore<
   // recordings 64c6a294 / e7431b85). A prepended listener-middleware effect runs
   // after the trigger unwinds, so the opt-in is a top-level dispatch persisted
   // AFTER setZeroPos — correct replay order by construction, no `queueMicrotask`
-  // / re-entrancy guard to hand-maintain. See `slam-app-store-listener.ts` and
-  // the subscriber dispatch persistence ordering plan.
+  // / re-entrancy guard to hand-maintain. See `slam-app-store-listener.ts`.
   // The five boolean opt-ins share one shape — an options flag, the gpsData
   // field that records it, and the library action that sets it — so they are
   // one table row each: adding a compass toggle means adding a row (plus its

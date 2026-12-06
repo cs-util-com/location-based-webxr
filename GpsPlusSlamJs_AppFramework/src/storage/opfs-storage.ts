@@ -237,7 +237,7 @@ async function sessionDirExists(
   } catch (err) {
     // Only NotFoundError means the name is free. A FILE occupying the name
     // rejects with TypeMismatchError — report it TAKEN so the probe advances
-    // to the next suffix instead of crashing on the follow-up
+    // to the next suffix instead of crashing on the later
     // `{ create: true }` (which also rejects for a file-occupied name).
     // Anything else (InvalidStateError etc.) is a storage failure, not
     // knowledge about the name: rethrow ("free" would crash later with a

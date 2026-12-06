@@ -2,7 +2,7 @@
  * Why these tests matter:
  * The strings this escapes reach Leaflet's `bindTooltip`, which renders HTML,
  * and they originate from a publicly editable Google Sheet's column headers.
- * The payload the review found — `<svg onload=x>` — fits inside the 20-character
+ * A payload such as `<svg onload=x>` fits inside the 20-character
  * limit `discoverCategories` enforces, so the length cap is not a mitigation.
  *
  * @see escape-html.ts.md

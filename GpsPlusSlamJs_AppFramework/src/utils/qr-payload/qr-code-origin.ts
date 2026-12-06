@@ -11,9 +11,6 @@
  * into a zip the author then publishes.
  *
  * It fails CLOSED: anything it cannot positively recognise is not ours.
- *
- * SEE the recorder qr anchor authoring plan
- * §3 M-A and §6 (the review finding that produced it).
  */
 
 /** The query parameter every launch URL carries. */

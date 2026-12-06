@@ -151,7 +151,7 @@ describe('packDepthAction', () => {
     expect(rest).toEqual(expected);
   });
 
-  // Why (the S2 cold review's #6c): the store holds the payload by
+  // Why: the store holds the payload by
   // reference and freezes it; the writer only reads it.
   it('does not change a frozen action', () => {
     const action = depthAction(sample(grid(4, f32)));
@@ -162,7 +162,7 @@ describe('packDepthAction', () => {
     expect(JSON.stringify(action)).toBe(before);
   });
 
-  // Why (the S2 plan §2, the cold review's #2): the packed form holds only
+  // Why: the packed form holds only
   // float32 depths, byte colours and the sampler's layout; anything else
   // is written in the JSON form, never changed on the way.
   describe('writes the JSON form when the packed one cannot hold the sample', () => {
@@ -205,7 +205,7 @@ describe('packDepthAction', () => {
     });
   });
 
-  // Why (the S2 cold review's #6b): a throw inside the recording's write
+  // Why: a throw inside the recording's write
   // would fail every depth sample; the packer gives the action back.
   it('never throws, whatever the payload', () => {
     const hostile: unknown[] = [
@@ -254,7 +254,7 @@ describe('unpackDepthAction', () => {
     expect(unpackDepthAction(gps)).toEqual({ ok: true, action: gps });
   });
 
-  // Why (the S2 cold review's #6a): a visitor's join reads a tour's
+  // Why: a visitor's join reads a tour's
   // recording, so the grid is untrusted; a bad one is refused before
   // anything is allocated, and refused - never thrown.
   describe('refuses a damaged grid', () => {

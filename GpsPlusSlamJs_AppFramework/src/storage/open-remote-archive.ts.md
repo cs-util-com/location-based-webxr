@@ -130,7 +130,7 @@ try {
 normalization, warm switch/persist, the size-mismatch persist refusal,
 dispose-aborts-warm, warm opt-out, fresh/stale/validator-less/offline cache
 paths, skipCache + evict, eager-local degrade, the missing/cors reject
-causes. The K0 milestone review (R11) added the warm and recovery caps
+causes. The warm and recovery caps are
 watched on a real stream: a body longer than the session size is
 cancelled within a few chunks, never drained (without the cap the outcome
 looks the same, but only after the whole body was held). Tour kit K1

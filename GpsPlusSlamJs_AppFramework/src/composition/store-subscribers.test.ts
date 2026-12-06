@@ -569,8 +569,7 @@ describe('wireStoreSubscribers', () => {
     // off-center/off-screen exactly in the indoor scenario that motivated
     // the fix. Centering must consume the rebuilt MapData's userPosition —
     // one source of truth, no duplicated fused conversion. With alignment
-    // present, that is the fused tip, NOT the raw fix. See
-    // the recorder live map user dot fused pose user feedback.
+    // present, that is the fused tip, NOT the raw fix.
     const gpsPoint = {
       id: 'gps-1',
       zeroRef: { lat: 50, lon: 8 },

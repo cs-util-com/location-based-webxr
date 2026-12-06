@@ -221,7 +221,6 @@ describe('Recording Coordinator', () => {
      * GPS heading, speed, and altitudeAccuracy are raw sensor fields that should
      * be preserved in the recording for diagnostic analysis and future algorithmic
      * use (e.g. filtering stationary noise via speed, altitude weighting).
-     * Identified as dropped raw fields by the raw data fidelity audit.
      */
     it('preserves GPS heading, speed, and altitudeAccuracy when available', () => {
       const gpsPosition: GpsPosition = {

@@ -61,7 +61,7 @@ export interface RecordingState {
   /**
    * The most recent depth sample, kept ONLY so subscribers can observe new
    * samples via reference comparison (the AR-space occupancy grid is fed
-   * this way — see the 2026-06-11 occupancy-grid port plan). The persisted
+   * this way). The persisted
    * action stream remains the source of truth; no history is kept here.
    * The payload stays in raw WebXR coordinates — conversion-free.
    */

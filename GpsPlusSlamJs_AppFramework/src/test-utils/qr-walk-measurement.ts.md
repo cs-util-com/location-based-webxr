@@ -32,7 +32,7 @@ prototype's variants and the production multi-view solve
   - `stableGated` and `stableSpread` (`translationM`, `rotationDeg`):
     whether today's stability gate opens on this window and the two spreads
     it judges (it opens at <= 3 cm and <= 5 deg) - consumers only ever see
-    gated poses (M3b design review, plan §16 #1);
+    gated poses;
   - `prodFitPx`, `prodViews`: the production solve's median per-view corner
     error (px; Infinity without a solve) and its view count - the fused
     window's gate inputs, so the sweep can replay the gate for any

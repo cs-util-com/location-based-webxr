@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeBase32Up, encodeBase32Up } from './base32up';
 
 /**
- * P2 of the QR payload-compression benchmark plan: uppercase RFC 4648
+ * Uppercase RFC 4648
  * base32 is the URL-SAFE alphanumeric-mode candidate — unlike base45, its
  * alphabet (A–Z, 2–7) needs no percent-escaping in a query string while
  * still qualifying for the 5.5-bit QR alphanumeric mode (hypothesis H3).

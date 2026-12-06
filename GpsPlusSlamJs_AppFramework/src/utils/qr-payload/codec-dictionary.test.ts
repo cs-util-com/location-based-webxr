@@ -8,7 +8,7 @@ import {
 } from './codec-dictionary';
 
 /**
- * P3 of the QR payload-compression benchmark plan: A4 — static substitution
+ * A static substitution
  * dictionary (hypothesis H2: beats generic deflate on short URL pointers
  * because it has no header overhead and knows the domain's long prefixes).
  */

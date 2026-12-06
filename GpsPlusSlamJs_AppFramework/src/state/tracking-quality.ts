@@ -2,8 +2,7 @@
  * Tracking-quality reporter — public surface for "how much should the host
  * trust the current GPS↔AR alignment?".
  *
- * Implements Phase A of
- * the tracking quality metrics plan:
+ * Implements these metrics:
  *
  *  - §4.1 matrix-history convergence  → {@link computeConvergence}
  *  - §4.2 per-observation residual    → {@link computeResidualConsensus}
@@ -17,7 +16,7 @@
  * State placement
  * ---------------
  * The §4.1 ring buffer and the materialised report live in the
- * `trackingQuality` Redux slice (see §5b of the plan). The slice is a
+ * `trackingQuality` Redux slice. The slice is a
  * normal RTK slice; it is fed by the listener middleware
  * {@link createTrackingQualityListenerMiddleware} which dispatches
  * {@link snapshotPushed} / {@link reportUpdated} / {@link resetTrackingQuality}
@@ -71,9 +70,7 @@ export interface TrackingQualityReport {
      * §4.1 (Finding 6): **sum of |Δrotation|** across the last
      * `matrixHistorySize - 1` consecutive snapshot pairs in the ring
      * buffer, in degrees. Replaced the per-pair `recentMaxRotationDeltaDeg`
-     * on 2026-05-23 — see
-     * the tracking quality hud user feedback
-     * (Finding 6). Surfaced in the recorder HUD as `ΣΔrot:`.
+     * on 2026-05-23. Surfaced in the recorder HUD as `ΣΔrot:`.
      */
     recentSumRotationDeltaDeg: number;
     /** §4.1 (Finding 6): sum of |Δtranslation| across the same window, in metres. Surfaced as `ΣΔpos:`. */
@@ -644,7 +641,7 @@ export function computeCoverage(
  * §4.6 — Maximum lateral distance between raw GPS positions and the
  * positions you would predict by transforming the matching odometry
  * positions through the current alignment. Diagnostic only — never
- * feeds the aggregate confidence per the plan.
+ * feeds the aggregate confidence.
  */
 export function computeGpsVsFusedDivergence(
   alignmentMatrix: Matrix4 | null,

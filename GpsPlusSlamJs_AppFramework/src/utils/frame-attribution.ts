@@ -12,9 +12,9 @@
 
 import { FRAME_HITCH_THRESHOLDS_MS } from './frame-histogram.js';
 
-/** The `k` values every verdict is swept over (plan §4.3). */
+/** The `k` values every verdict is swept over. */
 export const ATTRIBUTION_KS: readonly number[] = [3, 5, 10];
-/** The lag windows, in frames after the event, swept (plan §4.3). */
+/** The lag windows, in frames after the event, swept. */
 export const ATTRIBUTION_LAGS: readonly number[] = [0, 1, 2];
 /** A cause needs at least this many hitch frames: two coincidences never make a cause. */
 export const ATTRIBUTION_MIN_HITCH_FRAMES = 5;

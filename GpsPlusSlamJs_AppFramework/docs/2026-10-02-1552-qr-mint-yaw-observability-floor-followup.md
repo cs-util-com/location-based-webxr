@@ -2,8 +2,7 @@
 
 Status: **decided: save and mark (D31)**, option C below, implemented on
 2026-10-02 in commits 0d59907e (framework) and
-03cda1c5 (Recorder summary). Filed the same day from the milestone review
-of the Recorder code-heading fix (finding M2).
+03cda1c5 (Recorder summary).
 
 ## Decision (owner decision D31, 2026-10-02)
 

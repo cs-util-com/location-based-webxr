@@ -155,8 +155,7 @@ now lives at
   means adding one row plus its option/doc. The value-carrying `compassVoteWeight`
   stays a hand-written opt-in because it is a number and so cannot satisfy
   `BooleanCompassFlagField` — but it follows the same `isSet` rule as the rows
-  ("decided", i.e. `!== undefined`) and dispatches its value. See
-  the subscriber dispatch persistence ordering plan.
+  ("decided", i.e. `!== undefined`) and dispatches its value.
 - The factory does **not** know about routing, ref-points, or scenarios. Any
   app needing those plugs them in via `extraReducers`.
 

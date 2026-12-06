@@ -6,7 +6,7 @@
  * is the persisted source of truth). The AR-space occupancy grid changed
  * that minimally: the reducer now stores the LATEST sample so the
  * established `store.subscribe` + reference-comparison wiring pattern can
- * observe new samples (2026-06-11 port plan §1.1). The action type and
+ * observe new samples. The action type and
  * persistence behavior stay unchanged so existing recordings replay
  * identically.
  */

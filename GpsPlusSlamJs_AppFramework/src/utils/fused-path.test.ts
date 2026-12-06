@@ -376,7 +376,7 @@ describe('computeFusedPath', () => {
 
     /**
      * Why this test matters:
-     * Ensures that processing the same input twice yields identical results,
+     * Ensures that processing the same input twice yields the same output,
      * verifying no stateful side effects from the optimization.
      */
     it('should produce identical results on repeated calls (no side effects)', () => {

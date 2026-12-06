@@ -1,7 +1,5 @@
 /**
- * The compass cold start is on by default wherever GPS fixes are fed
- * (owner decision D30, 2026-10-02; plan
- * the compass cold start default plan).
+ * The compass cold start is on by default wherever GPS fixes are fed.
  *
  * Why these tests matter:
  * The core's cold-start yaw override is on by default but abstains silently

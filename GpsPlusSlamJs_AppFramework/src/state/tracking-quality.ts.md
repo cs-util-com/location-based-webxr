@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Phase A of the tracking-quality / GPS↔SLAM convergence reporter described in
-the tracking quality metrics plan.
+The tracking-quality / GPS↔SLAM convergence reporter.
 Computes a single `TrackingQualityReport` from already-public Redux state
 (`gpsData`, `tracking`, `recording`) plus a small auxiliary slice
 (`trackingQuality`) that buffers the last N alignment matrices.
@@ -61,7 +60,7 @@ state machine collapses the score to `'warming-up' | 'ar-lost' | 'degraded' |
   - `selectTrackingQuality(state)`, `selectRecentAlignments(state)`.
 - **Constants / types**
   - `DEFAULT_TRACKING_QUALITY_OPTIONS` (corpus-derived values from the §6.1
-    parameter sweep — see plan §11 (c)/(d); locked by a regression test).
+    parameter sweep; locked by a regression test).
   - `TrackingQualityState`, `TrackingQualityReport`, `TrackingQualityOptions`,
     `AlignmentSnapshot`, `TrackingQualitySliceState`,
     `ConvergenceResult`, `ResidualConsensusResult`, `GpsAccuracyResult`,
@@ -135,7 +134,7 @@ receive — copies are taken before sorting or sliding-window operations.
 - `computeConvergence` treats a **corrupt** alignment matrix — non-finite OR wrong-length (`AlignmentSnapshot.matrix` is typed `number[]`, not a 16-tuple) — as evidence of instability, NOT stability. Its `isFiniteMatrix` guard rejects both cases, so such a pair is scored on the FAIL side (thresholds added) rather than slipping through to `matrixDelta`'s zero-delta length fallback, which reads as "perfectly stable" and would _inflate_ the score.
   Internally `matrixDelta` uses `mat4.getRotation` + the shared `geodesicAngleRad` kernel + `mat4.getTranslation`
   from gl-matrix — the same kernel the downstream corpus-analysis harness
-  re-exports as `computeStabilityDelta`. Per the plan §11 (a), these two
+  re-exports as `computeStabilityDelta`. These two
   functions share one numeric definition so the §6.1 corpus sweep's
   correlations are computed against the same kernel the AppFramework
   reports at runtime. Numerical agreement is locked in by the
@@ -172,9 +171,9 @@ store.subscribe(() => {
 
 - Co-located unit tests: [tracking-quality.test.ts](tracking-quality.test.ts) —
   covering pure helpers, slice reducers, the aggregator
-  state-machine, anti-validation cases from plan §6, the listener
-  middleware contract, corpus-derived defaults regression (§11 (d)), and
-  §4.8 hysteresis (§11 (f)).
+  state-machine, anti-validation cases, the listener
+  middleware contract, corpus-derived defaults regression, and
+  the hysteresis.
 - Field-recording integration:
   [tracking-quality.field-recordings.test.ts](tracking-quality.field-recordings.test.ts)
   replays two real recorded sessions (outdoor walking, indoor stationary)
@@ -190,5 +189,4 @@ store.subscribe(() => {
 
 ## Related docs
 
-- Rotation conventions: the rotation convention plan
 - Tracking slice: [tracking-slice.ts.md](tracking-slice.ts.md)

@@ -2,7 +2,7 @@
  * OPFS-backed persistence for the OSM package's injected blob store.
  *
  * WHY THIS LIVES IN THE FRAMEWORK AND NOT IN `osm-h3`. That package
- * is pure data by design (its plan §4.2): persistence is *injected* precisely so
+ * is pure data by design: persistence is *injected* precisely so
  * it runs unchanged in Node, in a Worker, and in the Investigation harness, none
  * of which have OPFS. The framework is where browser APIs are allowed to appear,
  * so the adapter belongs here.

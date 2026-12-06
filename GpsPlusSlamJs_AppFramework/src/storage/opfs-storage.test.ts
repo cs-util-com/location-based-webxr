@@ -153,7 +153,7 @@ describe('opfs-storage', () => {
       // Why: the collision probe (`sessionDirExists`) used to treat EVERY
       // getDirectoryHandle error as "name free". A FILE occupying
       // `recording-<ts>` rejects the probe with TypeMismatchError (not
-      // NotFoundError), so the probe reported the name free and the follow-up
+      // NotFoundError), so the probe reported the name free and the next
       // getDirectoryHandle(..., {create: true}) crashed session creation with
       // that same TypeMismatchError. A file-occupied name must instead be
       // treated as taken, so the probe advances to the `-2` suffix.

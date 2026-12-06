@@ -8,8 +8,7 @@ const projectRoot = resolve(__dirname, '..');
 // Explicit per-file entry list. The package's `exports` field in package.json
 // advertises wildcard subpaths (e.g. `./utils/*` -> `./dist/utils/*.js`) for every
 // public subdirectory, so tsdown must emit a per-file artifact for each public
-// `.ts` source file. See docs:
-//   the recorder e2e import resolution failure notes
+// `.ts` source file.
 // The list is intentionally explicit (not a glob) so that adding a new public
 // subpath is a deliberate PR-visible change. Keep this list in sync with
 // package.json `exports` and with `src/`.
@@ -375,7 +374,7 @@ const entryFiles = [
   // RecorderApp's replay layers.
   'src/utils/run-all-then-throw.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
-  // TourViewer (QR near-frontal pose plan §67 #3).
+  // TourViewer.
   'src/utils/debug-flag.ts',
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
@@ -552,7 +551,7 @@ const entryFiles = [
   // gate their dispatchVotes on it, so it must be deep-importable.
   'src/ar/qr/qr-vote-budget.ts',
   'src/ar/qr/qr-tracking-controller.ts',
-  // The fused QR pose per code (QR near-frontal pose plan §60, b4b-3): the
+  // The fused QR pose per code: the
   // TourViewer votes and mints with it, deep-imported like the controller.
   'src/ar/qr/qr-fused-pose-source.ts',
   'src/ar/qr/qr-fused-pose.ts',

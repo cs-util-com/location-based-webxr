@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAutosave } from './autosave.js';
 
 /**
- * Why these tests matter (M6 E2b-2, the E2b plan review #7 and #11, the
- * owner's sweep rule): a verdict at one delay is provisional. The page's
+ * Why these tests matter: a verdict at one delay is provisional. The page's
  * three promises - at most one save in flight, the last change always
  * saved, nothing started while a delete can be undone or a field is typed
  * in - must hold at EVERY delay from 0.5 s to 10 s and every max wait from

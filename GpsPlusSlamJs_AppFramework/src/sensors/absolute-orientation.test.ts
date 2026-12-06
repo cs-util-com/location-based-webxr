@@ -1,5 +1,5 @@
 /**
- * Tests for the AbsoluteOrientationSensor capture module (plan §5.1, §4c unit 5).
+ * Tests for the AbsoluteOrientationSensor capture module.
  *
  * Why these tests matter:
  * This is the device seam for the independent-north instrumentation. The real

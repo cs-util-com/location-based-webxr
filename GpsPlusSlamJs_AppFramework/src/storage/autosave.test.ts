@@ -11,7 +11,7 @@ import {
 } from './autosave.js';
 
 /**
- * Why these tests matter (M6 E2b-2, the E2b plan review #3, #7, #11): the
+ * Why these tests matter: the
  * editor writes the creator's file by itself. A save that starts while a
  * delete can still be undone ends that undo; two saves at once race on one
  * file; a save that fails and is retried on every change is a write loop

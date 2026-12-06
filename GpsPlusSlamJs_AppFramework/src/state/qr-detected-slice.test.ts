@@ -435,7 +435,7 @@ describe('selectSolvedQrPose (derive-on-read, D-A)', () => {
 });
 
 describe('the frame epoch (M3b b2)', () => {
-  // Why this test matters (QR near-frontal pose plan §16 #4, §19): after an
+  // Why this test matters: after an
   // odometry restart or a loop closure, older detections live in another
   // coordinate frame, and the fused window must not combine them with newer
   // ones. The slice stamps every detection with the frame epoch it arrived
@@ -623,7 +623,7 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     expect(mapped.map((e) => e.frameEpoch)).toEqual([0, 0, 0]);
   });
 
-  // Why this test matters (plan §54-§55): the fused window can ignore a
+  // Why this test matters: the fused window can ignore a
   // native-order frame only if the selector hands the source on.
   it('hands on the corner-order source, and none when the entry has none', () => {
     let s2 = init();
@@ -668,7 +668,7 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     ).toBe('native');
   });
 
-  // Why this test matters (plan §16 #5): the fused tracker caches on the
+  // Why this test matters: the fused tracker caches on the
   // entries ARRAY; the TourViewer reads this every XR frame. The selector
   // must hand out the SAME array until a new detection arrives, or the
   // joint solve runs per frame.

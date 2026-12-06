@@ -15,7 +15,7 @@ One 0..1 "compass influence" number → the SET of library settings that togethe
 
 - **Zero is three settings.** At weight 0 the steady-state weight is `1 − observability` (a full override at low observability) and a prior switched off falls through to the default-ON cold-start override with the identical curve. Only prior OFF + cold-start OFF + weight 0 is silent, and no experiment toggle may reintroduce a switch at zero: "GPS only" is the control arm of every comparison made with the slider.
 - **The cold-start flag flips with the prior.** With the prior on it is inert but `false` is the honest statement of which stage drives; with the prior off it must be `true`, or "prior off" means "no compass at all" instead of "the validated Stage 0 baseline".
-- **Experiments are required, not defaulted.** The demo's defaults (`ramp`, 15°) were decisions for that app at its 0.8 default weight; exporting them here would make them every consumer's defaults by accident (cold-review finding 14 on the rotation-first search plan).
+- **Experiments are required, not defaulted.** The demo's defaults (`ramp`, 15°) were decisions for that app at its 0.8 default weight; exporting them here would make them every consumer's defaults by accident.
 - The mapping produces settings only; dispatching them (seven actions, order irrelevant because every one writes an independent state field and the library derives the config from the final state) is the app's job.
 
 ## Example

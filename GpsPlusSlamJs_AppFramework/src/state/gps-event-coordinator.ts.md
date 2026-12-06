@@ -75,8 +75,7 @@ Creates a GPS callback function that dispatches combined events.
     `recordGpsEventBatch` (authoring plan 2026-09-28-0953, D18). The router
     owns the dispatch and must record the fix, alone or in a batch.
   - `config.absoluteOrientation` (optional, `'auto'` by default, or
-    `'off'`) - the compass cold start (owner decision D30, 2026-10-02,
-    the compass cold start default plan).
+    `'off'`) - the compass cold start.
     See "Compass cold start by default" below. Any other value throws a
     `TypeError` at creation.
   - `config.onAbsoluteOrientationStatus` (optional) - status of the watch

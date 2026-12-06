@@ -12,9 +12,7 @@ Two apps write it: the Recorder (at Stop) and the Tour Viewer's
 troubleshooting recording (at "Save the recording"). It moved here from
 `GpsPlusSlamJs_RecorderApp/src/recording/` on 2026-09-28 for that reason
 (shared behaviour has one implementation), with the build info
-injected instead of read from the Recorder's `utils/build-info`. Plan:
-the tour viewer authoring recording anchoring and editing plan
-§3.1, decision 2 of M1a.
+injected instead of read from the Recorder's `utils/build-info`.
 
 ## Public API
 

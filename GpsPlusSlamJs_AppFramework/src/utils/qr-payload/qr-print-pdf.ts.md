@@ -156,7 +156,7 @@ codes, and the poster text drawn above and below the code, centred to
 within 2 mm, with the quiet zone blank. Mutants that shortened the bar to
 99 mm, or moved the text 10 mm off centre, fail it.
 
-`qr-print-pdf.poster.test.ts` holds the poster text in the plan: the
+`qr-print-pdf.poster.test.ts` holds the poster text of `planPrintPdf`: the
 codes' geometry unchanged, all three texts on the 18 cm A4 poster, the
 sizes in proportion, the drop order swept over 1-18 cm, an empty part
 left off, a long title wrapped, rows given up only after size (swept over

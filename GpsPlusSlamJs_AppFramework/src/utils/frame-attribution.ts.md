@@ -4,13 +4,11 @@
 
 The frame recorder's attribution join: which events (an E step, a model
 load, a new shader program, a band edge) are over-represented in slow
-frames. Globe zoom performance plan
-the globe zoom frame hitches performance plan
-§4.1 "Attribution rule" (stated before measuring), review Major 5, PERF-0.
+frames.
 
 ## Public API
 
-- Declared parameters (plan §4.3): `ATTRIBUTION_KS` `[3, 5, 10]`,
+- Declared parameters: `ATTRIBUTION_KS` `[3, 5, 10]`,
   `ATTRIBUTION_LAGS` `[0, 1, 2]` frames, `ATTRIBUTION_MIN_HITCH_FRAMES` 5.
 - `createHitchAttribution({ thresholdsMs?, lags? })`:
   - `endFrame(intervalMs, events): boolean` - one call per frame, with the
@@ -55,8 +53,8 @@ the globe zoom frame hitches performance plan
   windows stop at its own first frame (the two agree at lag 0, property
   test).
 - Per-frame cost: two small sets and one counter update per (kind in the
-  window, threshold, lag); the recorder's overhead is to be measured in
-  PERF-1 against its run-to-run noise (plan §4.1 "Its own cost").
+  window, threshold, lag); the recorder's overhead is to be measured
+  against its run-to-run noise.
 
 ## Examples
 

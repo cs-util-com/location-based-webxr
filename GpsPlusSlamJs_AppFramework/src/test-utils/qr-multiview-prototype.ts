@@ -42,8 +42,7 @@ export interface MultiViewOptions {
   maxIterations?: number;
   /**
    * `rotSharedFixedT` only: the per-view world positions to hold fixed,
-   * instead of each view's own single-view solve (the position re-fit spike,
-   * plan §12 / §14).
+   * instead of each view's own single-view solve (the position re-fit).
    */
   fixedPositions?: readonly Vec3[];
 }
@@ -408,7 +407,7 @@ export function solveMultiView(
 /**
  * The world poses of ALL of `view`'s IPPE candidates, split into the REAL
  * ones (the `tau = 1/sigma_max` root, both signs) and those of the invalid
- * root (plan §6 finding 1), recognised by its larger depth.
+ * root, recognised by its larger depth.
  */
 export function candidateStartsBySet(
   view: ViewObservation,

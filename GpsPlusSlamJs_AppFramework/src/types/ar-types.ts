@@ -59,7 +59,7 @@ export interface ARPose {
  *
  * Returns the raw WebXR position without coordinate conversion — the reducer
  * applies the WebXR→NUE transform when storing into state (raw-storage
- * pattern, see the raw storage convert on read notes).
+ * pattern).
  * WebXR local-floor frame: X=East, Y=Up, Z=South (toward viewer / backward).
  *
  * Lives next to the type (quality-review G-8 — it used to sit in

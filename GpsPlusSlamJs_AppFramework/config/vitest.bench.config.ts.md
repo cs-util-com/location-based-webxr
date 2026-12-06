@@ -25,8 +25,6 @@ pnpm bench:watch     # interactive watch mode
 ## Related
 
 - [vitest.config.ts](vitest.config.ts) — main test config
-- the bench infra plan - the plan this harness implements
-- the vitest bench integration plan - the library harness this replicates
 
 ## Tests
 

@@ -1,6 +1,5 @@
 /**
- * The packed depth sample (scan pass S2, plan
- * the scan pass s2 binary depth plan):
+ * The packed depth sample:
  * a recorded `recording/recordDepthSample` action whose point grid is
  * written as bytes - the g x g depths as little-endian float32, the colours
  * as one byte per channel, each base64url - inside the action's JSON, with

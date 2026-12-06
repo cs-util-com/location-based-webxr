@@ -3,7 +3,7 @@
  * whose timing function is `cubic-bezier(0, 0, 0.2, 1)`, and "mirrors" is
  * only true if this evaluator gives the browser's y for a given x. A wrong
  * solver would still look like an ease-out and pass every eyeball, so the
- * value is pinned numerically (bisection, entrance plan §6: at x = 0.5,
+ * value is pinned numerically (bisection: at x = 0.5,
  * u = 0.746017, y = 0.839245) next to the properties a CSS timing function
  * must have exactly.
  *

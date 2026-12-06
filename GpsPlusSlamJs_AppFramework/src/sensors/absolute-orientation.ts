@@ -9,15 +9,14 @@
  * sensor → this module degrades to a clean, reported no-op.
  *
  * The raw `'device'` reference frame is recorded together with the screen angle
- * so either the device- or screen-compensated form can be reconstructed offline
- * (plan §8 Q1).
+ * so either the device- or screen-compensated form can be reconstructed offline.
  */
 
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('AbsCompass');
 
-/** Sensor frequency (Hz). We only snapshot at GPS rate, so low is fine (plan §8 Q4). */
+/** Sensor frequency (Hz). We only snapshot at GPS rate, so low is fine. */
 const SENSOR_FREQUENCY_HZ = 20;
 
 /** A single absolute-orientation reading, snapshotted into the GPS event payload. */
@@ -93,7 +92,7 @@ function currentScreenAngleDeg(): number {
 }
 
 /**
- * Whether all three underlying sensors are granted-or-promptable (plan §5.1).
+ * Whether all three underlying sensors are granted-or-promptable.
  * Returns `true` when the Permissions API is absent (best-effort — let the
  * sensor constructor surface any real denial), and treats a failed individual
  * query as `'granted'` for the same reason.
@@ -157,7 +156,7 @@ export async function startAbsoluteOrientationWatch(
   }
 
   try {
-    // All three underlying sensors must be granted-or-promptable (plan §5.1).
+    // All three underlying sensors must be granted-or-promptable.
     if (!(await sensorPermissionsUsable())) {
       reportStatus({
         state: 'unavailable',

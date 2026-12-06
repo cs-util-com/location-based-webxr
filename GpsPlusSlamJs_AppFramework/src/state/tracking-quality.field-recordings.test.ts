@@ -1,10 +1,9 @@
 /**
  * Integration test — reproduces field-test findings from recorded sessions.
  *
- * See the tracking quality hud user feedback
- * §3 for the full plan. This test loads two real field-test recordings,
- * replays them through a production-shaped `createSlamAppStore`, and
- * asserts the observations documented in Findings 1–4 are reproducible.
+ * This test loads two real field-test recordings, replays them through a
+ * production-shaped `createSlamAppStore`, and asserts that what was seen in
+ * the field is reproducible.
  *
  * Why this test matters:
  *   - It is the executable spec for "fixed" — after each fix lands the
@@ -374,7 +373,7 @@ describe.runIf(!fixturesAvailable)(
       // machine" and "the path walk broke, so every recording LOOKS missing".
       // The second is a live hazard — `GPS_ROOT` is a fixed `../../../..` walk
       // from this file's own location, which any move of the file silently
-      // invalidates, and this suite is the only defence of findings F1/F4/F6.
+      // invalidates, and this suite alone defends what the field showed.
       //
       // So assert the one thing that is still checkable with no fixtures: that
       // we looked where the docs say the recordings live. Deliberately NOT

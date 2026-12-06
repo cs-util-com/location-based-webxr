@@ -9,9 +9,7 @@ The printed code is the anchor between two apps: one authors the level behind
 it, another consumes it. The printed string also decides the code's identity
 (`qrCodeId`). Keeping the print rule in one app and the read rule in another
 is how the two drift, and the failure is silent — a code that scans fine and
-resolves to nothing. Decision record:
-the recorder qr anchor authoring plan
-§3 M-A (DEC-2b, DEC-6).
+resolves to nothing.
 
 ## Public API
 

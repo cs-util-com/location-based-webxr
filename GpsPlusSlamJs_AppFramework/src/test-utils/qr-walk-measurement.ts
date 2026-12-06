@@ -102,7 +102,7 @@ export interface WalkRow {
    * The production solve's fit statistic (the MEDIAN of the used views'
    * own corner errors, px; Infinity without a solve) and its view count:
    * what the fused window's gate judges, so a sweep can replay the gate
-   * for any threshold (M3b b1, plan §19).
+   * for any threshold.
    */
   prodFitPx: number;
   prodViews: number;
@@ -235,7 +235,7 @@ function distinctStarts(starts: readonly Pose[]): Pose[] {
  * The code's world position that best fits `view`'s corners for a GIVEN code
  * rotation: least squares on the corners' viewing rays (each ray's
  * perpendicular residual is linear in the position). The position re-fit
- * spike (plan §12, §14): one pass of re-fitting the positions to the joint
+ * spike: one pass of re-fitting the positions to the joint
  * rotation before solving again.
  */
 function refitPosition(

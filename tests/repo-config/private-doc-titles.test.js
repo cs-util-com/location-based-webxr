@@ -1,0 +1,186 @@
+// Repo-meta test: no pointers to documents that are not in this repository.
+//
+// Why this test matters: comments, sidecars and docs named planning documents
+// kept elsewhere by a title built from their file name ("see the compass cold
+// start default plan") or by a section label ("plan §4.1"). A reader of this
+// repository can follow none of them, and the habit spreads because every new
+// comment copies its neighbour (`AGENTS.md`, "Writing"). A sentence states the
+// reason itself instead, and links a doc only when that doc is in this tree.
+//
+// The backlog is cleared path by path, so the guard holds only the CLEANED
+// paths at zero: each cleaned batch adds its paths below, and a path stays
+// listed for good. Folders a batch has not reached yet are named in its
+// entry's `pending` list and leave that list once they are clean.
+//
+// What counts as a pointer (the shapes the backlog used):
+//
+//  - "the <two or more lower-case words> <type>", where <type> is a document
+//    kind such as plan, followup, findings or review;
+//  - "plan §<n>", in any case.
+//
+// Two shapes of the first one are not pointers and are left alone: a doc's
+// own heading, whose title ends "- followup" by the docs naming convention,
+// and a type word that only describes the next word ("the summary map", "the
+// plan percentiles").
+//
+// Limits: only tracked files are read (a new file is seen once staged, as by
+// the sibling guards that list through `tracked-tree.js`); only text files of
+// the extensions below; a title with an upper-case word ("the QR near-frontal
+// pose plan") is missed by the first shape unless it also carries a "plan §"
+// label. The guard is a floor: the rule in `AGENTS.md` binds every line.
+
+import { describe, expect, it } from 'vitest';
+
+import { readTracked, trackedFiles } from './tracked-tree.js';
+
+/**
+ * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
+ * relative; `pending` lists folders under it, relative to `path`, that a
+ * later batch still has to clean.
+ *
+ * @type {readonly { path: string, pending: readonly string[] }[]}
+ */
+export const CLEANED = [
+  { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
+];
+
+const TYPES = 'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide';
+const TITLE = new RegExp(`\\bthe ((?:[a-z0-9-]+ ){2,})(${TYPES})\\b(?![ \\t]+[a-z])`, 'g');
+const SECTION = /\bplan §/gi;
+
+const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
+
+/**
+ * Every pointer to a document outside the tree in one line of text, as the
+ * matched phrases, in order.
+ *
+ * @param {string} line
+ * @returns {string[]}
+ */
+export function findDocPointers(line) {
+  const found = [];
+  for (const match of line.matchAll(TITLE)) {
+    // A doc's own title: "<title> - followup".
+    if (match[1].endsWith(' - ')) continue;
+    found.push(match[0]);
+  }
+  for (const match of line.matchAll(SECTION)) found.push(match[0]);
+  return found;
+}
+
+/**
+ * Whether `file` (repo-relative) lies in a cleaned path and in none of its
+ * pending folders.
+ *
+ * @param {string} file
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ */
+export function isCleaned(file, cleaned) {
+  return cleaned.some(
+    ({ path, pending }) =>
+      (path.endsWith('/') ? file.startsWith(path) : file === path) &&
+      !pending.some((folder) => file.startsWith(path + folder))
+  );
+}
+
+/**
+ * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files.
+ *
+ * @param {readonly string[]} files repo-relative paths
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ * @param {(path: string) => string} read
+ * @returns {string[]}
+ */
+export function scanCleaned(files, cleaned, read) {
+  const hits = [];
+  for (const file of files) {
+    if (!TEXT.test(file) || !isCleaned(file, cleaned)) continue;
+    let text;
+    try {
+      text = read(file);
+    } catch {
+      // Tracked but deleted in the working tree: nothing to read.
+      continue;
+    }
+    text.split('\n').forEach((line, index) => {
+      for (const phrase of findDocPointers(line)) hits.push(`${file}:${index + 1}: ${phrase}`);
+    });
+  }
+  return hits;
+}
+
+describe('private document pointers', () => {
+  describe('findDocPointers', () => {
+    // The shapes the backlog used: a title from a file name, and a section
+    // label. Missing either lets the habit back in.
+    it('finds a title built from a file name and a section label', () => {
+      expect(findDocPointers(' * the compass cold start default plan).')).toEqual([
+        'the compass cold start default plan',
+      ]);
+      expect(findDocPointers('the byte source eof contract followup')).toEqual([
+        'the byte source eof contract followup',
+      ]);
+      expect(findDocPointers('per the 2026-06-11 occupancy-grid port plan')).toEqual([
+        'the 2026-06-11 occupancy-grid port plan',
+      ]);
+      expect(findDocPointers('(plan §4.1: the 20 worst); Plan §2')).toEqual(['plan §', 'Plan §']);
+    });
+
+    // A guard that flags ordinary prose gets worked around by rewording good
+    // comments; these are the false positives the backlog showed.
+    it('leaves a doc heading and a describing type word alone', () => {
+      expect(findDocPointers('# XR frame loop: the one viewer pose read is not guarded - followup')).toEqual([]);
+      expect(findDocPointers('the red snapshot polyline the same way the summary map does.')).toEqual([]);
+      expect(findDocPointers('returns the run max as p100 and the plan percentiles in order')).toEqual([]);
+    });
+  });
+
+  describe('isCleaned', () => {
+    // The list is the guard's whole scope: a pending folder must stay out
+    // until its batch lands, and a file entry must not cover its neighbours.
+    const cleaned = [
+      { path: 'Pkg/', pending: ['src/ar/'] },
+      { path: 'Other/README.md', pending: [] },
+    ];
+
+    it('holds a listed folder except its pending folders', () => {
+      expect(isCleaned('Pkg/src/utils/a.ts', cleaned)).toBe(true);
+      expect(isCleaned('Pkg/CHANGELOG.md', cleaned)).toBe(true);
+      expect(isCleaned('Pkg/src/ar/a.ts', cleaned)).toBe(false);
+      expect(isCleaned('Pkg2/src/a.ts', cleaned)).toBe(false);
+    });
+
+    it('holds a listed file and nothing beside it', () => {
+      expect(isCleaned('Other/README.md', cleaned)).toBe(true);
+      expect(isCleaned('Other/README.md.bak', cleaned)).toBe(false);
+      expect(isCleaned('Other/docs/a.md', cleaned)).toBe(false);
+    });
+  });
+
+  describe('scanCleaned', () => {
+    // The failure message must name file and line, so a new pointer is found
+    // from the message alone.
+    it('reports file, line and phrase, and skips non-text and unreadable files', () => {
+      const texts = {
+        'Pkg/a.ts': '// ok\n// see the absolute orientation sensor plan\n',
+        'Pkg/b.png': 'the absolute orientation sensor plan',
+      };
+      const read = (file) => {
+        if (!(file in texts)) throw new Error('ENOENT');
+        return texts[file];
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      expect(scanCleaned(['Pkg/a.ts', 'Pkg/b.png', 'Pkg/gone.md'], cleaned, read)).toEqual([
+        'Pkg/a.ts:2: the absolute orientation sensor plan',
+      ]);
+    });
+  });
+
+  it('the cleaned paths carry no pointer to a document outside the tree', () => {
+    // A hit names its file and line: state the reason in words, cut the
+    // pointer when the sentence reads complete without it, or link the doc
+    // when it is in this repository, by its path rather than such a title.
+    const files = trackedFiles(...CLEANED.map(({ path }) => path));
+    expect(scanCleaned(files, CLEANED, readTracked)).toEqual([]);
+  });
+});

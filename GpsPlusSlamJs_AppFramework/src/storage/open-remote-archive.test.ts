@@ -299,15 +299,14 @@ describe('openRemoteArchive — warm-to-cache', () => {
     });
   });
 
-  // Why this test matters (PR #358 review #2): evict() awaited only the
-  // recovery download, so a caller trusting the bare-evict() contract could
-  // clear the store and have the still-running warm re-poison it moments
-  // later. Self-sufficiency means NO dispose-first incantation: a bare
-  // evict() lets the in-flight warm write land, then deletes it.
-  // Rewritten for the Tour Viewer flows plan M2 (2026-09-07): the wait was
-  // the right guarantee with the wrong cost. On a phone with a tens-of-MB
+  // Why this test matters: evict() awaited only the recovery download, so a
+  // caller trusting the bare-evict() contract could clear the store and have
+  // the still-running warm re-poison it moments later. Self-sufficiency means
+  // NO dispose-first incantation: a bare evict() lets the in-flight warm
+  // write land, then deletes it. Waiting for the warm was the right
+  // guarantee with the wrong cost. On a phone with a tens-of-MB
   // recorder zip the "Clear cache" button sat at "Clearing…" until the
-  // whole background download finished - minutes - which the owner read as
+  // whole background download finished - minutes - which reads as
   // "nothing happens". The `evicted` latch already disarms the warm's
   // persist step, so evict() now ABORTS the warm and settles at once; the
   // store stays durably empty either way.
