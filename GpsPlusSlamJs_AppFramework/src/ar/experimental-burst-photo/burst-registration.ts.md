@@ -14,8 +14,8 @@ merge needs to gain detail instead of blurring.
   frequency `bins` used: near 1 for a clean match, about `3.5 / sqrt(bins)`
   for unrelated images.
 - `registerFrame(reference, frame, seed | null, options)` with the options
-  `windowSize = 256`, `minPeak = 6 / sqrt(bins)` and `lkIterations = 10`
-  returns
+  `windowSize = 256` (finite and at least 8, else `RangeError`),
+  `minPeak = 6 / sqrt(bins)` and `lkIterations = 10` returns
   `{ transform, method, peak, gain }`, `transform` mapping the frame to the
   reference. `method` is `image` (registered), `seed` (weak peak, the seed
   kept) or `none` (weak peak, no seed: the identity).

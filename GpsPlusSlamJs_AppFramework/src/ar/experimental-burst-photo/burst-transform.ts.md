@@ -26,9 +26,7 @@ shutter are not (see the plan's limits).
 
 ## Tests
 
-- `burst-transform.test.ts` - rotation about the centre then translation,
-  the composition order of `relativeTransform` (fast-check property), the
-  identity of a frame relative to itself.
+- `burst-transform.test.ts` - rotation about the centre then translation.
 - `burst-transform.property.test.ts` - the inverse round trip, double
   inversion, a frame relative to itself and the composition through the
   common frame, on random transforms and points.

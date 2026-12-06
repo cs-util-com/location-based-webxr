@@ -22,7 +22,7 @@ type V3 = [number, number, number];
 
 /**
  * Rotate `v` by the unit quaternion (x, y, z, w), in float64 (gl-matrix
- * works in float32, which leaves 1e-5 px of noise in a still burst):
+ * works in float32, which left 2e-5 px of error in a still burst):
  * v + 2w (q x v) + 2 q x (q x v).
  */
 function rotateByQuat(q: readonly number[], v: V3): V3 {

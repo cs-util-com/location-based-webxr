@@ -22,7 +22,7 @@ alone. The measured answer is in the findings doc next to the plan.
     - `scale` (integer 1..4, default 1), `pixfrac` (default 0.7),
       `keepFraction` (default 0.5).
     - `registration`: `pose-seeded` (default), `image-only` or `pose-only`.
-    - `windowSize` (default 256), `sharpenAmount` (default 0),
+    - `windowSize` (default 256, finite and at least 8), `sharpenAmount` (default 0),
       `exposureMatch` (default true).
     - `now`: the clock for the timings (default `performance.now`).
   - Result `frames`: per kept frame its `transform` to the reference, how
@@ -45,7 +45,15 @@ alone. The measured answer is in the findings doc next to the plan.
    over the result. A frame placed `seed` (weak peak, the pose seed kept)
    keeps full weight: a weak peak mostly means a low-contrast window,
    where a misplacement costs little, and it is one frame among the
-   image-placed ones. The sweep's pose-only rows bound what it can cost.
+   image-placed ones. `seed` means the image could not confirm the pose,
+   not that the frame is good: a junk frame (a hand over the lens) that
+   carries a seed merges at full weight and ghosts. Selection guards only
+   against blurred or flat junk (a hand close to the lens is out of focus
+   and ranks last on sharpness, so the default `keepFraction` 0.5 drops
+   it); at `keepFraction` 1 it is merged, and a sharp frame of something
+   else is merged at any `keepFraction`.
+   A reduced weight for `seed` frames is not used because no sweep row
+   measures what it would cost the good ones. The sweep's pose-only rows bound what it can cost.
    A blank or dim scene can put every frame below the peak threshold;
    the merge is then pose-only, and the lab page shows the placement
    counts beside the result.

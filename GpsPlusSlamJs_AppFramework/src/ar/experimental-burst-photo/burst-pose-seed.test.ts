@@ -77,10 +77,10 @@ describe('transformFromPoses', () => {
 
   // Why this test matters: roll about the optical axis is the one rotation
   // registration does not refine, so the seed must carry it with the
-  // right sign: a camera rolled counter-clockwise (positive about +z, the
-  // viewing axis pointing to -z) shows the scene turned clockwise, so its
-  // x axis lands in the reference turned by -angle in image coordinates
-  // (y down), which reads as +angle there.
+  // right sign. A camera rolled by +angle about +z (counter-clockwise seen
+  // from behind, the view pointing to -z) sees the scene turned the other
+  // way, so in image coordinates (y down) the frame-to-reference transform
+  // carries -angle: -0.02 rad for a roll of 0.02.
   it('carries roll into rotationRad', () => {
     const t = transformFromPoses(
       pose([0, 0, 0]),
