@@ -4,6 +4,7 @@
  * truth without a raster. Frequencies stay below 0.25 cycles per pixel, so
  * point sampling does not alias.
  */
+import { mulberry32 } from '../../utils/mulberry32.js';
 import { createFloatImage, type FloatImage } from './burst-image.js';
 import { applyTransform, type BurstTransform } from './burst-transform.js';
 
@@ -14,7 +15,7 @@ import { applyTransform, type BurstTransform } from './burst-transform.js';
  * whitened spectrum), which no real scene does.
  */
 const WAVES: ReadonlyArray<readonly [number, number, number, number]> = (() => {
-  const rng = seededRandom(12345);
+  const rng = mulberry32(12345);
   const out: [number, number, number, number][] = [];
   const count = 96;
   for (let i = 0; i < count; i++) {
@@ -32,7 +33,7 @@ const WAVES: ReadonlyArray<readonly [number, number, number, number]> = (() => {
 })();
 
 /** The texture's value at the continuous point (x, y), about 0-255. */
-export function textureAt(x: number, y: number, phaseShift = 0): number {
+function textureAt(x: number, y: number, phaseShift = 0): number {
   let v = 128;
   for (const [a, kx, ky, p] of WAVES) {
     v += a * Math.sin(kx * x + ky * y + p + phaseShift);
@@ -72,16 +73,4 @@ export function renderTexture(
     }
   }
   return img;
-}
-
-/** A small deterministic PRNG (mulberry32) for repeatable tests. */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

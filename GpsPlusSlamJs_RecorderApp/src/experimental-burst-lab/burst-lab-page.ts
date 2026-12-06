@@ -29,7 +29,7 @@ export interface BurstLabView {
   showResult(result: LabMergeResult): void;
 }
 
-export interface BurstLabControls {
+interface BurstLabControls {
   toggle(): Promise<void>;
   capture(): void;
 }

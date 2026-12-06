@@ -23,7 +23,7 @@ import {
   type BurstRegistrationMode,
   type MergeBurstResult,
 } from './burst-pipeline.js';
-import { seededRandom } from './burst-test-texture.js';
+import { mulberry32 } from '../../utils/mulberry32.js';
 import {
   applyTransform,
   relativeTransform,
@@ -83,7 +83,7 @@ export function makeScene(options: SceneOptions): SyntheticScene {
   const { width, height } = options;
   const o = options.oversample ?? 8;
   const margin = options.margin ?? 16;
-  const rng = seededRandom(options.seed ?? 1);
+  const rng = mulberry32(options.seed ?? 1);
   const raster = createFloatImage(
     (width + 2 * margin) * o,
     (height + 2 * margin) * o,
@@ -147,11 +147,7 @@ export function makeScene(options: SceneOptions): SyntheticScene {
 }
 
 /** The scene's value at a point in frame coordinates. */
-export function sceneValue(
-  scene: SyntheticScene,
-  x: number,
-  y: number
-): number {
+function sceneValue(scene: SyntheticScene, x: number, y: number): number {
   return sampleBilinear(
     scene.raster,
     (x + scene.margin) * scene.oversample,
@@ -279,7 +275,7 @@ export interface BurstExperimentConfig {
   readonly seed?: number;
 }
 
-export interface Score {
+interface Score {
   readonly psnr: number;
   readonly ssim: number;
 }
@@ -408,7 +404,7 @@ export function runBurstExperiment(
   config: BurstExperimentConfig = {}
 ): BurstExperimentResult {
   const c = resolveExperiment(config);
-  const rng = seededRandom(c.seed * 7919 + 13);
+  const rng = mulberry32(c.seed * 7919 + 13);
   const scene = cachedScene(c.width, c.height, c.opticalSigma, c.seed);
   const { truths, frames } = renderBurst(scene, rng, c);
   const options = {

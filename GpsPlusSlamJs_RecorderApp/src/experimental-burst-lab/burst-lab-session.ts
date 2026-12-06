@@ -22,7 +22,7 @@ export interface XrSessionLike {
   addEventListener(type: 'end', listener: () => void): void;
 }
 
-export interface XrSessionInit {
+interface XrSessionInit {
   readonly requiredFeatures: readonly string[];
   readonly optionalFeatures: readonly string[];
   readonly domOverlay: { readonly root: Element };

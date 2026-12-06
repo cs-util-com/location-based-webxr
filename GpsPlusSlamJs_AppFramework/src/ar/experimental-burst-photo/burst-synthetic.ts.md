@@ -18,7 +18,6 @@ generated, never a real photo.
   - It is rasterised at `oversample` raster pixels per frame pixel, with
     `margin` frame pixels beyond every edge.
   - It is then blurred by the lens sigma.
-- `sceneValue(scene, x, y)` - the scene at a point in frame coordinates.
 - `renderFrame(scene, options)` - one frame.
   - Options: `toScene`, `scale = 1`, `subsamples = 4`, `blurLength`,
     `blurAngle`, `noiseSigma`, `rng`, `quantize = true`.

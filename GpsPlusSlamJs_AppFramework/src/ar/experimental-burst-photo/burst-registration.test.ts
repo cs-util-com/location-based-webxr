@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { cropImage } from './burst-image.js';
 import { phaseCorrelate, registerFrame } from './burst-registration.js';
-import { renderTexture, seededRandom } from './burst-test-texture.js';
+import { mulberry32 } from '../../utils/mulberry32.js';
+import { renderTexture } from './burst-test-texture.js';
 import type { BurstTransform } from './burst-transform.js';
 
 const ID: BurstTransform = { dx: 0, dy: 0, rotationRad: 0 };
@@ -38,7 +39,7 @@ describe('phaseCorrelate', () => {
   // falls back on; two unrelated images must score far below a match and
   // below the default trust threshold of six over the root of the bins.
   it('gives a low peak for unrelated images', () => {
-    const rng = seededRandom(3);
+    const rng = mulberry32(3);
     const a = renderTexture(64, 64, ID, { noiseSigma: 60, rng });
     const b = renderTexture(64, 64, ID, { noiseSigma: 60, rng, phaseShift: 2 });
     const noiseA = cropImage(a, 0, 0, 64, 64);
@@ -117,7 +118,7 @@ describe('registerFrame', () => {
   // lens, a different scene) must keep the pose seed, not jump to a
   // random correlation peak.
   it('falls back to the seed when the peak is weak, and to none without one', () => {
-    const rng = seededRandom(9);
+    const rng = mulberry32(9);
     const ref = renderTexture(64, 64, ID);
     const junk = renderTexture(64, 64, ID);
     for (let i = 0; i < junk.data.length; i++) junk.data[i] = rng() * 255;
