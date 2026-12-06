@@ -48,8 +48,10 @@ splat capture. Feature matching is not the use.
   registration, pixfrac 0.7, no sharpening.
 - Reproduce with
   `SWEEP=1 SWEEP_OUT=<file> pnpm run test:unit src/ar/experimental-burst-photo/burst-sweep.test.ts`
-  (about a minute). The fast form of that test checks the verdicts below
-  on every run.
+  (about 21 minutes on one desktop run). The fast form of that test
+  checks the verdicts below on every run; for the roll verdict it checks
+  the loss at one point (128 px at 8 mrad, about 0.9 px of corner error),
+  not where the reversal lies.
 
 ## Verdicts
 
@@ -118,9 +120,24 @@ splat capture. Feature matching is not the use.
     - 512 px at 1 mrad: 0.39 px, +1.4 dB;
     - 512 px at 2 mrad: 0.79 px, -1.5 dB.
   - The merge reverses near 0.5 to 0.6 px of corner error (interpolated).
-    For a burst crop that is about 1.5 mrad of seed roll error at 512 px
+    That figure holds at the baseline: noise sigma 3, 8 frames, the
+    sharpest half kept, lens sigma 0.5 px. For a burst crop that is about
+    1.5 mrad of seed roll error at 512 px
     and about 1 mrad at 768 px (corner radius 543 px). At the full
     886 x 1920 frame (corner radius about 1057 px) it is about 0.5 mrad.
+  - Noise moves the reversal: the more noise the merge removes, the more
+    corner error it can pay for. At 512 px, 1x merge against the single
+    frame:
+    - noise sigma 2: +0.8 dB at 0 mrad, -1.4 dB at 1 mrad (0.39 px),
+      -4.6 dB at 2 mrad (0.79 px); it reverses below 1 mrad, near
+      0.15 px of corner error (interpolated).
+    - noise sigma 3 (baseline): +3.3, +1.4 and -1.5 dB.
+    - noise sigma 5: +5.6 dB at 0 mrad, +5.0 dB at 1 mrad (0.26 px),
+      +3.2 dB at 2 mrad (0.52 px); no reversal within 2 mrad.
+    - The random draws differ per noise level, so the corner errors at
+      sigma 5 are smaller than at sigma 2 for the same roll error. A
+      cleaner sensor or a brighter scene makes the merge a loss at a
+      smaller roll error than the baseline says.
   - 8 mrad of roll moves the corners by about 0.5 px at 96 px, about
     4.3 px at a 768 px crop and about 8.5 px at the full-frame corner.
   - The relative roll error of ARCore poses between frames 33 ms apart is
