@@ -290,7 +290,7 @@ test.describe("the building shadows", () => {
         };
       });
     const read = async () => {
-      let cut = await counts();
+      let cut;
       await expect
         .poll(async () => {
           cut = await counts();
@@ -310,6 +310,10 @@ test.describe("the building shadows", () => {
       .toBeGreaterThan(warm.steps + 2);
     const start = await read();
     let dx = 40;
+    // The cut the window ended on: a stray pair can heal over later steps
+    // (a step whose far map is current renders one map), so the bound is
+    // held to the cut that broke it, never to a later one.
+    let end = start;
     await expect
       .poll(
         async () => {
@@ -317,6 +321,7 @@ test.describe("the building shadows", () => {
           dx = -dx;
           await rotate(page, dx);
           const now = await read();
+          end = now;
           const steps = now.steps - start.steps;
           const broken = now.renders - start.renders > 2 * steps;
           return (
@@ -326,7 +331,6 @@ test.describe("the building shadows", () => {
         { timeout: 30_000 },
       )
       .toBe(true);
-    const end = await read();
     const frames = end.frames - start.frames;
     const steps = end.steps - start.steps;
     const mapRenders = end.renders - start.renders;
