@@ -110,25 +110,84 @@ export function selectBurstFrames(
   return { reference: order[0]!, kept: order.slice(0, count) };
 }
 
+function check(ok: boolean, message: string): void {
+  if (!ok) throw new RangeError(`mergeBurst: ${message}`);
+}
+
 function validateOptions(o: MergeBurstOptions): void {
   const scale = o.scale ?? 1;
-  if (!Number.isInteger(scale) || scale < 1 || scale > 4) {
-    throw new RangeError(
-      `mergeBurst: scale must be an integer 1..4, got ${scale}`
-    );
-  }
+  check(
+    Number.isInteger(scale) && scale >= 1 && scale <= 4,
+    `scale must be an integer 1..4, got ${scale}`
+  );
   const keep = o.keepFraction ?? 0.5;
-  if (!(keep > 0 && keep <= 1)) {
-    throw new RangeError(
-      `mergeBurst: keepFraction must be in (0, 1], got ${keep}`
-    );
-  }
+  check(keep > 0 && keep <= 1, `keepFraction must be in (0, 1], got ${keep}`);
   const amount = o.sharpenAmount ?? 0;
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new RangeError(
-      `mergeBurst: sharpenAmount must be finite and not negative, got ${amount}`
-    );
+  check(
+    Number.isFinite(amount) && amount >= 0,
+    `sharpenAmount must be finite and not negative, got ${amount}`
+  );
+}
+
+function validateFrames(frames: readonly BurstFrame[]): FloatImage {
+  check(frames.length > 0, 'no frames');
+  const first = frames[0]!.image;
+  const same = (img: FloatImage) =>
+    img.width === first.width &&
+    img.height === first.height &&
+    img.channels === first.channels;
+  check(
+    frames.every((f) => same(f.image)),
+    'every frame must have one size and channel count'
+  );
+  return first;
+}
+
+interface RegisterContext {
+  readonly frames: readonly BurstFrame[];
+  readonly lumas: readonly FloatImage[];
+  readonly reference: number;
+  readonly mode: BurstRegistrationMode;
+  readonly windowSize: number;
+}
+
+/** Place one kept frame in the reference by the chosen registration mode. */
+function placeFrame(ctx: RegisterContext, index: number): MergedFrameInfo {
+  const { frames, lumas, reference, mode, windowSize } = ctx;
+  if (index === reference) {
+    return {
+      index,
+      transform: IDENTITY_TRANSFORM,
+      method: 'reference',
+      peak: 1,
+      gain: 1,
+    };
   }
+  const refSeed = frames[reference]!.seed ?? null;
+  const seed = frames[index]!.seed ?? null;
+  const relSeed = seed && refSeed ? relativeTransform(seed, refSeed) : null;
+  if (mode === 'pose-only' && relSeed) {
+    return {
+      index,
+      transform: relSeed,
+      method: 'seed',
+      peak: 0,
+      gain: exposureGain(lumas[reference]!, lumas[index]!, relSeed, windowSize),
+    };
+  }
+  const r = registerFrame(
+    lumas[reference]!,
+    lumas[index]!,
+    mode === 'image-only' ? null : relSeed,
+    { windowSize }
+  );
+  return {
+    index,
+    transform: r.transform,
+    method: r.method,
+    peak: r.peak,
+    gain: r.gain,
+  };
 }
 
 /**
@@ -140,25 +199,10 @@ export function mergeBurst(
   frames: readonly BurstFrame[],
   options: MergeBurstOptions = {}
 ): MergeBurstResult {
-  if (frames.length === 0) throw new RangeError('mergeBurst: no frames');
-  const first = frames[0]!.image;
-  for (const f of frames) {
-    if (
-      f.image.width !== first.width ||
-      f.image.height !== first.height ||
-      f.image.channels !== first.channels
-    ) {
-      throw new RangeError(
-        'mergeBurst: every frame must have one size and channel count'
-      );
-    }
-  }
+  const first = validateFrames(frames);
   validateOptions(options);
   const now = options.now ?? (() => performance.now());
   const scale = options.scale ?? 1;
-  const mode = options.registration ?? 'pose-seeded';
-  const windowSize = options.windowSize ?? 256;
-  const exposureMatch = options.exposureMatch ?? true;
 
   const t0 = now();
   const lumas = frames.map((f) => luminance(f.image));
@@ -169,48 +213,16 @@ export function mergeBurst(
   );
   const t1 = now();
 
-  const refSeed = frames[reference]!.seed ?? null;
-  const infos: MergedFrameInfo[] = kept.map((index) => {
-    if (index === reference) {
-      return {
-        index,
-        transform: IDENTITY_TRANSFORM,
-        method: 'reference',
-        peak: 1,
-        gain: 1,
-      };
-    }
-    const seed = frames[index]!.seed ?? null;
-    const relSeed = seed && refSeed ? relativeTransform(seed, refSeed) : null;
-    if (mode === 'pose-only' && relSeed) {
-      return {
-        index,
-        transform: relSeed,
-        method: 'seed',
-        peak: 0,
-        gain: exposureGain(
-          lumas[reference]!,
-          lumas[index]!,
-          relSeed,
-          windowSize
-        ),
-      };
-    }
-    const r = registerFrame(
-      lumas[reference]!,
-      lumas[index]!,
-      mode === 'image-only' ? null : relSeed,
-      { windowSize }
-    );
-    return {
-      index,
-      transform: r.transform,
-      method: r.method,
-      peak: r.peak,
-      gain: r.gain,
-    };
-  });
+  const ctx: RegisterContext = {
+    frames,
+    lumas,
+    reference,
+    mode: options.registration ?? 'pose-seeded',
+    windowSize: options.windowSize ?? 256,
+  };
+  const infos = kept.map((index) => placeFrame(ctx, index));
   const t2 = now();
+  const exposureMatch = options.exposureMatch ?? true;
 
   const inputs: DrizzleInput[] = infos.map((info) => ({
     image: frames[info.index]!.image,

@@ -217,21 +217,25 @@ export function resizeBicubic(img: FloatImage, scale: number): FloatImage {
   };
   const tx = taps(ow, width);
   const ty = taps(out.height, height);
+  // The 4 x 4 taps of output pixel (u, v) in channel ch.
+  const at = (u: number, v: number, ch: number) => {
+    let sum = 0;
+    for (let j = 0; j < 4; j++) {
+      const row = ty.idx[v * 4 + j]! * width;
+      const wy = ty.w[v * 4 + j]!;
+      for (let i = 0; i < 4; i++) {
+        sum +=
+          wy *
+          tx.w[u * 4 + i]! *
+          data[(row + tx.idx[u * 4 + i]!) * channels + ch]!;
+      }
+    }
+    return sum;
+  };
   for (let v = 0; v < out.height; v++) {
     for (let u = 0; u < ow; u++) {
       for (let ch = 0; ch < channels; ch++) {
-        let sum = 0;
-        for (let j = 0; j < 4; j++) {
-          const row = ty.idx[v * 4 + j]! * width;
-          const wy = ty.w[v * 4 + j]!;
-          for (let i = 0; i < 4; i++) {
-            sum +=
-              wy *
-              tx.w[u * 4 + i]! *
-              data[(row + tx.idx[u * 4 + i]!) * channels + ch]!;
-          }
-        }
-        out.data[(v * ow + u) * channels + ch] = sum;
+        out.data[(v * ow + u) * channels + ch] = at(u, v, ch);
       }
     }
   }
@@ -273,6 +277,12 @@ export function gaussianBlur(img: FloatImage, sigma: number): FloatImage {
   if (!(sigma > 0) || !Number.isFinite(sigma)) {
     return { ...img, data: Float32Array.from(img.data) };
   }
+  const kernel = gaussianKernel(sigma);
+  return convolve1d(convolve1d(img, kernel, 1, 0), kernel, 0, 1);
+}
+
+/** Normalised Gaussian kernel of radius max(1, ceil(3 sigma)), sigma > 0. */
+function gaussianKernel(sigma: number): Float64Array {
   const r = Math.max(1, Math.ceil(3 * sigma));
   const kernel = new Float64Array(2 * r + 1);
   let sum = 0;
@@ -282,29 +292,29 @@ export function gaussianBlur(img: FloatImage, sigma: number): FloatImage {
     sum += v;
   }
   for (let i = 0; i < kernel.length; i++) kernel[i] = kernel[i]! / sum;
-  const { width, height, channels } = img;
-  const tmp = createFloatImage(width, height, channels);
+  return kernel;
+}
+
+/** Convolve with an odd kernel along (dx, dy), one of (1, 0) or (0, 1), edge clamped. */
+function convolve1d(
+  img: FloatImage,
+  kernel: Float64Array,
+  dx: number,
+  dy: number
+): FloatImage {
+  const { width, height, channels, data } = img;
+  const r = (kernel.length - 1) / 2;
   const out = createFloatImage(width, height, channels);
+  const tap = (x: number, y: number, ch: number, k: number) => {
+    const xi = Math.min(width - 1, Math.max(0, x + k * dx));
+    const yi = Math.min(height - 1, Math.max(0, y + k * dy));
+    return kernel[k + r]! * data[(yi * width + xi) * channels + ch]!;
+  };
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       for (let ch = 0; ch < channels; ch++) {
         let acc = 0;
-        for (let k = -r; k <= r; k++) {
-          const xi = Math.min(width - 1, Math.max(0, x + k));
-          acc += kernel[k + r]! * img.data[(y * width + xi) * channels + ch]!;
-        }
-        tmp.data[(y * width + x) * channels + ch] = acc;
-      }
-    }
-  }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      for (let ch = 0; ch < channels; ch++) {
-        let acc = 0;
-        for (let k = -r; k <= r; k++) {
-          const yi = Math.min(height - 1, Math.max(0, y + k));
-          acc += kernel[k + r]! * tmp.data[(yi * width + x) * channels + ch]!;
-        }
+        for (let k = -r; k <= r; k++) acc += tap(x, y, ch, k);
         out.data[(y * width + x) * channels + ch] = acc;
       }
     }
