@@ -103,6 +103,24 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     setState('idle');
   };
 
+  /**
+   * End the session. A rejecting end() fires no 'end' event, so the page
+   * resets here and shows the error.
+   */
+  const endSession = async () => {
+    const s = session;
+    if (!s) return;
+    try {
+      await s.end();
+    } catch (error) {
+      if (session !== s) return;
+      session = null;
+      collector = null;
+      if (state !== 'merging') setState('idle');
+      view.status(`Could not end AR: ${message(error)}`, 'error');
+    }
+  };
+
   const giveUp = () => {
     collector = null;
     setState('idle');
@@ -110,7 +128,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       'No camera image arrived: was camera access granted? AR ended.',
       'error'
     );
-    void session?.end();
+    void endSession();
   };
 
   const onFrame = (grab: () => LabGrab | null) => {
@@ -126,7 +144,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     const settings = deps.settings();
     setState('merging');
     view.status(`Merging ${collector.frames.length} frames...`, 'info');
-    void session?.end();
+    void endSession();
     deps.defer(() => merge(settings));
   };
 
@@ -168,7 +186,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     },
     async toggle() {
       if (session) {
-        await session.end();
+        await endSession();
         return;
       }
       if (deps.xr) await start(deps.xr);

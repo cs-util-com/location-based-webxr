@@ -39,7 +39,11 @@ function createScene(): LabScene {
   let capture: CameraBlitCapture | null = null;
 
   /** Read the camera image of this frame back, with its pose and intrinsics. */
-  const grab = (frame: XRFrame, space: XRReferenceSpace): LabGrab | null => {
+  const grab = (
+    frame: XRFrame,
+    space: XRReferenceSpace,
+    timeMs: number
+  ): LabGrab | null => {
     const view = frame.getViewerPose(space)?.views[0];
     const xrCamera = (view as { camera?: XRCameraLike } | undefined)?.camera;
     const texture = acquireCameraTexture(renderer, xrCamera ?? null);
@@ -61,7 +65,7 @@ function createScene(): LabScene {
         rgba.width,
         rgba.height
       ),
-      timeMs: t0,
+      timeMs,
       readbackMs,
     };
   };
@@ -71,8 +75,8 @@ function createScene(): LabScene {
       await renderer.xr.setSession(session as unknown as XRSession);
       renderer.domElement.style.display = '';
       const space = renderer.xr.getReferenceSpace();
-      renderer.setAnimationLoop((_t, frame) => {
-        if (frame && space) onFrame(() => grab(frame, space));
+      renderer.setAnimationLoop((time, frame) => {
+        if (frame && space) onFrame(() => grab(frame, space, time));
         renderer.render(scene, camera);
       });
       session.addEventListener('end', () => {

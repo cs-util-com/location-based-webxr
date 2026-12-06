@@ -30,7 +30,7 @@ export interface LabGrab {
   readonly pose: Pose;
   /** Intrinsics of the whole camera image. */
   readonly intrinsics: CameraIntrinsics;
-  /** Frame time in ms. */
+  /** XR frame time in ms (the animation-loop timestamp). */
   readonly timeMs: number;
   /** Time the readback took in ms. */
   readonly readbackMs: number;

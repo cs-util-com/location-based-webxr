@@ -22,6 +22,14 @@ the merge.
 - A failed start, a failed merge, 60 frames in a row without a camera image
   and a session that ends mid-burst each show an error and return to idle;
   a partial burst is never merged.
+- A `session.end()` that rejects fires no `end` event: the session is
+  dropped, the error shown and the page returns to idle (unless merging).
+
+## State
+
+The session, the burst collector and the lab state are WebXR handles and
+per-capture scratch, and live in the closure for the page's lifetime; the
+lab page has no Redux store (no document, no undo, one view).
 
 ## Tests
 
