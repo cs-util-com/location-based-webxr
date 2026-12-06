@@ -83,6 +83,10 @@ Where each claim comes from:
   (`editor/model-convert/gltf-repack.ts`) runs the same strip on each
   picture it packs from a file or a `data:` URI, and packs one the strip
   refuses as it came ("as they are when the editor cannot read them").
+  A picture a `.gltf` already holds in a buffer view (inside its `.bin`
+  or a `data:` buffer) is not one it names beside it: it is kept as it
+  is, like a `.glb`'s own textures ("with any pictures and data inside
+  it").
 - "A new item is titled with its file's name": the add path names the
   item after the file, and a phone's file name often holds the date and
   time the photo was taken.

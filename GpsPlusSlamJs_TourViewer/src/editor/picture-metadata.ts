@@ -358,8 +358,8 @@ const PNG_KEPT = new Set([
 /** The lengths a kept chunk may have, [least, most], for every chunk
  *  whose fields fix them: anything past those fields would be a payload
  *  the strip cannot vouch for. iCCP, IDAT and fdAT hold compressed data
- *  of their own length; PLTE must also be whole entries. The colour
- *  chunks are in `PNG_BY_COLOUR`. */
+ *  of their own length. The palette and the colour chunks go by the
+ *  header (`pngLengthFits`, `PNG_BY_COLOUR`). */
 const PNG_LENGTHS = new Map<string, readonly [number, number]>([
   ["IHDR", [13, 13]],
   ["IEND", [0, 0]],
@@ -372,7 +372,6 @@ const PNG_LENGTHS = new Map<string, readonly [number, number]>([
   ["pHYs", [9, 9]],
   ["acTL", [8, 8]],
   ["fcTL", [26, 26]],
-  ["PLTE", [3, 768]],
 ]);
 
 /** The one length the colour type (IHDR) gives sBIT, bKGD and tRNS; a
@@ -398,10 +397,12 @@ function pngLengthFits(
   { colour, depth, entries }: PngLayout,
 ): boolean {
   if (type === "IHDR" && !first) return false; // one header, first
-  // A palette for colour types 2, 3 and 6 only, and for 3 no more
-  // entries than its bit depth can index.
+  // A palette for colour types 2, 3 and 6 only: 1 to 256 entries, and
+  // for 3 no more than its bit depth can index.
   if (type === "PLTE")
     return (
+      length >= 3 &&
+      length <= 768 &&
       length % 3 === 0 &&
       (colour === 2 ||
         colour === 6 ||
@@ -824,7 +825,9 @@ function avifInnerBoxes(b: Uint8Array, children: readonly Box[]) {
   const odd = properties?.find((x) => !AVIF_PROPERTIES.has(x.type));
   if (properties === null || odd !== undefined)
     return `the AVIF holds a ${odd?.type ?? "cut"} property`;
-  const dinf = children.find((x) => x.type === "dinf");
+  const dinfs = children.filter((x) => x.type === "dinf");
+  if (dinfs.length > 1) return "the AVIF has more than one data reference";
+  const dinf = dinfs[0];
   if (dinf !== undefined) {
     // The data is in this file: one `url ` entry flagged self-contained.
     const dref = boxes(b, dinf.body, dinf.end);

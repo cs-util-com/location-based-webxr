@@ -7,7 +7,10 @@ where and when it was taken (Exif with GPS), XMP, IPTC, comments, text
 chunks and vendor blocks. The editor runs it on every picture a creator
 brings in (`tour-files.ts`, before the hash and the first draft write),
 so a kept original goes into the tour with nothing but what a decoder
-draws. Pure and dependency-free: bytes in, bytes out, no decode, no
+draws; one it cannot read is refused there. The `.gltf` repack
+(`model-convert/gltf-repack.ts`) runs it on the pictures it packs too,
+but packs one it cannot read as it came (a model is not refused for a
+texture; the legal page says so). Pure and dependency-free: bytes in, bytes out, no decode, no
 re-encode.
 
 ## Public API
@@ -63,8 +66,8 @@ re-encode.
     pHYs 9 and the rest; a second IHDR). sBIT, bKGD and tRNS have the
     one length the colour type gives them (tRNS in a palette picture at
     most one byte per entry), hIST exactly two bytes per palette entry. A
-    palette (PLTE) belongs to colour types 2, 3 and 6 only, and for 3
-    holds no more entries than its bit depth can index. A PNG without IDAT is taken (the
+    palette (PLTE) belongs to colour types 2, 3 and 6 only, holds 1 to
+    256 entries, and for 3 no more entries than its bit depth can index. A PNG without IDAT is taken (the
     tests' size-only pictures rely on it); it holds nothing to strip. A
     character PNG loses its
     exchange record (a text chunk): the tour keeps that record in its
@@ -88,8 +91,8 @@ re-encode.
     offsets). Kept as it is when its top level is one `ftyp` (a list of
     whole 4-byte brands and nothing behind it), one `meta` and `mdat`
     boxes; its `meta` holds only known boxes; its properties
-    (`iprp`/`ipco`) only the known still-picture properties; its data
-    reference says "this file"; its primary item and item references
+    (`iprp`/`ipco`) only the known still-picture properties; its one data
+    reference (`dinf`, if any) says "this file"; its primary item and item references
     (`pitm`, `iref`) hold ids of its items and nothing else; every item is an image (av01, grid,
     iovl, iden, tmap); and its `iloc` extents fill every byte of every
     `mdat` and of the `idat`, each extent for an item the list holds (an

@@ -413,6 +413,13 @@ describe("a kept header longer than its fields", () => {
       );
       expect(refusal(padded), type).toMatchObject({ ok: false });
     }
+    // The first header itself, padded (not a second one after it).
+    const longHeader = concat(
+      png.subarray(0, 8),
+      pngChunk("IHDR", concat(png.subarray(16, 29), secret)),
+      png.subarray(33),
+    );
+    expect(refusal(longHeader)).toMatchObject({ ok: false });
   });
 
   // Why: tRNS, bKGD, sBIT and hIST have one length per colour type (and
@@ -483,6 +490,10 @@ describe("a kept header longer than its fields", () => {
     expect(stripPictureMetadata(file(3, 1, 2)).ok).toBe(true);
     expect(stripPictureMetadata(file(2, 8, 256)).ok).toBe(true);
     for (const [colour, depth, entries] of [
+      [2, 8, 257],
+      [6, 8, 10_000],
+      [2, 8, 0],
+      [3, 8, 0],
       [0, 8, 2],
       [4, 8, 2],
       [3, 1, 3],
@@ -559,6 +570,14 @@ describe("a kept header longer than its fields", () => {
     expect(refusal(avifWith({ exifWithoutInfe: true }))).toMatchObject({
       ok: false,
     });
+  });
+
+  // Why: the data reference is checked to say "this file"; a second one
+  // after it would be copied unchecked, so one at most is taken.
+  it("is refused with more than one data reference", () => {
+    const one = avifWith({ dinf: 1 });
+    expect(stripPictureMetadata(one)).toEqual({ ok: true, bytes: one });
+    expect(refusal(avifWith({ dinf: 2 }))).toMatchObject({ ok: false });
   });
 
   // Why: an AVIF is kept byte for byte, so its item references (pitm,

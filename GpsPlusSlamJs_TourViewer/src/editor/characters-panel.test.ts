@@ -612,6 +612,25 @@ describe("Add to tour", () => {
     expect(s.libRow("c1")?.querySelector("[data-add]")).toBeNull();
   });
 
+  // Why: a character just added is known by his new id; the same page can
+  // open an older tour next, which names him the earlier way.
+  it("still knows a character added here in a tour that names him the earlier way", async () => {
+    const s = setup({ lib: [record("c1", "Rita")] });
+    s.panel.open();
+    await settled();
+    s.libRow("c1")?.querySelector<HTMLButtonElement>("[data-add]")?.click();
+    await settled();
+    s.t.chars.splice(0, s.t.chars.length, {
+      id: "k7",
+      name: "Rita",
+      image: "x",
+      frames: "old:poses of c1",
+    });
+    s.panel.open();
+    await settled(10);
+    expect(s.libRow("c1")?.textContent).toContain("In this tour");
+  });
+
   it("a refusal is said, the button back, nothing added", async () => {
     const s = setup({ lib: [record("c1", "Rita")] });
     s.panel.open();

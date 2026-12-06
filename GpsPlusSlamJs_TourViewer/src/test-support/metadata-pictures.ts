@@ -652,6 +652,8 @@ export interface AvifOptions {
   readonly mdats?: number;
   /** The image's data in the `idat` box (construction method 1). */
   readonly idat?: boolean;
+  /** How many `dinf` boxes, each saying "the data is in this file". */
+  readonly dinf?: number;
 }
 
 /** An `iref` with one auxiliary-image reference from item 1. */
@@ -790,6 +792,12 @@ export function avifWith(options: AvifOptions = {}): Bytes {
           ),
         ),
         inIdat ? box("idat", idatBody) : [],
+        ...Array.from({ length: options.dinf ?? 0 }, () =>
+          box(
+            "dinf",
+            fullBox("dref", 0, concat(be32(1), box("url ", [0, 0, 0, 1]))),
+          ),
+        ),
       ),
     );
   const before = (starts: readonly number[]) =>
@@ -892,9 +900,10 @@ function pngImageData(b: Uint8Array): Bytes {
     const type = String.fromCharCode(...b.subarray(at + 4, at + 8));
     if (keep.has(type)) parts.push(b.subarray(at, at + 12 + length));
     at += 12 + length;
-    if (type === "IEND") break;
+    if (type === "IEND") return concat(...parts);
   }
-  return concat(...parts);
+  // A strip that lost the end chunk fails here, not as a whole file.
+  throw new Error("the PNG has no end chunk");
 }
 
 function webpImageData(body: Uint8Array): Bytes {

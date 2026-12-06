@@ -518,7 +518,13 @@ export function createCharactersPanel(
           return null;
         }
         if (out.character.frames !== undefined) {
-          sheetOf.set(e.libraryId, [out.character.frames]);
+          // The new id first; the ones learnt before stay, so an older
+          // tour opened next still knows him.
+          const known = sheetOf.get(e.libraryId) ?? [];
+          sheetOf.set(e.libraryId, [
+            out.character.frames,
+            ...known.filter((id) => id !== out.character.frames),
+          ]);
         }
         pending = pending.filter((p) => p.libraryId !== e.libraryId);
         renderAll();
