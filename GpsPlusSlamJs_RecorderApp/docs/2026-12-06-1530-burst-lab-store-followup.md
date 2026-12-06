@@ -4,7 +4,8 @@ Status: open. Filed 2026-12-06.
 
 The experimental burst lab page
 (`src/experimental-burst-lab/burst-lab-session.ts`) keeps its lab state
-(`idle`, `starting`, `running`, `capturing`, `merging`) in a closure, beside the WebXR session and
+(`checking`, `unavailable`, `idle`, `starting`, `running`,
+`capturing`, `merging`) in a closure, beside the WebXR session and
 the burst collector. That is enough for a page linked from nothing, with one
 view and no document.
 
