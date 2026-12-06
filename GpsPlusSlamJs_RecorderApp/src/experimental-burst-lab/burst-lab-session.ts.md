@@ -25,13 +25,20 @@ the merge.
 - A `session.end()` that rejects fires no `end` event: the session is
   dropped. During a merge nothing else changes (the merge keeps its frames
   and sets the state); otherwise the page returns to idle and shows the
-  error, unless an error (no camera image) is already on screen.
+  error, unless an error (no camera image) is already on screen. The
+  error reads "AR may already have ended": a reject almost always means the
+  session is gone. In theory a session could stay live after `end()`
+  rejects; the page would then be idle with AR still running, and the next
+  Start would ask for a second session. No browser is known to do this.
 
 ## State
 
 The session, the burst collector and the lab state are WebXR handles and
 per-capture scratch, and live in the closure for the page's lifetime; the
-lab page has no Redux store (no document, no undo, one view).
+lab page has no Redux store (no document, no undo, one view). If the lab
+page outlives the experiment, the lab state moves into a small store; the
+follow-up is filed in
+[the burst lab store follow-up](../../docs/2026-12-06-1530-burst-lab-store-followup.md).
 
 ## Tests
 
