@@ -47,7 +47,7 @@ export interface MergeBurstOptions {
   /** Share of the burst kept, sharpest first, (0, 1] (default 0.5); at least one frame. */
   readonly keepFraction?: number;
   readonly registration?: BurstRegistrationMode;
-  /** Registration window edge (default 256). */
+  /** Registration window edge, finite and at least 8 (default 256). */
   readonly windowSize?: number;
   /** Unsharp-mask amount on the result, 0 for none (default 0). */
   readonly sharpenAmount?: number;
@@ -122,6 +122,11 @@ function validateOptions(o: MergeBurstOptions): void {
   );
   const keep = o.keepFraction ?? 0.5;
   check(keep > 0 && keep <= 1, `keepFraction must be in (0, 1], got ${keep}`);
+  const win = o.windowSize ?? 256;
+  check(
+    Number.isFinite(win) && win >= 8,
+    `windowSize must be finite and at least 8, got ${win}`
+  );
   const amount = o.sharpenAmount ?? 0;
   check(
     Number.isFinite(amount) && amount >= 0,

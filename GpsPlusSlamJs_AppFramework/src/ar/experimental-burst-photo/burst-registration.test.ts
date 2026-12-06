@@ -118,9 +118,11 @@ describe('registerFrame', () => {
     expect(Math.abs(seeded.transform.dy - big.dy)).toBeLessThan(0.05);
   });
 
-  // Why this test matters: a frame that does not match (a hand over the
-  // lens, a different scene) must keep the pose seed, not jump to a
-  // random correlation peak.
+  // Why this test matters: a frame the image cannot place (a low-contrast
+  // window, a different scene) must keep the pose seed, not jump to a
+  // random correlation peak. Keeping the seed does not make a junk frame
+  // safe: it still merges at full weight (see burst-pipeline.ts.md); the
+  // sharpness selection is what keeps a frame like a hand over the lens out.
   it('falls back to the seed when the peak is weak, and to none without one', () => {
     const rng = mulberry32(9);
     const ref = renderTexture(64, 64, ID);
@@ -161,5 +163,22 @@ describe('exposureGain', () => {
     expect(exposureGain(ref, bright, ID, 64)).toBe(1);
     const dimmer = { ...ref, data: ref.data.map((v) => v * 0.8) };
     expect(exposureGain(ref, dimmer, ID, 64)).toBeCloseTo(1.25, 3);
+  });
+});
+
+describe('registerFrame window size', () => {
+  // Why this test matters: a NaN, zero or negative window would crop an
+  // empty or nonsense window, and the merge would place frames from it
+  // without a word. It must be refused up front.
+  it('refuses a window size that is not finite or below 8', () => {
+    const ref = renderTexture(64, 64, ID);
+    for (const windowSize of [Number.NaN, 0, -16, 4]) {
+      expect(() => registerFrame(ref, ref, null, { windowSize })).toThrow(
+        RangeError
+      );
+    }
+    expect(() =>
+      registerFrame(ref, ref, null, { windowSize: 8 })
+    ).not.toThrow();
   });
 });

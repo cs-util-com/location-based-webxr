@@ -232,7 +232,10 @@ export function phaseCorrelate(
 }
 
 export interface RegistrationOptions {
-  /** Correlation window edge, a power of two (default 256, capped by the image). */
+  /**
+   * Correlation window edge, finite and at least 8 (default 256, capped by
+   * the image, rounded down to a power of two).
+   */
   readonly windowSize?: number;
   /**
    * Peak below which the image match is not trusted (default
@@ -409,6 +412,14 @@ function refineTranslation(
   return t;
 }
 
+function assertWindowSize(windowSize: number): void {
+  if (!(Number.isFinite(windowSize) && windowSize >= 8)) {
+    throw new RangeError(
+      `registerFrame: windowSize must be finite and at least 8, got ${windowSize}`
+    );
+  }
+}
+
 /**
  * Register `frame` against `reference` (both one channel, same size). The
  * seed (frame to reference, from the poses) pre-warps the frame; phase
@@ -428,6 +439,7 @@ export function registerFrame(
     );
   }
   const windowSize = options.windowSize ?? 256;
+  assertWindowSize(windowSize);
   const iterations = options.lkIterations ?? 10;
   const start = seed ?? IDENTITY_TRANSFORM;
   const win = centreWindow(reference, windowSize);
