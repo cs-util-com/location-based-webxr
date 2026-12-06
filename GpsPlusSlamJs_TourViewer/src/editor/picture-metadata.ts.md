@@ -56,7 +56,9 @@ re-encode.
     minimal one in its place, its CRC computed. An unknown critical chunk,
     a missing IHDR or a cut chunk is refused, and so is a kept chunk whose
     length is not the one its fields fix (`PNG_LENGTHS`: IEND 0, gAMA 4,
-    pHYs 9 and the rest; a second IHDR). A PNG without IDAT is taken (the
+    pHYs 9 and the rest; a second IHDR). sBIT, bKGD and tRNS have the
+    one length the colour type gives them (tRNS in a palette picture at
+    most one byte per entry), hIST exactly two bytes per palette entry. A PNG without IDAT is taken (the
     tests' size-only pictures rely on it); it holds nothing to strip. A
     character PNG loses its
     exchange record (a text chunk): the tour keeps that record in its
@@ -81,7 +83,8 @@ re-encode.
     whole 4-byte brands and nothing behind it), one `meta` and `mdat`
     boxes; its `meta` holds only known boxes; its properties
     (`iprp`/`ipco`) only the known still-picture properties; its data
-    reference says "this file"; every item is an image (av01, grid,
+    reference says "this file"; its primary item and item references
+    (`pitm`, `iref`) hold ids of its items and nothing else; every item is an image (av01, grid,
     iovl, iden, tmap); and its `iloc` extents fill every byte of every
     `mdat` and of the `idat`. Refused otherwise: an Exif or XMP item, an
     animation (`moov`), a `uuid` box at any level checked, a `free` or
@@ -112,7 +115,7 @@ store(out.bytes);
 - `picture-metadata.test.ts`: per format, each metadata block dropped,
   the image data byte-identical, the orientation kept in both byte orders
   and dropped when upright, the kept blocks (JFIF, ICC, Adobe, loop),
-  progressive scans with metadata between them, and refusals of cut,
+  progressive scans (SOF2) with metadata between them, and refusals of cut,
   damaged and unknown structures.
 - `picture-metadata.property.test.ts` (fast-check): every combination of
   metadata blocks, sizes, scan and frame counts, byte orders and

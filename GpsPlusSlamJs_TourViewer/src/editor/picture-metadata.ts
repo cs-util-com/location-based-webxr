@@ -352,7 +352,8 @@ const PNG_KEPT = new Set([
 /** The lengths a kept chunk may have, [least, most], for every chunk
  *  whose fields fix them: anything past those fields would be a payload
  *  the strip cannot vouch for. iCCP, IDAT and fdAT hold compressed data
- *  of their own length; PLTE and hIST must also be whole entries. */
+ *  of their own length; PLTE must also be whole entries. The colour
+ *  chunks are in `PNG_BY_COLOUR`. */
 const PNG_LENGTHS = new Map<string, readonly [number, number]>([
   ["IHDR", [13, 13]],
   ["IEND", [0, 0]],
@@ -365,17 +366,36 @@ const PNG_LENGTHS = new Map<string, readonly [number, number]>([
   ["pHYs", [9, 9]],
   ["acTL", [8, 8]],
   ["fcTL", [26, 26]],
-  ["sBIT", [1, 4]],
-  ["bKGD", [1, 6]],
   ["PLTE", [3, 768]],
-  ["tRNS", [1, 256]],
-  ["hIST", [2, 512]],
 ]);
 
-function pngLengthFits(type: string, length: number, first: boolean): boolean {
+/** The one length the colour type (IHDR) gives sBIT, bKGD and tRNS; a
+ *  colour type missing from a row may not have that chunk. A palette's
+ *  tRNS and hIST go by its entry count instead (`pngLengthFits`). */
+const PNG_BY_COLOUR = new Map<string, Readonly<Record<number, number>>>([
+  ["sBIT", { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 }],
+  ["bKGD", { 0: 2, 2: 6, 3: 1, 4: 2, 6: 6 }],
+  ["tRNS", { 0: 2, 2: 6 }],
+]);
+
+/** What a PNG's header and palette fix for the chunks after them. */
+interface PngLayout {
+  readonly colour: number;
+  readonly entries: number;
+}
+
+function pngLengthFits(
+  type: string,
+  length: number,
+  first: boolean,
+  { colour, entries }: PngLayout,
+): boolean {
   if (type === "IHDR" && !first) return false; // one header, first
   if (type === "PLTE" && length % 3 !== 0) return false;
-  if (type === "hIST" && length % 2 !== 0) return false;
+  if (type === "hIST") return entries > 0 && length === 2 * entries;
+  if (type === "tRNS" && colour === 3) return length >= 1 && length <= entries;
+  const byColour = PNG_BY_COLOUR.get(type);
+  if (byColour !== undefined) return byColour[colour] === length;
   const range = PNG_LENGTHS.get(type);
   return range === undefined || (length >= range[0] && length <= range[1]);
 }
@@ -395,6 +415,7 @@ function stripPng(b: Uint8Array): PictureStrip {
   const parts: Uint8Array[] = [b.subarray(0, 8)];
   let at = 8;
   let exifSeen = false;
+  let entries = 0; // the palette's, once PLTE is read
   for (;;) {
     if (at + 12 > b.length) return refused("the PNG ends before its end chunk");
     const length = u32be(b, at);
@@ -410,8 +431,11 @@ function stripPng(b: Uint8Array): PictureStrip {
       return refused("the PNG does not start with its header");
     }
     if (PNG_KEPT.has(type)) {
-      if (!pngLengthFits(type, length, at === 8))
+      // IHDR's colour type is byte 9 of its data (file byte 25).
+      const layout = { colour: b[25] ?? 0, entries };
+      if (!pngLengthFits(type, length, at === 8, layout))
         return refused(`a PNG ${type} chunk is not the length it must be`);
+      if (type === "PLTE") entries = length / 3;
       parts.push(b.subarray(at, end));
     } else if (type === "eXIf") {
       if (!exifSeen) {
@@ -800,6 +824,42 @@ function avifInnerBoxes(b: Uint8Array, children: readonly Box[]) {
   return null;
 }
 
+/** `pitm` and `iref` name items and nothing more: one of each at most,
+ *  each id one the item list holds, each box exactly as long as its ids
+ *  (an id of no item could spell a payload as well as bytes behind). */
+function avifReferencesFit(
+  b: Uint8Array,
+  children: readonly Box[],
+  ids: ReadonlySet<number>,
+): boolean {
+  const idAt = (at: number, size: number) =>
+    size === 2 ? u16be(b, at) : u32be(b, at);
+  const pitm = children.filter((x) => x.type === "pitm");
+  const iref = children.filter((x) => x.type === "iref");
+  if (pitm.length > 1 || iref.length > 1) return false;
+  for (const box of [...pitm, ...iref]) {
+    const version = b[box.body] ?? 9;
+    if (version > 1) return false;
+    const size = version === 0 ? 2 : 4;
+    if (box.type === "pitm") {
+      if (box.end - box.body !== 4 + size) return false;
+      if (!ids.has(idAt(box.body + 4, size))) return false;
+      continue;
+    }
+    const refs = boxes(b, box.body + 4, box.end);
+    if (refs === null) return false;
+    for (const ref of refs) {
+      if (ref.end - ref.body < 2 * size + 2) return false;
+      const count = u16be(b, ref.body + size);
+      if (ref.end - ref.body !== size + 2 + count * size) return false;
+      const at = [ref.body];
+      for (let k = 0; k < count; k++) at.push(ref.body + size + 2 + k * size);
+      if (!at.every((x) => ids.has(idAt(x, size)))) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * An AVIF is not rewritten (its item locations are absolute offsets):
  * it is kept as it is when its boxes hold image items only and every
@@ -833,16 +893,22 @@ function checkAvif(b: Uint8Array): PictureStrip {
   const count = b[list.body] === 0 ? 2 : 4;
   const entries = boxes(b, list.body + 4 + count, list.end);
   if (entries === null) return refused("the AVIF's items are cut short");
+  const ids = new Set<number>();
   for (const entry of entries) {
     const version = b[entry.body] ?? 0;
     if (entry.type !== "infe" || version < 2)
       return refused("an AVIF item does not read");
+    ids.add(
+      version === 2 ? u16be(b, entry.body + 4) : u32be(b, entry.body + 4),
+    );
     const typeAt = entry.body + 4 + (version === 2 ? 4 : 6);
     if (typeAt + 4 > entry.end) return refused("an AVIF item does not read");
     const type = ascii(b, typeAt, 4);
     if (!AVIF_IMAGE_ITEMS.has(type))
       return refused(`the AVIF carries a ${type} item`);
   }
+  if (!avifReferencesFit(b, children, ids))
+    return refused("the AVIF's item references hold more than item ids");
   // Every byte of the media data (`mdat`, `idat`) belongs to an item: a
   // tool that dropped an item but left its bytes is caught here, and so
   // is a file cut before its data.

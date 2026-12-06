@@ -130,6 +130,7 @@ describe("JPEG", () => {
   it("walks a progressive file's scans, with metadata and fill bytes between them", () => {
     const out = expectClean(
       jpegWith({
+        progressive: true,
         scans: 3,
         metadataBetweenScans: true,
         fill: true,
@@ -137,6 +138,7 @@ describe("JPEG", () => {
       }),
     );
     expect(countOf(out, [0xff, 0xda])).toBe(3);
+    expect(countOf(out, [0xff, 0xc2])).toBe(1);
   });
 
   // Why: a damaged or unknown structure could hide a metadata block the
@@ -404,6 +406,59 @@ describe("a kept header longer than its fields", () => {
     }
   });
 
+  // Why: tRNS, bKGD, sBIT and hIST have one length per colour type (and
+  // palette size); the widest range over all of them would let the
+  // surplus of a narrower one through.
+  it("is refused in a PNG colour chunk whose length its colour type fixes", () => {
+    const rgba = pngWith({});
+    const withChunk = (type: string, size: number) =>
+      concat(
+        rgba.subarray(0, 33),
+        pngChunk(type, new Uint8Array(size)),
+        rgba.subarray(33),
+      );
+    for (const [type, size] of [
+      ["tRNS", 6],
+      ["tRNS", 256],
+      ["bKGD", 2],
+      ["sBIT", 1],
+      ["hIST", 2],
+    ] as const) {
+      expect(refusal(withChunk(type, size)), type).toMatchObject({
+        ok: false,
+      });
+    }
+    for (const [type, size] of [
+      ["bKGD", 6],
+      ["sBIT", 4],
+    ] as const) {
+      expect(stripPictureMetadata(withChunk(type, size)).ok, type).toBe(true);
+    }
+    // A two-colour palette picture: tRNS up to 2 entries, hIST exactly 2.
+    const palette = (...chunks: Uint8Array[]) =>
+      concat(
+        rgba.subarray(0, 8),
+        pngChunk("IHDR", [0, 0, 0, 4, 0, 0, 0, 3, 8, 3, 0, 0, 0]),
+        pngChunk("PLTE", new Uint8Array(6)),
+        ...chunks,
+        pngChunk("IEND", []),
+      );
+    for (const chunk of [
+      pngChunk("tRNS", new Uint8Array(2)),
+      pngChunk("hIST", new Uint8Array(4)),
+      pngChunk("bKGD", new Uint8Array(1)),
+    ]) {
+      expect(stripPictureMetadata(palette(chunk)).ok).toBe(true);
+    }
+    for (const chunk of [
+      pngChunk("tRNS", new Uint8Array(3)),
+      pngChunk("hIST", new Uint8Array(6)),
+      pngChunk("bKGD", new Uint8Array(2)),
+    ]) {
+      expect(refusal(palette(chunk))).toMatchObject({ ok: false });
+    }
+  });
+
   // Each case pads one header alone, so the check it names is the one
   // that refuses (a padded header earlier in the file would refuse first).
   it("is refused in a WebP's VP8X or ANIM chunk", () => {
@@ -429,6 +484,23 @@ describe("a kept header longer than its fields", () => {
     expect(refusal(avifWith({ paddedFtyp: true }))).toMatchObject({
       ok: false,
     });
+  });
+
+  // Why: an AVIF is kept byte for byte, so its item references (pitm,
+  // iref) must hold item ids and nothing else; ids of no item could
+  // spell a payload as well as bytes behind them.
+  it("is refused in an AVIF's item references", () => {
+    const valid = avifWith({ iref: "valid" });
+    expect(stripPictureMetadata(valid)).toEqual({ ok: true, bytes: valid });
+    for (const options of [
+      { iref: "padded" },
+      { iref: "hidden" },
+      { paddedPitm: true },
+    ] as const) {
+      expect(refusal(avifWith(options)), JSON.stringify(options)).toMatchObject(
+        { ok: false },
+      );
+    }
   });
 });
 

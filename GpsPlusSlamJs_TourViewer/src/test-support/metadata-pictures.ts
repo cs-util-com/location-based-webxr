@@ -155,6 +155,9 @@ export interface JpegOptions {
   readonly mpf?: boolean;
   /** How many scans (a progressive file has several); default 1. */
   readonly scans?: number;
+  /** A progressive frame (SOF2): a DC scan of all components, then
+   *  one-component AC scans. Default: a baseline frame (SOF0). */
+  readonly progressive?: boolean;
   /** Bytes after the end marker (a motion photo's video). */
   readonly trailer?: boolean;
   /** Fill bytes (0xFF) before a marker. */
@@ -242,7 +245,8 @@ export function jpegWith(options: JpegOptions = {}): Bytes {
     0x00,
     ...Array.from({ length: 64 }, (_, i) => (i % 50) + 1),
   ]);
-  const sof = segment(0xc0, [
+  const progressive = options.progressive === true;
+  const sof = segment(progressive ? 0xc2 : 0xc0, [
     8,
     ...be16(height),
     ...be16(width),
@@ -263,14 +267,22 @@ export function jpegWith(options: JpegOptions = {}): Bytes {
     ...Array.from({ length: 15 }, () => 0),
     0x05,
   ]);
-  const sos = segment(0xda, [3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 63, 0]);
+  const sos = (s: number) =>
+    segment(
+      0xda,
+      !progressive
+        ? [3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 63, 0]
+        : s === 0
+          ? [3, 1, 0x00, 2, 0x00, 3, 0x00, 0, 0, 0x01]
+          : [1, ((s - 1) % 3) + 1, 0x00, 1, 63, 0],
+    );
   const body: number[] = [...dqt, ...sof, ...dht];
   for (let s = 0; s < scans; s++) {
     if (s > 0 && options.metadataBetweenScans === true) {
       body.push(...segment(0xfe, latin1(SECRET)));
     }
     if (s > 0) body.push(...dht);
-    body.push(...fill, ...sos, ...scanData(seed + s, 40 + s));
+    body.push(...fill, ...sos(s), ...scanData(seed + s, 40 + s));
   }
   return concat(
     [0xff, 0xd8],
@@ -618,6 +630,30 @@ export interface AvifOptions {
   readonly orphanBytes?: boolean;
   /** SECRET (and a byte, so no whole brand) after the ftyp's brands. */
   readonly paddedFtyp?: boolean;
+  /** An item reference box: `valid` names the one item; `padded` has
+   *  SECRET after its ids; `hidden` spells SECRET in ids no item has. */
+  readonly iref?: "valid" | "padded" | "hidden" | undefined;
+  /** SECRET after the primary item's id. */
+  readonly paddedPitm?: boolean;
+}
+
+/** An `iref` with one auxiliary-image reference from item 1. */
+function irefBox(kind: "valid" | "padded" | "hidden"): Bytes {
+  const secret = latin1(`${SECRET}${SECRET.length % 2 === 0 ? "" : "!"}`);
+  const to = kind === "hidden" ? secret : be16(1);
+  return fullBox(
+    "iref",
+    0,
+    box(
+      "auxl",
+      concat(
+        be16(1),
+        be16(to.length / 2),
+        to,
+        kind === "padded" ? latin1(SECRET) : [],
+      ),
+    ),
+  );
 }
 
 /** An AVIF's box structure: ftyp, meta (with its item list, item
@@ -671,9 +707,14 @@ export function avifWith(options: AvifOptions = {}): Bytes {
           ...latin1("pict"),
           ...Array.from({ length: 13 }, () => 0),
         ]),
-        fullBox("pitm", 0, be16(1)),
+        fullBox(
+          "pitm",
+          0,
+          concat(be16(1), options.paddedPitm === true ? latin1(SECRET) : []),
+        ),
         iloc(mdatAt),
         fullBox("iinf", 0, concat(be16(items.length), ...items)),
+        options.iref === undefined ? [] : irefBox(options.iref),
         box(
           "iprp",
           concat(
@@ -742,6 +783,8 @@ function jpegImageData(b: Uint8Array): Bytes {
   const parts: Uint8Array[] = [];
   let at = 2;
   for (;;) {
+    // A strip that lost the end marker fails here instead of hanging.
+    if (at >= b.length) throw new Error("the JPEG has no end marker");
     while (b[at] === 0xff && b[at + 1] === 0xff) at++;
     const marker = b[at + 1] ?? 0;
     if (marker === 0xd9) return concat(...parts);
@@ -755,8 +798,10 @@ function jpegImageData(b: Uint8Array): Bytes {
         b[i] === 0xff &&
         b[i + 1] !== 0 &&
         !((b[i + 1] ?? 0) >= 0xd0 && (b[i + 1] ?? 0) <= 0xd7)
-      ))
+      )) {
+        if (i >= b.length) throw new Error("the JPEG scan has no end");
         i++;
+      }
       parts.push(b.subarray(at, i));
       at = i;
     }
@@ -815,10 +860,14 @@ function gifImageData(b: Uint8Array): Bytes {
   parts.push(b.subarray(6, at));
   const blocks = (from: number) => {
     let i = from;
-    while ((b[i] ?? 0) !== 0) i += (b[i] ?? 0) + 1;
+    while ((b[i] ?? 0) !== 0) {
+      i += (b[i] ?? 0) + 1;
+      if (i >= b.length) throw new Error("a GIF block has no end");
+    }
     return i + 1;
   };
   for (;;) {
+    if (at >= b.length) throw new Error("the GIF has no trailer");
     const kind = b[at];
     if (kind === 0x3b) return concat(...parts);
     if (kind === 0x2c) {
