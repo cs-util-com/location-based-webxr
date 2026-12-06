@@ -12,8 +12,9 @@ the merge.
   - `deps`: `xr` (or undefined), `overlayRoot`, `scene` (starts the
     session and calls `onFrame(grab)` per XR frame), `view`, `settings`
     and `defer`.
-- The session asks for `camera-access` (required) and `dom-overlay`
-  (optional, the panel as root).
+- The session requires `camera-access` and `dom-overlay` (the panel as
+  root): the Capture button lives in the panel, so a session without the
+  overlay could not take a burst.
 
 ## Invariants
 
@@ -22,6 +23,9 @@ the merge.
 - A failed start, a failed merge, 60 frames in a row without a camera image
   and a session that ends mid-burst each show an error and return to idle;
   a partial burst is never merged.
+- A start that fails after the session was granted (the scene does not
+  start) ends that session before it shows the error, so no session stays
+  open behind an idle page.
 - A `session.end()` that rejects fires no `end` event: the session is
   dropped. During a merge nothing else changes (the merge keeps its frames
   and sets the state); otherwise the page returns to idle and shows the

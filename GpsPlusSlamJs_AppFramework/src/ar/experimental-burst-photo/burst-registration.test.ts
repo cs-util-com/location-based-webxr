@@ -164,6 +164,19 @@ describe('exposureGain', () => {
     const dimmer = { ...ref, data: ref.data.map((v) => v * 0.8) };
     expect(exposureGain(ref, dimmer, ID, 64)).toBeCloseTo(1.25, 3);
   });
+
+  // Why this test matters: exposureGain is exported on its own; an
+  // Infinity window would size its crop in an endless loop and hang the
+  // caller. It must refuse the window as registerFrame does.
+  it('refuses a window size that is not finite or below 8', () => {
+    const ref = renderTexture(64, 64, ID);
+    for (const windowSize of [Number.NaN, Infinity, 0, -16, 4]) {
+      expect(() => exposureGain(ref, ref, ID, windowSize)).toThrow(
+        /exposureGain: windowSize/
+      );
+    }
+    expect(exposureGain(ref, ref, ID, 8)).toBeCloseTo(1, 6);
+  });
 });
 
 describe('registerFrame window size', () => {

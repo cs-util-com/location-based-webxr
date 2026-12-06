@@ -10,7 +10,9 @@ both use it.
 ## Public API
 
 - `largestPow2AtMost(n): number` - the largest power of two not above `n`;
-  `1` for any `n` below 2 (also `0`, negative and `NaN`).
+  `1` for any finite `n` below 2 (also `0` and negative). Throws a
+  `RangeError` for `NaN` and the infinities: `Infinity` would never end
+  the doubling loop.
 - `fftInPlace(re, im)` - forward 1D FFT, sign `e^(-2 pi i k n / N)`,
   unscaled, in place on two `Float64Array`s of one power-of-two length.
 - `fft2dInPlace(re, im, pw, ph)` - forward 2D FFT of a row-major `pw x ph`

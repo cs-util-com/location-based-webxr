@@ -156,8 +156,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     setState('starting');
     try {
       const s = await xr.requestSession('immersive-ar', {
-        requiredFeatures: ['camera-access'],
-        optionalFeatures: ['dom-overlay'],
+        requiredFeatures: ['camera-access', 'dom-overlay'],
         domOverlay: { root: deps.overlayRoot },
       });
       session = s;
@@ -169,6 +168,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         'info'
       );
     } catch (error) {
+      // A session granted before the scene failed is ended, not kept.
+      const s = session;
+      session = null;
+      if (s) await s.end().catch(() => undefined);
       view.status(`Could not start AR: ${message(error)}`, 'error');
       setState('idle');
     }

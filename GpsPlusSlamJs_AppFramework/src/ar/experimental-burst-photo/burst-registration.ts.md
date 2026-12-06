@@ -22,7 +22,8 @@ merge needs to gain detail instead of blurring.
 - `exposureGain(reference, frame, frameToRef, windowSize = 256)` - the
   reference mean over the warped frame mean on the centre window; 1 when
   a mean is not positive or the ratio leaves [0.5, 2] (a failed frame,
-  whose gain would saturate the merge).
+  whose gain would saturate the merge). Refuses a window that is not
+  finite or below 8 with a `RangeError`, as `registerFrame` does.
 
 ## How it works
 

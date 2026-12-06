@@ -322,6 +322,7 @@ export function exposureGain(
   frameToRef: BurstTransform,
   windowSize = 256
 ): number {
+  assertWindowSize('exposureGain', windowSize);
   const win = centreWindow(reference, windowSize);
   const refMean = mean(
     cropImage(reference, win.x0, win.y0, win.size, win.size)
@@ -412,10 +413,10 @@ function refineTranslation(
   return t;
 }
 
-function assertWindowSize(windowSize: number): void {
+function assertWindowSize(caller: string, windowSize: number): void {
   if (!(Number.isFinite(windowSize) && windowSize >= 8)) {
     throw new RangeError(
-      `registerFrame: windowSize must be finite and at least 8, got ${windowSize}`
+      `${caller}: windowSize must be finite and at least 8, got ${windowSize}`
     );
   }
 }
@@ -439,7 +440,7 @@ export function registerFrame(
     );
   }
   const windowSize = options.windowSize ?? 256;
-  assertWindowSize(windowSize);
+  assertWindowSize('registerFrame', windowSize);
   const iterations = options.lkIterations ?? 10;
   const start = seed ?? IDENTITY_TRANSFORM;
   const win = centreWindow(reference, windowSize);
