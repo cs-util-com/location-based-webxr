@@ -25,6 +25,14 @@
 
 ### Added
 
+- **Experimental burst photo merge** (`ar/experimental-burst-photo/*`,
+  marked experimental: the API may change or go away). Pure functions that
+  merge a burst of camera frames with poses into one photo: sharpness
+  selection, pose-seeded phase correlation refined by Lucas-Kanade,
+  exposure matching and a drizzle merge at 1x to 4x. The synthetic
+  findings (`docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`)
+  say where it helps and where it does harm. `sharpnessScore` now accepts
+  any numeric array.
 - **One store for several recordings.** `resetSlamAppState()` returns a
   `createSlamAppStore` store to a fresh store's state, except for the
   slices its new `keepOnReset` option names (`gpsData` is refused). The

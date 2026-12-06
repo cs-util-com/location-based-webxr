@@ -13,7 +13,8 @@
     input (non-integer or `< 3` dimensions, buffer shorter than `width·height`).
   - `highFrequencyEnergyRatio(gray, width, height, cutoff = 0.3): number` —
     fraction of non-DC 2D-FFT energy at normalized radial frequency ≥ `cutoff`,
-    over the centered largest power-of-two crop (< 8×8 crop ⇒ `0`). In [0, 1];
+    over the centered largest power-of-two crop (< 8×8 crop ⇒ `0`). The FFT
+    itself is the shared one in `fft2d.ts`. In [0, 1];
     higher ⇒ sharper; invariant to brightness shift AND contrast scale (a
     ratio). Same defensive-0 contract as `sharpnessScore`. Ported 2026-07-12
     from the investigation benchmark where it won "sharp vs degraded"

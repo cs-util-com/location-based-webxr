@@ -93,7 +93,8 @@
         "playwright-tests/**/*.{js,ts}",
         "config/eslint.config.mjs",
         "src/timing/alignment-timing-main.ts",
-        "src/anchors-check/anchors-check-main.ts"
+        "src/anchors-check/anchors-check-main.ts",
+        "src/experimental-burst-lab/burst-lab-main.ts"
       ],
       "project": ["src/**/*.ts"],
       "ignoreDependencies": [

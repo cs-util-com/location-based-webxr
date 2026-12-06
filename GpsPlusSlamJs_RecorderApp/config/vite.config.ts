@@ -50,6 +50,11 @@ export default defineConfig({
         arAnchorsCheck: fileURLToPath(
           new URL('../ar-anchors-check.html', import.meta.url)
         ),
+        // EXPERIMENTAL on-phone burst photo lab, linked from nothing (see
+        // `experimental-burst-photo-lab.html.md`); an entry so it is deployed.
+        experimentalBurstPhotoLab: fileURLToPath(
+          new URL('../experimental-burst-photo-lab.html', import.meta.url)
+        ),
       },
     },
   },
