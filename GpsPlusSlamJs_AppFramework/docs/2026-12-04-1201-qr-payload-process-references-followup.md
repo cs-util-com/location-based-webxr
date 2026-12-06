@@ -7,7 +7,8 @@
   section signs. Each fact stays in plain words; where a value rested on a
   decision, the comment now gives the reason (EC level Q for print
   robustness, strict version equality with the `qrcode` oracle, a distinct
-  id per printed code). Paths into other repositories were already gone.
+  id per printed code). No comment or sidecar names a path in another
+  repository any more.
 - **What stays, and why:**
   - RFC 4648 section signs, which point at a public standard;
   - the benchmark's candidate and corpus names (`A0`-`A7`, `C1`-`C5`):

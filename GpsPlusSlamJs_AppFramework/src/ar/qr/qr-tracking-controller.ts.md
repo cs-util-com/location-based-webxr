@@ -97,7 +97,7 @@ imageHeight, intrinsics }`, eight fields (seven until the fused window; the line
   is authored or measured-and-locked. Degenerate sizes are gated here rather than
   left to crash `buildObjectPoints` (RangeError) and wedge the controller in
   `error`.
-- **qrDetected emission is unconditional; the vote is conditional on `geo`**
+- **qrDetected emission is unconditional; the vote is conditional on `geo`.**
   Every lock fires `onDetection`; `buildQrGpsVotes` (4-corner
   multi-correspondence) runs **only** when `level.qr.geo` is present, so geo-less
   levels (debug/observe, trigger, AR-root-anchored spawn) emit the detection but

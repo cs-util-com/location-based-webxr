@@ -76,12 +76,3 @@ if (result) {
 `XRCameraLike`: dimensions are taken from the `XRCamera` and paired with the
 returned texture; `null` is returned for a null camera, for a missing texture,
 and when `getCameraTexture` throws (with the throw logged, not propagated).
-
-## References
-
-Both live in the **private repo's** doc set, not in this package's `docs/`
-(the module's own `@see` lines read as package-relative and are misleading):
-
-- the bug camera frames black 2 notes
-  — the reference tutorial.
-  Why camera access exists.

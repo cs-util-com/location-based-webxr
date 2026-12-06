@@ -670,8 +670,8 @@ function pageContent(
     // never inside it: ink inside the quiet zone is exactly what the quiet
     // zone exists to prevent. At the SYMBOL's left edge, not the box's: the
     // box may reach into the margin, the caption is ink and may not.
-    // An empty caption draws nothing (the Tour Viewer prints none since the
-    // a tester's request; it passes captionMm 0 to free the band).
+    // An empty caption draws nothing (the Tour Viewer prints none since a
+    // tester asked; it passes captionMm 0 to free the band).
     const caption = toWinAnsi(code.caption);
     if (caption.length === 0) continue;
     parts.push('0 0 0 rg');
