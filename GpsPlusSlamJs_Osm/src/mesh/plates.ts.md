@@ -82,7 +82,7 @@ geometry the test author constructed is tested against their own assumptions abo
 the data.
 
 **Known gap:** the demo's e2e asserts plates are BUILT and counted, not that they
-appear as pixels. See `2026-07-29-2354-osm-demo-feedback-round-2-plan.md` §7.
+appear as pixels.
 
 Two more added with the 2026-07-31 clip: one pins that areas inside the box
 survive while those entirely outside are dropped, and one is a wall-clock budget

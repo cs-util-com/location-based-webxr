@@ -16,8 +16,6 @@
  * cooldown keyed on the HOSTNAME therefore puts three times the intended rate on
  * FOSSGIS while reporting itself as polite — which is exactly the behaviour the
  * usage policies ask callers not to have, dressed as compliance.
- *
- * @see 2026-08-01-1140-osm-demo-feedback-round-5-plan.md §3
  */
 
 import { describe, expect, it } from "vitest";

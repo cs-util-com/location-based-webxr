@@ -1,6 +1,5 @@
 /**
- * The recorder's sun check (plan
- * 2026-09-24-0100-ar-sun-overlay-heading-check-plan.md §4.1, M3): the HUD
+ * The recorder's sun check: the HUD
  * line, the safety reminder, the Mark button with its in-progress state, and
  * the last three results, over the framework's `startSunCheck` controller.
  *

@@ -8,8 +8,8 @@
  * URL is refused by the browser on every preview, and a Drive-hosted level
  * never loads there, while production and local dev keep working. Each
  * preview deploys the whole site, worker included, so the page's own
- * `/api/drive-proxy` is the right route on every deployment. The host is
- * injected, so no DOM is needed to pin this.
+ * `/api/drive-proxy` is the right route on every deployment. The page's
+ * location is injected, so no DOM is needed to pin this.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,9 +47,14 @@ import { wireQrRecording } from './wire-qr-recording';
 const PRODUCTION_PROXY = 'https://gps.csutil.com/api/drive-proxy';
 const OWN_PROXY = '/api/drive-proxy';
 
-/** The proxy base the level source is built with on a page at `hostname`. */
+/**
+ * The proxy base the level source is built with on a page at `hostname`.
+ * The location also carries `host`, with a dev server's port, as the real
+ * one does: reading it instead of `hostname` makes a dev host look unknown.
+ */
 function proxyBaseOn(hostname: string): unknown {
   createQrLevelSource.mockClear();
+  const pageLocation = { hostname, host: `${hostname}:5173` };
   const store = {
     getState: () => ({
       recording: { latestDepthSample: null },
@@ -63,7 +68,7 @@ function proxyBaseOn(hostname: string): unknown {
   const dispose = wireQrRecording({
     store: store as never,
     getArWorldGroup: () => null,
-    pageHostname: hostname,
+    pageLocation,
     qr: { enabled: true, intervalMs: 125, captureSize: 1024, useLevels: true },
     setProducer: vi.fn(),
     readAlignment: () => ({
@@ -107,5 +112,12 @@ describe('wireQrRecording Drive proxy per page host', () => {
     for (const host of ['localhost', '192.168.1.42', 'abc-1.ngrok-free.app']) {
       expect(proxyBaseOn(host), host).toBe(PRODUCTION_PROXY);
     }
+  });
+
+  it('calls its own proxy on a host it does not know', () => {
+    // Why: an unknown host is treated as a deployment. Calling production
+    // from it would be refused by the CORS rule, whereas a dev host wrongly
+    // treated as a deployment fails loudly and locally.
+    expect(proxyBaseOn('example.com')).toBe(OWN_PROXY);
   });
 });

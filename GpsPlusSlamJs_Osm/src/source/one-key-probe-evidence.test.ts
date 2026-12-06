@@ -10,8 +10,8 @@
  *
  * This repo's recorded failure mode is exactly that link rotting: three latency
  * figures have had to be formally retracted because a number outlived the run
- * that produced it and went on being quoted as current. So the numbers in
- * `2026-08-19-0800-overpass-one-key-probe-results.md` are asserted here against
+ * that produced it and went on being quoted as current. So the numbers of
+ * the one-key Overpass probe are asserted here against
  * the artefact rather than trusted to a doc nobody re-runs.
  *
  * IT NEVER TOUCHES THE NETWORK. Measurement I/O lives in the `.mjs` scripts

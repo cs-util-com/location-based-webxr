@@ -80,8 +80,8 @@ capture pose, not the depth sample's (M4).
 ## Why a separate controller (O-D1 — thin-demo audit, WS-D)
 
 This controller deliberately parallels the framework's `createQrTrackingController`
-(both: detect → solve pose → emit → status machine → scheduler). The audit
-(`2026-06-17-1020-qr-size-accuracy-and-thin-demo-plan.md`, WS-D) confirmed that **every
+(both: detect → solve pose → emit → status machine → scheduler). An audit
+of both confirmed that **every
 non-trivial piece is already framework code** — `createDetectionScheduler`,
 `createQrSizeMeasurer`, `solveQrPose` + `PlanarPnpSquare`, `intrinsicsFromProjection`,
 `validateQuad`. What remains here is **pure wiring** plus one demo-specific policy:
@@ -95,8 +95,7 @@ corners/image/depth the depth→size measurement needs. Unifying them (**O-D1 op
 D-X**: make the framework controller level-optional + add a size-from-depth hook,
 then delete this file) is the right end state, but it is **deferred until the
 Recorder's live-QR path exists** — generalising shared, well-tested code for a
-single consumer is premature; the second consumer should drive the abstraction. See
-the follow-up `2026-06-17-1204-qr-size-thin-demo-next-steps-followup.md` (D-X).
+single consumer is premature; the second consumer should drive the abstraction.
 
 ## Related
 

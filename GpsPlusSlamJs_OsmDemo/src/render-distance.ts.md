@@ -65,8 +65,7 @@ this section exists to prevent.
   **cold-start** loaded radius is 1048–2346 m with a best case of ~5 km, which
   says a 24 km far plane can only draw empty space. True of a fresh session and
   false of the system: `DemoPipeline.loaded` is never evicted, so a session that
-  has been walked around holds far more city. See
-  `2026-08-21-1420-render-distance-is-data-bound-findings.md`.
+  has been walked around holds far more city.
 
 ## What this module deliberately does not do
 

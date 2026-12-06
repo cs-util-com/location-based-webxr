@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The frame math of the authoring settle (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.2, milestone M2c; owner decisions D2 and D10b): where an authored object
+The frame math of the authoring settle: where an authored object
 sits in the AR world group's own frame, how that frame maps to GPS-world
 NUE, and how a later AR visit is corrected through the printed code.
 

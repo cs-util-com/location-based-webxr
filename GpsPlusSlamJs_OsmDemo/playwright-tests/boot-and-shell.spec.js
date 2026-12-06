@@ -1851,8 +1851,8 @@ test.describe("the AR entry point", () => {
     // STUBBED, NOT SKIPPED. Headless Chromium reports no immersive-ar, so the
     // button hides and the GPS gate — the thing this test exists for — never
     // runs. A `test.skip` here would have been silent coverage loss of exactly
-    // the assertion the milestone most needed, which is the pattern filed in
-    // `2026-08-12-1215-conditional-e2e-skips-hide-coverage-followup.md`.
+    // the assertion this test most needs: a conditional skip hides lost
+    // coverage.
     //
     // Only the SUPPORT PROBE is faked. Nothing here pretends a session can
     // start; the test stops at the button, which is the boundary a headless

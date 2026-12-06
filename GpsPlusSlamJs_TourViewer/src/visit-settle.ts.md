@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The authoring settle (authoring plan
-`2026-09-28-0953-tour-viewer-authoring-recording-anchoring-and-editing-plan.md`
-§3.2, milestone M2c; owner decisions D2, D10b and D33): at the end of an AR
+The authoring settle: at the end of an AR
 visit, and at Finish for the visit still running, the geo of the code
 measured in that visit and of every object placed in it is recomputed from
 its odometry pose, so that a note and the code it sits by share one

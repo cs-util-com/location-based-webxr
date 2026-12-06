@@ -429,8 +429,7 @@
     the band. `reliefHeights=synthetic` serves heights generated
     in the page (the Globe package's `src/test-utils/synthetic-heights.ts`; the smokes),
     otherwise the live Terrarium tiles, credited in the credits line.
-  - The relief's source (G1 step 2, read at start; tour editor plan
-    `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` §13):
+  - The relief's source (read at start):
     `reliefSource=aws` (the default: AWS Terrarium, 256 px, z12) or
     `mapterhorn` (512 px, z14 where a national model exists; where it
     answers 404, its own nearest ancestor cropped and upsampled,

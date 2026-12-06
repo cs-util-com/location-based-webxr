@@ -20,8 +20,7 @@
     a zenith sun) is the least sky level while the sun is up; the page's
     `sky` key overrides it. `twilightDeg` is the depth below the horizon
     over which the floor fades to 0 (civil twilight). The default floor,
-    0.5, comes from a browser sweep of 0-1 (results doc
-    2026-10-02-0933-terrain-low-sun-sky-fill-results.md): at an 11° sun on
+    0.5, comes from a browser sweep of 0-1: at an 11° sun on
     the Alps it is the one swept value that both lifts the darkest tenth
     of `globe-albedo` above 10 of 255 at 30 and 10 km and keeps the relief
     at least as contrasty (CV) as at noon; 0.65 is the other defensible

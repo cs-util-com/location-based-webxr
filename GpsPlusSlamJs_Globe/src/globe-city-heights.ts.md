@@ -2,15 +2,11 @@
 
 - Purpose: the heights the globe's city stands on are the relief's own
   source at the relief's zoom (globe city plan 2026-10-05-0040 §12.4 R13).
-  Since G1 step 1d (tour editor plan
-  `2026-10-17-1816-tour-editor-3d-and-desktop-entry-plan.md` §13, primary
-  repo) the source comes with each load instead of a template fixed in the
+  The source comes with each load instead of a template fixed in the
   worker: with a Mapterhorn relief the city otherwise stood on AWS heights,
   up to 12 m apart in towns (the G0 spikes). Moved out of the globe lab
-  (`labs/globe/globe-city-heights.js`) as a pure refactor
-  (editor-on-the-full-globe plan
-  `2026-10-27-1850-editor-on-the-full-globe-plan.md`, primary repo, the
-  city slice).
+  (`labs/globe/globe-city-heights.js`) as a pure refactor, so the
+  editor can show the full globe.
 - Public API:
   - `CITY_HEIGHTS_ZOOM` `{ min: 1, max: 15 }` (frozen): the zooms the Osm
     library's reader takes.

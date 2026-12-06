@@ -127,12 +127,15 @@ would mean the first recording of the loop recorded nothing at all.
   and the HUD.
 - `onLevelState` — what a code's level lookup did, routed to the HUD so a
   code the session cannot use says so instead of being silent.
-- `pageHostname` (required) - the page's `location.hostname`, injected so
-  the tests need no DOM. In level mode it picks the Drive proxy the level
+- `pageLocation` (required) - the page's `location`, injected so the tests
+  need no DOM. In level mode its `hostname` picks the Drive proxy the level
   source calls, through the framework's `utils/drive-proxy-url`: the page's
-  own `/api/drive-proxy` on production and on every branch or commit
-  preview (production's proxy refuses those origins by its CORS rule), and
-  production's absolute URL on a dev host, which has no `/api`.
+  own `/api/drive-proxy` on production, on every branch or commit preview
+  (production's proxy refuses those origins by its CORS rule) and on an
+  unknown host, and production's absolute URL on a dev host, which has no
+  `/api`. Typed `Pick<Location, 'hostname'>` and read here, never `host`:
+  that carries a dev server's port and would make a dev host look unknown
+  (`wire-qr-recording-proxy.test.ts` passes a `host` with a port).
 
 (The module header's note about the clock domain is the authority: the record
 is stamped **epoch ms** - the frame's capture time - shared with the depth

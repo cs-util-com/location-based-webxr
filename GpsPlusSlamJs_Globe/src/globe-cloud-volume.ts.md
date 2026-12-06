@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The cloud volume's arithmetic (volume-cloud plan
-`2026-10-05-0016-globe-volume-cloud-variants-plan.md`, C2): the framework's
+The cloud volume's arithmetic: the framework's
 ray-marched cloud slab near the camera, its clouds taken from the globe's
 own cloud map so the swap from the cloud shell never plops.
 
