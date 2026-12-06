@@ -71,5 +71,15 @@ describe('largestPow2AtMost', () => {
     expect(largestPow2AtMost(255)).toBe(128);
     expect(largestPow2AtMost(256)).toBe(256);
     expect(largestPow2AtMost(0)).toBe(1);
+    expect(largestPow2AtMost(-5)).toBe(1);
+  });
+
+  // Why this test matters: Infinity would keep the doubling loop running
+  // forever, and NaN has no power of two below it; both must be refused
+  // rather than hang or pass for 1.
+  it('refuses a value that is not finite', () => {
+    for (const n of [Infinity, -Infinity, Number.NaN]) {
+      expect(() => largestPow2AtMost(n)).toThrow(RangeError);
+    }
   });
 });

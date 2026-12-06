@@ -6,8 +6,15 @@
  * Sidecar: `fft2d.ts.md`.
  */
 
-/** Largest power of two not above n; 1 for any n below 2. */
+/**
+ * Largest power of two not above n; 1 for any finite n below 2. Throws a
+ * RangeError for NaN and the infinities (Infinity would never end the
+ * doubling loop).
+ */
 export function largestPow2AtMost(n: number): number {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`largestPow2AtMost: n must be finite, got ${n}`);
+  }
   let p = 1;
   while (p * 2 <= n) p *= 2;
   return p;

@@ -28,6 +28,8 @@ function grab(timeMs: number): LabGrab {
 function harness(
   options: {
     xr?: 'none' | 'unsupported' | 'rejects';
+    /** scene.start() rejects after the session was granted. */
+    sceneRejects?: boolean;
     /** session.end() rejects without firing 'end'. */
     endRejects?: boolean;
     settings?: LabSettings;
@@ -68,7 +70,9 @@ function harness(
   const scene: LabScene = {
     start: (_s, cb) => {
       onFrame = cb;
-      return Promise.resolve();
+      return options.sceneRejects
+        ? Promise.reject(new Error('no WebGL context'))
+        : Promise.resolve();
     },
   };
   const deferred: Array<() => void> = [];
@@ -113,9 +117,11 @@ describe('the burst lab session', () => {
     }
   });
 
-  // Why this test matters: the raw camera image needs camera-access; the
-  // panel must stay on screen over the camera through the dom overlay.
-  it('asks for camera-access and the panel as dom overlay', async () => {
+  // Why this test matters: the raw camera image needs camera-access, and
+  // the Capture button lives in the panel, which only the dom overlay
+  // keeps on screen over the camera. A session without it could not take
+  // a burst, so both are required.
+  it('requires camera-access and the panel as dom overlay', async () => {
     const h = harness();
     await h.lab.checkSupport();
     await h.lab.toggle();
@@ -123,13 +129,29 @@ describe('the burst lab session', () => {
       [
         'immersive-ar',
         {
-          requiredFeatures: ['camera-access'],
-          optionalFeatures: ['dom-overlay'],
+          requiredFeatures: ['camera-access', 'dom-overlay'],
           domOverlay: { root: h.overlayRoot },
         },
       ],
     ]);
     expect(h.states).toEqual(['idle', 'starting', 'running']);
+  });
+
+  // Why this test matters: a session granted before the scene failed
+  // would stay open behind an idle page, and the next Start AR press would
+  // only end it. The page must end it and show why the start failed.
+  it('ends the granted session when the scene fails to start', async () => {
+    const h = harness({ sceneRejects: true });
+    await h.lab.checkSupport();
+    await h.lab.toggle();
+    expect(h.ended()).toBe(1);
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.statuses.at(-1)).toEqual([
+      'Could not start AR: no WebGL context',
+      'error',
+    ]);
+    await h.lab.toggle();
+    expect(h.requests).toHaveLength(2);
   });
 
   // Why this test matters: the async-UI rule: a failed start is shown and
