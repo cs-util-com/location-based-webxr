@@ -75,9 +75,10 @@ export type RepackResult =
       readonly glb: Uint8Array<ArrayBuffer>;
       /** What was left out, in words; empty when nothing was. */
       readonly notes: readonly string[];
-      /** The given files the model carries, besides the `.gltf` itself: a
-       *  file that was left out (a picture of a kind a tour cannot carry,
-       *  say) is not among them. */
+      /** The given files the model names, besides the `.gltf` itself:
+       *  each one it carries, and each picture file it left out with a
+       *  note (that note is the file's one message, so a caller neither
+       *  names it as unused nor adds it on its own). */
       readonly used: readonly string[];
     }
   | { readonly ok: false; readonly reason: string };
@@ -178,7 +179,7 @@ function fetchUri(ctx: Context, uri: string, byBasename: boolean): Fetched {
   return { ok: true, bytes: ctx.files.get(ref.path)!, file: ref.path };
 }
 
-/** Records `file` (null for embedded data) as one the model carries. */
+/** Records `file` (null for embedded data) as one the model names. */
 function markUsed(ctx: Context, file: string | null): void {
   if (file !== null) ctx.used.add(file);
 }
@@ -332,8 +333,9 @@ function readImages(
         ? image["name"]
         : `picture ${String(i + 1)}`
       : uriName(uri);
-    const leaveOut = (words: string) => {
+    const leaveOut = (words: string, file: string | null = null) => {
       ctx.notes.push(words);
+      markUsed(ctx, file);
       leftOut.set(i, label);
       out.push([image, PLACEHOLDER_PNG, "image/png"]);
     };
@@ -343,9 +345,11 @@ function readImages(
     // header is cut: broken and unknown cannot be told apart, so the note
     // claims neither. A known kind a .glb cannot carry is named as such.
     const sniffed = sniffImage(fetched.bytes);
-    if (sniffed === null) return leaveOut(note.unreadablePicture(label));
+    if (sniffed === null) {
+      return leaveOut(note.unreadablePicture(label), fetched.file);
+    }
     if (!sniffed.embeddable) {
-      return leaveOut(note.unsupportedPicture(label, SHOWN));
+      return leaveOut(note.unsupportedPicture(label, SHOWN), fetched.file);
     }
     const cap = checkImageWithinCap(fetched.bytes, ctx.limits.maxImagePixels);
     if (!cap.ok) {
@@ -355,7 +359,9 @@ function readImages(
     // (`picture-metadata.ts`); one the strip refuses is left out like an
     // unreadable one (fail-closed), the model still made.
     const stripped = stripPictureMetadata(fetched.bytes);
-    if (!stripped.ok) return leaveOut(note.uncheckedPicture(label));
+    if (!stripped.ok) {
+      return leaveOut(note.uncheckedPicture(label), fetched.file);
+    }
     take(ctx, stripped.bytes.length);
     markUsed(ctx, fetched.file);
     out.push([image, stripped.bytes, sniffed.mime]);

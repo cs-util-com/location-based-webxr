@@ -69,3 +69,30 @@ lets through (those are in
   in `pngArb`; sweep `progressive` in `jpegArb`.
 - **Tests:** the sweeps keep taking every legal layout unchanged and
   refusing every one with metadata.
+
+## A left-out picture of a model was also reported as unused
+
+- **Status: done.**
+- **What:** when the repack of a `.gltf` left out a picture the model
+  names (the metadata strip refused it, its bytes were unreadable, or a
+  tour cannot show its kind), `used` did not list the file. So the drop
+  flow also named it "Not used by the model" (a `.bmp` or `.tga` part,
+  and every left-out picture of a zip), or handed a held picture on to be
+  added on its own, where the same check refused it again.
+- **How it was closed:** `used` (`RepackResult`, `ConversionReport`) now
+  lists every given file the model names, the left-out pictures
+  included; their left-out note is their one message.
+- **Tests:** `model-import-runner.test.ts` follows a drop with a refused
+  JPEG and a BMP through the real converter step (one note each, nothing
+  released); `import-step.test.ts` does the same for a zip; the cases
+  table of `gltf-repack.test.ts` checks `used` for every left-out case.
+
+## The placeholder checks of a refused picture stood in a test of their own
+
+- **Status: done.**
+- **What:** `gltf-repack.test.ts` held a separate test for a picture the
+  strip refuses whose two placeholder checks repeated the cases table.
+- **How it was closed:** every left-out case of the table now checks
+  that the 1 x 1 placeholder PNG stands at the picture's index, and the
+  separate test is gone. A mutant that packs the refused bytes fails the
+  table (the cut JPEG's `ff d8` where the PNG signature belongs).

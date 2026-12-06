@@ -313,10 +313,13 @@ describe("repackGltf", () => {
       if (bytes !== null) files.set(`model/${uri}`, bytes);
       const result = repacked(files);
       expect(result.notes, uri).toEqual([words]);
-      // `used` names the files the model carries: a given file that was
-      // left out is not one of them (a caller adds unused pictures as
-      // pictures of their own, so a false "used" would lose one).
-      expect(result.used, uri).not.toContain(`model/${uri}`);
+      // Why: `used` names the given files the model names. A given file it
+      // left out is among them, since its note is its one message (a
+      // caller names unused files and adds unused pictures on their own,
+      // which said the same file twice); a file outside the folder was
+      // never taken, so it stays unused.
+      const named = bytes !== null && !uri.startsWith("../");
+      expect(result.used.includes(`model/${uri}`), uri).toBe(named);
       const out = partsOf(result.glb);
       expect(out.json["images"], uri).toHaveLength(2);
       // Why: whatever the reason, the bytes given never reach the .glb (a

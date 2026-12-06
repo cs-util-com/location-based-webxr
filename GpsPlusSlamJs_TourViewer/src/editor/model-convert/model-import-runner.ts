@@ -18,9 +18,11 @@
  *   makes the first, and each other is queued as an import of its own.
  * - The pictures a drop held back for its models (`ImportPlan.held`) go
  *   to the drop's `release` once each of its models was added or removed,
- *   less those a model carries. A loose part (a `.bin`, a picture kind a
- *   tour does not show) no model of the drop used is named then, once, in
- *   a note on the drop's last loose model added and still on the shelf
+ *   less those a model names (carried, or left out with a note on its
+ *   card, which is then that picture's one message). A loose part (a
+ *   `.bin`, a picture kind a tour does not show) no model of the drop
+ *   named is named then, once, in a note on the drop's last loose model
+ *   added and still on the shelf
  *   (a zip's model never takes a loose part): each loose model is handed all
  *   the drop's parts, so only the whole drop can tell.
  *

@@ -15,6 +15,7 @@ import { type GlbParts, readGlb } from "../asset-shelf/glb-file.js";
 import {
   boxSpec,
   buildModel,
+  jpegHeader,
 } from "../asset-shelf/test-support/glb-fixtures.js";
 import { OPTIMIZER_SETTINGS } from "../asset-shelf/optimizer-settings.js";
 import { convertImport, type ImportPayload } from "./import-step.js";
@@ -149,6 +150,33 @@ describe("convertImport", () => {
     });
     expect(checkGlbInert(await glbOf(answer as { blob: Blob }))).toEqual({
       ok: true,
+    });
+  });
+
+  // Why: a picture the model names and left out has its own note on the
+  // model's card; naming it "not used" as well tells the creator two
+  // things about one file that contradict each other.
+  it("names a picture of a zip the model left out once, with its left-out note only", async () => {
+    const gltf = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "cut.jpg" }],
+    });
+    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    const zip = await packFilesAsZip([
+      { path: "bust/bust.gltf", data: gltf },
+      { path: "bust/cut.jpg", data: cut },
+    ]);
+    const answer = await convertImport(
+      { format: "zip", name: "bust.zip", zip },
+      OPTIMIZER_SETTINGS,
+      control(),
+    );
+    expect(answer).toMatchObject({
+      type: "done",
+      conversion: {
+        notes: [note.uncheckedPicture("cut.jpg")],
+        used: ["bust/cut.jpg"],
+      },
     });
   });
 
