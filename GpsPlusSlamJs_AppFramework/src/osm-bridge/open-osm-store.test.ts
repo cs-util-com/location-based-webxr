@@ -5,8 +5,8 @@
  * the "warm" visit is silently cold. And the absence has to be explicit: a
  * prefetch must KNOW there is no persistent store, because warming memory
  * that dies with the page is pure waste. Moved here from OsmDemo's
- * `osm-tile-cache.test.ts` with the opener (globe city plan 2026-10-05-0040
- * §14, the city as the Osm library's second consumer).
+ * `osm-tile-cache.test.ts` with the opener, when the globe's city became
+ * the Osm library's second consumer.
  */
 
 import { describe, expect, it, vi } from 'vitest';

@@ -45,7 +45,7 @@ Sources:
   not a tuning value; only another multicodec prefix (another key type)
   would change it.
 - Only Ed25519: that is the one curve WebCrypto verifies in every target
-  browser (secp256k1, used by Nostr, is not in WebCrypto; plan §2).
+  browser (secp256k1, used by Nostr, is not in WebCrypto).
 - The spec is a draft community report; the Ed25519 encoding has been
   stable since its first versions and is what every did:key library emits.
 

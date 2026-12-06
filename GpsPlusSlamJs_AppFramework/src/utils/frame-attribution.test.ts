@@ -1,6 +1,5 @@
 /**
- * Tests for the hitch attribution join (globe zoom performance plan
- * 2026-10-03-2017, §4.1 "Attribution rule", review Major 5).
+ * Tests for the hitch attribution join.
  *
  * Why this file matters: the recorder's job is to say WHICH cause made the
  * owner's frames drop (an E step, a shader compile, a burst of tile

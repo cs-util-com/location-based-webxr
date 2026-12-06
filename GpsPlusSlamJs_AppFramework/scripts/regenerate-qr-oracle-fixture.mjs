@@ -3,7 +3,7 @@
 //
 // Regenerates src/utils/qr-payload/qr-size-estimator.oracle.json: the `qrcode`
 // oracle's own answers that qr-size-estimator.test.ts checks the estimator
-// against (gate-speed plan 2026-10-04, G3; milestone review R10). For every
+// against, so the test does not recompute them on every run. For every
 // EC level, mode and version 1-25 it stores the longest single-mode string
 // the ORACLE still fits in that version, found by binary search on the oracle
 // alone, so the table never leans on the estimator it is used to check; and

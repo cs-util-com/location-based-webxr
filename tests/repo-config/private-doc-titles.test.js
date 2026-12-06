@@ -1,0 +1,310 @@
+// Repo-meta test: no pointers to documents that are not in this repository.
+//
+// Why this test matters: comments, sidecars and docs named planning documents
+// kept elsewhere by a title built from their file name ("see the compass cold
+// start default plan") or by a section label ("plan §4.1"). A reader of this
+// repository can follow none of them, and the habit spreads because every new
+// comment copies its neighbour (`AGENTS.md`, "Writing"). A sentence states the
+// reason itself instead, and links a doc only when that doc is in this tree.
+//
+// The backlog is cleared path by path, so the guard holds only the CLEANED
+// paths at zero: each cleaned batch adds its paths below, and a path stays
+// listed for good. Folders a batch has not reached yet are named in its
+// entry's `pending` list and leave that list once they are clean.
+//
+// What counts as a pointer (the shapes the backlog used):
+//
+//  - "the <two or more lower-case words> <type>", where <type> is a document
+//    kind such as plan, followup, findings, review or doc; or one hyphenated
+//    word before a kind that nearly always names a document ("the
+//    bench-infra plan", "the user-feedback doc");
+//  - "plan §<n>", in any case, and a bare section number ("(§4.7)");
+//  - "plan <date>" ("plan 2026-09-23", "plan 2026-09-28-0953"), a dated
+//    name "<yyyy-mm-dd-hhmm>" standing alone, and the date before the title
+//    ("2026-07-19 enablement plan").
+//
+// Shapes that are not pointers and are left alone: a doc's own heading,
+// whose title ends "- followup" by the docs naming convention; a type word
+// that describes the noun after it ("the summary map", "the plan
+// percentiles", "the doc comment", from the DESCRIBED list); a section of a
+// standard, of the licence or of a file in the tree ("RFC 4648 §10"); and
+// the file name of a doc in the tree, where the dated name goes on with
+// "-<title>.md". Such a file name counts when no tracked file carries it: a
+// link to a doc that is not here is the same dead end as its title.
+//
+// Limits: only tracked files are read (a new file is seen once staged, as by
+// the sibling guards that list through `tracked-tree.js`); only text files of
+// the extensions below; a title with an upper-case word ("the QR near-frontal
+// pose plan") is missed unless it also carries a section label or a date; so is
+// a title without "the" before it ("(guided-setup plan M1)"), which a later
+// batch clears by hand. Review and finding labels ("E-1", "G-8") are not
+// doc pointers and are out of scope here. Ordinary prose that matches ("each
+// time the summary is built") is reworded, so the zero stays exact. The guard
+// is a floor: the rule in `AGENTS.md` binds every line.
+
+import { describe, expect, it } from 'vitest';
+
+import { readTracked, trackedFiles } from './tracked-tree.js';
+
+/**
+ * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
+ * relative; `pending` lists folders under it, relative to `path`, that a
+ * later batch still has to clean.
+ *
+ * @type {readonly { path: string, pending: readonly string[] }[]}
+ */
+export const CLEANED = [
+  { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
+];
+
+const TYPES =
+  'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide|doc|document';
+// The kinds that nearly always name a document, for a title of one
+// hyphenated word: "the on-screen summary" is prose, "the bench-infra plan"
+// is not.
+const DOC_TYPES = 'plan|followup|follow-up|findings|audit|investigation|doc|document';
+// Nouns a type word can describe ("the summary map"): after one of them the
+// type word is an adjective, not the end of a document title.
+const DESCRIBED = 'maps?|percentiles|screens?|panels?|cards?|rows?|tables?|views?|boxe?s?|channels?|text|entry|options?|comments?';
+const TITLE = new RegExp(
+  `\\bthe (?:((?:[a-z0-9-]+ ){2,})(?:${TYPES})|([a-z0-9]+-[a-z0-9-]+ )(?:${DOC_TYPES}))\\b(?![ \\t]+(?:${DESCRIBED})\\b)`,
+  'g'
+);
+// "plan §4.1", or a bare section number ("(§4.7)") with no title beside it.
+// A section of a standard ("RFC 4648 §10", "the W3C ... spec §3.1"), of the
+// licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
+// reference and stays.
+const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|EULA(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
+// "plan 2026-09-23" or "plan 2026-09-28-0953"; a dated name standing alone
+// ("2026-09-26-2055 M3g", the title on the line before); or the date before
+// the title ("2026-07-19 enablement plan"), unless "the" leads it and the
+// title pattern has it. A doc file name in the tree goes on with
+// "-<title>.md" and is not matched.
+const DATED = new RegExp(
+  [
+    String.raw`\bplan \d{4}-\d{2}-\d{2}(?:-\d{4})?(?![\w-])`,
+    String.raw`(?<![\w-])\d{4}-\d{2}-\d{2}-\d{4}(?![\w-])`,
+    String.raw`(?<![\w-]|\bthe )\d{4}-\d{2}-\d{2} (?:[a-z][\w-]* ){0,4}(?:${DOC_TYPES}|review|feedback)\b`,
+  ].join('|'),
+  'gi'
+);
+
+// A doc's file name, with or without its folder: "docs/2026-05-16-metrics-plan.md".
+const DOC_NAME = /(?<![\w-])(?:[\w.-]+\/)*\d{4}-\d{2}-\d{2}(?:-\d{4})?-[\w.-]+\.md\b/g;
+
+const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
+
+/**
+ * Every pointer to a document outside the tree in one line of text, as the
+ * matched phrases, in order.
+ *
+ * @param {string} line
+ * @returns {string[]}
+ */
+export function findDocPointers(line) {
+  const found = [];
+  for (const match of line.matchAll(TITLE)) {
+    // A doc's own title: "<title> - followup".
+    if (match[1]?.endsWith(' - ')) continue;
+    found.push(match);
+  }
+  for (const match of line.matchAll(SECTION)) found.push(match);
+  for (const match of line.matchAll(DATED)) found.push(match);
+  return found.sort((a, b) => a.index - b.index).map((match) => match[0]);
+}
+
+/**
+ * Whether `file` (repo-relative) lies in a cleaned path and in none of its
+ * pending folders.
+ *
+ * @param {string} file
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ */
+export function isCleaned(file, cleaned) {
+  return cleaned.some(
+    ({ path, pending }) =>
+      (path.endsWith('/') ? file.startsWith(path) : file === path) &&
+      !pending.some((folder) => file.startsWith(path + folder))
+  );
+}
+
+/**
+ * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files,
+ * and for every dated doc file name that no tracked file carries.
+ *
+ * @param {readonly string[]} files repo-relative paths
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ * @param {(path: string) => string} read
+ * @param {readonly string[]} [tracked] every tracked path, to resolve doc
+ *   names against; `files` when left out
+ * @returns {string[]}
+ */
+export function scanCleaned(files, cleaned, read, tracked = files) {
+  const known = new Set(tracked.map((path) => path.slice(path.lastIndexOf('/') + 1)));
+  const hits = [];
+  for (const file of files) {
+    if (!TEXT.test(file) || !isCleaned(file, cleaned)) continue;
+    let text;
+    try {
+      text = read(file);
+    } catch {
+      // Tracked but deleted in the working tree: nothing to read.
+      continue;
+    }
+    text.split('\n').forEach((line, index) => {
+      for (const phrase of findDocPointers(line)) hits.push(`${file}:${index + 1}: ${phrase}`);
+      for (const [name] of line.matchAll(DOC_NAME)) {
+        if (known.has(name.slice(name.lastIndexOf('/') + 1))) continue;
+        hits.push(`${file}:${index + 1}: ${name} (not in the tree)`);
+      }
+    });
+  }
+  return hits;
+}
+
+describe('private document pointers', () => {
+  describe('findDocPointers', () => {
+    // The shapes the backlog used: a title from a file name, and a section
+    // label. Missing either lets the habit back in.
+    it('finds a title built from a file name and a section label', () => {
+      expect(findDocPointers(' * the compass cold start default plan).')).toEqual([
+        'the compass cold start default plan',
+      ]);
+      expect(findDocPointers('the byte source eof contract followup')).toEqual([
+        'the byte source eof contract followup',
+      ]);
+      expect(findDocPointers('per the 2026-06-11 occupancy-grid port plan')).toEqual([
+        'the 2026-06-11 occupancy-grid port plan',
+      ]);
+      expect(findDocPointers('(plan §4.1: the 20 worst); Plan §2')).toEqual(['plan §', 'Plan §']);
+    });
+
+    // The commonest shape: a plan named by its file's date, often with the
+    // title on the line before ("(round-2 plan" / "2026-09-26-2055 M3g)").
+    it('finds a plan named by its date, and a bare dated name', () => {
+      expect(findDocPointers('(QR perf plan 2026-09-23, M4)')).toEqual(['plan 2026-09-23']);
+      expect(findDocPointers(' * 2026-09-26-2055 M3g). Built per-file')).toEqual(['2026-09-26-2055']);
+      expect(findDocPointers('(authoring plan 2026-09-28-0953, D18)')).toEqual(['plan 2026-09-28-0953']);
+    });
+
+    // The reverse order is the commoner one: the date first, then the title.
+    it('finds a plan named after its date', () => {
+      expect(findDocPointers('see 2026-05-27 collapse-refpoint-and-frame-slices plan')).toEqual([
+        '2026-05-27 collapse-refpoint-and-frame-slices plan',
+      ]);
+      expect(findDocPointers('(2026-07-19 enablement plan)')).toEqual(['2026-07-19 enablement plan']);
+      expect(findDocPointers('since 2026-07-25 the watch runs')).toEqual([]);
+    });
+
+    // A section number with no title beside it is the same dead end; a
+    // section of a standard or of a file in the tree is a real reference.
+    it('finds a bare section label, but not one of a standard or a file here', () => {
+      expect(findDocPointers('to drive the phase gate (§4.7) during replay')).toEqual(['§4.7']);
+      expect(findDocPointers("'tracking-quality field recordings (§3)',")).toEqual(['§3']);
+      expect(findDocPointers('Vectors are RFC 4648 §10 with padding stripped')).toEqual([]);
+      expect(findDocPointers('per the W3C DeviceOrientation spec §3.1.')).toEqual([]);
+      expect(findDocPointers('(see `gps-event-markers.ts` §3).')).toEqual([]);
+      expect(findDocPointers('// §Invariants.')).toEqual([]);
+    });
+
+    // A title is a pointer wherever it stands in the sentence, not only at
+    // the end of a clause.
+    it('finds a title in the middle of a sentence', () => {
+      expect(findDocPointers('// Step 3 of the 2026-05-27 slice-collapse plan replaces the')).toEqual([
+        'the 2026-05-27 slice-collapse plan',
+      ]);
+      expect(findDocPointers('the defect the round-1 feedback reported')).toEqual(['the defect the round-1 feedback']);
+    });
+
+    // A file name of one hyphenated word is still a file name; one bare
+    // word ("the summary plan") is prose and stays out. With one word the
+    // kind must be one that nearly always names a document.
+    it('finds a title of one hyphenated word', () => {
+      expect(findDocPointers('per the bench-infra plan, the')).toEqual(['the bench-infra plan']);
+      expect(findDocPointers('See §3.1 of the user-feedback doc')).toEqual(['§3.1', 'the user-feedback doc']);
+      expect(findDocPointers('keeps the summary plan small')).toEqual([]);
+      expect(findDocPointers('Causes named in the on-screen summary: the three')).toEqual([]);
+    });
+
+    // A guard that flags ordinary prose gets worked around by rewording good
+    // comments; these are the false positives the backlog showed.
+    it('leaves a doc heading and a describing type word alone', () => {
+      expect(findDocPointers('# XR frame loop: the one viewer pose read is not guarded - followup')).toEqual([]);
+      expect(findDocPointers('the red snapshot polyline the same way the summary map does.')).toEqual([]);
+      expect(findDocPointers('returns the run max as p100 and the plan percentiles in order')).toEqual([]);
+      expect(findDocPointers('keeps the live and summary maps in step')).toEqual([]);
+    });
+
+    // A doc that is in the tree is linked by its file name, which carries
+    // the date followed by the title: a path, not a pointer.
+    it('leaves the file name of a doc in the tree alone', () => {
+      expect(findDocPointers('`docs/2026-10-02-1551-qr-level-re-mint-path-followup.md`')).toEqual([]);
+      expect(findDocPointers('[note](2026-12-05-2104-map-heading-line-per-fix-followup.md)')).toEqual([]);
+    });
+  });
+
+  describe('isCleaned', () => {
+    // The list is the guard's whole scope: a pending folder must stay out
+    // until its batch lands, and a file entry must not cover its neighbours.
+    const cleaned = [
+      { path: 'Pkg/', pending: ['src/ar/'] },
+      { path: 'Other/README.md', pending: [] },
+    ];
+
+    it('holds a listed folder except its pending folders', () => {
+      expect(isCleaned('Pkg/src/utils/a.ts', cleaned)).toBe(true);
+      expect(isCleaned('Pkg/CHANGELOG.md', cleaned)).toBe(true);
+      expect(isCleaned('Pkg/src/ar/a.ts', cleaned)).toBe(false);
+      expect(isCleaned('Pkg2/src/a.ts', cleaned)).toBe(false);
+    });
+
+    it('holds a listed file and nothing beside it', () => {
+      expect(isCleaned('Other/README.md', cleaned)).toBe(true);
+      expect(isCleaned('Other/README.md.bak', cleaned)).toBe(false);
+      expect(isCleaned('Other/docs/a.md', cleaned)).toBe(false);
+    });
+  });
+
+  describe('scanCleaned', () => {
+    // The failure message must name file and line, so a new pointer is found
+    // from the message alone.
+    it('reports file, line and phrase, and skips non-text and unreadable files', () => {
+      const texts = {
+        'Pkg/a.ts': '// ok\n// see the absolute orientation sensor plan\n',
+        'Pkg/b.png': 'the absolute orientation sensor plan',
+      };
+      const read = (file) => {
+        if (!(file in texts)) throw new Error('ENOENT');
+        return texts[file];
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      expect(scanCleaned(['Pkg/a.ts', 'Pkg/b.png', 'Pkg/gone.md'], cleaned, read)).toEqual([
+        'Pkg/a.ts:2: the absolute orientation sensor plan',
+      ]);
+    });
+
+    // A doc file name is a path only when the doc is in the tree; a link
+    // to one that is not is the same dead end as a title, found later.
+    it('reports a dated doc name that no tracked file has', () => {
+      // Built at run time, so the outside-path guard sees no literal dead link.
+      const missing = ['2026-05-16', 'metrics-plan.md'].join('-');
+      const kept = ['2026-10-02-1551', 'kept-followup.md'].join('-');
+      const texts = {
+        'Pkg/a.ts': `// see \`docs/${missing}\` and\n// docs/${kept}\n`,
+        [`Pkg/docs/${kept}`]: '# kept\n',
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      expect(scanCleaned(Object.keys(texts), cleaned, (file) => texts[file])).toEqual([
+        `Pkg/a.ts:1: docs/${missing} (not in the tree)`,
+      ]);
+    });
+  });
+
+  it('the cleaned paths carry no pointer to a document outside the tree', () => {
+    // A hit names its file and line: state the reason in words, cut the
+    // pointer when the sentence reads complete without it, or link the doc
+    // when it is in this repository, by its path rather than such a title.
+    const files = trackedFiles(...CLEANED.map(({ path }) => path));
+    expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
+  });
+});

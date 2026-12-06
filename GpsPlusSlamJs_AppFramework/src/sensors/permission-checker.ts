@@ -642,7 +642,7 @@ export async function requestAllPermissions(): Promise<PermissionCheckResult> {
     result.orientation = await requestOrientationPermission();
   }
 
-  // Request geolocation LAST (D6 item 2, 2026-06-16 RecorderApp user feedback):
+  // Request geolocation LAST:
   // ask the AR essentials (WebXR/depth, camera) first, then orientation, and
   // prompt for Location/GPS at the end so it doesn't interrupt the AR+camera
   // flow. The recorder's permission rows mirror this order in index.html.

@@ -5,10 +5,7 @@
 The frame recorder's phone-readable summary and its paste-able export.
 Pure text and data; the overlay, the Copy (`navigator.clipboard.writeText`)
 and Download buttons and the selectable fallback box are the globe lab's
-(PERF-1). Globe zoom performance plan
-the globe zoom frame hitches performance plan
-§4.1 "Usable on a phone" and "The export"; DEC-PERF-1 (the phone is the
-measurement device), DEC-PERF-3 (the target).
+The phone is the measurement device.
 
 ## Public API
 
@@ -49,7 +46,7 @@ measurement device), DEC-PERF-3 (the target).
 - **Why `pooled`:** a warm run that meets the target has at most 5 frames
   over 33 ms, so one run rarely reaches the 5-hitch-frame minimum; the
   sweep's runs pooled can. Per-run causes only show variation.
-- **Size (plan §4.1: about 5-10 KB, to paste from a phone).** Measured on a
+- **Size (about 5-10 KB, to paste from a phone).** Measured on a
   synthetic quick sweep (12 runs, 8 event kinds, a full device block):
   6.4 KB when no run has a supported cause, 13.3 KB when every run has
   three supported causes and every worst frame three events. The test

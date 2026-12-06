@@ -2,9 +2,7 @@
  * Redux slice for AR tracking state.
  *
  * Replaces the original `TrackingStateManager` class (formerly
- * `ar/tracking-state.ts`) — see
- * docs/2026-05-13-tracking-state-slice-port-plan.md and the
- * P2 step 2 entry of docs/2026-05-07-csharp-features-not-yet-ported.md.
+ * `ar/tracking-state.ts`).
  *
  * Every field of the manager class was pure logical state (Bucket A in the
  * survey), so it is modelled as a reducer + selectors. The transient
@@ -299,9 +297,8 @@ export function selectLastRestartedPayload(
 
 /**
  * Selector for the last `DeviceOrientation` captured alongside a valid
- * AR pose. Used by the §4.3 compass / alignment heading cross-check in
- * the tracking-quality reporter (see
- * docs/2026-05-16-tracking-quality-metrics-plan.md).
+ * AR pose. Used by the compass / alignment heading cross-check in the
+ * tracking-quality reporter.
  *
  * Returns `null` before any pose has been received and after
  * `resetTracking` clears the slice.

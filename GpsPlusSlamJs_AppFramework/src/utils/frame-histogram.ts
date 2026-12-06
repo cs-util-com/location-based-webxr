@@ -1,7 +1,6 @@
 /**
  * Whole-run frame-interval statistics: a fixed-bin histogram for the
- * percentiles and exact cumulative counters for the hitch thresholds
- * (globe zoom performance plan 2026-10-03-2017, §4.1, PERF-0).
+ * percentiles and exact cumulative counters for the hitch thresholds.
  *
  * A recorder run is 10,000-26,000 frames (about 3 minutes at 60-144 Hz),
  * which the live 300-frame ring (`frame-times.ts`) cannot hold; this holds
@@ -13,12 +12,12 @@
 import { nearestRank } from './percentile.js';
 
 /**
- * The hitch thresholds the plan reports every verdict at (§4.3): 33, 50 and
- * 100 ms. A parameter of {@link createFrameHistogram}; this is its default.
+ * The hitch thresholds every verdict is reported at: 33, 50 and 100 ms. A
+ * parameter of {@link createFrameHistogram}; this is its default.
  */
 export const FRAME_HITCH_THRESHOLDS_MS: readonly number[] = [33, 50, 100];
 
-/** Bin width, ms (plan §4.1: 0.25 ms bins up to 1 s). */
+/** Bin width, ms: 0.25 ms bins up to 1 s. */
 const DEFAULT_BIN_MS = 0.25;
 /** Where the bins end and the one overflow bin begins, ms. */
 const DEFAULT_RANGE_MS = 1000;

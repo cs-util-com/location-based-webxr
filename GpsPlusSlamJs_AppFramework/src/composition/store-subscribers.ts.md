@@ -103,9 +103,9 @@ Covered by `store-subscribers.test.ts` (52 test cases):
 - Alignment matrix: applied when present, updates fused markers, skipped when gpsData null
 - GPS event visualization: sets zero ref, incremental marker addition, skips incomplete data
 - Orbit target auto-follow: calls onNewGpsPosition with coordinates, last event with multiple, safe when callback absent (Risk R9)
-- Map overlay centering (2026-07-06 fused-dot Slice B): centers on the rendered `MapData.userPosition` (fused ≠ raw when aligned), on the raw fix without alignment, on the raw fix for a render-less overlay; handles null overlay gracefully, skips empty positions
+- Map overlay centering: centers on the rendered `MapData.userPosition` (fused ≠ raw when aligned), on the raw fix without alignment, on the raw fix for a render-less overlay; handles null overlay gracefully, skips empty positions
 - Map overlay rendering: full `MapData` snapshot per store change (raw path, fused path recomputed per matrix — snaps, empty when matrix/zeroRef missing —, alignment-snapshot GPS coords, `userHeadingDeg` wiring), safe when `render` absent; a **throwing** `render` is contained (centering still runs, nothing escapes the listener)
-- `showAccuracySpheres` flag (rec31 §3): flag on → forwards `{ horizontal, vertical }` from `latLongAccuracy`/`altitudeAccuracy`; flag off/default → forwards `undefined`; partial accuracy fields preserved (e.g. `altitudeAccuracy` missing → `vertical: undefined`)
+- `showAccuracySpheres` flag: flag on → forwards `{ horizontal, vertical }` from `latLongAccuracy`/`altitudeAccuracy`; flag off/default → forwards `undefined`; partial accuracy fields preserved (e.g. `altitudeAccuracy` missing → `vertical: undefined`)
 - Hidden map overlay: no rebuild and no centering over GPS ticks while `isVisible()` is false (markers and snapshots still run); `refreshMap()` after show rebuilds once with the latest data and centers, redraws even on a memo hit, does nothing while hidden; per-tick redraws resume once visible
 - Fresh counter: each `wireStoreSubscribers()` call starts from 0
 

@@ -9,8 +9,6 @@
  * NOTE: The library (`gps-plus-slam-js`) exports `LatLong` which uses
  * `lon` (not `lng`). These two types are intentionally distinct —
  * `GpsCoord` uses Leaflet's `lng` convention for UI/map code.
- *
- * @see 2026-03-03-code-review-inline-type-duplication.md Finding #3
  */
 
 /** A GPS coordinate using the Leaflet convention (lat/lng). */

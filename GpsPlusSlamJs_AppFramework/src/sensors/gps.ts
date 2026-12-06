@@ -42,8 +42,8 @@ let orientationHandler: ((event: DeviceOrientationEvent) => void) | null = null;
 /**
  * Start watching GPS position.
  * Idempotent: clears any existing watch before starting a new one
- * (Issue 4, 2026-02-27 user feedback — prevents watch leaks when
- * transitioning from warm-up to recording watch).
+ * (prevents watch leaks when transitioning from warm-up to recording
+ * watch).
  */
 export function startGpsWatch(
   onPosition: GpsCallback,

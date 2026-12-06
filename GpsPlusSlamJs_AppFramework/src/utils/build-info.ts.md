@@ -2,14 +2,12 @@
 
 ## Purpose
 
-The single reader of an app's build stamp: the five constants a Vite
-`define` block injects at build time (commit, app / library / framework
-versions, build time). Moved here from the RecorderApp on 2026-09-28, when
-the Tour Viewer's troubleshooting recording started writing a `session.json`
-of its own
-(authoring recording plan
-§7a, M1a review finding 2): the names are a contract between the build and
-this reader, so they have one reader. The build half is
+The single reader of an app's build stamp: the five constants a Vite `define`
+block injects at build time (commit, app / library / framework versions, build
+time). Moved here from the RecorderApp on 2026-09-28, when the Tour Viewer's
+troubleshooting recording started writing a `session.json` of its own: the names
+are a contract between the build and this reader, so they have one reader. The
+build half is
 [`scripts/build-metadata-define.mjs`](../../scripts/build-metadata-define.mjs.md).
 
 Deep import only: `gps-plus-slam-app-framework/utils/build-info` (not on the

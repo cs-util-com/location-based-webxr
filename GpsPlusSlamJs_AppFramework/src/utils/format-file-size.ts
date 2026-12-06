@@ -3,8 +3,6 @@
  *
  * Converts byte counts to human-readable file size strings (B, KB, MB, GB).
  * Used by session summary to display ZIP file statistics.
- *
- * @see 2026-02-06 User Feedback Issue #3: ZIP stats on summary screen
  */
 
 const UNITS = ['B', 'KB', 'MB', 'GB'] as const;

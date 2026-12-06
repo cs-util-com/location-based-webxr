@@ -242,7 +242,7 @@ function resolveProbeSize(
  * rejects, and throws {@link ArchiveLimitError} (`archive-bytes`) when the
  * archive is larger than `maxArchiveBytes`: checked from the HEAD's size
  * BEFORE the GET is sent, from the 206's total before any range read, and
- * while a range-ignoring host's 200 body streams (K0 of the tour kit plan).
+ * while a range-ignoring host's 200 body streams.
  */
 export async function probeRemote(
   url: string,

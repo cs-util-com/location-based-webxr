@@ -583,7 +583,7 @@ describe('permission-checker', () => {
     });
 
     /**
-     * Why this test matters (D6 item 2, 2026-06-16 RecorderApp user feedback):
+     * Why this test matters:
      * the permission prompts must be requested AR-essentials-first with
      * Location/GPS LAST — testers found GPS interrupting the AR+camera flow
      * confusing. This locks the request order: WebXR → Camera → Geolocation
@@ -847,12 +847,11 @@ describe('permission-checker', () => {
   });
 
   /**
-   * Tests for subscribePermissionChanges — the recorder app must learn
-   * about out-of-band permission flips (user toggling location in browser
-   * settings) without a page reload. See
-   * docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md
-   * (Issue 2). The subscription wires the PermissionStatus `'change'` event
-   * plus `document.visibilitychange` / `window.focus` fallbacks.
+   * Tests for subscribePermissionChanges: the recorder app must learn about
+   * out-of-band permission flips (user toggling location in browser settings)
+   * without a page reload. The subscription wires the PermissionStatus
+   * `'change'` event plus `document.visibilitychange` / `window.focus`
+   * fallbacks.
    */
   describe('subscribePermissionChanges', () => {
     // A minimal `PermissionStatus` fake. The production code attaches a

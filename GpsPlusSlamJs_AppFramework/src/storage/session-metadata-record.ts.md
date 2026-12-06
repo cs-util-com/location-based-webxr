@@ -12,9 +12,7 @@ Two apps write it: the Recorder (at Stop) and the Tour Viewer's
 troubleshooting recording (at "Save the recording"). It moved here from
 `GpsPlusSlamJs_RecorderApp/src/recording/` on 2026-09-28 for that reason
 (shared behaviour has one implementation), with the build info
-injected instead of read from the Recorder's `utils/build-info`. Plan:
-the tour viewer authoring recording anchoring and editing plan
-§3.1, decision 2 of M1a.
+injected instead of read from the Recorder's `utils/build-info`.
 
 ## Public API
 
@@ -57,8 +55,7 @@ the tour viewer authoring recording anchoring and editing plan
   `synthetic-qr` (a scanned code's vote, up to 30 m along the code's face,
   where nobody walked) or with any stamp the core's `gpsPointSourceOf` does not
   know is left out; no stamp means a device fix. Both apps store votes as GPS
-  samples (Tour Viewer authoring plan 2026-09-28-0953, M2e milestone review
-  #8), so without this a tour landed on map cells it never touched.
+  samples, so without this a tour landed on map cells it never touched.
 - **`actionCount` is the GPS sample count**, which is what it has always been
   (votes included).
   The name suggests the action log; it does not mean that, and a test pins it so

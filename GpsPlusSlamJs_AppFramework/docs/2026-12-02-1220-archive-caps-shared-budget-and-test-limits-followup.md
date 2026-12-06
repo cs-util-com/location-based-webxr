@@ -1,6 +1,6 @@
 # Archive caps: one budget per recording load, and caps tests on kilobytes - followup
 
-Status: open. Filed 2026-12-02 from the review of the change that put every
+Status: open. Filed 2026-12-02, from the review of the change that put every
 read of a user-picked zip under the archive caps (see
 `2026-10-04-0529-recorder-recording-readers-uncapped-followup.md`, now done).
 Both items are improvements, not defects, so they were not folded into that

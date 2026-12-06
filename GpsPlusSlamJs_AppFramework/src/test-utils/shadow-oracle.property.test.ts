@@ -1,6 +1,5 @@
 /**
- * Property tests for the analytic shadow oracle (W4 AR shadows plan
- * 2026-09-26-0549, M1).
+ * Property tests for the analytic shadow oracle.
  *
  * Why this file matters: the unit tests pin a handful of hand-computed
  * answers; these hold the oracle's THREE views of one shadow (the ray test,

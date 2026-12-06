@@ -1,6 +1,5 @@
 /**
- * The framework's one nearest-rank percentile (globe zoom
- * performance plan 2026-10-03-2017, PERF-0).
+ * The framework's one nearest-rank percentile.
  *
  * Three private copies used to carry this rule: the AR sun check's spread,
  * OsmDemo's frame-time ring and QrTrackingDemo's pipeline timings. They

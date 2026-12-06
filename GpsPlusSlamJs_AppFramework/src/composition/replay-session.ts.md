@@ -16,7 +16,7 @@ build on it; an app adds its own layers through `wireLayers`. It lives in
   - `options.actions: ReplayAction[]` — the already-loaded recorded action list.
     The loader stays a consumer concern; for a current-era zip use the framework's
     `loadActionsFromZip` (storage/zip-reader). The framework does **not** migrate
-    old-era recordings (dependency direction — see the 2026-05-19 loader doc).
+    old-era recordings (dependency direction).
   - `options.container: HTMLElement` — receives the desktop replay canvas.
   - `options.store?: SlamAppStore<ReducersMapObject>`: defaults to a fresh
     framework store with `NullStorageBackend` and `enableDevChecks:false`

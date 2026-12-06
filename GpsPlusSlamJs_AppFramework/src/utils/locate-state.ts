@@ -2,11 +2,11 @@
  * What a "my location" button says, what each failure's fix is, and one
  * request for a position: the behaviour every locate button shares.
  *
- * WHY IT LIVES HERE. It began as the OSM demo's `locate-state.ts`; the
- * globe lab's pin (round-2 plan 2026-09-26-2055 M3g) needed the same
- * contract, and the shared-helper rule gives shared behaviour one home. The OSM demo
- * imports the labels and the mapping from here; its Leaflet control is
- * still its own (it asks Leaflet, not the browser, for the position).
+ * WHY IT LIVES HERE. It began as the OSM demo's `locate-state.ts`; the globe
+ * lab's pin needed the same contract, and the shared-helper rule gives shared
+ * behaviour one home. The OSM demo imports the labels and the mapping from
+ * here; its Leaflet control is still its own (it asks Leaflet, not the browser,
+ * for the position).
  *
  * WHY THE STATES ARE SPLIT THIS FINELY. Geolocation fails in three ways with
  * three different remedies: `denied` is fixed in browser settings, `timeout` by

@@ -1,7 +1,5 @@
 /**
- * Tests for the recorder's phone-readable summary and its export (globe
- * zoom performance plan 2026-10-03-2017, §4.1 "Usable on a phone" and
- * "The export"; DEC-PERF-1, DEC-PERF-3).
+ * Tests for the recorder's phone-readable summary and its export.
  *
  * Why this file matters: the owner runs the recorder on a PHONE and reads
  * the summary at phone width, then pastes the export into a chat. The
@@ -235,8 +233,8 @@ describe('buildFrameExport', () => {
     expect((e.device['ua'] as string).length).toBeLessThanOrEqual(500);
   });
 
-  // The plan's paste budget (§4.1: about 5-10 KB): a quick sweep is 12
-  // runs; each with eight event kinds and the 20 worst frames overall.
+  // The paste budget (about 5-10 KB): a quick sweep is 12 runs; each with eight
+  // event kinds and the 20 worst frames overall.
   it('fits a quick sweep of 12 runs in 10 KB', () => {
     const kinds = [
       'e-step',

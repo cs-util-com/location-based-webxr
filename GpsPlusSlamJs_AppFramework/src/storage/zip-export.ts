@@ -32,8 +32,6 @@ const log = createLogger('ZipExport');
 /**
  * Result of a ZIP export operation.
  * Provides the blob and metadata for share + summary display.
- *
- * @see 2026-02-06 User Feedback Issue #2 (Share) and Issue #3 (ZIP Stats)
  */
 export interface ZipExportResult {
   /** The ZIP blob ready for download or sharing */
@@ -69,8 +67,6 @@ export type ZipContributorAddFile = (
  *    this by routing every `addFile` call through the prefix).
  *  - Tolerate an empty source (e.g. a session with no ref points) by
  *    returning `0` instead of throwing.
- *
- * @see 2026-05-03-appframework-vs-recorderapp-boundary-analysis.md — Iter 2.
  */
 export interface ZipExportContributor {
   /** Top-level subdirectory inside the ZIP (no leading or trailing `/`). */

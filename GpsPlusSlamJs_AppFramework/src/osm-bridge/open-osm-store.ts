@@ -2,11 +2,11 @@
  * Opens the browser's persistent OSM tile store: the OPFS directory every
  * reader and writer of the cache shares, or `undefined` when there is none.
  *
- * WHY HERE. OsmDemo's worker and the globe's arrival prefetch opened it
- * through OsmDemo's `osm-tile-cache.ts`; the globe's city (globe city plan
- * 2026-10-05-0040 §14, the Osm library's second consumer) is a third reader,
- * and an app's module was the wrong home for storage glue three callers
- * share. It sits beside the store and the directory it opens.
+ * WHY HERE. OsmDemo's worker and the globe's arrival prefetch opened it through
+ * OsmDemo's `osm-tile-cache.ts`; the globe's city (the Osm library's second
+ * consumer) is a third reader, and an app's module was the wrong home for
+ * storage glue three callers share. It sits beside the store and the directory
+ * it opens.
  *
  * @see open-osm-store.ts.md
  */

@@ -18,7 +18,6 @@
  * over many recordings wants "left untouched", not an exception per file.
  *
  * @see ./zip-coverage-embed.ts.md
- * @see the progressive map browser indexing and backfill followup (B3)
  */
 
 import { type FileEntry } from '@zip.js/zip.js';

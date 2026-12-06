@@ -1,6 +1,5 @@
 /**
- * Tests for the analytic shadow oracle (W4 AR shadows plan 2026-09-26-0549,
- * M1).
+ * Tests for the analytic shadow oracle.
  *
  * Why this file matters: the M2 pixel page asserts "dark inside the shadow,
  * clear outside it", and that assertion is only as good as the oracle that

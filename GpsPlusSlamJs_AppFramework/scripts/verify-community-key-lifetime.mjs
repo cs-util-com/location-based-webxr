@@ -7,9 +7,7 @@
  * `gps-plus-slam-js` dependency and asserts its remaining lifetime falls
  * inside the acceptable band (default 300-380 days). Closes the
  * "no core release for >12 months but framework keeps releasing" edge
- * case from
- * the community key resign cross repo issue
- * §3.6.
+ * case.
  *
  * No `NPM_SIGNING_PRIVATE_KEY` needed — this only reads the constant and
  * inspects its `exp` claim. Signature validity is already covered by the

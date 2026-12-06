@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`. Mirrors the library harness 1:1, per the bench-infra plan.
+Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`. Mirrors the library harness 1:1.
 
 ## Public API (config exports)
 
 - `test.benchmark.include` — globs for benchmark files (`src/**/*.bench.ts`). Note this does NOT match the pre-existing env-gated `*.bench.test.ts` wall-clock tests — those are plain vitest tests run via `test:unit` with `BENCH=1` and are unrelated to this harness.
-- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, and nothing read the old JSON (harness-majors plan M1b, 2026-09-07).
+- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, and nothing read the old JSON.
 
 ## Invariants & assumptions
 
@@ -25,8 +25,6 @@ pnpm bench:watch     # interactive watch mode
 ## Related
 
 - [vitest.config.ts](vitest.config.ts) — main test config
-- the bench infra plan - the plan this harness implements
-- the vitest bench integration plan - the library harness this replicates
 
 ## Tests
 

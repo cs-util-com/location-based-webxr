@@ -70,7 +70,7 @@ run and is what surfaced the tie-slack defect above.
   - **The cross-check now exists** and lives where it had to —
     the private investigation package,
     the only package that may reach the core's internals (this one may
-    **not**, IP-protection audit §9). It runs in that project's fast
+    **not**, for IP protection). It runs in that project's fast
     regression gate.
   - **It found that "the two agree" is true only on well-formed input**, and
     the earlier wording here overstated it. On 500 seeded sweeps with finite

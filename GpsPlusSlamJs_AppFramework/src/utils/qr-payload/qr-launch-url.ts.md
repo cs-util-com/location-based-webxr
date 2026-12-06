@@ -7,8 +7,7 @@ the launch URL whose printed QR code scans from the furthest away."
 Generates every strategy the 2026-07-05 payload benchmark validated, costs
 each with the oracle-locked [qr-size-estimator](qr-size-estimator.ts.md),
 and returns the sparsest (fewest QR bits at the chosen EC level; ties go
-to the more human-readable form). Results doc:
-the qr payload compression benchmark results.
+to the more human-readable form).
 
 ## Public API
 
@@ -72,7 +71,7 @@ const svg = await QRCode.toString(plan.url, {
 });
 ```
 
-## extraQuery (QR-pose plan 2026-08-25)
+## extraQuery
 
 - `options.extraQuery` prints extra query params (e.g. the per-code
   discriminator `{ c: '2' }`) into every candidate BEFORE size estimation,
