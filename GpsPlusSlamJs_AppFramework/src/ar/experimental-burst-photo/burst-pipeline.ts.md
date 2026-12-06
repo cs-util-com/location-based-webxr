@@ -42,7 +42,10 @@ alone. The measured answer is in the findings doc next to the plan.
 3. Exposure gains and the drizzle merge on all channels, holes filled from
    the bicubic upscale of the reference. A frame placed `none` (no peak,
    no seed) is left out at weight 0: at the identity it would lay a ghost
-   over the result.
+   over the result. A frame placed `seed` (weak peak, the pose seed kept)
+   keeps full weight: a weak peak mostly means a low-contrast window,
+   where a misplacement costs little, and it is one frame among the
+   image-placed ones. The sweep's pose-only rows bound what it can cost.
 4. Optional unsharp mask.
 
 ## Invariants & assumptions

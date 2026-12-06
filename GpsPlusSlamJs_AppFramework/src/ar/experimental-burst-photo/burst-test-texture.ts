@@ -41,6 +41,10 @@ function textureAt(x: number, y: number, phaseShift = 0): number {
   return v;
 }
 
+function noiseNeedsRng(): number {
+  throw new RangeError('renderTexture: noiseSigma > 0 needs a seeded rng');
+}
+
 /**
  * A `width` x `height` one-channel frame whose pixel centre p shows the
  * texture at `toScene(p)`, plus optional Gaussian noise from `rng`.
@@ -53,11 +57,7 @@ export function renderTexture(
 ): FloatImage {
   const img = createFloatImage(width, height, 1);
   const sigma = options.noiseSigma ?? 0;
-  const rng = options.rng;
-  if (sigma > 0 && !rng) {
-    throw new RangeError('renderTexture: noiseSigma > 0 needs a seeded rng');
-  }
-  const draw = rng ?? (() => 0);
+  const draw = options.rng ?? noiseNeedsRng;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const [sx, sy] = applyTransform(
