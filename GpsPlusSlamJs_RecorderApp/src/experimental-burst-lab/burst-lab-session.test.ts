@@ -28,6 +28,8 @@ function grab(timeMs: number): LabGrab {
 function harness(
   options: {
     xr?: 'none' | 'unsupported' | 'rejects';
+    /** session.end() rejects without firing 'end'. */
+    endRejects?: boolean;
     settings?: LabSettings;
   } = {}
 ) {
@@ -44,6 +46,9 @@ function harness(
   const session: XrSessionLike = {
     end: () => {
       ended++;
+      if (options.endRejects) {
+        return Promise.reject(new Error('session already gone'));
+      }
       for (const l of endListeners) l();
       return Promise.resolve();
     },
@@ -184,5 +189,33 @@ describe('the burst lab session', () => {
     expect(h.results).toHaveLength(0);
     expect(h.statuses.at(-1)?.[0]).toMatch(/ended before the burst/);
     expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: the async-UI rule. A session.end() that rejects
+  // fires no 'end' event, so without a catch the page would stay in
+  // running (or capturing) with a dead session, and Start AR would try to
+  // end it again forever. The error must be shown and the page reset.
+  it('shows a rejecting session end and returns to idle', async () => {
+    const h = harness({ endRejects: true });
+    await h.lab.toggle();
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.statuses.at(-1)).toEqual([
+      'Could not end AR: session already gone',
+      'error',
+    ]);
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('running');
+
+    const g = harness({ endRejects: true });
+    await g.lab.toggle();
+    g.lab.capture();
+    for (let i = 0; i < 61; i++) g.frame(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(g.states.at(-1)).toBe('idle');
+    expect(g.statuses.at(-1)?.[0]).toMatch(/Could not end AR/);
+    await g.lab.toggle();
+    expect(g.states.at(-1)).toBe('running');
   });
 });
