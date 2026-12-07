@@ -13,6 +13,7 @@ import type { FileEntry } from "@zip.js/zip.js";
 import {
   DecompressionBudget,
   readZipEntryBlob,
+  type ArchiveLimits,
 } from "gps-plus-slam-app-framework/storage";
 import { withCappedZipEntries } from "gps-plus-slam-app-framework/storage/zip-reader";
 
@@ -46,39 +47,46 @@ export interface ZipBlobDirectory {
  * Reads the directory once and hands it to `use`: only the directory's
  * bytes are read, plus whatever `use` reads. Throws as
  * {@link zipBlobEntryNames} does. A File works as well as a built Blob.
+ * `directoryLimits` replaces the default directory caps (a recording's
+ * zip is listed under the framework's `RECORDING_DIRECTORY_LIMITS`).
  */
 export function withZipBlobDirectory<T>(
   blob: Blob,
   use: (directory: ZipBlobDirectory) => Promise<T>,
+  directoryLimits?: Pick<ArchiveLimits, "maxDirectoryBytes" | "maxEntries">,
 ): Promise<T> {
-  return withCappedZipEntries(blob, (entries) => {
-    const names: string[] = [];
-    const files = new Map<string, FileEntry>();
-    for (const e of entries) {
-      if (e.directory) continue;
-      names.push(e.filename);
-      if (!files.has(e.filename)) files.set(e.filename, e);
-    }
-    // One budget for every read of this directory: it bounds what the
-    // archive may inflate in total, not what each read may.
-    const budget = DecompressionBudget.forArchive(blob.size);
-    return use({
-      names,
-      sizeOf: (name) => files.get(name)?.uncompressedSize,
-      read: (name, maxEntryBytes) => {
-        const entry = files.get(name);
-        if (entry === undefined) {
-          return Promise.reject(new Error(`the zip carries no ${name}`));
-        }
-        return readZipEntryBlob(
-          entry,
-          budget,
-          "application/octet-stream",
-          maxEntryBytes,
-        );
-      },
-    });
-  });
+  return withCappedZipEntries(
+    blob,
+    (entries) => {
+      const names: string[] = [];
+      const files = new Map<string, FileEntry>();
+      for (const e of entries) {
+        if (e.directory) continue;
+        names.push(e.filename);
+        if (!files.has(e.filename)) files.set(e.filename, e);
+      }
+      // One budget for every read of this directory: it bounds what the
+      // archive may inflate in total, not what each read may.
+      const budget = DecompressionBudget.forArchive(blob.size);
+      return use({
+        names,
+        sizeOf: (name) => files.get(name)?.uncompressedSize,
+        read: (name, maxEntryBytes) => {
+          const entry = files.get(name);
+          if (entry === undefined) {
+            return Promise.reject(new Error(`the zip carries no ${name}`));
+          }
+          return readZipEntryBlob(
+            entry,
+            budget,
+            "application/octet-stream",
+            maxEntryBytes,
+          );
+        },
+      });
+    },
+    directoryLimits,
+  );
 }
 
 /** The entry `name`'s bytes. Throws, naming it, when the zip lacks it. */

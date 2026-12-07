@@ -26,6 +26,7 @@ import { resolveArchiveLimits } from "gps-plus-slam-app-framework/storage/archiv
 import { DEPTH_SAMPLE_ACTION_TYPE } from "gps-plus-slam-app-framework/storage/depth-sample-codec";
 import {
   isActionEntryName,
+  RECORDING_DIRECTORY_LIMITS,
   withCappedZipEntries,
 } from "gps-plus-slam-app-framework/storage/zip-reader";
 import { interpolatingMedian } from "gps-plus-slam-app-framework/utils/median";
@@ -164,8 +165,10 @@ class Refusal extends Error {
 
 /**
  * Read `file` (a recorder zip) into the trainer's inputs, or say in words
- * why it cannot be trained. `limits` tightens the archive caps (tests;
- * the defaults are the framework's). The zip is read lazily: its
+ * why it cannot be trained. `limits` tightens the archive caps (tests).
+ * The defaults are the framework's, with a recording's directory caps
+ * (`RECORDING_DIRECTORY_LIMITS`, the replay path's): a recording holds one
+ * entry per action and per image, past the tour default within an hour. The zip is read lazily: its
  * directory, `session.json` and the action stream, never a photo.
  * `onProgress` hears how many text entries are read of a total known
  * before the first: (0, total) first, then one step per entry, ending at
@@ -181,7 +184,10 @@ export async function readSplatInputs(
   // Outside the refusals on purpose: a cap of 0 or NaN is a configuration
   // mistake that throws, not a bad file. One budget serves every read of
   // this archive, bounding what it may inflate in total.
-  const limits = resolveArchiveLimits(options.limits);
+  const limits = resolveArchiveLimits({
+    ...RECORDING_DIRECTORY_LIMITS,
+    ...options.limits,
+  });
   const budget = DecompressionBudget.forArchive(file.size, limits);
   try {
     return {
@@ -645,15 +651,20 @@ function asSentence(reason: string): string {
  * The photos `entries` of the recording, in the order given, read through
  * one pass over the zip's directory. Rejects, naming it, when an entry is
  * missing; the archive's decompression budget bounds what the reads may
- * inflate together.
+ * inflate together. The directory is listed under the recording's caps,
+ * as in `readSplatInputs`.
  */
 export function readRecordingPhotos(
   recording: Blob,
   entries: readonly string[],
 ): Promise<Blob[]> {
-  return withZipBlobDirectory(recording, async (dir) => {
-    const out: Blob[] = [];
-    for (const name of entries) out.push(await dir.read(name));
-    return out;
-  });
+  return withZipBlobDirectory(
+    recording,
+    async (dir) => {
+      const out: Blob[] = [];
+      for (const name of entries) out.push(await dir.read(name));
+      return out;
+    },
+    RECORDING_DIRECTORY_LIMITS,
+  );
 }
