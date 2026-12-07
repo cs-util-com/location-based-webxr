@@ -326,8 +326,7 @@ describe('image-capture', () => {
       // time domain as every other per-frame stream (e.g. depth samples, which
       // use `performance.timeOrigin + time`). Using Date.now() instead would
       // introduce sub-frame drift, breaking precise alignment between images
-      // and the AR pose captured in the same frame. See depth-sampler.ts and
-      // 2026-04-18-recorder-app-code-audit.md.
+      // and the AR pose captured in the same frame. See depth-sampler.ts.
       manager = new ImageCaptureManager(mockCanvas, mockCallbacks);
       manager.start();
 
@@ -502,7 +501,7 @@ describe('image-capture', () => {
     });
 
     /**
-     * Why this test matters (User Feedback - Black Images):
+     * Why this test matters (black images):
      * Users reported that captured images are all black on their phone.
      * This can happen when the WebGL context hasn't composited the frame yet.
      * A suspiciously small blob (< 5KB) likely indicates a black/empty image
@@ -863,7 +862,7 @@ describe('image-capture', () => {
       });
 
       /**
-       * Why this test matters (field-drop audit):
+       * Why this test matters:
        * resolutionDivisor was folded into ImageCaptureConfig so the whole user
        * image-options section flows through startImageCapture as one object
        * instead of a bolted-on positional parameter. The default must be 1

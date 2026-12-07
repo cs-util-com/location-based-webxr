@@ -1,6 +1,6 @@
 /**
- * The lock counts of one stream of fused QR pose results (QR near-frontal
- * pose plan): how many were stable, why the rest were not, and which
+ * The lock counts of one stream of fused QR pose results: how
+ * many were stable, why the rest were not, and which
  * were re-reads. The QR demo's `?qrperf` report and the TourViewer's debug
  * readout count by this one rule. See qr-fused-pose-tally.ts.md.
  */

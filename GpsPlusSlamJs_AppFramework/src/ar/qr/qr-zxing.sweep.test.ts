@@ -894,7 +894,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'corner order from the finder patterns (plan 2026-09-23-2314)',
+    'corner order from the finder patterns',
     () => {
       // The detector's corners are emulated: the true corners, nudged by up to
       // 1 px and rounded (the phone reports whole pixels ~2 px from zxing's),
@@ -927,7 +927,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'walks: today vs the multi-view prototype (plan 2026-09-23-2314)',
+    'walks: today vs the multi-view prototype',
     async () => {
       // SLAM error on the poses the solvers see: none, a
       // level below the earlier two, the earlier two, and a drift.
@@ -1039,7 +1039,7 @@ describe.runIf(RUN)('QR zxing sweep (opt-in, QR_SWEEP=1)', () => {
   );
 
   it(
-    'per candidate: today vs removing the invalid root (plan 2026-09-23-2314)',
+    'per candidate: today vs removing the invalid root',
     async () => {
       const rows: CandidateRow[] = [];
       for (const c of candidateCases()) {

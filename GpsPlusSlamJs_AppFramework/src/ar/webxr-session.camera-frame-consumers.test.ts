@@ -192,7 +192,7 @@ describe('registerCameraFrameConsumer', () => {
     document.body.innerHTML = '';
   });
 
-  // Why: the plan's acceptance test. QR's captures and detects must be the
+  // Why: QR's captures and detects must be the
   // same frames with or without the matcher, or QR tuning silently shifts.
   it('leaves QR capture and detect counts unchanged', async () => {
     const without = await scriptedSession(false);

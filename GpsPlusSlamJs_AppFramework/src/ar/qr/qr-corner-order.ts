@@ -1,7 +1,6 @@
 /**
  * Canonical QR corner order (TL, TR, BR, BL of the SYMBOL) from the image,
- * whatever order the detector reported (QR near-frontal pose plan
- * 2026-09-23-2314; "Cause A" of 2026-06-20-0030). See
+ * whatever order the detector reported. See
  * qr-corner-order.ts.md.
  *
  * A QR symbol has a finder pattern at three of its corners (TL, TR, BL); the

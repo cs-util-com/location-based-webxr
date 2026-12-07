@@ -1,5 +1,5 @@
 /**
- * QR tracking controller, from the QR-code detection & tracking plan.
+ * QR tracking controller.
  *
  * The orchestration "brain" of the demonstrator, reusable across apps: it wires
  * a {@link QrFrontEnd} → level-file fetch → pose solve → the
@@ -90,16 +90,15 @@ export interface QrDetectionEvent {
   /**
    * The intrinsics of the exact buffer the corners came from (what
    * `getIntrinsics(image)` returned for the solve). The fused QR window
-   * re-solves the corners of several detections jointly and needs them
-   * (QR near-frontal pose plan). Required, so a producer cannot
+   * re-solves the corners of several detections jointly and needs them.
+   * Required, so a producer cannot
    * silently leave the fused path.
    */
   readonly intrinsics: CameraIntrinsics;
   /**
    * Where the corners' order came from (the front end's
    * `QrDetection.orderSource`), when it says. The fused window ignores a
-   * `native` detection of a code whose order is known (QR near-frontal
-   * pose plan).
+   * `native` detection of a code whose order is known.
    */
   readonly orderSource?: CornerOrderSource;
   /** Decoded payload (text/URL) — the marker key. */
@@ -161,8 +160,8 @@ export interface QrTrackingControllerConfig {
   resolveSizeM?: (text: string, level: QrLevel) => number | null;
   /**
    * Resolve the STABLE world pose for the vote — e.g. the fused pose,
-   * `createFusedQrPoseSource(...).resolve(text)` (QR near-frontal pose plan;
-   * the TourViewer and the QR demo, and the recorder),
+   * `createFusedQrPoseSource(...).resolve(text)` (the TourViewer, the QR
+   * demo and the recorder),
    * or the older average
    * `selectStableQrPose(store.getState(), text)`. Returns `null` until the pose
    * has converged, which GATES the high-weight vote (the detection emission is
@@ -171,8 +170,7 @@ export interface QrTrackingControllerConfig {
    *
    * Ordering: the window this reads already includes this frame's detection -
    * fed by the `onDetection` emission above (the TourViewer, the demo) or,
-   * earlier still, by `onRawDetection` during the decode (the recorder). See
-   * the sliding-window stabilization design doc.
+   * earlier still, by `onRawDetection` during the decode (the recorder).
    */
   resolveStablePose?: (text: string) => Pose | null;
   /** Intrinsics for the exact frame buffer, or `null` if unavailable. */
@@ -218,8 +216,8 @@ export interface QrTrackingController {
   /** Stop tracking and reset to `idle` (clears the level cache). */
   reset(): void;
   /**
-   * Stop for good, e.g. at the end of an AR session (QR near-frontal pose
-   * plan): no new frame is taken, and a decode or level fetch still in
+   * Stop for good, e.g. at the end of an AR session: no new frame
+   * is taken, and a decode or level fetch still in
    * flight reaches no callback - no raw record, detection, vote, status,
    * lock or error. `reset()` alone cannot do this: a pending decode would
    * set its lock state again afterwards.
@@ -363,8 +361,6 @@ export function createQrTrackingController(
     // `qrPoseInCamera` derives from these pixels, so any later sample - after
     // the decode, or after the level fetch (a network round trip on a first
     // sighting) - anchored the code wherever the phone had moved to.
-    // QR perf plan 2026-09-23 closes
-    // the qr pose frame pairing followup
     const intrinsics = getIntrinsics(image);
     if (!intrinsics) {
       active = null;

@@ -10,7 +10,6 @@ views contradict each other (old recordings with mixed corner orders, a
 burst of bad frames), it falls back to today's averaged rotation.
 The tracker also runs the motion detector (`qr-motion.ts`), so a code
 that is moved or turned never has its stale views fused.
-(QR near-frontal pose plan 2026-09-23-2314.)
 
 ## Public API
 

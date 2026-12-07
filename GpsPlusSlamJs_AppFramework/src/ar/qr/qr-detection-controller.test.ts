@@ -148,7 +148,7 @@ describe('createQrDetectionController', () => {
   });
 
   it('records the pose and time of the FRAME, not of the moment the decode resolved', async () => {
-    // Why this test matters (QR perf plan 2026-09-23): the raw record is
+    // Why this test matters: the raw record is
     // solved later against its corners; a pose sampled after the async decode
     // would describe a different moment than the pixels.
     const capturePose: Pose = { position: [4, 5, 6], rotation: [0, 0, 0, 1] };
@@ -186,7 +186,7 @@ describe('createQrDetectionController', () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23): isBusy is the camera
+ * Why this test matters: isBusy is the camera
  * source's wantsFrame veto - true exactly while a detect is in flight, so the
  * session skips the GPU readback of a frame the scheduler would drop anyway.
  */

@@ -1,8 +1,6 @@
 # qr-frontend.ts
 
-**Purpose:** The detect+decode front-end behind a single `QrFrontEnd` —
-from the
-QR-code detection & tracking plan.
+**Purpose:** The detect+decode front-end behind a single `QrFrontEnd`.
 Native `BarcodeDetector` only; the OpenCV `QRCodeDetector` fallback was removed
 (the framework is now OpenCV-free).
 
@@ -15,21 +13,21 @@ Native `BarcodeDetector` only; the OpenCV `QRCodeDetector` fallback was removed
   chained one, what the chain would have picked - `agree`, `disagree` or `reject`); `RgbaImage = { data, width, height }`.
 - `BarcodeDetectorFrontEnd` — `new (detector: BarcodeDetectorLike, toSource?, orderCorners?)`; `orderCorners` (a `CornerOrderer`, returning `{ corners, source, audit? }`) defaults to the finder-pattern canonicalizer.
   Wraps native `BarcodeDetector`; `toSource` converts `RgbaImage` →
-  `ImageBitmapSource` (injectable for tests). The default wraps the frame in `ImageData` **without copying** when the array is plain-`ArrayBuffer`-backed (what `captureToRgba` returns, an owned copy already) and copies only otherwise, e.g. shared memory (QR perf plan 2026-09-23: the second ~3 MB copy per decode bought nothing). The rule itself lives once, in `../rgba-image-data.ts`, shared with the JPEG encoder.
+  `ImageBitmapSource` (injectable for tests). The default wraps the frame in `ImageData` **without copying** when the array is plain-`ArrayBuffer`-backed (what `captureToRgba` returns, an owned copy already) and copies only otherwise, e.g. shared memory (the second ~3 MB copy per decode bought nothing). The rule itself lives once, in `../rgba-image-data.ts`, shared with the JPEG encoder.
 - `createBarcodeDetectorFrontEnd(ctor?, toSource?)` — feature-detect factory (`toSource` overrides the default conversion, e.g. the QR demo's timed, copying pre-fix baseline); `null` when no
   `BarcodeDetector` constructor exists. There is **no OpenCV fallback** — the
-  caller must handle the unsupported-browser case (see the follow-up below).
+  caller must handle the unsupported-browser case (see the decoder fallback note below).
 - Supporting types: `DetectedBarcodeLike`, `BarcodeDetectorLike`,
   `ToImageBitmapSource`, `CornerOrderer`.
 
 ## Invariants & assumptions
 
-- **Symbol-ordered corners** (QR near-frontal pose plan 2026-09-23-2314):
+- **Symbol-ordered corners:**
   corners are emitted in pixel coordinates (top-left origin) in SYMBOL
   order (TL, TR, BR, BL of the printed code) whenever the finder patterns
   decide it (`qr-corner-order.ts`). The native detector on the test phone
-  reports IMAGE order (QR summary, runs 3-6), which turned the solved pose
-  in 90-degree steps ("Cause A"); `validateQuad` cannot catch that. When the
+  reports IMAGE order, which turned the solved pose in 90-degree steps
+  about the code's normal; `validateQuad` cannot catch that. When the
   image cannot tell, the code's chained order is used (at most
   500 ms between detections, a small roll, no jump of the centre), else the
   detector's. The `orderCorners` constructor argument replaces the
@@ -40,8 +38,7 @@ Native `BarcodeDetector` only; the OpenCV `QRCodeDetector` fallback was removed
   empty decoded text yield `null`.
 - **Interim posture is BarcodeDetector-only** (covers the Android-Chrome test
   devices). A pure-JS decoder fallback (zxing-wasm / jsQR / none) is its own
-  dependency decision — see
-  the qr decoder fallback followup.
+  dependency decision, not taken yet.
 
 ## Tests
 

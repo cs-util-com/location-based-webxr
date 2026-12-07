@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The **thin, geo-less RAW producer** for live QR detection (from the recorder
-live-QR plan, realized as "thin producer + shared derive-on-read consumer"). Per accepted
+The **thin, geo-less RAW producer** for live QR detection (a "thin
+producer + shared derive-on-read consumer" split). Per accepted
 decode it emits ONE `RawQrObservation` — raw corners + capture-time camera pose + projection + frame size
 
 - timestamp (+ the decode's `orderSource` when the front end says) — and nothing derived. No size measure, no PnP: those moved to
@@ -19,7 +19,7 @@ decode it emits ONE `RawQrObservation` — raw corners + capture-time camera pos
 - `QrDetectionControllerDeps` — injected: `detect(image)`,
   `getProjectionMatrix()`, `recordDetection(observation)` (the sink), `now?` (the scheduler's
   clock only), `minIntervalMs?` (default 0), `requiredLockCount?` (default 2), `onStatus?`.
-  `getCameraPose` was removed in QR perf plan 2026-09-23 - the pose comes with the frame.
+  There is no `getCameraPose`: the pose comes with the frame.
 - `QrScanStatus = 'idle' | 'scanning' | 'tracking'`; `RawObservationSink`.
 
 ## Invariants & assumptions

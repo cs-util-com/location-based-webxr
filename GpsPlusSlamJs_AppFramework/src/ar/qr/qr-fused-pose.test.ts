@@ -1,5 +1,5 @@
 /**
- * The fused QR pose window (QR near-frontal pose plan 2026-09-23-2314):
+ * The fused QR pose window:
  * which detections form the window, when the joint rotation may be
  * used (the joint-fit gate), when it falls back to today's averaging,
  * and that a tracker solves once per new window.

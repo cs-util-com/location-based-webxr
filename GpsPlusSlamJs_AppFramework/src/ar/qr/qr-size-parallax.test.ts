@@ -1,5 +1,5 @@
 /**
- * A QR code's printed size from parallax (QR size consensus plan).
+ * A QR code's printed size from parallax.
  *
  * Why these tests matter: a code whose size nobody stated is sized from how
  * its views line up as the camera moves - the tracker knows every camera

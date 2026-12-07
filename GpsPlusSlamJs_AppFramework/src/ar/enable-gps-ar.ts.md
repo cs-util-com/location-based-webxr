@@ -173,7 +173,6 @@ callback chaining, no double-stop during `disable()`, and the rollback path's
 
 ## Related
 
-- Plan: the threejs arbutton minimal ar example user feedback.
 - [webxr-session.ts](./webxr-session.ts) — `initAR`, `endARSession`,
   `isWebXRSupported`, `SessionFeatureOptions`.
 - [gps.ts](../sensors/gps.ts) — `startGpsWatch`, `startOrientationWatch`,
