@@ -22,16 +22,15 @@ world they only differ by the steady-state commit policy.
 This file implements **the bootstrap phase, the steady-state `'snap-every-tick'`
 mode with its distance-scaled threshold gate, the `'snap-when-offscreen'` mode
 gate (with a one-time initial-placement exemption for `skipBootstrap` anchors),
-and re-bootstrap on external move**. Since the anchor set, the steady-state
-commit gate is not its own: the anchor is a position member of its
-`arWorldGroup`'s anchor set
+and re-bootstrap on external move**. The steady-state commit gate is not the
+anchor's own: the anchor is a position member of its `arWorldGroup`'s anchor set
 ([`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md)), which decides when
 its target lands. Floor-Y correction is not implemented. The `floorY`,
 `angleThresholdInDegrees` and `heightAboveGround` options that used to be
-accepted for it were never read and were removed 2026-09-04 (simplify loop; a
-MAJOR by semver, shipped in 1.24.0 as a MINOR, in lock-step with
-`gps-plus-slam-js` 1.24.0): an accepted-but-ignored option is a promise the code
-does not keep, and no consumer passed any of the three.
+accepted for it were never read and are gone (a MAJOR by semver, shipped in
+1.24.0 as a MINOR, in lock-step with `gps-plus-slam-js` 1.24.0): an
+accepted-but-ignored option is a promise the code does not keep, and no consumer
+passed any of the three.
 
 ## Public API
 

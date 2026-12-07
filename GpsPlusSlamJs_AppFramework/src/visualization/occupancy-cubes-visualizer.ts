@@ -1,12 +1,12 @@
 /**
- * Occupancy-cubes visualizer — renders the AR-space occupancy grid as one
+ * Occupancy-cubes visualizer: renders the AR-space occupancy grid as one
  * `THREE.InstancedMesh` of cubes. The TS equivalent of the Unity debug cubes in
  * `ArCursorOnDepthSurface.cs`: refreshed by `wireOccupancyGridSubscribers` at
- * the depth-sample interval (`depth.intervalMs`; was a fixed ~1 Hz before Issue
- * A), drawing all occupied cells when under the instance cap and, above it, the
- * cells nearest the viewer when a pose is supplied; otherwise a random subset
- * (the original "randomly picking points every second" behavior; no
- * geometry-shader point billboard is ported, WebGL has none).
+ * the depth-sample interval (`depth.intervalMs`), drawing all occupied cells
+ * when under the instance cap and, above it, the cells nearest the viewer when
+ * a pose is supplied; otherwise a random subset (the original "randomly picking
+ * points every second" behavior; no geometry-shader point billboard is ported,
+ * WebGL has none).
  *
  * Coloring: height-based per-instance color (HSL ramp over the cell's Y) until
  * per-point RGB capture lands.
@@ -19,9 +19,8 @@
  * Parenting the mesh at the scene root instead leaves the cubes axis-swapped
  * and unaligned.
  *
- * The parent node is injected explicitly (no `getArWorldGroup()` call)
- * so the class stays unit-testable — same P3 rule as
- * `FrameTileVisualizer`.
+ * The parent node is injected explicitly (no `getArWorldGroup()` call) so the
+ * class stays unit-testable, the same rule as `FrameTileVisualizer`.
  */
 
 import * as THREE from 'three';
