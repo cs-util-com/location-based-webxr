@@ -141,7 +141,9 @@ export function createSurfaceSmoother(
       }
       if (axis.length() < 0.5) {
         // Exactly opposite or equal (angle 0), or a noise cross that lay
-        // along the normal; a usable cross is about 1 long here. Any axis
+        // along the normal. A cross shortened only by the division is at
+        // least 0.707 long here: each squared component rounds up by at
+        // most 2x, so `sin` overestimates by at most sqrt(2). Any axis
         // square to the normal: 0.9 keeps the basis vector at least 0.44
         // off the normal, so this cross is far from zero.
         const nearX = Math.abs(normal.x) > 0.9;

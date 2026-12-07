@@ -105,9 +105,10 @@ smoother.reset();
 - `surface-smoothing.property.test.ts` - finite point and unit normal for any input and
   `dt`; never away from or past a held target, measured with `atan2` (accurate at 0 and
   at pi, where `angleTo`'s acos resolves only about 1.5e-8 rad) and a 1e-12 rad slack
-  (300 seeds of 100 cases: largest apparent away-turn 2.2e-16; the pre-fix smoother fails
-  6 of them); a nearly opposite pair, drawn within 0.02 rad of opposite in a random
-  orientation, turns toward its target at every step and lands within 1e-9 rad alike at
-  two frame rates (300 seeds: largest gaps 4.4e-16 and 1.6e-15; the pre-fix smoother
-  fails 141); frame-rate independence for every pair, none left out; no lag beyond the
+  (300 seeds of 100 cases: largest apparent away-turn 2.2e-16; a turn taken from three's
+  `setFromUnitVectors` fails 6 of them); a nearly opposite pair, drawn within 0.02 rad of
+  opposite in a random orientation, turns toward its target at every step and lands
+  within 1e-9 rad alike at two frame rates (300 seeds: largest gaps 4.4e-16 and 1.6e-15;
+  a turn from `setFromUnitVectors` fails 141 of them, an axis left unsquared to the
+  normal 3); frame-rate independence for every pair, none left out; no lag beyond the
   snap ratio survives a step; alpha composition; the sweeps above.
