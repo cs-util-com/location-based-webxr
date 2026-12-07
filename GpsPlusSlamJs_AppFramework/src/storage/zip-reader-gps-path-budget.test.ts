@@ -219,6 +219,51 @@ describe('the GPS path read of a long recording with depth on', () => {
     expect(at(5000, 2)).toBeGreaterThan(500);
   });
 
+  it('gives the per-action sizes and every row zip-reader.ts.md states', () => {
+    // Why: the sidecar states these numbers as measured; a payload that
+    // gains a field must fail here rather than leave the sidecar stale.
+    // Within 3 %: the sidecar rounds to one decimal (1.54 h reads 1.5).
+    const near = (actual: number, stated: number): void => {
+      expect(Math.abs(actual / stated - 1)).toBeLessThan(0.03);
+    };
+    near(meanBytes(gpsAction, 20), 486);
+    near(meanBytes(imageAction, 20), 300);
+    near(
+      meanBytes((i) => depthAction(i, 24), 5),
+      5_800
+    );
+    near(
+      meanBytes((i) => depthAction(i, 64), 5),
+      38_700
+    );
+    near(
+      meanBytes((i) => depthAction(i, 24), 5, false),
+      44_600
+    );
+    near(bytesPerHour(DEFAULT_DEPTH).total / 2 ** 20, 102);
+    near(bytesPerHour({ intervalMs: 100, grid: 64 }).total / 2 ** 20, 1_331);
+    const stated: readonly (readonly [number, number, number])[] = [
+      [24, 100, 10.1],
+      [24, 200, 20],
+      [24, 500, 48],
+      [24, 1000, 92],
+      [24, 5000, 331],
+      [32, 100, 5.9],
+      [32, 200, 11.8],
+      [48, 100, 2.7],
+      [48, 200, 5.4],
+      [48, 500, 13.4],
+      [64, 100, 1.5],
+      [64, 200, 3.1],
+      [64, 500, 7.7],
+      [64, 1000, 15.2],
+    ];
+    for (const [grid, intervalMs, hours] of stated) {
+      near(hoursToCeiling({ intervalMs, grid }), hours);
+    }
+    near(hoursToCeiling({ ...DEFAULT_DEPTH, packed: false }), 2.7);
+  });
+
   it('is refused within 3 hours for a default recording written before the packed depth form', () => {
     // Why: the packed form shrinks a 24 x 24 sample about 7.6 times (with
     // colour). A recording written before it, read today, carries its
