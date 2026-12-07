@@ -10,8 +10,9 @@ sits just under two refresh periods (33.3 ms, one dropped frame), so one drop
 counts; 50 ms sits on three, and an exactly 50.0 ms interval is not over 50,
 so the strictly-over count catches two drops in a row only when jitter
 pushes the interval past the line (the open question below, on intervals
-that land on whole periods). 5 allows a handful of single drops per run. At other refresh rates (the frame run calibrates
-the period) the same milliseconds span other numbers of periods.
+that land on whole periods). 5 allows a handful of single drops per run.
+At other refresh rates (the frame run calibrates the period) the same
+milliseconds span other numbers of periods.
 
 ## Public API
 
