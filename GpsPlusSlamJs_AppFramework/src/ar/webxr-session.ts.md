@@ -150,15 +150,19 @@ Removed in the surface reduction (zero consumers): `getLiveCss3dManager()` and `
   - `sceneGraph` (Stage 3): `renderer` (THREE.WebGLRenderer), `scene` (with lights, GPS world frame), `camera` (child of the arpose node; the handle keeps no reference to arpose itself — it stays at identity during live sessions and lives purely in the scene graph; replay's arpose is owned by `replay-scene.ts`), `arWorldGroup` (transformed by alignment), and the CSS3D manager `css3d`.
   - `xrSession` (Stage 3) — the current XRSession; `latestArPose` (Stage 3) — most recent raw AR pose, updated every frame; `onFrame` (Stage 3) — the per-frame host callback.
   - The resolved crash-isolation options, the session-end pair (`onSessionEnd` callback + `endRequestedByApp` discriminator), and the frame diagnostics (`lastFrameTime`, `latestCameraTexture`/width/height, camera-access log latches) — Stage 0.
+  - `poseReadFailing`: the latch that keeps a run of throwing viewer pose reads to one warning.
   - The three capture clusters mirroring the `ArSessionCallbacks` group names (Stage 1) — `imageCapture`: manager + JPEG blit + callback slots incl. the injected quality analyzer; `depth`: sampler + lazy 256×192 rgb blit + callbacks; `cameraFrame`: source + lazy aspect-preserving blit + captureSize + callback.
   - The `tracking` cluster (Stage 2) — store + phase subscription + host callbacks; `tracking.store` is the ONE field mutated mid-session, by `rebindTrackingStore`.
   - Always non-null: `initAR()` creates a fresh handle parameterized with the validated isolation options and the callbacks struct; `resetWebXRState()` tears down the outgoing handle's phase subscription, disposes its GPU-backed blits + CSS3D overlay + renderer, and REPLACES the handle wholesale — one line resets every field on it, so new session state can never be forgotten in the teardown (the "add a field, forget the reset" leak class is structurally gone).
 
 ## Frame Loop
 
-`onXRFrame()` is called each animation frame:
+`onXRFrame()` is called each animation frame. It runs its steps as named helpers (`readViewerPose`, `updateTrackingState`, `runFrameCallbacks`, `updateCameraTexture`, `tickFrameCaptures`, `runHostOnFrame`, then the render), which keeps each under the lint `complexity` limit:
 
-1. Get viewer pose from `frame.getViewerPose()`
+1. Get viewer pose from `frame.getViewerPose()`, once per frame, in `readViewerPose()`.
+   - **A throwing read counts as tracking lost.** The WebXR spec allows `InvalidStateError` for a frame that is not active or animating, and none of the frame callbacks guards the read, so the read is caught here: the frame gets `pose: null`, which dispatches `poseLostAction()` through `updateTrackingState`, hands the callbacks `pose: null`, and still renders.
+   - Why tracking lost and not a skipped tracking update: a callback that gets `pose: null` already reads the frame as one without a pose, so the tracking slice reads it the same way; a second meaning of "no pose" would need its own handling and tests.
+   - One `log.warn` per run of throwing frames (the `poseReadFailing` latch on the handle), not one per frame; the next successful read ends the run.
 2. Extract position/orientation via `extractPoseFromViewer()`
 3. Store in `latestArPose` for `getCurrentArPose()`
 4. If `camera-access` is granted, acquire camera texture via `acquireCameraTexture()` (wraps `renderer.xr.getCameraTexture()`) and store with native dimensions for blit capture
@@ -261,6 +265,7 @@ The throttle math + the **performance regression** test (blit fires at the
 detection cadence, not per frame) live in `camera-frame-source.test.ts`; the
 image + pose + time pairing is pinned by `captured-camera-frame.test.ts`.
 `webxr-session.camera-frame.test.ts` also pins that the per-frame XR callbacks get the pose `onXRFrame` read, with one `getViewerPose` call per frame, and `null` (never `undefined`) when there is no pose.
+`webxr-session.pose-read-guard.test.ts` drives the frame loop with a frame whose `getViewerPose` throws: the callbacks get `pose: null`, the frame renders and the next frame runs normally; one warning per run of throwing frames; and the throw dispatches `poseLost` like a `null` pose.
 `acquireCameraFrame` itself (the null-before-blit without a pose) has no unit
 test here: this jsdom file cannot create a live source.
 

@@ -1,15 +1,14 @@
 # XR frame loop: the one viewer pose read is not guarded - followup
 
-Status: open. The XR frame loop reads the viewer pose once per frame and
-hands it to every `registerXrFrameUpdate` callback (`XrFrameContext.pose`);
-that one read has no guard.
+Status: done. `onXRFrame` now reads the viewer pose in `readViewerPose()`
+inside a `try`; a throw counts as tracking lost. Nothing is left open.
 
-## What is there
+## What was there
 
-- `onXRFrame` (`src/ar/webxr-session.ts`) calls
+- `onXRFrame` (`src/ar/webxr-session.ts`) called
   `frame.getViewerPose(referenceSpace)` with no `try`.
-  - If that call throws, the whole frame throws before any frame callback or
-    render runs.
+  - If that call threw, the whole frame threw before any frame callback or
+    render ran.
   - The frame callbacks (relocalization feed, revisit-correction feed, sun
     check) take `XrFrameContext.pose` and have no guard of their own, so this
     read is the only place a throwing `getViewerPose` could be caught.
@@ -17,12 +16,19 @@ that one read has no guard.
   frame that is not active or not animating. Inside the frame's own callback
   that should not happen, so this is a robustness question, not a known fault.
 
-## Suggested fix
+## What was done
 
-- Read the pose in `onXRFrame` inside a `try`; on a throw, treat the frame as
-  having no pose (`null`, the tracking-lost path) and log one warning per run
-  of such frames.
-- Needs a decision first: whether a throwing read should count as tracking
-  lost for `updateTrackingState` too, or skip the frame entirely.
-- A test would drive `onXRFrame` with a frame whose `getViewerPose` throws and
-  assert the callbacks get `pose: null` and the loop goes on.
+- The read is guarded: on a throw the frame has no pose (`null`), the
+  callbacks get `pose: null`, the frame still renders, and one warning is
+  logged per run of throwing frames.
+- The decision: a throwing read counts as tracking lost for
+  `updateTrackingState` (it dispatches `poseLost`, like a `null` pose) rather
+  than skipping the frame's tracking update. A callback that gets
+  `pose: null` already reads the frame as one without a pose, so the tracking
+  slice reads it the same way; a second meaning of "no pose" would need its
+  own handling and tests.
+- `onXRFrame` is split into named steps, which brings it under the package's
+  lint `complexity` limit; the package's `--max-warnings` budget dropped by
+  one.
+- Tests: `src/ar/webxr-session.pose-read-guard.test.ts`. The reasoning is in
+  the "Frame Loop" section of `src/ar/webxr-session.ts.md`.
