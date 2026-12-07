@@ -138,3 +138,16 @@ add after a surprise.
   supplied. Name them all in the new expression, and pin the displaced
   one with a case of its own. `hIST`, the palette `tRNS` and `ilocExtents`
   in `src/editor/picture-metadata.ts` have the same shape.
+
+## A write whose only trigger is a change never recovers from a refusal
+
+- The draft wrote the settings record only when the document changed it.
+  A placement that started a station had its record write refused; a
+  second placement at the same station left the record unchanged, so
+  nothing wrote it again, and the desktop's next open dropped both
+  placements, the second one silently although its own write had landed.
+  A random-action property found it on one seed.
+- Rule: a record written only on change must also be written again after
+  a refused write, at the next chance (`settingsUnsaved` in
+  `src/tour-document-draft.ts`). The codes record has the same trigger
+  (`docs/2026-12-07-0715-draft-settings-retry-followups.md`).
