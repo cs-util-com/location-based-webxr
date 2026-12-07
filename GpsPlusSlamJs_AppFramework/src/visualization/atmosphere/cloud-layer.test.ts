@@ -275,7 +275,7 @@ describe("cloudNoiseSample (the CPU twin of the shader's finest read)", () => {
   });
 });
 
-describe('cloudNoiseSample with the hex-tiled octave (hex-tiling plan H1)', () => {
+describe('cloudNoiseSample with the hex-tiled octave', () => {
   // WHY: the CPU twin feeds the cover's thresholds, the sun's and the
   // shadows' columns and the look-dev probes; with hex on it must read the
   // same field the shader draws: the big-shape octave hex-tiled, repeating

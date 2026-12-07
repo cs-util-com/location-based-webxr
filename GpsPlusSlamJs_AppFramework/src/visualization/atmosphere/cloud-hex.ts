@@ -1,9 +1,9 @@
 /**
- * Hex-tiling for the clouds' big-shape octave (hex-tiling plan
- * 2026-10-07-0919, H1; Mikkelsen 2022, "Practical Real-Time Hex-Tiling",
- * JCGT 11(2)): the plane is split into near-hexagonal cells, each reads the
- * texture at its own random offset, and the three cells around a point are
- * blended, so the 24 km tile no longer repeats and no seam shows.
+ * Hex-tiling for the clouds' big-shape octave (Mikkelsen 2022, "Practical
+ * Real-Time Hex-Tiling", JCGT 11(2)): the plane is split into near-hexagonal
+ * cells, each reads the texture at its own random offset, and the three cells
+ * around a point are blended, so the 24 km tile no longer repeats and no seam
+ * shows.
  *
  * The CPU twin of the shader chunk: the same lattice, the same hash, the
  * same blend. The field still repeats, at N tiles (`hexPeriodTiles`), so

@@ -2,12 +2,11 @@
 
 ## Purpose
 
-Compute the three.js `CSS3DObject` quaternion that yaws the flat live minimap
-in its own plane so its north edge points along a given scene azimuth, instead
-of the fixed north-up baseline. Heading-up mode passes true north of the scene
+Compute the three.js `CSS3DObject` quaternion that yaws the flat live minimap in
+its own plane so its north edge points along a given scene azimuth, instead of
+the fixed north-up baseline. Heading-up mode passes true north of the scene
 root; the map is world-locked and seen through the live camera, so the bearing
-the user faces lies straight ahead on screen. See the
-heading-up plan.
+the user faces lies straight ahead on screen.
 
 ## Public API
 

@@ -1,6 +1,5 @@
 /**
- * OcclusionMesh shadow receiver: property-based tests (W4 AR shadows plan
- * 2026-09-26-0549, M1).
+ * OcclusionMesh shadow receiver: property-based tests.
  *
  * Why this test matters: the receiver is one more skin in a class whose
  * other skins already had interleaving bugs (a stale debug surface after

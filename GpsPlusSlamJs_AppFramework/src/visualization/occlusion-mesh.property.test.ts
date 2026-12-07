@@ -1,13 +1,12 @@
 /**
  * OcclusionMesh debug styles — property-based tests.
  *
- * Why this test matters:
- * `setDebugStyle` composes additive debug skins (shaded matcap / depth-shaded,
- * wireframe) over the invisible depth-only occluder, and the skins must stay
- * consistent through ANY interleaving of style switches and geometry lifecycle
- * calls (`update`, `applyMeshData`, `clear`) — not just the fixed orders the
- * unit tests exercise. For every random operation sequence these invariants
- * must hold after every step (2026-07-02 debug-viz-styles plan):
+ * Why this test matters: `setDebugStyle` composes additive debug skins (shaded
+ * matcap / depth-shaded, wireframe) over the invisible depth-only occluder, and
+ * the skins must stay consistent through ANY interleaving of style switches and
+ * geometry lifecycle calls (`update`, `applyMeshData`, `clear`), not just the
+ * fixed orders the unit tests exercise. For every random operation sequence
+ * these invariants must hold after every step:
  *  1. the depth-only occluder mesh is untouched (colorWrite:false,
  *     depthWrite:true, renderOrder < 0) — occlusion never depends on the style;
  *  2. exactly the skins the current style implies exist (shaded / wireframe);

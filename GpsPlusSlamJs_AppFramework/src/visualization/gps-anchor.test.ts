@@ -12,8 +12,6 @@
  *   when the configured number of samples has been collected,
  * - skip the entire phase when `skipBootstrap: true` and trust the
  *   supplied `gpsPoint` verbatim.
- *
- * Sub-step 2 of the GpsAnchor port plan.
  */
 // Activates the core library's licence before any module under test loads.
 import '../test-setup';
@@ -458,8 +456,7 @@ describe('createGpsAnchor — bootstrap', () => {
 });
 
 /**
- * Sub-step 3 of the GpsAnchor port plan: steady-state in
- * `'snap-every-tick'` mode. The anchor MUST
+ * Steady state in `'snap-every-tick'` mode. The anchor MUST
  * - on each tick after bootstrap, compute the GPS-world NUE target
  *   from `calcRelativeCoordsInMeters(zeroRef, gpsPoint)`, map it into
  *   the AR-local frame by pre-multiplying with `alignment⁻¹` (the
@@ -641,8 +638,7 @@ describe('createGpsAnchor — steady state (snap-every-tick)', () => {
 });
 
 /**
- * Sub-step 4 of the GpsAnchor port plan: `snap-when-offscreen` mode. The
- * anchor MUST
+ * The `snap-when-offscreen` mode. The anchor MUST
  * - place a freshly-spawned `skipBootstrap` anchor on its FIRST commit even
  *   while on-screen (the one-time initial-placement exemption — a fresh
  *   appearance is not a jump),
@@ -655,8 +651,7 @@ describe('createGpsAnchor — steady state (snap-every-tick)', () => {
  * >2°/4 m/20 m alignment delta) was REMOVED: now that the whole frame rides one
  * `arWorldGroup.matrix`, a large jump moves the whole view together in one
  * frame, so a per-anchor on-screen snap only manufactured the AnchorStarter
- * cache-hit hard-jump. See
- * the anchor starter cachehit jump investigation.
+ * cache-hit hard-jump.
  *
  * Tests use a real `THREE.Mesh` (not `Object3D`) because the anchors'
  * view gate (`isAnchorInView`, `ar/anchor-visibility`) tests the bounds of
@@ -703,8 +698,7 @@ describe('createGpsAnchor — steady state (snap-when-offscreen)', () => {
     // marker WHILE the user was looking straight at it. The fix removes that
     // bypass: once the one-time initial placement is consumed, every later
     // correction must wait until the object is off-screen — no matter how large
-    // the alignment delta. See
-    // the anchor starter cachehit jump investigation.
+    // the alignment delta.
     const env = makeMeshAnchorEnv();
     // Step 1 — place the object OFF-SCREEN so the one-time placement bypass is
     // consumed without making the later on-screen assertion ambiguous. Camera
@@ -801,8 +795,7 @@ describe('createGpsAnchor — steady state (snap-when-offscreen)', () => {
 });
 
 /**
- * Sub-step 5 of the GpsAnchor port plan: `markMovedExternally()`
- * interplay with the steady-state loop. The anchor MUST
+ * `markMovedExternally()` interplay with the steady-state loop. The anchor MUST
  * - stop committing position updates while back in the `'bootstrap'`
  *   phase after `markMovedExternally()`,
  * - resume steady-state commits using the *new* median target once

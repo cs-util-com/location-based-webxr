@@ -268,14 +268,14 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Debug styles (2026-07-02 debug-viz-styles plan): `setDebugStyle` composes a
-   * small set of additive skins per style — matcap, depth-shaded (matcap-based
-   * material with distance fade + fresnel rim), and a triangle wireframe. Every
-   * style must preserve the occlusion invariant: the invisible depth-only mesh
-   * (colorWrite:false / depthWrite:true / renderOrder −1) is never modified, so
-   * occlusion is identical no matter which debug skin is showing. Normals are
-   * only computed for the matcap-based styles — a pure wireframe (like 'off')
-   * keeps the remesh path cheap.
+   * Debug styles: `setDebugStyle` composes a small set of additive skins per
+   * style, matcap, depth-shaded (matcap-based material with distance fade +
+   * fresnel rim), and a triangle wireframe. Every style must preserve the
+   * occlusion invariant: the invisible depth-only mesh (colorWrite:false /
+   * depthWrite:true / renderOrder −1) is never modified, so occlusion is
+   * identical no matter which debug skin is showing. Normals are only computed
+   * for the matcap-based styles, a pure wireframe (like 'off') keeps the remesh
+   * path cheap.
    */
   describe('setDebugStyle', () => {
     it("'matcap' adds only the shaded matcap skin; depth mesh untouched", () => {
@@ -444,14 +444,14 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Depth-shaded material (2026-07-02 debug-viz-styles plan): the matcap
-   * material extended via onBeforeCompile with a camera-distance fade (near =
-   * bright cyan, far = dark desaturated blue) and a white fresnel rim on
-   * silhouettes, so overlapping mesh layers read as separate shells. The GLSL
-   * cannot run headless, so these tests pin (a) the exact injected snippet and
-   * its placement, and (b) the curve MATH via the exported pure TS mirrors of
-   * the fade and rim (the `buildFullscreenOcclusionShader` GLSL-mirror
-   * precedent from the live-occluder work).
+   * Depth-shaded material: the matcap material extended via onBeforeCompile
+   * with a camera-distance fade (near = bright cyan, far = dark desaturated
+   * blue) and a white fresnel rim on silhouettes, so overlapping mesh layers
+   * read as separate shells. The GLSL cannot run headless, so these tests pin
+   * (a) the exact injected snippet and its placement, and (b) the curve MATH
+   * via the exported pure TS mirrors of the fade and rim (the
+   * `buildFullscreenOcclusionShader` GLSL-mirror precedent from the
+   * live-occluder work).
    */
   describe('depth-shaded material', () => {
     it('injects the fade+rim snippet before the opaque fragment include', () => {
@@ -557,12 +557,12 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Debug visualization (2026-06-29 testing feedback): when on, a VISIBLE shiny
-   * matcap "skin" is added so the operator can judge the meshed surface, while
-   * the original invisible depth-only mesh is left untouched — so occlusion is
-   * provably unchanged. (A single transparent material would render in three.js's
-   * transparent phase after opaque content, which would stop it occluding opaque
-   * objects; the additive skin avoids that entirely.)
+   * Debug visualization: when on, a VISIBLE shiny matcap "skin" is added so the
+   * operator can judge the meshed surface, while the original invisible
+   * depth-only mesh is left untouched, so occlusion is provably unchanged. (A
+   * single transparent material would render in three.js's transparent phase
+   * after opaque content, which would stop it occluding opaque objects; the
+   * additive skin avoids that entirely.)
    *
    * The deprecated boolean `setDebugVisualization` wrapper was removed 2026-07-10
    * (quality-review C-4; it had no production callers) — these tests now pin the

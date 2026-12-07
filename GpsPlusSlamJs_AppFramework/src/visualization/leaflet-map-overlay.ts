@@ -49,11 +49,11 @@ export const DEFAULT_LEAFLET_MAP_SIZE_PX = 600;
 /**
  * Diameter (px) of the ref-point markers on the in-AR minimap.
  *
- * Enlarged 12 → 20 px (F5-A, 2026-06-16 user feedback): the field tester
- * reported the minimap "showed the user but not the marker". The markers WERE
- * rendered — they were just too small to notice on the small CSS3D minimap. A
- * bigger dot plus a thicker white halo and a drop shadow makes them the most
- * prominent feature on the minimap (the user-position marker stays 14 px).
+ * Enlarged 12 → 20 px: a field tester reported the minimap "showed the user but
+ * not the marker". The markers WERE rendered; they were just too small to
+ * notice on the small CSS3D minimap. A bigger dot plus a thicker white halo and
+ * a drop shadow makes them the most prominent feature on the minimap (the
+ * user-position marker stays 14 px).
  */
 const REF_POINT_MARKER_SIZE_PX = 20;
 
@@ -137,8 +137,7 @@ export interface LeafletMapOverlayOptions {
    * Start in heading-up mode: rotate the whole map so the user's view direction
    * always points up/forward (car-navigation style) instead of the fixed
    * north-up. Default `false` (north-up). Can be toggled later via
-   * {@link LeafletMapOverlay.setHeadingUpEnabled}. See the
-   * 2026-06-29 heading-up plan.
+   * {@link LeafletMapOverlay.setHeadingUpEnabled}.
    */
   readonly headingUp?: boolean;
 }
