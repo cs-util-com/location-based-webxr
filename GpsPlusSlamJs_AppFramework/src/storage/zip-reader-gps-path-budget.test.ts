@@ -240,6 +240,8 @@ describe('the GPS path read of a long recording with depth on', () => {
       meanBytes((i) => depthAction(i, 24), 5, false),
       44_600
     );
+    const perHour = bytesPerHour(DEFAULT_DEPTH);
+    near(perHour.depth / perHour.total, 0.98);
     near(bytesPerHour(DEFAULT_DEPTH).total / 2 ** 20, 102);
     near(bytesPerHour({ intervalMs: 100, grid: 64 }).total / 2 ** 20, 1_331);
     const stated: readonly (readonly [number, number, number])[] = [
