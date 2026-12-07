@@ -140,8 +140,8 @@ describe('canonicalizeCorners', () => {
     expectSameCorners(out.corners, rounded(f.truthCorners));
   });
 
-  // Why this test matters: the phone's corners sit ~2 px from zxing's (QR
-  // summary, runs 4-8). The rule copes with 2 px either way on a small
+  // Why this test matters: the phone's corners sit ~2 px from zxing's
+  // (measured over several device runs). The rule copes with 2 px either way on a small
   // code; the opt-in sweep maps where it stops (3 px on codes under 4 px per
   // module), and a relaxed rule that passed a 3 px case measured WORSE across
   // the sweep (fewer confident, two wrong-confident), so it was reverted.

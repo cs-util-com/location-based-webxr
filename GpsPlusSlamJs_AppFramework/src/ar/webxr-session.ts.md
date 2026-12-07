@@ -159,7 +159,7 @@ Removed in the surface reduction (zero consumers): `getLiveCss3dManager()` and `
 `onXRFrame()` is called each animation frame. It runs its steps as named helpers (`readViewerPose`, `updateTrackingState`, `runFrameCallbacks`, `updateCameraTexture`, `tickFrameCaptures`, `runHostOnFrame`, then the render), which keeps each under the lint `complexity` limit:
 
 1. Get viewer pose from `frame.getViewerPose()`, once per frame, in `readViewerPose()` (`undefined` becomes `null`).
-   - Why the read is unguarded, and the open risk of a throwing read: `docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md`.
+   - Why the read is unguarded, and the open risk of a throwing read: `GpsPlusSlamJs_AppFramework/docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md`.
 2. Extract position/orientation via `extractPoseFromViewer()`
 3. Store in `latestArPose` for `getCurrentArPose()`
 4. If `camera-access` is granted, acquire camera texture via `acquireCameraTexture()` (wraps `renderer.xr.getCameraTexture()`) and store with native dimensions for blit capture
