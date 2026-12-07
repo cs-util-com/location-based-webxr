@@ -144,7 +144,7 @@ describe("createSurfaceSmoother", () => {
     // Divided by that length the turn axis was not a unit vector, the
     // quaternion turned by a smaller angle than asked, and 12 steps
     // ended 0.7 degrees from 24 steps over the same 0.4 s.
-    const start = new Vector3(-1, 0, -1.5717277847026291e-162);
+    const start = new Vector3(-1, 0, -1.6e-162);
     const target = new Vector3(1, 0, 0);
     const run = (frames: number) => {
       const s = createSurfaceSmoother({ snapRatio: 1e6 });
