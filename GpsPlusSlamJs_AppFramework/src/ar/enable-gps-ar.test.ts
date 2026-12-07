@@ -798,7 +798,7 @@ describe('createEnableGpsArController — disable()', () => {
 // only stopper and the app never calls it on a system end). The controller now
 // wraps `config.callbacks.onSessionEnd` before forwarding to initAR: while
 // `running` it stops the watches and returns to `ready`; the app's own
-// callback is always chained. Found by a 2026-07-18 code survey.
+// callback is always chained.
 describe('createEnableGpsArController — session end (system or external)', () => {
   /** Enable with both watches and hand back the wrapped onSessionEnd. */
   async function enableAndCaptureSessionEnd(

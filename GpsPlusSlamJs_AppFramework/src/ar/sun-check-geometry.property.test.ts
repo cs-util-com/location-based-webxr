@@ -1,5 +1,5 @@
 /**
- * The AR sun check's geometry, as properties (plan 2026-09-24-0100).
+ * The AR sun check's geometry, as properties.
  * Known answers and edges are in `sun-check-geometry.test.ts`.
  *
  * WHY THESE PROPERTIES MATTER. The check's one job is to report a heading

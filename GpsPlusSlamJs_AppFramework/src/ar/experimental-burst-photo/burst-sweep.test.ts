@@ -1,6 +1,7 @@
 /**
  * The synthetic sweep of the EXPERIMENTAL burst photo merge. The fast form
- * (always run) checks the verdicts of the findings doc at a few points;
+ * (always run) checks the verdicts of the findings doc
+ * (`docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`) at a few points;
  * the full form measures every axis around the baseline over three seeds
  * and writes the numbers the findings doc quotes:
  *

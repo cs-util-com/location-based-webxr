@@ -11,8 +11,7 @@
  * OWNS its scene objects: the replay scene/arWorldGroup/camera/arpose are
  * exposed via initReplayScene()'s return value and getReplayState(), and are
  * NEVER injected into webxr-session.ts (the historical
- * setScene/setArWorldGroup/setCamera/setArPose hack was removed by the
- * 2026-07-11 webxr-session surface-reduction plan). The live-session
+ * setScene/setArWorldGroup/setCamera/setArPose hack was removed). The live-session
  * getters (getScene() etc.) stay null during replay; replay consumers read
  * this module's accessors instead, and scene-reading visualizers (e.g.
  * gpsEventVisualizer.setSceneSource) are pointed at these references by the

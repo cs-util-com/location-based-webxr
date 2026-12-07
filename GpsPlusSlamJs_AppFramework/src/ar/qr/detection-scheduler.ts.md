@@ -17,7 +17,7 @@ future object detector (YOLO) reuses it unchanged. It gates nothing on QR.
   (the injected detect→solve step), `minIntervalMs`, `requiredLockCount` (3),
   `now` (injectable clock), `onLocked(result)`, `onMiss`, `onError`.
 - **The QR path instantiates the generic directly** with `TImage = CapturedCameraFrame`
-  (the frame paired with its capture pose, QR perf plan 2026-09-23) and
+  (the frame paired with its capture pose) and
   `TResult = RawQrObservation` (`qr-detection-controller.ts`) or
   `TResult = QrPoseSolution` (`qr-tracking-controller.ts`). The former
   `createQrDetectionScheduler` / `QrDetectionScheduler` / `QrDetectionSchedulerConfig`

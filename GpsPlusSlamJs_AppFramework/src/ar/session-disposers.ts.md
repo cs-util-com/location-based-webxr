@@ -55,7 +55,5 @@
   real consumer by `visualization/ar-world-group-alignment.test.ts`.
 
 - **Related:** `frame-loop.ts` (the per-frame sibling registry),
-  `ar/webxr-session.ts` (`resetWebXRState` flushes this),
-  `visualization/ar-world-group-alignment.ts` (the first consumer), and the plan
-  at
-  the arworldgroup alignment session scoped disposal notes.
+  `ar/webxr-session.ts` (`resetWebXRState` flushes this) and
+  `visualization/ar-world-group-alignment.ts` (the first consumer).

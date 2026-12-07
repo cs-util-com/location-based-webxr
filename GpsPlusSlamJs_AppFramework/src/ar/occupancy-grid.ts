@@ -46,7 +46,7 @@ export interface OccupancyGridOptions {
    */
   readonly carveStopCells?: number;
   /**
-   * Confidence-guarded carving (2026-07-16 synthetic-scene investigation):
+   * Confidence-guarded carving:
    * when set, a carve ray reaching a cell whose observation count is at or
    * above this threshold DECAYS the cell (count − 1, measured point/color
    * means preserved) and stops the trace — an established surface can no
@@ -54,7 +54,7 @@ export interface OccupancyGridOptions {
    * under a perfect sensor, or a noisy/bled too-far endpoint sweeping
    * through a confirmed wall into the occluded background), while REPEATED
    * contradicting rays still drain and eventually delete confidently-wrong
-   * cells (the 2026-07-16-1547 fossilization field regression: a HARD block
+   * cells (on real devices a HARD block fossilized them: it
    * made noise meshes immortal — mesh built while the grid was uncertain
    * could never be un-built by better data). Once below the threshold, the
    * legacy delete applies. Default undefined = legacy unguarded carving.
@@ -83,8 +83,8 @@ export interface OccupancyGridOptions {
  * pillar-orbit A/B: guarded mc 2 isolates 2.12% vs guarded mc 3 2.19%), so
  * the faster floor is affordable now. `0.16` stays within
  * `OCCUPANCY_CONSTRAINTS.cellSizeM.max` (0.20); `2` within `minConfidence`
- * 1–10. History: 2026-07-16-0557 corpus sweep (0.18/3),
- * 2026-07-15-1640 device-impression change (0.18/2). See the recorder's
+ * 1–10. Earlier values: 0.18/3 from a corpus sweep, 0.18/2 from
+ * on-device impressions. See the recorder's
  * recording-options.ts.md for the full tuning timeline.
  */
 export const DEFAULT_OCCUPANCY_CELL_SIZE_M = 0.16;

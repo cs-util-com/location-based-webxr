@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The lock counts of ONE stream of fused QR pose results (QR near-frontal
-pose plan): how many were stable, why the rest were not, and which were
+The lock counts of ONE stream of fused QR pose results: how
+many were stable, why the rest were not, and which were
 re-reads. The QR demo's `?qrperf` report (`fused-tally.ts`) and the
 TourViewer's `?debug=1` readout count by this one rule, so their
 numbers compare.

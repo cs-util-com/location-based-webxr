@@ -1,5 +1,5 @@
 /**
- * Properties of `createFusedPoseTally` (QR near-frontal pose plan).
+ * Properties of `createFusedPoseTally`.
  *
  * Why these tests matter: the readouts are read as shares ("stable 12 of
  * 40, fit 20"), which is only honest when every lock lands in exactly one

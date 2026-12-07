@@ -26,7 +26,7 @@ the two apps measure different QR sizes).
 - Pure composition of `createDepthUnprojector` + `createDepthGridLookup`; it adds
   no state. Callers that need more (e.g. the demo's `projectionMatrix` for PnP
   intrinsics) compose it on top: `{ ...base, … }`. The camera pose is not part
-  of it: since QR perf plan 2026-09-23 the solve uses each captured frame's
+  of it: the solve uses each captured frame's
   own pose (`CapturedCameraFrame.cameraPose`), not the depth sample's.
 - Import via the deep subpath `…/ar/qr/qr-size-depth-context`, NOT the `…/ar` barrel —
   the barrel eagerly pulls heavy transitive deps into the Recorder's

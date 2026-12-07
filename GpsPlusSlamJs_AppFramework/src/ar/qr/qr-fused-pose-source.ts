@@ -1,5 +1,5 @@
 /**
- * The fused QR pose per code, for apps (QR near-frontal pose plan):
+ * The fused QR pose per code, for apps:
  * one `createFusedQrPoseTracker` per decoded payload over the
  * entries the app reads for it. The QR demo, the TourViewer and the
  * recorder share it. See qr-fused-pose-source.ts.md.

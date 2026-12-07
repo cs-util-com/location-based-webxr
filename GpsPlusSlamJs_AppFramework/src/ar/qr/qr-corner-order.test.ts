@@ -1,6 +1,5 @@
 /**
- * Canonical corner order from the finder patterns (QR near-frontal pose plan
- * 2026-09-23-2314).
+ * Canonical corner order from the finder patterns.
  *
  * Why these tests matter: the test phone reports QR corners in IMAGE order
  * (QR summary, runs 3-6: shifted in every frame viewed at 90/180/270 deg),
