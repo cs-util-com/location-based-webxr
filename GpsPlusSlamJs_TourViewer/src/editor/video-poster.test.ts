@@ -179,7 +179,7 @@ describe("videoPosterOf", () => {
     }
   });
 
-  // Why (#881 review): a clip that takes the far seek and then goes quiet
+  // Why: a clip that takes the far seek and then goes quiet
   // (no "seeked", no length) got no poster at all: the fallback's seek
   // back to the start waited for a "seeked" that never came, until the
   // whole timeout ran out. The fallback now takes a frame regardless.

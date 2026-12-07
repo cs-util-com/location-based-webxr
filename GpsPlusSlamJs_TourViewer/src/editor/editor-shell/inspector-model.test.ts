@@ -1278,7 +1278,7 @@ describe("buildInspector: the values the inspector edits", () => {
     });
   });
 
-  // Why (B2a review finding 3): a station's `image` names an ASSET. A
+  // Why: a station's `image` names an ASSET. A
   // picture that shows one of the tour's images (not a captured photo of
   // its own) was offered under its BLOCK id, which no card can name -
   // choosing it did nothing - and its image was listed a second time as

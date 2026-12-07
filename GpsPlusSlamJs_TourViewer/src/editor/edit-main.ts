@@ -376,8 +376,8 @@ const NOTHING_TO_SAVE =
   "Nothing to save: there are no changes since the tour was opened or last saved.";
 
 /** How long a delete's toast offers its Undo - the phone's hold
- *  (`object-editing.ts` `OUTCOME_HOLD_MS`) - and holds autosave (M4a
- *  review #2). Ctrl+Z undoes it later too (W2: the session's edit stack),
+ *  (`object-editing.ts` `OUTCOME_HOLD_MS`) - and holds autosave.
+ *  Ctrl+Z undoes it later too (W2: the session's edit stack),
  *  also after a save wrote it; a newer edit ends the toast, whose Undo
  *  would no longer take back the delete. */
 const UNDO_MS = 8000;
@@ -396,7 +396,7 @@ const DISCARD_FAILED =
   "The earlier changes could not be deleted - they are still kept, and offered again next time.";
 
 /** Said once per opened tour when its edits are not backed up in this
- *  browser (M6 E2c, the E2c plan review #6, #10). */
+ *  browser. */
 const NO_BACKUP: Readonly<Record<NoBackupReason, string>> = {
   storage:
     "This page keeps no backup copy of your edits in this browser - save before you close it.",
@@ -522,7 +522,7 @@ function saving(): boolean {
 }
 
 /** The walk is being moved out (a step of the move holds the save): Done
- *  stays disabled (the M4b milestone review #1). */
+ *  stays disabled. */
 function walkMoving(): boolean {
   return saveState().by === "walk";
 }
@@ -538,7 +538,7 @@ const modal = element("open-modal");
 const drop = element("drop");
 const zipInput = element<HTMLInputElement>("zip-input");
 /** The chooser's own button: the label and its hidden input are not in the
- *  tab order, so a keyboard user reaches the chooser here (PR #612 review);
+ *  tab order, so a keyboard user reaches the chooser here;
  *  its click is the drop box's. */
 const chooseButton = element<HTMLButtonElement>("choose-btn");
 const linkForm = element<HTMLFormElement>("link-form");
@@ -606,8 +606,7 @@ const cloudsSwitch = element<HTMLButtonElement>("view-clouds");
 /** The View menu's Quality: the tier of the next globe view's open. */
 const qualitySwitch = element<HTMLButtonElement>("view-quality");
 const debugStatus = element("debug-status");
-/** "Add debug data…" and its file input (M2 step 5 of the debug-captures
- *  plan). */
+/** "Add debug data…" and its file input. */
 const debugAddButton = element<HTMLButtonElement>("debug-add");
 const debugAddInput = element<HTMLInputElement>("debug-add-input");
 /** File's "Add debug data…": the same add as the debug panel's button. */
@@ -653,25 +652,25 @@ const detailsNoGpsLines = createStatusLines(
 
 let session: TourSession | null = null;
 /** The written file, for the tour's photos once a save replaced the bytes
- *  the opened file had (E2b plan review #2, #5): the rebuild keeps the
+ *  the opened file had: the rebuild keeps the
  *  opened session, only the reads move - one copy opened at a time, so
- *  the whole-archive checks never pile up (E2b-2 milestone review #3). */
+ *  the whole-archive checks never pile up. */
 const photos = createPhotoCopies((file) => openTourFile(file));
 /** The open tour's draft writes, bound to it: a save of a tour closed
- *  meanwhile moves nothing of the next one's (E2b-2 milestone review #1). */
+ *  meanwhile moves nothing of the next one's. */
 let tourDraft: EditorTourDraft | null = null;
-/** The opened file itself, when it may be written in place (E2b-1). */
+/** The opened file itself, when it may be written in place. */
 let target: SaveTarget | null = null;
 /** The opened tour's file: its name, and the handle it was picked through
  *  (writable or not; null from the file input, a drop or a link). "Save
- *  the debug data" reads it, so never writes over it (r901 review #5). */
+ *  the debug data" reads it, so never writes over it. */
 let openedFile: {
   readonly name: string;
   readonly handle: FileSystemHandle | null;
 } | null = null;
-/** This tab's hold on the opened file's name (E2b plan review #6), and
+/** This tab's hold on the opened file's name, and
  *  when the last one let go: the same name asked again before that is
- *  refused (E2b-1 review #3). */
+ *  refused. */
 let lock: EditorLock | null = null;
 let letGo: Promise<void> = Promise.resolve();
 /** Toasts about this file that mean nothing once another tour is open. */
@@ -768,7 +767,7 @@ let openedLevels: ReadonlyMap<string, QrLevel> = new Map();
 /** The 3D view while it shows (the opener holds its handle too). */
 let shown3d: Editor3dView | null = null;
 /** The open tour's draft key: its opened file's, then the key of each
- *  in-place write that landed (M6 E2c) and of a download whose key differs
+ *  in-place write that landed and of a download whose key differs
  *  (the first save that wrote the tour's own id, Q-I). */
 let fileKey: string | null = null;
 let model: EditorModel | null = null;
@@ -801,9 +800,9 @@ type WalkMove = Extract<
 /**
  * Claim the page's one save slot - a save, or a step of a walk's move:
  * the save status names `by`, and a new `saveEnd` for Done to wait on; the returned
- * function ends it. Every claimant replaces `saveEnd` (the M4b milestone
- * review #1: a move that did not left Done waiting, in a loop, on a
- * promise long settled - the tab froze).
+ * function ends it. Every claimant replaces `saveEnd`: a
+ * claimant that did not would leave Done waiting, in a loop, on a
+ * promise long settled, and the tab would freeze.
  */
 function claimSave(by: TourSaveHolder): () => void {
   store.dispatch(tourDocumentActions.saveClaimed({ by }));
@@ -835,11 +834,11 @@ function editing(): boolean {
 }
 
 /** The page saves by itself, a few seconds after a committed change, while
- *  the open tour is written in place (M6 E2b-2). Quiet: the status line
+ *  the open tour is written in place. Quiet: the status line
  *  shows "Saving…" and then where it saved - no toast; a failure shows
  *  the in-place refusal and pauses it (`autosave.ts`). `body[data-autosave]`
  *  is its state, the e2e's readiness mark. Held while another tour is
- *  being chosen or opened (E2b-2 milestone review #1): a save landing in
+ *  being chosen or opened: a save landing in
  *  the middle of an open would belong to neither tour cleanly. */
 const autosave = createAutosave({
   ...autosaveTimings,
@@ -971,7 +970,7 @@ if (import.meta.env.DEV && !import.meta.env.VITEST) {
   };
 }
 
-/** The open tour's edits, backed up in this browser (M6 E2c): the page
+/** The open tour's edits, backed up in this browser: the page
  *  says once when they are not, and marks when every write landed
  *  (`data-draft`: `writing`, `saved`, or `off` - the e2e's readiness
  *  mark before it closes a page, which skips `beforeunload`). */
@@ -1035,7 +1034,7 @@ interface ToastAction {
 /**
  * A toast. `holdMs` is how long it stays; `null` keeps it until the
  * creator closes it - the save's result, an instruction they have to act
- * on, which an 8 s hold tuned for an Undo took away (PR #611 review).
+ * on, which an 8 s hold tuned for an Undo took away.
  */
 function toast(
   text: string,
@@ -1120,7 +1119,7 @@ function renderFileItems(): void {
   setItemDisabled(fileCharactersButton, editor === null);
   // On whenever a tour is open and no save runs: a click commits the
   // inspector's typing first, so a disabled button would swallow the first
-  // edit (E2a review #3).
+  // edit.
   setItemDisabled(saveButton, editor === null || saving());
   setItemDisabled(saveCopyButton, editor === null || saving());
 }
@@ -1157,9 +1156,9 @@ function renderSaveState(): void {
     return;
   }
   const changes = `${String(count)} ${count === 1 ? "change" : "changes"} not saved`;
-  // A pause is said where the creator looks for the save's state (M6
-  // E2b-2), and so are the two cases where Save is the only way - or no
-  // way at all (milestone review #3, #8).
+  // A pause is said where the creator looks for the save's state,
+  // and so are the two cases where Save is the only way - or no
+  // way at all.
   showSaveStatus("pending", `${changes}${pendingSuffix()}`);
 }
 
@@ -1172,7 +1171,7 @@ function pendingSuffix(): string {
     return " - not saved by itself until you Save";
   }
   if (saveState().largeTour && target !== null) {
-    // "Kept" only when the draft does keep them (E2c).
+    // "Kept" only when the draft does keep them.
     return draft.backsUp()
       ? " - large tour: saved when you press Save; your changes are kept in this browser meanwhile"
       : " - large tour: saved when you press Save";
@@ -2951,7 +2950,7 @@ function dialogOpen(): boolean {
 
 /** Whether `event` is the letter `letter` with Ctrl (or Cmd) and no Alt:
  *  by the key's letter, so Dvorak's and Colemak's work; by its position
- *  only where the layout's letter is not Latin (E2b-1 review #6). */
+ *  only where the layout's letter is not Latin. */
 function commandKey(event: KeyboardEvent, letter: string): boolean {
   const byLetter =
     event.key.toLowerCase() === letter ||
@@ -3046,7 +3045,7 @@ window.addEventListener("beforeunload", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   // Ctrl+S / Cmd+S saves the tour; the browser's "Save page as" never opens
-  // here, open tour or not (E2b plan review #10).
+  // here, open tour or not.
   if (commandKey(event, "s")) {
     event.preventDefault();
     if (modal.hidden) void runSave(askSaveFile());
@@ -3200,8 +3199,8 @@ const debugThumbs = createDebugThumbs();
 /** The opened file, when it carries a walk: the layer's source unless
  *  debug data was added. */
 let tourWalk: TourSession | null = null;
-/** Debug data added beside the tour ("Add debug data…", M2 step 5 of the
- *  debug-captures plan): a second, read-only archive. Never saved, never
+/** Debug data added beside the tour ("Add debug data…"): a second, read-only
+ *  archive. Never saved, never
  *  drafted, gone at a reload (Q-H) and with the tour. */
 let addedDebug: {
   readonly session: TourSession;
@@ -3313,7 +3312,7 @@ function startDebugLayer(): void {
 }
 
 /**
- * "Add debug data…" (M2 step 5 of the debug-captures plan): a debug
+ * "Add debug data…": a debug
  * bundle or a plain Recorder zip, opened as any zip is (its archive caps,
  * and the picture cap for its thumbnails), read for whose it is
  * (`readDebugBundle`, `bundleMatchesTour`) and shown in place of the
@@ -3666,7 +3665,7 @@ async function attachTarget(
   // A file opened to be written keeps its walk from the start, before the
   // lock's answer: a download saved before "Edit here anyway" must not
   // drop the walk the later in-place write would then carry over the
-  // original (E2b-1 review #1).
+  // original.
   store.dispatch(editorViewActions.walkChanged({ keepsWalk: true }));
   keepWalk.hidden = true;
   await letGo;
@@ -3682,8 +3681,8 @@ async function attachTarget(
       target = made;
       // Written in place from now on, so it saves by itself too (edits made
       // before the target came are saved once the delay has passed) -
-      // unless every save of it would rewrite more than the cap (E2b-2
-      // milestone review #3: the cost is linear in the file's size).
+      // unless every save of it would rewrite more than the cap (the
+      // cost is linear in the file's size).
       // The files brought in before the target came ride along too - those
       // the write keeps: one nothing names is left out of it. Judged as
       // `judgeAutosave` judges it after every edit (`nextSaveBytes`): on
@@ -3734,7 +3733,7 @@ async function openFile(
   openError.hidden = true;
   setBusy(true, `Opening ${file.name}…`);
   // The open tour stays until the new one has opened: a refused file must
-  // not cost the creator the tour they had (E1 review #4).
+  // not cost the creator the tour they had.
   const outcome = await openTourForEditing(file, {
     onIntegrityFailure: (err, failed) => {
       if (failed === session) dropTour(describeIntegrityError(err));
@@ -3756,8 +3755,7 @@ async function openFile(
     }
     return false;
   }
-  // A failure the background check latched before the tour was ours
-  // (E1 review #6).
+  // A failure the background check latched before the tour was ours.
   const latched = outcome.session.integrityFailure();
   if (latched !== null) {
     setBusy(false, "");
@@ -3766,8 +3764,8 @@ async function openFile(
     openError.hidden = false;
     return false;
   }
-  // The draft is read inside the open, before the tour shows (E2c plan
-  // review #7): what an earlier visit left is offered with the tour.
+  // The draft is read inside the open, before the tour shows:
+  // what an earlier visit left is offered with the tour.
   document.body.dataset["draft"] = "writing";
   // The store's draft question for this open (`tour-draft-slice.ts`).
   store.dispatch(tourDraftActions.readStarted());
@@ -3815,7 +3813,7 @@ async function openFile(
     // undo after a save took it out (W2).
     loadPhoto: (image) => (photos.current() ?? opened).loadContentEntry(image),
     // Bound to this tour: once another opens, this session's late writes
-    // are dropped (E2c review #6).
+    // are dropped.
     draft: writes,
     // The page's store: the document the views read (D29).
     store,
@@ -3836,8 +3834,8 @@ async function openFile(
   openedLevels = outcome.levels;
   openShelfPanel(editor);
   // The debug data switch only for a tour that carries a walk (S-D10:
-  // the saved copy leaves it out unless asked, E2 plan review #4), and
-  // unticked (M2 of the debug-captures plan, E2): the walk is saved apart.
+  // the saved copy leaves it out unless asked), and
+  // unticked: the walk is saved apart.
   // A file opened to be written keeps its walk whatever the switch says
   // (`keepsWalk`, `attachTarget`).
   const carriesWalk =
@@ -4160,11 +4158,10 @@ function refuseInPlace(
   if (!canDownload) {
     // Before any save was built the rebuild reads the opened file, and that
     // no longer reads once something else wrote it: no build can be made,
-    // and a download offer would be a promise the page cannot keep (E2b-1
-    // review #4).
+    // and a download offer would be a promise the page cannot keep.
     // The draft keeps the edits - but a later open finds them only when
-    // the change on disk kept the tour's key and the edited notes (E2c
-    // plan review #9): said as it is.
+    // the change on disk kept the tour's key and the edited notes:
+    // said as it is.
     store.dispatch(tourDocumentActions.saveLimited({ cannotSave: true }));
     renderSaveState();
     refusalToast?.remove();
@@ -4190,8 +4187,7 @@ function refuseInPlace(
         const was = lock;
         lock = null;
         was?.release();
-        // Waited for by the next open of this name, as `leaveFile` does
-        // (PR #614 review).
+        // Waited for by the next open of this name, as `leaveFile` does.
         letGo = was?.released ?? letGo;
         target = null;
         // Downloads from now on: nothing to write in place by itself.
@@ -4205,7 +4201,7 @@ function refuseInPlace(
   fileToasts.push(t);
 }
 
-/** Photos read from what was written from now on (E2b plan review #2),
+/** Photos read from what was written from now on,
  *  one copy opened at a time (`photo-copy.ts`). */
 function readPhotosFrom(mine: EditorSession, written: File): Promise<void> {
   return photos.use(written, () => editor === mine);
@@ -4229,8 +4225,8 @@ async function download(file: {
  * file then backs the next rebuild and the photos), else downloaded. A
  * refused or failed in-place write keeps the save for "Save again" and
  * offers the download - unless `offerDownload` is false (the walk's move,
- * whose dialog says the refusal: the M4b milestone review #6 - its
- * "Download instead" downloaded nothing and detached the file); the
+ * whose dialog says the refusal: a "Download instead" there would
+ * download nothing and detach the file); the
  * refusal's words come back as `refusal`.
  */
 async function deliver(
@@ -4278,8 +4274,8 @@ async function deliver(
     return { arrived, inPlace: false };
   }
   // The key of the bytes about to be written, worked out BEFORE the
-  // write: once it lands, the draft follows it in the same step (E2c plan
-  // review #5). Unreadable (never for a zip this page built) keeps the
+  // write: once it lands, the draft follows it in the same step.
+  // Unreadable (never for a zip this page built) keeps the
   // key the draft has.
   const writtenKey = await tourFileKeyOfFile(
     new File([save.blob], save.filename, { type: "application/zip" }),
@@ -4294,10 +4290,9 @@ async function deliver(
     if (offerDownload) refuseInPlace(mine, into.name, refusal, true);
     return { arrived: false, inPlace: true, refusal };
   }
-  // The write landed: what follows can no longer make it "not written"
-  // (the M4b fix re-review #4).
+  // The write landed: what follows can no longer make it "not written".
   if (editor === mine && writtenKey !== null) {
-    // A no-op once another tour's draft began to open (review #1).
+    // A no-op once another tour's draft began to open.
     writes?.landed(save.written, writtenKey, save.wrote);
     fileKey = writtenKey;
   }
@@ -4481,8 +4476,7 @@ async function stillToChoose(
 /** The file picked at the open could not be written: a toast that stays
  *  says why, what became of the file (`left`, `releaseUnusedPick`'s
  *  sentence) and what follows. Save asks for a file again only once there
- *  is something to save, so the toast does not promise it (r955 review
- *  #2). */
+ *  is something to save, so the toast does not promise it. */
 function chosenFileUnwritten(
   name: string,
   err: unknown,
@@ -4792,7 +4786,7 @@ async function saveTour(
 ): Promise<AutosaveOutcome> {
   if (editor === null || saving()) return "held";
   // A save belongs to the tour it started on: one opened meanwhile must not
-  // receive it (E2a review #5). Claimed FIRST: the commit and the undo's
+  // receive it. Claimed FIRST: the commit and the undo's
   // end below poke the autosave, which must find this save running.
   const mine = editor;
   const ended = claimSave(mode);
@@ -4805,8 +4799,8 @@ async function saveTour(
       renderSaveState();
       if (mode === "explicit") {
         showSaveStatus("clean", "Nothing to save");
-        // Said where a click's answer is looked for too (plan
-        // 2026-10-15-0348 M0): the status line already read "No changes",
+        // Said where a click's answer is looked for too: the
+        // status line already read "No changes",
         // so the swap alone looked like nothing happened.
         toast(NOTHING_TO_SAVE);
       }
@@ -4826,7 +4820,7 @@ async function saveTour(
     if (editor === mine) void resaveIfDue();
     // A save that fell due while this autosave ran starts now. Not after
     // an explicit save: `runSave` tells the autosave its outcome first,
-    // and a failed one must pause it, not start it (milestone review #5).
+    // and a failed one must pause it, not start it.
     if (mode === "auto") autosave.poke();
   }
 }
@@ -4863,10 +4857,10 @@ async function buildAndDeliver(
   pick: Promise<SaveFilePick> | null = null,
 ): Promise<AutosaveOutcome> {
   renderSaveState();
-  // This tour's draft writes, taken before the first await (review #1).
+  // This tour's draft writes, taken before the first await.
   const writes = tourDraft;
   // Checked BEFORE the build too: the build reads the opened file, which
-  // something else's write makes unreadable (E2b plan review #4).
+  // something else's write makes unreadable.
   const into = target;
   if (into !== null) {
     const state = await into.check().catch(() => "same" as const);
@@ -4884,8 +4878,7 @@ async function buildAndDeliver(
     }
   }
   // An edit began while the file was checked (typing, a move): the
-  // session would snapshot it half made - the autosave waits (E2b plan
-  // review #3).
+  // session would snapshot it half made - the autosave waits.
   if (mode === "auto" && editing()) {
     releaseSave();
     renderSaveState();
@@ -4896,7 +4889,7 @@ async function buildAndDeliver(
       undelivered !== null && mine.changeCount() === 0
         ? undelivered
         : // In place the walk always stays: the file written over may be
-          // the creator's only copy of it (E2b plan review #1). A save
+          // the creator's only copy of it. A save
           // into the file its click asked for (`pick`) is in place too:
           // that file becomes the tour's own (`adoptChosen`), so it keeps
           // the walk, and an undo across this save writes it again (D33).
@@ -4906,16 +4899,15 @@ async function buildAndDeliver(
           });
     if (editor !== mine) return abandon();
     if (save !== undelivered) {
-      // A build's versions are this browser's own work, delivered or not
-      // (E2c plan review #1).
+      // A build's versions are this browser's own work, delivered or not.
       writes?.built(save.written);
     }
     store.dispatch(tourDocumentActions.saveBuilt());
     // A later save rebuilds from this one's bytes, so the walk switch can
-    // no longer change anything (the phone's rule, E2a review #1).
+    // no longer change anything (the phone's rule).
     keepWalk.hidden = true;
     // The target this save was checked against, even if "Edit here
-    // anyway" attached one while it was built (E2b-1 review #1).
+    // anyway" attached one while it was built.
     const { arrived, inPlace, chosen } = await deliver(
       mine,
       save,
@@ -4937,10 +4929,10 @@ async function buildAndDeliver(
     // always in place, which keeps the walk, so the result has nothing
     // more to say).
     if (arrived && mode === "explicit") {
-      // The Finish's own result sentences (E2a review #2). A download
+      // The Finish's own result sentences. A download
       // that left the walk out says to save it first, and offers that
       // save: it reads the opened file, which putting the copy in its
-      // place overwrites (r901 review #1).
+      // place overwrites.
       const words = savedToastWords({
         inPlace,
         name:
@@ -4964,7 +4956,7 @@ async function buildAndDeliver(
   } catch (err) {
     if (editor !== mine) return abandon();
     // The opened file changed on disk before any save (a sync client, an
-    // other program): its bytes no longer read (E2b-1 review #4).
+    // other program): its bytes no longer read.
     const said =
       err instanceof DOMException && err.name === "NotReadableError"
         ? "Not saved: the opened file changed on disk and can no longer be read - open it again"
@@ -5053,7 +5045,7 @@ zipInput.addEventListener("change", () => {
   void holdTourFiles(files);
 });
 // A file dropped anywhere else on the page would make the browser open
-// it, and the open tour would be gone (PR #609 review): only #drop opens.
+// it, and the open tour would be gone: only #drop opens.
 for (const type of ["dragover", "drop"] as const) {
   document.addEventListener(type, (event) => {
     event.preventDefault();
@@ -5159,7 +5151,7 @@ cancelButton.addEventListener("click", () => {
 /** File's Open…: the open dialog, after the unsaved-work guard. */
 function openAnotherTour(): void {
   // The same guard as leaving the page (`main.ts`'s rule for switching
-  // tours, E2 plan review #12).
+  // tours).
   if (
     unsavedWork() &&
     !confirmPausingFrames(
@@ -5254,7 +5246,7 @@ async function finishEditing(): Promise<void> {
     }
   }
   // A check that fails says the file may carry the walk, never that it
-  // does not (the M4b milestone review #9).
+  // does not.
   const walk = await mine.walkEntries().catch(() => null);
   if (editor !== mine || dialogOpen()) return;
   const saved = doneSaved();
@@ -5277,16 +5269,17 @@ async function finishEditing(): Promise<void> {
 }
 
 /**
- * "Move the debug data out" (W2, D19): the debug bundle (`debug-bundle.ts`,
- * M2 of the debug-captures plan) is written first, then the tour without it - in place, or downloaded - and only once both
+ * "Move the debug data out" (W2, D19): the debug bundle (`debug-bundle.ts`)
+ * is written first, then the tour without it - in place, or downloaded - and
+ * only once both
  * landed does the session take the walk-free bytes as its newest; a failed
  * write of either leaves the tour file as it was. The move holds the
  * page's save (`claimSave`): every save waits, and Done with it.
  *
  * The walk's file is asked for with the browser's save dialog IN the
  * click, before anything is awaited: Chromium opens it only within a few
- * seconds of a click, and the build takes longer (the M4b milestone review
- * #2). Where there is no such dialog the walk is downloaded, and the tour
+ * seconds of a click, and the build takes longer. Where there is no such dialog
+ * the walk is downloaded, and the tour
  * is rewritten only on a second click - a download that started is not one
  * that landed.
  */
@@ -5305,7 +5298,7 @@ function moveWalk(): Promise<WalkMoveOutcome> {
 }
 
 /**
- * "Save the debug data" (M2 of the debug-captures plan): after a save as a
+ * "Save the debug data": after a save as a
  * new file left the walk out, the opened file still carries it, and the
  * debug bundle is built from it (`EditorSession.debugData`) - the newest
  * bytes have none. The file is asked for IN the click, as the move's
@@ -5329,7 +5322,7 @@ function saveDebugData(): Promise<DebugSaveOutcome> {
       return { kind: "cancelled" };
     }
     // The opened file chosen: the bundle would land over the file it is
-    // read from, and the walk would be in neither (r901 review #5, the
+    // read from, and the walk would be in neither (the
     // move's rule). Refused before anything is read or written.
     if (
       picked.kind === "picked" &&
@@ -5404,7 +5397,7 @@ const SAVE_RUNS: WalkMoveOutcome = {
   reason: "A save is running - move the debug data once it has finished.",
 };
 
-/** Run one step of a move holding the page's save (review #1): Done is
+/** Run one step of a move holding the page's save: Done is
  *  disabled meanwhile, and its wait ends with it. */
 async function holdForMove(
   mine: EditorSession,
@@ -5445,7 +5438,7 @@ async function buildMove(
   const into = target;
   // The tour file itself chosen for the walk: the walk's zip would land
   // over the tour, whose own write is then refused - leaving the tour's
-  // content nowhere (the M4b fix re-review #1). Refused before any write.
+  // content nowhere. Refused before any write.
   if (
     picked.kind === "picked" &&
     into !== null &&
@@ -5458,7 +5451,7 @@ async function buildMove(
   }
   if (editor !== mine) return { kind: "cancelled" };
   /** Said after the dialog gave a file and nothing was written into it:
-   *  the browser may have created it empty (the re-review #5). */
+   *  the browser may have created it empty. */
   const unused =
     picked.kind === "picked"
       ? ` Nothing was written into ${picked.handle.name}; if the save dialog created it as a new, empty file, delete it.`
@@ -5491,8 +5484,7 @@ async function buildMove(
     const walkName = picked.handle.name;
     // No file to write the tour into (a sample, a link, a file input): its
     // download waits for a fresh click - the walk's write has used up the
-    // click's window, and a download after it falls back unseen (the M4b
-    // fix re-review #2).
+    // click's window, and a download after it falls back unseen.
     if (into === null) {
       return {
         kind: "walk-saved",

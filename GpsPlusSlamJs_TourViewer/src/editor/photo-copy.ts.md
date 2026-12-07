@@ -3,11 +3,11 @@
 ## Purpose
 
 Keeps the session the desktop editor's card reads its photos from once a
-save replaced the bytes the opened file had (E2b plan review #2, #5): the
+save replaced the bytes the opened file had: the
 newest written copy, opened ONE AT A TIME. Each open starts that
 session's whole-archive check (`tour-session.ts`), which hashes a listed
 tour's entries again (about 6 s per GiB) and cannot be stopped; opened
-after every autosave, those checks piled up (E2b-2 milestone review #3).
+after every autosave, those checks piled up.
 
 ## Public API
 

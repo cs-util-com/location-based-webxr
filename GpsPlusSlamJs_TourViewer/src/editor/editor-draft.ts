@@ -1,12 +1,12 @@
 /**
- * The desktop editor's draft (M6 E2c): the edits since the opened file,
+ * The desktop editor's draft: the edits since the opened file,
  * kept in this browser so a closed tab, a crash or a file that can no
  * longer be read does not lose them. The phone's records and rules
  * (`draft-persistence.ts`, `authoring-draft.ts`) under the editor's own
  * namespace, one tab at a time (a Web Lock on the draft key), and the
  * offer the next open of the same tour makes.
  *
- * WHAT THE DRAFT HOLDS, AND WHEN IT CLEARS (the E2c plan review #2). Every
+ * WHAT THE DRAFT HOLDS, AND WHEN IT CLEARS. Every
  * edit since the OPENED FILE - not since the last save. Only an in-place
  * write that LANDED clears what it wrote (the file then carries it), or a
  * later open that finds the content in the file. A download clears
@@ -16,16 +16,16 @@
  * record's `written` list instead, so the copy put in place and reopened
  * still offers what came after it.
  *
- * WHY TWO BASE LISTS, NOT ONE (review #1, the E2p re-review's lesson). A
+ * WHY TWO BASE LISTS, NOT ONE. A
  * record is offered back only when the file's version of its object is
  * one this browser SAW in a file it opened or WROTE in a save; a version in
  * neither was made elsewhere, and the record is not offered (the file
- * wins, owner question Q-E2-2's default). One base per object loses work
+ * wins). One base per object loses work
  * in two ordinary walks: an in-place save and then an edit, and a save
  * built but never put in place. A deletion has no base: a restored
  * deletion deletes a newer edit made elsewhere (named, not covered).
  *
- * THE KEY (review #5, #6). The namespace is `editor:<file key>`
+ * THE KEY. The namespace is `editor:<file key>`
  * (`tour-file-key.ts`), never the phone's namespace for the same file. It
  * moves only after an in-place write that landed, to the key of the bytes
  * written (computed in the save path); the switch is synchronous, so every
@@ -33,7 +33,7 @@
  * its own queued writes. The draft key is also the Web Lock's: only the
  * tab holding it writes, and any other tab says it keeps no backup.
  *
- * THE SETTINGS (QR-first M1b-2). The tour-level settings the editor changes
+ * THE SETTINGS. The tour-level settings the editor changes
  * - "needs no GPS" and, since W2 of the tour editor plan, the tour's
  * details (name, description, cover, contact) - are ONE record (`settings`) beside the
  * objects', by the same rules: kept while the file on disk does not carry
@@ -42,11 +42,11 @@
  * that does, carried along by a key move, and thrown away by "Delete it"
  * (an edit made meanwhile waits for the answer). The value last set here is kept, and the
  * keep is decided again whenever a build or a landed write changes what
- * it is measured against (M1b-2 milestone review #1: a setting turned
+ * it is measured against (a setting turned
  * back while a save builds). No base, deliberately: a file that differs
  * from the record holds the other value, and this browser cannot tell
  * whether it saw or wrote that value or a colleague made it since - so
- * the offer NAMES the setting and its value (milestone review #3), and the
+ * the offer NAMES the setting and its value, and the
  * creator decides. Not covered, named: Restore of an offered setting can
  * undo a colleague's newer change of it when the creator does not notice
  * the named value; a version base for one boolean was declined as heavier
@@ -131,7 +131,7 @@ import {
   settingsParts,
 } from "../settings-record-offer.js";
 
-/** The tour-level settings the editor changes (QR-first M1b-2): what the
+/** The tour-level settings the editor changes: what the
  *  draft's settings record holds (`TourSettingsRecord`). */
 export type EditorTourSettings = TourSettingsRecord;
 
@@ -171,7 +171,7 @@ const CHARACTERS_WHAT = "this tour's characters";
 
 /**
  * The offer's words (`restoreOfferText`), and - when it holds settings -
- * which and to what (M1b-2 milestone review #3; W2 names the details by
+ * which and to what (the details by
  * field): Restore then never puts a value back the creator did not see
  * named. Each changed detail counts as one change, as the session counts
  * it.
@@ -234,8 +234,8 @@ function settingsWhatOf(
 }
 
 /**
- * Said once an offer was restored: what came back, or - when nothing did - why, in the offer's own terms (M1b-2 milestone
- * review #6).
+ * Said once an offer was restored: what came back, or - when nothing did - why,
+ * in the offer's own terms.
  */
 export function restoredLine(
   count: number,
@@ -446,8 +446,7 @@ export interface EditorDraftOffer {
   readonly objects: readonly TourObject[];
   /** Deleted ids the opened file still carries. */
   readonly deleted: readonly string[];
-  /** The tour's settings, when the opened file does not carry the draft's
-   *  (QR-first M1b-2). */
+  /** The tour's settings, when the opened file does not carry the draft's. */
   readonly settings?: EditorTourSettings;
   /** The ids among `objects` the opened file lacks: copies made here,
    *  which a restore puts back though the tour does not carry them. */
@@ -477,7 +476,7 @@ interface EditorDraftOpened {
   readonly backedUp: boolean;
 }
 
-/** The settings record's write (QR-first M1b-2). */
+/** The settings record's write. */
 interface DraftSettingsWrites {
   /** The tour's settings as they stand now: kept while the file does not
    *  carry them, the record removed once it does. */
@@ -486,8 +485,8 @@ interface DraftSettingsWrites {
   settingsUnsaved(): boolean;
 }
 
-/** The writes and a save's two notes for one opened tour (E2c review #6,
- *  the E2b-2 milestone review #1): once that tour closes or another opens,
+/** The writes and a save's two notes for one opened tour: once that tour closes
+ *  or another opens,
  *  each is dropped, so a late write or save of the old tour never lands in
  *  the new tour's namespace, its seen versions or its key. */
 export interface EditorTourDraft
@@ -605,7 +604,7 @@ interface Space {
   /** Every id the meta ON DISK rejects, until a meta write lands: the open
    *  prunes `rejected` to the ids that still have files, and a write of an
    *  id only the unpruned meta names is claimed too, or a pruning write
-   *  that did not land would hide it (PR #622 bot finding A; the phone's
+   *  that did not land would hide it (the phone's
    *  `rejectedOnDisk`). */
   rejectedOnDisk: ReadonlySet<string>;
   /** Every id with files here: what a key move empties. */
@@ -648,7 +647,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   let settingsPending: EditorTourSettings | null = null;
   /** The settings as last set here since the open, or null. Kept
    *  whether or not its record is, so a build or a landed write can decide
-   *  the keep again (M1b-2 milestone review #1). */
+   *  the keep again. */
   let settingsWanted: EditorTourSettings | null = null;
   /** Whether the last settings write issued did not land (the latest
    *  issued decides: `settingsWrites` counts them). */
@@ -657,7 +656,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The manifests builds wrote since the open (their settings, and the
    *  images a recorded cover is measured against): a change back to the
    *  file's value still differs from a built copy that may be put in
-   *  place, so its record is kept (review #1's walk, for the settings). */
+   *  place, so its record is kept. */
   const built: TourManifest[] = [];
 
   /** Whether `settings` must be kept: the file on disk differs, or a
@@ -690,7 +689,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
 
   /** Said once per opened tour, and only about the space the page writes
    *  now: a late failure of a closed tour's write does not use up the new
-   *  tour's line (E2c review #6). */
+   *  tour's line. */
   function say(s: Space, reason: NoBackupReason): void {
     if (s !== space || told) return;
     told = true;
@@ -984,8 +983,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The meta `readDraft` reads: the editor has no code to measure, so a
    *  default size, and no codes. Values captured now, written in order;
    *  counted among `s`'s writes, so a close lets the hold go only after it
-   *  landed - "Delete it"'s commit point among them (PR #622 bot finding
-   *  B). */
+   *  landed - "Delete it"'s commit point among them. */
   function writeMeta(s: Space): Promise<boolean> {
     const rejected = s.rejected;
     const meta = {
@@ -1023,7 +1021,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    * Run `task` for object `id` in `s`'s queue. An id the meta rejects is
    * CLAIMED first - its files removed, the meta rewritten without it - so
    * the change is newer than the rejection and the next read sees it (the
-   * phone's `creator-draft.ts` rule, M4 review #1).
+   * phone's `creator-draft.ts` rule).
    */
   function inQueue(
     s: Space,
@@ -1078,7 +1076,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /**
    * `id`'s change written into `s` with its base (a key move); whether it
    * landed. NOT a claim: an id "Delete it" rejected since the move is
-   * skipped, never brought back (E2c review #5).
+   * skipped, never brought back.
    */
   function carry(
     s: Space,
@@ -1171,10 +1169,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     settingsUnsaved = false;
     built.length = 0;
     if (s === null) return;
-    // After its queued writes (E2c review #6): until they land, another
+    // After its queued writes: until they land, another
     // tab taking the draft would read it half written. Chained on the last
-    // hold's let-go, which a key move may still be running (PR #626 bot
-    // finding 2).
+    // hold's let-go, which a key move may still be running.
     letGo = letGo
       .then(() => s.store)
       .then(() => drained(s))
@@ -1256,8 +1253,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         carried.push(writeSettingsIn(next, offer.settings, filesIn));
       }
     }
-    // The old namespace goes only once the new one holds everything
-    // (E2c review #2): a tab closed right after "Saved to" - nothing
+    // The old namespace goes only once the new one holds everything:
+    // a tab closed right after "Saved to" - nothing
     // asks, no change is pending - must not find both half written.
     // When anything did not land the old one stays (its key is the
     // overwritten file's, or the downloaded-from one's: reached only by
@@ -1273,7 +1270,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     void track(moved);
     // The next open waits for the old key's hold to go, as after
     // `close()`: the pre-save file reopened in this tab must not find
-    // this tab's own hold and say "another tab" (PR #626 bot finding 2).
+    // this tab's own hold and say "another tab".
     letGo = letGo
       .then(() => moved)
       .then(async () => {
@@ -1486,15 +1483,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           ...(what === undefined ? {} : { settingsWhat: what }),
         };
       };
-      // A photo note's bytes are in the opened file, never in the draft
-      // (E2c review #1): its record is kept without them.
+      // A photo note's bytes are in the opened file, never in the draft:
+      // its record is kept without them.
       const stored = await readDraft(store, { photoBytesRequired: false });
       if (mine !== generation) return none;
       if (stored === undefined) {
         // Said when it does not land, as the pruning write below is: the
         // shared reader reads nothing without a meta, so the namespace
-        // would be unreadable while the page claimed a backup (PR #626 bot
-        // finding 1). Tracked with its line, so `idle()` covers the saying.
+        // would be unreadable while the page claimed a backup.
+        // Tracked with its line, so `idle()` covers the saying.
         void track(
           writeMeta(s).then((ok) => {
             if (!ok) say(s, s.refused ?? "storage");
@@ -1576,8 +1573,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           o.kind !== "picture" || o.image !== o.id || stored.photos.has(o.id),
       );
       // A copy whose picture did not read is part of the draft that did
-      // not read (told so), never a record replaced elsewhere (PR #876
-      // review): it goes like any other unreadable record.
+      // not read (told so), never a record replaced elsewhere:
+      // it goes like any other unreadable record.
       const photoless = madeHere.length - made.length;
       if (photoless > 0) lost = true;
       const pictures = new Map(
@@ -1719,7 +1716,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           .filter((id) => !filesHere.has(id)),
       );
       for (const id of ids) {
-        // Counted among the namespace's writes, like the meta (finding B).
+        // Counted among the namespace's writes, like the meta.
         void inSpace(
           s,
           chain.run(objectChain(s, id), async () => {
@@ -1737,12 +1734,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     built(written) {
       const s = space;
       if (s === null) return;
-      // As a reader of the written file sees it (the E2p third review #5).
+      // As a reader of the written file sees it.
       const read = manifestAsRead(written);
       built.push(read);
       const readObjects = hostedObjects(read);
       // A setting turned back while this save built is measured against
-      // the build now (M1b-2 milestone review #1).
+      // the build now.
       if (redecideSettings()) void writeSettingsIn(s, settingsPending);
       for (const [id, change] of pending) {
         if (change === null) continue;
@@ -1791,8 +1788,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         })
         .map((f) => f.asset.id);
       // The settings decided again against the file on disk now: spent
-      // when it carries them, kept when it does not (M1b-2 milestone
-      // review #1); a key move below carries what is kept.
+      // when it carries them, kept when it does not;
+      // a key move below carries what is kept.
       const settingsChanged = redecideSettings();
       if (editorDraftKey(fileKey) === s.key) {
         for (const id of spent) removeIn(s, id);

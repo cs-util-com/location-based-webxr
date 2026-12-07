@@ -91,7 +91,7 @@ const DRIVE_STAND_IN = new RegExp(
 );
 
 /** The link's own `.zip` name; for a Drive link without one,
- *  `tour-<start of its file id>.zip` (r955 review #1: every Drive link
+ *  `tour-<start of its file id>.zip` (every Drive link
  *  suggested `tour.zip`, so a second one offered the first one's file);
  *  else `tour.zip`. */
 function fetchedFileName(url: string): string {

@@ -25,8 +25,8 @@ saved exactly as a chosen file is.
   - Resolves a `File` of type `application/zip`, named by the link's
     `.zip` name (`archiveFileName`); a Drive link without one
     (`driveFileId`, the framework's one parser) gives
-    `tour-<the first 12 characters of its file id>.zip` (r955 review #1:
-    every Drive link suggested `tour.zip`, so a second Drive tour's save
+    `tour-<the first 12 characters of its file id>.zip` (every
+    Drive link suggested `tour.zip`, so a second Drive tour's save
     dialog offered the first one's file, a "Replace?" away from writing
     the original over an edited tour); any other link `tour.zip`.
   - Rejects with the transport's `OpenRemoteArchiveError` or a read's own
@@ -62,7 +62,7 @@ saved exactly as a chosen file is.
 - `linkOpenErrorText(err, link): string` - the dialog's sentence: the
   viewer's `describeOpenError`, except for `cors`, whose viewer text names
   the viewer's "Open the downloaded file" button; here the viewer's first
-  sentence (`HOST_REFUSED_TEXT`, shared, M1 review #6) is followed by
+  sentence (`HOST_REFUSED_TEXT`, shared) is followed by
   "download the file and choose it above" on its own line (`#open-error`
   keeps line breaks, `white-space: pre-line`).
 - `NOT_A_LINK` (the sentence for text that is not a link), `FetchTourOptions`;

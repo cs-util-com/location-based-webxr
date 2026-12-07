@@ -1,6 +1,6 @@
 /**
  * The asset shelf's optimizer contract and its table: one row per asset
- * kind, an object literal (no registry), so the milestone that adds the
+ * kind, an object literal (no registry), so adding the
  * picture optimizer edits one row and no file the shelf's panel edits.
  * A row is null while the kind has no optimizer; that is also what
  * decides whether a file over the caps may come in at all

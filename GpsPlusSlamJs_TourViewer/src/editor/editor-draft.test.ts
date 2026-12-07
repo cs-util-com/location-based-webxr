@@ -1,8 +1,8 @@
 /**
- * Why these tests matter (M6 E2c): the desktop editor's draft is what
+ * Why these tests matter: the desktop editor's draft is what
  * keeps a creator's edits when the tab closes, the browser crashes, or the
- * opened file stops reading. Its failure modes are quiet, and the cold
- * review of its plan found each of these in the plan as first written:
+ * opened file stops reading. Its failure modes are quiet, and each of
+ * these was missed once by its first design:
  *
  * - ONE base per object loses work (an in-place save then an edit; a save
  *   built but never put in place) - the two-list base (#1);
@@ -221,7 +221,7 @@ describe("a refused older file's draft", () => {
     await expect(draft.forget(T1)).resolves.toBe(false);
   });
 
-  // Why (B2a review finding 4): a content key names the recording, not
+  // Why: a content key names the recording, not
   // the tour - the tour kit's own files are left out of it - so another
   // tour built on the same recording may keep its draft under it.
   // Deleting by such a key could empty that tour's unsaved work.
@@ -235,7 +235,7 @@ describe("a refused older file's draft", () => {
 
 describe("createEditorDraft", () => {
   it("backs an edit up under the editor's own namespace, with the opened version as seen", async () => {
-    // Why (review #3): the phone keys a file-opened tour by the same file
+    // Why: the phone keys a file-opened tour by the same file
     // key; the editor's records must never land in that namespace.
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -280,7 +280,7 @@ describe("createEditorDraft", () => {
   });
 
   it("a download clears nothing: the original reopened still offers, the downloaded copy put in place does not", async () => {
-    // Why (review #2): a download only STARTED; the draft is cleared by a
+    // Why: a download only STARTED; the draft is cleared by a
     // file that is seen to carry the content, never by a download.
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -303,7 +303,7 @@ describe("createEditorDraft", () => {
   });
 
   it("an in-place save and then an edit: the next open offers the edit, not 'replaced'", async () => {
-    // Why (review #1, E2p re-review #1): with one base per object, the
+    // Why: with one base per object, the
     // base still named the version before the save, so the file's own
     // saved version read as "edited elsewhere" and the edit was dropped.
     const b = memoryDraftStores();
@@ -377,7 +377,7 @@ describe("createEditorDraft", () => {
   });
 
   it("the key moves after an in-place write of a tour of notes alone: the later edit is offered under the new key, the old namespace is emptied", async () => {
-    // Why (review #5): a hand-built tour's key changes with every save;
+    // Why: a hand-built tour's key changes with every save;
     // a draft left under the old key is one no file opens as again.
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -403,7 +403,7 @@ describe("createEditorDraft", () => {
     // id writes one, so the file it makes - downloaded, not written in
     // place - opens under the id's key. The draft must follow it there, or
     // an edit made after the download is lost to the file the creator
-    // opens next. A download clears nothing (as since E2c): the
+    // opens next. A download clears nothing: the
     // original opened again still offers the edit made before it.
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -460,7 +460,7 @@ describe("createEditorDraft", () => {
   });
 
   it("a key move carries an edit made while the save ran, and an offer not yet answered", async () => {
-    // Why (review #5, #7): the edit's write was queued in the OLD
+    // Why: the edit's write was queued in the OLD
     // namespace; the offer's records were never this page's - both must
     // reach the new key.
     const b = memoryDraftStores();
@@ -589,7 +589,7 @@ describe("createEditorDraft", () => {
     ).toEqual(["new"]);
   });
 
-  // Why (PR #622 bot finding A): the open prunes the meta's rejected list
+  // Why: the open prunes the meta's rejected list
   // to the ids that still have files, and claims an edit against that
   // PRUNED list. When the pruning write did not land, the meta on disk
   // still rejected the id, the edit was not claimed, and the next read hid
@@ -622,7 +622,7 @@ describe("createEditorDraft", () => {
     ).toEqual(["new"]);
   });
 
-  // Why (PR #622 bot finding B): "Delete it"'s meta write - the commit
+  // Why: "Delete it"'s meta write - the commit
   // point - was not counted among the namespace's writes, so a close right
   // after it let the hold go while it was still being written, and another
   // tab could read the draft before the rejection.
@@ -673,7 +673,7 @@ describe("createEditorDraft", () => {
   });
 
   it("another tab holding the draft: this tab writes nothing and says so once", async () => {
-    // Why (review #6): two tabs writing one draft would each sweep the
+    // Why: two tabs writing one draft would each sweep the
     // other's records.
     const b = memoryDraftStores();
     const hold = locks();
@@ -689,7 +689,7 @@ describe("createEditorDraft", () => {
     expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("a")) ?? false).toBe(
       false,
     );
-    // Once the first lets go - after its queued writes (review #6), so
+    // Once the first lets go - after its queued writes, so
     // a moment after the close - the next open holds it.
     first.close();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -727,7 +727,7 @@ describe("createEditorDraft", () => {
     expect(draft.said).toEqual([]);
   });
 
-  // Why (E2c milestone review #1, confirmed data loss): a photo note's
+  // Why (a confirmed data loss): a photo note's
   // edit carries no bytes - they are in the file the editor opened, and
   // the rebuild keeps that entry - but the phone's read drops a photo
   // record without its bytes, so a moved photo note was neither offered
@@ -749,7 +749,7 @@ describe("createEditorDraft", () => {
     expect(offer?.objects.map((o) => o.id)).toEqual(["p", "q"]);
   });
 
-  // Why (review #2): a key move's records were written on the NEW
+  // Why: a key move's records were written on the NEW
   // namespace's queue, which waits for its lock and store, while the OLD
   // one was emptied on its own queue - so the old records usually went
   // first, and a tab closed right after "Saved to" (nothing asks: no
@@ -799,7 +799,7 @@ describe("createEditorDraft", () => {
     expect(draft.said).toEqual(["storage"]);
   });
 
-  // Why (review #5): a carried record queued behind the move would CLAIM
+  // Why: a carried record queued behind the move would CLAIM
   // an id "Delete it" had just rejected, and bring the deleted record back.
   it("Delete it right after a key move does not bring the offer back", async () => {
     const b = memoryDraftStores();
@@ -819,7 +819,7 @@ describe("createEditorDraft", () => {
     expect((await draftIn(b).open(K2, written)).offer).toBeNull();
   });
 
-  // Why (review #6): the draft switched to the new tour while the old
+  // Why: the draft switched to the new tour while the old
   // editor was still live, so a late write of the old tour landed in the
   // new tour's namespace with the new tour's seen version.
   it("drops a write of a tour that is no longer open", async () => {
@@ -837,7 +837,7 @@ describe("createEditorDraft", () => {
     expect(b.spaces.get(editorDraftKey(K2))?.has(objectKey("a"))).toBe(true);
   });
 
-  // Why (E2b-2 milestone review #1): an autosave of the old tour can land
+  // Why: an autosave of the old tour can land
   // while "Open another tour" is still reading the new tour's draft - the
   // page makes the new tour current only after that read. Its `landed`
   // then moved the NEW tour's draft to the old file's key, emptied it, and
@@ -882,7 +882,7 @@ describe("createEditorDraft", () => {
     expect(again.offer?.objects.map(captionOf)).toEqual(["new"]);
   });
 
-  // Why (review #6): the hold was released before the closed tour's
+  // Why: the hold was released before the closed tour's
   // queued writes landed, so another tab could take the draft while they
   // were still being written.
   it("lets the hold go only after the closed tour's queued writes landed", async () => {
@@ -905,7 +905,7 @@ describe("createEditorDraft", () => {
     );
   });
 
-  // Why (review #6): a closed tour's write that failed late used up the
+  // Why: a closed tour's write that failed late used up the
   // once-per-tour line, so the NEXT tour's real storage failure was never
   // said.
   it("a closed tour's late failure does not use up the next tour's no-backup line", async () => {
@@ -926,7 +926,7 @@ describe("createEditorDraft", () => {
 });
 
 /**
- * Why (QR-first M1b-2, the draft gap): the draft held objects only, so a
+ * Why: the draft held objects only, so a
  * changed tour-level setting - "needs no GPS" - was lost with a closed tab
  * while every note edit beside it survived. The setting is ONE record
  * (`settings`) in the editor's namespace with the objects' rules: offered
@@ -937,7 +937,7 @@ describe("createEditorDraft", () => {
  * objects' bases reduce to "the file's value differs from the record's"
  * (`editor-draft.ts`, THE SETTINGS).
  */
-describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
+describe("createEditorDraft, the tour's settings", () => {
   const SETTINGS = "settings";
   const flagged = (...objects: TourObject[]): TourManifest => ({
     ...tour(...objects),
@@ -998,7 +998,7 @@ describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
   });
 
   it("a file that carries the setting spends the record: a downloaded copy put in place", async () => {
-    // Why (review #2's rule): a download clears nothing - the original
+    // Why: a download clears nothing - the original
     // reopened still offers - but a file seen to carry the value does.
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -1075,7 +1075,7 @@ describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
   });
 
   it("a save built but never put in place: a setting changed back is still offered by the built copy", async () => {
-    // Why (review #1's second walk, for the setting): turned on, built
+    // Why (the second walk, for the setting): turned on, built
     // as a download, turned off again - back at the opened file's value,
     // but the built copy carries "on", and putting it in place must not
     // lose the creator's last choice.
@@ -1279,7 +1279,7 @@ describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
   });
 
   it("a record whose station poses do not read is no offer, and goes", async () => {
-    // Why (the r875 milestone review #1): the poses are parsed as the
+    // Why: the poses are parsed as the
     // format parses a pose; one that does not read costs the record, as
     // any unreadable record does.
     const b = memoryDraftStores();
@@ -1313,14 +1313,14 @@ describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
 });
 
 /**
- * Why (QR-first M1b-2 milestone review #1, #3, #4, #6): the settings
+ * Why: the settings
  * record's walks the first build of it lost or mis-said - a setting turned
  * back while a save builds, an offer that did not say it was about the
  * setting (so Restore could undo a newer value unknowingly), "Delete it"
  * removing the record outside its commit point, and a "nothing restored"
  * line that spoke of notes for an offer of the setting.
  */
-describe("createEditorDraft, the settings record's edge walks (M1b-2 milestone review)", () => {
+describe("createEditorDraft, the settings record's edge walks", () => {
   const SETTINGS = "settings";
   const flagged = (...objects: TourObject[]): TourManifest => ({
     ...tour(...objects),
@@ -1491,7 +1491,7 @@ describe("createEditorDraft, the settings record's edge walks (M1b-2 milestone r
   });
 });
 
-describe("restoredLine (M1b-2 milestone review #6)", () => {
+describe("restoredLine", () => {
   // Why: Restore's "nothing restored" line spoke of notes even when the
   // offer was the setting alone.
   const notes = { objects: [pin("a")], deleted: [] };
@@ -1535,13 +1535,13 @@ describe("restoredLine (M1b-2 milestone review #6)", () => {
 });
 
 /**
- * Why (PR #626 bot findings 1 and 2): two ways the editor's draft claimed
+ * Why: two ways the editor's draft claimed
  * a backup it did not have, or refused one it did - a first meta write
  * that did not land (the phone's `readDraft` reads nothing without a
  * meta, so the whole namespace is unreadable), and a key move whose old
  * hold went without the next open waiting for it.
  */
-describe("createEditorDraft, the PR #626 bot findings", () => {
+describe("createEditorDraft, a refused first meta write and a reopen after a key move", () => {
   it("a first meta write that does not land is said, and the backup is no longer claimed", async () => {
     const b = memoryDraftStores();
     b.failMetaPuts = 1;
@@ -1660,7 +1660,7 @@ describe("createEditorDraft, the tour's details (W2)", () => {
   });
 
   it("a record's cover naming a photo the file no longer has is no opinion: spent by that file, and never offered", async () => {
-    // Why (M4a review #1): the record kept the cover of a deleted photo,
+    // Why: the record kept the cover of a deleted photo,
     // so the file written without it never spent the record, and every
     // later open offered "the tour's details (cover)" - a change no save
     // can make, whose Restore then said nothing was restored.

@@ -86,21 +86,57 @@ const LOCAL_IMPORT = /(?:^|[;\s])(?:import|export)\s*(?:[\w*${}\s,]*?\bfrom\s*)?
 const REGEX_AFTER =
   /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|do|else|in|of|new|delete|void|throw|await|yield))\s*$/;
 
+/** The characters that can change the scanner's state outside a literal. */
+const STATE_CHAR = /[/"'`{}]/g;
+
+/** Scans by source text: pages share modules, and the walks read megabytes. */
+const scans = new Map();
+
 /**
  * `source` with its comments blanked (`code`), and also with the contents of
  * its strings, templates and regex literals blanked (`skeleton`). Both keep
  * every offset and newline, so a position means the same in all three.
+ * Memoised by the text itself, not by file: the planted cases below hand in
+ * other text for a real path.
  */
 function scanJs(source) {
-  const n = source.length;
-  const code = source.split('');
-  const skeleton = source.split('');
-  const blank = (from, to, alsoCode) => {
-    for (let k = from; k < Math.min(to, n); k++) {
-      if (source[k] === '\n') continue;
-      skeleton[k] = ' ';
-      if (alsoCode) code[k] = ' ';
+  let scan = scans.get(source);
+  if (scan === undefined) {
+    scan = scanJsOnce(source);
+    scans.set(source, scan);
+  }
+  return scan;
+}
+
+/**
+ * `source` with each range blanked to spaces, its newlines kept. Worked on
+ * as UTF-16 bytes, which keep every code unit (a lone surrogate included),
+ * so an offset means the same before and after.
+ */
+function blanked(source, ranges) {
+  if (ranges.length === 0) return source;
+  const bytes = Buffer.from(source, 'utf16le');
+  for (const [from, to] of ranges) {
+    for (let k = 2 * from; k < 2 * to; k += 2) {
+      if (bytes[k] === 10 && bytes[k + 1] === 0) continue;
+      bytes[k] = 32;
+      bytes[k + 1] = 0;
     }
+  }
+  return bytes.toString('utf16le');
+}
+
+function scanJsOnce(source) {
+  const n = source.length;
+  // Ranges in the order they are found, never overlapping, blanked in one
+  // pass at the end: a one-character array per text cost seconds a walk.
+  const codeRanges = [];
+  const skeletonRanges = [];
+  const blank = (from, to, alsoCode) => {
+    const end = Math.min(to, n);
+    if (end <= from) return;
+    skeletonRanges.push([from, end]);
+    if (alsoCode) codeRanges.push([from, end]);
   };
   /** Brace depth inside each open template `${`. */
   const holes = [];
@@ -156,10 +192,16 @@ function scanJs(source) {
           holes[top] -= 1;
         }
       }
-      i += 1;
+      if (inTemplate) {
+        i += 1;
+      } else {
+        // Plain code up to the next quote, slash or brace changes nothing.
+        STATE_CHAR.lastIndex = i + 1;
+        i = STATE_CHAR.test(source) ? STATE_CHAR.lastIndex - 1 : n;
+      }
     }
   }
-  return { code: code.join(''), skeleton: skeleton.join('') };
+  return { code: blanked(source, codeRanges), skeleton: blanked(source, skeletonRanges) };
 }
 
 /** Offsets of the `{` still open at `index` in a skeleton, outermost first. */
@@ -226,11 +268,20 @@ function packageRootOf(file) {
   return file.split('/')[0];
 }
 
+/** Resolved modules by `<directory>\0<specifier>`: pages share their imports. */
+const resolved = new Map();
+
 /** A module file from an import specifier (TS sources are imported as `.js` or bare). */
 function resolveModule(fromFile, specifier) {
-  const base = resolve(dirname(fromFile), specifier);
-  const candidates = [base, base.replace(/\.js$/, '.ts'), `${base}.ts`, `${base}.js`];
-  return candidates.find((c) => existsSync(c) && !c.endsWith('/')) ?? null;
+  const key = `${dirname(fromFile)}\0${specifier}`;
+  let file = resolved.get(key);
+  if (file === undefined) {
+    const base = resolve(dirname(fromFile), specifier);
+    const candidates = [base, base.replace(/\.js$/, '.ts'), `${base}.ts`, `${base}.js`];
+    file = candidates.find((c) => existsSync(c) && !c.endsWith('/')) ?? null;
+    resolved.set(key, file);
+  }
+  return file;
 }
 
 /**
@@ -471,6 +522,23 @@ describe('every page with a slider installs the page-wide slider guard', () => {
       expect(plantedPage(script)).toEqual([]);
     });
   }
+
+  // Why this test matters: the scanner blanks as UTF-16 bytes, and every
+  // check above reads the blanked text at the offsets of the original. A
+  // lone surrogate or an emoji in a comment or string must keep its code
+  // units, or every later offset moves and a real install is misread. The
+  // string keeps both in the code text, so they pass the byte round trip.
+  it('blanks comments and strings without moving a later offset', () => {
+    const source = 'const a = "😀\ud800"; // \ud800 note\n/* x\n */ guardSlidersIn(document);';
+    const { code, skeleton } = scanJs(source);
+    expect(code.length).toBe(source.length);
+    expect(skeleton.length).toBe(source.length);
+    expect(code.split('\n').length).toBe(source.split('\n').length);
+    const at = source.indexOf('guardSlidersIn');
+    expect(skeleton.slice(at)).toBe('guardSlidersIn(document);');
+    expect(code.slice(0, 14)).toBe('const a = "😀\ud800');
+    expect(skeleton.slice(0, 14)).toBe('const a = "   ');
+  });
 
   it('keeps pages off the per-slider install', () => {
     // git grep, not a read of every file: this suite runs beside other

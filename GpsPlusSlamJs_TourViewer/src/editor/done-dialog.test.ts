@@ -5,7 +5,7 @@
  * its link is updated (per host), that a file at a link is public at once,
  * and - when the file still carries the walk - that the walk goes public
  * with it unless it is moved out. These pin the words for each case, that
- * the Drive-mount tip stays off until the owner's check (review #10) while
+ * the Drive-mount tip stays off until a check of the mount while
  * its switch still works, and the move's states for the async-UI rule:
  * in progress, then moved, refused or cancelled, the button back to idle
  * on every path but success.
@@ -36,8 +36,7 @@ const IN_PLACE: DoneFacts = {
   driveMountTip: false,
 };
 
-/** A download that left the opened file's walk out (M2 of the
- *  debug-captures plan). */
+/** A download that left the opened file's walk out. */
 const LEAN: DoneFacts = {
   ...IN_PLACE,
   saved: { kind: "downloaded", name: "castle (1).zip" },
@@ -133,7 +132,7 @@ describe("doneWords", () => {
   });
 
   it("says the file carries the walk - the GPS track, the depth and the camera captures - only while it does", () => {
-    // (Changed, debug-captures M1: the line named the GPS track and the depth
+    // (Changed: the line named the GPS track and the depth
     // only, but the walk also carries every picture the camera took by
     // itself, which visitors of the file at the link can download too.)
     const walk = doneWords(IN_PLACE).walk;
@@ -143,25 +142,25 @@ describe("doneWords", () => {
     expect(walk).toMatch(/camera captures/);
     expect(walk?.toLowerCase()).not.toContain("photo");
     expect(walk).toMatch(/file at your tour's link/);
-    // Named as the debug data it is, and moved out as such (M2 of the
-    // debug-captures plan: the moved-out file is the debug bundle).
+    // Named as the debug data it is, and moved out as such (the moved-out
+    // file is the debug bundle).
     expect(walk).toMatch(/debug data/);
     expect(walk).toMatch(/Move the debug data out/);
     expect(doneWords({ ...IN_PLACE, carriesWalk: false }).walk).toBeNull();
   });
 
   it("says a file whose walk could not be checked may carry it, and offers the move", () => {
-    // Why (the M4b milestone review #9): a failed check said nothing, as
+    // Why: a failed check said nothing, as
     // if the file carried no walk; it fails toward the walk.
     const walk = doneWords({ ...IN_PLACE, carriesWalk: "unknown" }).walk;
     expect(walk).toMatch(/could not be checked/);
     expect(walk).toMatch(/GPS track/);
-    // (Changed, M2 of the debug-captures plan: "Move the walk out".)
+    // (Changed: it read "Move the walk out".)
     expect(walk).toMatch(/Move the debug data out/);
   });
 
   it("names the move's steps as the debug data's", () => {
-    // Why (M2 of the debug-captures plan): the moved-out file is the debug
+    // Why: the moved-out file is the debug
     // bundle, so every label says what the creator gets - the words were
     // the walk's.
     expect(MOVE_LABELS).toEqual({
@@ -173,7 +172,7 @@ describe("doneWords", () => {
   });
 
   it("offers to save the debug data apart only when a save left it out of a file that carried it", () => {
-    // Why (M2 of the debug-captures plan): a save as a new file
+    // Why: a save as a new file
     // leaves the walk out by default, so the copy the creator keeps may be
     // the only one - the opened file still carries the walk, and Done is
     // where the creator is told to keep it apart.
@@ -194,7 +193,7 @@ describe("doneWords", () => {
   });
 
   it("says to save the debug data BEFORE the copy is put in place", () => {
-    // Why (r901 review #1): "Save the debug data" reads the opened file,
+    // Why: "Save the debug data" reads the opened file,
     // so a creator who first puts the lean copy in its place (over that
     // file) has nothing left to save it from: the order is the point.
     const line = doneWords(LEAN).debugSave ?? "";
@@ -204,7 +203,7 @@ describe("doneWords", () => {
   });
 
   it("keeps the Drive-mount tip hidden by default, and the switch shows it for a Drive tour saved in place only", () => {
-    // Review #10: the tip waits for the owner's check that a write through
+    // The tip waits for a check that a write through
     // the mount keeps the Drive file id. The switch is off in the module.
     expect(DRIVE_MOUNT_TIP_SHOWN).toBe(false);
     expect(doneWords(IN_PLACE).driveTip).toBeNull();
@@ -445,7 +444,7 @@ describe("wireDoneDialog", () => {
   });
 
   it("stays open while a move runs: Close is disabled and neither it nor close() shuts it, until the move ends; a forced close does", async () => {
-    // Why (the M4b milestone review #1): a dialog closed mid-move let Done
+    // Why: a dialog closed mid-move let Done
     // start while the move still held the page's save, and the page froze
     // waiting on it. The move's files are being written: nothing of the
     // page may change under it.
@@ -479,7 +478,7 @@ describe("wireDoneDialog", () => {
   });
 
   it("asks for a second click after the walk was downloaded, and that click takes it out - never a second download", async () => {
-    // Why (the M4b milestone review #2): without a save dialog the walk's
+    // Why: without a save dialog the walk's
     // download is only started, never known to have landed; the tour is
     // rewritten without the walk only once the creator says so.
     const confirm = vi.fn(() =>
@@ -531,7 +530,7 @@ describe("wireDoneDialog", () => {
   });
 
   it("asks for a second click when the walk is saved but the tour must be downloaded, and says the walk is safe", async () => {
-    // Why (the M4b fix re-review #2): a tour with no file to write into
+    // Why: a tour with no file to write into
     // (a sample, a link, a file input) is downloaded; done after the walk's
     // write, the click's window had passed and the download fell back
     // unseen. The tour's download now waits for a fresh click.
@@ -568,7 +567,7 @@ describe("wireDoneDialog", () => {
   });
 
   it("after a move, its first line and steps follow where the changes are now", async () => {
-    // Why (the M4b milestone review #10): a tour unchanged before the move
+    // Why: a tour unchanged before the move
     // is written by it; the dialog said "Nothing was changed" over a file
     // it had just rewritten.
     const { dom, dialog } = wire(() =>

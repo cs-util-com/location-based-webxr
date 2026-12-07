@@ -1,6 +1,6 @@
 /**
  * What the desktop editor warns about while a tour is marked "needs no
- * GPS" (QR-first M1b-2; tour editor plan 2026-10-17-1816 D9, review 2 #3).
+ * GPS".
  * Pure and page-free: the page shows the lines under the setting,
  * non-blocking.
  *

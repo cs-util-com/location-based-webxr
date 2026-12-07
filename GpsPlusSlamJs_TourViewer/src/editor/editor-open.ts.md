@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Opening a file in the desktop editor (M6 E1): the viewer's own
+Opening a file in the desktop editor: the viewer's own
 `openTourFile` (its zip-bomb caps and integrity checks), then the manifest
 and the codes, or the reason the file cannot be edited, worded by
 `open-errors.ts`.
@@ -12,11 +12,11 @@ and the codes, or the reason the file cannot be edited, worded by
 - `openTourForEditing(file, { onIntegrityFailure?, open? }): Promise<EditorOpen>`
   - `{ kind: "opened", session, manifest, levels, fileName, dropped }` -
     `manifest` is the file's, an empty one for a tour with codes but no
-    `tour.json`; the walk's debug camera captures start no station (until
-    M1 of the debug-captures plan the open baked them into stations; an
+    `tour.json`; the walk's debug camera captures start no station (the
+    open once baked them into stations; an
     earlier file's `captureSpots` is an unknown field to the reader);
     `dropped` lists the details the format's reader left out (a
-    hand-edited description, contact or cover; M4a review #6) and the
+    hand-edited description, contact or cover) and the
     stations whose description or card image it left out (format minor 2:
     a card image naming a picture the tour no longer has,
     `station-image-gone`, or a value a hand edit broke, no cause; G2 build plan
@@ -28,8 +28,7 @@ and the codes, or the reason the file cannot be edited, worded by
     - `describeOpenError(err)` when the opener refuses (a cap, a broken
       zip, a failed integrity check);
     - `NOT_A_TOUR` for a zip with neither `tour.json` nor a code (a
-      Recorder or scan zip) - refused rather than shown as an empty map
-      (M6 E1 plan review #8);
+      Recorder or scan zip) - refused rather than shown as an empty map;
     - "This tour cannot be read: ..." when the manifest or a level rejects
       after the open succeeded;
     - for a tour of an older format (`TourManifestOlderFormatError`),

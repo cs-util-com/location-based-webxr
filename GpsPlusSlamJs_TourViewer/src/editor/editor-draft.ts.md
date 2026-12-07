@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The desktop editor's draft (M6 E2c): every edit since the opened file,
+The desktop editor's draft: every edit since the opened file,
 kept in this browser so a closed tab, a crash or a file that no longer
 reads does not lose it, and offered back by the next open of the same
 tour. The phone's records and rules (`draft-persistence.ts`,
 `authoring-draft.ts`) and its per-id queue (`gps-plus-slam-app-framework/utils/keyed-chain`), under the
 editor's own namespace, one tab at a time. Design:
 the tour desktop editor and scan data design
-§9, "E2c" and "Cold review of the E2c plan" (its twelve verdicts).
+§9, "E2c".
 
 ## Public API
 
@@ -43,10 +43,10 @@ the tour desktop editor and scan data design
     edit
     (`draft-shared-behaviour.test.ts`, "a refused settings write is
     written again by the next change ...").
-  - `saveSettings(settings)` (QR-first M1b-2) - the tour's settings
+  - `saveSettings(settings)` - the tour's settings
     (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, the
-    details since W2 of the tour editor plan, the station poses since the
-    tour document milestone's review #1) as they stand now: the
+    details since W2 of the tour editor plan, and the station poses) as they
+    stand now: the
     `settings` record is written while it differs from the file on disk
     (or from a build's value), removed once it does not; whether it landed.
     The record may also hold `handMadeStations` (compared like the other
@@ -75,9 +75,9 @@ the tour desktop editor and scan data design
     below, bound to the tour open NOW, which the page gives the editor
     session and its saves: once another tour opens they are dropped
     (resolve without writing), so a late write of the old editor never
-    lands in the new tour's namespace with the new tour's `seen` (milestone
-    review #6), and a save of the old tour that lands while the next one
-    opens moves nothing of the new tour's draft (E2b-2 milestone review #1).
+    lands in the new tour's namespace with the new tour's `seen`, and a save of
+    the old tour that lands while the next one
+    opens moves nothing of the new tour's draft.
   - `open(fileKey, manifest, entryInFile?)` - closes the last tour's hold, holds
     `editor:<fileKey>`, reads it, clears what the file carries, and
     resolves `{ offer, superseded, backedUp }`: `offer` (`objects`,
@@ -90,7 +90,7 @@ the tour desktop editor and scan data design
     change nor a deletion of its own), a
     changed setting counted as a change and NAMED with its value - "It is
     "This tour needs no GPS" turned on." alone, "One of the changes is
-    ..." beside notes, M1b-2 milestone review #3; changed details counted
+    ..." beside notes; changed details counted
     one per field and named by field - "Changed: the tour's details (name,
     contact)." - W2; moved stations counted one each and named "the
     position of a station" / "the positions of N stations"; changes and
@@ -134,12 +134,12 @@ the tour desktop editor and scan data design
     landed whose bytes have `fileKey` (the first save of a tour without an
     id writes one): the draft follows the key as above, carrying
     everything - nothing is spent - and the old namespace keeps what it
-    holds (a download clears nothing, as since E2c). A no-op for the
+    holds (a download clears nothing). A no-op for the
     key it has.
   - `backsUp()`, `close()`, `idle()`.
   - `forget(fileKey)` - the file was refused as an older format (a bare
     content key, `isTourContentKey`, deletes nothing and reads false: it
-    names the recording, which another tour may share; B2a review 4): its
+    names the recording, which another tour may share): its
     namespace (`editorDraftKey`) is emptied with `clear(META_KEY)` (the
     meta first: a reload midway finds no draft) under the draft's lock,
     released after; a tab holding the lock keeps its draft. True when a
@@ -156,7 +156,7 @@ the tour desktop editor and scan data design
 - `restoredLine(count, offer)` - the line said once an offer was restored:
   "N earlier change(s) is/are back - not saved yet.", or, when nothing came
   back, why in the offer's own terms: the notes, this
-  tour's "needs no GPS" setting, or both (M1b-2 milestone review #6).
+  tour's "needs no GPS" setting, or both.
 - `editorDraftKey(fileKey)` - `editor:<fileKey>`; `NoBackupReason`,
   `EditorDraftDeps`, `EditorDraftOffer`, `EditorTourSettings` (`open`'s result type stays
   module-private). How a settings record is compared, counted, named and
@@ -166,7 +166,7 @@ the tour desktop editor and scan data design
 
 ## Invariants & assumptions
 
-- **A recorded cover is measured against the file** (M4a review #1): a
+- **A recorded cover is measured against the file**: a
   settings record whose cover names no image of the file it is compared
   with (a deleted photo) has no opinion about the cover - the file's own
   stands (`heldAgainst`) - at the open's offer, and when a build or a
@@ -175,12 +175,12 @@ the tour desktop editor and scan data design
   every later open offered "the tour's details (cover)", whose Restore then
   restored nothing.
 
-- **Scope: since the OPENED FILE, not since the last save** (review #2).
+- **Scope: since the OPENED FILE, not since the last save**.
   Only an in-place write that landed clears a record (and only one whose
   content it wrote: an edit made while the save ran stays), or a later
   open that finds the content in the file. A download clears nothing:
   "delivered" only means the browser started it.
-- **Two base lists** (review #1, the E2p re-review): `seen` (each edit's
+- **Two base lists**: `seen` (each edit's
   write adds the file's version as it is on disk now - the opened file,
   then each in-place write that landed) and `written` (each build's
   version). A record is offered back only when the file's version is in
@@ -200,21 +200,21 @@ the tour desktop editor and scan data design
   draft holds its bytes (a copy's picture is in no file yet: it is
   written with the record and offered in `pictures`). A copy whose
   picture does not read is part of the draft that did not read
-  (`unreadDraft`), never counted as replaced, and goes (PR #876 review).
+  (`unreadDraft`), never counted as replaced, and goes.
   Any other such record counts as given way (said with the replaced
   ones), as before.
   The same rule also lets an object an undo re-added after an in-place
   save wrote its delete through, when its record carries no `seen` base
   (it was never edited before that delete): no test pins that case yet.
-- **A photo note's record has no bytes** (milestone review #1): they are
+- **A photo note's record has no bytes**: they are
   in the file the editor opened, and the rebuild keeps that entry, so the
   draft is read with `readDraft(store, { photoBytesRequired: false })` - the
   phone's rule dropped a moved photo note's record.
-- **Its own namespace** (review #3): `editor:<fileKey>`, never the phone's
+- **Its own namespace**: `editor:<fileKey>`, never the phone's
   (`draftKeyForTour` of a link or a bare file key); the two drafts meet
   only through their bases.
-- **The key moves only after an in-place write that landed** (review
-  #5), to the key of the bytes written (`tourFileKeyOfFile`, computed by
+- **The key moves only after an in-place write that landed**, to the key of the
+  bytes written (`tourFileKeyOfFile`, computed by
   the page before the write) - **or after a download whose bytes have
   another key** (`moved`, Q-I: only the first save of a tour without an
   id, since every later one carries the same id), which carries the same
@@ -222,27 +222,27 @@ the tour desktop editor and scan data design
   the new namespace; pending changes and an unanswered (or "Not now")
   offer are written there with their bases. The old namespace is emptied
   (behind its own queued writes, its meta last) ONLY once every carried
-  record and the new meta landed (milestone review #2) - a tab closed right
+  record and the new meta landed - a tab closed right
   after "Saved to" finds both, or the old one alone; when anything did not
   land the old one stays. A carried record never claims an id: one "Delete
-  it" rejected since the move is skipped (review #5).
+  it" rejected since the move is skipped.
   A tour built on a walk recording keeps its key through a save; a tour of
   notes alone changes it with every save; a lean download (the walk left
   out) has another key, which a download never follows.
-- **One writer** (review #6): only the tab holding the draft key's Web Lock
+- **One writer**: only the tab holding the draft key's Web Lock
   writes; any other tab writes nothing and says it keeps no backup, and how
   to get one (close the other tab, open the tour again here: the lock is
   asked once, `ifAvailable`, at the open). The hold goes when the tour
-  closes, after that tour's queued writes landed (milestone review #6) -
+  closes, after that tour's queued writes landed -
   the meta writes and "Delete it"'s removals among them, so a close right
-  after "Delete it" keeps the hold until the rejection landed (PR #622 bot
-  finding B). A key move lets the old key's hold go once its carried
+  after "Delete it" keeps the hold until the rejection landed. A key move lets
+  the old key's hold go once its carried
   records landed, and the next open in this tab waits for that too (the
   close's let-go is chained on it): the pre-save file reopened here never
-  finds this tab's own hold and says "another tab" (PR #626 bot finding 2).
+  finds this tab's own hold and says "another tab".
 - **The no-backup line is about the tour open now**: a closed tour's late
   failure does not use it up. **Every meta write of an open is said when
-  it does not land**, the first one too (PR #626 bot finding 1): the
+  it does not land**, the first one too: the
   shared reader reads nothing without a meta, so a refused first meta
   leaves the namespace unreadable, and `backsUp()` turns false with the
   line.
@@ -254,9 +254,8 @@ the tour desktop editor and scan data design
   would be hidden). Until a meta write lands, the claim is also made
   against the meta ON DISK (`rejectedOnDisk`, every id it rejects, as the
   phone does): a pruning write that did not land - said, like any write
-  that did not land - no longer hides the next edit of such an id (PR #622
-  bot finding A).
-- **The settings record (QR-first M1b-2, the draft gap).** One file,
+  that did not land - no longer hides the next edit of such an id.
+- **The settings record.** One file,
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the
   phone's draft; not a prefix `readDraft` reads), in its own queue. The
@@ -277,7 +276,7 @@ the tour desktop editor and scan data design
   saved later claims it.
   **The value last set here is kept** (`settingsWanted`), whether or not
   its record is, and the keep is decided again by each build and each
-  landed write (M1b-2 milestone review #1): turned on, a save started, and
+  landed write: turned on, a save started, and
   turned off before the build was known, "off" first equals the opened
   file and its record goes - the build's "on" then brings it back, so the
   file says on, the draft says off, and a closed tab keeps "off" (in place,
@@ -291,7 +290,7 @@ the tour desktop editor and scan data design
   them (`differs`); the builds' values are kept whole (`built`). A record
   whose details do not read (a field that is not a string) is unreadable
   and goes, like any.
-  **The station poses (review #1 of the tour document milestone)** join it
+  **The station poses** join it
   the same way: `stations` holds every station's `{ id, geo }` once a
   station was moved here; a record without them has no opinion about the
   frames; "differs" compares each named station's pose with the file's
@@ -301,7 +300,7 @@ the tour desktop editor and scan data design
   undecided (`draft-edit-gate.ts`), so no record is written over an
   undecided one; Restore and a landed "Delete it" come first, and the
   record written after them is the page's own, whole.
-  **No base, and what that costs** (milestone review #3; the first build of
+  **No base, and what that costs** (a first version of
   this bullet claimed the other value was always one "this browser saw or
   wrote", which does not hold): a file that differs from the record holds
   the other value, but this browser cannot tell whether it saw it, wrote
@@ -373,13 +372,13 @@ record (offered as a change, counted with the notes', spent when put back
 or when the file carries it, a build never put in place, a landed write
 clearing it and one made during it kept, key moves, "Delete it", a closed
 tour's write dropped, an unreadable record, a failed write said); the
-settings record's edge walks (M1b-2 milestone review: a setting turned back
+settings record's edge walks (a setting turned back
 while a save builds, in place, on a key move and as a download; the offer
 naming the setting and its value, alone and beside notes; the details
 (W2: offered and named by field, put back to the file's leaving nothing,
 spent by a file that carries them, an old record offering only its
 setting, both named together, an unreadable details part, a cover naming
-a photo the file lacks spent and never offered, M4a review #1); "Delete it"
+a photo the file lacks spent and never offered); "Delete it"
 done only once the record went, failing when its removal does not land,
 and re-arming the offer so a key move still carries it); `restoredLine`'s
 words for notes, the setting, and both; the same tour
@@ -397,13 +396,13 @@ here, at the file's pose - seen red, "the details of 2 stations"; a copy
 made here, saved in place, deleted, saved in place and undone, offered
 after a reload; a copied photo whose picture does not read told as
 unread, not as replaced - seen red, the superseded line);
-an edit claimed against the meta on disk when the pruning write was refused
-(PR #622 A); a close right after "Delete it" holding until its meta write
-landed (PR #622 B); a refused first meta write said, and the backup no
-longer claimed (PR #626 1); the pre-save file reopened in this tab right
-after a key move, not "another tab" (PR #626 2). A
+an edit claimed against the meta on disk when the pruning write was refused;
+a close right after "Delete it" holding until its meta write
+landed; a refused first meta write said, and the backup no
+longer claimed; the pre-save file reopened in this tab right
+after a key move, not "another tab". A
 scoped mutation pass (12 mutants of the rules above) killed all 12. The page's walks are in
-`playwright-tests/editor.spec.js` (the E2c block).
+`playwright-tests/editor.spec.js` (the draft's block).
 
 ## Smaller files (`swapAsset`, `holdsOriginal`)
 

@@ -5,7 +5,7 @@
 The tour file leaves the debug data out by default (debug-captures plan
 the debug captures and codes in store plan,
 M2, decision E2), so the desktop editor lets the creator add it back
-beside the tour (M2 step 5): a debug bundle (`../debug-bundle.ts`) or a
+beside the tour: a debug bundle (`../debug-bundle.ts`) or a
 plain Recorder zip, shown on the debug layer and never saved. Nothing on
 the map says whose captures they are, so the line ahead of the layer's
 says it. Pure; `edit-main.ts` opens the file and runs the layer.
@@ -28,7 +28,7 @@ says it. Pure; `edit-main.ts` opens the file and runs the layer.
   - `tourCarriesWalk`: "It is shown in place of the tour's own walk."
 - `notAddedLine(reason)` - "Not added: <reason>" for a refused file.
 - `createAddDebugButton(...buttons) -> { run(work), busy() }` - the
-  buttons through one add (the async-UI rule, r901 review #3): `run`
+  buttons through one add (the async-UI rule): `run`
   disables every one with the in-progress label, runs `work`, and gives
   them back idle and enabled however `work` settles (a file shown,
   refused, or a read that threw - the throw passes on). A `run` while one

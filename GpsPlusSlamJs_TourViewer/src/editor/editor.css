@@ -866,7 +866,7 @@ kbd {
   min-height: 30px;
 }
 
-/* A phone: the top bar's gaps narrow (E2a review #11), so it fits a wide
+/* A phone: the top bar's gaps narrow, so it fits a wide
  * platform face too (Linux's DejaVu Sans is about 7 % wider than Windows'
  * Segoe UI). */
 @media (width <= 720px) {

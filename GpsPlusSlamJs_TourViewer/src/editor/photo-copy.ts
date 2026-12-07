@@ -1,9 +1,9 @@
 /**
  * The session the desktop editor's card reads its photos from once a save
- * replaced the bytes the opened file had (E2b plan review #2, #5): the
+ * replaced the bytes the opened file had: the
  * newest written copy, opened one at a time.
  *
- * WHY ONE AT A TIME (the E2b-2 milestone review #3). Opening a session over
+ * WHY ONE AT A TIME. Opening a session over
  * a written copy starts its whole-archive check in the background
  * (`tour-session.ts`), which hashes a listed tour's entries again - about
  * 6 s per GiB - and cannot be stopped once it runs. Opened after every

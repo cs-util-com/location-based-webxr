@@ -115,7 +115,7 @@ describe("the debug camera capture layer", () => {
   });
 
   it("says how far the read is while the walk replays, each whole percent once, and nothing once stopped", async () => {
-    // Why (the r900 PR review): a long walk replays for seconds, and the
+    // Why: a long walk replays for seconds, and the
     // line read "Reading the debug data..." with no movement - the join's
     // progress option had no caller. Once per whole percent, so a walk of
     // thousands of chunks does not redraw the line thousands of times.
@@ -251,7 +251,7 @@ describe("the debug camera capture layer", () => {
     expect(decoded).toEqual(["images/frame-000000.jpg"]);
     // The one in flight when it stopped lands nowhere either - and is
     // discarded, so its blob URL does not outlive the tour. (Changed
-    // expectation, debug-captures M1: the last entry was the clear; the
+    // expectation: the last entry was the clear; the
     // discard of the stranded thumbnail now follows it.)
     expect(log.filter((l) => l.startsWith("thumb"))).toEqual([]);
     expect(log.slice(-2)).toEqual([
@@ -261,7 +261,7 @@ describe("the debug camera capture layer", () => {
   });
 
   it("discards a thumbnail whose decode ends after the tour closed, and nothing else", async () => {
-    // Why (debug-captures M1): a thumbnail is a small image shown from a blob
+    // Why: a thumbnail is a small image shown from a blob
     // URL, which is the caller's to revoke. One still decoding when the
     // tour closed was dropped with its URL alive for the page's life, so
     // every tour closed during a long walk's decode leaked one.
@@ -352,7 +352,7 @@ describe("a thumbnail's blob URL", () => {
   }
 
   it("is revoked for a thumbnail image, and nothing else is touched", () => {
-    // Why (debug-captures M1): the map revokes a thumbnail's URL when its
+    // Why: the map revokes a thumbnail's URL when its
     // marker goes; a revoke that freed the wrong thing, or nothing, would
     // leak one URL per capture per opened tour.
     vi.stubGlobal("HTMLImageElement", FakeImage);

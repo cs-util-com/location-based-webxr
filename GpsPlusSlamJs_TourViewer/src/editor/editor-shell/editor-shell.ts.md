@@ -86,7 +86,7 @@ it sits (docked, each in a pane of its own).
 Docked, the layout is told the keyboard's height on every change and,
 when it is docked while a keyboard is up, at once.
 
-The tree's editing (G2 M3b) goes through it: "+" in the tree's head adds a
+The tree's editing goes through it: "+" in the tree's head adds a
 station on the ground under the camera (where the view has none, `centre()`
 null, it says to come closer to the ground and adds nothing), the scene's
 ground menu one where it

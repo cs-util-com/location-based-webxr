@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (r901 review #1): a lean download of a file the
+ * Why these tests matter: a lean download of a file the
  * page cannot write leaves the walk recording in the opened file only, and
  * "Save the debug data" reads it from there - lazily, at the click. A toast
  * that says "put it in place of the old file" first leads the creator to
