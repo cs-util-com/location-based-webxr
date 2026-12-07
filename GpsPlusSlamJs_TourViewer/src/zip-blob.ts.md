@@ -32,7 +32,9 @@ carry.
   without reading the scan. `directoryLimits` (`maxEntries`,
   `maxDirectoryBytes`) replaces the default directory caps; the splat
   trainer passes the framework's `RECORDING_DIRECTORY_LIMITS` for a
-  recording, every other caller keeps the defaults.
+  recording. Every other caller keeps the defaults, and not every one of
+  them was weighed: the editor's file classifier also opens recordings,
+  at the defaults (an open follow-up in `docs/`).
 
 ## Invariants & assumptions
 
