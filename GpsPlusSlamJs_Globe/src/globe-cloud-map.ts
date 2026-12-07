@@ -1,11 +1,10 @@
 /**
- * The globe's cloud map in two stages: a small preview loaded with the
- * first look, then NASA's full 8,192 x 4,096 map, fetched in four pieces in the background
- * and drawn into ONE one-channel texture on the GPU as they arrive, which replaces the
- * preview for every reader at once. A device that cannot hold 8,192 but can hold 4,096 gets
- * the same pieces decoded at half size. Each decoded piece is freed as soon as it is drawn;
- * after a WebGL context loss the preview shows again and the full map is rebuilt from the
- * pieces.
+ * The globe's cloud map in two stages: a small preview loaded with the first look, then
+ * NASA's full 8,192 x 4,096 map, fetched in four pieces in the background and drawn into
+ * ONE one-channel texture on the GPU as they arrive, which replaces the preview for every
+ * reader at once. A device that cannot hold 8,192 but can hold 4,096 gets the same pieces
+ * decoded at half size. Each decoded piece is freed as soon as it is drawn; after a WebGL
+ * context loss the preview shows again and the full map is rebuilt from the pieces.
  *
  * @see globe-cloud-map.ts.md
  */
@@ -173,8 +172,7 @@ export interface GlobeCloudMap {
    * For the global maps' counter: `done` once the preview has settled
    * (the full map is its own stage, in `state()`, so the loading label
    * does not wait for its 4 MB, nor come back after a context loss);
-   * `failed` when nothing is drawn (no preview, and no
-   * full map).
+   * `failed` when nothing is drawn (no preview, and no full map).
    */
   settled(): { done: boolean; failed: boolean };
   state(): GlobeCloudMapState;
@@ -200,9 +198,9 @@ function configure(texture: THREE.Texture): THREE.Texture {
 
 /**
  * Pieces held at once, loading or decoded and waiting to be drawn: two
- * keeps the next one coming while one is drawn, and bounds
- * the decoded RGBA in memory to two pieces (about 64 MiB) instead of four
- * (about 134 MB, on every load and every restore).
+ * keeps the next one coming while one is drawn, and bounds the decoded
+ * RGBA in memory to two pieces (about 64 MiB) instead of four (about 134
+ * MB, on every load and every restore).
  */
 const MAX_HELD = 2;
 /**
@@ -372,8 +370,8 @@ export function createGlobeCloudMap(
   /**
    * Once the preview has settled and the device is known: the full size if
    * it holds it; half (the same pieces decoded at half size, zero extra
-   * bytes) if it holds that and the loader can resize;
-   * else the preview stays.
+   * bytes) if it holds that and the loader can resize; else the preview
+   * stays.
    */
   const start = (renderer: THREE.WebGLRenderer) => {
     const max = (renderer as { capabilities?: { maxTextureSize?: number } })

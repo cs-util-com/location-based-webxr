@@ -70,9 +70,9 @@ export interface GlobeCloudKnobs extends CloudShellLawKnobs {
 }
 
 /**
- * The spherical cloud volume's law from the knobs: the
- * module's `cloudShellStationsFor`, the bottom station (the slab's own
- * set) at the slab's ceiling or above it.
+ * The spherical cloud volume's law from the knobs: the module's
+ * `cloudShellStationsFor`, the bottom station (the slab's own set) at
+ * the slab's ceiling or above it.
  *
  * @throws RangeError for a knob `cloudShellStationsFor` refuses.
  */
@@ -143,8 +143,8 @@ function flatOutBand(
 /**
  * Whether the knobs ask for the spherical volume (R4d), which takes the
  * clouds over from its top down. It reads the live field only, and meets
- * the slab without a seam only where the slab reads it too:
- * with the tile or hex noise the old layers draw, as before.
+ * the slab without a seam only where the slab reads it too: with the
+ * tile or hex noise the old layers draw, as before.
  */
 const shellWanted = (p: GlobeCloudKnobs, framed: boolean) =>
   p.cloudShellVolume === 1 && p.cloudNoise === "live" && framed;
@@ -356,8 +356,8 @@ export function createGlobeCloudStep({
       fadeKm: p.cloudVolumeFadeKm,
       cover: p.cloudVolumeCover,
       shellHeightM: frame.deck.heightM(),
-      // The disc where the view meets the deck; variant 1 keeps it
-      // on the camera, where the shell's hole is.
+      // The disc where the view meets the deck; variant 1 keeps it on
+      // the camera, where the shell's hole is.
       view: frame.view,
       maxAheadM: p.cloudVolume === 1 ? 0 : CLOUD_VOLUME.maxAheadKm * 1000,
       mixed: shares !== null,

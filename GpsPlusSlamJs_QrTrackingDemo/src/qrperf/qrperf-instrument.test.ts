@@ -266,8 +266,8 @@ describe("createQrPerfInstrument", () => {
       expect(inst.report().join("\n")).toMatch(/pose jumps .*p50 4\.0/);
     });
 
-    // Each solve carries the corner-order source of the
-    // detection it came from (the same frame).
+    // Each solve carries the corner-order source of the detection it
+    // came from (the same frame).
     it("hands each solve the corner-order source of its detection", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
       const detect = inst.wrapDetect(() =>
@@ -287,9 +287,9 @@ describe("createQrPerfInstrument", () => {
       );
     });
 
-    // The chained corner order's error rate on the phone -
-    // what the live chain would have picked on each finder frame - and how
-    // long the runs of non-finder frames are (the chain has to carry them).
+    // The chained corner order's error rate on the phone - what the live
+    // chain would have picked on each finder frame - and how long the runs
+    // of non-finder frames are (the chain has to carry them).
     it("tallies the audit of the corner order and the runs of unsure frames", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
       const seq = [
@@ -328,9 +328,9 @@ describe("createQrPerfInstrument", () => {
       expect(inst.report().join(" ")).toContain("chain audit agree 1");
     });
 
-    // Why this test matters: dropping native frames is right
-    // while they come in short runs; unsure runs mix memory and native, so
-    // the native runs are counted on their own.
+    // Why this test matters: dropping native frames is right while they
+    // come in short runs; unsure runs mix memory and native, so the native
+    // runs are counted on their own.
     it("counts the runs of native frames on their own", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
       const seq = ["native", "memory", "native", "native", "finder", "native"];

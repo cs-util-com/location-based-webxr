@@ -32,8 +32,8 @@ export const CLOUD_VOLUME = {
   /** The volume's disc, km (its radius R), centred where the view meets the deck. */
   radiusKm: 80,
   /**
-   * The disc's centre is at most this far ahead of the camera, km.
-   * The slab is flat in the frame while the Earth curves: at this plus the
+   * The disc's centre is at most this far ahead of the camera, km. The
+   * slab is flat in the frame while the Earth curves: at this plus the
    * radius (140 km) the deck stands 1.5 km above the curved shell, in the
    * far fade, where it gives way to the shell.
    */
@@ -237,8 +237,8 @@ export function cloudVolumeRecentreShift(
 /**
  * Where the frame's origin lies on the clouds' noise plane (km, float64,
  * unwrapped) and the frame's rotation on it (radians): the live noise's
- * anchor (the framework's `CloudNoiseAnchor`, which this
- * package does not import).
+ * anchor (the framework's `CloudNoiseAnchor`, which this package does
+ * not import).
  */
 export interface CloudNoiseAnchorKm {
   readonly originKm: readonly [number, number];
@@ -379,11 +379,11 @@ export function cloudVolumeAnchorDrift(
  * The slab's coverage chunk: the cloud map read where the column stands
  * (`cloudVolumeMapUv`'s formula), times the clouds' opacity and the
  * volume's altitude share, read through the B-spline at level 0 as every
- * reader of the map is (`globe-cloud-filter.ts`, switched
- * by `uCloudCubic`). Its uniforms: `uVolumeClouds` (the globe's map),
- * `uVolumeOrigin` (the target's latitude and longitude, radians),
- * `uVolumeLonOffset` (the drift, radians), `uVolumeOpacity`, `uVolumeShare`,
- * `uVolumeGain` (the cover's gain on the map, 1 by default).
+ * reader of the map is (`globe-cloud-filter.ts`, switched by `uCloudCubic`).
+ * Its uniforms: `uVolumeClouds` (the globe's map), `uVolumeOrigin` (the
+ * target's latitude and longitude, radians), `uVolumeLonOffset` (the drift,
+ * radians), `uVolumeOpacity`, `uVolumeShare`, `uVolumeGain` (the cover's
+ * gain on the map, 1 by default).
  */
 export const CLOUD_VOLUME_COVERAGE_GLSL = /* glsl */ `
 ${GLOBE_CLOUD_FILTER_GLSL}

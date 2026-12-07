@@ -8,8 +8,8 @@ own cloud map so the swap from the cloud shell never plops.
 
 ## Public API
 
-- `CLOUD_VOLUME`: `radiusKm` 80 (the disc's radius), `ceilingKm` 40
-  (no volume at and above), `fadeKm` 10 (it fades in below the ceiling).
+- `CLOUD_VOLUME`: `radiusKm` 80 (the disc's radius), `ceilingKm` 40 (no
+  volume at and above), `fadeKm` 10 (it fades in below the ceiling).
 - `cloudVolumeShare(altitudeKm, { ceilingKm?, fadeKm? })`: 1 at and below
   `ceilingKm - fadeKm`, 0 at and above `ceilingKm`, smoothstep between.
   RangeError for a non-finite altitude or a fade that is not positive.

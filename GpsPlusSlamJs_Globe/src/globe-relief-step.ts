@@ -3,8 +3,8 @@
  *
  * - `reliefClearance`: the drawn ground under the camera and how far the
  *   camera must rise to keep the clearance above it (wherever the relief
- *   draws, the camera never comes closer to
- *   the drawn ground than the clearance, whoever owns the camera);
+ *   draws, the camera never comes closer to the drawn ground than the
+ *   clearance, whoever owns the camera);
  * - `updateRelief`: the relief's camera and resolution, its exaggeration
  *   (an E step re-walks the tile tree, so its assignment is timed) and its
  *   tile update.

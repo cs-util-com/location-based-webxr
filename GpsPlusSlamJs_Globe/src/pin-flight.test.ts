@@ -1,8 +1,8 @@
 /**
  * Why this test matters: the pin's flight from the press to the landing
  * must start at the press, never land on a guess, never arrive before
- * its data, and still never stop in between. The decisions,
- * each a test here:
+ * its data, and still never stop in between. The decisions, each a test
+ * here:
  * - DEC-CF-4b: without a target the flight starts at once but holds above
  *   about 2,000 km, over where it already looks (no sideways guess); a fix
  *   flies on to it; a failure ends at the hold;
@@ -178,9 +178,9 @@ describe("the pin's flight", () => {
     // hundred km behind its view, never a continent away.
     expect(drift).toBeLessThan(600 * KM);
     // And it moves from the press: no hovering in place. The hold is slow
-    // by design (its pace is about the stretch a fix then sets,
-    // 0.15, so the fix never brakes); 10 s in it is clearly lower (measured
-    // about 15 %).
+    // by design (its pace is about the stretch a fix then sets, 0.15, so
+    // the fix never brakes); 10 s in it is clearly lower (measured about 15
+    // %).
     expect(samples[600]?.h ?? Infinity).toBeLessThan(0.9 * 10_100 * KM);
   });
 
@@ -536,9 +536,9 @@ describe("the pin's flight while it waits for data", () => {
     expect(pinFrame(touched, 4_100).camera).toBeNull();
   });
 
-  // WHY: a press already below the commit altitude with
-  // cold data froze the camera (the gate sat at its start); the gate only
-  // stands where the path comes down through the commit altitude.
+  // WHY: a press already below the commit altitude with cold data froze
+  // the camera (the gate sat at its start); the gate only stands where
+  // the path comes down through the commit altitude.
   it("moves from a press below the commit altitude, data or not", () => {
     for (const km of [50, 99]) {
       const pin = pressPin(
@@ -553,9 +553,9 @@ describe("the pin's flight while it waits for data", () => {
     }
   });
 
-  // WHY: a short flight that never comes down through the
-  // commit altitude has no gate, so nothing waits for its data; it must
-  // report its landing when it lands, not at the 60 s cap.
+  // WHY: a short flight that never comes down through the commit
+  // altitude has no gate, so nothing waits for its data; it must report
+  // its landing when it lands, not at the 60 s cap.
   it("reports the landing of a flight without a gate when it lands", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -585,8 +585,8 @@ describe("the pin's flight while it waits for data", () => {
     expect(raised.phase).toBe("descending");
   });
 
-  // WHY: the rate lag, the clamp at the gate and the gate's ease need
-  // a test that can fail.
+  // WHY: the rate lag, the clamp at the gate and the gate's ease need a
+  // test that can fail.
   it("raises the rate gradually at release, and never passes a closed gate in one long frame", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -656,8 +656,8 @@ describe("the pin's flight while it waits for data", () => {
     expect(worst).toBeLessThan(0.1);
   });
 
-  // WHY: progress reported during the hold belongs to no
-  // target; the fix starts its own data.
+  // WHY: progress reported during the hold belongs to no target; the
+  // fix starts its own data.
   it("starts the fix's data from nothing", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -855,9 +855,9 @@ describe("the pin's pace never slows while it approaches", () => {
     expect(failures).toEqual([]);
   });
 
-  // WHY: the pin's own press holds until the fix; the hold's
-  // pace must not be faster than the stretch the fix then sets, or the fix
-  // reads as a brake.
+  // WHY: the pin's own press holds until the fix; the hold's pace must not
+  // be faster than the stretch the fix then sets, or the fix reads as a
+  // brake.
   it("never dips when the fix comes during the hold, whatever the data", () => {
     const failures: string[] = [];
     for (const fixAt of [1_500, 5_000, 12_000]) {
@@ -888,10 +888,10 @@ describe("the pin's pace never slows while it approaches", () => {
 });
 
 // WHY: a link (a target known at the press, started on the meteor's line)
-// flies the asked-for meteor; a press over its own place has no
-// room for the line's 3,000-odd km of sweep, so it fits the flattest line
-// that its arc allows and never backs off beyond R1's own dive; a landing
-// raise keeps the beta it chose.
+// flies the asked-for meteor; a press over its own place has no room for
+// the line's 3,000-odd km of sweep, so it fits the flattest line that its
+// arc allows and never backs off beyond R1's own dive; a landing raise
+// keeps the beta it chose.
 describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
   const bernDir = bernPose.direction.clone().normalize();
   const angleFromBern = (s: { dir: { x: number; y: number; z: number } }) =>
@@ -992,10 +992,9 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
 // changes: every sample of the flight's camera must look the same way as
 // the first, within a tenth of a degree, for several entry angles and
 // landings, from both sides of the target (toward the equator and toward
-// the pole: on WGS84 the ground's radius differs, and a check found
-// a start placed by the start's own radius 0.2-0.5 degrees off its line,
-// hidden on one side by the old 0.5-degree bound and steepening beta on the
-// other).
+// the pole: on WGS84 the ground's radius differs, and a check found a start
+// placed by the start's own radius 0.2-0.5 degrees off its line, hidden on
+// one side by the old 0.5-degree bound and steepening beta on the other).
 describe("a meteor link looks along one straight line (F1b)", () => {
   const forward = (q: THREE.Quaternion) =>
     new THREE.Vector3(0, 0, -1).applyQuaternion(q);

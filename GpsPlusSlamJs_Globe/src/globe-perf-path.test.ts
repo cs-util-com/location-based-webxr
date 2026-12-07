@@ -127,13 +127,13 @@ describe("perfStepPath, the frame-stepped path", () => {
   });
 });
 
-// Why this matters: the controls-driven mode feeds the zoom
-// through the controls' own wheel input, as a pinch or a wheel does, so the
-// zoom-point raycast a real zoom costs is counted. The wheel delta must
-// close on the path's altitude: under the library's far-zoom law
-// (3d-tiles-renderer 0.5.3 GlobeControls: the distance scales by
-// 1 + 0.25 x 0.0025 x deltaY at zoomSpeed 1) one frame's delta lands on the
-// target, and a delta is never so large that one frame jumps past it.
+// Why this matters: the controls-driven mode feeds the zoom through the
+// controls' own wheel input, as a pinch or a wheel does, so the zoom-point
+// raycast a real zoom costs is counted. The wheel delta must close on the
+// path's altitude: under the library's far-zoom law (3d-tiles-renderer
+// 0.5.3 GlobeControls: the distance scales by 1 + 0.25 x 0.0025 x deltaY at
+// zoomSpeed 1) one frame's delta lands on the target, and a delta is never
+// so large that one frame jumps past it.
 describe("perfWheelDeltaY, the controls-driven mode", () => {
   const farLaw = (altitudeM: number, deltaY: number) =>
     altitudeM * (1 + 0.000625 * deltaY);

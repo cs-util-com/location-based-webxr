@@ -16,12 +16,12 @@ credit, sourceCredits, ancestorFallback }` and `ReliefSourceConstants`
     `{ url, attribution }`.
   - Copernicus GLO-30's credit (a module constant, reached through
     `reliefCredits`): the line of the dataset Mapterhorn draws
-    from everywhere, worded as Mapterhorn's attribution
-    list gives it (`https://download.mapterhorn.com/attribution.json`,
-    the data behind `https://mapterhorn.com/attribution`, read
-    2026-10-18): "© DLR e.V. 2010-2014, Airbus Defence and Space GmbH
-    2014-2018, provided under COPERNICUS by the European Union and ESA.
-    All rights reserved.", linked to the COP-DEM collection page.
+    from everywhere, worded as Mapterhorn's attribution list gives it
+    (`https://download.mapterhorn.com/attribution.json`, the data behind
+    `https://mapterhorn.com/attribution`, read 2026-10-18): "© DLR e.V.
+    2010-2014, Airbus Defence and Space GmbH 2014-2018, provided under
+    COPERNICUS by the European Union and ESA. All rights reserved.",
+    linked to the COP-DEM collection page.
   - `awsTerrariumRelief(constants)`, `mapterhornRelief(constants)`:
     frozen descriptions. The URL and the attribution text are the caller's
     (the Osm library's `TERRARIUM_*` / `MAPTERHORN_*` constants; one
@@ -29,19 +29,19 @@ credit, sourceCredits, ancestorFallback }` and `ReliefSourceConstants`
     framework. RangeError for a template without `{z}`/`{x}`/`{y}` or an
     empty attribution. AWS has no source credits and no ancestor
     fallback (it has every tile to z12); Mapterhorn has the Copernicus
-    line and `ancestorFallback: true` (where it answers
-    404, its own nearest ancestor, cropped and upsampled, instead of a
-    second source; see `globe-relief-fallback.ts.md`).
+    line and `ancestorFallback: true` (where it answers 404, its own
+    nearest ancestor, cropped and upsampled, instead of a second source;
+    see `globe-relief-fallback.ts.md`).
   - `isTileTemplate(url)`: true for a string with `{z}`, `{x}` and `{y}`.
   - `reliefCredits(source)`: the source's credit, then its source
     credits.
   - `reliefTerrainOptions(source, device)` -> `{ url, maxZoom,
 tileDimension, ancestorFallback, device, cache }`, spread into
     `createGlobeTerrain`, so an app cannot pair one source's url with
-    another's tile size, nor a 512 px source with the 256 px budget
-    (set up the obvious way, Mapterhorn stalled again in 64
-    MiB). `cache` is `reliefCacheBudget(tileDimension, device)`; the
-    device class is required (RangeError without one).
+    another's tile size, nor a 512 px source with the 256 px budget (set
+    up the obvious way, Mapterhorn stalled again in 64 MiB). `cache` is
+    `reliefCacheBudget(tileDimension, device)`; the device class is
+    required (RangeError without one).
   - `vertexSpacingM(level, lat)` (a Web Mercator tile's width at `lat`
     radians over the mesh's 32 segments, the library's `MESH_SIZE`;
     RangeError for a level that is not an

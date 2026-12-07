@@ -64,14 +64,13 @@ import {
 } from "./debug-log.js";
 
 /**
- * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz
- * target. NOT per-frame: a phone renders ~30–60 fps and blitting + detecting
- * every frame would waste CPU/GPU/battery. This is the SINGLE cadence knob — it
- * drives the framework `CameraFrameSource` (the one throttle, Option A); the
- * controller then detects every delivered frame (`minIntervalMs: 0`).
- * `?interval=<ms>` overrides it for field measurements;
- * the default and the bounds are the framework's, shared with the
- * Recorder.
+ * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz target. NOT
+ * per-frame: a phone renders ~30–60 fps and blitting + detecting every frame
+ * would waste CPU/GPU/battery. This is the SINGLE cadence knob — it drives the
+ * framework `CameraFrameSource` (the one throttle, Option A); the controller
+ * then detects every delivered frame (`minIntervalMs: 0`). `?interval=<ms>`
+ * overrides it for field measurements; the default and the bounds are the
+ * framework's, shared with the Recorder.
  */
 const DETECT_INTERVAL_MS =
   parseIntervalParam(location.search) ?? DEFAULT_QR_CAPTURE_INTERVAL_MS;
@@ -103,10 +102,10 @@ const dom = {
 
 let store: QrDemoStore | null = null;
 /**
- * The fused QR pose per payload; one per page, trackers per code.
- * With `?qrperf`, each NEW evaluation's cost is timed: the HUD's
- * render evaluates first, so a stopwatch around a later read would time a
- * cache hit.
+ * The fused QR pose per payload; one per page, trackers per code. With
+ * `?qrperf`, each NEW evaluation's cost is timed: the HUD's render
+ * evaluates first, so a stopwatch around a later read would time a cache
+ * hit.
  */
 const fusedPose = createFusedQrPoseSource({
   entriesOf: (text) =>
@@ -211,16 +210,16 @@ async function startAr(): Promise<void> {
 
   view = createQrDebugView(group);
   trailView = createMotionTrailView(group);
-  // `?qrperf`: opt-in stage timings; null when off, and
-  // then every hook below is exactly the un-instrumented pipeline.
+  // `?qrperf`: opt-in stage timings; null when off, and then every hook
+  // below is exactly the un-instrumented pipeline.
   const perfParams = parseQrPerfParams(window.location.search);
   perf = mountQrPerf(
     perfParams,
     { log: dom.qrperfLog, copy: dom.qrperfCopy },
     DETECT_INTERVAL_MS,
   );
-  // `baseline=1` reproduces the pre-fix pipeline in the same build:
-  // a full pixel copy per decode, and a capture every interval.
+  // `baseline=1` reproduces the pre-fix pipeline in the same build: a
+  // full pixel copy per decode, and a capture every interval.
   const baseDetect = seams.createDetect(
     perfParams.baseline
       ? {

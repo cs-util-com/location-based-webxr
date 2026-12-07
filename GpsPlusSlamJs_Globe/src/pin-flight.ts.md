@@ -45,8 +45,8 @@ The owner's decisions that this module puts into practice:
     reaches the gate about 1.15 x it after the data started. At 55 s that
     is after the 60 s cap, so it never waits at the gate, whatever the data
     takes (tested over four progress shapes, 20-90 s, from 65,000, 43,600
-    and 10,100 km); later data is released by the cap. 45 s was
-    measured waiting about 5.5 s for data of 55 s or more.
+    and 10,100 km); later data is released by the cap. 45 s was measured
+    waiting about 5.5 s for data of 55 s or more.
 - **DEC-CF-5.** `safetyCapMs` (60 s) after the press, the gate opens
   regardless.
 - **Cancelling.** A touch cancels in every moving phase, a failed hold
@@ -99,8 +99,8 @@ quaternion }`), for a page that cuts straight there (reduced motion);
   `failed`, `cancelled`.
   - A flight whose path never comes down through `commitM` has no gate
     and is `descending` from the start: nothing waits for its data, so it
-    reports `landed` when it lands; so is a flight whose
-    new landing (`pinLanding`) removes its gate, at once.
+    reports `landed` when it lands; so is a flight whose new landing
+    (`pinLanding`) removes its gate, at once.
 
 ## How it works
 
@@ -129,9 +129,9 @@ quaternion }`), for a page that cuts straight there (reduced motion);
     0.1-0.2), so the pace does not brake at the fix (0.5 braked by about
     3x). The camera's speed holds at a fix too, near or far, from 10,100,
     5,000 or 3,000 km (at least 0.9 of the speed before; 0.95 worst
-    measured): on the travel curve the turn is part of the path.
-    On the earlier path it dipped to 0.18-0.85. The hold is slow: about 80 s
-    to 2,000 km; a failed hold finishes at full pace;
+    measured): on the travel curve the turn is part of the path. On the
+    earlier path it dipped to 0.18-0.85. The hold is slow: about 80 s to
+    2,000 km; a failed hold finishes at full pace;
   - a press whose data is already in starts at full pace.
 - The gate is the flight time where the path first comes down through
   `commitM` from above (a 256-sample scan, then bisection), or none.

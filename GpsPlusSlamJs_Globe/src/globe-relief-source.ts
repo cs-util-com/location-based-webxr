@@ -49,8 +49,8 @@ export const RELIEF_SOURCES = Object.freeze({
 
 /**
  * The line of the source Mapterhorn draws from wherever no national model
- * exists: Copernicus GLO-30, credited as its producers
- * word it in Mapterhorn's own attribution list
+ * exists: Copernicus GLO-30, credited as its producers word it in
+ * Mapterhorn's own attribution list
  * (download.mapterhorn.com/attribution.json, read 2026-10-18). The
  * national models (about 150) are listed on the page Mapterhorn's credit
  * links; which of them a view draws depends on where it is.

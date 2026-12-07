@@ -11,14 +11,14 @@
 /**
  * The pass's look defaults (lab hash keys `atmoSteps`, `atmoStrength`,
  * `atmoThickness`) and their ranges:
- * - `steps`: samples per ray (2-64), a shader constant. 12 from a
- *   sweep of 6-24 against a 64-sample reference: no count showed a ring
+ * - `steps`: samples per ray (2-64), a shader constant. 12 from a sweep
+ *   of 6-24 against a 64-sample reference: no count showed a ring
  *   (extra step at most 1.6 levels), the error against 64 flattens from
  *   12 on (limb 10.9 / 10.1 / 10.1 at 12 / 16 / 24, radial 5.4 / 4.6 /
  *   5.1), and 16 costs 15-40 % more frame time than 12.
- * - `coarseSteps`: the default on a coarse pointer (a phone):
- *   8, where the march cost x3.9 against x4.6 at 12 (phone tier, pixel
- *   ratio 2, SwiftShader) with no ring measured.
+ * - `coarseSteps`: the default on a coarse pointer (a phone): 8, where
+ *   the march cost x3.9 against x4.6 at 12 (phone tier, pixel ratio 2,
+ *   SwiftShader) with no ring measured.
  * - `strength`: a scale on the physical light (0-4), 1 = as computed for
  *   the scene's sun.
  * - `thickness`: how many times thicker than the real air the shell is
@@ -103,24 +103,24 @@ const chapmanRatio = (k: number, mu: number, x: number): number =>
 
 /**
  * How much more optical depth a ray needs in a shell drawn k times thicker
- * (scale height k H, density 1 / k) to match the real air's:
- * Ch(x, mu) / Ch(x / k, mu), with x = R / H, NORMALISED by its value
- * straight down (the approximation is 1-3 % off for a vertical
- * ray, which would otherwise read as a 1.04-1.06 weight). Exactly 1 at
- * k = 1 and for a vertical ray; about sqrt(k) at the limb (2.36 at k = 6);
- * monotonic between. `mu` is the ray's zenith cosine at its LOWEST point
- * in the air (`lowestPointMu`); Rayleigh and Mie each use their own x.
+ * (scale height k H, density 1 / k) to match the real air's: Ch(x, mu) /
+ * Ch(x / k, mu), with x = R / H, NORMALISED by its value straight down
+ * (the approximation is 1-3 % off for a vertical ray, which would
+ * otherwise read as a 1.04-1.06 weight). Exactly 1 at k = 1 and for a
+ * vertical ray; about sqrt(k) at the limb (2.36 at k = 6); monotonic
+ * between. `mu` is the ray's zenith cosine at its LOWEST point in the air
+ * (`lowestPointMu`); Rayleigh and Mie each use their own x.
  */
 export const grazingCompensation = (k: number, mu: number, x: number): number =>
   chapmanRatio(k, mu, x) / chapmanRatio(k, 1, x);
 
 /**
  * The zenith cosine (unsigned) of a ray where it is lowest within its
- * span [tEnter, tEnd]: at the point nearest the centre,
- * clamped into the span. From space that is the limb's tangent point (0)
- * or the ground hit (its slant); from inside the shell a ray going up is
- * lowest at the camera, where it climbs (1 straight up). `o` and `dir`
- * are [x, y, z] from the centre, `dir` a unit vector.
+ * span [tEnter, tEnd]: at the point nearest the centre, clamped into the
+ * span. From space that is the limb's tangent point (0) or the ground
+ * hit (its slant); from inside the shell a ray going up is lowest at the
+ * camera, where it climbs (1 straight up). `o` and `dir` are [x, y, z]
+ * from the centre, `dir` a unit vector.
  */
 export function lowestPointMu(
   o: Vec3,

@@ -156,13 +156,13 @@ radiusM }` from its state, the centre null on the camera, where its flat
   (`setCloudAerial`), so the two still draw alike.
 - Inside the slab's disc the deck's height is measured against the slab's
   flat plane (d^2 / 2R from the frame's origin, eased in over the slab's
-  first tenth of share): the flat slab and the curved shell
-  drew the same clouds shifted (doubled, about 1.3 km at the disc's edge
-  from 30 km up). The top sphere is raised by that deck's largest rise.
+  first tenth of share): the flat slab and the curved shell drew the
+  same clouds shifted (doubled, about 1.3 km at the disc's edge from 30
+  km up). The top sphere is raised by that deck's largest rise.
 - Per pixel: the shell gives up the slab's share only of the cloud the slab
   draws at that pixel; one global weight drew every cloud beyond the disc
-  at 1 - the share (gone at 15 km) at an oblique pose, and a disc
-  mask in its place lost the slab's fade ring. Beyond the disc the shell
+  at 1 - the share (gone at 15 km) at an oblique pose, and a disc mask
+  in its place lost the slab's fade ring. Beyond the disc the shell
   draws at every altitude, so the far horizon keeps its clouds below the
   slab's ceiling too.
 - The map's mip level by the longitude's texel at the point's latitude

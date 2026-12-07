@@ -4,13 +4,13 @@
   the dive read one source.
 - Public API:
   - `GLOBE_FLIGHT`: `pitchHighM` 5,000 km and `pitchLowM` 1,000 km (the
-    pitch law's band), `pitchLowDeg` 45 (the middle of its 30-60
-    sweep), `exaggerationFarM` 2,000 km and `exaggerationNearM` 20 km (the
+    pitch law's band), `pitchLowDeg` 45 (the middle of its 30-60 sweep),
+    `exaggerationFarM` 2,000 km and `exaggerationNearM` 20 km (the
     exaggeration's band), `exaggerationNear` 1 (true heights at every altitude),
     `exaggerationStep` 0.1, `groundBandTopM` 8 km and `groundBandBottomM` 2 km
-    (the third band), `clearanceM` 100 (see below), `radiusM` 6,371 km
-    (the frame metric's sphere), `horizonMarginDeg` 5 (the least the view
-    looks below the horizon).
+    (the third band), `clearanceM` 100 (see below), `radiusM` 6,371 km (the
+    frame metric's sphere), `horizonMarginDeg` 5 (the least the view looks below
+    the horizon).
   - `pitchAtDeg(altM, { pitchLowDeg? })`: the view's depression below the
     local horizontal: 90 above `pitchHighM` (looking at the centre,
     continuous with the intro's end), `pitchLowDeg` from `pitchLowM` down,
@@ -63,9 +63,9 @@
   pitch sweep (30, 45, 60) runs in the lab's relief smoke.
 - The clearance: 100 m, one value for the lab's per-frame lift (so also
   the controls' floor: whoever owns the camera) and the replan's raise.
-  It was 300 m, which lifted every landing asked for (about 150
-  m above the ground; an exported view sat about 300 m up, pinned by it).
-  What it protects:
+  It was 300 m, which lifted every landing asked for (about 150 m above
+  the ground; an exported view sat about 300 m up, pinned by it). What it
+  protects:
   - the near plane: over the relief the near plane is 0.3 x the distance
     to the nearest drawn ground (`clipPlanes`), so 30 m at the floor (22.5
     m at 75, 37.5 m at 125); the ground itself is never clipped;

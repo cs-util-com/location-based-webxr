@@ -1,13 +1,13 @@
 /**
- * The spherical cloud volume's arithmetic: ONE ray-marched pass over a
- * cloud shell around the Earth, from about 700 km down to the slab's
- * ceiling, whose parameters move with the altitude, so the asked-for "layers
- * at 700 / 200 / 30 km" are its parameter sets along the descent. Between
- * two stations two fields of fixed cell scales are mixed, weighted so their
+ * The spherical cloud volume's arithmetic: ONE ray-marched pass over a cloud
+ * shell around the Earth, from about 700 km down to the slab's ceiling,
+ * whose parameters move with the altitude, so the asked-for "layers at 700 /
+ * 200 / 30 km" are its parameter sets along the descent. Between two
+ * stations two fields of fixed cell scales are mixed, weighted so their
  * squares sum to 1 (the spread and the opacity kept, no dip); a cell scale
  * that slid with the altitude moved the clouds by tens of km per percent of
- * descent. The mix still morphs one pattern into the other over each band
- * (a departure from a single field, judged by eye).
+ * descent. The mix still morphs one pattern into the other over each band (a
+ * departure from a single field, judged by eye).
  *
  * - `cloudShellVolumeLaw`: the pass's parameters at an altitude, each
  *   interpolated between the stations by a smoothstep in the altitude's

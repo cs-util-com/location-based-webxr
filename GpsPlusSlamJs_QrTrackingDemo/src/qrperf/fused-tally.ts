@@ -45,8 +45,8 @@ export interface FusedTallySummary {
   reReads: number;
   /**
    * Locks (re-reads excluded) whose run had native entries ignored
-   * (`QrFusedPose.nativeIgnored` > 0): the rule at work inside
-   * a window, which `reReads` cannot see.
+   * (`QrFusedPose.nativeIgnored` > 0): the rule at work inside a
+   * window, which `reReads` cannot see.
    */
   nativeIgnoredLocks: number;
   stable: number;
@@ -64,9 +64,9 @@ export interface FusedTallySummary {
   deltaP50Deg: number | null;
   deltaP95Deg: number | null;
   /**
-   * The STABLE fused pose's own quality (what the overlay shows):
-   * jumps between consecutive stable results within 1 s of each other and in
-   * one frame epoch, and the code normal's elevation - 0 for a code on a
+   * The STABLE fused pose's own quality (what the overlay shows): jumps
+   * between consecutive stable results within 1 s of each other and in one
+   * frame epoch, and the code normal's elevation - 0 for a code on a
    * vertical wall.
    */
   jumpDeg: {

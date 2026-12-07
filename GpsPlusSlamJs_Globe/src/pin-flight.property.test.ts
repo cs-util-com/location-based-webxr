@@ -1,9 +1,9 @@
 /**
  * Why this test matters: the pin's flight runs from a random press, with a
  * fix and data arriving whenever the network lets them (the project
- * requires a property test for every component). Over random
- * starts, targets, landings, fix times and data (steady progress or all at
- * once), simulated at 30 Hz:
+ * requires a property test for every component). Over random starts,
+ * targets, landings, fix times and data (steady progress or all at once),
+ * simulated at 30 Hz:
  * - DEC-CF-3b: the camera never goes below the commit altitude before its
  *   data is ready, unless the 60 s cap opened the gate (DEC-CF-5);
  * - it never goes below its landing;

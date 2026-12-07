@@ -9,8 +9,8 @@
  *   out that three's stock fog never darkens anything: the fog's presence
  *   decides `USE_FOG` for every material in the scene, so adding or
  *   removing it at the edge would recompile them all. The haze's own
- *   boundary fade is then 0 everywhere and
- *   the haze is the physical extinction alone.
+ *   boundary fade is then 0 everywhere and the haze is the physical
+ *   extinction alone.
  * - **The strength is the haze's density scale**: the weight times the
  *   scale chosen (`hazeScale`), 0 above the edge, so the look there is
  *   exactly as before.

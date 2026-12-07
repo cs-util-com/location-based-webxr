@@ -68,15 +68,14 @@ void main() {
  * exponential layer of scale height H it is about n0 H Ch(R / H, mu), with
  * Chapman's function Ch(x, mu) about sqrt(pi x / 2) at mu = 0 and 1 / mu
  * for a steep ray, so at the limb a k times thicker shell holds only
- * 1 / sqrt(k) of it. Each ray's steps are therefore weighted
- * by `grazingCompensation` (the frame module): Ch(R / H, mu) /
- * Ch(R / (k H), mu), normalised to 1 straight down, with mu the ray's
- * zenith cosine at its LOWEST point in the air (the limb's tangent point,
- * the ground hit, or, from inside the shell, the camera when the ray
- * climbs). Rayleigh and Mie are weighted each with its own
- * scale height. About sqrt(k) at the limb, 1 for a vertical
- * ray and at k = 1, so the limb's colour does not change with k
- * (DEC-GL4-11), only its width.
+ * 1 / sqrt(k) of it. Each ray's steps are therefore weighted by
+ * `grazingCompensation` (the frame module): Ch(R / H, mu) / Ch(R / (k H),
+ * mu), normalised to 1 straight down, with mu the ray's zenith cosine at
+ * its LOWEST point in the air (the limb's tangent point, the ground hit,
+ * or, from inside the shell, the camera when the ray climbs). Rayleigh
+ * and Mie are weighted each with its own scale height. About sqrt(k) at
+ * the limb, 1 for a vertical ray and at k = 1, so the limb's colour does
+ * not change with k (DEC-GL4-11), only its width.
  */
 const FRAGMENT = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}

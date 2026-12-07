@@ -59,9 +59,9 @@
     the build), and returns a `GlobeCityLoadHandle` in the old arrival
     prefetch's shape: `progress()` (the first delivery's jobs, the
     library's `landingProgress`: the flight lands once the first ring is
-    in while the outer rings keep loading; frozen at an abort),
-    `done`, `finished` (resolves `{ outcome, counts, ... }` once every job
-    was tried once), `stats()` (`{ counts, inFlight, bytesStored }`) and
+    in while the outer rings keep loading; frozen at an abort), `done`,
+    `finished` (resolves `{ outcome, counts, ... }` once every job was
+    tried once), `stats()` (`{ counts, inFlight, bytesStored }`) and
     `abort()` (stops the worker's load, posted only for the current one).
     The same place while its load runs or ended without an abort or a
     failure returns that load (no second download) unless `fresh` (a new

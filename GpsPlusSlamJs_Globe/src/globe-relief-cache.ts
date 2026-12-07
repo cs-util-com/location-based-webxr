@@ -27,11 +27,11 @@ export const RELIEF_CACHE = Object.freeze({
    * The budget for 256 px height tiles, per device class. The phone's is
    * the globe's 64 MB (F1, unchanged; below the need measured on a
    * desktop canvas, see the sidecar). The desktop's is 256 MiB, from the
-   * lab sweep of 2026-10-18 (bytes the view's tiles use,
-   * 1280 x 800, Munich): AWS 130 MiB at the default mesh and up to 191
-   * MiB at mesh level 17 with the OSM map, so 256 MiB keeps a third in
-   * hand; Mapterhorn (512 px, so 604 MiB) up to 242 MiB, and 333 MiB at
-   * 1920 x 1080.
+   * lab sweep of 2026-10-18 (bytes the view's tiles use, 1280 x 800,
+   * Munich): AWS 130 MiB at the default mesh and up to 191 MiB at mesh
+   * level 17 with the OSM map, so 256 MiB keeps a third in hand;
+   * Mapterhorn (512 px, so 604 MiB) up to 242 MiB, and 333 MiB at 1920
+   * x 1080.
    */
   bytes256: Object.freeze({ phone: 64 * MIB, desktop: 256 * MIB }),
   /** The floor the library evicts down to, as a share of the cap (48/64). */
@@ -90,8 +90,8 @@ export function checkReliefCacheBudget(budget: ReliefCacheBudget): void {
  * tiles on a `device`: the 256 px budget scaled by what a tile of this
  * format counts, so the cap holds the same number of tiles. The device
  * class has no default: a desktop editor silently given the phone's budget
- * stalls. RangeError for a bad dimension or a missing or
- * unknown device class.
+ * stalls. RangeError for a bad dimension or a missing or unknown device
+ * class.
  */
 export function reliefCacheBudget(
   tileDimension: number,

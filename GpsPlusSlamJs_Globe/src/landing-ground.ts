@@ -127,8 +127,8 @@ async function heightWithin(
     } catch {
       return undefined;
     }
-    // Anything but an array of heights is no data (a non-array
-    // answer once rejected the read).
+    // Anything but an array of heights is no data (a non-array answer
+    // once rejected the read).
     const read = asked.then(
       (heights: unknown): unknown =>
         Array.isArray(heights) ? (heights[0] as unknown) : undefined,

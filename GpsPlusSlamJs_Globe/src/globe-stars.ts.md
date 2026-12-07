@@ -5,10 +5,9 @@
   Bright Star Catalogue states no licence at its sources; Hipparcos and
   Gaia are non-commercial; HYG is share-alike). So the field
   is generated in code from a seed, nothing is added to the committed
-  assets (which were 99 % of their 4.5 MB budget then; 10 MB
-  since), and the lab's credits line says the stars are procedural. It is
-  a plausible sky, not the real one: no constellation is where it really
-  is.
+  assets (which were 99 % of their 4.5 MB budget then; 10 MB since), and
+  the lab's credits line says the stars are procedural. It is a plausible
+  sky, not the real one: no constellation is where it really is.
 - Public API:
   - `GLOBE_STARS` - `seed` (one fixed sky), `countAt6_5` (5000),
     `brightestMag` (-1.5), `maxMagLimit` (9).

@@ -279,11 +279,11 @@ describe("GatedOsmOverlay", () => {
     vi.restoreAllMocks();
   });
 
-  // Why: a fetch waiting for the ceiling with a signal that
-  // was aborted before the wait began must give up at once (the abort
-  // event had already fired, so a listener added then never ran and the
-  // wait ran its full minute), and a finished wait must not leave its
-  // listener on the tile's signal.
+  // Why: a fetch waiting for the ceiling with a signal that was aborted
+  // before the wait began must give up at once (the abort event had
+  // already fired, so a listener added then never ran and the wait ran
+  // its full minute), and a finished wait must not leave its listener
+  // on the tile's signal.
   it("gives up a ceiling wait at once for an aborted signal, and cleans up its listener", async () => {
     let t = 0;
     const overlay = new GatedOsmOverlay({

@@ -100,11 +100,11 @@ export interface PerfStep {
 }
 
 /**
- * The frame-stepped zoom: one fixed step of `1 / stepsPerDecade`
- * in the logarithm of the altitude per frame, from the top to the bottom
- * and back. On the way down each settle checkpoint is visited exactly
- * (the step is cut short to land on it), so the counts are taken at the
- * same altitudes in every run. RangeError for a step count that is not a
+ * The frame-stepped zoom: one fixed step of `1 / stepsPerDecade` in the
+ * logarithm of the altitude per frame, from the top to the bottom and
+ * back. On the way down each settle checkpoint is visited exactly (the
+ * step is cut short to land on it), so the counts are taken at the same
+ * altitudes in every run. RangeError for a step count that is not a
  * positive integer.
  */
 export function perfStepPath(options: { stepsPerDecade: number }): PerfStep[] {
@@ -159,14 +159,14 @@ export function perfStepPath(options: { stepsPerDecade: number }): PerfStep[] {
 const WHEEL_SHARE_PER_DELTA_Y = 0.25 * 0.0025;
 
 /**
- * The controls-driven mode: the wheel `deltaY` (pixels) that
- * takes the camera from `altitudeM` to `targetM` in one frame under the
- * controls' zoom law; negative zooms in. A step is capped at half the
- * distance in and double it out, so one frame never jumps past the
- * target. Close to the ground the controls zoom toward the point under the
- * pointer instead, by the same share of that distance, so the step is
- * approximate there and the next frame corrects it. RangeError for an
- * altitude or a target that is not finite and > 0.
+ * The controls-driven mode: the wheel `deltaY` (pixels) that takes the
+ * camera from `altitudeM` to `targetM` in one frame under the controls'
+ * zoom law; negative zooms in. A step is capped at half the distance in
+ * and double it out, so one frame never jumps past the target. Close to
+ * the ground the controls zoom toward the point under the pointer instead,
+ * by the same share of that distance, so the step is approximate there and
+ * the next frame corrects it. RangeError for an altitude or a target that
+ * is not finite and > 0.
  */
 export function perfWheelDeltaY(altitudeM: number, targetM: number): number {
   for (const [name, v] of [

@@ -15,8 +15,8 @@ export const GLOBE_DETAIL = Object.freeze({
   /**
    * The lab's ENU frame (the Osm library's `enuFrameAt`): metres a degree
    * of latitude, and of longitude at the equator (times cos(lat)). The AR
-   * core's numbers; they must equal the frame's or the
-   * detail slides against the region it was baked for.
+   * core's numbers; they must equal the frame's or the detail slides
+   * against the region it was baked for.
    */
   metresPerDegLat: 39_940_652.7422 / 360,
   metresPerDegLngEquator: 40_075_016.6856 / 360,

@@ -159,8 +159,8 @@ beta (the line and its eased form used to differ by a jump at exactly the
 asked beta, so the fit's beta + 1e-4 flew a bend; a property test now
 holds the law and the sweep continuous there). `planTravel` takes
 `meteorDeg` and `meteorLandDeg`: a meteor looks along its travel at every
-altitude with no horizon floor (R1 looks straight down above
-the bend and keeps the floor).
+altitude with no horizon floor (R1 looks straight down above the bend
+and keeps the floor).
 
 - `meteorDiveArcRad(h0, landing, beta, landDeg?)`: the ground arc the law
   sweeps from h0 to the landing (Simpson in ln h): about 41.4 degrees from

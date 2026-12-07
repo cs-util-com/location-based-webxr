@@ -197,9 +197,9 @@ describe("CLOUD_VOLUME_COVERAGE_GLSL", () => {
 
 // Why (a Debug export): at 24 km looking 10 degrees down, the view's
 // centre met the deck about 130 km ahead, but the volume's disc was
-// centred on the camera, so the clouds looked at were the
-// shell's, not the volume's. The disc now centres where the view meets
-// the deck, at most `maxAheadM` ahead.
+// centred on the camera, so the clouds looked at were the shell's, not
+// the volume's. The disc now centres where the view meets the deck, at
+// most `maxAheadM` ahead.
 describe("cloudVolumeDiscCentre", () => {
   const deckY = 9_000;
 

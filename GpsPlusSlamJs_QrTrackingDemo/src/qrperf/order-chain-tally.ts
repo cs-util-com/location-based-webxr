@@ -12,9 +12,9 @@ export interface OrderChainSummary {
   /** Runs of consecutive memory / native detections between finder ones. */
   unsureRuns: RunCounts;
   /**
-   * Runs of consecutive NATIVE detections (the fused window
-   * ignores them once a code's order is known, which is right while they
-   * come in short runs).
+   * Runs of consecutive NATIVE detections (the fused window ignores them
+   * once a code's order is known, which is right while they come in
+   * short runs).
    */
   nativeRuns: RunCounts;
 }

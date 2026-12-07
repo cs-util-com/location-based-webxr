@@ -10,8 +10,8 @@ spreadLabel, lifecycleLabel, poseLabel, motionLabel, motionColor }`. `poseLabel`
   the overlay shows first: `fused joint · <views> views · fit <px> px` while
   the fused pose is stable, else `raw (fused measuring · <views> views · fit
 <px> px)` or `raw (views disagree · fit <px> px)` - the overlay then shows
-  the raw frame pose (a wording naming the fused state would mislead
-  while the raw pose is on screen); `—` before any (a non-finite fit reads
+  the raw frame pose (a wording naming the fused state would mislead while
+  the raw pose is on screen); `—` before any (a non-finite fit reads
   `fit —`). `motionLabel` names the code's motion mode with the speeds of
   what moves: `still`, `moving · 12 cm/s`, `turning · 35°/s`,
   `moving + turning · … · …` (a missing speed is left out), or `—` without a

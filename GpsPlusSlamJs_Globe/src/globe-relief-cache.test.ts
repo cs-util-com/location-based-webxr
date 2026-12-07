@@ -1,14 +1,14 @@
 /**
- * Why these tests matter: the worst failure measured was
- * a SILENT stall: with 512 px heights the relief cache filled at 49 tiles,
- * the tree stopped at level 2 and the ground was drawn 3.2 km under the
- * camera, with nothing on the page saying so. These tests pin (1) a budget
- * that scales with the tile format, so a 512 px source gets the room its
- * tiles need while the phone's 256 px budget stays the 64 MB it always
- * was, and (2) a stall that is observable: a full cache that turns tiles
- * away reads `stalled`, and stops reading it once refusals stop. The
- * refusals are the library's own (its queue and its load step), driven
- * through its real renderer and cache, never a re-implementation.
+ * Why these tests matter: the worst failure measured was a SILENT stall:
+ * with 512 px heights the relief cache filled at 49 tiles, the tree
+ * stopped at level 2 and the ground was drawn 3.2 km under the camera,
+ * with nothing on the page saying so. These tests pin (1) a budget that
+ * scales with the tile format, so a 512 px source gets the room its tiles
+ * need while the phone's 256 px budget stays the 64 MB it always was, and
+ * (2) a stall that is observable: a full cache that turns tiles away reads
+ * `stalled`, and stops reading it once refusals stop. The refusals are the
+ * library's own (its queue and its load step), driven through its real
+ * renderer and cache, never a re-implementation.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,14 +58,14 @@ describe("reliefCacheBudget", () => {
     expect(reliefTileBytes(512) / reliefTileBytes(256)).toBeCloseTo(2.36, 2);
   });
 
-  // Why: the desktop budget is sized from what the views
-  // NEED, measured in the globe lab on 2026-10-18 (bytes of the tiles the
-  // view uses, settled, Munich, 1280 x 800, real tiles): AWS at the
-  // default mesh 130 MiB for every oblique view from 1.7 m to 3 km, and
-  // up to 191 MiB at mesh level 17 with the OSM map (the editor's set-up);
-  // Mapterhorn up to 242 MiB, and 333 MiB at 1920 x 1080. The cap keeps a
-  // quarter in hand over each (motion needs room above the view's own
-  // tiles). The 128 MiB desktop base before was below AWS's own 130.
+  // Why: the desktop budget is sized from what the views NEED, measured in
+  // the globe lab on 2026-10-18 (bytes of the tiles the view uses,
+  // settled, Munich, 1280 x 800, real tiles): AWS at the default mesh 130
+  // MiB for every oblique view from 1.7 m to 3 km, and up to 191 MiB at
+  // mesh level 17 with the OSM map (the editor's set-up); Mapterhorn up to
+  // 242 MiB, and 333 MiB at 1920 x 1080. The cap keeps a quarter in hand
+  // over each (motion needs room above the view's own tiles). The 128 MiB
+  // desktop base before was below AWS's own 130.
   it("holds the measured need of every desktop view with a quarter in hand", () => {
     const MIB = 2 ** 20;
     const aws = reliefCacheBudget(256, "desktop").maxBytes;
@@ -173,10 +173,10 @@ describe("watchReliefCache", () => {
     });
   });
 
-  // Why: the budget is sized from what a view NEEDS: the
-  // bytes of the tiles the last update used, not the bytes cached, which
-  // with a roomy cache also count tiles nobody wants any more. Read in
-  // the update's own event, before the next update clears the used set.
+  // Why: the budget is sized from what a view NEEDS: the bytes of the
+  // tiles the last update used, not the bytes cached, which with a roomy
+  // cache also count tiles nobody wants any more. Read in the update's
+  // own event, before the next update clears the used set.
   it("reports the bytes of the tiles the last update used", () => {
     const { tiles, cache, watch, update, resident } = setup(10_000);
     const a = resident(300);

@@ -259,8 +259,8 @@ describe("patchGlobeSurfaceShader", () => {
       expect(count(fs, `uniform float ${name};`)).toBe(1);
     }
     expect(fs).toContain("uGrade * 0.7");
-    // The sun on screen comes from the WORLD-space sun (the
-    // view matrix maps world directions), not from the ECEF one.
+    // The sun on screen comes from the WORLD-space sun (the view matrix
+    // maps world directions), not from the ECEF one.
     expect(fs).toContain("viewMatrix * vec4( uSunWorld, 0.0 )");
     expect(fs).not.toContain("viewMatrix * vec4( uSunEcef, 0.0 )");
     expect(fs).toContain("mix( vec3( 1.0 ), globeCloudShade, uCloudRelief )");

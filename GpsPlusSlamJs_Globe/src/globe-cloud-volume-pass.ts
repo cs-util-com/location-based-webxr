@@ -230,9 +230,9 @@ export interface GlobeCloudVolume {
   setEnabled(on: boolean): void;
   /**
    * This frame's share and disc (`CloudVolumeFrame`). `mixed`: the
-   * spherical volume mixes the slab by its share, so the
-   * slab's cover and disc are drawn whole wherever its share is above 0.
-   * Returns `{ share, radiusM }` (0 when not drawn).
+   * spherical volume mixes the slab by its share, so the slab's cover
+   * and disc are drawn whole wherever its share is above 0. Returns
+   * `{ share, radiusM }` (0 when not drawn).
    */
   update(frame: CloudVolumeFrame): { share: number; radiusM: number };
   /**
@@ -325,11 +325,11 @@ export function createGlobeCloudVolume(
    */
   let drift: number | null = null;
   /**
-   * The live noise's anchor: where the frame's origin lies
-   * on the noise plane (km, float64, unwrapped) and the frame's rotation,
-   * carried across every recentre and moved by the drift; with the frame
-   * target and the drift it was last carried to. Kept in every noise mode,
-   * so a switch to live mid-flight starts where the ground is.
+   * The live noise's anchor: where the frame's origin lies on the noise
+   * plane (km, float64, unwrapped) and the frame's rotation, carried
+   * across every recentre and moved by the drift; with the frame target
+   * and the drift it was last carried to. Kept in every noise mode, so a
+   * switch to live mid-flight starts where the ground is.
    */
   let live: LiveAnchor | null = null;
   const shareUniform = { value: 0 };
@@ -488,8 +488,7 @@ export function createGlobeCloudVolume(
     atmosphere.setCloudDiscRadius(radiusM > 0 ? radiusM : null);
     atmosphere.setCloudDiscCentre(discCentre);
     // Mixed with the spherical volume, the aerial fade comes in with the
-    // slab's share, as the volume's does; alone, all of
-    // it, as before.
+    // slab's share, as the volume's does; alone, all of it, as before.
     atmosphere.setCloudAerial(mixed && share > 0 ? share ** 3 : null);
     // The slab's reach follows the disc, out to the disc's far side: its
     // default ends 21 km from the camera, which left the horizon in

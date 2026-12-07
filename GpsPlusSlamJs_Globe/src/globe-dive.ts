@@ -1,6 +1,6 @@
 /**
- * The pin's dive ("turns the globe towards me and zooms in over about
- * 15 s"): from wherever the camera is, turn to the target and descend to
+ * The pin's dive ("turns the globe towards me and zooms in over about 15
+ * s"): from wherever the camera is, turn to the target and descend to
  * the hand-over altitude. Pure: time in; a turn fraction and an altitude
  * (`diveAt`), or the camera's position and rotation (`planDive`,
  * `diveStep`), out.

@@ -400,13 +400,13 @@ describe("clipPlanes", () => {
     );
   });
 
-  // Why: over the exaggerated relief the ground under the
-  // camera stands far above the ellipsoid (14.4 km for Mont Blanc at E 3),
-  // so a near plane from the height above the ellipsoid cut into the peaks
-  // at a low hold, and a far plane at the sea-level horizon cut off peaks
-  // beyond it. With the drawn ground below and the highest drawn peak, the
-  // near plane keeps its fraction of the height above the GROUND, and the
-  // far plane reaches a peak standing just beyond the horizon.
+  // Why: over the exaggerated relief the ground under the camera stands
+  // far above the ellipsoid (14.4 km for Mont Blanc at E 3), so a near
+  // plane from the height above the ellipsoid cut into the peaks at a low
+  // hold, and a far plane at the sea-level horizon cut off peaks beyond
+  // it. With the drawn ground below and the highest drawn peak, the near
+  // plane keeps its fraction of the height above the GROUND, and the far
+  // plane reaches a peak standing just beyond the horizon.
   it("measures the near plane from the drawn ground, and reaches peaks beyond the horizon", () => {
     const at = (h: number) =>
       WGS84_ELLIPSOID.getCartographicToPosition(

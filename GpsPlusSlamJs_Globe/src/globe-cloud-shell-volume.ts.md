@@ -67,14 +67,14 @@ noiseShare, ceilingKm })`: the law's stations from a page's knobs: the
   shares never refuse the knobs. RangeError for a knob that is not
   positive and finite.
 - `cloudShellPixelWeight({ shellIn, slab, shellAlpha, slabAlpha })`: the
-  shell's weight at one pixel in its mix with the slab: `shellIn` x
-  (1 - `slab` x r), r = min(1, `slabAlpha` / `shellAlpha`), the share of
-  the shell's cloud the slab draws there (1 where the shell draws none).
-  The hand-over's 1 - `slab` where the two draw the same cloud; where
-  the slab draws less (its fade ring, beyond its disc, a clear patch)
-  the shell fills it, so the mix's alpha is never below the shell's.
-  GLSL twin: the lab's composite. RangeError for a share or alpha
-  outside 0..1.
+  shell's weight at one pixel in its mix with the slab: `shellIn` x (1 -
+  `slab` x r), r = min(1, `slabAlpha` / `shellAlpha`), the share of the
+  shell's cloud the slab draws there (1 where the shell draws none). The
+  hand-over's 1 - `slab` where the two draw the same cloud; where the
+  slab draws less (its fade ring, beyond its disc, a clear patch) the
+  shell fills it, so the mix's alpha is never below the shell's. GLSL
+  twin: the lab's composite. RangeError for a share or alpha outside
+  0..1.
 - `cloudShellShadowStrengths({ strength, shellIn })`: `{ shell, mapFactor }`,
   the shell's own shadow at `strength` x `shellIn`, all the way to the
   ground (shadows at every height: near the ground the shell's field and
@@ -128,9 +128,9 @@ chartKm }`: the geodetic latitude and longitude from the normal
 - C2 per pixel: the shares sum to 1 per altitude, and below the slab's
   ceiling the shell gives up the slab's share only of the cloud the slab
   draws at that pixel: a far cloud keeps the shell's full weight (the
-  global mix drew far clouds at 1 - s), and the slab's fade ring
-  (its clouds go before its weight does) is filled by the shell (a disc
-  mask in its place lost 23-35 % beyond the disc at 25-18 km, measured).
+  global mix drew far clouds at 1 - s), and the slab's fade ring (its
+  clouds go before its weight does) is filled by the shell (a disc mask
+  in its place lost 23-35 % beyond the disc at 25-18 km, measured).
 - The drawers share 1 at every altitude (the C2 invariant of
   `globe-cloud-volume.ts`, over three drawers); `flatCloudShare` takes the
   shell's top and band and multiplies its weakening by the flat drawer.

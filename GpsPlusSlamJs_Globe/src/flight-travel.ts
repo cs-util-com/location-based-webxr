@@ -1,9 +1,9 @@
 /**
- * The continuous flight's curve: from the camera's altitude
- * to the landing along one great circle, turning first and diving after,
- * with the view looking where the camera goes. Pure: altitudes and the arc
- * in; the share of the arc travelled, the altitude and the view's pitch by
- * path length out.
+ * The continuous flight's curve: from the camera's altitude to the landing
+ * along one great circle, turning first and diving after, with the view
+ * looking where the camera goes. Pure: altitudes and the arc in; the share
+ * of the arc travelled, the altitude and the view's pitch by path length
+ * out.
  *
  * THE OWNER asked (2026-10-07, on r793): "the camera must always look in the
  * direction of flight; that direction should END at 45 degrees", and "turn
@@ -63,9 +63,9 @@ export const FLIGHT_TRAVEL = Object.freeze({
    * crammed into a sliver of descent and turned into the dive at a corner
    * (the speed read 0.79 there); along an existing curve the turn left at a
    * replan is tiny (it dies out as a cube), so a replan finds the same end.
-   * 0.1 and at most 0.5 (a sweep: 0.5 and at most 2 spilled big turns below
-   * the bend for starts up to 739 km (the view 70-89 degrees off the travel
-   * there) and sent replans from them off their curve.
+   * 0.1 and at most 0.5 (a sweep): 0.5 and at most 2 spilled big turns
+   * below the bend for starts up to 739 km (the view 70-89 degrees off the
+   * travel there) and sent replans from them off their curve.
    */
   marginPerTurn: 0.1,
   /** At least this (a start a hair above the bend stalled in a 1e-15 window). */
@@ -543,8 +543,8 @@ export function planTravel(
       // The view follows it, but never shallower than the law: where the
       // camera still moves sideways (a turn below the bend, a residual low
       // down, a nearly level replan at the end) a view on the travel looked
-      // at the horizon and snapped down at the end (measured:
-      // up to 75 degrees in a frame). In the dive itself the two agree.
+      // at the horizon and snapped down at the end (measured: up to 75
+      // degrees in a frame). In the dive itself the two agree.
       const travel = Math.atan2(-h * dw, (R + h) * -leftSlope(sigma)) / DEG;
       return clampPitch(Math.max(travel, law), h, meteorDeg);
     },

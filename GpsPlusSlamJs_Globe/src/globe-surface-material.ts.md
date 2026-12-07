@@ -12,12 +12,12 @@
     `#waterRoughness=`, `#cloudOpacity=`; the phone round sets them).
     `skyShare` is the sky fill's share of the diffuse light, 1 - the
     relief's direct share (the terrain lab's 0.8, DEC-GL5-5).
-  - `GLOBE_CLOUD_DRIFT_DEG_PER_S` - 0.375 (0.75 x the first 0.5, a
-    tuned choice), the clouds' drift FAR OUT in degrees of longitude per
-    scene second (lab `#cloudDrift=`, 0-10). Nearer the ground it falls
-    with the camera's altitude (`globe-cloud-drift.ts`: one rate was
-    hectic near the clouds, a quarter of it too slow far out); real
-    weather moves about a degree an hour.
+  - `GLOBE_CLOUD_DRIFT_DEG_PER_S` - 0.375 (0.75 x the first 0.5, a tuned
+    choice), the clouds' drift FAR OUT in degrees of longitude per scene
+    second (lab `#cloudDrift=`, 0-10). Nearer the ground it falls with
+    the camera's altitude (`globe-cloud-drift.ts`: one rate was hectic
+    near the clouds, a quarter of it too slow far out); real weather
+    moves about a degree an hour.
   - `cloudLonOffsetRad(sceneMs, degPerS)` - the drift at an instant (the
     globe clock's epoch ms), radians east in [0, 2π): an absolute function
     of the instant, so a pinned `#time=` shows the same clouds on every
@@ -35,8 +35,8 @@ fill: true`) under `-band-fill`.
     same sun in world space, kept by the surface), `uNight`,
     `uClouds`, `uNightGain`, `uWaterRoughness`, `uCloudOpacity`,
     `uCloudLonOffset` (radians, 0 until the caller sets it), `uCloudCubic`
-    (1: the clouds through the B-spline, `globe-cloud-filter.ts`;
-    0 bilinear, to compare), `uSkyFloor` (`SKY_FILL.floor`, globe lab
+    (1: the clouds through the B-spline, `globe-cloud-filter.ts`; 0
+    bilinear, to compare), `uSkyFloor` (`SKY_FILL.floor`, globe lab
     `#skyFloor=`) and `uSkyShare` (`GLOBE_SURFACE_TUNING.skyShare`),
     `uCarrierShare` (the altitude band's relief share, 0 until the page sets
     it) and `uSunRadiance` (the sun light's colour x intensity, kept by the

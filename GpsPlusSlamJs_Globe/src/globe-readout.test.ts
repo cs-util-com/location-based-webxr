@@ -1,6 +1,6 @@
 /**
- * Why this test matters: a tester reads altitudes off this line to
- * name where the cloud fade-in of the flight should start. A readout that
+ * Why this test matters: a tester reads altitudes off this line to name
+ * where the cloud fade-in of the flight should start. A readout that
  * jumps between units, rounds 1,500 km to "2e+3", flickers its last digit
  * on every frame, or prints "NaN km" when the camera's numbers are
  * momentarily bad would make those names wrong or unreadable on a phone.

@@ -2,12 +2,12 @@
 
 ## Purpose
 
-The `?qrperf` tally of the QR demo's fused pose: so a pasted phone-run
-JSON says whether the fused pose helped - how often it was stable, how often
-the views disagreed (the averaging fallback), how well the views fit, and
-how far the joint rotation sat from today's averaged one - and, for the
-motion detector, which modes it showed and what its raw signals measured on
-the phone, which is what its provisional thresholds are set against.
+The `?qrperf` tally of the QR demo's fused pose: so a pasted phone-run JSON
+says whether the fused pose helped - how often it was stable, how often the
+views disagreed (the averaging fallback), how well the views fit, and how
+far the joint rotation sat from today's averaged one - and, for the motion
+detector, which modes it showed and what its raw signals measured on the
+phone, which is what its provisional thresholds are set against.
 
 ## Public API
 
@@ -24,16 +24,16 @@ motion }`; the percentiles are nearest-rank over the FINITE values only
     as the last tallied one (same epoch, equal timestamp - a clock step back
     is not a re-read) - a native frame of a code whose order is known,
     which the fused window does not read. Counted apart and NOTHING else
-    (they would add 0 deg jumps, duplicate motion readings and
-    stable locks from an unchanged window); `locks` excludes them. The
-    phone's proof that the rule fired on a native NEWEST entry.
+    (they would add 0 deg jumps, duplicate motion readings and stable
+    locks from an unchanged window); `locks` excludes them. The phone's
+    proof that the rule fired on a native NEWEST entry.
   - `locks`, `reReads`, `stable`, `nativeIgnoredLocks` and `notStable` come
     from the framework's `createFusedPoseTally`, the same counting rule
     as the TourViewer's `?debug=1` readout; the report lines are pinned
     character for character in `fused-tally.test.ts`.
   - `nativeIgnoredLocks`: locks (re-reads excluded) whose run had native
-    entries ignored (`nativeIgnored` > 0) - the rule at work
-    inside a window, which `reReads` cannot see.
+    entries ignored (`nativeIgnored` > 0) - the rule at work inside a
+    window, which `reReads` cannot see.
   - `frameChanges`: how often the fused results' frame epoch moved on - did
     the demo see a tracking restart (field test C).
   - `jumpDeg` and `positionJumpCm` `{ n, p50, p95, max }` (the same pairs'

@@ -174,9 +174,9 @@ describe("osmGateLimits", () => {
 });
 
 describe("rampOsmOn", () => {
-  // Why: the map's switch was a hard 0/1 on the shader's
-  // `uOsmOn`, so the map popped in and out. It now moves toward its
-  // target by the frame's share of `rampMs` (0.3 s), and lands exactly.
+  // Why: the map's switch was a hard 0/1 on the shader's `uOsmOn`, so
+  // the map popped in and out. It now moves toward its target by the
+  // frame's share of `rampMs` (0.3 s), and lands exactly.
   it("moves toward the target by the frame's share of the ramp, and lands", () => {
     expect(GLOBE_OSM.rampMs).toBe(300);
     expect(rampOsmOn(0, 1, 30)).toBeCloseTo(0.1, 10);

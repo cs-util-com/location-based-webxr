@@ -101,12 +101,12 @@ The join moves the CAMERA, not the view:
   replan in the last few percent of a flight (shares 0.97-0.995), to a
   place 100 m to 10 km away, carried the old descent into a nearly level
   path and went up to 0.65 m under a 1 km landing and 1.8 m under a 5 km
-  one (a property counterexample, 2026-10-08; measured densely
-  since). The floor bends the velocity only where it would
-  otherwise go under. Its first version, the lower of the altitude at the
-  replan and the new landing, stopped a climb replan's descent dead (a
-  landing raised over the camera: radial velocity -0.457 to 0 m/ms);
-  between the two landings it never acts on a climb.
+  one (a property counterexample, 2026-10-08; measured densely since).
+  The floor bends the velocity only where it would otherwise go under.
+  Its first version, the lower of the altitude at the replan and the new
+  landing, stopped a climb replan's descent dead (a landing raised over
+  the camera: radial velocity -0.457 to 0 m/ms); between the two landings
+  it never acts on a climb.
 - The view is then built from the moved camera with `viewFromCamera`.
 - Moving the view instead, and placing the camera behind it at the corrected
   altitude, slid the camera sideways (found while building CF3).
@@ -185,14 +185,14 @@ divided by how much the camera there rises with the landing.
 
 - That rise is measured with a second plan 1 m higher.
 - Samples that the landing moves by less than half a metre per metre are
-  not counted: they are out of its reach. 0.05 was tried first (a
-  start already too low over a plateau was added again every round);
-  on the travel curve a landing scales the whole descent a little,
-  and at 0.05 ground under the early path read as a shortfall over a small
-  sensitivity (a 9,800 m ridge under a 10 km start raised a 2 km landing to
-  6,020 m, a level pan over a 1.8 km plateau to 3,752 m). A window on the
-  final approach instead (the dive's own track) missed ridges just before
-  the dive and left the camera 4-19 m inside them.
+  not counted: they are out of its reach. 0.05 was tried first (a start
+  already too low over a plateau was added again every round); on the
+  travel curve a landing scales the whole descent a little, and at 0.05
+  ground under the early path read as a shortfall over a small sensitivity
+  (a 9,800 m ridge under a 10 km start raised a 2 km landing to 6,020 m, a
+  level pan over a 1.8 km plateau to 3,752 m). A window on the final
+  approach instead (the dive's own track) missed ridges just before the
+  dive and left the camera 4-19 m inside them.
 - Measured (at the 300 m clearance, before round 4): a ridge 100 m under
   the planned path, anywhere from 5 to 40 km
   out of the landing point, from a 5 or 10 km start, is cleared by at least
@@ -307,10 +307,10 @@ A new place low down, or far away (a course reversal), can only come from a
 new link mid-flight. The design's own fix comes during the hold.
 
 - A moderate turn dips but never stalls (below half its median). Measured
-  on the travel curve (2026-10-08), the lowest speed over the median,
-  from a New York to Bern flight: Zurich 1.00 from 618 km, 0.86 from 87 km,
-  0.60 from 9.3 km; Rome 0.98 from 618 km, 0.56 from 87 km. (On CF1's van
-  Wijk path: 0.79 for Zurich from 79 km, 0.81 for Rome from 609 km.)
+  on the travel curve (2026-10-08), the lowest speed over the median, from
+  a New York to Bern flight: Zurich 1.00 from 618 km, 0.86 from 87 km, 0.60
+  from 9.3 km; Rome 0.98 from 618 km, 0.56 from 87 km. (On CF1's van Wijk
+  path: 0.79 for Zurich from 79 km, 0.81 for Rome from 609 km.)
 - A REVERSAL passes through a near-stop: Rome from 9.3 km drops to 0.10 of
   the median. It no longer climbs (the travel curve pans at its altitude;
   van Wijk dropped to 0.03 and climbed to 345 km). Any velocity correction

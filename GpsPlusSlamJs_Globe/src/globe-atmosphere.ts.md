@@ -2,8 +2,8 @@
 
 - Purpose: the atmosphere seen from space (its reference look: a bright white-cyan band just inside
   the lit limb, a soft blue halo just outside it, only where the sun shines, and a blue veil over
-  the day side) and its rim (the rim as wide as in the reference by default, a thickness slider
-  back down to the physical width). One full-screen pass (its triangle and camera from
+  the day side) and its rim (the rim as wide as in the reference by default, a thickness slider back
+  down to the physical width). One full-screen pass (its triangle and camera from
   `globe-full-screen.ts`), drawn after the Earth, marches each pixel's ray through the framework's
   PHYSICAL atmosphere, reusing its transmittance and multi-scattering tables
   (`gps-plus-slam-app-framework/visualization/atmosphere/`), which depend on neither the camera nor
@@ -37,13 +37,13 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     ends at the relief rather than the ellipsoid and a relief pixel counts
     as ground. Without it relief standing above the ellipsoid's limb was
     treated as sky, whose share is 0 below the edge, and drawn unveiled:
-    a hard edge at the horizon. `sceneDepthWeight` (0-1, default
-    1; RangeError outside) scales that: a ray's end moves from the
-    ellipsoid (or the air's top) to the relief, and the pixel from sky to
-    ground, in proportion. The lab passes the hand-over's weight, so at
-    the 80 km edge the pass is exactly the one without the depth
-    (switching it on at full strength there was a jump the continuity
-    smoke caught). Nothing is drawn when both shares are 0;
+    a hard edge at the horizon. `sceneDepthWeight` (0-1, default 1;
+    RangeError outside) scales that: a ray's end moves from the ellipsoid
+    (or the air's top) to the relief, and the pixel from sky to ground,
+    in proportion. The lab passes the hand-over's weight, so at the 80 km
+    edge the pass is exactly the one without the depth (switching it on
+    at full strength there was a jump the continuity smoke caught).
+    Nothing is drawn when both shares are 0;
   - `transmittance()`: the sun's transmittance table, drawn on first use
     (with the multi-scattering table), for the spherical cloud volume's sun;
     null where the pass is unsupported.
@@ -112,8 +112,8 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     GPU is not measured): desktop x4.0 at 12 samples (x2.6 at 6, x6.6 at
     24); phone 412x915 at pixel ratio 1 / 1.5 / 2 x3.4 / x4.2 / x4.6 at 12
     and x2.8 / x3.4 / x3.9 at 8, hence 8 samples on a coarse pointer
-    (a phone). With tiles loading at 30,15 the rim took the frame
-    from 337 to 733 ms.
+    (a phone). With tiles loading at 30,15 the rim took the frame from
+    337 to 733 ms.
   - After a restored WebGL context the two tables are drawn again on the
     next frame (`device.onContextRestored`; they are render targets three
     cannot refill). Found by the cloud map's context-loss smoke: without

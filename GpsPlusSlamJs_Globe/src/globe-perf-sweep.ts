@@ -31,10 +31,10 @@ export interface PerfCell extends PerfFactors {
    */
   readonly hooks: boolean;
   /**
-   * How the zoom is driven: `place` sets the camera on the path
-   * each frame (runs compare); `controls` feeds the controls' own wheel
-   * input on the same altitude law, so the zoom-point raycasts a pinch or
-   * a wheel costs (H5) are counted too.
+   * How the zoom is driven: `place` sets the camera on the path each
+   * frame (runs compare); `controls` feeds the controls' own wheel input
+   * on the same altitude law, so the zoom-point raycasts a pinch or a
+   * wheel costs (H5) are counted too.
    */
   readonly drive: "place" | "controls";
 }
@@ -110,8 +110,8 @@ const variantCells = (): PerfCell[] =>
  * controls, then the first cell again (the heat check). `full`: `quick`'s
  * thirteen, then (after a pause) the Alps varied
  * one factor at a time, three repeats each, then the first cell again.
- * `overhead` (the recorder's own cost): the Alps at the defaults,
- * six runs alternating the hooks off and on, so heat weighs on both kinds
+ * `overhead` (the recorder's own cost): the Alps at the defaults, six
+ * runs alternating the hooks off and on, so heat weighs on both kinds
  * alike. RangeError for another name.
  */
 export function perfSweepCells(sweep: PerfSweep): PerfCell[] {

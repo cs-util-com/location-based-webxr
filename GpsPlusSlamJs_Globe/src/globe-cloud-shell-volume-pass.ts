@@ -265,8 +265,8 @@ highp float shellInStepLight( highp float tau, highp float sunA, highp float sun
 // One node: the column's raw thickness (m, before its clamp, scaled), the
 // deck height of the ray there (m), the noise and the threshold.
 // The slab's disc at a point: 1 within 0.7 r of its centre, 0 from r, the
-// slab's own fade between, by the arc from the centre; the
-// chunk's asin, the GPU's built-in being 0.8 km off at this scale.
+// slab's own fade between, by the arc from the centre; the chunk's
+// asin, the GPU's built-in being 0.8 km off at this scale.
 float shellDiscMask( vec3 p ) {
   float d = uShellGroundKm * 2.0 * globeShellAsin( 0.5 * length( normalize( p ) - normalize( uDiscCentre ) ) );
   return 1.0 - smoothstep( 0.7 * uDiscRadiusKm, uDiscRadiusKm, d );
@@ -280,9 +280,9 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
   // Where the slab draws, its deck is flat in the frame (the tangent plane
   // at the frame's origin), d^2 / 2R above the sphere at d from the origin;
   // the shell takes the same deck there, so the two draw the same points
-  // and their mix shows no doubled clouds (from 30 km up
-  // the flat deck shifted a pixel's point by about 1.3 km at the disc's
-  // edge). Eased in over the slab's first tenth of share.
+  // and their mix shows no doubled clouds (from 30 km up the flat deck
+  // shifted a pixel's point by about 1.3 km at the disc's edge). Eased
+  // in over the slab's first tenth of share.
   if ( uFlatten > 0.0 ) {
     float dO = length( chart );
     height -= uFlatten * shellDiscMask( p ) * dO * dO / ( 2.0 * uShellGroundKm ) * 1000.0;
@@ -390,8 +390,8 @@ void main() {
   vec3 pMid = o + dir * ( 0.5 * ( tIn + tOut ) );
   // The aerial fade only where the slab draws (its disc), at the slab's
   // strength there, so the two still draw alike; beyond the disc none, so a
-  // distant cloud keeps its strength (measured: a fade over
-  // the whole screen took 57-74 % of the far clouds at 25-18 km).
+  // distant cloud keeps its strength (measured: a fade over the whole
+  // screen took 57-74 % of the far clouds at 25-18 km).
   float aerialHere = uAerial * shellDiscMask( pMid );
   vec3 up = normalize( pMid );
   float mu = dot( up, uSun );

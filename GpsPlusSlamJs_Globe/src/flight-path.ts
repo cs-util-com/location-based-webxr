@@ -26,9 +26,9 @@
  * dive's own angle); for a meteor its line, looked along at every altitude
  * (F1b). It ends looking at the target at the law's landing angle (45 for
  * R1, the asked angle for a meteor). The course runs along the great circle to the target; a
- * target nearer than one landing keeps the start's heading. The start's
- * own pitch, heading (one roll, fixed when planned) and tilt blend out over
- * the first fifth, so the press never snaps the view.
+ * target nearer than one landing keeps the start's heading. The start's own
+ * pitch, heading (one roll, fixed when planned) and tilt blend out over the
+ * first fifth, so the press never snaps the view.
  *
  * @see flight-path.ts.md
  */
@@ -591,11 +591,11 @@ export function planFlight(
       normal,
       -lookBackRad(surfaceRadiusAlong(ellipsoid, to), landingM, endPitchDeg),
     );
-  // The camera moves in the course's plane by a SIGNED angle (the
-  // unsigned arc to an end behind the start, the pin's ordinary
-  // press over its own fix, flew the whole dive backwards). The target and
-  // the end lie in the plane; a start within one landing of the target can
-  // lie off it (the plane runs along its own heading there).
+  // The camera moves in the course's plane by a SIGNED angle (the unsigned
+  // arc to an end behind the start, the pin's ordinary press over its own
+  // fix, flew the whole dive backwards). The target and the end lie in the
+  // plane; a start within one landing of the target can lie off it (the
+  // plane runs along its own heading there).
   const offPlaneRad = Math.asin(
     Math.max(-1, Math.min(1, cameraStart.dot(normal))),
   );

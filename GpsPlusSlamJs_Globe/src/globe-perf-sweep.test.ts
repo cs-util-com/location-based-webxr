@@ -43,9 +43,9 @@ describe("perfSweepCells", () => {
       1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3,
     ]);
     for (const c of cells) expect(differing(c, PERF_DEFAULT_CELL)).toEqual([]);
-    // Why: one run at the Alps zooms through the controls' own
-    // wheel input, so the export shows the zoom-point raycasts a pinch
-    // costs; every other cell places the camera, so runs compare.
+    // Why: one run at the Alps zooms through the controls' own wheel
+    // input, so the export shows the zoom-point raycasts a pinch costs;
+    // every other cell places the camera, so runs compare.
     expect(cells.map((c) => c.drive)).toEqual([
       ...Array(12).fill("place"),
       "controls",
@@ -140,9 +140,9 @@ describe("perfSweepEstimateMs", () => {
   });
 });
 
-// Why this matters: the recorder's numbers are used only if its own
-// cost stays inside the run-to-run noise: the on-off difference of the
-// mean p50 and p95 within the spread (max - min) of the off runs. A fixed
+// Why this matters: the recorder's numbers are used only if its own cost
+// stays inside the run-to-run noise: the on-off difference of the mean
+// p50 and p95 within the spread (max - min) of the off runs. A fixed
 // percentage (revision 0's 2 %) sat below the likely noise.
 describe("perfOverheadVerdict", () => {
   const run = (hooks: boolean, p50Ms: number, p95Ms: number) => ({

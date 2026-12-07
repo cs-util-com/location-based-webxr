@@ -63,11 +63,11 @@ const VIEW_MAX_ALTITUDE_KM = 50_000;
 
 /**
  * One `"lat,lng,altitudeKm,headingDeg,pitchDeg"` token (the pose a Debug
- * export carries), or `undefined` when absent or malformed in
- * any way, as `parseLatLngText`: a pose that cannot be read never moves the
- * camera. The heading is wrapped into [0, 360); the latitude must be in
- * [-90, 90], the longitude in [-180, 180], the altitude above 0 and at most
- * 50,000 km, the pitch in [-90, 90].
+ * export carries), or `undefined` when absent or malformed in any way, as
+ * `parseLatLngText`: a pose that cannot be read never moves the camera. The
+ * heading is wrapped into [0, 360); the latitude must be in [-90, 90], the
+ * longitude in [-180, 180], the altitude above 0 and at most 50,000 km, the
+ * pitch in [-90, 90].
  */
 export function parseViewText(text: string | null): GlobeView | undefined {
   if (text === null) return undefined;

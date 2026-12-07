@@ -116,10 +116,9 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
    */
   readonly uSunRadiance: { value: THREE.Vector3 };
   /**
-   * The clouds' paint in the ground's colour: 1 paints
-   * them into the surface (the look before), 0 leaves the ground its own
-   * colour for a page that draws them on their own shell
-   * (`globe-cloud-shell.ts`).
+   * The clouds' paint in the ground's colour: 1 paints them into the
+   * surface (the look before), 0 leaves the ground its own colour for a
+   * page that draws them on their own shell (`globe-cloud-shell.ts`).
    */
   readonly uCloudInSurface: { value: number };
   /**
@@ -152,8 +151,8 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
 /**
  * How the patch is compiled: `band` for a page that draws a relief;
  * `fill` (with `band`) when the globe fills the relief's gaps through the
- * stencil, where it never discards; `sea` compiles the
- * sea (`globe-sea.ts`), its waves fixed by the quality.
+ * stencil, where it never discards; `sea` compiles the sea
+ * (`globe-sea.ts`), its waves fixed by the quality.
  */
 export interface GlobeSurfacePatchOptions {
   readonly band?: boolean;
@@ -261,9 +260,9 @@ const BAND_GUARD = "#if defined( GLOBE_BAND ) || GLOBE_FADE_SIDE == 1";
 
 /**
  * First in the fragment's work: a pixel the other carrier owns is dropped.
- * Not on a globe that fills the relief's gaps (`GLOBE_FILL`):
- * it keeps every pixel the stencil lets through, and a discard would
- * turn off the GPU's early depth and stencil tests for its whole shader.
+ * Not on a globe that fills the relief's gaps (`GLOBE_FILL`): it keeps
+ * every pixel the stencil lets through, and a discard would turn off the
+ * GPU's early depth and stencil tests for its whole shader.
  */
 const FRAGMENT_FADE = /* glsl */ `
 #if ( defined( GLOBE_BAND ) && !defined( GLOBE_FILL ) ) || GLOBE_FADE_SIDE == 1

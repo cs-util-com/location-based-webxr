@@ -6,8 +6,8 @@
  * they part by a 2x-class margin - log only, nothing acts on it yet. The
  * parallax size assumes a still code, so a window read while the code was
  * turning must be counted apart and never enter the numbers (test E
- * moved the code most of the run), and a refused window
- * (no scale) must not either.
+ * moved the code most of the run), and a refused window (no scale) must
+ * not either.
  */
 import { describe, expect, it } from "vitest";
 import { createSizeTally, sizeLines } from "./size-tally.js";

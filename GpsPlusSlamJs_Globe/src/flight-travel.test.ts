@@ -1,9 +1,9 @@
 /**
- * Why this test matters: the feedback on the continuous
- * flight: "the camera must always look in the direction of
- * flight, and that direction ends at 45 degrees", and "turn first, then
- * dive: straight towards the Earth's centre, then bending". These tests
- * hold the curve that does it, on its own terms:
+ * Why this test matters: the feedback on the continuous flight: "the
+ * camera must always look in the direction of flight, and that
+ * direction ends at 45 degrees", and "turn first, then dive: straight
+ * towards the Earth's centre, then bending". These tests hold the curve
+ * that does it, on its own terms:
  * - the flight-path angle law: straight down above the bend, 45 degrees at
  *   the landing, monotone and smooth;
  * - the curve ends exactly, and below the bend its view IS its direction of

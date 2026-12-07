@@ -246,11 +246,11 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why ("the globe is plain blue for a second before its texture
-  // loads"): until a tile's imagery arrives the sphere under the sky was
-  // untextured (measured: 7 s of one blue in a smoke). The pyramid's level
-  // 0, the whole Earth in two tiles, loads with the global maps, long
-  // before the tile renderer asks.
+  // Why ("the globe is plain blue for a second before its texture loads"):
+  // until a tile's imagery arrives the sphere under the sky was untextured
+  // (measured: 7 s of one blue in a smoke). The pyramid's level 0, the
+  // whole Earth in two tiles, loads with the global maps, long before the
+  // tile renderer asks.
   it("loads the imagery's level 0 as the first look, ready once both halves are in", () => {
     const loader = stubLoader();
     const globe = createGlobeSurface(loader);
@@ -322,9 +322,9 @@ describe("createGlobeSurface", () => {
   // tiles will, clouds included. M1's 4,096 map arrived after the two
   // halves, so the first look at Bern was cloudless and the clouds
   // popped in (centre 49,84,106 against 180,211,250 once the tiles
-  // drew). It waits for the clouds' 1,024 PREVIEW too (never
-  // for the full map's pieces); a preview that fails does not hold it
-  // back (a failure keeps the plain look).
+  // drew). It waits for the clouds' 1,024 PREVIEW too (never for the
+  // full map's pieces); a preview that fails does not hold it back (a
+  // failure keeps the plain look).
   it("shows the first look only once the clouds' preview is in too, or has failed", () => {
     const highCamera = new THREE.PerspectiveCamera();
     highCamera.position.set(30_000_000, 0, 0);

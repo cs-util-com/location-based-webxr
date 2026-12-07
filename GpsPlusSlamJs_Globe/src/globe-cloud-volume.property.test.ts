@@ -33,9 +33,9 @@ const DEG = Math.PI / 180;
 const R = 6_371_000;
 const TILE_M = 24_000;
 /**
- * The noise's period in tiles (the hex-tiled octave repeats at 13
- * tiles): the offset wraps there, not at one tile. These
- * properties measure modulo the period, so a wrap at one tile fails them.
+ * The noise's period in tiles (the hex-tiled octave repeats at 13 tiles):
+ * the offset wraps there, not at one tile. These properties measure
+ * modulo the period, so a wrap at one tile fails them.
  */
 const PERIOD = 13;
 

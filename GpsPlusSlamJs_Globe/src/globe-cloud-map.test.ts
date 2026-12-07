@@ -1,14 +1,14 @@
 /**
  * Why this test matters: the sharp cloud map arrives in stages, and each
  * stage is a promise to the viewer:
- * - the first look waits only for the small preview, never for
- *   the four pieces of the full map;
+ * - the first look waits only for the small preview, never for the four
+ *   pieces of the full map;
  * - the pieces load only after the preview, in the background, are drawn
  *   into ONE texture (no seams, no shader change) as they arrive, and the
  *   globe swaps to it once, after the fourth; every reader sees the swap;
  * - at most two decoded pieces are held at a time (four together were
- *   about 134 MB of RGBA on a phone, on every
- *   load and every restore), each freed as soon as it is drawn;
+ *   about 134 MB of RGBA on a phone, on every load and every restore),
+ *   each freed as soon as it is drawn;
  * - a piece that fails is asked for again, twice, with a backoff; one that
  *   still fails keeps the preview, never a hole;
  * - a device that cannot hold 8,192 gets the same pieces at half size
@@ -226,10 +226,10 @@ describe("createGlobeCloudMap", () => {
     }
   });
 
-  // Why: the four pieces held together were about 134 MB of
-  // decoded RGBA on every load and every restore. Each piece is drawn as
-  // it arrives (one a frame) and freed at once; no more than two are ever
-  // alive, whatever the order they arrive in.
+  // Why: the four pieces held together were about 134 MB of decoded RGBA
+  // on every load and every restore. Each piece is drawn as it arrives
+  // (one a frame) and freed at once; no more than two are ever alive,
+  // whatever the order they arrive in.
   it("draws each piece as it arrives and frees it at once, never holding more than two", () => {
     const { loader, draws, created, map, renderer } = started();
     // The texture is allocated on the first frame, before any piece is in.
@@ -371,10 +371,10 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // Why: a device whose largest texture is 4,096 to 8,191 gets
-  // the same four pieces decoded at half size into a 4,096 x 2,048 map
-  // (zero extra bytes); only under 4,096, or where the loader cannot
-  // resize (the image-element path), does it keep the 1,024 preview.
+  // Why: a device whose largest texture is 4,096 to 8,191 gets the same
+  // four pieces decoded at half size into a 4,096 x 2,048 map (zero
+  // extra bytes); only under 4,096, or where the loader cannot resize
+  // (the image-element path), does it keep the 1,024 preview.
   it("chooses the full map, the half map or the preview by the device's largest texture", () => {
     const choose = (max: number, resizes = true) => {
       const s = started({ maxTextureSize: max, resizes });
@@ -416,10 +416,9 @@ describe("createGlobeCloudMap", () => {
     expect(choose(4096, false)).toMatchObject({ full: "too-large" });
   });
 
-  // Why: the loading label and the smokes' waits counted the
-  // clouds only once the 4 MB full map was in (and again after every
-  // backgrounding). The clouds count at the preview; the full map is its
-  // own stage.
+  // Why: the loading label and the smokes' waits counted the clouds only
+  // once the 4 MB full map was in (and again after every backgrounding).
+  // The clouds count at the preview; the full map is its own stage.
   it("counts as settled once the preview has, failing only when nothing is drawn", () => {
     for (const ending of ["finish", "fail"] as const) {
       const loader = stubLoader();

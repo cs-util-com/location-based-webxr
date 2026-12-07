@@ -67,8 +67,8 @@ export const GLOBE_SURFACE = {
   imageryUrl: IMAGERY.path,
   /**
    * The tile cache's byte budget: about 90 resident level-3 tiles with mips
-   * are ~31 MB, so 64 MiB leaves room; the library unloads past
-   * it. A parameter to measure on the phone, not a decision.
+   * are ~31 MB, so 64 MiB leaves room; the library unloads past it. A
+   * parameter to measure on the phone, not a decision.
    */
   cacheBytes: 64 * 1024 * 1024,
   /**
@@ -131,8 +131,8 @@ export interface GlobeSurface {
   readonly surfaceUniforms: GlobeSurfaceUniforms;
   /**
    * The patched material every tile's lit copy is made from, for another
-   * carrier of the same surface (the relief's terrain tiles
-   * wear the same look and read the same uniforms).
+   * carrier of the same surface (the relief's terrain tiles wear the
+   * same look and read the same uniforms).
    */
   readonly template: THREE.MeshStandardMaterial;
   /**
@@ -178,9 +178,9 @@ export interface GlobeSurface {
     target?: THREE.Quaternion,
   ): THREE.Quaternion;
   /**
-   * The clouds' own shell above the ground (`globe-cloud-shell.ts`),
-   * in the tiles' ECEF frame; hidden until `setCloudShellShare` gives
-   * it a share.
+   * The clouds' own shell above the ground (`globe-cloud-shell.ts`), in
+   * the tiles' ECEF frame; hidden until `setCloudShellShare` gives it a
+   * share.
    */
   readonly cloudShell: GlobeCloudShell;
   /**
@@ -448,8 +448,8 @@ export function createGlobeSurface(
       .transformDirection(tiles.group.matrix);
     cloudFrame.matrix.copy(tiles.group.matrix);
     cloudFrame.matrixWorldNeedsUpdate = true;
-    // The world-space sun for the cloud shading: the ECEF sun
-    // through every group above the tiles, as the light ends up.
+    // The world-space sun for the cloud shading: the ECEF sun through
+    // every group above the tiles, as the light ends up.
     tiles.group.updateWorldMatrix(true, false);
     surfaceUniforms.uSunWorld.value
       .copy(surfaceUniforms.uSunEcef.value)

@@ -32,11 +32,11 @@
     camera jumps across the place, so speed means nothing there.
   - `osmOverlayActive({ aboveGroundM, speedMps }, wasActive = false,
 limits = GLOBE_OSM)`: the limits below are the defaults;
-    with hysteresis: off above 200 m over the ground or 50
-    m/s; on only at or below 180 m and 45 m/s; between the two it keeps
-    `wasActive`. False for anything unknown (NaN). Without the band a
-    camera hovering at 200 m, or a walk at the speed limit, switched the
-    map (and its requests) every frame.
+    with hysteresis: off above 200 m over the ground or 50 m/s; on only
+    at or below 180 m and 45 m/s; between the two it keeps `wasActive`.
+    False for anything unknown (NaN). Without the band a camera hovering
+    at 200 m, or a walk at the speed limit, switched the map (and its
+    requests) every frame.
   - `rampOsmOn(current, target, dtMs, rampMs = 300)`: the shader switch
     `uOsmOn` moved `dtMs / rampMs` toward `target`, landing on it, never
     past it; a step that is not finite and > 0 leaves it.

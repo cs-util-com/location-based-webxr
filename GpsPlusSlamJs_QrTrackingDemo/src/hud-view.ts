@@ -44,8 +44,8 @@ export interface HudView {
 
 /**
  * One colour per motion mode, shared by the HUD label and the 3D trail.
- * Bright and saturated, to stay readable on the translucent
- * plate outdoors; "still" keeps the design system's own text colour.
+ * Bright and saturated, to stay readable on the translucent plate
+ * outdoors; "still" keeps the design system's own text colour.
  */
 export const MOTION_COLORS: Record<QrMotionState, string | null> = {
   still: null,

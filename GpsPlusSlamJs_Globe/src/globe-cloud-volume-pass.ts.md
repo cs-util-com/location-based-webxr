@@ -87,8 +87,8 @@ liftM, drawn, shadow, hex, noise, fineGain }`; `discCentre` (world x,
     fade comes in with its share (`setCloudAerial`), alone all of it as
     before; reset on disable.
   - `alphaGrid(nx, ny)` (debug, a synchronous read-back): the last
-    frame's alpha at an `nx` x `ny` grid of pixel centres,
-    bottom row first; null before the first frame.
+    frame's alpha at an `nx` x `ny` grid of pixel centres, bottom row
+    first; null before the first frame.
   - `coverage()` (debug, a synchronous read-back): `{ share, lowerShare,
 maxAlpha }`, the share of the last volume frame's pixels its clouds
     cover (alpha over 0.05), overall and in the lower half (the view down);

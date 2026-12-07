@@ -58,9 +58,9 @@ export interface PoseQualitySummary {
   stillJitterPx: { strict: Percentiles; loose: Percentiles };
   reprojectionPx: Percentiles;
   /**
-   * Where each solve's corner order came from, since start:
-   * the finder patterns, the canonicaliser's memory, the detector's own
-   * order, or not said.
+   * Where each solve's corner order came from, since start: the finder
+   * patterns, the canonicaliser's memory, the detector's own order, or
+   * not said.
    */
   orderSources: Record<CornerOrderSource | "unknown", number>;
   /**

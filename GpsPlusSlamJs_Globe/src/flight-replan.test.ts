@@ -10,8 +10,8 @@
  * - the replanned flight lands exactly at the new target and altitude;
  * - replans can follow each other, even within a blend;
  * - the landing is raised until the camera's whole final approach clears
- *   the ground under it (the camera sits behind
- *   the target, over ground the target's own height does not describe).
+ *   the ground under it (the camera sits behind the target, over ground
+ *   the target's own height does not describe).
  */
 
 import { describe, expect, it } from "vitest";
@@ -295,8 +295,8 @@ describe("retargetFlight", () => {
       for (let t = atMs; t < replanned.endsAtMs; t += 50) {
         top = Math.max(top, flightFrameAt(replanned, t).altitudeM);
       }
-      // No replan climbs: the travel curve pans at its altitude
-      // (van Wijk's geodesic climbed for a reversal).
+      // No replan climbs: the travel curve pans at its altitude (van
+      // Wijk's geodesic climbed for a reversal).
       const turnedAt = flightFrameAt(first, atMs).altitudeM;
       expect(top, tag).toBeLessThanOrEqual(turnedAt * (1 + 1e-6));
       expect(noStall(w, 0.5), tag).toBe(!reversal);
@@ -314,8 +314,8 @@ describe("retargetFlight", () => {
   // second.
   it("leaves the flight unchanged when nothing changes, at any moment", () => {
     const bad: string[] = [];
-    // Every 350 ms across the flight, and its last moments (a
-    // sparse list skipped the failing 8.8-11.6 s window).
+    // Every 350 ms across the flight, and its last moments (a sparse
+    // list skipped the failing 8.8-11.6 s window).
     const moments = [
       ...Array.from({ length: 43 }, (_, i) => 100 + i * 350),
       14_900,
@@ -1307,8 +1307,8 @@ describe("a replan's duration", () => {
 
   // The options a replan computes itself (its duration, its start speed,
   // its ramp and whether it brakes). A caller in plain JavaScript can
-  // still pass one: no replan may plan with it anywhere, not even
-  // to measure the new path. Each carries a value `planFlight` refuses,
+  // still pass one: no replan may plan with it anywhere, not even to
+  // measure the new path. Each carries a value `planFlight` refuses,
   // which that measuring threw for. (`brake` has no such value: nothing
   // validates it and the measuring never reads it, so a case for it could
   // not fail; the type test below covers it.)

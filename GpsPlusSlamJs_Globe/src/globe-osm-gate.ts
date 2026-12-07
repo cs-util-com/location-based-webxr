@@ -29,8 +29,8 @@ export const GLOBE_OSM = Object.freeze({
   /**
    * On again only below this height (m) and this speed (m/s): a band
    * under the limits, so a camera near one does not switch the map (and
-   * its requests) every frame. 20 m and 5 m/s: about a
-   * tenth of each limit.
+   * its requests) every frame. 20 m and 5 m/s: about a tenth of each
+   * limit.
    */
   onBelowAboveGroundM: 180,
   onBelowSpeedMps: 45,

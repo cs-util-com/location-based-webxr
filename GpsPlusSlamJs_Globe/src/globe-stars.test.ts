@@ -1,7 +1,7 @@
 /**
- * Why this test matters: the stars are PROCEDURAL (no catalogue with
- * a clear licence was found), so nothing but these properties makes
- * them look like a sky:
+ * Why this test matters: the stars are PROCEDURAL (no catalogue with a
+ * clear licence was found), so nothing but these properties makes them
+ * look like a sky:
  * - the same seed gives the same sky on every load (a pinned link must
  *   reproduce the scene, and a pixel probe must not see a new sky);
  * - the counts rise about 10^(0.5 m) up to the magnitude limit, a few

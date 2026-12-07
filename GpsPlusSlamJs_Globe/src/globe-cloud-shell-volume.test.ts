@@ -379,11 +379,11 @@ describe("cloudShellAsin", () => {
 
 // WHY: the shell and the slab were mixed by one weight for the whole screen
 // (the shell 1 - s, the slab s), but the slab exists only within its disc
-// (80 km, cleared from 56 km): at an oblique pose from 15 to 40 km
-// every cloud beyond the disc was drawn at 1 - s and gone at 15 km. Per
-// pixel, the shell gives up only what the slab draws there (round 5: by the
-// slab's own alpha against the shell's, since a disc mask missed the slab's
-// faster fade in its ring).
+// (80 km, cleared from 56 km): at an oblique pose from 15 to 40 km every
+// cloud beyond the disc was drawn at 1 - s and gone at 15 km. Per pixel,
+// the shell gives up only what the slab draws there (round 5: by the slab's
+// own alpha against the shell's, since a disc mask missed the slab's faster
+// fade in its ring).
 describe("cloudShellPixelWeight", () => {
   // Far from the slab's disc, or in a clear patch, the slab draws nothing:
   // the shell keeps its whole weight whatever the slab's share.
@@ -681,13 +681,13 @@ describe("cloudShellNoiseCascade", () => {
 });
 
 describe("cloudShellShadowStrengths", () => {
-  // WHY: shadows at every height. The shell draws its own shadow,
-  // so the blurry map shadow steps back where the shell draws (never both),
-  // and it keeps its strength all the way down: at its bottom station its
-  // field and deck are the slab's own, so it lies under the low clouds too
-  // (it faded with the slab's share before, and the ground below 10 km lost
-  // its shadows: 0 darkened points at 10 and 5 km, measured). Off (strength
-  // 0) nothing changes.
+  // WHY: shadows at every height. The shell draws its own shadow, so the
+  // blurry map shadow steps back where the shell draws (never both), and it
+  // keeps its strength all the way down: at its bottom station its field
+  // and deck are the slab's own, so it lies under the low clouds too (it
+  // faded with the slab's share before, and the ground below 10 km lost its
+  // shadows: 0 darkened points at 10 and 5 km, measured). Off (strength 0)
+  // nothing changes.
   it("replaces the map shadow where the shell draws and keeps its strength to the ground", () => {
     const off = cloudShellShadowStrengths({ strength: 0, shellIn: 1 });
     expect(off).toEqual({ shell: 0, mapFactor: 1 });

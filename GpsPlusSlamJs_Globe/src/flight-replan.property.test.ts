@@ -371,9 +371,9 @@ describe("flight replan properties", () => {
         // One-sided over a quarter millisecond, each from the replan's own
         // point: a difference straddling it measured the braking of a
         // replan in the final settle (5 % in 6 ms) as a jump.
-        // Small against the join and the flight's time left too:
-        // in the last milliseconds the braking is hard, and a
-        // step a tenth of them measured it as a 5 % jump.
+        // Small against the join and the flight's time left too: in the
+        // last milliseconds the braking is hard, and a step a tenth of
+        // them measured it as a 5 % jump.
         const left = Math.max(first.endsAtMs - atMs, 1e-3);
         const h = Math.min(
           0.25,

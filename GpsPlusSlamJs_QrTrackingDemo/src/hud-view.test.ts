@@ -105,9 +105,9 @@ describe("toHudView pose line (M3b b5)", () => {
     ).toBe("—");
   });
 
-  // The row must say what the OVERLAY shows. The overlay
-  // takes the fused pose only while it is stable; otherwise it shows the
-  // raw frame pose, and the row says so first.
+  // The row must say what the OVERLAY shows. The overlay takes the fused
+  // pose only while it is stable; otherwise it shows the raw frame pose,
+  // and the row says so first.
   it("names the fused pose when the overlay shows it, else the raw one", () => {
     expect(toHudView("tracking", undefined, fused({})).poseLabel).toBe(
       "fused joint · 7 views · fit 0.6 px",
@@ -144,8 +144,8 @@ describe("toHudView pose line (M3b b5)", () => {
 });
 
 describe("toHudView motion line", () => {
-  // Why this test matters: the motion mode must be visible on the
-  // phone - a label with the speeds and a colour per mode - to judge the
+  // Why this test matters: the motion mode must be visible on the phone
+  // - a label with the speeds and a colour per mode - to judge the
   // detector in tests A (a still wall code must read "still") and E (a
   // hand-held code). A still code keeps the design system's own colour.
   const motion = (over: Record<string, unknown>) =>

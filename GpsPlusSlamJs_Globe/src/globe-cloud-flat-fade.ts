@@ -1,6 +1,6 @@
 /**
- * The flat cloud layer's share by altitude: the NASA cloud map,
- * painted into the ground high up and on the cloud shell lower down.
+ * The flat cloud layer's share by altitude: the NASA cloud map, painted
+ * into the ground high up and on the cloud shell lower down.
  *
  * The owner (2026-10-07, on r793): the layer "is still too visible at 1,000
  * km and at 100 km; it should weaken much earlier and be gone at the latest
@@ -13,9 +13,9 @@
  *   the clouds twice or not at all (the C2 invariant of
  *   `globe-cloud-volume.ts`);
  * - with the spherical cloud volume (`shellTopKm`), also times 1 - the
- *   shell's fade-in: the three drawers
- *   share 1 (`cloudShellVolumeShares`), so from the shell's top down the
- *   flat layer is gone.
+ *   shell's fade-in: the three drawers share 1
+ *   (`cloudShellVolumeShares`), so from the shell's top down the flat
+ *   layer is gone.
  *
  * Pure. The caller scales both of the layer's forms with it (the painted
  * term and the shell), and their shadow and the water's cloud mask, never
@@ -38,8 +38,8 @@ export const GLOBE_CLOUD_FLAT = {
 
 /**
  * The shell band the flat layer gives way over: the shell's own fade-in, or
- * with `flatOut` its own band, so it overlaps the shell's.
- * RangeError for a `flatOut` that does not fall from a higher start.
+ * with `flatOut` its own band, so it overlaps the shell's. RangeError
+ * for a `flatOut` that does not fall from a higher start.
  */
 function flatShellBand(options: {
   readonly shellTopKm?: number;

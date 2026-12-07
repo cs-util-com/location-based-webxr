@@ -1,8 +1,8 @@
 /**
- * Why these tests matter: `?qrperf` is the on-phone measurement
- * switch. A typo in the URL must never enable zxing (a ~400 KB download) or
- * the pre-fix baseline by accident, and the default must stay "off" so the
- * demo behaves exactly as before for everyone else.
+ * Why these tests matter: `?qrperf` is the on-phone measurement switch. A
+ * typo in the URL must never enable zxing (a ~400 KB download) or the
+ * pre-fix baseline by accident, and the default must stay "off" so the demo
+ * behaves exactly as before for everyone else.
  */
 
 import { describe, expect, it } from "vitest";

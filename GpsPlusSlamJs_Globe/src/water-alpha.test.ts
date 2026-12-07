@@ -6,10 +6,10 @@
  * inland: along the Namib coast the mask marks the mixed pixel between sea
  * and sand as water (its luminance 100, the sea's 8-20), so a whole 4.5 km
  * texel of bright sand glinted. Water is therefore the mask AND the
- * imagery's own dark sea colour (a colour rule, measured on
- * GIBS renders: water's brightest channel 99th percentile 35, land's
- * median 79). And a GIBS style change must fail the fetch instead of
- * drawing a wrong coastline silently.
+ * imagery's own dark sea colour (a colour rule, measured on GIBS
+ * renders: water's brightest channel 99th percentile 35, land's median
+ * 79). And a GIBS style change must fail the fetch instead of drawing a
+ * wrong coastline silently.
  */
 import { describe, expect, it } from "vitest";
 

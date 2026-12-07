@@ -227,11 +227,11 @@ describe("the clearance", () => {
 });
 
 describe("frameCheck, over pitch x fov x altitude", () => {
-  // The metric: the target in the frame's centre third (it is the
-  // view's centre by construction) and the ground at the top edge (the top
-  // ray hits the Earth: its depression below the local horizontal exceeds
-  // the horizon's dip). Computed: at fovY 50 and 45 degrees the horizon
-  // leaves the frame below about 410 km.
+  // The metric: the target in the frame's centre third (it is the view's
+  // centre by construction) and the ground at the top edge (the top ray
+  // hits the Earth: its depression below the local horizontal exceeds the
+  // horizon's dip). Computed: at fovY 50 and 45 degrees the horizon leaves
+  // the frame below about 410 km.
   it("puts ground at the top edge below about 410 km at 45 degrees and fov 50", () => {
     expect(
       frameCheck({ altitudeM: 400_000, pitchDeg: 45, fovYDeg: 50 }).groundAtTop,

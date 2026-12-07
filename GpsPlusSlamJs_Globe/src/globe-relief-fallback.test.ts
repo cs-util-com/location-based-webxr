@@ -274,12 +274,12 @@ describe("installReliefFallback", () => {
     expect(fallback.stats()).toEqual({ fallbacks: 0, failures: 0 });
   });
 
-  // Why: the case the spikes measured, and its fix: z14 and z13
-  // answer 404 outside national coverage, z12 (Copernicus) exists. The
-  // tile must be drawn from z12, cropped to where z14/8713/5678 lies in
-  // that ancestor (column 8713 mod 4 = 1, row 5678 mod 4 = 2), upsampled to the
-  // source's size, every request through the source's own fetch (the
-  // download queue) with the tile's abort signal, no other host asked.
+  // Why: the case the spikes measured, and its fix: z14 and z13 answer 404
+  // outside national coverage, z12 (Copernicus) exists. The tile must be drawn
+  // from z12, cropped to where z14/8713/5678 lies in that ancestor (column 8713
+  // mod 4 = 1, row 5678 mod 4 = 2), upsampled to the source's size, every
+  // request through the source's own fetch (the download queue) with the tile's
+  // abort signal, no other host asked.
   it("draws the source's nearest ancestor on a 404, cropped and upsampled", async () => {
     const server = new Map([
       ["https://primary/12/2178/1419.webp", new Response(new Uint8Array(3))],
@@ -333,11 +333,11 @@ describe("installReliefFallback", () => {
     expect(fallback.stats()).toEqual({ fallbacks: 2, failures: 0 });
   });
 
-  // Why: `failures` is what the lab and the editor read to
-  // tell a broken source from a quiet one, so it counts every rejection
-  // the library will mark failed (a network error, an image that does not
-  // decode), not only the statuses this module names. An abort is the
-  // library cancelling a tile it no longer wants: not a failure.
+  // Why: `failures` is what the lab and the editor read to tell a broken
+  // source from a quiet one, so it counts every rejection the library
+  // will mark failed (a network error, an image that does not decode),
+  // not only the statuses this module names. An abort is the library
+  // cancelling a tile it no longer wants: not a failure.
   it("counts every rejection but an abort as a failure", async () => {
     const opts = options();
     const { plugin, source } = fakePlugin(new Map());

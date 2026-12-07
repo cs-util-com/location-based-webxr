@@ -32,9 +32,9 @@ export function creditsFor(ids: readonly GlobeSourceId[]): GlobeCredit[] {
 }
 
 /**
- * The stars are generated, not a catalogue (no catalogue
- * with a clearly public-domain or attribution-only licence was found), and
- * the credits line says so.
+ * The stars are generated, not a catalogue (no catalogue with a clearly
+ * public-domain or attribution-only licence was found), and the credits
+ * line says so.
  */
 export const PROCEDURAL_STARS = "Stars: procedural, not a star catalogue.";
 

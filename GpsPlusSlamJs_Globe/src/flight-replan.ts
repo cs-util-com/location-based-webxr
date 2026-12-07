@@ -522,8 +522,8 @@ function replanTiming(
   const probe = planFlight(flight.ellipsoid, start, target, options);
   const length = probe.geodesicLength;
   // The same destination (a new landing at most): its settle keeps the old
-  // flight's length, so it starts where the old one would have;
-  // a new place settles as a fresh flight would.
+  // flight's length, so it starts where the old one would have; a new
+  // place settles as a fresh flight would.
   const sameDestination =
     flight.path.target.distanceTo(target.direction.clone().normalize()) *
       FLIGHT_PATH.radiusM <

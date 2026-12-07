@@ -61,9 +61,9 @@ describe("GLOBE_SOURCES", () => {
     expect(() => globeSource("nope" as never)).toThrow(RangeError);
   });
 
-  // Why: the globe joins the pieces into one texture by
-  // these placements, so a piece placed in the wrong quadrant would draw
-  // every cloud in the wrong place; row 0 is the north, as in the image.
+  // Why: the globe joins the pieces into one texture by these
+  // placements, so a piece placed in the wrong quadrant would draw every
+  // cloud in the wrong place; row 0 is the north, as in the image.
   it("places a cut map's pieces row by row from the north, and refuses an uneven grid", () => {
     const clouds = globeSource("clouds");
     const piece = (column: number, row: number) => ({
@@ -159,15 +159,14 @@ describe("the committed imagery", () => {
     expect(decoded).toBeGreaterThan(40);
   }, 60_000);
 
-  // Why: the water mask is a HARD mask, lossless in the alpha
-  // plane (0 water, 255 land), and the colour under the water is kept
-  // (libwebp's `exact`), because the glint and the shading read the sea's
-  // own colour there. A lossy or blended alpha would put a glint fringe on
-  // every coast; a zeroed colour would turn the sea black. Decoded, not
-  // read from headers.
-  // Level 5 too: its 2,048 tiles came from the same encoder run, but
-  // nothing decoded any of them. Every 8th tile with water at level 4,
-  // every 32nd at level 5 (about 55 and 50 tiles).
+  // Why: the water mask is a HARD mask, lossless in the alpha plane (0
+  // water, 255 land), and the colour under the water is kept (libwebp's
+  // `exact`), because the glint and the shading read the sea's own colour
+  // there. A lossy or blended alpha would put a glint fringe on every
+  // coast; a zeroed colour would turn the sea black. Decoded, not read
+  // from headers. Level 5 too: its 2,048 tiles came from the same encoder
+  // run, but nothing decoded any of them. Every 8th tile with water at
+  // level 4, every 32nd at level 5 (about 55 and 50 tiles).
   it.each([
     [4, 8],
     [5, 32],
@@ -454,13 +453,12 @@ function filesUnder(dir: string): { path: string; bytes: number }[] {
 }
 
 /**
- * The committed assets' budget: 13 MB, decimal (with NASA's 8,192 x 4,096
- * cloud map in four pieces at WebP quality 75 plus its 1,024 preview, about
- * 12.6 MB in all, the pieces measured 3.98 MB). Every page load of the globe may fetch
- * from here and the deploy copies it whole, so growth past it is a decision, not a
- * side effect of a re-fetch. It measures the WORKING TREE's assets folder,
- * not what is committed: an untracked file there counts, which errs on the
- * side of the budget.
+ * The committed assets' budget: 13 MB, decimal (with NASA's 8,192 x 4,096 cloud map in
+ * four pieces at WebP quality 75 plus its 1,024 preview, about 12.6 MB in all, the
+ * pieces measured 3.98 MB). Every page load of the globe may fetch from here and the
+ * deploy copies it whole, so growth past it is a decision, not a side effect of a
+ * re-fetch. It measures the WORKING TREE's assets folder, not what is committed: an
+ * untracked file there counts, which errs on the side of the budget.
  */
 const ASSETS_BUDGET_BYTES = 13_000_000;
 

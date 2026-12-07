@@ -51,8 +51,8 @@ const TILE = 256;
 /**
  * The WebP quality of the imagery tiles and the two global maps: chosen
  * from a sweep of 55-80 against GIBS's lossless PNG renders, bytes against
- * a difference metric, under the 10 MB budget. The tiles' alpha
- * (the water mask) is always lossless.
+ * a difference metric, under the 10 MB budget. The tiles' alpha (the
+ * water mask) is always lossless.
  */
 const WEBP_QUALITY = 75;
 /**

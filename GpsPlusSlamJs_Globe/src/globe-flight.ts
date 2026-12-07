@@ -1,7 +1,7 @@
 /**
- * The oblique flight's laws: the view's depression by altitude,
- * the relief's exaggeration by altitude, the clearance over the
- * exaggerated ground, and the frame metric. Pure.
+ * The oblique flight's laws: the view's depression by altitude, the
+ * relief's exaggeration by altitude, the clearance over the exaggerated
+ * ground, and the frame metric. Pure.
  *
  * @see globe-flight.ts.md
  */
@@ -170,11 +170,11 @@ export function minimumAltitudeM(
 }
 
 /**
- * The frame metric for a camera looking at the target from
- * `altitudeM` with depression `pitchDeg` and vertical field of view
- * `fovYDeg`, against the horizon's dip, acos(R / (R + h)):
- * `targetVisible` when the view's centre (the target) looks below the
- * horizon, `groundAtTop` when the top ray does too.
+ * The frame metric for a camera looking at the target from `altitudeM`
+ * with depression `pitchDeg` and vertical field of view `fovYDeg`,
+ * against the horizon's dip, acos(R / (R + h)): `targetVisible` when
+ * the view's centre (the target) looks below the horizon, `groundAtTop`
+ * when the top ray does too.
  */
 export function frameCheck(input: {
   altitudeM: number;

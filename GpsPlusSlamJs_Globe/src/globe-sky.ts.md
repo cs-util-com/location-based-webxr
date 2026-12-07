@@ -85,8 +85,8 @@ view), dispose() }`.
     faint stars and hid the Milky Way. The shaders clamp to 1 themselves
     and end with the output colour space chunk.
   - Stars past the magnitude limit are moved outside the clip volume and
-    blacked out: a point size of 0 is undefined in WebGL, and
-    ANGLE draws it as one pixel.
+    blacked out: a point size of 0 is undefined in WebGL, and ANGLE
+    draws it as one pixel.
   - The Milky Way's mottle is a function of galactic longitude and
     latitude only, so it turns with the band.
 - Example (the globe lab):

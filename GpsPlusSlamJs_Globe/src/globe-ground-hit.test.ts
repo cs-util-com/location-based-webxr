@@ -501,11 +501,11 @@ describe("marchToGround", () => {
     expect(marchToGround(ray, ground).miss).toBe("not-loaded");
   });
 
-  // Why: a crossing inside an unloaded stretch was lost:
-  // the step before the stretch read above, the step after it below, but
-  // neither step had both ends loaded. The last loaded "above" and the
-  // first loaded "at or below" bracket it, so the hit is within that
-  // bracket (here the stretch 4-8 m, where the ground is unknown).
+  // Why: a crossing inside an unloaded stretch was lost: the step before
+  // the stretch read above, the step after it below, but neither step
+  // had both ends loaded. The last loaded "above" and the first loaded
+  // "at or below" bracket it, so the hit is within that bracket (here
+  // the stretch 4-8 m, where the ground is unknown).
   it("finds a crossing inside an unloaded stretch, within its bracket", () => {
     const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
     const ground = (p: THREE.Vector3) => (p.x < 4 ? 1 : p.x < 8 ? null : -1);

@@ -23,9 +23,9 @@
       three repeats each, then the first cell again. The variants: speed
       0.25 and 1; `adjustHeight` 0; relief cache 32 MiB; parse jobs 1 and
       2; downloads 6 and 12; pixel ratio 1.
-    - `overhead` (the recorder's own cost): the Alps at the
-      defaults, six runs alternating the hooks off and on (off first), so
-      a phone warming over them weighs on both kinds alike.
+    - `overhead` (the recorder's own cost): the Alps at the defaults, six
+      runs alternating the hooks off and on (off first), so a phone
+      warming over them weighs on both kinds alike.
     - RangeError for another name.
   - `perfSweepEstimateMs(cells)`: the 2 s idle calibration, each cell's
     zoom (`perfZoomDurationMs`) and an 8 s move whenever the place

@@ -9,8 +9,8 @@
  *   distance stays within K_ARC x the height above the landing, plus one
  *   landing altitude (no continental slide low over the ground). A start
  *   below the bend pans at its own altitude (van Wijk's climb was given
- *   up: one path family; the documented
- *   limit), never climbing above its start;
+ *   up: one path family; the documented limit), never climbing above
+ *   its start;
  * - the camera never moves away from its own landing point (behind the
  *   target: a start already nearer than that, a climb over the target,
  *   rightly moves away from the target itself);

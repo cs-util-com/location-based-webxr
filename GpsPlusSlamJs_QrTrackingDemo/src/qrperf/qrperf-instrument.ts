@@ -72,8 +72,8 @@ export interface QrPerfInstrument {
   snapshot(): PipelineSnapshot;
   cornerOrder(): Record<number, RollBinTally>;
   /**
-   * The demo's fused pose after a lock, tallied for the report;
-   * `size` is the code's size state then (for the switch log).
+   * The demo's fused pose after a lock, tallied for the report; `size`
+   * is the code's size state then (for the switch log).
    */
   onFused(result: QrFusedPose, size?: SizeState): void;
   /** One NEW fused/motion evaluation's cost, ms. */

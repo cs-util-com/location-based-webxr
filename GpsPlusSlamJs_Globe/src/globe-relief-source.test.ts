@@ -49,8 +49,8 @@ describe("the relief sources", () => {
   });
 
   // Why: the credit the brief names, with the link Mapterhorn's own
-  // TileJSON gives, and the line of the source it draws
-  // from everywhere, Copernicus GLO-30, in its licence's own words
+  // TileJSON gives, and the line of the source it draws from
+  // everywhere, Copernicus GLO-30, in its licence's own words
   // (Mapterhorn's attribution list, read 2026-10-18). Where Mapterhorn
   // answers 404 it draws its own ancestor: no second source, so no
   // second source's credit.
@@ -101,9 +101,9 @@ describe("the relief sources", () => {
 describe("reliefTerrainOptions", () => {
   // Why: createGlobeTerrain takes plain options; the source decides them,
   // so an app cannot pair Mapterhorn's url with AWS's tile size, nor a
-  // 512 px source with the 256 px cache budget (set up the
-  // obvious way, Mapterhorn stalled again in a 64 MiB cache). The device
-  // class is the app's to name; there is no default (M3).
+  // 512 px source with the 256 px cache budget (set up the obvious way,
+  // Mapterhorn stalled again in a 64 MiB cache). The device class is the
+  // app's to name; there is no default (M3).
   it("gives createGlobeTerrain the source's url, zoom, tile size, fallback and cache budget", () => {
     const aws = awsTerrariumRelief(AWS);
     expect(reliefTerrainOptions(aws, "phone")).toEqual({

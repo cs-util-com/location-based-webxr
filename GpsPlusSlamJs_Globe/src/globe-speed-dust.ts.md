@@ -18,10 +18,10 @@ metres per second.
   (the speed range, measured on a flight: about 4,800 km/s at 44,000 km,
   1.5 km/s at the landing); `driftMin` 0.2 and `driftMax` 6 box units per
   second; `tauMs` 200; `fullM` 2,000 km and `goneM` 300 km; `farFromM` 8,000 km,
-  `farToM` 30,000 km and `farShare` 0.5 (the streaks read a bit
-  strong while the whole Earth is in view, which it is above about 8,700
-  km at a 50 degree view); `fadeInShare` 0.15; `nearFade` 0.05-0.15;
-  `rimFrom` 0.85 and `rimTo` 0.95; `maxStepShare` 0.3.
+  `farToM` 30,000 km and `farShare` 0.5 (the streaks read a bit strong
+  while the whole Earth is in view, which it is above about 8,700 km at
+  a 50 degree view); `fadeInShare` 0.15; `nearFade` 0.05-0.15; `rimFrom`
+  0.85 and `rimTo` 0.95; `maxStepShare` 0.3.
 - `startVelocity()`, `stepVelocity(state, position, tMs, altitudeM)`: the
   camera's velocity (m/s, ECEF) from its positions, smoothed with
   alpha = 1 - exp(-dt / tau), so a steady motion reads the same at any

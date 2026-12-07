@@ -26,8 +26,8 @@ function tilted(elevDeg: number, over: Partial<QrFusedPose> = {}): QrFusedPose {
     averagedRotationDeltaDeg: 1,
     frameEpoch: 0,
     oldestTimestamp: 0,
-    // NaN: no window time, so no lock reads as a re-read;
-    // the re-read tests set it.
+    // NaN: no window time, so no lock reads as a re-read; the re-read
+    // tests set it.
     newestTimestamp: Number.NaN,
     motion: null,
     edgePx: null,
@@ -66,9 +66,9 @@ describe("createFusedTally pose quality", () => {
 });
 
 describe("createFusedTally frame changes", () => {
-  // Why this test matters (field test C): whether the demo saw a
-  // restart could not be read from the JSON. Counting the fused results'
-  // epoch moving on answers it; a jump never pairs across a frame change.
+  // Why this test matters (field test C): whether the demo saw a restart
+  // could not be read from the JSON. Counting the fused results' epoch
+  // moving on answers it; a jump never pairs across a frame change.
   it("counts frame changes and does not pair jumps across them", () => {
     const t = createFusedTally();
     t.add(tilted(0), 0);
@@ -365,8 +365,8 @@ describe("createFusedTally fit population", () => {
 });
 
 describe("createFusedTally why not stable, by size", () => {
-  // Test A was stable on 68 % of locks and the JSON could not say
-  // why, nor how large the code was on screen.
+  // Test A was stable on 68 % of locks and the JSON could not say why,
+  // nor how large the code was on screen.
   it("counts the not-stable reasons", () => {
     const t = createFusedTally();
     t.add(tilted(0, { notStableReason: null }), 0);
@@ -490,8 +490,8 @@ describe("createFusedTally re-reads", () => {
     expect(t.summary().locks).toBe(4);
   });
 
-  // A wall-clock step back must not turn real locks into
-  // re-reads; a re-read hands back the SAME newest detection.
+  // A wall-clock step back must not turn real locks into re-reads; a
+  // re-read hands back the SAME newest detection.
   it("takes only an equal newest timestamp for a re-read, not an older one", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 200 }), 100);
@@ -500,8 +500,8 @@ describe("createFusedTally re-reads", () => {
     expect(t.summary().locks).toBe(2);
   });
 
-  // `reReads` sees only a native NEWEST entry; natives
-  // dropped from inside a window show in the locks whose run had any.
+  // `reReads` sees only a native NEWEST entry; natives dropped from
+  // inside a window show in the locks whose run had any.
   it("counts the locks whose run had native entries ignored", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 100, nativeIgnored: 0 }), 100);

@@ -112,8 +112,8 @@
     or a missing or unknown device class, even with `cache` given) (the decoded heights its tiles
     release are kept within `keepHeightsBytes`, `GLOBE_TERRAIN.keepHeightsBytes` 16 MiB by default
     and 0 for none, so a return into the band finds them; `globe-height-keeper.ts`, decided
-    2026-10-04; `heightKeeperStats()` gives its counters, and `dispose` gives the grids back)
-    (a change of `plugin.heightScale` refreshes only the bounding volumes that are read,
+    2026-10-04; `heightKeeperStats()` gives its counters, and `dispose` gives the grids back) (a
+    change of `plugin.heightScale` refreshes only the bounding volumes that are read,
     `globe-lazy-height-scale.ts`, and `heightScaleStats()` gives its counters; the library walked
     its whole never-pruned tree on every E step; `lazyHeightScale: false` keeps the library's
     whole-tree step, for a before/after measurement) (`detail` the tiles' shared detail uniforms,

@@ -14,11 +14,11 @@
  * `seams.test.ts`.
  *
  * The PROD frame/depth source is the **on-device-verified layer** (checked
- * manually on a device, like the Recorder's live camera wiring): it uses
- * the framework's public **camera-frame RGBA** capture (initAR
- * `callbacks.cameraFrame` + `startCameraFrameCapture`, B2: top-left RGBA at
- * the detection cadence, no JPEG round-trip) and the depth capture callback.
- * The tested demo logic + the faked e2e do not depend on its runtime behaviour.
+ * manually on a device, like the Recorder's live camera wiring): it uses the
+ * framework's public **camera-frame RGBA** capture (initAR
+ * `callbacks.cameraFrame` + `startCameraFrameCapture`, B2: top-left RGBA at the
+ * detection cadence, no JPEG round-trip) and the depth capture callback. The
+ * tested demo logic + the faked e2e do not depend on its runtime behaviour.
  * `startFrameSource` stays as the e2e frame-injection seam; in PROD its body
  * just points the framework QR callback at the controller.
  */

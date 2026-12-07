@@ -39,13 +39,13 @@
   records its own as "files added", and `--force` records today alone.
   Measured 2026-09-26: 173 files, 1.94
   MiB (levels 0-3); 2026-09-27 with level 4: 685 files, 4,451,405 bytes
-  (level 4 alone 512 files, 2.42 MB, above a 1.9 MiB estimate from
-  48 sampled tiles); 2026-09-30 with level 5, as WebP: 2,734 files,
-  8,847,906 bytes (levels 0-5 2,730 tiles, 8,234 KiB); 2026-10-09 with the
-  8,192 clouds: 2,736 files, 12,579,146 bytes (the pieces 3,978,662, the
-  preview 104,220). `globe-sources.test.ts` holds the total under 13 MB
-  (10 MB before, 4.5 MB before that). GIBS's WMS reports no
-  `layer-time-actual`, so the Blue Marble month is recorded as not reported.
+  (level 4 alone 512 files, 2.42 MB, above a 1.9 MiB estimate from 48
+  sampled tiles); 2026-09-30 with level 5, as WebP: 2,734 files, 8,847,906
+  bytes (levels 0-5 2,730 tiles, 8,234 KiB); 2026-10-09 with the 8,192
+  clouds: 2,736 files, 12,579,146 bytes (the pieces 3,978,662, the preview
+  104,220). `globe-sources.test.ts` holds the total under 13 MB (10 MB
+  before, 4.5 MB before that). GIBS's WMS reports no `layer-time-actual`, so
+  the Blue Marble month is recorded as not reported.
 - Tests: the pieces it imports are unit-tested (the framework's
   `utils/image-header.ts`, the one image-header reader, imported by its
   source path because this script runs under plain node,

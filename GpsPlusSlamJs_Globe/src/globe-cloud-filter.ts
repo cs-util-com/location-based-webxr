@@ -5,8 +5,8 @@
  * the volume's coverage) so they agree where they meet. A bilinear read
  * draws the texel grid at high magnification: its value is a facet per
  * texel, and the shading's screen gradient of it is constant per texel,
- * which read as pixels at 3,000 km. The B-spline is smooth to
- * its second derivative.
+ * which read as pixels at 3,000 km. The B-spline is smooth to its
+ * second derivative.
  */
 
 /**

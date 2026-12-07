@@ -49,35 +49,35 @@ setCloudShellShare(share, flat?), dispose() }`.
       waits for the clouds' PREVIEW too (in or failed), so it shows the Earth
       clouded as the tiles will (the 4,096 map arrived after the halves, and
       the first look at Bern was cloudless until it did), and never for the
-      full map; `state().firstLookReady` reports both. The sphere
-      sits 0.999 x the ellipsoid's radii (about 6 km under it) in the tiles'
-      frame, in a lit copy of the template without a map, so it shows the
-      level 0 lit and clouded as the tiles are; it is drawn once the images
-      are in and until the globe has FIRST drawn its whole view
-      (`topLevelReady`, on a view that held some of the globe:
-      `topLevelInView`, since a set with nothing in view counts as ready),
-      then never again (`firstLookStep`): shown again whenever the globe
-      could not draw its view, it filled the holes the handover's positive
-      control must see (the full browser run). It also ends for good once the
-      camera goes below 2,000 km (`firstLookFloorM`): there the band and the
-      relief take the pixels, and the globe's top level is not always in
-      view, so it drew a whole sphere under the relief every frame (a city
-      dive recorded too few frames, the stencil fill's cost smoke ran out of
-      time). It is hidden until an `update` decides, so a page that never
-      calls it does not draw it under its relief, and an altitude not known
-      (not a positive number, as a camera still at the Earth's centre reads)
-      decides nothing. The tiles hide it where they are drawn, except in
-      small patches under coarse, partly loaded tiles, whose chords sag
-      deeper than its 6 km (a vertex every 4 degrees sags about 7.8 km at the
-      equator): those show the same level 0. It stays pickable while hidden,
-      6 km under the tiles, so only where no tile is in front. `dispose`
-      frees its two images with the global maps.
+      full map; `state().firstLookReady` reports both. The sphere sits 0.999
+      x the ellipsoid's radii (about 6 km under it) in the tiles' frame, in a
+      lit copy of the template without a map, so it shows the level 0 lit and
+      clouded as the tiles are; it is drawn once the images are in and until
+      the globe has FIRST drawn its whole view (`topLevelReady`, on a view
+      that held some of the globe: `topLevelInView`, since a set with nothing
+      in view counts as ready), then never again (`firstLookStep`): shown
+      again whenever the globe could not draw its view, it filled the holes
+      the handover's positive control must see (the full browser run). It
+      also ends for good once the camera goes below 2,000 km
+      (`firstLookFloorM`): there the band and the relief take the pixels, and
+      the globe's top level is not always in view, so it drew a whole sphere
+      under the relief every frame (a city dive recorded too few frames, the
+      stencil fill's cost smoke ran out of time). It is hidden until an
+      `update` decides, so a page that never calls it does not draw it under
+      its relief, and an altitude not known (not a positive number, as a
+      camera still at the Earth's centre reads) decides nothing. The tiles
+      hide it where they are drawn, except in small patches under coarse,
+      partly loaded tiles, whose chords sag deeper than its 6 km (a vertex
+      every 4 degrees sags about 7.8 km at the equator): those show the same
+      level 0. It stays pickable while hidden, 6 km under the tiles, so only
+      where no tile is in front. `dispose` frees its two images with the
+      global maps.
     - The caller adds `group` to its scene, points the sun with `setSun`
       and calls `update` every frame before rendering.
     - `template`: the patched `MeshStandardMaterial` every tile's lit copy
-      is made from; the relief carrier (`globe-terrain.ts`)
-      makes its tiles' copies from it, so both read the same uniforms and
-      the same sun.
+      is made from; the relief carrier (`globe-terrain.ts`) makes its
+      tiles' copies from it, so both read the same uniforms and the same
+      sun.
     - `group` holds `tiles.group`, `sun` (a `DirectionalLight`,
       intensity `GLOBE_SURFACE.sunIntensity`: 5, the tuned look; π before)
       and the sun's target at the group's origin.
@@ -97,9 +97,9 @@ loadedTiles, refusedTiles, mapsLoaded, mapErrors, mapsTotal }`
       otherwise read as settled; global maps loaded, failed, and in all,
       2: the night and the clouds. The clouds count once their preview has
       settled (the full map comes after it, its own stage in
-      `cloudMap.state()`, so the loading label does not
-      wait for its 4 MB nor return after a context loss), and as failed
-      only when nothing can be drawn (no preview and no full map)).
+      `cloudMap.state()`, so the loading label does not wait for its 4
+      MB nor return after a context loss), and as failed only when
+      nothing can be drawn (no preview and no full map)).
     - `activeSources()` names every registry source (all four are drawn),
       for the credits line.
     - `celestialToWorld(θ, target?)`: the rotation from the celestial

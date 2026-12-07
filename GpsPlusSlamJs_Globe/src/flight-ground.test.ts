@@ -1,7 +1,7 @@
 /**
- * Why this test matters: a landing is about 150 m above the
- * GROUND, not above sea level. The flight treated its target as a point
- * on the ellipsoid, so with the ground at g a landing "g + 150 above the
+ * Why this test matters: a landing is about 150 m above the GROUND, not
+ * above sea level. The flight treated its target as a point on the
+ * ellipsoid, so with the ground at g a landing "g + 150 above the
  * ellipsoid" looked at sea level under the ground: at beta 30 over
  * Lucerne's 435 m the view met the ground about 750 m short, and above
  * about 840 m of ground the target left the frame. The target is now

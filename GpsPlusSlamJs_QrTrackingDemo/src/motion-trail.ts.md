@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The QR demo's motion trail: the active code's positions over the last
-~2 s, so a hand-held code's path is visible next to its motion mode.
-Pure; `motion-trail-view.ts` draws it.
+The QR demo's motion trail: the active code's positions over the last ~2
+s, so a hand-held code's path is visible next to its motion mode. Pure;
+`motion-trail-view.ts` draws it.
 
 ## Public API
 

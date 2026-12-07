@@ -2,8 +2,8 @@
  * The `?qrperf` tally of the motion detector's readings: the modes shown
  * and their switches, the still signals' distribution, the candidate runs
  * that began while still, and a log of each confirmed switch with the
- * size state at that moment - what the phone repeat of tests A
- * and E must answer. Fed by `fused-tally.ts`. See motion-tally.ts.md.
+ * size state at that moment - what the phone repeat of tests A and E
+ * must answer. Fed by `fused-tally.ts`. See motion-tally.ts.md.
  */
 
 import type { QrFusedPose } from "gps-plus-slam-app-framework/ar/qr";

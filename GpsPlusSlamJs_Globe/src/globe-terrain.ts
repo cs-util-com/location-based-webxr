@@ -613,8 +613,8 @@ function terrainCacheBudget(
  * its own (the library's shared one, capped at the globe's 64 MB, filled
  * with both carriers in the altitude band and refused every request, F1):
  * `cache` if given, else `reliefCacheBudget(tileDimension, device)`, so a
- * 512 px source gets a 512 px budget. `ancestorFallback`
- * draws a tile the source answers 404 for from its nearest ancestor
+ * 512 px source gets a 512 px budget. `ancestorFallback` draws a tile
+ * the source answers 404 for from its nearest ancestor
  * (`installReliefFallback`). RangeError for an empty url, a height scale
  * that is not finite and >= 0, a tile size that is not a power of two up
  * to `GLOBE_TERRAIN.maxTileDimension`, a bad budget or device class;

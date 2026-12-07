@@ -15,14 +15,14 @@
  *   data. One path and no replan for the data: a replan from a commit point
  *   cross-faded two geodesics and dipped the speed (measured).
  * - Predict and stretch (a stop was measured at about 110 km on cold
- *   data). The data's time left
- *   (`assumedDataMs` less the time passed) sets the high stretch's rate,
- *   so the camera reaches the gate's ease zone about when the data is in;
- *   only data later than that meets the ease into the gate.
+ *   data). The data's time left (`assumedDataMs` less the time passed)
+ *   sets the high stretch's rate, so the camera reaches the gate's ease
+ *   zone about when the data is in; only data later than that meets the
+ *   ease into the gate.
  * - The pace (a flight once looked "fast, then a stop, then slow"): it
- *   starts where it will stay and never
- *   falls while approaching (`paceFloor`), except into the gate; partial
- *   progress is not extrapolated (it is lumpy).
+ *   starts where it will stay and never falls while approaching
+ *   (`paceFloor`), except into the gate; partial progress is not
+ *   extrapolated (it is lumpy).
  * - DEC-CF-5: `safetyCapMs` after the press the gate opens regardless.
  * - A touch cancels in every moving phase, a failed hold included (the
  *   camera is the controls'). A press already below `commitM` has no gate.
@@ -61,10 +61,10 @@ export const PIN_FLIGHT = Object.freeze({
   /** DEC-CF-5: after this from the press the gate opens regardless, ms. */
   safetyCapMs: 60_000,
   /**
-   * The hold's pace, before a target: about the stretch a fix
-   * then sets, so the pace does not brake at the fix (swept 0.1-0.2; 0.5
-   * braked by 3x); the travel curve keeps the camera's speed at
-   * the fix too. It makes the hold slow: about 80 s to 2,000 km.
+   * The hold's pace, before a target: about the stretch a fix then sets,
+   * so the pace does not brake at the fix (swept 0.1-0.2; 0.5 braked by
+   * 3x); the travel curve keeps the camera's speed at the fix too. It
+   * makes the hold slow: about 80 s to 2,000 km.
    */
   coldRate: 0.15,
   /** The rate's lag behind its target, ms (as `flight-pace`'s 800 ms). */
@@ -74,13 +74,13 @@ export const PIN_FLIGHT = Object.freeze({
   /** Samples to find where the path crosses `commitM`. */
   gateSamples: 256,
   /**
-   * How long the data is assumed to take, ms (a cold first visit:
-   * measured 15-90 s for a tile). With the pace's floor it is a
-   * schedule: the camera reaches the gate about 1.15 x this after the data
-   * started. 55 s puts that after DEC-CF-5's 60 s cap, so the camera never
-   * waits at the gate (measured: 45 s waited about 5.5 s for data
-   * of 55 s or more; swept 35-65 s, 55 s costs about 1 s of landing for data
-   * of 20-30 s, 65 s about 1.5 s).
+   * How long the data is assumed to take, ms (a cold first visit: measured
+   * 15-90 s for a tile). With the pace's floor it is a schedule: the camera
+   * reaches the gate about 1.15 x this after the data started. 55 s puts
+   * that after DEC-CF-5's 60 s cap, so the camera never waits at the gate
+   * (measured: 45 s waited about 5.5 s for data of 55 s or more; swept 35-65
+   * s, 55 s costs about 1 s of landing for data of 20-30 s, 65 s about 1.5
+   * s).
    */
   assumedDataMs: 55_000,
   /** The slowest the high stretch flies while it waits for its data. */
@@ -191,8 +191,8 @@ function requireGround(groundM: number): void {
  * Whether nothing holds a flight TO A TARGET at `nowMs` (every caller
  * checks `approaching` first; a hold has no gate and is not asked): the
  * data or the cap opened the gate, or its path has no gate (it never comes down through the
- * commit altitude; such a flight once landed but reported
- * `approaching` until the cap).
+ * commit altitude; such a flight once landed but reported `approaching`
+ * until the cap).
  */
 const released = (pin: PinFlight, nowMs: number) =>
   pin.gateClockMs === null ||
@@ -747,11 +747,11 @@ function dataLeftMs(pin: PinFlight, nowMs: number): number {
 
 /**
  * The rate the clock steers towards. The hold: the cold pace. Released or
- * descending: 1. Approaching (a stop was measured at about 110 km on
- * cold data): STRETCHED so the camera meets its data at the gate (the
- * flight time left to the gate over `arrivalMargin` x the data's time
- * left, between `minRate` and 1), and eased to 0 over `gateEaseMs` before
- * the gate, the fallback when the data is later than predicted.
+ * descending: 1. Approaching (a stop was measured at about 110 km on cold
+ * data): STRETCHED so the camera meets its data at the gate (the flight
+ * time left to the gate over `arrivalMargin` x the data's time left,
+ * between `minRate` and 1), and eased to 0 over `gateEaseMs` before the
+ * gate, the fallback when the data is later than predicted.
  */
 function pace(
   pin: PinFlight,
@@ -791,9 +791,9 @@ function pace(
 
 /**
  * The rate the clock steers towards: the pace's stretch, never below the
- * floor it has reached while approaching (the data's progress
- * is lumpy, and following it down slowed the camera mid-air), times the
- * gate's ease.
+ * floor it has reached while approaching (the data's progress is lumpy,
+ * and following it down slowed the camera mid-air), times the gate's
+ * ease.
  */
 function targetRate(pin: PinFlight, nowMs: number): number {
   const { stretch, ease } = pace(pin, nowMs);

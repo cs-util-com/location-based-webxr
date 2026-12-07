@@ -38,8 +38,8 @@ boot store + AR session + debug view + controller → per-frame
   current-epoch entries beside the depth size - skipped (and counted) while
   the motion detector reads the code as turning, since parallax assumes a
   still code.
-- The motion mode: the HUD's motion row (`motionLabel`, coloured
-  by `motionColor`) and a ~2 s trail of the active code's raw positions
+- The motion mode: the HUD's motion row (`motionLabel`, coloured by
+  `motionColor`) and a ~2 s trail of the active code's raw positions
   (`motion-trail.ts`, drawn by `motion-trail-view.ts` in the same colour).
   The trail is cleared on a restart (`onFrameChanged`), on another code and
   on a failed start, and disposed on `beforeunload` with the debug view.

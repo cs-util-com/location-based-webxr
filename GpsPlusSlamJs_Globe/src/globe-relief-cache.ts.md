@@ -26,9 +26,9 @@
     scaled by the tile-bytes ratio, so the cap holds the same NUMBER of
     tiles for every format. Phone 256 px is exactly 64/48 MiB; 512 px is
     about 2.36 times that (phone 151 MiB, desktop 604 MiB). The device
-    class is REQUIRED: a default of "phone" put a desktop
-    editor on the phone's budget without anyone choosing it. RangeError
-    for a missing or unknown device class.
+    class is REQUIRED: a default of "phone" put a desktop editor on the
+    phone's budget without anyone choosing it. RangeError for a missing
+    or unknown device class.
   - `checkReliefCacheBudget(budget)`: RangeError unless
     `0 <= minBytes <= maxBytes`, `maxBytes > 0`, all finite.
   - `ReliefCacheState`: `usedBytes`, `inUseBytes` (the bytes of the tiles
@@ -74,13 +74,13 @@
       resolved by the next unload, does not. The room-latch alone never
       read stalled here.
   - A cache with room never reads stalled.
-  - **`stalled` is a signal the app must ACT on, not only show**.
-    A stalled relief draws a coarse tile under the camera while
-    picking still answers right (the G0 headline), so a line in a debug
-    panel is not enough for the editor: on `stalled` it should raise the
-    cap within what the device allows (or lower the mesh level, or drop
-    the OSM map), and say so when it cannot. The budget below only makes
-    a stall unlikely on the views measured; nothing makes it impossible.
+  - **`stalled` is a signal the app must ACT on, not only show**. A
+    stalled relief draws a coarse tile under the camera while picking
+    still answers right (the G0 headline), so a line in a debug panel is
+    not enough for the editor: on `stalled` it should raise the cap
+    within what the device allows (or lower the mesh level, or drop the
+    OSM map), and say so when it cannot. The budget below only makes a
+    stall unlikely on the views measured; nothing makes it impossible.
 - The budget's measurements (globe lab, 2026-10-18; `inUseBytes` once
   settled, Munich 48.1373 N 11.5754 E, first person, the OSM map routed
   to a fake tile, a 2,048 MiB cache so nothing was refused, a GPU via
