@@ -42,13 +42,28 @@ different surface.
   surface behind (a table edge to the floor) snaps.
 - Never past the target and never away from it for a held target (alpha in [0, 1]).
 - Normals are unit length out; the target's is normalised in.
-- **An exactly opposite target normal** (a face seen from behind) has no unique great
-  circle: three's `setFromUnitVectors` then turns about an arbitrary axis perpendicular to
-  the ring's normal (its fallback when `1 + cos` is below `Number.EPSILON`). The ring still
-  turns by the step's share of 180 degrees and settles on the target (a unit test pins
-  it); WHICH way it swings is not specified. Within about a degree of opposite the axis is
-  ill-conditioned (float noise in `1 + cos`), so the frame-rate independence property
-  leaves those pairs out (r867 review #1, #9).
+- **The normal's turn** is built from the angle `atan2(|cross|, dot)`, accurate to about
+  1e-16 rad all the way to opposite, and the axis `normal x target`:
+  - divided by its length, then stripped of any part along the normal, then normalised.
+    The division undoes a length whose squared components underflow: they turn
+    subnormal within about 1e-154 rad of opposite, and near 1e-162 rad the length reads
+    up to sqrt(2) too long.
+  - Within about 1e-14 rad of opposite the cross product's direction is float noise.
+    Any axis square to the normal is then right, because every great circle through
+    the normal passes that close to the target; but noise with a part along the normal
+    (seen up to 2e-4 rad) turns the ring on a cone, which lands differently for each
+    step count, so that part is removed.
+  - It does not use three's `Quaternion.setFromUnitVectors`: in three 0.185 that
+    switches to an arbitrary perpendicular axis once `1 + cos` is below `1e-8` (about
+    0.01 degrees from opposite, where the circle is still well defined), so a step there
+    left the great circle and, when shorter than twice the gap, turned the ring away
+    from its target.
+- **An exactly opposite target normal** (a face seen from behind, a cross product that
+  underflows to 0, or a noise cross that lay along the normal, under 0.5 long after the
+  division) has no usable great circle: the ring turns about a fixed axis square to its
+  normal (`x` or, for a normal within `|x| > 0.9`, `y`, crossed with it; the cross is then
+  at least 0.44 long). It still turns by the step's share of 180 degrees and settles on
+  the target (a unit test pins it); WHICH way it swings is not specified.
 - The caller supplies `dtS` and the frame: the mesh surface passes the time since the last
   smoothed pick, resets the smoother whenever its pick has no point (a hole: the hit-test
   draws the ring meanwhile, so the mesh re-enters on its raw point), and smooths in the
@@ -81,13 +96,21 @@ smoother.reset();
 ## Tests
 
 - `surface-smoothing.test.ts` - the exact step, gaps and bad `dt`, the first point, easing
-  and convergence, the slower normal, an exactly opposite normal turned the whole way, the
-  snap and the no-snap, a short hole and a long gap, `reset()`, bad input as no sample,
+  and convergence, the slower normal, an exactly opposite normal turned the whole way, a
+  nearly opposite normal turned along the great circle and toward the target (gaps 1e-4 to
+  1e-7 rad, steps of 1e-8 s and a frame), a normal 1e-162 rad from opposite turned by the
+  step's share at 12 and 24 steps alike, a pair 1e-85 rad from opposite (a noise cross)
+  landing alike at 12 and 24 steps, the snap and the no-snap, a short hole and a long gap, `reset()`, bad input as no sample,
   unknown distance, copies out, bad settings, the defaults (mutation-checked: the linear
-  `clampedAlpha` form fails six tests, no snap fails four).
+  `clampedAlpha` form fails five tests here and three properties, no snap fails two here
+  and two properties).
 - `surface-smoothing.property.test.ts` - finite point and unit normal for any input and
-  `dt`; never away from or past a held target; frame-rate independence (pairs within
-  1 degree of opposite left out: 4 of 15 runs had failed there; after the exclusion 30 of
-  30 runs and one run at 20 000 cases passed, and the same 20 000 cases without it
-  failed); no lag beyond the snap ratio survives a step; alpha composition; the sweeps
-  above.
+  `dt`; never away from or past a held target, measured with `atan2` (accurate at 0 and
+  at pi, where `angleTo`'s acos resolves only about 1.5e-8 rad) and a 1e-12 rad slack
+  (300 seeds of 100 cases: largest apparent away-turn 2.2e-16; a turn taken from three's
+  `setFromUnitVectors` fails 6 of them); a nearly opposite pair, drawn within 0.02 rad of
+  opposite in a random orientation, turns toward its target at every step and lands
+  within 1e-9 rad alike at two frame rates (300 seeds: largest gaps 4.4e-16 and 1.6e-15;
+  a turn from `setFromUnitVectors` fails 141 of them, an axis left unsquared to the
+  normal 3); frame-rate independence for every pair, none left out; no lag beyond the
+  snap ratio survives a step; alpha composition; the sweeps above.

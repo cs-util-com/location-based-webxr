@@ -124,6 +124,25 @@ add after a surprise.
 - Rule: an async job counts what it holds at the moment it reads the
   state it works on, not at its start.
 
+## three's `setFromUnitVectors` gives up well before exactly opposite
+
+- In three 0.185, `Quaternion.setFromUnitVectors` treats `1 + cos` below
+  `1e-8` as opposite and turns about an arbitrary perpendicular axis: that
+  is any pair within about 0.01 degrees of opposite, not only the exact
+  one. The mesh cursor's smoother slerped part of that turn, so a short
+  step there left the great circle or turned the ring away from its
+  target. A property test caught it once in hundreds of seeds, as an
+  angle that grew by 1e-6 rad, and it read like float error near pi.
+- Rule: for a partial turn, take the angle from `atan2(|cross|, dot)` and
+  the axis from the cross product divided by its length (its squared
+  components underflow within about 1e-154 rad of opposite), stripped of
+  any part along the vector being turned, then normalised: near opposite
+  the cross is float noise, and noise with a part along that vector turns
+  it on a cone instead of a great circle. Before calling a property's
+  overshoot float error, compare it with the step's own size: float error
+  does not scale with the step. Measure angles in such tests with `atan2`
+  too, since `acos` resolves only about 1.5e-8 rad near 0 and pi.
+
 ## A guard that becomes a full verdict takes over the rules below it
 
 - The picture strip's PNG palette check once tested only `length % 3`

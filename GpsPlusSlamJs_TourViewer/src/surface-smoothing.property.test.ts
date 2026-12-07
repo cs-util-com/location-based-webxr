@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 
 import { createSurfaceSmoother, smoothingAlpha } from "./surface-smoothing.js";
 
@@ -43,6 +43,41 @@ function surface([x, y, z]: number[], [nx, ny, nz]: number[]) {
     normal: new Vector3(nx, ny, nz),
   };
 }
+
+/** How far a step may seem to turn away from its target: float error of
+ *  the quaternion step and of `angleBetween` only (300 seeds of 100 cases
+ *  peaked at 4.4e-16; a wrong-way turn is the step's own size). */
+const ANGLE_SLACK = 1e-12;
+
+/** The angle between two vectors from atan2: accurate to about 1e-16 rad
+ *  at 0 and at pi alike, where `angleTo`'s acos resolves only about
+ *  1.5e-8 rad (sqrt(2 x 2^-52)). */
+function angleBetween(a: Vector3, b: Vector3): number {
+  return Math.atan2(a.clone().cross(b).length(), a.dot(b));
+}
+
+/** A target normal and a start normal `gap` rad from its opposite, turned
+ *  together into a random orientation (so every axis branch is reached). */
+const nearlyOpposite = fc
+  .record({
+    gap: fc.double({ min: 0, max: 0.02, noNaN: true }),
+    azimuth: fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
+    spinAxis: direction,
+    spin: fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
+  })
+  .map(({ gap, azimuth, spinAxis, spin }) => {
+    const q = new Quaternion().setFromAxisAngle(
+      new Vector3(...spinAxis).normalize(),
+      spin,
+    );
+    const start = new Vector3(
+      Math.sin(gap) * Math.cos(azimuth),
+      Math.sin(gap) * Math.sin(azimuth),
+      -Math.cos(gap),
+    ).applyQuaternion(q);
+    const target = new Vector3(0, 0, 1).applyQuaternion(q);
+    return { start: start.toArray(), target: target.toArray() };
+  });
 
 describe("surface smoothing invariants (property)", () => {
   it("always gives a finite point and a unit normal", () => {
@@ -92,8 +127,8 @@ describe("surface smoothing invariants (property)", () => {
             const before = last.position.distanceTo(target.position);
             const after = out.position.distanceTo(target.position);
             expect(after).toBeLessThanOrEqual(before + 1e-9);
-            expect(out.normal.angleTo(unitTarget)).toBeLessThanOrEqual(
-              last.normal.angleTo(unitTarget) + 1e-6,
+            expect(angleBetween(out.normal, unitTarget)).toBeLessThanOrEqual(
+              angleBetween(last.normal, unitTarget) + ANGLE_SLACK,
             );
             last = out;
           }
@@ -102,15 +137,49 @@ describe("surface smoothing invariants (property)", () => {
     );
   });
 
+  it("turns a nearly opposite normal toward its target, at any frame rate", () => {
+    // Random directions almost never land within 0.01 degrees of opposite,
+    // where three's `setFromUnitVectors` swaps the great circle for an
+    // arbitrary axis and a short step turned the ring away from its
+    // target. This draws that regime on purpose, in every orientation.
+    fc.assert(
+      fc.property(
+        nearlyOpposite,
+        fc.array(fc.double({ min: 0, max: 0.2, noNaN: true }), {
+          minLength: 1,
+          maxLength: 20,
+        }),
+        fc.constantFrom(12, 24, 36),
+        ({ start, target }, steps, frames) => {
+          const unitTarget = new Vector3(...target);
+          const s = createSurfaceSmoother({ snapRatio: 1e6 });
+          let last = s.update(surface([0, 0, 0], start), 1 / 60, 1)!;
+          for (const step of steps) {
+            const out = s.update(surface([0, 0, 0], target), step, 1)!;
+            expect(angleBetween(out.normal, unitTarget)).toBeLessThanOrEqual(
+              angleBetween(last.normal, unitTarget) + ANGLE_SLACK,
+            );
+            last = out;
+          }
+          const run = (n: number) => {
+            const r = createSurfaceSmoother({ snapRatio: 1e6 });
+            let out = r.update(surface([0, 0, 0], start), 1 / 60, 1);
+            for (let i = 0; i < n; i += 1) {
+              out = r.update(surface([0, 0, 0], target), 0.4 / n, 1);
+            }
+            return out!.normal;
+          };
+          expect(angleBetween(run(frames), run(frames * 2))).toBeLessThan(1e-9);
+        },
+      ),
+    );
+  });
+
   it("is frame-rate independent for a held target", () => {
     // N small steps equal one large one: the same 0.4 s at 30, 60, 90,
     // 120 Hz and at an irregular rate land the ring at the same place.
-    // Pairs within 1 degree of opposite are left out (r867 review #1): there
-    // the turn's axis is ill-conditioned (`setFromUnitVectors` divides by
-    // 1 + cos), so float noise picks different axes at different step
-    // counts - 4 of 15 runs failed on it. The exactly opposite case is
-    // pinned deterministically in surface-smoothing.test.ts.
-    const cosNearlyOpposite = Math.cos((179 * Math.PI) / 180);
+    // No pair is left out; random draws rarely come near opposite, so
+    // that regime has its own property above.
     fc.assert(
       fc.property(
         point,
@@ -119,9 +188,6 @@ describe("surface smoothing invariants (property)", () => {
         direction,
         fc.constantFrom(12, 24, 36, 48),
         (from, to, n0, n1, frames) => {
-          const u0 = new Vector3(...n0).normalize();
-          const u1 = new Vector3(...n1).normalize();
-          fc.pre(u0.dot(u1) > cosNearlyOpposite);
           const run = (n: number) => {
             const s = createSurfaceSmoother({ snapRatio: 1e6 });
             let out = s.update(surface(from, n0), 1 / 60, 1);
