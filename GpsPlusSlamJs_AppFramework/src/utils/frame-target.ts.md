@@ -3,8 +3,8 @@
 ## Purpose
 
 The frame target, checked from a run's exact threshold counts: in a warm run of
-the scripted zoom on the measurement phone, no frame over 50 ms and at most 5
-over 33 ms; "a handful" also reported at 3 and 10.
+the scripted zoom on the measurement phone (the phone the globe's frame drops
+were seen on), no frame over 50 ms and at most 5 over 33 ms; "a handful" also reported at 3 and 10.
 
 ## Public API
 

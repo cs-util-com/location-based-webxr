@@ -14,8 +14,9 @@ export interface FrameTarget {
 }
 
 /**
- * DEC-PERF-3 (owner, 2026-10-03): in a warm run of the scripted zoom on the
- * owner's phone, no frame over 50 ms and at most 5 over 33 ms.
+ * In a warm run of the scripted zoom on the measurement phone (the phone the
+ * globe's frame drops were seen on), no frame over 50 ms and at most 5 over
+ * 33 ms.
  */
 export const FRAME_TARGET: FrameTarget = {
   hardMs: 50,
@@ -23,7 +24,7 @@ export const FRAME_TARGET: FrameTarget = {
   softAllowed: 5,
 };
 
-/** "A handful" is decided at 5 and also reported at 3 and 10 (DEC-PERF-3). */
+/** "A handful" is decided at 5 and also reported at 3 and 10. */
 export const FRAME_TARGET_HANDFULS: readonly number[] = [3, 5, 10];
 
 export interface FrameTargetVerdict {
