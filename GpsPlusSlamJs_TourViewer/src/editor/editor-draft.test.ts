@@ -37,9 +37,11 @@ import {
 } from "./editor-draft.js";
 import type { EditorLock } from "./save-target.js";
 import {
+  memoryDraftOps,
   memoryDraftStores,
   type MemoryDraftStores,
 } from "../test-support/memory-draft-stores.js";
+import { settle } from "../test-support/settle.js";
 import { captionOf, tourOf } from "../test-support/tour-of.js";
 import { hostedObjects } from "../authoring-draft.js";
 import { parseSettingsRecord, SETTINGS_KEY } from "../tour-document-draft.js";
@@ -118,6 +120,11 @@ function photo(id: string, lat = 48.5): TourPicture {
 
 function tour(...objects: TourObject[]): TourManifest {
   return tourOf(objects);
+}
+
+/** Until the draft's writes have stopped. */
+function settled(): Promise<void> {
+  return settle(() => [memoryDraftOps()]);
 }
 
 const K1 = "local-file:00000000000000000000000000000001";
@@ -1008,6 +1015,63 @@ describe("createEditorDraft, the tour's settings (QR-first M1b-2)", () => {
     expect((await again.open(K1, flagged(pin("a")))).offer).toBeNull();
     await again.idle();
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
+  });
+
+  // Why: the flag makes the next edit write the record again. Kept past
+  // a close, it would send the next open's first edit to rewrite a record
+  // that open read and never failed to write.
+  it("a refused write's flag is cleared by a close: the next open starts with nothing unsaved", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    const opened = tour(pin("a"));
+    await draft.open(K1, opened);
+    b.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    expect(await draft.saveSettings({ needsNoGps: true })).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+    b.failPutsOf = null;
+    draft.close();
+    await draft.open(K1, opened);
+    expect(draft.settingsUnsaved()).toBe(false);
+  });
+
+  // Why: the flag belongs to the open that issued the write. A refusal
+  // of the closed open's write, landing while the file opens again, is
+  // not this open's.
+  it("a write still running across a close and a reopen does not set the new open's flag", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    const opened = tour(pin("a"));
+    await draft.open(K1, opened);
+    b.holdPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    const saved = draft.saveSettings({ needsNoGps: true });
+    await settled();
+    draft.close();
+    const reopened = draft.open(K1, opened);
+    b.releasePuts(false);
+    expect(await saved).toBe(false);
+    await reopened;
+    await draft.idle();
+    expect(draft.settingsUnsaved()).toBe(false);
+  });
+
+  // Why: a key move writes the record again in the new namespace, in a
+  // queue of its own. The old key's write, landing after the move's was
+  // refused, must not clear the flag: the newer record never landed.
+  it("an older write landing after a newer refused one leaves the flag set", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, tour(pin("a")));
+    b.holdPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    const older = draft.saveSettings({ needsNoGps: true });
+    await settled();
+    b.failIn.add(editorDraftKey(K2));
+    draft.writes().moved(K2);
+    await settled();
+    expect(draft.settingsUnsaved()).toBe(true);
+    b.releasePuts(true);
+    expect(await older).toBe(true);
+    await draft.idle();
+    expect(draft.settingsUnsaved()).toBe(true);
   });
 
   it("a save built but never put in place: a setting changed back is still offered by the built copy", async () => {

@@ -534,10 +534,12 @@ export function wireCreatorDraft(deps: {
   ctx.store.subscribe(drawOffer);
   /** Said once, not per placement: a creator mid-walk cannot act on it. */
   let warnedAboutPersistence = false;
-  /** Whether the last settings write issued did not land (the latest
-   *  issued decides: `settingsWrites` counts them). */
+  /** Whether the last settings write of this open did not land. Its
+   *  writes settle in the order issued (one queue; a `follow` copies only
+   *  once the old key's writes landed, and later writes wait for the
+   *  copy), so the last to settle decides; a write of an earlier open
+   *  sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
-  let settingsWrites = 0;
   /** The open tour's draft took the page's earlier work: its `present`
    *  continuation ran to its end. Until then that work waits in memory. */
   let caughtUp = false;
@@ -1352,7 +1354,6 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       draftStore = store;
       draftTourUrl = tourUrl;
-      settingsUnsaved = false;
       // This open's lists start from its read: a claim made in this
       // namespace while it was not open is in that read already.
       if (store !== undefined) claimedElsewhere.delete(store);
@@ -1824,12 +1825,12 @@ export function wireCreatorDraft(deps: {
         noteNoPersistence();
         return Promise.resolve(false);
       }
-      settingsWrites += 1;
-      const mine = settingsWrites;
+      const open = presentEpoch;
       return writeSettings(store, tourUrl, settings).then((ok) => {
         if (!ok) noteNoPersistence();
-        // The latest write issued for this open decides.
-        if (mine === settingsWrites && draftTourUrl === tourUrl) {
+        // Only for the open that issued it: the same tour opened again is
+        // another open.
+        if (open === presentEpoch) {
           settingsUnsaved = !ok;
         }
         return ok;
