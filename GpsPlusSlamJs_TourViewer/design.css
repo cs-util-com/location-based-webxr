@@ -1,6 +1,6 @@
 /*
  * design.css - the SHIPPABLE design system: the layers an app vendors.
- * (Split out of styles.css 2026-09-02, adoption plan M1.) The @layer
+ * The @layer
  * statement fixes precedence by FIRST APPEARANCE, so this must be the
  * first stylesheet a page loads; catalog.css restates the same order
  * plus its own demo layer. Everything here speaks in var(--token):
@@ -212,7 +212,7 @@
     /* was 700; flattened so every text carries the same weight and
        emphasis comes from accent/inversion instead */
     --weight-strong: 500;
-    /* Two voices from one token pair (adoption plan DEC-L2-2, V1).
+    /* Two voices from one token pair.
        The LABEL voice - uppercase with airy tracking - is for short
        labels: buttons, badges, readout keys, section labels. The PROSE
        voice keeps its case and normal tracking for anything
@@ -302,9 +302,7 @@
      every plate, button and badge painted dark over light paper. Setting
      the same tokens on `:root` puts them on the element that composes
      them, and the composite follows for free - which is also why this
-     needs no list of derived tokens to keep in step.
-
-     Owner decision 2026-09-10; the plan's §8a-2. */
+     needs no list of derived tokens to keep in step. */
   @media (prefers-color-scheme: light) {
     /* `color-scheme` is NOT set here, and that is a correction rather
        than an omission. It was on `.page`, which reaches form controls by
@@ -534,8 +532,8 @@
        edge gradient painting only the transparent 1px border ring. The
        strip is a BACKGROUND layer, not an absolutely positioned ::after:
        a background stays put while a scrolling plate's content moves,
-       where the ::after was one box high and scrolled away with it
-       (programme plan 2026-09-26-0539, W1 M1). The overflow:hidden
+       where the ::after was one box high and scrolled away with it.
+       The overflow:hidden
        crops it to the rounded corners. */
     border: 1px solid transparent;
     background:
@@ -1768,8 +1766,7 @@
      Centred card with the app's one-paragraph pitch and its one action;
      the capability message (a .prose[data-tone="warn"]) appears under
      the button when the device cannot run the flow. Absolute + auto
-     margins centre it in any overlay, which is what the adoption plan
-     §7 said the migration would otherwise have to reinvent. */
+     margins centre it in any overlay without per-app positioning rules. */
   .start-panel {
     position: absolute;
     inset: 0;

@@ -187,8 +187,7 @@ describe("describeArMeasurements", () => {
 
   it("keeps a tenth of a metre on a good fix and drops it on a poor one", () => {
     // The interesting distinction near the bottom of the range is 4.5 versus
-    // 8 m — §4 predicts fix quality is the binding constraint, so that band is
-    // exactly what the milestone is looking at. At 30 m the tenth is precision
+    // 8 m, where fix quality is the binding constraint. At 30 m the tenth is precision
     // the fix does not have.
     expect(describeArMeasurements({ fixAccuracyM: 4.53 })).toEqual([
       "gps ±4.5 m",
@@ -245,10 +244,10 @@ describe("describeArMeasurements", () => {
   });
 });
 
-describe("the vertical baseline — §4's prediction, on screen", () => {
-  it("shows it SIGNED, because a negative one is the failure being predicted", () => {
-    // §4: "matrix[13], re-estimated per alignment, is what will make the city
-    // drift vertically". A baseline below zero means the alignment has put the
+describe("the vertical baseline on screen", () => {
+  it("shows it SIGNED, because a negative one is the failure being diagnosed", () => {
+    // `matrix[13]`, re-estimated per alignment, can make the city drift
+    // vertically. A baseline below zero means the alignment has put the
     // world under the user — so unlike the other numbers this one is not
     // filtered on `>= 0`; the sign is the information.
     expect(describeArMeasurements({ worldBaselineY: -0.42 })).toEqual([
@@ -445,7 +444,7 @@ describe("describeArMeasurements — the height decomposition", () => {
   });
 
   it("shows the auto offset with its confidence, even collapsed", () => {
-    // THE PAIR IS THE INSTRUMENT (plan §2.6): `above terrain` is the RAW
+    // THE PAIR IS THE INSTRUMENT: `above terrain` is the RAW
     // GPS-vs-DEM residual, untouched by the offset; `auto` is the estimator's
     // correction. Their difference exposes the fused-vertical error LIVE, and
     // once auto engages the city can look right while `above terrain` still
@@ -910,7 +909,7 @@ describe("the altitude line's width budget (r543, retargeted by J6)", () => {
   });
 });
 
-describe("describeArMeasurements - the AR sun shadow line (shadow plan M3)", () => {
+describe("describeArMeasurements - the AR sun shadow line", () => {
   // WHY: under ?sunShadow=1 the field test reads the shadow's state and its
   // frame times off the HUD; absent, nothing is printed (a session without
   // the prototype is byte-identical).

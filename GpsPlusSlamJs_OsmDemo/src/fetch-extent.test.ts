@@ -103,7 +103,7 @@ describe("describing the extent", () => {
   });
 });
 
-// WHY (city objects plan 2026-11-07-2315 M2a): the library invents trees
+// WHY: the library invents trees
 // only inside the window it is given, and a forest relation reaches far past
 // any fetch. The window must be the ground actually fetched (the tiles'
 // boxes, which is what Overpass was asked for) and no larger than the drawn

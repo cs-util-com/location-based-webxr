@@ -57,7 +57,7 @@ export interface CellMeshRequest {
   readonly scale: { readonly threshold: number; readonly max: number };
   readonly showBelowThreshold: boolean;
   /**
-   * The look preset's two GEOMETRY axes (§3, DEC-R6-9).
+   * The look preset's two GEOMETRY axes.
    *
    * Only the axes that change the vertex buffers travel to the worker. Opacity,
    * fog and the lift are a material and a transform, applied by the view — and

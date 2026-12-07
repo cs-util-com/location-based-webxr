@@ -11,8 +11,8 @@
  * **THE AXES STILL DIFFER, AND THE FIRST VERSION OF THIS FILE DENIED IT.** "No
  * alignment container" is not "no transform": the demo's scene is X=East,
  * Y=Up, Z=−North and the GPS-world frame is NUE. This module owns that
- * conversion — see {@link ContentFrame} and `DEMO_TO_NUE` — which is what plan
- * §2.2 means by "the axis mapping must be stated, tested, and derived once".
+ * conversion - see {@link ContentFrame} and `DEMO_TO_NUE` - so the axis
+ * mapping is stated, tested and derived once.
  *
  * Moving the subtree is one `add()` call, because three.js reparents rather
  * than copying. What is NOT free is (a) that conversion, and (b) knowing WHICH
@@ -28,13 +28,12 @@
  *
  * WHAT LIVES HERE, and the boundary is deliberate:
  *
- * - **In:** the drawn mesh layers, and the res-13 cell mesh with its outlines.
- *   These are exactly plan §2.8's list — buildings, region slabs, the heat
- *   grid, POI markers, trees.
+ * - **In:** the drawn mesh layers, and the res-13 cell mesh with its outlines:
+ *   buildings, region slabs, the heat grid, POI markers, trees.
  * - **Out:** lights, the ground plane, the sun rig, the route line, the NPC
  *   agent, **and the underground diagnostic lines.** AR supplies its own
  *   lighting from the framework's scene, hides the ground plane by design, and
- *   §2.8 lists neither the NPC nor the underground layer as AR content.
+ *   neither the NPC nor the underground layer belongs in AR content.
  *   - The underground layer is the one worth naming: its material **disables
  *     depth testing** so it can be seen through the terrain it runs beneath
  *     (`layer-order.ts`). With no ground plane in AR it would become an
@@ -61,9 +60,8 @@ export type ContentFrame = "demo-scene" | "gps-world-nue";
 /**
  * Demo scene axes → GPS-world NUE, as a rotation about Up.
  *
- * DERIVED ONCE, HERE, and this is what plan §2.2 means by "the axis mapping
- * must be stated, tested, and derived once — a second, disagreeing copy is the
- * exact class of defect the fixed-origin plan was written about".
+ * DERIVED ONCE, HERE: the axis mapping must be stated, tested and derived
+ * once so no second, disagreeing copy can creep in.
  *
  *     north = −z_demo  →  X_nue
  *     up    =  y_demo  →  Y_nue

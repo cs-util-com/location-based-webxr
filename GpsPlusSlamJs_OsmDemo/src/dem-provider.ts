@@ -85,7 +85,7 @@ export const FAST_DEM_SOURCE_ID = "aws-open-data";
  * session" would be a claim nothing here can verify (see `DEM_SOURCE_ID`).
  * A constant rather than the composed provider's own `attribution` field,
  * because `TerrariumProvider` hardcodes the AWS credit whatever `urlTemplate`
- * it is given — the sidecar files that gap as library follow-up.
+ * it is given - the sidecar notes that gap for the library.
  */
 export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
   // Each links the page that lists its sources and their licences, which is
@@ -186,7 +186,7 @@ export const PUBLISH_DEADLINE_MS = 12_000;
  * The two arms' tile URLs, the preferred (Mapterhorn) and the fast (AWS).
  *
  * Named here, and used by {@link createDemProvider} itself, because the
- * globe's arrival prefetch (round-5 plan 2026-10-01-0945 §3.6) warms the
+ * arrival prefetch warms the
  * cache with exactly these URLs: the cache key IS the URL, so a template
  * that drifted between the two would warm entries nobody reads.
  */

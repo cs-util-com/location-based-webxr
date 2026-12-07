@@ -1,6 +1,6 @@
 /**
- * Why these tests matter: the Osm library's `cityDataPlan` (round-4 plan
- * 2026-10-11-0122 §5) is the ONE answer to "which tiles and which heights
+ * Why these tests matter: the Osm library's `cityDataPlan` is the ONE answer
+ * to "which tiles and which heights
  * does a city at this place need", which the globe's city loads. It is worth
  * exactly as much as it matches what OsmDemo itself loads there, or the two
  * apps drift apart again (the owner's "why can our demo run different logic

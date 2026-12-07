@@ -913,8 +913,8 @@ test.describe("the geo-event", () => {
 
     await test.step("finds an event from the button, opens a time picker on the same press, draws it on the map, and can clear it", async () => {
       const button = page.locator("#geo-event");
-      // "Show Quests" since 2026-08-19 (F4b). A UI STRING ONLY (DEC-U11): the
-      // store, the worker protocol and every doc still say `geoEvent`, which is
+      // "Show Quests" is a UI string only: the
+      // store, the worker protocol and every sidecar still say `geoEvent`, which is
       // why the selector below is unchanged and only the visible text moved.
       //
       // The label is also one of two CONSTANTS now (F4a) rather than the whole
@@ -1092,8 +1092,7 @@ test.describe("the geo-event", () => {
         //
         // So a wider bound here would not have been a tolerance — it would have
         // been the defect's hiding place.
-        // ON TIMEOUT, ATTACH THE FORENSICS (owner-approved instrumentation,
-        // docs 2026-08-26-0105 in the primary repo). The stuck-offset failure
+        // ON TIMEOUT, ATTACH THE FORENSICS. The stuck-offset failure
         // has burned two investigations that reasoned from the offset alone;
         // this captures what discriminates the surviving theories in the SAME
         // failing run: did map-view's ResizeObserver fire (count + when), what
@@ -1572,7 +1571,7 @@ test.describe("the cell layer toggle", () => {
       // this location" - the reading that would send someone debugging the
       // wrong layer. The status line is asserted above, right after the boot.
       //
-      // And the converse, which is the defect round-1 feedback reported: a map
+      // And the converse: a map
       // still drawing cells while the status line says the refresh failed.
       // With every tile refused there is nothing to draw, so the grid must be
       // empty although the layer is switched on.

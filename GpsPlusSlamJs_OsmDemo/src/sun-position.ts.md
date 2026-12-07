@@ -6,9 +6,9 @@ Import-free on purpose: the look-dev page
 (`GpsPlusSlamJs_DesignSystem/3d/lookdev.js`) loads `sunDirection` from it
 without a build.
 
-Replaces `sun.ts`'s camera-following sun (§1, DEC-R6-3, reversing DEC-R4-6).
-**Where** the sun is lives in [`sun-clock.ts`](sun-clock.ts.md) since plan
-2026-09-23-2149: the real sun for the map's place and a date. The "plausible
+Replaces `sun.ts`'s camera-following sun.
+**Where** the sun is lives in [`sun-clock.ts`](sun-clock.ts.md):
+the real sun for the map's place and a date. The "plausible
 day" that lived here (`sunAt`, a fixed 55° noon with no date or place,
 `DEFAULT_TIME_OF_DAY`, `MAX_SUN_ELEVATION_RAD`) is retired.
 

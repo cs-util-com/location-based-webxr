@@ -6,8 +6,7 @@
  * was off. That is two edits in two places for every new layer, and it had reached
  * complexity 21 with three layers on the board. W12 (POI), W13 (roads), W14 (area
  * slabs) and W15 (filled regions) are four more, so the branchy form was going to be
- * rewritten anyway — doing it before W13 is the cheap moment (filed as the
- * complexity follow-up, 2026-07-30).
+ * rewritten anyway - the table form keeps complexity bounded as layers grow.
  *
  * WHAT THE TABLE BUYS BEYOND TIDINESS. The per-layer work was always the same four
  * steps — is it on, does it have anything, build it, count it — but written out
@@ -41,9 +40,8 @@ import {
   type PoiModel,
   type PoiPlacement,
 } from "osm-h3";
-// The buildings', trees' and (since 2026-10-11) roads' three.js objects, and
-// the geometry wrapper every layer here shares, are the library's since 2026-10-06 (globe city plan
-// 2026-10-05-0040 §14 L5): the globe draws the same city.
+// The buildings', trees' and roads' three.js objects, and
+// the geometry wrapper every layer here shares, come from the library: the globe draws the same city.
 import {
   buildingObjects,
   geometryFrom,
@@ -195,8 +193,7 @@ export interface MeshLayerContext {
    */
   readonly drawnHostLayers: ReadonlySet<PoiHostLayer>;
   /**
-   * The landuse plates' colour, `0xrrggbb` (colour schemes plan
-   * 2026-11-10-0841): the scheme of the mesh being drawn. Absent means
+   * The landuse plates' colour, `0xrrggbb`: the scheme of the mesh being drawn. Absent means
    * {@link PLATE_COLOUR}, today's.
    */
   readonly plateColour?: number;
@@ -338,7 +335,7 @@ function resourcesFor(
   const cacheKey = source === model.mesh ? model.kind : `${model.kind}@symbol`;
   const cached = modelResources.get(cacheKey);
   if (cached !== undefined) return cached;
-  // PER-FACE PAINTING, WHEN THE MODEL HAS IT (§4, DEC-R6-11). `MeshData.colours`
+  // PER-FACE PAINTING, WHEN THE MODEL HAS IT. `MeshData.colours`
   // is undefined for a model painted in one colour, which is most of them while
   // the rebuild is in progress — so both paths stay live and the attribute is
   // only attached when there is something to attach.
@@ -454,7 +451,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   {
     layer: "woods",
     // The library's `cosmeticTreeObjects`: the invented trees of woods,
-    // orchards and tree rows (city objects plan 2026-11-07-2315 M2a), on the
+    // orchards and tree rows, on the
     // same shared resources as `trees`, each mesh flagged
     // `userData.cosmetic` (hidden in AR, never a pick target), instances in
     // the build's rank order.
@@ -538,8 +535,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "roads",
-    // The library's `roadObjects` since 2026-10-11 (round-4 plan
-    // 2026-10-11-0122 DEC-R4-7: the globe draws the same roads): WHITE plus
+    // The library's `roadObjects` (the globe draws the same roads): WHITE plus
     // VERTEX COLOURS (W23; the class and surface palette is per vertex and
     // contrast-checked against the ground for the whole palette by
     // `feature-colours.test.ts`, DEC-R2-13's measurement), OPAQUE (DEC-R2-13:
@@ -624,7 +620,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         // y = 0 by contract, and since DEC-S19 the fallback is a model too
         // rather than a cone centred on its origin — so the sampled ground
         // height IS the answer for every marker in the scene.
-        // COMPOSE, NOT `makeTranslation` (§4a, DEC-R6-18/R6-20). This was a
+        // COMPOSE, NOT `makeTranslation`. This was a
         // translation alone, which meant every bench in the city faced exactly
         // the same direction — at street level a far louder repetition cue than
         // any difference between two models of the same kind. The yaw and the
@@ -679,7 +675,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         pins.userData = { poiInstances: markers, sharedResources: true };
         // Ground pins cast the AR sun shadow; a symbol on a roof does not (its
         // real building casts the real one). Tagged here, where the placement
-        // is known (shadow plan 2026-09-23-2343, §10).
+        // is known.
         if (!onHost) markArShadowCaster(pins);
         objects.push(pins);
       }
@@ -767,7 +763,7 @@ export function wantsAnyMeshLayer(layers: LayerSet): boolean {
 }
 
 /**
- * The light dialog's sky light on buildings (plan 2026-09-24-2140): the
+ * The light dialog's sky light on buildings: the
  * building materials (the `aHeight01` geometry, the identity the AR shell
  * swap uses) get the scene's environment as their OWN envMap, at
  * `environmentIntensity × k`. three overwrites a material's
@@ -807,7 +803,7 @@ export function applyBuildingSkyLight(
 /**
  * Sets the colour factor of the NEUTRAL SURFACES (the building and road
  * materials, tagged `userData.neutralSurface`) under `root`: the noon
- * brightening (plan 2026-09-24-0901; the factor from `surfaceGainAt`).
+ * brightening (the factor from `surfaceGainAt`).
  * Absolute, so re-applying after a rebuild is idempotent. A mesh wearing a
  * swapped material (the AR shell) is skipped: the tag is on the desktop one.
  */

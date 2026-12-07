@@ -2,8 +2,8 @@
  * Turning unbounded affordance scores into colours a human can read.
  *
  * THIS MODULE IS WHERE ITERATION 8's SECOND QUESTION GETS ANSWERED. The scoring
- * model is multiplicative and deliberately unbounded (the plan's §2 carries the
- * flaw over from the C# reference on purpose), so a cell overlapped by five
+ * model is multiplicative and deliberately unbounded (carrying the same
+ * behaviour over from the reference on purpose), so a cell overlapped by five
  * mapped features scores far higher than the identical physical surface with one
  * feature mapped. The open question was whether that makes thresholds
  * *practically* un-pickable in real data.

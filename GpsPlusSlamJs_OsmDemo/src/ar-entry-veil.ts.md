@@ -178,5 +178,3 @@ veil.dispose();
   chosen conservatively, and the fog and tone mapping this opts out of.
 - [`ar-building-material.ts`](./ar-building-material.ts.md) — the additive city
   drawn over this, and the reason the colour must stay dark.
-- the osm demo ar entry veil and header blocks plan
-  — DEC-J1…DEC-J4 and the cold-review verdicts.

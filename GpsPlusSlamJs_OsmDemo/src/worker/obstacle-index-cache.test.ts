@@ -1,9 +1,9 @@
 /**
  * The index lifetime — both halves of it.
  *
- * WHY THESE TESTS MATTER, AND WHY THERE ARE TWO. The stage-4 plan proposed one
- * assertion: two route requests over one publish build the index **once**. That
- * assertion is passed perfectly by a cache that is built once and NEVER
+ * WHY THESE TESTS MATTER, AND WHY THERE ARE TWO. Asserting only that
+ * two route requests over one publish build the index **once** is passed
+ * perfectly by a cache that is built once and NEVER
  * invalidated — which then routes an agent around a wall that is no longer in
  * the working set, or straight through one that is. The mirror ("a publish that
  * moves the feature set builds it again") is what makes the first one mean

@@ -108,15 +108,13 @@ export interface TransferableMesh {
   readonly roads: readonly MeshChunk[];
   readonly roadCount: number;
   /**
-   * The land-use tint over the build window (city objects plan 2026-11-07-2315
-   * M3): a class byte per texel plus the scheme's palette. Absent when the
+   * The land-use tint over the build window: a class byte per texel plus the scheme's palette. Absent when the
    * build had no window to paint. Cloneable: a typed array, numbers, and the
    * palette as an array of plain objects.
    */
   readonly groundTint?: GroundTint;
   /**
-   * The colour scheme this mesh was BUILT in (colour schemes plan
-   * 2026-11-10-0841): the page applies that scheme's ground, plates and trim,
+   * The colour scheme this mesh was BUILT in: the page applies that scheme's ground, plates and trim,
    * and the dropdown's switch ends on it. Absent means the default.
    */
   readonly colourScheme?: string;
@@ -318,7 +316,7 @@ export interface TerrainResult {
    * THE TRIGGER FOR `terrainUpgrade`, and without it the race is a silent
    * no-op: the loser lands after this reply is sent, and nothing else would
    * ever tell the page to ask. Absent or `false` means the published heights
-   * are already the best available and no follow-up call is needed.
+   * are already the best available and no extra call is needed.
    */
   readonly upgradePending?: boolean;
   /**
@@ -423,10 +421,9 @@ export interface WorkerCalls {
       readonly geoidUndulationM?: number;
       readonly category: string;
       /**
-       * The colour scheme to build in, by NAME (colour schemes plan
-       * 2026-11-10-0841 section 4.4): the worker looks it up in the table the
+       * The colour scheme to build in, by NAME: the worker looks it up in the table the
        * page reads, so it is never handed an unvalidated scheme. Omitted means
-       * the default; AR always sends the default (D9).
+       * the default; AR always sends the default.
        */
       readonly colourScheme?: string;
       /**
@@ -535,7 +532,7 @@ export interface WorkerCalls {
       readonly scale: { readonly threshold: number; readonly max: number };
       readonly showBelowThreshold: boolean;
       /**
-       * The look preset’s two geometry axes (§3, DEC-R6-9).
+       * The look preset’s two geometry axes.
        *
        * Only the two that change the VERTEX BUFFERS cross the boundary.
        * Opacity, fog and the lift are material and transform settings the view

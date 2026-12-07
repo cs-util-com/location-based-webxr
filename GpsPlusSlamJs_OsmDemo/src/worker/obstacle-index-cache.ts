@@ -21,7 +21,7 @@
  * index appears on the first route request and survives until the feature set
  * moves, so a session where nobody orders a route pays nothing. Every property
  * DEC-R11-16 asked for still holds — one build per feature set, in the worker,
- * off the main thread — and the publish path is left alone. See the plan's §7.
+ * off the main thread - and the publish path is left alone.
  *
  * ONE ENTRY, NOT A MAP. Keys are monotonic (tiles only accumulate), so a
  * previous key is a key that will never be asked for again; caching more than

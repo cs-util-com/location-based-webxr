@@ -42,8 +42,8 @@ raster basemap.
 - **The map's four marker colours live in `surface-colours.ts`, not in the stylesheet.** The reported defect (G8) was that the user dot, both fetch outlines and both geo-event markers were one red — a collision that survived because the colours were split between a CSS rule and two TS literals, where nothing could compare them. `marker-palette.test.ts` now asserts they differ, and that only works while there is one definition. `index.html` keeps the parts that really are presentation: the candidates' opacity and the `divIcon` chrome reset.
 - **`clear()` is what a failed refresh calls.** Cells, region outlines and the
   red fetch boxes all describe one specific scored working set; leaving any of
-  them up after that set is gone makes the map assert a state nothing produced,
-  which is the defect round-1 feedback reported. The user marker and the basemap
+  them up after that set is gone makes the map assert a state nothing produced.
+  The user marker and the basemap
   survive: "where the user is" is still true, and the basemap was never a claim
   about scoring.
   - **The geo-event layer is deliberately not in `clear()`** (W2). A geo-event
@@ -56,7 +56,7 @@ raster basemap.
     had thought about it, and the markers survived a failed refresh on a map
     that had been emptied of everything else.
 
-- **2D first, not AR.** §8.4 of the plan: the AR overlay is a gross-failure
+- **2D first, not AR.** The AR overlay is a gross-failure
   detector because OSM footprints carry low-metre absolute error, plausibly
   larger than the fusion error being measured. On a 2D map a mis-scored lawn is
   unambiguously a scoring fact rather than a pose question.

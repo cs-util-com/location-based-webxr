@@ -531,9 +531,9 @@ describe("the fetch set follows the ring being scored (W4, finding N1)", () => {
 });
 
 /**
- * WHY THIS TEST MATTERS (round 9 §6a). The geo-event is the first algorithm that
- * reads the heat field somewhere the user is NOT, and the ordering it needs is
- * the round's central constraint (DEC-R9-4): derive the reachable cells, ensure
+ * WHY THIS TEST MATTERS. The geo-event is the first algorithm that
+ * reads the heat field somewhere the user is NOT, and its ordering is a
+ * central constraint: derive the reachable cells, ensure
  * and pin them, and only then climb — with no I/O once the climb starts, because
  * `acceptTile` deletes chunks regardless of pins.
  *

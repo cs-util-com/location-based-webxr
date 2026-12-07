@@ -1,6 +1,6 @@
 /**
  * Why these tests matter: OsmDemo's worker and the globe's arrival prefetch
- * (round-5 plan 2026-10-01-0945 §3.6) must write the SAME cache, or the
+ * must write the SAME cache, or the
  * prefetch warms a store OsmDemo never reads and the "warm" second visit is
  * silently cold. This module is the one place both build the store and the
  * tile source from, so these tests pin what "the same" means: the same OPFS

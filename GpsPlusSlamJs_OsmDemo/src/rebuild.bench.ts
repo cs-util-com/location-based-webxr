@@ -47,7 +47,7 @@ import type { TransferableMesh } from "./worker/protocol.js";
  * DEC-K1 raised the radius and this file would have reported two identical
  * numbers, which reads as "the extra rings were free". A benchmark that cannot
  * see the change it is quoted for is worse than none, because the number gets
- * believed. Caught by the cold review of that plan. An earlier iteration measured
+ * believed. An earlier iteration measured
  * `regions/` over the 931-cell radius-2 disk that the existing benches use and
  * got a third of the true cost, which is the mistake this file exists not to
  * repeat.

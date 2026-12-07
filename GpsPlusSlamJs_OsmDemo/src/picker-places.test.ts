@@ -9,8 +9,7 @@
  * blind spot the corpus was built to close.
  *
  * The rule is REACHABILITY, not membership: a corpus site need not appear in the
- * dropdown (the owner was emphatic that Sylt must not), but it must stay
- * visitable. See the round-7 plan §1 for why those two are separable.
+ * dropdown, but it must stay visitable via `?site=<id>`.
  */
 
 import { describe, expect, it } from "vitest";

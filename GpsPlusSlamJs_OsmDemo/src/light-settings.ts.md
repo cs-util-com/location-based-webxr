@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The light settings the owner tunes in OsmDemo's light dialog (plan
-the osm demo light settings dialog plan):
+The light settings tuned in OsmDemo's light dialog:
 
 - the noon surface gain's ramp (maximum, start and full elevation);
 - the sky light on buildings;
@@ -49,7 +48,7 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
 - `serializeLightSettings(settings, defaults = DEFAULT_LIGHT_SETTINGS)`: the
   `?light=` value with only the fields that differ from `defaults`, or
   `null` at them (the URL stays clean). Keyed, so an old link keeps every
-  value it states after a new field or new defaults (plan §7); what it
+  value it states after a new field or new defaults; what it
   leaves out follows the defaults.
 - `skyBalanceOf(settings)`: the sky balance's gain (`skyBalanceGain`), or
   `null` at a* 0 and b* 0; the view hands it to `AtmosphereRig.setSkyBalance`.
@@ -93,7 +92,7 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
   refused settings had applied) and returns the fallback. An error from
   the fallback itself is not caught: the defaults are held valid by tests.
 - The adaptation's range is 0.5-1: measured, lowering it barely changes
-  noon and mostly darkens dawn and dusk (plan §8).
+  noon and mostly darkens dawn and dusk.
 - `describeLightSettings(settings)`: the Copy line, e.g.
   `light: gain 1.8 (20° to 45°), sky light 1.3, adaptation 0.6, EV -2.5,
 haze 45 km from 0.66 of the draw distance`.

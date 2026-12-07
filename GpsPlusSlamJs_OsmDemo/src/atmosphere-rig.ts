@@ -1,6 +1,6 @@
 /**
  * The desktop view's physical sky, and everything that must agree with it
- * (plan 2026-09-23-0048, M3; replaces `sky-rig.ts`).
+ * (replaces `sky-rig.ts`).
  *
  * ONE OBJECT, because the pieces share one invariant: the visible sky, the
  * sun light, the environment light, the fog colour and the distance haze all
@@ -12,8 +12,7 @@
  *
  * WHAT IT REPLACES AND WHY. `sky-rig.ts` drew three's Preetham `Sky` into a
  * PMREM. Above ~20° of sun its disc overflowed the half-float environment map
- * and every standard material rendered black (private docs, 2026-09-23-0828
- * follow-up), and its fog colour was a constant that matched the sky at one
+ * and every standard material rendered black, and its fog colour was a constant that matched the sky at one
  * time of day. Both are gone with it.
  *
  * THE FALLBACK. A device without float render targets cannot run
@@ -39,8 +38,7 @@ import { type VeilBlend, veilBlendOf } from "./veil-blend.js";
 
 /**
  * The demo's tone mapping, desktop AND AR (one grade; AR imports it):
- * Khronos PBR Neutral since plan 2026-09-23-2149 M3 (DEC-SUN-9; DEC-SUN-11
- * moves AR with it). It replaced ACES Filmic (DEC-R6-4), whose hue shifts
+ * Khronos PBR Neutral (shared with AR). It replaced ACES Filmic, whose hue shifts
  * and heavy shoulder bent both the twilight sky and the data colours;
  * Neutral keeps hues and is near-linear below its compression knee.
  */
@@ -62,9 +60,8 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
 
 /**
  * EV added to the sky's auto-exposure for the natural light (sky, sun,
- * environment). −2.75 under Khronos Neutral (plan 2026-09-23-2149 M3,
- * §10-§10.1): this is a DATA view, and DEC-R4-5 requires the heat ramp to
- * stay the loudest thing on screen, but a darker backdrop ALWAYS raises that
+ * environment). −2.75 under Khronos Neutral: this is a DATA view, where
+ * the heat ramp must stay the loudest thing on screen, but a darker backdrop ALWAYS raises that
  * margin, so the EV is bounded from both sides:
  * - the heat grid's margin (bound 5; plain / default ground, 7 e2e sun
  *   points; the JUNE noon, the highest sun, always binds):
@@ -78,9 +75,8 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  *   renders a grey below 0.08 as 6.25x²).
  * −2.75 is the brightest EV that passes the margin bound, with the lit city
  * about 25 % darker than the approved look; the e2e sweep holds the lit city
- * to at least half that look at every sun point. DEC-SUN-10's 150 % margin
- * could only be met by blacking out the city (−4.5), so it is an open
- * question for the owner (plan §10.1), not applied.
+ * to at least half that look at every sun point. A 150 % margin
+ * could only be met by blacking out the city (−4.5), so it is not applied.
  *
  * UNDER ACES (the grade until M3; e2e `heat ramp stays the loudest thing`,
  * 2026-09-23), the
@@ -96,10 +92,10 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  * brightness, so a brighter backdrop out-shouts the data. −2 kept ≥ 148 %
  * of the bound at every sun the old day reached.
  *
- * −3.15 IS THE OWNER'S PICK from the light dialog (plan 2026-09-24-2140
- * §13-§15, DEC-LIGHT-9), shipped with {@link NATURAL_LIGHT_ADAPTATION},
+ * −3.15 is the shipped pick from the light dialog, shipped with
+ * {@link NATURAL_LIGHT_ADAPTATION},
  * {@link BUILDING_SKY_LIGHT} and {@link NOON_SURFACE_GAIN}; the four were
- * measured together at every DEC-R4-5 sun point (lowest margin 6.08, the
+ * measured together at every sun point (lowest margin 6.08, the
  * 3.6° morning 17.6 against its lit-city floor of 16.8).
  */
 export const NATURAL_LIGHT_COMPENSATION_EV = -3.15;
@@ -109,7 +105,7 @@ export const NATURAL_LIGHT_COMPENSATION_EV = -3.15;
  * acts almost only below the reference light, so it sets how dark dawn,
  * dusk and twilight get and barely moves noon. 0.83 lifts the 3.6° morning
  * over its lit-city floor with 0.8 to spare (0.82 passed by 0.3, inside the
- * run-to-run drift): plan 2026-09-24-2140 §15, DEC-LIGHT-10.
+ * run-to-run drift).
  */
 export const NATURAL_LIGHT_ADAPTATION = 0.83;
 
@@ -173,15 +169,13 @@ export const HAZE_RIM_INNER_RATIO = 0.6;
 
 /**
  * The sky's cloud cover, 0…1 (the share of the sky clouded): the look-dev
- * page's golden-hour preset. OsmDemo adopted the physical sky without its
- * clouds (cover 0) until the owner's first look at the r718 preview asked
- * for them (plan 2026-09-24-0706). DEC-R4-5's margin and the lit-city floor
- * are measured with them on.
+ * page's golden-hour preset. The heat-ramp margin and the lit-city floor
+ * are measured with clouds on.
  */
 export const CLOUD_COVER = 0.25;
 
 /**
- * The noon brightening (plan 2026-09-24-0901): the colour factor of the
+ * The noon brightening: the colour factor of the
  * building and road materials, 1 up to `fromDeg` of sun, rising linearly to
  * `max` at `fullDeg` and constant above. Those surfaces are nearly grey, so
  * the lift adds brightness without the colour that competes with the heat
@@ -491,10 +485,10 @@ export class AtmosphereRig {
   }
 
   /**
-   * The exposure the light dialog tunes (plan 2026-09-24-2140): the EV on top
+   * The exposure the light dialog tunes: the EV on top
    * of the auto-exposure and its adaptation. Re-derives every COPY of the
    * sky's exposure (the sun light, the fog colour, the haze), which a change
-   * on the sky alone would leave stale until the sun moved (review H1). On
+   * on the sky alone would leave stale until the sun moved. On
    * the fallback it re-derives the fallback's lights. Validated before any
    * change.
    *

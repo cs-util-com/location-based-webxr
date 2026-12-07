@@ -20,9 +20,8 @@
  *
  * The margin was never the problem. A relative wall-clock claim cannot live in a
  * correctness gate: a gate that must be green to commit is the worst place for a
- * load-sensitive measurement, because it fires under contention — which is
- * exactly when the session-end cascade and CI run. See
- * the wall clock assertions in the unit gate followup.
+ * load-sensitive measurement, because it fires under contention - which is
+ * exactly when the session-end cascade and CI run.
  *
  * **What the gate kept**, in `refresh-payload.test.ts`: that the packed form
  * still describes every cell it was given, which is machine-independent, plus

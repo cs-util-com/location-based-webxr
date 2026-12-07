@@ -69,8 +69,8 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
   woods: 0,
   furniture: 0,
   poi: 0,
-  // The land-use tint is drawn INSIDE the ground's own shader (the owner put
-  // its switch in the layer list, city objects plan Q6), so there is no second
+  // The land-use tint is drawn INSIDE the ground's own shader (even though
+  // its switch sits in the layer list), so there is no second
   // surface to separate from it.
   tint: 0,
   // `underground` is BELOW the ground rather than on it, so it has no place

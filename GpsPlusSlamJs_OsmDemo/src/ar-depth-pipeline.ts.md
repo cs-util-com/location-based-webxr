@@ -37,7 +37,7 @@ tracking-reset hygiene rule needs.
   tied to the same ≥2 noise floor the queries use (mirroring the Recorder's
   wiring): a voxel solid enough to count cannot be erased by one deeper
   reading.
-- **Direct wiring, no store hop** (plan §2.6): the Recorder routes samples
+- **Direct wiring, no store hop**: the Recorder routes samples
   through `recording/recordDepthSample` because it persists them; this demo
   records nothing, so folding in the capture callback avoids dev-mode
   serializable/immutable store checks on 576-point payloads at ~5 Hz.
@@ -64,8 +64,8 @@ tracking-reset hygiene rule needs.
   is simply: with depth sensing on, confirm no clip/fog anomaly — the far
   fog wall sits at 1000 m and the city does not clip at 200 m.
 - **Real depth quality**: the synthetic tests use exact unprojections; real
-  ARCore depth is noisy, and the fold + floor cadence budget (plan §2.6 perf
-  gate) needs an on-device number.
+  ARCore depth is noisy, and the fold + floor cadence budget needs an on-device
+  number.
 - Headless e2e cannot enter AR at all, so the whole capture path is
   unit-tested (`ar-depth-pipeline.test.ts`, `ar-mode.depth-wiring.test.ts`)
   and field-verified, never e2e-verified.

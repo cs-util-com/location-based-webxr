@@ -200,8 +200,7 @@ export interface DemoPipelineOptions {
    * convenience. `OverpassSource` and `CachingSource` both take one precisely
    * so a test can make exactly one stage expensive and assert the others are
    * zero; without it here, `scoreMs` and `deriveMs` could be swapped and every
-   * test stayed green. The plan mandates that test (§5) and it could not be
-   * written against a hard-wired clock.
+   * test stayed green. Injecting the clock makes that attribution test possible.
    */
   readonly monotonicNow?: () => number;
   /**
@@ -218,8 +217,7 @@ export interface DemoPipelineOptions {
    * `derive-growth.test.ts` walks until eviction starts and asserts the derive
    * cost plateaus with the retained set, which at the production cap needs
    * 2.6 km of walking and ~15 s of gate time. A smaller cap reaches the same
-   * plateau in a few steps. The full-scale figures are recorded in the AR
-   * milestone-4 findings doc.
+   * plateau in a few steps.
    */
   readonly maxChunks?: number;
 }
@@ -946,7 +944,7 @@ export class DemoPipeline {
   }
 
   /**
-   * The geo-event for a moment and a place (round 9 §6a).
+   * The geo-event for a moment and a place.
    *
    * THIS METHOD IS THE ORDERING, and the ordering is the round's central
    * constraint. DEC-R9-4 requires every device to compute the same event

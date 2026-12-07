@@ -129,7 +129,7 @@ export function rowLabel(kind: string): string {
 /**
  * Takes a `MeshData` rather than a `PoiModel`, because a variant is not one.
  *
- * Carries the per-face colours through when the mesh has them (§4's painting),
+ * Carries the per-face colours through when the mesh has them,
  * so a variant that paints its parts reads here the way it will in the demo.
  */
 function geometryFor(mesh: MeshData): THREE.BufferGeometry {

@@ -1,7 +1,7 @@
 /**
- * The affordance grid's look presets (§3, DEC-R6-9/10/22).
+ * The affordance grid's look presets.
  *
- * WHY THESE TESTS MATTER. The presets are the whole of §3 — a structured
+ * WHY THESE TESTS MATTER. The presets are a structured
  * experiment rather than a feature — so the properties worth pinning are the
  * ones that keep the experiment honest rather than any particular look:
  *
@@ -79,9 +79,9 @@ describe("the preset table", () => {
   });
 
   it("keeps the default the shipped look, not an experiment", () => {
-    // DEC-R6-22: the losing branches are not deleted until §6 has landed,
-    // because two axes are premised on the wider heat radius. Until then the
-    // default must stay the thing that was reviewed.
+    // The losing branches stay alive until the wider heat radius lands,
+    // because two axes are premised on it. Until then the
+    // default must stay the shipped look.
     const shipped = cellPreset(DEFAULT_CELL_PRESET);
     expect(shipped.opacity).toBe(0.8);
     expect(shipped.extrude).toBe(false);

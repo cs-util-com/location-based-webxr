@@ -1,5 +1,5 @@
 /**
- * The view half of §4a: per-instance yaw and scale reach the instance matrix.
+ * Per-instance POI yaw and scale reach the instance matrix.
  *
  * WHY THESE TESTS MATTER. `poi.ts` computes a yaw per marker, but a value that
  * never reaches `InstancedMesh.setMatrixAt` changes nothing on screen — and
@@ -92,9 +92,9 @@ function heightOf(mesh: THREE.InstancedMesh, index: number): number {
   return p.y;
 }
 
-describe("POI instance transforms carry the jitter (§4a)", () => {
+describe("POI instance transforms carry the jitter", () => {
   it("applies the marker's yaw to its instance matrix", () => {
-    // The whole point of §4a. Before it this was `makeTranslation`, so every
+    // Before this, `makeTranslation` was used, so every
     // bench in the city faced identical north however the placement varied.
     const meshes = meshWith([
       marker({ kind: "amenity=bench", rotationY: Math.PI / 2 }),

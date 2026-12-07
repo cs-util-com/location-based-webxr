@@ -1,8 +1,8 @@
 /**
  * `SceneContent` — the AR attachment seam, pinned before AR exists.
  *
- * Why this test matters: milestone 0 of the AR plan is "prove the seam without
- * AR", and the thing that has to be true is narrow and easy to break — **the
+ * Why this test matters: the AR attachment seam must be proved without AR,
+ * and the thing that has to be true is narrow and easy to break - **the
  * world content moves to a new parent AS ONE SUBTREE, carrying its children.**
  * AR mode reparents this under the framework's scene root, where the GPS-world
  * frame lives; anything a future edit attaches to `BuildingView`'s own scene
@@ -38,12 +38,10 @@ const named = (name: string): THREE.Object3D => {
  * the GPS-world frame in NUE — X=North, Y=Up, Z=East
  * (`ar-scene-hierarchy.ts`, and `gpsMath.ts` returns `[north, up, east]`).
  *
- * Those are not the same frame. Plan §2.2 says so in capitals — "AXIS MAPPING
- * IS REAL WORK AND MUST NOT BE ASSUMED" — and the milestone-0 commit
- * nevertheless documented the opposite in three places, which would have sent
- * M1 to render the city 90° off while telling the implementer not to look.
+ * Those are not the same frame: axis mapping must be stated, tested and
+ * derived once, otherwise the city renders 90° off.
  *
- * These tests are the "stated, tested, derived once" §2.2 asks for.
+ * These tests pin that single derivation.
  */
 describe("the demo frame is NOT the GPS-world frame, and the seam converts", () => {
   /** A point 10 m North in the demo's own scene axes: north is −z. */

@@ -85,7 +85,7 @@ interface RefreshWorker {
        * cannot distinguish an ellipsoidal field from a window-centre one.
        */
       geoidUndulationM?: number;
-      /** The colour scheme's name (colour schemes plan 2026-11-10-0841). */
+      /** The colour scheme's name. */
       colourScheme?: string;
       /** The build key of the full mesh the page draws; see `protocol.ts`. */
       drawnBuildKey?: string;
@@ -170,9 +170,8 @@ export interface RefreshCycleOptions extends StoreAccess {
    */
   readonly geoidUndulationM?: () => number | undefined;
   /**
-   * The colour scheme the build must use, read at POST time like the datum
-   * (colour schemes plan 2026-11-10-0841 section 4.4): the page answers the
-   * default while AR runs (D9) whatever is chosen, so the choice and the link
+   * The colour scheme the build must use, read at POST time like the datum:
+   * the page answers the default while AR runs whatever is chosen, so the choice and the link
    * stay untouched and AR's own passes are the rebuilds. Omitted sends none,
    * which the worker reads as the default.
    */
@@ -385,7 +384,7 @@ export function createRefreshCycle(
       // "the `fetchStarted` dispatch and its subscriber renders".
       //
       // A synchronous store dispatch with subscriber renders behind it is
-      // EXACTLY the page-side stage this summary exists to make visible, and it
+      // EXACTLY the page-side stage that this click metric exists to make visible, and it
       // was the one page-side stage the docs named by hand while measuring none
       // of it. Since `pageResidualMs` is the only clock in the instrument that
       // can ever see page time — the per-ring algebra cancels it — an unmeasured

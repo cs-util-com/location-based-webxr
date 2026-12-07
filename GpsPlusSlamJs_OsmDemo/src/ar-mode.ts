@@ -201,8 +201,7 @@ export interface ArModeDeps {
    * that reaches an engaged state does so by walking.
    *
    * **Its ABSENCE is also a measurement**: a session where this never fires
-   * says the estimator never engaged, which is the outcome that followup
-   * considers most likely.
+   * says the estimator never engaged while standing still.
    *
    * Optional, so a caller that does not want to say anything is unchanged.
    */
@@ -304,7 +303,7 @@ export interface ArModeDeps {
     | "fixAgeMs"
   >;
   /**
-   * The automatic elevation offset (plan §2.6). **Presence IS the switch**:
+   * The automatic elevation offset. **Presence IS the switch**:
    * `main.ts` omits the whole group when the URL kill switch
    * (`?autoElevation=off`) is set, and with it absent this module requests no
    * depth sensing, builds no grid and ticks no estimator — the session is
@@ -323,7 +322,7 @@ export interface ArModeDeps {
       }
     | undefined;
   /**
-   * The AR sun shadow prototype (`?sunShadow=1`, plan 2026-09-23-2343 M3):
+   * The AR sun shadow prototype (`?sunShadow=1`):
    * a virtual shadow of a test pole and the quest beacons, in the real sun's
    * direction, on the floor estimate. **Absent or false leaves the session
    * as it was.** It needs `autoElevation` (the floor estimate and the gated
@@ -648,8 +647,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
       {
         tracking: {
           store: deps.store,
-          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN (2026-08-14 AR
-          // review, F4). The framework calls this on a `lost → tracking`
+          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN. The framework calls this on a `lost → tracking`
           // transition that reset the origin; with no callback the payload is
           // dropped and every pre-restart odometry position stays in a frame
           // that no longer exists, so the solve mixes two incompatible frames.
@@ -659,7 +657,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
           // and its failure mode is the worst kind: the city jumps once and
           // never re-converges, which reads exactly like a broken fusion.
           //
-          // THE GRID IS CLEARED IN THE SAME BREATH (plan §2.4): its cells are
+          // THE GRID IS CLEARED IN THE SAME BREATH: its cells are
           // measured in the frame that just died, and stale cells produce a
           // plausible-looking WRONG floor inside the estimator's acceptance
           // band. THE ESTIMATOR IS RESET IN THE SAME BREATH TOO (cold-review
@@ -673,7 +671,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
             deps.store.dispatch(odometryTrackingRestarted(payload));
           },
         },
-        // DIRECT FOLD, NO STORE HOP (plan §2.6): the demo records nothing, so
+        // DIRECT FOLD, NO STORE HOP: the demo records nothing, so
         // routing 576-point payloads through Redux at ~5 Hz would buy only
         // dev-mode serializability checks. Present only with the pipeline —
         // the framework creates its DepthSampler from this group's presence.
@@ -802,7 +800,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
         up: geometricOffset.up + offsetM,
       });
     };
-    // ONE CHANNEL, TWO CONTRIBUTORS (plan §2.6): the automatic offset and the
+    // ONE CHANNEL, TWO CONTRIBUTORS: the automatic offset and the
     // manual trim share the nudge's `applyElevation` path, composed here and
     // nowhere else. A null auto contributes ZERO, so with the estimator cold
     // or the kill switch set the buttons behave exactly as they always did —
@@ -1066,7 +1064,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
 
     // M2. Clears the background so the passthrough shows, widens the depth budget
     // to 0.5 / 1000, adds fog ending exactly at that far plane, matches the demo's
-    // grading (Khronos Neutral since plan 2026-09-23-2149 M3), and pointedly
+    // grading (Khronos Neutral), and pointedly
     // does NOT set an environment map.
     //
     // THE RENDERER IS NOT IN THE GUARD ABOVE, deliberately: a missing camera
@@ -1115,7 +1113,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
     // A single `1/dt` spikes routinely on a phone — GC, a worker message, the
     // terrain field landing — so at 2 Hz the readout would flicker between 60 and
     // 22 with no way to tell a sustained drop from a hiccup. Counting frames and
-    // dividing by elapsed time is what makes the number answer §4's question.
+    // dividing by elapsed time distinguishes sustained drops from hiccups.
     // WHAT `createSceneHierarchy` LEAVES THE MATRIX AT until the fusion writes an
     // alignment. Cloned from the instance rather than built from a `THREE.Matrix4`
     // import: this module deliberately imports no three.js, and taken once here it
@@ -1373,7 +1371,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
         // — a session entered thirty seconds after load sees its first frame at
         // `elapsed ~= 30`, and an unsubtracted stamp would report a number that
         // grows with how long the tab has been open. Same trap the fps sampler
-        // and the descent clock both document.
+        // and the descent clock both note.
         if (latestAuto.engaged && !estimateEngagedReported) {
           estimateEngagedReported = true;
           deps.onEstimateEngaged?.(elapsed - (firstFrameS ?? elapsed));
@@ -1597,7 +1595,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
                   },
             fps,
             sunShadowLine,
-            // THE VERTICAL TERM §4 PREDICTS WILL JUMP. `arWorldGroup.matrix` is
+            // THE VERTICAL BASELINE TERM. `arWorldGroup.matrix` is
             // written directly by the alignment binding with `matrixAutoUpdate =
             // false`, so element 13 is the live baseline rather than a stale copy.
             //

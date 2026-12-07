@@ -87,8 +87,8 @@ describe("the sign of the auto offset (the fieldMatchesArDatum of this feature)"
   //     by `offset = (baselineY + floorYar) − terrain`: floor ABOVE the DEM
   //     surface ⇒ positive ⇒ the city RISES.
   //
-  // The estimator stores the baseline-free part (`floorYar − terrain`, §2.3
-  // decomposition — a baseline jump must move camera and content together
+  // The estimator stores the baseline-free part (`floorYar − terrain`,
+  // because a baseline jump must move camera and content together
   // instantly, not replay through the smoother), so the composed value this
   // module publishes is `baselineY + estimator.offsetM`.
   it("raises the city when the measured floor is ABOVE the DEM surface", () => {
@@ -155,7 +155,7 @@ describe("the sign of the auto offset (the fieldMatchesArDatum of this feature)"
 
 describe("what feeds the estimator", () => {
   it("samples the DEM at each hit's OWN position, in the anchor's ENU frame", () => {
-    // Slope-correct sampling (plan §2.4): on a hillside "the floor height" is
+    // Slope-correct sampling: on a hillside "the floor height" is
     // position-dependent, so each floor hit must be paired with the terrain at
     // ITS OWN horizontal position — never with one lookup at the camera. The
     // stub records every query; the queries must span the plate rather than

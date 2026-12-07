@@ -81,7 +81,7 @@ deviceClass)`: the tier in effect through the framework's
   `effectiveShadowTier` (`auto` takes the device class's tier, which may be
   `off`). The rule is the framework's; the slice is the demo's.
 
-## The colour scheme (colour schemes plan 2026-11-10-0841 section 4.4)
+## The colour scheme
 
 - `DemoRootState.colourScheme` - the chosen scheme, a demo-owned reducer beside
   the framework's `osmView` (the framework is published and must not name the

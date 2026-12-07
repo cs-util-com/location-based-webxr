@@ -6,7 +6,7 @@
  * control is a div, a click handler and two listeners rather than a plugin.
  *
  * All the decisions live in the framework's `utils/locate-state.ts` (shared
- * with the globe lab's pin since round-2 plan 2026-09-26-2055 M3g)
+ * with the globe lab's pin)
  * and are tested there without a browser. This file is the DOM and the
  * Leaflet wiring.
  *
@@ -26,9 +26,9 @@ export interface LocateControlOptions {
   /**
    * Called with the fix. The caller decides what a new position means.
    *
-   * `accuracyM` is the browser's reported horizontal accuracy — §4 predicts
-   * this, not rendering, is the binding constraint on whether AR "feels right",
-   * so milestone 4 puts it on screen rather than leaving it to be guessed at.
+   * `accuracyM` is the browser's reported horizontal accuracy - fix quality is
+   * often the binding constraint on whether AR feels right, so the HUD puts it
+   * on screen rather than leaving it to be guessed at.
    * Leaflet forwards it as `event.accuracy`; `undefined` when it is absent.
    */
   readonly onLocated: (position: LocatedFix) => void;
@@ -106,7 +106,7 @@ export class LocateControl {
 
     this.button = document.createElement("button");
     this.button.type = "button";
-    // the design system's locate atom beside the hook (adoption plan M6c)
+    // the design system's locate atom beside the hook
     this.button.className = "locate-button btn btn--icon btn--locate";
     // A SQUARE ICON BUTTON (DEC-R2-3), not a text label. The old button's width
     // swung from "my location" to "location permission denied", which is both
@@ -162,7 +162,7 @@ export class LocateControl {
         lat: event.latlng.lat,
         lng: event.latlng.lng,
         accuracyM: Number.isFinite(event.accuracy) ? event.accuracy : undefined,
-        // THE WHOLE FIX, not just the horizontal part (2026-08-14 AR review).
+        // THE WHOLE FIX, not just the horizontal part.
         // These were dropped here, and dropping them is why the vertical solve
         // could never work: `applyAltitudeOverride` fits `ref[1] - odom[1]`
         // weighted by `altitudeAccuracy`, so without either field
@@ -244,7 +244,7 @@ export class LocateControl {
    * roughly 1 Hz; the demo's scoring pass takes 15–90 s and `refresh` is
    * `latestOnly`, so acting on every fix aborts every run and nothing ever
    * publishes. `ar-walk-controller.ts` is what makes this safe to turn on, and
-   * turning it on without that controller is the starvation bug in §2.6.
+   * turning it on without that controller starves the refresh cycle.
    *
    * Idempotent, and does NOT touch the button's state: this is a background
    * follow, not a user-initiated action, so a pulsing "locating" pin for the

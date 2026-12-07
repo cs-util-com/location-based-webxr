@@ -46,7 +46,7 @@ import * as THREE from "three";
 import { TONE_MAPPING, TONE_MAPPING_EXPOSURE } from "./atmosphere-rig.js";
 
 /**
- * The AR camera's depth budget, metres — plan §2.3.
+ * The AR camera's depth budget, metres.
  *
  * **The framework's own are `0.01 / 200` and module-private**, but `getCamera()`
  * returns the live camera and `WebXRManager.updateCamera` reads `camera.near`
@@ -72,9 +72,8 @@ export const AR_CAMERA_FAR_M = 1000;
 /**
  * Where the AR fade STARTS, metres. Where it ends is `AR_CAMERA_FAR_M`.
  *
- * **THERE IS NO SEPARATE FOG-FAR CONSTANT, and that is the §2.3 invariant
- * expressed structurally** ("AR mode needs its own fog matched to its own far
- * plane"). three's linear fog uses `-mvPosition.z`, the same axis the
+ * **THERE IS NO SEPARATE FOG-FAR CONSTANT**: AR mode needs its own fog
+ * matched to its own far plane. three's linear fog uses `-mvPosition.z`, the same axis the
  * projection clips on, so at `far` the fog factor is exactly 1 and the clip is
  * invisible. Both ways of breaking that are real: a fog ending short of the
  * clip has every building in the gap transformed, rasterised and shaded to
@@ -135,8 +134,7 @@ const AR_FOG_COLOUR = 0x9aa3b8;
  * Matched rather than re-tuned: the point of AR mode is the same city seen from
  * inside, and a second grade would be a second source of truth for a look the
  * owner judges on a phone. So both come from `atmosphere-rig.ts`: Khronos
- * Neutral at 0.5 / 0.6 since plan 2026-09-23-2149 M3 (DEC-SUN-11, AR follows
- * the desktop grade; it was ACES at 0.5 before).
+ * Neutral at 0.5 / 0.6 (matching the desktop grade; ACES at 0.5 before).
  */
 const AR_TONE_MAPPING = TONE_MAPPING;
 const AR_TONE_MAPPING_EXPOSURE = TONE_MAPPING_EXPOSURE;
@@ -159,8 +157,8 @@ export type RestoreArEnvironment = () => void;
  *
  * Touches `scene.background`, `scene.fog`, the camera's `near`/`far`, and the
  * renderer's tone mapping — and asserts `scene.environment` stays clear. The
- * framework's lights are left exactly as they are: AR uses them by decision
- * (plan §2.8), and re-lighting here would fight the framework and create a
+ * framework's lights are left exactly as they are: AR uses them directly,
+ * and re-lighting here would fight the framework and create a
  * second source of truth for what the desktop view has to be restored to.
  *
  * The framework objects are PARAMETERS rather than `getScene()`/`getCamera()`
@@ -172,7 +170,7 @@ export type RestoreArEnvironment = () => void;
  *   point: without a camera the planes are wrong and the city clips at 200 m,
  *   while without the renderer the city merely looks over-exposed. One is a
  *   broken session, the other is a worse-looking one.
- * @param haze the desktop view's distance haze (plan 2026-09-23-0048, M3),
+ * @param haze the desktop view's distance haze,
  *   put on three's stock fog for the session: it reads the DESKTOP sky in its
  *   view direction, and in AR there is no sky behind the city. The mode it
  *   had is restored.

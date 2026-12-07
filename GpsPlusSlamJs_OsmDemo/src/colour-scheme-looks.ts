@@ -1,7 +1,6 @@
 /**
- * The colour schemes beside today's look (colour schemes plan
- * 2026-11-10-0841, section 4.5, D5): drafts the owner rates on the phone and
- * the session tunes. Each is a spread of the default with its overrides, so a
+ * The colour schemes beside today's look: drafts rated on the phone and
+ * tuned per look. Each is a spread of the default with its overrides, so a
  * field nobody overrides stays today's.
  *
  * WHY THE MAPS ARE REBUILT FROM THE DEFAULT'S KEYS. The library's validator

@@ -54,8 +54,8 @@ export default defineConfig({
   // measuring the machine. It cost two or three failures per run, a different two
   // or three each time, with every one of them passing standalone.
   //
-  // RAISED 90 s -> 120 s BY §2, and the reason is worth recording because it
-  // reads like slack for slow code and is not. The slope treatment (DEC-R6-5)
+  // RAISED 90 s -> 120 s when the slope shader landed, and the reason is worth recording because it
+  // reads like slack for slow code and is not. The slope treatment
   // adds per-fragment work — `fwidth`, an aspect tint and a rim term — to the
   // DEFAULT ground, which is a 4.8 km plane with heavy overdraw at grazing
   // angles. Measured effect on this suite: **5.5 min -> 8.3 min**, and two tests
@@ -85,10 +85,10 @@ export default defineConfig({
   //   anything the app asserts.
   //
   // **What this raise buys and what it hides.** It buys a gate that goes green
-  // often enough to be usable while §4's model rebuild lands, which is why it
-  // was taken. It hides the trend: the budget went 90 -> 120 in §2 and now
-  // 120 -> 180, while the honest instrument — F39's frame-ms readout on a real
-  // device — has still never been taken. **If a third raise is ever proposed,
+  // often enough to be usable, which is why it
+  // was taken. It hides the trend: the budget went 90 -> 120 and now
+  // 120 -> 180, while the honest instrument - a frame-ms readout on a real
+  // device - has still never been taken. **If a third raise is ever proposed,
   // that is the signal to fix the suite instead.**
   timeout: 180_000,
   fullyParallel: true,

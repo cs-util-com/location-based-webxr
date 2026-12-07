@@ -45,10 +45,8 @@
       written by `pnpm run vendor` there and held byte-identical by
       tests/repo-config/design-css-copies.test.js - never edit it here. It
       is linked before the <style> block so its @layer order is fixed first;
-      the rules below are unlayered and therefore win every conflict (the
-      adoption plan's L1 contract) - adopting an atom means deleting the rule
-      here. Adoption plan M6a: the copy lands with three pins (below) and
-      nothing visible moves; M6b restyles the AR HUD, M6c the 2D chrome.
+      the rules below are unlayered and therefore win every conflict -
+      adopting an atom means deleting the rule here.
     -->
     <link rel="stylesheet" href="/design.css" />
     <style>
@@ -76,7 +74,7 @@
         --hud-well: rgb(14 17 26 / 90%);
         --hud-font: corbel, "Segoe UI", system-ui, sans-serif;
       }
-      /* PINS until the restyle (adoption plan M6a, DEC-L2-8's rule): the
+      /* PINS until the restyle: the
          three places design.css's reset and base layers landed where this
          page left a browser default, measured with `pnpm run leaks` -
          everything else on the list was font: inherit on checkboxes and
@@ -235,7 +233,7 @@
         pointer-events: none;
       }
 
-      /* THE AR HUD WEARS THE DESIGN SYSTEM (adoption plan M6b). Its visual
+      /* THE AR HUD WEARS THE DESIGN SYSTEM. Its visual
          rules are gone: ar-hud.ts, ar-mode.ts, ar-elevation-control.ts,
          ar-experiment-panel.ts, ar-compass-control.ts and ar-toast.ts put
          the atoms and the hud-* compositions from design.css beside their
@@ -334,7 +332,7 @@
       #details[hidden] {
         display: none;
       }
-      /* THE LIGHT DIALOG (plan 2026-09-24-2140): in the right slot below the
+      /* THE LIGHT DIALOG: in the right slot below the
          command bar, stacked over the settings drawer it is opened from and
          over the details panel; its back arrow, Close button and Escape
          close it and leave the drawer as it was. */
@@ -848,7 +846,7 @@
         pointer-events: none;
       }
 
-      /* THE 2D CHROME'S LIGHT PASS (adoption plan M6c, DEC-L2-14): the
+      /* THE 2D CHROME'S LIGHT PASS: the
          toast, the locate button, this offer card, the AR entry button and
          the three hidden-toggled panels wear the atoms; their look comes
          from design.css and only placement and behaviour stay here. The
@@ -1778,7 +1776,7 @@
             />
             <span id="render-distance-value">draw 2400 m</span>
           </label>
-          <!-- THE REAL SUN (plan 2026-09-23-2149, DEC-SUN-14/15): the date, a
+          <!-- THE REAL SUN: the date, a
                time slider from civil dawn to civil dusk, and the apparent solar
                time. t/T step the time; the date field's own arrows step a day or
                a month. This is the canonical time slider; the bar's quick
@@ -1847,7 +1845,7 @@
            the 3D pane useless on a phone. -->
       <div id="sheet-handle" aria-hidden="true"></div>
       <aside id="details" class="plate prose" hidden></aside>
-      <!-- The keyboard shortcuts, listed by the registry that owns them (§1).
+      <!-- The keyboard shortcuts, listed by the registry that owns them.
            An undocumented hotkey is a feature only its author has, so "?"
            toggles this and it is populated from `hotkeys.bindings()` rather
            than hand-written — a list that can disagree with the bindings is

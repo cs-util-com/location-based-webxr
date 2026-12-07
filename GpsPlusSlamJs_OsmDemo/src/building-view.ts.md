@@ -40,7 +40,7 @@ map scored.
   scene reflection comes from the package's `packInstances`, which is tested where
   it lives.)
 
-- **The light dialog** (plan 2026-09-24-2140): `setLightSettings(settings)`
+- **The light dialog**: `setLightSettings(settings)`
   holds the settings (`light-settings.ts`) and applies them through the sun
   step `setSunAndLight` at the held sun, so the exposure, the haze and its
   veil reach the rig in one `rig.setLight` (the haze's start then
@@ -84,10 +84,9 @@ map scored.
 - **The sun:** `initialSun` (constructor option, the angles the sky is built
   for); every later move is `setSunAndLight`. The view only draws
   the angles it is given; WHERE the sun is (the real sun for a place and a
-  date) is `sun-clock.ts`'s job, owned by `main.ts` (plan 2026-09-23-2149).
+  date) is `sun-clock.ts`'s job, owned by `main.ts`.
   Replaced `setTimeOfDay` / `timeOfDayValue` (the retired plausible day).
-  Each sun change also sets the noon brightening (`surfaceGainAt`, plan
-  2026-09-24-0901), HELD on the view and re-applied after every rebuild,
+  Each sun change also sets the noon brightening (`surfaceGainAt`), HELD on the view and re-applied after every rebuild,
   because new meshes arrive at factor 1.
 
 ## Invariants & assumptions
@@ -219,13 +218,13 @@ map scored.
   stale camera aspect. The observer covers window resize, rotation, the sheet
   drag and (then) the header collapse in one place.
 - **The sky is the framework's physical atmosphere, through
-  [`atmosphere-rig.ts`](atmosphere-rig.ts.md)** (plan 2026-09-23-0048, M3). It
+  [`atmosphere-rig.ts`](atmosphere-rig.ts.md).** It
   owns the visible sky, `scene.environment` (a PMREM bake of the sky), the sun
   light's colour and intensity, the fog colour (the sky's horizon, re-read at
   every sun change) and the physical distance haze, which `prepareFrame`
   re-applies before every render so rebuilt materials and re-assigned
   `onBeforeCompile` installers keep it. Grading: Khronos Neutral at
-  0.5 / 0.6 since plan 2026-09-23-2149 M3 (ACES at 0.5 before); the sky's
+  0.5 / 0.6 (ACES at 0.5 before); the sky's
   natural light gets −3.15 EV with adaptation 0.83 (the owner's light
   defaults, DEC-LIGHT-9/10), a data view measured against both DEC-R4-5's
   margin and the lit city's brightness (`atmosphere-rig.ts`), the fixed ambient light is gone,
@@ -277,7 +276,7 @@ map scored.
     both. Two fetch paths would let a discrepancy be the data rather than the
     geometry.
 - **The package produces buffers; this file makes meshes.** `osm-h3`
-  must not depend on `three` (plan §4.2), so it stops at `Float32Array` /
+  must not depend on `three`, so it stops at `Float32Array` /
   `Uint32Array` and the consumer does the three lines that follow. That split is
   what made moving the build into a worker a small change rather than a rewrite.
 - **Materials are DOUBLE-SIDED on purpose.** A wrongly-wound wall should show up
@@ -300,7 +299,7 @@ map scored.
 - **`guessedHeights` and `approximateRoofs` are surfaced.** They are the mesh
   layer's two honesty flags and this is the only place they become visible —
   which is how the census figures (16 % with `height`, 12 % non-flat roofs) get
-  confirmed on real data rather than quoted. Since the skeleton roof (plan M2)
+  confirmed on real data rather than quoted. With skeleton roofs,
   `approximateRoofs` counts roofs that are NOT the tagged shape over the real
   outline (fallbacks, gambrel and round off a rectangle); a non-rectangular
   footprint alone no longer counts, so the figure dropped (on the 13 corpus
@@ -319,7 +318,7 @@ map scored.
   `updateProjectionMatrix()` on a renderer whose GL context has been released.
   Harmless while nothing calls `dispose()`, but the method exists to be called.
 
-## The AR sun shadow's casting (shadow plan 2026-09-23-2343, M3)
+## The AR sun shadow's casting
 
 - `setArShadowCasting(on)`: a HELD input of the city shadows
   (`city-shadows.ts`), which derive the caster mode from it, the suspended
@@ -534,7 +533,7 @@ affordance slabs in the table while losing to them on screen.
 
 ## `suspend()` / `resume()` — the desktop renderer while AR runs (M5)
 
-**Hidden but resident**, which §3 of the AR plan decided rather than left open.
+**Hidden but resident.**
 The GL context, the compiled programs, the uploaded geometry and every setting
 survive; only the loop and the visibility stop. Two live GL contexts on the
 phone is the accepted cost, and what buys it is an **instant** return to the map
@@ -706,15 +705,14 @@ field ask that raised the default was literally about zooming further out.
   refetch during AR cannot bring them back, and leaving AR shows them again.
 - Pinned by `building-view-content.test.ts` (a source-text test, as the view
   cannot be built in vitest) and `mesh-layers.test.ts` ("showCosmetic").
-- The street furniture is held the same way (toggles plan 2026-11-10-1902
-  T2): `showFurniture(this.group, material === undefined)`, under its own
+- The street furniture is held the same way: `showFurniture(this.group, material === undefined)`, under its own
   `cityLayer` flag because the items are mapped. Hidden, its instanced meshes
   are not rendered, so their 80 m cut does not repack in AR.
   `building-view-ar-hold.test.ts` runs the real `setArShellMaterial` on a
   minimal view: a rebuild's new furniture is hidden once the hold is
   re-applied, and shown again on leaving AR.
 
-## Land-use tint and scheme ground colours (colour schemes plan 2026-11-10-0841 S3)
+## Land-use tint and scheme ground colours
 
 - `render(mesh)` hands `mesh.groundTint` to a `land-use-tint.ts` control on
   the lit ground material (every build, so a build without one drops it).

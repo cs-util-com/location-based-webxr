@@ -271,8 +271,7 @@ describe("drawMeshLayers — what reaches the scene", () => {
 
   it("paints the plates in the context's colour, today's when it names none", () => {
     // Why this test matters: the plates follow the scheme of the mesh being
-    // drawn (colour schemes plan 2026-11-10-0841); a context without one must
-    // keep today's colour, which the e2e gates were measured with.
+    // drawn; a context without one must keep today's colour, which the e2e gates were measured with.
     const platesOnly = {
       ...ALL_ON,
       buildings: false,
@@ -1051,7 +1050,7 @@ describe("region slabs carry their identity into the scene", () => {
   });
 });
 
-describe("applyBuildingSkyLight (light dialog, plan 2026-09-24-2140)", () => {
+describe("applyBuildingSkyLight (light dialog)", () => {
   // WHY (cold review B1, M0 spike): three overwrites a material's
   // envMapIntensity with the scene's environmentIntensity whenever the
   // material has no envMap of its own, so a multiplier alone does nothing.
@@ -1132,7 +1131,7 @@ describe("applyBuildingSkyLight (light dialog, plan 2026-09-24-2140)", () => {
   });
 });
 
-describe("applySurfaceGain — the noon brightening (plan 2026-09-24-0901)", () => {
+describe("applySurfaceGain - the noon brightening", () => {
   // WHY: buildings and roads are nearly grey, so brightening them lifts a
   // dark noon without adding the colour that would compete with the heat grid
   // (measured: the June noon's DEC-R4-5 margin unchanged at x1.6, while an
@@ -1182,8 +1181,8 @@ describe("applySurfaceGain — the noon brightening (plan 2026-09-24-0901)", () 
 });
 
 /**
- * WHY THESE TESTS MATTER (city objects plan 2026-11-07-2315 M2a). The woods
- * are invented trees, and the owner wanted them ON by default but switchable:
+ * WHY THESE TESTS MATTER. The woods
+ * are invented trees, on by default and switchable:
  * the `woods` row must draw exactly the cosmetic placements, flagged
  * `userData.cosmetic` so AR and picking can tell them from mapped trees, and
  * switching it off must remove them while the mapped trees stay.

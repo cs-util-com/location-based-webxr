@@ -199,7 +199,7 @@ describe("parseLightSettings and serializeLightSettings", () => {
 
   // WHY: a shared link with a typo must still open the page, falling back
   // per field, never throwing and never taking an out-of-range value. Keys,
-  // not positions (plan §7): a link that sets only the gain keeps meaning
+  // not positions: a link that sets only the gain keeps meaning
   // exactly that after a new field or new defaults.
   it("falls back per field on bad values, and on a ramp that does not rise", () => {
     const d = DEFAULT_LIGHT_SETTINGS;

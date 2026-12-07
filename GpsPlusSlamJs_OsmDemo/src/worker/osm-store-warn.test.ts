@@ -1,7 +1,7 @@
 /**
  * Why these tests matter: the framework's OPFS store stopped importing the
- * logger so it can load in the design system's no-build labs (round-5 plan
- * 2026-10-01-0945 §3.6), and now warns through whatever its constructor is
+ * logger so it can load in the design system's no-build labs,
+ * and now warns through whatever its constructor is
  * given, `console.warn` by default. OsmDemo's worker must keep its store
  * failures on the framework logger (its log buffer, and an error report
  * when the app starts error reporting), and

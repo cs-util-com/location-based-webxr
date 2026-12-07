@@ -63,7 +63,7 @@ None. Entry point only, loaded by `index.html`.
   when the DEM is usable; `terrain` and `arUndulationM` are read per call from
   the same closure pattern as `liveMeasurements`.
 - **The AR sun shadow switch is read here** (`sunShadowEnabled(window.location.search)`,
-  `?sunShadow=1`, plan 2026-09-23-2343 M3), at each AR entry like the
+  `?sunShadow=1`), at each AR entry like the
   auto-elevation switch above, and passed as `startArMode`'s `sunShadow`.
   It is OFF unless asked for; the prototype also needs the auto-elevation
   group, so `?autoElevation=off` leaves it waiting for a floor.
@@ -71,7 +71,7 @@ None. Entry point only, loaded by `index.html`.
   (`shadowCheckEnabled`, `?shadowCheck=1`, M3d): once, right after the
   view is built, `buildingView.enableShadowCheck()`. It is a read-only
   diagnostic for the e2e and is off unless asked for.
-- **The REAL SUN is booted and stepped here** (plan 2026-09-23-2149, M2).
+- **The REAL SUN is booted and stepped here.**
   The sun clock (`sun-clock.ts`) starts from the start position, before the
   view exists (`BuildingView`'s `initialSun`, so the sky is built once):
   the viewer's today (DEC-SUN-14) at the 20° afternoon sun (DEC-SUN-13), or
@@ -90,7 +90,7 @@ None. Entry point only, loaded by `index.html`.
   (`map-and-cells.spec.js`). `#sun-readout` shows
   labelled APPARENT SOLAR time, without the date. A re-anchor relocates the
   sun keeping its phase.
-- **The light dialog** (`light-dialog.ts`, plan 2026-09-24-2140) is opened by
+- **The light dialog** (`light-dialog.ts`) is opened by
   the `#light-open` button in `#sun-group` and by the `l` hotkey. The
   settings are read from `?light=` once at boot, against the colour scheme's
   own light (`lightDefaultsFor`: urban opens with its veil and EV -2 when
@@ -288,7 +288,7 @@ None. Entry point only, loaded by `index.html`.
     (`fallback-note.ts`): one building that could not be built no longer
     fails the city, so this is where a viewer learns of it.
 
-- **The colour scheme** (colour schemes plan 2026-11-10-0841):
+- **The colour scheme**:
   - **`?scheme=<name>`** boots in that scheme through `resolveColourScheme`
     (an unknown name opens the default with one console warning). The link
     then always names the scheme the page shows: `writeScheme(schemeLinkValue(...))`

@@ -32,7 +32,7 @@
  * CONSTRUCTION: there is no `none-ramp` entry to choose, so no control can be
  * offered that does nothing.
  *
- * WHY IT IS NOW SEVEN (§2, DEC-R6-16). The slope treatment is a third
+ * WHY IT IS NOW SEVEN. The slope treatment is a third
  * APPEARANCE — normal-space isoclines plus an aspect tint — and it becomes the
  * default (DEC-R6-5), demoting the height ramp to a mode. Splitting appearance
  * and strategy into two pickers was offered and REJECTED for the reason the
@@ -74,7 +74,7 @@ export type GroundStrategy = "cpu" | "gpu" | "none";
 /**
  * How the ground is COLOURED, independently of how it is displaced.
  *
- * `plain` is the lit surface on its own; `slope` adds §2's isoclines and aspect
+ * `plain` is the lit surface on its own; `slope` adds isoclines and aspect
  * tint on top of it; `ramp` swaps in the unlit hypsometric material.
  *
  * Named as its own union so `building-view` can switch on the appearance
@@ -84,7 +84,7 @@ export type GroundStrategy = "cpu" | "gpu" | "none";
 export type GroundAppearance = "plain" | "slope" | "ramp";
 
 /**
- * The mode a session starts in (§2, DEC-R6-5).
+ * The mode a session starts in.
  *
  * CPU because that is the strategy that shipped; SLOPE because it answers the
  * standing complaint the ramp does not. R5-2 reports that the terrain reads as
@@ -93,7 +93,7 @@ export type GroundAppearance = "plain" | "slope" | "ramp";
  *
  * **THIS REVERSES DEC-R5-4**, which made the ramp the default barely a day
  * earlier — and there is now a measurement behind the reversal rather than only
- * a preference. The DEC-R4-5 gate added in §1 found that with the height ramp
+ * a preference. The heat-ramp loudness gate found that with the height ramp
  * on, the ground OUT-SATURATES the affordance grid: the ramp is a deliberately
  * loud blue-to-white scale with magenta for missing DEM, and DEC-R4-5 says the
  * heat ramp must stay the loudest thing on screen. The diagnostic was breaching

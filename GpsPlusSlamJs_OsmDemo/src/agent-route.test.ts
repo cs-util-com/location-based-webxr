@@ -65,8 +65,7 @@ describe("planRoute", () => {
 
   it("walks the straight line when nothing is in the way", () => {
     // THE CONTROL. Without it the wall test below cannot tell "routed around the
-    // wall" from "routes the long way round everywhere", which is the exact
-    // fixture trap the plan's §4 names.
+    // wall" from "routes the long way round everywhere".
     const route = planRoute([], west, east, flat);
 
     expect(route).toBeDefined();

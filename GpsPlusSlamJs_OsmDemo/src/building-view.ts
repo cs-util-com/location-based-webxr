@@ -9,7 +9,7 @@
  *
  * WHY THE PACKAGE DOES NOT DO THIS. `osm-h3` produces `Float32Array`
  * positions and normals plus `Uint32Array` indices and stops there, because it
- * must not depend on `three` (plan §4.2). Everything below is the three lines
+ * must not depend on `three`. Everything below is the three lines
  * that turn those buffers into a mesh, and they belong in the consumer.
  *
  * @see building-view.ts.md
@@ -137,8 +137,8 @@ export type { Pick } from "./pick.js";
  */
 export type GroundDisplacement = GroundStrategy;
 
-// TERRAIN_SPACING_M lives with the field in the Osm library (globe city
-// plan 2026-10-05-0040 §14 L1); re-exported for this file's importers.
+// TERRAIN_SPACING_M lives with the field in the Osm library;
+// re-exported for this file's importers.
 export { TERRAIN_SPACING_M };
 
 /*
@@ -294,8 +294,7 @@ const AO_DISPLAY_EXPONENT = 1;
  * instead of costing detail. **If you raise the extent again, re-measure rather
  * than trusting this number.**
  *
- * This also removes the measured payoff that motivated GPU displacement (W23,
- * DEC-R2-24); see the round-2 plan for the deferral and its reasoning.
+ * This also removes the measured payoff that originally motivated GPU displacement.
  */
 export const MAX_GROUND_SEGMENTS = 480;
 
@@ -350,7 +349,7 @@ const AGENT_RADIUS_M = 1.2;
 export interface BuildingViewOptions {
   readonly container: HTMLElement;
   /**
-   * Where the sun starts (plan 2026-09-23-2149, M2): the caller's sun clock
+   * Where the sun starts: the caller's sun clock
    * knows the place and the date. Passed in rather than set after
    * construction so the sky is built once for the right sun, not rebuilt.
    */
@@ -526,12 +525,12 @@ export class BuildingView {
   private lastShadowFrameMs: number | undefined;
   /**
    * The physical sky and everything that must agree with it: the environment
-   * light, the sun light, the fog colour and the distance haze (plan
-   * 2026-09-23-0048, M3). See `atmosphere-rig.ts`.
+   * light, the sun light, the fog colour and the distance haze.
+   * See `atmosphere-rig.ts`.
    */
   private readonly atmosphere: AtmosphereRig;
   /**
-   * Where the sun is (DEC-R6-3). The REAL sun since plan 2026-09-23-2149: the
+   * Where the sun is: the real sun, where the
    * caller's sun clock (`sun-clock.ts`) owns the place, the date and the
    * stepping; this view only draws the angles it is given.
    */
@@ -548,7 +547,7 @@ export class BuildingView {
     setGroundColours: (ground, slope) => this.setGroundColours(ground, slope),
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
   });
-  /** The light dialog's settings (plan 2026-09-24-2140); the shipped look by default. */
+  /** The light dialog's settings; the shipped look by default. */
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
   /** The desktop view's distance haze (`scene.fog` outside AR). */
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
@@ -570,18 +569,17 @@ export class BuildingView {
    */
   private readonly groundRampMaterial: THREE.MeshBasicMaterial;
   /**
-   * The land-use tint on the lit ground material (city objects plan
-   * 2026-11-07-2315 M3, owner Q6): the latest build's raster, the layer
+   * The land-use tint on the lit ground material: the latest build's raster, the layer
    * switch and the appearance, with one rule for whether it shows. It also
    * owns that material's colour, which is white under a tint.
    */
   private readonly landUse: LandUseTint;
   /** Whether the ramp is showing, so a terrain update knows to recolour. */
   private groundDebug = false;
-  /** Which appearance is showing, so a repeated set is a no-op (§2). */
+  /** Which appearance is showing, so a repeated set is a no-op. */
   private groundAppearance: GroundAppearance = "plain";
   /**
-   * The affordance grid's look (§3, DEC-R6-9/10).
+   * The affordance grid's look.
    *
    * Held so a rebuilt grid comes back with the look already chosen: the mesh is
    * replaced on every publish, so a preset applied only at the moment of the
@@ -612,7 +610,7 @@ export class BuildingView {
     /** 1 while the GPU path owns displacement, 0 while the CPU path does. */
     uDisplace: { value: 0 },
     /**
-     * 1 while the slope treatment is drawn, 0 for the plain lit ground (§2).
+     * 1 while the slope treatment is drawn, 0 for the plain lit ground.
      *
      * A UNIFORM RATHER THAN A SECOND MATERIAL, for the reason the displacement
      * pair already establishes: switching it must not recompile a shader, or
@@ -707,7 +705,7 @@ export class BuildingView {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     options.container.appendChild(this.renderer.domElement);
 
-    // THE SKY IS NOW A SCATTERING SHADER, AND IT LIGHTS THE SCENE (§1, DEC-R6-2).
+    // THE SKY IS NOW A SCATTERING SHADER, AND IT LIGHTS THE SCENE.
     //
     // WHAT WAS HERE. A hand-painted 256 x 64 equirect `DataTexture` assigned to
     // `scene.background` and — deliberately — to nothing else, under a long
@@ -731,13 +729,12 @@ export class BuildingView {
     // suite, not an assertion that the field was set: the outage above was
     // invisible to property assertions.
     //
-    // THE SKY IS NOW PHYSICAL (plan 2026-09-23-0048, M3): `atmosphere-rig.ts`
+    // THE SKY IS NOW PHYSICAL: `atmosphere-rig.ts`
     // replaced `sky-rig.ts`, whose Preetham disc overflowed the half-float
     // PMREM above ~20° of sun and blacked out every standard material. It is
     // built below, once the sun light it drives exists.
 
-    // TONE MAPPING (DEC-R6-4; Khronos Neutral since plan 2026-09-23-2149
-    // M3, see `TONE_MAPPING`), and it is not optional alongside a scattering
+    // TONE MAPPING (Khronos Neutral, see `TONE_MAPPING`), and it is not optional alongside a scattering
     // sky: unmapped, such a sky blows out to white, because its radiance
     // range is far wider than the display's. It re-maps EVERY colour in the
     // scene, which is why the e2e suite's absolute-colour assertions had to
@@ -773,7 +770,7 @@ export class BuildingView {
     // the sky's own light, exposed with it, while a fixed ambient term would
     // not follow the time of day. The fallback sky brings a hemisphere light.
     //
-    // THE HEMISPHERE LIGHT IS GONE (§1), and its own comment said why it would
+    // THE HEMISPHERE LIGHT IS GONE, and its own comment said why it would
     // be. It read: "the directional fill the environment map used to contribute,
     // from a LIGHT rather than from a texture" — it was a stand-in for the
     // environment map that could not be used, and the sky now supplies the real
@@ -846,12 +843,10 @@ export class BuildingView {
       // Accepted, and correct: in genuinely flat terrain this still looks flat.
       // `terrain ±N m` in the status line is the only remaining signal separating
       // that from "the DEM did not load" — see `terrain-note.ts`.
-      // LIGHTER AND MORE NEUTRAL SINCE §2 (DEC-R6-6): `0x3a4356` -> `0x6b7280`.
-      // The owner liked the prototype's untreated mode, which is a plain mid-grey
-      // lambert, and the argument is the same one that lifted this colour out of
-      // near-black the first time: a dark surface has almost no dynamic range for
-      // a highlight to live in. One step further, and less blue, so the aspect
-      // tint §2 adds has somewhere to show rather than fighting a blue base.
+      // LIGHTER AND MORE NEUTRAL: `0x3a4356` -> `0x6b7280`.
+      // A plain mid-grey lambert has dynamic range for
+      // a highlight to live in, and being less blue gives the aspect
+      // tint somewhere to show rather than fighting a blue base.
       //
       // WHAT THIS TRADES. `sky-gradient.ts` used to guarantee the horizon was
       // lighter than the ground so the plane's far edge silhouetted against the
@@ -886,7 +881,7 @@ export class BuildingView {
     // rather than being a CPU-only debug view.
     installGroundDisplacement(this.groundMaterial, this.groundUniforms);
     installGroundDisplacement(this.groundRampMaterial, this.groundUniforms);
-    // THE SLOPE TREATMENT GOES ON THE LIT MATERIAL ONLY (§2, DEC-R6-7). The ramp
+    // THE SLOPE TREATMENT GOES ON THE LIT MATERIAL ONLY. The ramp
     // material is `MeshBasicMaterial` — unlit on purpose, so the hypsometric
     // colour cannot be modulated by shading — and it has no `outgoingLight` to
     // patch. Putting isoclines on it would also be answering two questions with
@@ -1342,7 +1337,7 @@ export class BuildingView {
   }
 
   /**
-   * Applies an affordance-tile look preset (§3, DEC-R6-9/10).
+   * Applies an affordance-tile look preset.
    *
    * THE CHEAP HALF ONLY. Opacity, fog and the lift are a material and a
    * transform, so they are applied here and cost nothing. The geometry axes —
@@ -1374,7 +1369,7 @@ export class BuildingView {
   }
 
   /**
-   * Chooses how the ground is coloured (§2, DEC-R6-5/R6-16).
+   * Chooses how the ground is coloured.
    *
    * THREE APPEARANCES ON TWO MATERIALS, which is worth stating because the
    * asymmetry looks like an oversight and is not. `plain` and `slope` are the
@@ -1412,8 +1407,7 @@ export class BuildingView {
   }
 
   /**
-   * The ground's colours from a scheme (colour schemes plan 2026-11-10-0841
-   * section 4.4): the material colour while no tint is applied (`ground`,
+   * The ground's colours from a scheme: the material colour while no tint is applied (`ground`,
    * sRGB `0xrrggbb`) and the slope treatment's four linear colours. Uniform
    * and colour writes only, no recompile.
    */
@@ -1724,7 +1718,7 @@ export class BuildingView {
       // not see the grid at all while this was inline (r508 review).
       cellFaceMaterial(this.cellLook),
     );
-    // THE LIFT (§3). Applied to the mesh rather than baked into the vertices,
+    // THE LIFT. Applied to the mesh rather than baked into the vertices,
     // so cycling it costs a transform instead of a worker republish.
     this.cellMesh.position.y = this.cellLook.liftM;
     // THE OTHER HALF OF THE TRANSPARENT ORDER (DEC-R7b-7). The region slab takes
@@ -1742,7 +1736,7 @@ export class BuildingView {
   }
 
   /**
-   * The light dialog's settings (plan 2026-09-24-2140) at the held sun: the
+   * The light dialog's settings at the held sun: the
    * sun step `setSunAndLight` with the settings' own light (`rigLightOf`),
    * so the exposure, the haze and its veil reach the rig in one
    * `rig.setLight`, and the gain ramp and the sky light on buildings are
@@ -1924,7 +1918,7 @@ export class BuildingView {
     // TOGETHER so the direction is preserved.
     this.sun.target.position.set(0, 0, 0);
     this.sun.target.updateMatrixWorld();
-    // The noon brightening follows the sun (plan 2026-09-24-0901).
+    // The noon brightening follows the sun.
     this.cityLook.setSurfaceGain(
       surfaceGainAt(this.sunAngles.elevationRad, gainOf(this.lightSettings)),
     );
@@ -1933,7 +1927,7 @@ export class BuildingView {
   /**
    * Stop drawing and hide the canvas, keeping everything else alive (M5).
    *
-   * **HIDDEN BUT RESIDENT — the decision §3 records, not one this makes.** The
+   * **HIDDEN BUT RESIDENT.** The
    * GL context, the compiled programs, the uploaded geometry and every setting
    * survive; only the loop and the visibility stop. Two live GL contexts on the
    * phone is the accepted cost, and what buys it is an instant return to the
@@ -2691,8 +2685,7 @@ export class BuildingView {
   }
 
   /**
-   * The desktop shadow COMPILE CHECK (`?shadowCheck=1`, shadow plan
-   * 2026-09-23-2343 §10 M3d). Shadow maps on and the view's sun casting, so
+   * The desktop shadow COMPILE CHECK (`?shadowCheck=1`). Shadow maps on and the view's sun casting, so
    * every lit material the demo builds compiles its shadow-map variant (three
    * adds `USE_SHADOWMAP` to every lit program once any light casts, whatever
    * the object's `receiveShadow`), and the tagged casters cast.
@@ -2718,7 +2711,7 @@ export class BuildingView {
   }
 
   /**
-   * The AR sun shadow prototype's casting (plan 2026-09-23-2343, M3): while
+   * The AR sun shadow prototype's casting: while
    * on, every object tagged at build time (`markArShadowCaster`: ground POI
    * pins, quest beacons, the test pole) casts, and nothing else does (the
    * X-ray shells, trees, roof-hosted pins, cells). HELD and re-applied after

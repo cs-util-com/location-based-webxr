@@ -53,5 +53,4 @@ vacuous-green guard that neighbouring cells differ on a slope. That last one
 matters because every other assertion passes on a constant field, and a constant
 field is exactly what a broken conversion produces.
 
-**Not yet wired into the running demo** — stage 4 of the NPC navigation plan is
-what consumes it.
+**Consumed by NPC navigation** to place routes on the terrain surface.

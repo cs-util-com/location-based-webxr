@@ -5,8 +5,7 @@ import { enuFrameAt } from "osm-h3";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /**
- * ONE RULER FOR THE CITY AND THE PHONE (globe city plan 2026-10-05-0040 §14,
- * the owner's D-K7).
+ * ONE RULER FOR THE CITY AND THE PHONE.
  *
  * AR mode builds the city in the Osm library's local metres (`enuFrameAt`)
  * and places the phone in the AR core's (`calcRelativeCoordsInMeters`, which

@@ -20,7 +20,7 @@ The `?perf=1` "Copy perf log" button under OsmDemo's frame readout. It copies `p
 - The device facts in the report come from the framework's shared probe, `readBrowserDevice` in `gps-plus-slam-app-framework/utils/perf-device` (called by `building-view.ts`), which the Recorder's diagnostics use too.
 - Mounted only with `?perf=1` (`BuildingView`); without the knob nothing here exists.
 - **No prototype.** A diagnostic button beside a diagnostic readout, shown only behind a debug knob, styled as that readout is: a control added to an existing panel that follows its pattern, which needs no UX prototype under the workspace's prototype rule.
-- **Reuse.** No shared perf or device log exporter exists in either root: QrTrackingDemo's `?qrperf` instrument and the RecorderApp's alignment timing report are each local to their app and measure other things; the only shared behaviour here, the copy with feedback, is the framework's.
+- **Reuse.** No shared perf or device log exporter exists in either root: QrTrackingDemo's `?qrperf` instrument and the RecorderApp's alignment timing report are each local to their app and measure other things; the only shared behaviour here, `copyWithFeedback`, is the framework's.
 
 ## Examples
 

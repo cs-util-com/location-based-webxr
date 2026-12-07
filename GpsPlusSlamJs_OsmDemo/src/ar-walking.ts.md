@@ -10,7 +10,7 @@ change should trigger a refetch, and whether to warn about drift.
 The demo has no GPS→position path today; every position change comes from the
 map, and `positionChanged` fires `loadTerrain` and `refresh` on each one with no
 gate. Wiring the framework's GPS watch in looks like one line, and **that line
-starves the cycle** (plan §2.6):
+starves the cycle**:
 
 - `refresh` is `latestOnly` — a new run aborts the one in flight.
 - A watch delivers roughly 1 Hz; a scoring pass takes 15–90 s.
@@ -50,14 +50,13 @@ starves the cycle** (plan §2.6):
     cannot starve the cycle, because `passInFlight` makes that impossible at any
     threshold. Saying otherwise (as this file did) is the argument someone would
     later use to decide the flag is redundant.
-- **§2.6 asked for the threshold and the PREFETCH RING to be chosen together,
-  and only the threshold was chosen.** Recording the state honestly rather than
-  claiming the pairing was done: `prefetch.replace(neighbourTilesFor(position))`
+- **The threshold and the PREFETCH RING were not tuned together.** Recording
+  the state honestly rather than claiming the pairing was done:
+  `prefetch.replace(neighbourTilesFor(position))`
   runs inside the worker's `update` handler, so the ring is now refreshed once
   per 100 m instead of once per fix. It is derived from a res-7 cell (inradius
   ~1218 m), which is an order of magnitude beyond the gate, so it is very likely
-  still sufficient — **"very likely" is exactly the state §2.6 asked not to be
-  left in, so M4 measures it.**
+  still sufficient, though not yet field-measured.
 - **`FAR_TRAVEL_WARN_M` is the LOWER edge of an open band. There is no upper
   one**, and the "2–5 km" this replaced was a real defect rather than a wording
   slip (r504 review): 5000 m is `REANCHOR_THRESHOLD_M`, so a band ending there
@@ -66,7 +65,7 @@ starves the cycle** (plan §2.6):
   - It sits BELOW the re-anchor threshold so the two cannot collide: the user
     hears about drift before the distance at which un-suppressed code would have
     re-taken the origin.
-- **Report, do not correct** (§2.4). `zero` is immutable and re-anchoring
+- **Report, do not correct.** `zero` is immutable and re-anchoring
   mid-session would reintroduce the disagreement the fixed-origin work removed,
   so the honest response to drift is to name it — with the number, because the
   user's decision is whether to reload the page here. NOT "leave AR and

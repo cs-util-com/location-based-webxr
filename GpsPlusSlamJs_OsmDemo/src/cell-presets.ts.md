@@ -1,7 +1,7 @@
 # `cell-presets.ts`
 
-**Purpose:** named looks for the affordance grid, cycled by a hotkey — the whole
-of §3, which is a structured experiment rather than a feature.
+**Purpose:** named looks for the affordance grid, cycled by a hotkey as a
+structured experiment.
 
 ## Public API
 
@@ -16,7 +16,7 @@ of §3, which is a structured experiment rather than a feature.
 
 - **`opacity`** — the specular is exactly the part alpha eats, so 0.55 gives 55 %
   of the highlight the lit material exists for. Fully opaque hides the ground,
-  which since §2 is the slope treatment — so this trade got _more_ expensive.
+  which is the slope treatment - so this trade got _more_ expensive.
 - **`extrude`** — real side faces instead of a faked bevel. Two rings, not
   per-face sides: 2× the vertices rather than 5×, at the cost of edges that
   shade as a rounded bevel rather than as crisp facets.
@@ -24,7 +24,7 @@ of §3, which is a structured experiment rather than a feature.
   then encode one value, both via `heatFraction`, so they cannot contradict each
   other. **The axis most in tension with DEC-R4-5.**
 - **`fog` / `liftM`** — nearly free. `fog: false` is a **no-op today** (cells
-  reach ~326 m, haze starts at 1584 m) and stops being one after §6.
+  reach ~326 m, haze starts at 1584 m) and stops being one at a wider radius.
 
 ## Invariants & assumptions
 
@@ -39,10 +39,10 @@ of §3, which is a structured experiment rather than a feature.
 - **A plain prism stays inside the 0.04 m per-layer budget** (`layer-order.ts`).
   A bar deliberately does not — if bars win, the ladder is what gets revisited.
 
-## How this file ends (DEC-R6-22)
+## How this file ends
 
 When a preset wins it becomes the default and the losing branches are deleted in
-the same commit as the decision. **That cannot happen until §6 has landed**,
+the same commit as the decision. **That waits for a wider heat radius**,
 because the opacity and fog axes are both premised on the wider heat radius.
 
 ## Tests

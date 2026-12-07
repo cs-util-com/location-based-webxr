@@ -3,9 +3,7 @@
 ## Purpose
 
 Where the REAL sun is for the map's place and a date, and how the time
-control moves it (plan
-the osm demo real sun and twilight plan,
-M2; owner decisions DEC-SUN-1..8). It replaces the "plausible day" of
+control moves it. It replaces the "plausible day" of
 `sun-position.ts`'s retired `sunAt` (a fixed 55° noon, no date or place).
 Positions come from the framework's `geo/solar-position` (NOAA, geometric).
 
@@ -56,7 +54,7 @@ Positions come from the framework's `geo/solar-position` (NOAA, geometric).
   digit passes through 0002).
 - `formatSunReadout(ms, place)` → `"15:47 solar time"` (DEC-SUN-8:
   labelled apparent solar time, never the wall clock; no date, which the
-  date field beside it shows, plan 2026-09-24-0706).
+  date field beside it shows).
 - `formatSolarClock(ms, place)` → `"15:47"`, the clock alone, in the form
   `parseSolarTime` reads: the light dialog pins it into its Copy link as
   `?time=`. Every minute of a day round-trips through the pin (tested).
@@ -89,7 +87,7 @@ Positions come from the framework's `geo/solar-position` (NOAA, geometric).
   date at the anchor, which showed New York's 23 Sep at 02:00 on the 24th in
   Germany). Everything after that choice is UTC milliseconds plus the
   place's longitude.
-- **Polar night** (DEC-SUN-6, interpreted in plan §8) means a day whose
+- **Polar night** means a day whose
   highest sun stays below −6°; it is skipped, never shown.
 - **Cost** (measured by the M2 review): one `stopsFor` is ~30 bisections
   plus 48 clock samples, about 1.1 ms. A walk through a polar night

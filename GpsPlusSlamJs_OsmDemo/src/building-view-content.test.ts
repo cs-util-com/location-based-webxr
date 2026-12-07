@@ -17,7 +17,7 @@
  * `internal-subpath-guardrail.test.ts` and `ip-guardrail.test.ts`.
  *
  * What it does NOT do: decide whether a given object *should* be AR content.
- * That is a judgement recorded in `scene-content.ts` against plan §2.8. This
+ * That is a judgement recorded in `scene-content.ts`. This
  * only makes the split explicit, so adding a fifth object to the scene is a
  * deliberate act with a red gate attached rather than an oversight.
  *
@@ -51,15 +51,15 @@ const SCENE_ONLY: readonly {
   { expression: "this.sun", why: "same — AR does not carry the sun rig" },
   {
     expression: "this.ground",
-    why: "AR hides the ground plane by design (plan §2.8, ground mode `none`)",
+    why: "AR hides the ground plane by design (ground mode `none`)",
   },
   {
     expression: "this.undergroundLines",
-    why: "not in §2.8's content list, and its material disables depth testing — with no ground plane in AR it would paint across the passthrough",
+    why: "not part of AR content, and its material disables depth testing - with no ground plane in AR it would paint across the passthrough",
   },
   {
     expression: "this.routeLine",
-    why: "the NPC is not listed as AR content in §2.8",
+    why: "the NPC is not part of AR content",
   },
   { expression: "this.agent", why: "same as routeLine" },
 ];
@@ -208,7 +208,7 @@ describe("suspend/resume — the desktop renderer's AR lifecycle (M5)", () => {
     expect(resume).toContain("this.requestFrame()");
   });
 
-  // WHY (AR sun shadow plan 2026-09-23-2343, M3): rebuilt pins and beacons
+  // WHY: rebuilt pins and beacons
   // are born not casting, so a refetch or a new quest mid-session would
   // silently drop their shadows. The casting is held and re-applied after
   // both rebuilds, like the shell material.

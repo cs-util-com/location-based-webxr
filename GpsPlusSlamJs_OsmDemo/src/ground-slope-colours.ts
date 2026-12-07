@@ -1,6 +1,5 @@
 /**
- * The slope treatment's colours as plain data (colour schemes plan
- * 2026-11-10-0841 section 4.4).
+ * The slope treatment's colours as plain data.
  *
  * A module of its own so the colour-scheme table can name them without
  * importing three.js: the table is read by the worker too, and the shader

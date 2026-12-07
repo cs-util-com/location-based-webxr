@@ -441,8 +441,8 @@ test.describe("the layer toggles", () => {
         }
       }
 
-      // NO GEOMETRY LEFT, measured as hard edges rather than as colours — see
-      // `countNonSkyPixels`, whose predicate changed in §1 because the sky is no
+      // NO GEOMETRY LEFT, measured as hard edges rather than as colours - see
+      // `countNonSkyPixels`, which avoids matching fixed colours because the sky is no
       // longer two hard-coded colours. A colour heuristic ("is it
       // blue-dominant?") reads as sufficient here and is not: it also
       // classifies the building material as sky, so it would pass over a scene

@@ -1,5 +1,5 @@
 /**
- * Named looks for the affordance grid, cycled by a hotkey (§3, DEC-R6-9/10/22).
+ * Named looks for the affordance grid, cycled by a hotkey.
  *
  * WHY THIS STAGE EXISTS AT ALL, given the shiny-surfaces work already shipped.
  * That round moved the cells from `MeshBasicMaterial` to a lit
@@ -8,11 +8,9 @@
  * it shiny" a second time; it is a structured experiment over the four
  * ingredients that were NOT copied.
  *
- * **LOOK BEFORE TUNING.** §1 changed the exposure of the whole scene (ACES) and
- * gave every surface an environment map. Half of "shinier" is exposure, so some
- * of the remaining gap may already be closed — and §10.2 of the shiny-surfaces
- * plan (emissive at 0.85 flattening the bevel) was measured under the OLD
- * lighting and should be assumed invalid.
+ * **LOOK BEFORE TUNING.** Changing scene exposure and adding an environment
+ * map shifts perceived shininess, so older emissive measurements (emissive at
+ * 0.85 flattening the bevel) under the old lighting should be assumed invalid.
  *
  * PRESETS RATHER THAN PER-AXIS TOGGLES (DEC-R6-10). Four independent switches is
  * sixteen combinations, which means no combination is tested and the e2e suite
@@ -22,7 +20,7 @@
  *
  * WHEN THIS FILE GOES AWAY (DEC-R6-22). When a preset wins it becomes the
  * default and the losing branches are deleted in the same commit as the
- * decision. **That cannot happen until §6 has landed**, because two of the axes
+ * decision. **That waits for a wider heat radius**, because two of the axes
  * are premised on the wider heat radius: the opacity trade is only bearable
  * because the grid covers a ~326 m disc today, and `fog: false` is a no-op until
  * the cells reach far enough for haze to touch them.
@@ -40,7 +38,7 @@ export interface CellPreset {
    *
    * The specular is exactly the part alpha eats, so at 0.55 the highlight the
    * lit material exists for is 55 % of a highlight. Fully opaque hides the
-   * ground beneath — which since §2 is the slope treatment, so this trade got
+   * ground beneath - the slope treatment - so this trade got
    * more expensive rather than less.
    */
   readonly opacity: number;
@@ -55,8 +53,7 @@ export interface CellPreset {
   /**
    * Scale each cell's height by its score, so the overlay is a bar field.
    *
-   * The "Inversion" prototype's idea, recorded in §9 of the shiny-surfaces plan
-   * and never tried. Colour and height then carry the same value redundantly, so
+   * Bar-field mode: colour and height carry the same value redundantly, so
    * a tile reads at any opacity because its silhouette carries the score.
    *
    * **The axis most in tension with DEC-R4-5**: it doubles the visual weight of

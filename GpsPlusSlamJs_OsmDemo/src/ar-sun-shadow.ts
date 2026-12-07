@@ -1,6 +1,5 @@
 /**
- * OsmDemo's pieces of the AR sun shadow prototype (plan
- * 2026-09-23-2343-ar-sun-shadow-prototype-plan, M3): the URL switch, which
+ * OsmDemo's pieces of the AR sun shadow prototype: the URL switch, which
  * objects cast, the test pole and the shadow-receiving plane. The light, the
  * rig and the map policy are the framework's (`visualization/sun-shadow`,
  * `visualization/sun-shadow-rig`), and so is the frame-time ring
@@ -11,7 +10,7 @@
 
 import * as THREE from "three";
 
-/** A URL switch: ON only for `1`, `on` or `true`; OFF by default (plan §7 item 17). */
+/** A URL switch: ON only for `1`, `on` or `true`; OFF by default. */
 function switchOn(search: string, param: string): boolean {
   const value = new URLSearchParams(search).get(param);
   if (value === null) return false;
@@ -25,7 +24,7 @@ export function sunShadowEnabled(search: string): boolean {
 }
 
 /**
- * `?shadowCheck=1`: the desktop shadow COMPILE CHECK (plan §10 M3d), a
+ * `?shadowCheck=1`: the desktop shadow COMPILE CHECK, a
  * read-only diagnostic for the e2e (`BuildingView.enableShadowCheck`).
  */
 export function shadowCheckEnabled(search: string): boolean {
@@ -52,7 +51,7 @@ export function markArShadowCaster(object: THREE.Object3D): void {
  */
 export const AR_SHADOW_PLANE_LAYER = "arShadowPlane";
 
-/** The prototype's test caster (plan §7 finding 1): a 1.5 m × 5 cm pole. */
+/** The prototype's test caster: a 1.5 m × 5 cm pole. */
 export const SHADOW_POLE = { heightM: 1.5, radiusM: 0.05 } as const;
 
 export function createShadowPole(): THREE.Mesh {
@@ -80,7 +79,7 @@ export function createShadowPole(): THREE.Mesh {
  * The shadow receiver over the camera image: a `ShadowMaterial` square of
  * half width `halfWidthM`, drawing only the shadow at `opacity` (the rig's
  * `shadowOpacity`). Never casts; no fog; a polygon offset keeps it in front
- * of the ground layers it lies on (plan §7 item 16).
+ * of the ground layers it lies on.
  *
  * @throws RangeError for a size or opacity out of range.
  */

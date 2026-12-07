@@ -1,6 +1,5 @@
 /**
- * The AR sun shadow prototype's session (plan
- * 2026-09-23-2343-ar-sun-shadow-prototype-plan §10, M3c): what `ar-mode.ts`
+ * The AR sun shadow prototype's session: what `ar-mode.ts`
  * runs once per XR frame under `?sunShadow=1`. It owns the real sun, whether
  * the shadow is on, the framework's shadow-casting light, the receiving
  * plane, the test pole and the frame times; the frame loop only hands it the
@@ -358,7 +357,7 @@ function hudSuffixes(status: ArSunShadowStatus): {
 /**
  * The HUD line for a status: why there is no shadow, or the maps rendered
  * and the frame times (p50 / p95 / max, the numbers the prototype exists to
- * measure; plan §7 item 7).
+ * measure).
  */
 export function describeArSunShadow(status: ArSunShadowStatus): string {
   const { sun, frames, mapFrame } = hudSuffixes(status);

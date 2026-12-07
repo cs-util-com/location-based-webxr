@@ -46,8 +46,8 @@ export function toDemoLatLng(origin: FrameworkLatLong): LatLng {
 
 /**
  * The datum AR asks the worker for (the NEGATED geoid undulation; the sign is
- * the whole content). It lives with the terrain field in the Osm library now
- * (globe city plan 2026-10-05-0040 §14 L1), where its full warning is.
+ * the whole content). It lives with the terrain field in the Osm library now,
+ * where its full warning is.
  */
 export { absoluteDatumFor };
 
@@ -164,8 +164,8 @@ export interface TerrainReadoutField {
  * during ordinary startup.
  *
  * Extracted from the `liveMeasurements` closure in `main.ts` so it can be
- * tested. The predicate was covered in isolation while the payload consuming it
- * was not, which is how the defect passed review.
+ * tested alongside the predicate rather than only testing the predicate in
+ * isolation.
  */
 export function terrainReadout(
   field: TerrainReadoutField | undefined,

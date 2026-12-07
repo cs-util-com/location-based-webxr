@@ -128,7 +128,7 @@ export function descentOffsetM(input: DescentInput): number {
 /**
  * Whether the descent has finished.
  *
- * **The visible end-state signal the plan requires** (§5): a descent that stalls
+ * **A visible end-state signal**: a descent that stalls
  * is otherwise indistinguishable from the recorded "flying roughly 50 m above
  * the OSM buildings" datum bug, and that ambiguity is what would make a field
  * report unactionable. A caller uses this to say so on screen.

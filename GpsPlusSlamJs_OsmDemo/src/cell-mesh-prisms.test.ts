@@ -1,7 +1,7 @@
 /**
- * Extruded affordance cells: real prisms and score-as-height (§3, DEC-R6-9).
+ * Extruded affordance cells: real prisms and score-as-height.
  *
- * WHY THESE TESTS MATTER. Two of §3's four axes change the VERTEX BUFFERS rather
+ * WHY THESE TESTS MATTER. Two of the four preset axes change the VERTEX BUFFERS rather
  * than a material, which means they run in the worker on every publish and are
  * paid for on up to ~6 223 cells. That makes their cost a design fact rather
  * than a detail, and it makes the buffer shapes worth pinning: an indexing

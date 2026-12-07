@@ -1,5 +1,5 @@
 /**
- * Slope, aspect and normal-space isoclines — the arithmetic behind §2's ground.
+ * Slope, aspect and normal-space isoclines - the arithmetic behind the slope ground.
  *
  * WHY THESE TESTS MATTER, AND WHY THE THIRD ONE IS THE POINT. The prototype the
  * owner picked draws contour lines of constant STEEPNESS, not of constant

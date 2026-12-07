@@ -865,7 +865,7 @@ test.describe("the phone layout", () => {
     });
 
     await test.step("the map buttons wear only the design system's chrome: no Leaflet bar around them, the glyph centred", async () => {
-      // WHY THIS TEST MATTERS (owner taste round 2026-09-04, plan §3). Both
+      // WHY THIS TEST MATTERS: both
       // buttons are design-system atoms, but their Leaflet control wrappers
       // still carried `leaflet-bar`, whose stylesheet is loaded unlayered from
       // the CDN and beats the layered atoms: under `leaflet-touch` (which
