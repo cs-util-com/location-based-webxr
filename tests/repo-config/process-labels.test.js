@@ -32,9 +32,12 @@
 // matter of wording: CI reads every committed file before a merge.
 // (`no-decision-codes.test.js` reads untracked files too, because a
 // decision code is a private name that must never leave the machine.) A
-// label in another shape ("(QR-first M1b-2)", "W2") is missed, and a later batch
-// clears it by hand. The guard is a floor: the rule in `AGENTS.md` binds
-// every line.
+// label in another shape ("(QR-first M1b-2)", "W2") is missed, and a later
+// batch clears it by hand. The other way round, prose that counts ("a test
+// finding 3 px") or says "milestone" in its ordinary sense is flagged and
+// reworded: a missed label in a cleaned folder stays for good, a flagged
+// sentence is seen at once. The guard is a floor: the rule in `AGENTS.md`
+// binds every line.
 
 import { describe, expect, it } from 'vitest';
 
@@ -52,9 +55,7 @@ const LABEL = new RegExp(
     String.raw`\b(?:re-)?review #?\d`,
     String.raw`\bPR #\d`,
     String.raw`\bbot finding`,
-    // Not a count of things ("finding 3 photos"): a label is never
-    // followed by a word.
-    String.raw`\bfinding \d+\b(?! [a-z])`,
+    String.raw`\bfinding \d`,
     String.raw`\bmilestone\b`,
     String.raw`\b[A-Z]\d+[a-z]?(?:-\d+)? (?:fix |plan |milestone )?(?:re-)?review\b`,
   ].join('|'),
@@ -156,11 +157,13 @@ describe('process labels', () => {
       expect(findProcessLabels('(Finding A: the toast) and finding 6')).toEqual(['Finding A', 'finding 6']);
     });
 
-    // A count is prose too: "finding 3 photos" counts things, and a label
-    // is never followed by a noun. A capitalised "Bot finding B" is one
-    // label, reported once.
-    it('leaves a count of things alone, and reports a bot finding once', () => {
-      expect(findProcessLabels('after finding 3 photos the copy waits')).toEqual([]);
+    // A numbered finding is caught even with a word after it ("Finding 4
+    // fix"): the backlog wrote labels that way, and a label missed in a
+    // cleaned folder stays for good, while prose that counts ("finding 3
+    // photos") is seen at once and reworded. A capitalised "Bot finding B"
+    // is one label, reported once.
+    it('finds a numbered finding with a word after it, and reports a bot finding once', () => {
+      expect(findProcessLabels('confirms Finding 4 fix.')).toEqual(['Finding 4']);
       expect(findProcessLabels('(review finding 6, design) and (finding 2)')).toEqual(['finding 6', 'finding 2']);
       expect(findProcessLabels('(Bot finding B)')).toEqual(['Bot finding']);
     });
