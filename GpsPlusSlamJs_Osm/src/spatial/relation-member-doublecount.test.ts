@@ -9,7 +9,7 @@
  * spatial index (`OsmGeoSpatialIndexer.alreadyHandledOuterRelationMembers`) so
  * the same ground is not counted twice, while KEEPING `role=inner` members
  * because holes carry their own tags and are real areas in their own right.
- * The plan lists that as a rule to port (§3.2); it was never implemented.
+ * That was a rule to port; it was never implemented.
  *
  * The consequence is specific to a multiplicative kernel. An outer way of a
  * multipolygon usually carries no tags and so is not returned by the 32-key

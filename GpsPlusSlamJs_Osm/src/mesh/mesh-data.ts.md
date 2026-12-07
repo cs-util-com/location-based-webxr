@@ -77,7 +77,7 @@ What a mesh IS — the buffer type and the builder that accumulates one.
   writes its RGB at the wrong offset, and three.js reads the short/long buffer
   as a plausible attribute — the wrong faces painted, no error anywhere.
 - **Typed arrays, so results TRANSFER across a worker boundary** rather than
-  being copied — §4.2 asks for this explicitly, and it matters at building
+  being copied, which matters at building
   counts.
 - **The published frame is `(+x = east, +y = up, −z = NORTH)` — right-handed**,
   matching three.js and WebXR local-up spaces exactly. Buffers drop straight
@@ -109,7 +109,7 @@ What a mesh IS — the buffer type and the builder that accumulates one.
   flat. Buildings are all hard edges; shared vertices would mean either smeared
   shading or a second pass to undo it.
 - `append` re-bases indices, so merging never produces an out-of-range index.
-- **A part can be ROTATED as well as placed (§4, DEC-R6-26).**
+- **A part can be ROTATED as well as placed.**
   `pushTransform`/`popTransform` are a stack that `vertex` applies, mirroring the
   `Matrix4` the house-style prototype composes in `Parts.push` — 13 of its 52
   builders use a rotation, and the tilts are structural (an untilted information
@@ -132,7 +132,7 @@ What a mesh IS — the buffer type and the builder that accumulates one.
     empty stack `vertex` takes the path it always did, so buildings, roads,
     plates and slabs are unchanged to the last bit — "almost identical" is not
     good enough for buffers that pixel assertions compare against.
-- **Per-face colour is OPT-IN and costs nothing when unused (§4, DEC-R6-11).**
+- **Per-face colour is OPT-IN and costs nothing when unused.**
   `paint(0xrrggbb)` sets the colour every subsequent `vertex` carries; until it
   is called, no colour array is allocated at all and `build()` returns
   `colours: undefined`. That matters because buildings, roads, plates and region
@@ -145,7 +145,7 @@ What a mesh IS — the buffer type and the builder that accumulates one.
   - **Values MULTIPLY the material colour** (three's `vertexColors`), so white
     is the identity — an unpainted vertex in a partly-painted mesh renders as
     the model's own `colour`. This is what lets a model be painted one face at a
-    time rather than all at once, which is how the §4 rebuild proceeds.
+    time rather than all at once, which is how the house-style rebuild proceeds.
   - **`paint` backfills earlier vertices WHITE, not with the new colour**, so
     painting from the third face does not retro-paint the first two.
   - **`append` is where the three parallel arrays can desynchronise**, and both

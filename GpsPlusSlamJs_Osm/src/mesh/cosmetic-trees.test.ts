@@ -414,7 +414,7 @@ describe("a wood larger than a spread can carry", () => {
   // throws `RangeError: Maximum call stack size exceeded` above roughly
   // 100-125 k of them. A forest relation covering the OSM demo's drawn
   // window at Heidelberg reached that, and every rebuild after the full load
-  // failed (colour schemes plan 2026-11-10-0841, S6). 300 k candidates is
+  // failed. 300 k candidates is
   // well past the limit of every engine; the cap keeps the result small.
   it("places the capped trees of a wood with 300 000 candidate cells", () => {
     // The premise, pinned: uncapped, this wood has more candidates than a

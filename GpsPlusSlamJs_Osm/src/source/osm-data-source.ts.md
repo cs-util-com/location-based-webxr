@@ -81,9 +81,8 @@ and must not persist — `tile-timings.test.ts` pins that both ways.
 
 ## `timings` — a delivery, never the tile
 
-Added 2026-08-11 for the click-path stage breakdown
-(the osm demo click path stage timing plan
-§6.1). Optional and additive: a source that does not measure omits it, and
+Added 2026-08-11 for the click-path stage breakdown.
+Optional and additive: a source that does not measure omits it, and
 **absent is not zero** — `parseMs: 0` on a cache hit is a true and useful fact
 about the warm path, while an absent object means nobody looked.
 

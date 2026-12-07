@@ -334,7 +334,7 @@ export interface PlacedMarker {
  * `containsPointCalls` is the one that matters. It is the ray-cast, it is 77 %
  * of this function's cost at a realistic kind mix, and — unlike
  * `pairsConsidered` — it is what a bounding-box reject is supposed to collapse.
- * Pinning the pair count alone would document the cross product rather than
+ * A pin on the pair count alone would record the cross product rather than
  * bound it.
  */
 export interface PoiHostStats {

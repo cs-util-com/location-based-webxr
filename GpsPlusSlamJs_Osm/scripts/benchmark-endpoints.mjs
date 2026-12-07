@@ -18,7 +18,7 @@
  * ONE QUERY PER HOST, SERIALISED, ONE PASS — in the DEFAULT mode. That is an
  * ethical constraint, not a technical one: these instances' usage policies
  * explicitly ask callers not to generate this load. The statistical consequence
- * is real and must survive into the results doc: **a single sample cannot
+ * is real and must survive into any write-up of the results: **a single sample cannot
  * support "host A is faster than host B"**. It supports weaker claims that are
  * still worth having — reachable or not, answers this query form or 504s on it,
  * same order of magnitude or an order out.
@@ -37,10 +37,8 @@
  * the two numbers separate a slow query planner from a slow pipe — different
  * problems with different remedies.
  *
- * The narrative plan and results live in the docs repo
- * (the overpass endpoint benchmark plan
- * and its `-results.md` sibling). Only the machine-readable JSON stays here,
- * next to the script that writes it.
+ * Only the machine-readable JSON results are kept in this package, next to
+ * the script that writes them.
  */
 
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
@@ -93,7 +91,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  *
  * So `FETCH_RES` is NOT the lever on payload it looks like. The lever the wiki
  * points at is `out geom(south,west,north,east)`, which emits only coordinates
- * inside the box — see the results doc for why that is not a drop-in change.
+ * inside the box, though that is not a drop-in change.
  */
 const FETCH_RES = 7;
 
@@ -355,7 +353,7 @@ function isRefusal(result) {
   return /\b(429|504)\b/.test(result.status ?? "");
 }
 
-/** Heidelberg — 2 non-areal relations against Cologne's 84 (see the plan §3). */
+/** Heidelberg — 2 non-areal relations against Cologne's 84. */
 const SECOND_CITY = { lat: 49.4122, lng: 8.7101, label: "heidelberg-altstadt" };
 
 /**
@@ -452,7 +450,7 @@ async function runMatrix() {
     site: "cologne-cathedral",
   }));
 
-  // The optional final leg (plan §3): the same form x resolution sweep at a site
+  // The optional final leg: the same form x resolution sweep at a site
   // with almost no non-areal relations. If Heidelberg barely moves while Cologne
   // collapses, the relation hypothesis is PROVED rather than assumed. Last, so a
   // run cut short still has the primary matrix.

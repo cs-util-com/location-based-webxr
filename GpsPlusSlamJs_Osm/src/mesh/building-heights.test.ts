@@ -1,5 +1,5 @@
 /**
- * Height resolution against messy tagging (§5, DEC-R6-12).
+ * Height resolution against messy tagging.
  *
  * The S3DB resolution as a whole is exercised through `buildings.test.ts` and
  * the fixture corpus. This file exists for the one case round 6 found broken,
@@ -12,10 +12,10 @@ import { describe, expect, it } from "vitest";
 import { resolveHeights } from "./building-heights.js";
 
 /**
- * `min_height` reconciled against the building's own height (§5, DEC-R6-12).
+ * `min_height` reconciled against the building's own height.
  *
- * PORTED FROM streets-gl's `getBuildingParamsFromOSMTags`, which is the one item
- * of §5 that genuinely IS a port — and the port is narrower than it looks. Most
+ * PORTED FROM streets-gl's `getBuildingParamsFromOSMTags`, which is the one piece
+ * of the height work that genuinely IS a port — and the port is narrower than it looks. Most
  * of that function derives `building:levels`, which this package does not model
  * at all, so what transfers is the reconciliation between `min_height` and the
  * total: `minHeight = min(minLevel * levelHeight, height)`.

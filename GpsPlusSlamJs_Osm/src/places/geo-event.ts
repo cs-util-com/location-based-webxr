@@ -1,6 +1,5 @@
 /**
- * Deterministic timed spawn points on the heat map — the `GeoEvent` port
- * (§6, DEC-R6-14).
+ * Deterministic timed spawn points on the heat map — the `GeoEvent` port.
  *
  * WHAT THE C# DOES, from `GpsPlusSlamCs/Algorithms/GeoEvent.cs`. Seed a handful
  * of candidate positions inside a tile from `globalSeed + candidateNumber +

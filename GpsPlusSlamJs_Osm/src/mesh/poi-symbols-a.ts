@@ -12,8 +12,8 @@
  * nothing here knows about 0.9 m, 2.5 m or the column — a symbol is drawn, and
  * sized somewhere else.
  *
- * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the cost §6c
- * of the variant plan measured, and it is why the port is batched by source file
+ * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the measured
+ * cost, and it is why the port is batched by source file
  * rather than by kind:
  *
  *  - **`box(w, h, d)` is CENTRED on its placement `y`.** Ours takes a BASE, so

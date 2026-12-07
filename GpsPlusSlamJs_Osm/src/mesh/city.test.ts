@@ -28,7 +28,7 @@ import { srgbToLinear } from "./srgb.js";
  * `buildCity` is the city a renderer draws: buildings (with their parts and
  * the barriers drawn among them), coloured per feature, chunked, and trees.
  * It was assembled inline in OsmDemo's worker until the globe became the
- * library's second consumer (globe city plan 2026-10-05-0040 §14 L3), so
+ * library's second consumer, so
  * these tests pin what both apps now share.
  */
 const ORIGIN = { lat: 50.9413, lng: 6.9583 };
@@ -98,7 +98,7 @@ const unpacked = (c: number) =>
 
 /**
  * A packed 0xrrggbb as a BUILDING chunk stores it: linear light, 0-1 per
- * channel (plan 2026-11-07-2315 section 7; roads stay raw, see `unpacked`).
+ * channel (roads stay raw, see `unpacked`).
  */
 const linearUnpacked = (c: number) =>
   [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff].map((v) =>
@@ -138,7 +138,7 @@ describe("buildCity", () => {
     expect(underRed).not.toEqual(underBlue);
   });
 
-  // WHY (city objects plan 2026-11-07-2315 M1): a barrier drawn among the
+  // WHY: a barrier drawn among the
   // buildings takes its own muted kind colour, not a building's grey; before,
   // every wall, hedge and fence went through `buildingColour`.
   it("colours a barrier by its kind, in linear light like the buildings", () => {
@@ -147,7 +147,7 @@ describe("buildCity", () => {
     expect(barrierColour(WALL.tags)).not.toBe(buildingColour(WALL.tags));
   });
 
-  // WHY (skeleton roof plan 2026-11-07-2130 section 9 item 3): the roof
+  // WHY: the roof
   // colour is painted inside `chunkMeshes` (`roofOf`), and the linear
   // conversion must wrap that whole call, or the roofs stay raw sRGB next to
   // linear walls and the two-toned city returns. The red and black roof tests
@@ -246,7 +246,7 @@ describe("cityGround", () => {
   });
 });
 
-// WHY (globe city plan 2026-10-05-0040 §12.4 R12): a city's heights are
+// WHY: a city's heights are
 // sampled in a window around its origin (2.4 km in each direction), and
 // outside it the field clamps the edge heights outward, so a building there
 // stands on made-up ground. OsmDemo hides it with its far plane; the globe
@@ -314,8 +314,7 @@ describe("buildCity within a window", () => {
   });
 });
 
-// WHY (round-4 plan 2026-10-11-0122 DEC-R4-7, the owner: the globe's city
-// "misses the roads" OsmDemo draws): the roads and paths are part of the
+// WHY (the globe's city must draw the roads OsmDemo draws): the roads and paths are part of the
 // city both apps draw, built and coloured once here (OsmDemo's worker
 // chunked and coloured them inline), and only when asked, so a consumer
 // that draws none builds none.
@@ -400,8 +399,7 @@ describe("buildCity with roads", () => {
     expect(Math.max(...ys)).toBeGreaterThan(413);
   });
 
-  // WHY (M4a review MINOR 4, plan section 4's rule that a look decision stays
-  // switchable): an audit or a before/after page must reach the road lift and
+  // WHY (a look decision stays switchable): an audit or a before/after page must reach the road lift and
   // the mitre through `buildCity`, the one way every app builds its roads.
   it("takes the road options through to the builder", () => {
     const heights = (roads: Parameters<typeof buildCity>[2]["roads"]) => {
@@ -633,7 +631,7 @@ describe("buildCity with roads", () => {
 });
 
 /**
- * WHY (city objects plan 2026-11-07-2315 M7): the owner chose V2's look, so
+ * WHY: the city takes V2's look, so
  * an untagged building takes warm seeded tones from its own key, the same on
  * every reload, and the class colours stay reachable only behind
  * `palette: "class"`. Each failure here is silent on screen: a city of one
@@ -1098,9 +1096,9 @@ describe("Heidelberg under the seeded palette", () => {
   });
 });
 
-// WHY (city objects plan 2026-11-07-2315 M2a): the invented trees of woods,
+// WHY: the invented trees of woods,
 // orchards and tree rows are part of the city both apps draw, on by default
-// (the owner) and switchable off; they must never mix with the mapped trees,
+// and switchable off; they must never mix with the mapped trees,
 // and the build must refuse to run without the fetched window that bounds
 // every invention.
 describe("buildCity, cosmetic trees", () => {

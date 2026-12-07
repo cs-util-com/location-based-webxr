@@ -36,9 +36,9 @@ deleted with the losing models (DEC-R7b-2a).
   is no top/bottom order to get wrong here.
 - **The scale is compressed, not real** — a hotel is a 2.5 × 3.5 × 2.5 m box and
   the `parking` sign stands 3 m tall — so DEC-V5's rescale to the shipped model's
-  height applies as it does to the diorama sources. §4.1 of the round-6 plan
-  noted the owner picked from this file anyway, which was a small piece of
-  evidence for DEC-R6-8's real-world-scale decision.
+  height applies as it does to the diorama sources. Liked pairs came
+  from this file anyway, a small piece of evidence for keeping real-world
+  scale.
 
 ### The one addition that is not a port
 

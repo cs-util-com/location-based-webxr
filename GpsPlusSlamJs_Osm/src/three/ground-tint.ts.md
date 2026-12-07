@@ -5,8 +5,7 @@
 Draws a `GroundTint` (`mesh/ground-tint.ts`) on a three.js ground material:
 an sRGB RGBA8 texture with mipmaps over the build window and O2's fragment
 patch, which multiplies the diffuse colour by the class colour and fades to
-the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window
-(city objects plan 2026-11-07-2315 M3).
+the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
 
 ## Public API
 

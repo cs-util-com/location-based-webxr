@@ -23,7 +23,7 @@ import type { PolygonFeatureRule } from "./polygon-features.js";
 import { POLYGON_FEATURES } from "./polygon-features.js";
 
 // ---------------------------------------------------------------------------
-// Geometry types. Plain data, structured-cloneable (plan §4.2).
+// Geometry types. Plain data, structured-cloneable (they cross a worker boundary).
 // ---------------------------------------------------------------------------
 
 export interface PointGeometry {

@@ -30,7 +30,7 @@ OSM does not say how tall an untagged wall is. The owner settled it:
 numbers, which is honest — but most walls are untagged, so the curtain wall
 would have stayed passable.
 
-## Sizes per kind (city objects plan 2026-11-07-2315 M1)
+## Sizes per kind
 
 One table, `BARRIER_SIZES` (a `Map`, so `barrier=constructor` falls through
 to the defaults), read by `resolveBarrier` and so by the drawing AND the

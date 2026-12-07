@@ -11,7 +11,7 @@
  *
  * Each capture writes a JSON file containing the raw payload plus the
  * provenance the plan requires (bbox, query, capture date, the exact command to
- * regenerate) and the S3DB census that gates the plan's §8.
+ * regenerate) and the S3DB census of roof and height tags.
  *
  * Deliberately a plain `.mjs` script rather than a test: fixtures are captured
  * a handful of times in the package's life, and a test that touches the network
@@ -57,7 +57,7 @@ const SITES_OUT_DIR = join(OUT_DIR, "sites");
  *
  * So a full-size capture is possible. What stops it now is repo weight: a res-7
  * tile is ~21 MB and the merge tests want a second overlapping one, against a
- * corpus that is 4.8 MB today. That decision is open (plan §10).
+ * corpus that is 4.8 MB today. That decision is open.
  *
  * These four stay the everyday corpus regardless: small, fast in CI, and REAL
  * OSM data with real tag distributions and real multipolygons, which is what
@@ -260,7 +260,7 @@ function isUsableGeometry(element) {
 }
 
 /**
- * The S3DB census the plan makes a gate on §8: if `roof:shape` and `height` are
+ * The S3DB census, once the gate on the roof-geometry work: if `roof:shape` and `height` are
  * near zero in the areas we actually target, the entire roof-geometry pipeline
  * is dead weight and flat extrusions are indistinguishable at walking distance.
  */
@@ -420,13 +420,13 @@ if (failed.length > 0) {
   );
 }
 
-console.log("\nPayload sizes (plan §5.1 expects low single-digit MB):");
+console.log("\nPayload sizes (low single-digit MB expected):");
 for (const s of summary) {
   console.log(
     `  ${s.slug.padEnd(16)} ${(s.bytes / 1024 / 1024).toFixed(2)} MB  ${String(s.elements).padStart(6)} elements`,
   );
 }
-console.log("\nS3DB census (plan Iteration 2 — gates §8):");
+console.log("\nS3DB census (roof and height tags):");
 console.log("  slug             buildings  parts  pitchedRoofs  withHeight");
 for (const s of summary) {
   console.log(

@@ -2,7 +2,7 @@
  * Overpass network-discipline tests.
  *
  * Why these tests matter:
- * The plan calls §5.3 "non-negotiable, and each item gets a test", and the
+ * The network discipline is "non-negotiable, and each item gets a test", and the
  * reason is not tidiness. The public Overpass servers are donated
  * infrastructure with roughly 1,000,000 requests/day of capacity shared by
  * every OSM application worldwide; the informal safe budget is <10,000

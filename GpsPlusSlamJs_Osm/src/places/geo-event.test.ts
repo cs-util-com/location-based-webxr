@@ -1,6 +1,5 @@
 /**
- * The `GeoEvent` port — deterministic timed spawn points on the heat map
- * (§6, DEC-R6-14).
+ * The `GeoEvent` port — deterministic timed spawn points on the heat map.
  *
  * WHAT IS BEING PORTED. `GpsPlusSlamCs/Algorithms/GeoEvent.cs` decides where an
  * event happens: seed candidate positions inside a tile from
@@ -328,7 +327,7 @@ describe("climbToLocalMaximum", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (round 9 §6, DEC-R9-3/12). `bestPickForTile` is the
+ * WHY THESE TESTS MATTER. `bestPickForTile` is the
  * candidate/retry loop the C# calls `CalcBestPickForGeoHashV2`, and the part it
  * was blocked on was the quality gate.
  *
@@ -472,7 +471,7 @@ describe("bestPickForTile — the candidate loop and its gate", () => {
 });
 
 /**
- * WHY `newGeoEventFor` EXISTS (round 9 §6). `bestPickForTile` answers "where in
+ * WHY `newGeoEventFor` EXISTS. `bestPickForTile` answers "where in
  * THIS tile", and the C# then asks the same of the centre tile plus its three
  * nearest neighbours, returning them ordered by distance to the user — so the
  * app can show the closest event rather than an arbitrary one.
@@ -652,7 +651,7 @@ describe("newGeoEventFor — picking across tiles, nearest first", () => {
   });
 
   it("orders by where the climb SETTLED, not by the seed it started from", () => {
-    // THE DEFECT THIS PINS (found against the C# reference, round 9 follow-up).
+    // THE DEFECT THIS PINS (found against the C# reference).
     // `GeoEvent.cs:107` orders by `ToLatLong(x.ExactGeoHash)` -- the CLIMBED
     // geohash -- and `:87` takes the event position from the same place. The C#
     // even names the seed `RawStartEventPos`. Sorting by the seed instead means

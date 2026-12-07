@@ -71,7 +71,7 @@ the package that remembers anything.
 
 `ScoredChunk`: `{ chunk, cells, tiles, featureCount }`, frozen.
 
-### `cellState(cell)` — the tri-state read (round 9 §3)
+### `cellState(cell)` — the tri-state read
 
 Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
 
@@ -96,7 +96,7 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
   cannot be invalidated.
 - **Read-only.** Never scores, never fetches, never awaits.
 
-### `ensureScored(cells)` and `withPinned(cells, body)` — the lazy path (round 9 §4)
+### `ensureScored(cells)` and `withPinned(cells, body)` — the lazy path
 
 - `ensureScored` scores the chunks those cells fall in and **nothing else**, and
   returns `{ missingTiles }` — the fetch tiles it could not cover. **It does not
@@ -227,7 +227,7 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
   - **`ScoredChunk.tiles` therefore means CONTRIBUTORS, not "tiles held".** The
     distinction is load-bearing, not pedantic: listing every held tile makes the
     "names it" branch true for every chunk on any refetch of a known tile, so
-    the whole cache drops regardless of geography — and §5.2's `maxAgeMs`
+    the whole cache drops regardless of geography — and the `maxAgeMs`
     refresh is exactly that refetch, i.e. the normal path.
   - The set is derived from `mergeTiles`'s `provenance`, which already resolves
     which tile won each record. Recomputing it here would be a second, divergable

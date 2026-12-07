@@ -4,12 +4,11 @@
  * trees, and on request the roads and paths.
  *
  * WHY IT IS HERE. OsmDemo's worker assembled this inline from this package's
- * builders. When the globe lab became the package's second consumer (globe
- * city plan 2026-10-05-0040 §14 L3), the assembly was the part both needed,
+ * builders. When the globe lab became the package's second consumer,
+ * the assembly was the part both needed,
  * so it moved here: the tag inheritance of `building:part`, the colours, the
- * stable shell phase and the chunking now live once. The roads followed
- * (round-4 plan 2026-10-11-0122 DEC-R4-7: the owner asked for the globe's
- * city to draw what OsmDemo draws). Plates, region slabs, POI markers and
+ * stable shell phase and the chunking now live once. The roads followed,
+ * so the globe's city draws what OsmDemo draws. Plates, region slabs, POI markers and
  * the cell grid stay with OsmDemo, which draws them around this.
  *
  * @see city.ts.md
@@ -81,15 +80,14 @@ export interface CityGround {
  * How much of the city is kept. `withinM`: only volumes, barriers and trees
  * whose own position (a mesh's centroid, a tree's placement) lies within
  * this many metres of the frame's origin in both directions, because a
- * height field covers a window and clamps its edge heights outward beyond it
- * (globe city plan 2026-10-05-0040 §12.4 R12). Absent: everything is kept.
+ * height field covers a window and clamps its edge heights outward beyond it.
+ * Absent: everything is kept.
  */
 export interface CityOptions {
   /**
    * The bounding box (lat/lng) of the data the caller fetched. Required: a
    * relation reaches far outside any fetch (a forest, a boundary), and what
-   * is invented from it (cosmetic trees) is placed only inside this box
-   * (city objects plan 2026-11-07-2315 section 4).
+   * is invented from it (cosmetic trees) is placed only inside this box.
    */
   readonly window: Bbox;
   /**
@@ -111,16 +109,16 @@ export interface CityOptions {
    */
   readonly roads?: boolean | CityRoadOptions;
   /**
-   * Which colours a building without a colour tag takes (city objects plan
-   * 2026-11-07-2315 M7). `"seeded"` (default): the warm palette of
+   * Which colours a building without a colour tag takes.
+   * `"seeded"` (default): the warm palette of
    * `building-palette.ts`, picked per building from its key, its roof by
    * its shape. `"class"`: `buildingColour` and `roofColour` by tag and
-   * material, the colours before M7. Colour tags win under both.
+   * material, the older colours. Colour tags win under both.
    */
   readonly palette?: BuildingPalette;
   /**
-   * Every colour the city is painted in (`colour-scheme.ts`, OSM demo colour
-   * schemes plan 2026-11-10-0841). Absent: `DEFAULT_CITY_COLOUR_SCHEME`,
+   * Every colour the city is painted in (`colour-scheme.ts`).
+   * Absent: `DEFAULT_CITY_COLOUR_SCHEME`,
    * today's colours byte for byte. Under `palette: "class"` a scheme
    * changes everything but the class colours of buildings. A malformed scheme
    * throws `RangeError`.
@@ -140,8 +138,8 @@ export interface CityOptions {
    */
   readonly looks?: readonly CityColourScheme[];
   /**
-   * Paint the land use into a ground tint over `window` (`ground-tint.ts`,
-   * city objects plan 2026-11-07-2315 M3), in the scheme's `landUse` colours
+   * Paint the land use into a ground tint over `window` (`ground-tint.ts`),
+   * in the scheme's `landUse` colours
    * over its `ground`. Default false: no consumer pays for a raster it does
    * not draw (the Globe and the Tour Editor ask for none).
    */
@@ -363,7 +361,7 @@ export function buildCity(
     roof: number | undefined,
     vertexRanges: (typeof drawn)[number]["roofVertexRanges"],
   ) => (roof === undefined ? undefined : { colour: roof, vertexRanges });
-  // Linear light, as three.js shades (plan 2026-11-07-2315 section 7). The
+  // Linear light, as three.js shades. The
   // whole chunk is converted, roof vertices included, so a tagged roof colour
   // is in the same colour space as its walls.
   const buildings = linearChunkColours(
@@ -610,7 +608,7 @@ const NO_ROADS: CityRoads = {
  * per vertex (class and surface, `roadColour`), and with `markings` the
  * pedestrian areas (their class colour) and zebra stripes (the scheme's
  * `markings`) in the same chunks: one draw. OsmDemo's worker did this
- * inline until the globe needed the same (round-4 plan 2026-10-11-0122).
+ * inline until the globe needed the same.
  */
 function cityRoads(
   all: readonly OsmFeature[],

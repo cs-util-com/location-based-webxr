@@ -116,8 +116,7 @@ export type BarrierKind =
   "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge";
 
 /**
- * The untagged size of each kind, metres (city objects plan 2026-11-07-2315
- * M1). THE ONE SOURCE: navigation and drawing both read it through
+ * The untagged size of each kind, metres. THE ONE SOURCE: navigation and drawing both read it through
  * `resolveBarrier`, so a fence is never drawn 1.2 m tall and indexed as 2 m.
  *
  * - wall and hedge 2 m: the owner's (DEC-R11-2); fence 1.2 m: the owner's;

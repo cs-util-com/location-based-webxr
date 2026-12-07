@@ -13,7 +13,7 @@ Hole-aware ear-clipping triangulation of a footprint, in the ENU frame.
 ## Invariants & assumptions
 
 - **Ours, not `earcut`** — production takes no runtime dependency but `h3-js`.
-  `earcut` is a devDependency ORACLE (plan §4.2.1): a differential test compares
+  `earcut` is a devDependency ORACLE: a differential test compares
   total area on generated convex polygons and on a footprint with a hole. That
   harness is what found the winding inversion described in `enu.ts.md`.
 - **Holes are bridged into the outer ring, rightmost-first.** The ordering is
@@ -59,8 +59,7 @@ Hole-aware ear-clipping triangulation of a footprint, in the ENU frame.
     are rare in BUILDINGS; landuse and natural relations routinely have dozens.
     That is the same `relation/72022`-shaped assumption that made ring stitching
     and ear clipping quadratic — a third code path reached by the same class of
-    data. See
-    the osm hole bridging plan.
+    data.
 - **Winding is normalised**: outer counter-clockwise, holes clockwise. Real OSM
   rings arrive both ways.
 - **A progress guard forces an ear after two fruitless passes.**

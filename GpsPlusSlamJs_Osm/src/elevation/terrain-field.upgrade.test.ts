@@ -7,8 +7,8 @@
  * silent when broken. `ensureAround` skips any post it already has
  * (`if (posts.has(key)) continue;`), so an upgrade that does not go through an
  * explicit replace path is not a wrong height — it is *no change at all*, while
- * every existing test stays green and the map still shows terrain. Round one's
- * plan review found exactly that: the race as first designed would have been a
+ * every existing test stays green and the map still shows terrain. That
+ * happened once: the race as first designed would have been a
  * no-op that still passed its own acceptance criteria.
  *
  * The mean-fill half is worse because it is permanent. When some positions in a

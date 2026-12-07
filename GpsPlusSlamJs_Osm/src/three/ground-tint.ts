@@ -2,8 +2,7 @@
  * The land-use tint on a three.js ground material: a texture over the build
  * window and a fragment patch that multiplies the ground's diffuse colour by
  * the painted class colour, fading to the neutral ground over the last
- * `fadeM` metres of the window (a port of O2's `tintGround`; city objects
- * plan 2026-11-07-2315 M3).
+ * `fadeM` metres of the window (a port of O2's `tintGround`).
  *
  * @see ground-tint.ts.md
  */

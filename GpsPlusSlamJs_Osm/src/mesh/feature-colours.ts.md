@@ -24,7 +24,7 @@ of `building-palette.ts`, which shares `parseOsmColour` and `roofColour`.
   `surface` (DEC-R7b-4); every other road takes `surface` → `highway=*` →
   default. A separately
   mapped sidewalk (`highway=footway` + `footway=sidewalk`) is `0xc6b49c`,
-  lighter than the footway tan and still warm (objects plan M4a, O3's tone;
+  lighter than the footway tan and still warm (O3's tone;
   the class still wins over `surface`); nothing is invented from `sidewalk=*`
   on a carriageway.
 - `RoadColours.markings` - the zebra paint, `MARKINGS_RGB` = `0xf4f2ec` in
@@ -48,8 +48,7 @@ of `building-palette.ts`, which shares `parseOsmColour` and `roofColour`.
 - **Affordance-based colour was rejected.** The cells and region slabs own the
   heat ramp; a building palette that read as "scores" would be two colour
   languages in the same hues.
-- **The heat ramp stays the loudest thing on screen** (§2 of the round-4 plan,
-  R4-14). Enforced, not intended: every colour is asserted inside a lightness
+- **The heat ramp stays the loudest thing on screen.** Enforced, not intended: every colour is asserted inside a lightness
   band and below a saturation ceiling.
 - **Every road colour is contrast-checked against the ground.** DEC-R2-13
   measured this once — an asphalt-reasoned `0x2f333d` moved 77 pixels out of
@@ -99,7 +98,7 @@ builders, the fallbacks, the lightness band and saturation ceiling for both
 palettes, the ground-contrast floor for every road colour, and the parser's
 accepted and rejected forms.
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `roadColour(tags, colours?)` takes an optional `RoadColours` (a colour
   scheme's road part, `colour-scheme.ts`); absent, `DEFAULT_ROAD_COLOURS`,

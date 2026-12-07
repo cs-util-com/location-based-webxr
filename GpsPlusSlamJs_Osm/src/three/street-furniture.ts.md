@@ -5,7 +5,7 @@
 Draws `FurniturePlacement`s (`../mesh/street-furniture.ts`) as one
 `InstancedMesh` per model on shared geometry and material, packing only the
 items within a cut around the eye (default 80 m) and repacking once the eye
-has moved 4 m. City objects plan 2026-11-07-2315 M5, from the O3 street
+has moved 4 m. Ported from the O3 street
 scene prototype's `furnitureMeshes`.
 
 ## Public API

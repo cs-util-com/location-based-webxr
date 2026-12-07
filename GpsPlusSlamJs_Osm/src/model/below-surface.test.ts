@@ -14,7 +14,6 @@
  * each has its own test.
  *
  * @see below-surface.ts.md
- * @see the osm below surface features plan
  */
 
 import { describe, expect, it } from "vitest";

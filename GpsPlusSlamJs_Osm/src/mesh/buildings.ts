@@ -80,7 +80,7 @@ export interface BuildingVolume {
    * Carried up from `buildRoof` so a consumer can count how much of what it
    * draws is real. Substituting "is the shape gabled or hipped?" for this is a
    * different claim — a gabled roof on an actual rectangle is exact, and that
-   * is the common case §8's approximation trade rests on.
+   * is the common case the roof approximation trade rests on.
    */
   readonly roofIsApproximate: boolean;
   /**
@@ -98,7 +98,7 @@ export interface BuildingVolume {
   readonly roofMethods: readonly RoofMethod[];
   /**
    * The OUTER ring in ENU metres, kept so a consumer can ask what ground this
-   * volume covers (F33, §5).
+   * volume covers.
    *
    * Carried rather than recomputed: the rings already exist at the point this is
    * built, and re-deriving them would repeat the whole geometry conversion.
@@ -381,7 +381,7 @@ export function buildBuildings(
     );
   }
 
-  // TALL STRUCTURES THAT ARE NOT BUILDINGS (F34, §5). Cologne's Südturm is
+  // TALL STRUCTURES THAT ARE NOT BUILDINGS. Cologne's Südturm is
   // `man_made=tower` with no `building` tag, so nothing above selects it and a
   // 157 m landmark renders as nothing — which reads as a failed fetch rather
   // than as a tagging distinction.
@@ -571,7 +571,7 @@ function toPlanarPolygons(feature: OsmFeature): PlanarPolygon[] | undefined {
 }
 
 /**
- * Volumes for tall structures that are not tagged as buildings (F34, §5).
+ * Volumes for tall structures that are not tagged as buildings.
  *
  * ITS OWN FUNCTION rather than a fourth loop inside `buildBuildings`, which the
  * complexity gate insisted on and which is right independently: this selects on
@@ -1057,7 +1057,7 @@ function volumeFor(
    */
   ground: { lowest: number; rise: number },
   /**
-   * An externally-resolved total height, metres (F34, §5).
+   * An externally-resolved total height, metres.
    *
    * Only the tall-structure path passes one. A `man_made=tower` has no
    * `building` tag, so `resolveHeights` would treat it as an untagged building

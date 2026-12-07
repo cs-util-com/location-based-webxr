@@ -12,11 +12,10 @@ import type { PlanarPoint } from "../../spatial/point-in-ring.js";
 import type { LatLng, OsmFeature } from "../../model/osm-feature.js";
 
 /**
- * WHY THIS TEST MATTERS. The bridge-deck follow-up
- * (the osm bridge deck drawn at ground level followup)
- * measured how many `layer > 0` roads the demo draws flat on the ground, and how
+ * WHY THIS TEST MATTERS. A bridge-deck measurement
+ * counted how many `layer > 0` roads the demo draws flat on the ground, and how
  * many of them cross something — then used those numbers to size three design
- * options for the owner.
+ * options.
  *
  * That measurement had two problems, both raised in review on PR #592, and this
  * file exists to fix them:
@@ -154,7 +153,7 @@ const counts = new Map(
 
 describe("elevated decks drawn at ground level", () => {
   it("pins how many drawn decks cross a barrier, a building, or either", () => {
-    // THE NUMBER THE FOLLOW-UP DOC WAS MISSING is `crossBuilding`. The doc sized
+    // THE NUMBER THE FIRST MEASUREMENT WAS MISSING is `crossBuilding`. It sized
     // "lift to clear whatever it crosses" at FOUR features from the barrier
     // column alone; the `crossEither` column is that option's real scope.
     const table: Record<string, DeckCounts> = {};
@@ -166,7 +165,7 @@ describe("elevated decks drawn at ground level", () => {
 
     // RE-BASELINED 2026-11-07 FOR A RULE CHANGE, NOT FOR OSM RE-TAGGING: an
     // outline its parts cover under 90 % is now drawn, so it is solid too
-    // (`part-coverage.ts`, bug 5 of the 2026-11-07 geometry findings). The
+    // (`part-coverage.ts`). The
     // sites that moved are the ones with half-filled outlines: Tokyo's station
     // complexes, Tower Bridge's towers, Cologne's station hall.
     expect(table).toEqual({
@@ -221,8 +220,8 @@ describe("elevated decks drawn at ground level", () => {
     });
   });
 
-  it("reproduces the follow-up doc's deck and barrier-crossing totals", () => {
-    // The doc's headline is "187 decks drawn flat across the corpus; four of
+  it("reproduces the measured deck and barrier-crossing totals", () => {
+    // The measurement's headline is "187 decks drawn flat across the corpus; four of
     // them cross a wall". Pinned so the doc and the corpus cannot drift apart
     // silently — this is the reproduction path the measurement lacked.
     let decks = 0;

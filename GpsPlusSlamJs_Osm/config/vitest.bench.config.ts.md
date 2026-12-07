@@ -7,9 +7,7 @@ part of the package gate.
 
 ## Why it is separate
 
-The plan's comparison harness (§4.2.1 of
-the OSM→H3 plan)
-requires head-to-head benchmarks against reference libraries. Those are
+The comparison harness requires head-to-head benchmarks against reference libraries. Those are
 measurement instruments, not correctness gates:
 
 - they are slow and their numbers drift with machine load, so a gate that

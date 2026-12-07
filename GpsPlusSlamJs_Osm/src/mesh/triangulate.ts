@@ -1,9 +1,9 @@
 /**
  * Hole-aware ear-clipping triangulation.
  *
- * WHY OURS RATHER THAN `earcut`. The owner's decision is that production code
- * takes no runtime dependency but `h3-js` (plan §4.2). The plan's answer to
- * "then how do you know it is right?" is §4.2.1's comparison harness: `earcut`
+ * WHY OURS RATHER THAN `earcut`. Production code here takes no runtime
+ * dependency but `h3-js`. The answer to "then how do you know it is right?"
+ * is a comparison harness: `earcut`
  * is a **devDependency** used as a differential oracle and a benchmark, never
  * shipped. Hole-aware ear clipping is named there as the pairing most likely to
  * earn its keep, because it is a classic correctness sink.

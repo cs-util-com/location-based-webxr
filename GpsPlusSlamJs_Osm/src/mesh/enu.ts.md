@@ -31,8 +31,7 @@ WGS84 degrees to local East-North-Up metres, anchored at one origin.
   clip reflex vertices. Not hypothetical: it shipped in the first draft of
   `triangulate.ts` and turned a 300 m² result into 750 m². The differential test
   against `earcut` is what found it — convex shapes hid it completely.
-- **One ruler with the AR core** (globe city plan 2026-10-05-0040 §14, the
-  owner's D-K7, 2026-10-06). The two numbers are `gps-plus-slam-js`'s, whose
+- **One ruler with the AR core.** The two numbers are `gps-plus-slam-js`'s, whose
   `calcRelativeCoordsInMeters` places the phone in AR while this frame places
   the city; they must agree, or every building stands off the phone by the
   difference. Until 2026-10-06 this frame used 111,320 m both ways: 0.34 %

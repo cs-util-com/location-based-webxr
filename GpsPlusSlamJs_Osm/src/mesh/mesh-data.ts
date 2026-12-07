@@ -116,7 +116,7 @@ export interface MeshData {
   readonly normals: Float32Array;
   readonly indices: Uint32Array;
   /**
-   * Per-vertex RGB in 0..1, or **`undefined` when nothing was painted** (§4).
+   * Per-vertex RGB in 0..1, or **`undefined` when nothing was painted**.
    *
    * OPTIONAL RATHER THAN ALWAYS PRESENT, and that is a cost decision rather
    * than a style one. Buildings, roads, plates and region slabs all build
@@ -216,7 +216,7 @@ export class MeshBuilder {
   private current: readonly [number, number, number] | undefined;
 
   /**
-   * Sets the colour every following `vertex` is painted with (§4).
+   * Sets the colour every following `vertex` is painted with.
    *
    * STATEFUL RATHER THAN A SEVENTH ARGUMENT to `vertex`, because the emitters
    * paint per FACE: `box` writes four vertices per face through one helper, and
@@ -269,7 +269,7 @@ export class MeshBuilder {
   }[] = [];
 
   /**
-   * Places every following `vertex` under a rotation and offset (§4, DEC-R6-26).
+   * Places every following `vertex` under a rotation and offset.
    *
    * WHY THE BUILDER AND NOT EACH PRIMITIVE. The house style places parts with a
    * full transform and 13 of its 52 builders use one; putting it here gives

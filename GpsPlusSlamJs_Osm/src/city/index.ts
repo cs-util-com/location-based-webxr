@@ -1,6 +1,6 @@
 /**
- * City module: a city's data planned and loaded once for every consumer
- * (round-4 plan 2026-10-11-0122 §5), and how far a load has come.
+ * City module: a city's data planned and loaded once for every consumer,
+ * and how far a load has come.
  */
 
 export type {

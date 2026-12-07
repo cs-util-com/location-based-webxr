@@ -93,7 +93,7 @@ path, and two of its behaviours are invariants rather than details:
 - **Timings are STRIPPED before `store.put`.** The write serialises the whole
   result, so a `timings` left on it would be persisted into OPFS and replayed on
   every later hit — the warm path would report the originating network's
-  `transportMs` forever, and parse (the term the click-path plan is hunting)
+  `transportMs` forever, and parse (the term a click-path timing breakdown hunts)
   would be measured on the wrong path entirely. This is the single most
   consequential line in the file and it is one keystroke from being wrong with
   no error to notice; `tile-timings.test.ts` asserts the stored blob has no
