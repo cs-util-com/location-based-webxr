@@ -1,6 +1,5 @@
 /**
- * The terrain lab's place, field and hash parameters (terrain plan
- * 2026-09-27-0605 §4, DEC-TR-3/4, §9 findings 8, 9, 14 and 20). The hash is
+ * The terrain lab's place, field and hash parameters. The hash is
  * the lab's one state: every control writes its key, a link reproduces the
  * view. Out of range, empty or malformed reads as the default.
  *
@@ -19,8 +18,8 @@ import { NATURAL, SWISS, TERRAIN_STYLES } from "./terrain-styles.js";
 import { SKY_FILL } from "./terrain-sun.js";
 
 /**
- * The committed places (DEC-TR-3), each a 256 km region at z8 (plan §9
- * finding 8): the Blue Ridge (the screenshots' framing), the central Alps
+ * The committed places, each a 256 km region at z8:
+ * the Blue Ridge (the screenshots' framing), the central Alps
  * (style B's snow is checked on them) and northern Germany (the flat one).
  * The fourth, the GPS position, is `placeFor("gps", fix)`.
  *
@@ -83,7 +82,7 @@ export function placeFor(id, fix) {
 }
 
 /**
- * The metric grid (plan §9 finding 5): posts every 500 m, about the z8
+ * The metric grid: posts every 500 m, about the z8
  * texel (482 m at 37.9° N), with a padding ring of 8 km around the drawn
  * region, so the blur and the sky-view march never read past the data.
  */
@@ -92,9 +91,9 @@ export const FIELD = Object.freeze({
   padM: 8_000,
   /** The large relief scale: "height minus its surroundings within ~2 km". */
   reliefSigmaM: 2_000,
-  /** The small, band-pass relief, in posts (research §6.1: ~2 texels). */
+  /** The small, band-pass relief, in posts (~2 texels). */
   detailSigmaPosts: 2,
-  /** The sky view's march, posts (plan §6: 16 or 32; T1 uses 16). */
+  /** The sky view's march, posts (16 or 32; the lab uses 16). */
   svfSteps: 16,
 });
 
@@ -113,7 +112,7 @@ export function fieldSpec(place, field = FIELD) {
 }
 
 /**
- * The owner's look values (globe round-5 plan 2026-10-01-0945 DEC-GL5-5):
+ * The tuned look values:
  * the shadow, the slope gain and the exaggeration every style opens with,
  * "rather too strong at first" than too weak. The styles' own shadow
  * strengths (`PASTEL_ATLAS.shadow` and kin) stay their references' values.
@@ -132,18 +131,17 @@ export const PARAMS = Object.freeze({
     max: EXAGGERATION.max,
   },
   auto: { fallback: 0, min: 0, max: 1 },
-  /** The auto rule's exponent (plan §6: 0.3, with 0.2 and 0.5 reported). */
+  /** The auto rule's exponent (0.3, with 0.2 and 0.5 reported). */
   autoExp: { fallback: AUTO_RULE.exponent, min: 0.1, max: 0.8 },
   /** The altitude smoothing's time constant, seconds (a swept parameter). */
   tau: { fallback: 0.5, min: 0, max: 5 },
-  /** The shading gain, and the slope boost's exponent (plan §6). */
+  /** The shading gain, and the slope boost's exponent. */
   shade: { fallback: LOOK_DEFAULTS.shade, min: 0, max: 3 },
   boostExp: { fallback: SLOPE_BOOST.exponent, min: 0.1, max: 0.6 },
   green: { fallback: PASTEL_ATLAS.greenAmount, min: 0, max: 1 },
   /**
-   * The shading's strength: the owner's 0.8 for every style (DEC-GL5-5;
-   * the per-style table it replaced held 0.8 for each, review
-   * 2026-10-01-1650 nit).
+   * The shading's strength: 0.8 for every style (the per-style table it
+   * replaced held 0.8 for each).
    */
   shadow: { fallback: LOOK_DEFAULTS.shadow, min: 0, max: 1 },
   /** Style B: tree and snow line offsets (m), their aspect and rock slope. */
@@ -162,7 +160,7 @@ export const PARAMS = Object.freeze({
   farHigh: { fallback: FAR_FIELD.highKm, min: 100, max: 5000 },
   farLow: { fallback: FAR_FIELD.lowKm, min: 10, max: 2000 },
   /**
-   * The light (globe round-5 plan §3.3): 0 the map styles' own lights, 1
+   * The light: 0 the map styles' own lights, 1
    * the globe's sun at the page's clock (`time=`, as the globe lab's);
    * with no `light` key, the style's own (`STYLE_LIGHT`).
    */
@@ -182,7 +180,7 @@ export const PARAMS = Object.freeze({
   /**
    * The sun's intensity, the globe lab's own `sunIntensity` key and range
    * (default the globe surface's 5), so a link tuned there lights the
-   * relief the same (review 2026-10-01-1650 nit).
+   * relief the same.
    */
   sunIntensity: { fallback: GLOBE_SUN.intensity, min: 0, max: 8 },
   /**
@@ -194,7 +192,7 @@ export const PARAMS = Object.freeze({
   /**
    * The drawing buffer's pixel ratio: 0 follows the device (capped at 2),
    * 1-3 pins it. The comparison page pins 1, because it reads its
-   * contrast from pixels (review 2026-10-01-1650 M1).
+   * contrast from pixels.
    */
   dpr: { fallback: 0, min: 0, max: 3 },
   /** Sky-view directions; 0 turns the term off (a reduced smoke setting). */
@@ -275,10 +273,10 @@ export function readTerrainParams(hash) {
     out.farLow = FAR_FIELD.lowKm;
     out.farHigh = FAR_FIELD.highKm;
   }
-  // Style C IS the far field on (plan §9 finding 11); any style can have it.
+  // Style C IS the far field on; any style can have it.
   out.farOn = out.style === "globe" || out.far === 1;
   // The globe's imagery is loaded for the far field and for the styles
-  // coloured from it (globe round-5 §3.3).
+  // coloured from it.
   out.imageryOn = out.farOn || IMAGERY_STYLES.has(out.style);
   const preset = params.get("preset");
   out.preset = preset !== null && PRESETS.has(preset) ? preset : null;

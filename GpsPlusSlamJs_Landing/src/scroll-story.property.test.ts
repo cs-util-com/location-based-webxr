@@ -76,7 +76,7 @@ describe("computeScrollState properties", () => {
   });
 
   it("story progress is PIECEWISE: fraction f of section i maps to (i+f)/N regardless of section heights", () => {
-    // This is the round-13 follow-up's core promise: the pairing between
+    // This is the core promise: the pairing between
     // visible copy (which section the center line is in) and the 3D
     // timeline window is independent of how tall the sections are — and
     // therefore independent of the viewport that determined those heights.

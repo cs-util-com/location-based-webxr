@@ -1,6 +1,6 @@
 /**
- * The look-dev control plate's collapse (programme plan 2026-09-26-0539,
- * W1 M2): on a phone the plate covered the scene. Its header folds the whole
+ * The look-dev control plate's collapse:
+ * on a phone the plate covered the scene. Its header folds the whole
  * body, each `<details>` section folds on its own, the choice survives a
  * reload, and a narrow screen starts folded. The error box sits outside the
  * body, so a folded plate never hides an error.

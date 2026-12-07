@@ -4,9 +4,7 @@
   nearest K labels show, faded by distance (the research's decluttering).
 - Public API:
   - `LABEL_RULE` `{ k: 16, fadeNearM: 50, fadeFarM: 140 }` (the fade was
-    25-70 m until the owner asked for about twice the distance, round-3
-    plan 2026-09-27-0532 §2; K swept over 16, 24 and 41 in the round-3
-    record `2026-09-27-*-lookdev-tidy-results.md`).
+    25-70 m before; K swept over 16, 24 and 41).
   - `labelOpacities(distances, rule?)` - one opacity per input distance, in
     input order: the K nearest get 1 up to `fadeNearM`, falling linearly to
     0 at `fadeFarM`; all others 0. `RangeError` for a bad K or fades.

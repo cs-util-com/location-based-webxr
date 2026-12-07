@@ -29,6 +29,6 @@
 - **Tests:** [placement-view.test.ts](placement-view.test.ts) — drives the real
   FSM and asserts the in-progress → final transition for the SUCCESS path and
   the revert-with-error for the FAILURE path (satisfies the repo async-UX test
-  rule, the ref points user feedback).
+  rule).
 - **See also:** [setup-state-machine.ts.md](setup-state-machine.ts.md),
   [guidance-view.ts.md](guidance-view.ts.md).

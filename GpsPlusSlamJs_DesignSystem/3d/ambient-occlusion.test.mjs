@@ -1,6 +1,5 @@
 /**
- * The look-dev page's ambient occlusion pass (round-3 plan 2026-09-27-0532,
- * stream C; round-2 plan 2026-09-26-2055 M2e).
+ * The look-dev page's ambient occlusion pass.
  *
  * Why this test matters: the page leans on two INTERNALS of three's
  * `GTAOPass` (`_overrideVisibility`, the hook that hides objects from its
@@ -319,7 +318,7 @@ describe("withPageExclusions(GTAOPass), against three's real pass", () => {
 
   it("refuses to be the last pass (its blend multiplies the scene target, not the screen)", () => {
     // Drawn to the screen, the multiply would land on a canvas that never
-    // received the scene: a silent wrong picture (review finding 9).
+    // received the scene: a silent wrong picture.
     const pass = new (withPageExclusions(GTAOPass, SimplexNoise))(
       pageLikeScene(),
       new THREE.PerspectiveCamera(),
@@ -349,7 +348,7 @@ describe("withPageExclusions(GTAOPass), against three's real pass", () => {
 
   it("disposes the materials three's own dispose leaves behind", () => {
     // three r185's GTAOPass.dispose frees neither its AO material nor its
-    // blend material (review finding 8); the page rebuilds the pass on
+    // blend material; the page rebuilds the pass on
     // every tier switch.
     const pass = new (withPageExclusions(GTAOPass, SimplexNoise))(
       new THREE.Scene(),
@@ -558,7 +557,7 @@ describe("createAmbientOcclusion", () => {
     // three invalidates a multisampled colour buffer after resolving it when
     // the user agent is Oculus Browser (WebGLTextures,
     // `supportsInvalidateFramebuffer`), so the in-place blend would multiply
-    // undefined content there (review finding 3).
+    // undefined content there.
     const quest =
       "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.1 Chrome/126 VR Safari/537.36";
     const ao = createAmbientOcclusion({

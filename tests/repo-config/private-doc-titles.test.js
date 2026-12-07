@@ -56,6 +56,14 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
  */
 export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
+  { path: 'GpsPlusSlamJs_AnchorStarter/', pending: [] },
+  { path: 'GpsPlusSlamJs_DesignSystem/', pending: [] },
+  { path: 'GpsPlusSlamJs_EditorKit/', pending: [] },
+  { path: 'GpsPlusSlamJs_Landing/', pending: [] },
+  { path: 'GpsPlusSlamJs_MinimalExample/', pending: [] },
+  { path: 'GpsPlusSlamJs_PhysicsDemo/', pending: [] },
+  { path: 'GpsPlusSlamJs_SiteWorker/', pending: [] },
+  { path: 'GpsPlusSlamJs_WayfindingHudDemo/', pending: [] },
 ];
 
 const TYPES =

@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The fly-in (round-5 plan 2026-10-01-0945 §3.1, §5; decisions
- * DEC-GL5-1..3).
+ * The fly-in.
  *
  * Why this file matters: the intro now starts far out (50,000 km from the
  * centre, which is also how far the controls zoom out) and flies in to the
@@ -19,8 +18,8 @@ const ORIGIN = `http://127.0.0.1:${process.env.DS_E2E_PORT ?? "5198"}`;
 const COLOGNE = { latitude: 50.94, longitude: 6.96 };
 /**
  * Space is black here (no stars, Milky Way, atmosphere or navy space), so
- * a lit pixel is the Earth and nothing else (review 2026-10-01-2124
- * Major 3: navy space 0.1 alone reads up to 21/32/59 near the limb).
+ * a lit pixel is the Earth and nothing else (navy space 0.1 alone reads up
+ * to 21/32/59 near the limb).
  */
 const BASE =
   "spinMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&atmo=0&space=0";
@@ -141,7 +140,7 @@ test("the fly-in ends at the target, at the lab's field of view", async ({
   expect(Math.abs(end.centre.lng - 15)).toBeLessThan(0.01);
 });
 
-// WHY (DEC-GL5-1): the intro starts far out, and the controls zoom out as
+// WHY: the intro starts far out, and the controls zoom out as
 // far: the limit overrides a private library method, so it is checked in
 // the real controls, with the Earth still drawn there. On a landscape
 // screen the decided 50,000 km is the largest term.
@@ -153,7 +152,7 @@ test("the intro starts far out, and the controls zoom out as far", async ({
   expect(r.limitKm).toBeCloseTo(50_000, 3);
 });
 
-// WHY (review 2026-10-01-2124 Major 1): on a portrait phone a fixed
+// WHY: on a portrait phone a fixed
 // 50,000 km was LESS than the library's own limit (about 59,200 km on
 // 390x844 at fovY 50) and only 1.5x the fit, so the override shrank the
 // zoom-out. The limit is now the largest of 50,000 km, the library's and
@@ -189,11 +188,11 @@ const countPositionRequests = () => {
   }
 };
 
-// WHY (§3.1, the permission rule): no position without a granted
+// WHY (the permission rule): no position without a granted
 // permission, and no prompt at load, so the intro must not wait for one;
 // with one granted, the fix is the target. "No prompt at load" is held by
 // counting the page's position requests without a grant: any request
-// would prompt (review 2026-10-01-2124 Minor 6).
+// would prompt.
 test("without a granted position the intro does not wait; with one it flies to it", async ({
   browser,
 }) => {
@@ -229,7 +228,7 @@ test("without a granted position the intro does not wait; with one it flies to i
   await granted.close();
 });
 
-// WHY (§3.1): a fix that arrives after the fallback was chosen (spinMs 0)
+// WHY: a fix that arrives after the fallback was chosen (spinMs 0)
 // becomes the target over 1.5 s while the intro flies: the fly-in ends at
 // the fix, the history names it, and nothing jumps (each frame's target
 // moves less than the blend allows).
@@ -323,7 +322,7 @@ async function checkSunSideStart(page, label) {
   return { first, settled, toSun, blendMs: s.flyInBlendMs };
 }
 
-// WHY (review 2026-10-01-2124 Major 2): the sun-side start and the 90
+// WHY: the sun-side start and the 90
 // degree cap applied only to a target known on the very first frame; a
 // granted position, arriving after the spin had begun, started from the
 // spin's fixed place (30N 15E) instead. Read by the fly-in's first frame
@@ -355,7 +354,7 @@ test("the fly-in starts on the sun side within the cap, for a link and for a pos
   await located.close();
 });
 
-// WHY (§3.1; review 2026-10-01-2124 Minor 6): a position that arrives
+// WHY: a position that arrives
 // while the fallback is HELD (turnMs 0) moves the view over 1.5 s, never
 // in one jump. Every frame's camera direction is recorded from the page's
 // start, with the time the lab's frame loop drew it (`frameAt`: a
@@ -427,7 +426,7 @@ test("a late position moves the held view without a jump, frame by frame", async
   await context.close();
 });
 
-// WHY (review 2026-10-01-2124 Minor 7): the cap and the length were
+// WHY: the cap and the length were
 // checked at one value each. Swept at x0.5, x1, x2 of the defaults in the
 // browser: the settled start is min(cap, the sun's angle) from the target
 // (Cologne at midnight UTC, about 128 degrees from the sun, so 45 and 90

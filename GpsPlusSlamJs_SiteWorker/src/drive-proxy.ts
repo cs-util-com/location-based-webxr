@@ -43,8 +43,8 @@ const FORWARDED_RESPONSE_HEADERS = [
 /** What browser JS on a dev host may read (production is same-origin):
  *  every forwarded header, richer than GitHub raw, which omits the Expose
  *  header and forces the transport to limp around it - plus the file name,
- *  which the TourViewer gives the rebuilt zip so Drive offers "Replace"
- *  (Drive replace plan §2 decision 3). Derived, so the two lists cannot
+ *  which the TourViewer gives the rebuilt zip so Drive offers "Replace".
+ *  Derived, so the two lists cannot
  *  drift apart. */
 const EXPOSE_HEADERS = [...FORWARDED_RESPONSE_HEADERS, "content-disposition"]
   .map(canonicalHeaderName)
@@ -133,7 +133,7 @@ export async function handleDriveProxy(
     if (value !== null) headers.set(name, value);
   }
   headers.set("access-control-expose-headers", EXPOSE_HEADERS);
-  // Never a page of this site (Drive replace plan §5 #11): the proxy serves
+  // Never a page of this site: the proxy serves
   // any public Drive file from our origin, so a crafted one - an SVG with a
   // script - opened directly would run as gps.csutil.com. A download, never
   // sniffed, sandboxed; Drive's file name is kept. `fetch` readers (the
@@ -146,7 +146,7 @@ export async function handleDriveProxy(
   headers.set("content-security-policy", "sandbox");
   // And never Drive's own type: `sandbox` does not bind worker scripts and
   // `nosniff` does not block a correct script type, so a file served as
-  // JavaScript could still run here via `new Worker` (milestone review #8).
+  // JavaScript could still run here via `new Worker`.
   // Every reader uses fetch and none reads the type.
   headers.set("content-type", "application/octet-stream");
   // HEAD must answer body-less WITH the explicit content-length: the

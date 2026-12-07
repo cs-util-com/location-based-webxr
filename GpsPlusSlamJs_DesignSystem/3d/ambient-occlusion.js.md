@@ -40,9 +40,6 @@ It is three's own `GTAOPass`, with three page changes:
 The phone tier (the page's default) has no composer, so no AO. The switch
 stays visible there, says so, and offers the tier switch.
 
-Records: the lookdev gtao results
-and its review-fixes addendum (`2026-09-27-*-lookdev-gtao-review-fixes-results.md`
-in the same folder).
 
 ## Public API
 

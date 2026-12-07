@@ -18,7 +18,7 @@ import {
  * Async-UX caveat: `placeAnchor()` is synchronous (it writes `?show=` via
  * `history.replaceState` in the same call stack), so the transient `Saving…`
  * button state is never observable from e2e. We therefore assert ONLY the
- * durable final state (`Saved ✓`), per the pinned rationale in the plan §6.
+ * durable final state (`Saved ✓`).
  */
 
 const SAMPLE_FIX = { lat: 48.20817, lon: 16.37381, altitude: 171, accuracy: 4 };

@@ -1,8 +1,8 @@
 /**
- * The material catalog in the scene (W5 plan 2026-09-26-0549, M1): one
+ * The material catalog in the scene: one
  * labelled sphere per entry, floating in a grid above the city, and the
- * CSS2D labels the label rule shows. On by default since the owner's
- * round 3 (plan 2026-09-27-0532, DEC-FB3-5; `catalog=0` in the page's hash
+ * CSS2D labels the label rule shows. On by default (`catalog=0` in the
+ * page's hash
  * turns it off); the smoke boot pins it off, so the page's other tests
  * never compile its programs.
  *
@@ -88,7 +88,7 @@ export function buildCatalog(entries, layout = CATALOG_LAYOUT) {
  * outside the camera's frustum gets an infinite distance, which the rule
  * hides and counts out of K. Ranked by distance alone, 6 of K = 16 went to
  * spheres beside or behind the camera at the catalog view while 6 spheres
- * on screen got none (round-3 review, finding 1).
+ * on screen got none.
  */
 export function createCatalogLabels(anchor, group, rule = LABEL_RULE) {
   const renderer = new CSS2DRenderer();

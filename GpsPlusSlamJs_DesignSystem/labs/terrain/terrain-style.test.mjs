@@ -1,6 +1,5 @@
 /**
- * Tests for style A, "Pastel atlas" (terrain plan 2026-09-27-0605 §4
- * "Styles", §5 T1; research 2026-09-27-0600 §6.1).
+ * Tests for style A, "Pastel atlas".
  *
  * Why this file matters: the shader mirrors these functions line for line,
  * and the smoke compares a rendered flat pixel with `landColour`, so this is
@@ -97,7 +96,7 @@ describe("the LUT the shader samples", () => {
 });
 
 describe("the relief-driven green", () => {
-  // Research §6.1: g = smoothstep(40 m, 220 m, reliefStd) x 0.7.
+  // g = smoothstep(40 m, 220 m, reliefStd) x 0.7.
   it("is 0 below R0, the full amount above R1", () => {
     assert.equal(greenWeight(0), 0);
     assert.equal(greenWeight(40), 0);
@@ -114,7 +113,7 @@ describe("the relief-driven green", () => {
     }
   });
 
-  // The swept thresholds (research §6.1): with R0 = 20 m the Piedmont
+  // The swept thresholds: with R0 = 20 m the Piedmont
   // (under 100 m of spread) greens too; with R0 = 100 m it stays cream.
   for (const [r0, piedmontGreens] of [
     [20, true],

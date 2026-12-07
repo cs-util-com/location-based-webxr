@@ -149,7 +149,7 @@ describe("createPhysicsRuntime", () => {
     runtime.dispose();
   });
 
-  // The shadow probe (round-2 plan M1) finds each ball on screen through
+  // The shadow probe finds each ball on screen through
   // this: world positions after the alignment chain, and the real radius.
   it("reports each ball's WORLD position and radius", () => {
     const arWorldGroup = new THREE.Group();

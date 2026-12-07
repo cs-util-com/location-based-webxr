@@ -243,7 +243,7 @@ describe("startReplayPhysics", () => {
     expect(h.runtime.dispose).toHaveBeenCalledTimes(1);
   });
 
-  // W4 AR shadows M3 (plan 2026-09-26-0549 §11): the replay scene gets the
+  // The replay scene gets the
   // same shadows as live AR, on its own renderer, fed the CURRENT occluder
   // and the ball count, updated after each physics step so a ball's shadow
   // is where the ball is.
@@ -262,8 +262,7 @@ describe("startReplayPhysics", () => {
     expect(deps.scene).toBe(h.sceneHandles.scene);
     expect(deps.arWorldGroup).toBe(h.sceneHandles.arWorldGroup);
     // The recorded phone pose, not the orbit camera: the orbit camera sits
-    // 5-200 m above the room, where the square would miss the floor (M1
-    // review finding 1).
+    // 5-200 m above the room, where the square would miss the floor.
     expect(deps.getCamera()).toBe(h.sceneHandles.arpose);
     expect(deps.getOccluder()).toBe(h.occluder);
     expect(deps.ballCount()).toBe(0);
@@ -278,7 +277,7 @@ describe("startReplayPhysics", () => {
     expect(h.shadows.dispose).toHaveBeenCalledTimes(1);
   });
 
-  // Round-2 plan M1: the shadow map is made ready once at start even when
+  // The shadow map is made ready once at start even when
   // the page opens with ?shadows=0, so the switch never recompiles the lit
   // materials mid-session; the page starts with them switched off.
   it("starts the shadows switched off with ?shadows=0, the switch unticked", () => {
@@ -318,9 +317,9 @@ describe("startReplayPhysics", () => {
     );
   });
 
-  // The status line (round-2 plan M1): resting and fallen balls, the
+  // The status line: resting and fallen balls, the
   // collider, and the shadows' state, from the runtime's stats callback.
-  // M1 review finding 1: the viewer is the recorded phone pose, never the
+  // The viewer is the recorded phone pose, never the
   // orbit camera high above the room, or every resting ball read "fell
   // through" in a normal replay.
   it("writes the balls' state, the collider and the shadows into the stats line", () => {

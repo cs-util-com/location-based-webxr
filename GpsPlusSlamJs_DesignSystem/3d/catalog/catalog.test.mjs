@@ -1,6 +1,6 @@
 /**
- * The material catalog's entries and validator (W5 plan 2026-09-26-0549,
- * M1), under Node's own runner (the design system has no vitest).
+ * The material catalog's entries and validator,
+ * under Node's own runner (the design system has no vitest).
  *
  * Why this test matters: the catalog grows to 130-170 entries written by
  * several subagents in parallel. What breaks silently at that size: two
@@ -50,7 +50,7 @@ describe("the catalog as shipped", () => {
   });
 });
 
-// WHY (round-3 plan 2026-09-27-0532, DEC-FB3-1): the old white and gold
+// WHY: the old white and gold
 // roughness ramp, which floated beside the city as twelve unlabelled
 // spheres, is folded into the catalog as one labelled row. It must keep the
 // old spheres' exact colours and roughness steps (else it is not the ramp

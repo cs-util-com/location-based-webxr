@@ -1,14 +1,13 @@
 # terrain-styles.js: styles B, D and E, and the style registry
 
 - Purpose: the colours and rules of the terrain lab's styles B "Natural
-  colour", D "Swiss classic" and E "Clay" (terrain plan 2026-09-27-0605 §4
-  "Styles", DEC-TR-2, DEC-TR-6, milestone T2; research 2026-09-27-0600 §3
-  and §6.2-§6.5), as plain functions the shader in `terrain-material.js`
+  colour", D "Swiss classic" and E "Clay", as plain functions the shader in
+  `terrain-material.js`
   mirrors line for line, plus the list of all five styles.
 - Public API:
   - `TERRAIN_STYLES`: `pastel` (A), `natural` (B), `globe` (C), `swiss`
     (D), `clay` (E), then the styles coloured from the globe imagery
-    (globe round-5 §3.3, `terrain-globe-colour.js`): `globe-albedo` (C1),
+    (`terrain-globe-colour.js`): `globe-albedo` (C1),
     `globe-classes` (C2, `terrain-globe-classes.js`) and `globe-bands`
     (C3);
     each `{ id, letter, label }`, in the plate's order.
@@ -22,8 +21,8 @@
     level to the mid green `#93AD72` at 600 m, mixed toward the wood
     `#6F8E57` by the relief spread (0.6 x smoothstep 40-220 m, as style A's
     green: woods track rugged land) and by gullies (0.3 x smoothstep 0-30 m
-    below the surroundings); before globe round-5 §3.3 one plain
-    `#7F9860`, which the owner read as "plain green"; forest `#5F7D4A`, meadow
+    below the surroundings); before, one plain
+    `#7F9860`, which read as "plain green"; forest `#5F7D4A`, meadow
     `#A4A776`, scree `#B2A994`, rock `#9A9184`, light rock `#BDB6A8`, snow
     `#F5F7FA`, snow in shade `#C9D6E6`, sea `#7FB0CF` to `#4A7FA8` at
     -200 m) and rules (lines softened over +-150 m, meadow 300 m above the

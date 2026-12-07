@@ -1,6 +1,6 @@
 /**
- * Catalog row "the old roughness ramp" (round-3 plan 2026-09-27-0532,
- * DEC-FB3-1): the twelve white and gold spheres that floated beside the
+ * Catalog row "the old roughness ramp":
+ * the twelve white and gold spheres that floated beside the
  * city since the first look-dev page, folded into the catalog as one
  * labelled row, so the page has one set of spheres at one spacing.
  *

@@ -179,7 +179,7 @@ function applyGuidance(
   dom.guidanceBarFill.style.width = `${view.barWidthPct}%`;
   // The tone is a data attribute on the bar, which the design system's
   // .progress[data-tone] rules style (the pilot's own tone-* classes went
-  // with its stylesheet in the adoption plan's M2).
+  // with its stylesheet).
   dom.guidanceBar.dataset.tone = view.tone;
   dom.guidanceBar.setAttribute("aria-valuenow", String(view.barWidthPct));
   dom.guidancePercent.textContent = view.percentText;
@@ -406,7 +406,7 @@ function readCachedAnchor(): AnchorSpec | null {
 }
 
 /**
- * Copy the shareable page link, flipping the button label as feedback.
+ * Copy the shareable page link, flipping the button label to confirm it.
  *
  * Uses a constant idle label (never the live `textContent`) and cancels any
  * pending revert timer before scheduling a new one. Without this, a second

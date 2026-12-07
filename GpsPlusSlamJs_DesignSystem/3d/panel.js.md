@@ -1,7 +1,7 @@
 # panel.js - the look-dev control plate's collapse
 
-- Purpose: on a phone the control plate covered the scene (owner feedback,
-  programme plan 2026-09-26-0539, W1 M2). The header button folds the whole
+- Purpose: on a phone the control plate covered the scene.
+  The header button folds the whole
   body, each `<details>` section folds on its own, the choice survives a
   reload, and a narrow screen starts folded.
 - Public API:

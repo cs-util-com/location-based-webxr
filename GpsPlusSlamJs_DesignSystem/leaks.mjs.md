@@ -14,7 +14,7 @@
 - Invariants & assumptions:
   - Injects the sheet LAST via `addStyleTag`; because the app's CSS is
     unlayered it wins every conflict regardless of order, so this equals
-    linking the sheet first (the plan's L1 contract).
+    linking the sheet first.
   - Compares a fixed property list (type, colour, box model, spacing,
     radius, display) plus the element's box size, at a 390px viewport,
     before any interaction - hidden states (an opened panel) are not

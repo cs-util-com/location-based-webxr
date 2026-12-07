@@ -1,6 +1,5 @@
 /**
- * The terrain lab's far field (terrain plan 2026-09-27-0605 §4 style C
- * "Globe blend", §9 findings 11 and 12; research 2026-09-27-0600 §6.3): the
+ * The terrain lab's far field (style C "Globe blend"): the
  * globe's own Blue Marble imagery under the terrain, blended into the near
  * style by the camera's altitude, so the later dive from the globe crosses
  * a seam between two images that already agree.
@@ -35,7 +34,7 @@ export const FAR_FIELD = Object.freeze({
   tileSize: 256,
   /** The grid's texels per side over the drawn region (2 km at 256 km). */
   side: 128,
-  /** Near style weight 0 above `highKm`, 1 below `lowKm` (research §6.3). */
+  /** Near style weight 0 above `highKm`, 1 below `lowKm`. */
   highKm: 1500,
   lowKm: 300,
 });
@@ -130,8 +129,8 @@ export function sampleImagery(tiles, lat, lng) {
 }
 
 /**
- * The imagery's LAND colour and its water share at a position (globe
- * round-5 §3.3, `globe-classes`): the tiles' alpha is the globe's water
+ * The imagery's LAND colour and its water share at a position (for
+ * `globe-classes`): the tiles' alpha is the globe's water
  * mask (255 land, 0 water; `GpsPlusSlamJs_Globe/assets/PROVENANCE.md`).
  * A plain bilinear read mixes the water's dark colour into the land at
  * every shore. Here the four pixels are weighted by their land share as

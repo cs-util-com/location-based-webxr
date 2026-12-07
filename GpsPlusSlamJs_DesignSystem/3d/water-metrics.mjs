@@ -1,6 +1,6 @@
 /**
- * Pixel metrics for the water polish's smoke (round-3 plan 2026-09-27-0532,
- * stream W; DEC-FB3-9). Test support, free of Playwright and three, so a
+ * Pixel metrics for the water polish's smoke. Test support, free of
+ * Playwright and three, so a
  * unit test runs them on synthetic frames and the smoke imports them into
  * the page (the frames stay in the browser; only numbers come back).
  *

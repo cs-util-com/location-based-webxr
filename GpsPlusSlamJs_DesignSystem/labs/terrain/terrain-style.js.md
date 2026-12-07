@@ -1,7 +1,6 @@
 # terrain-style.js: style A "Pastel atlas", the shader's reference
 
-- Purpose: the colours and shading of style A (terrain plan 2026-09-27-0605
-  §4 "Styles"; research 2026-09-27-0600 §6.1), as plain functions the shader
+- Purpose: the colours and shading of style A, as plain functions the shader
   in `terrain-material.js` mirrors line for line.
 - Public API:
   - `PASTEL_ATLAS`: the land stops (0 m cream `#F3F0E4` to 5000 m
@@ -27,7 +26,7 @@
   - The stops are the research's designs, a starting point to tune by eye
     against the owner's screenshots, not a measurement.
   - The green follows local relief, not height: the screenshots' greens are
-    probably forest, which tracks rugged land (research §2.4).
+    probably forest, which tracks rugged land.
 - Tests: `terrain-style.test.mjs`: every stop exactly, linear between and
   clamped outside, rising stops, the LUT at texel centres, the green's ends,
   its monotonicity, the R0 sweep (20/40/100 m against a 70 m spread), the

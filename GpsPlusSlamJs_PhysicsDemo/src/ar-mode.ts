@@ -65,7 +65,7 @@ export interface ArModeDeps {
   readonly onFrame?: () => void;
   /** AR shadows from the thrown balls (off with `?shadows=0`). Default on. */
   readonly shadows?: boolean;
-  /** The panel's Shadows switch (round-2 plan M1), when the page has one. */
+  /** The panel's Shadows switch, when the page has one. */
   readonly shadowToggle?: HTMLInputElement;
   /**
    * The controls panel: a tap on it must not also shoot (a DOM-overlay tap
@@ -153,8 +153,7 @@ export async function startArMode(deps: ArModeDeps): Promise<() => void> {
   // AND physics, with the mesh mode + shader from the UI dropdowns. Depth runs
   // at the framework RECONSTRUCTION cadence — the same single tuning source
   // the recorder defaults read, so the two apps can never drift apart again
-  // (2026-07-16 field feedback; values from the maintainer’s on-device
-  // framerate/mesh trade-off pass).
+  // (values from an on-device framerate/mesh trade-off pass).
   startDepthCapture({
     intervalMs: DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
     gridSize: DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
@@ -228,7 +227,7 @@ export async function startArMode(deps: ArModeDeps): Promise<() => void> {
   const ballStatus = createBallStatus();
   const viewerPosition = new THREE.Vector3();
   const runtime = createPhysicsRuntime(arWorldGroup, occupancy, {
-    // The owner's view on the phone (round-2 plan M1): resting and fallen
+    // The view on the phone: resting and fallen
     // balls, the collider, and the shadows' state.
     onStats: (_balls, tris) => {
       const viewerY = getCamera()?.getWorldPosition(viewerPosition).y ?? 0;
@@ -244,9 +243,9 @@ export async function startArMode(deps: ArModeDeps): Promise<() => void> {
     },
   });
 
-  // The thrown balls cast onto the reconstructed room (W4 plan §11). The
+  // The thrown balls cast onto the reconstructed room. The
   // session already renders, so turning the shadow map on recompiles the lit
-  // materials once (accepted, plan §8 item 6). Started even with
+  // materials once (accepted). Started even with
   // ?shadows=0 (then switched off), so the switch never recompiles later.
   let releaseSwitch = (): void => {};
   if (renderer && scene) {
@@ -279,7 +278,7 @@ export async function startArMode(deps: ArModeDeps): Promise<() => void> {
 
   // ONE TAP, ONE EVENT (as OsmDemo's DEC-Y18): a tap on the DOM overlay
   // fires a DOM click AND an XR select, and a select shoots a ball, so every
-  // flip of the Shadows switch or a dropdown threw one (M1 review).
+  // flip of the Shadows switch or a dropdown threw one.
   // Cancelling `beforexrselect` on the panel suppresses only the XR half, and
   // only for taps on the panel: taps on the scene still shoot.
   const cancelXrSelect = (event: Event): void => event.preventDefault();

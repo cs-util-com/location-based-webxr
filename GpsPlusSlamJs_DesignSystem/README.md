@@ -5,7 +5,7 @@ HTML + CSS so it can be iterated at conversation speed: open
 `index.html` in a browser, react, edit, refresh. No build, no
 framework, no dependencies at runtime.
 
-Two stylesheets, split on purpose (adoption plan M1, 2026-09-02):
+Two stylesheets, split on purpose (2026-09-02):
 
 - **`design.css`** - the design system: `@layer reset, tokens, base,
 atoms, screen`. This is what an app vendors, verbatim. It styles no

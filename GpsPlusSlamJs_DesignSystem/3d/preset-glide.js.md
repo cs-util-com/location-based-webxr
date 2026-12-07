@@ -1,8 +1,8 @@
 # preset-glide.js - the look presets' glide
 
-- Purpose: round-3 plan 2026-09-27-0532, feedback 1 (the owner: the look
+- Purpose: the look
   presets should not jump; the sun and the look glide to the new values over
-  about 5 s, so one can step through the modes). The interpolation and the
+  about 5 s, so one can step through the modes. The interpolation and the
   frame-by-frame controller behind the page's preset buttons. Pure (no
   three, no DOM, no clock of its own), so `node --test` runs it and a test
   pins the time.
@@ -25,10 +25,10 @@
     - `cancel()`, `active`, `id` (the target's while gliding, else null),
       `rebuildEvery`.
 - Invariants & assumptions:
-  - Every preset value moves together, on one eased curve (round-3 plan
-    §2): no value arrives before another.
+  - Every preset value moves together, on one eased curve:
+    no value arrives before another.
   - The azimuth turns the short way (golden hour 265° to dawn 75° is 170°
-    through north, not 190° through the south; plan §8 finding 8) and is
+    through north, not 190° through the south) and is
     reported in [0, 360).
   - The visibility moves evenly on the page's slider scale, which is
     logarithmic (`5 * 60^v`): the half-way value is the geometric mean. It
@@ -37,7 +37,7 @@
   - A retarget starts from the look passed as `from`: the page passes what
     the scene shows (with a rebuild interval above one frame, that is the
     last rebuilt look, not the controller's clock position), so a new click
-    turns from where the scene is (plan §2).
+    turns from where the scene is.
   - The settling frame returns a copy of the target, not an interpolation:
     the final state equals the preset exactly (435° never survives as an
     azimuth, and a visibility never ends at 30.000000000000004).

@@ -12,7 +12,7 @@
  * Every other background works; that trade was decided when the LAN
  * approach was picked over GitHub Pages.
  *
- * THE 3D PAGE'S ROUTES (plan 2026-09-23-0048 §4.1). The look-dev page
+ * THE 3D PAGE'S ROUTES. The look-dev page
  * imports the framework's TypeScript source, so the atmosphere is written
  * once and still reloads without a build:
  *   /fw/<p>.js     -> GpsPlusSlamJs_AppFramework/src/<p>.ts, types stripped

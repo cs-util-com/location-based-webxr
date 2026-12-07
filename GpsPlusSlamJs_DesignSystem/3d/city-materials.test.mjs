@@ -1,6 +1,6 @@
 /**
- * The dense city's varied materials (round-3 plan 2026-09-27-0532,
- * DEC-FB3-3), under Node's own runner.
+ * The dense city's varied materials,
+ * under Node's own runner.
  *
  * Why this test matters: the switch answers the owner's question "does a
  * mix of matte and shiny cost more?", so the pool must hold only physically
@@ -130,7 +130,7 @@ describe("pickCityMaterials", () => {
   });
 });
 
-// WHY (round-3 review, finding 10): the lots' fixed hash draws each
+// WHY: the lots' fixed hash draws each
 // property from its own stream (height from seed, tower from seed + 1, ...),
 // and the material came from seed + 5, which is ANOTHER lot's seed (the lot
 // five cells along), so a lot's material equalled a neighbour's height

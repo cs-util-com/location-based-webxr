@@ -1,6 +1,6 @@
 /**
- * The city in the globe's scene (globe city plan 2026-10-05-0040 §12.5 C4,
- * §14): built in a worker from the Osm library alone, drawn through
+ * The city in the globe's scene:
+ * built in a worker from the Osm library alone, drawn through
  * `osm-h3/three`, placed on the globe's Earth-centred group.
  *
  * Nothing leaves 127.0.0.1: Overpass answers with a grid of fixture buildings
@@ -95,7 +95,7 @@ async function cityDone(page) {
   return page.evaluate(() => window.__globeLab.cityProbe(20_000));
 }
 
-// WHY (globe city plan 2026-10-05-0040 §12.5 C4, §14 D-K5): the descent's
+// WHY: the descent's
 // city is OsmDemo's city, built through the Osm library's public API in a
 // worker and drawn in the globe's scene. The placement is checked against
 // an independent ECEF computation of the fixture's corners, horizontally
@@ -171,7 +171,7 @@ test("the city builds at Bern from a link, through the Osm library, where its la
   expect(probe.vertices.length).toBeGreaterThan(100);
   expect(worst).toBeLessThan(1.5);
 
-  // WHY (r790 milestone review F2): the horizontal check above cannot see a
+  // WHY: the horizontal check above cannot see a
   // city at the wrong height (a datum sign, another zoom or source, the
   // geoid), which is D-K1's whole premise: the city and the relief read the
   // same numbers. Each tested building's base (its lowest vertex, measured
@@ -182,9 +182,8 @@ test("the city builds at Bern from a link, through the Osm library, where its la
   // Terrarium sample at its pixel's corner, the relief's plugin at its
   // centre (measured here: the city's field at the target equals the
   // relief's height 13 m, half a z12 pixel, east of it). Which is right is
-  // an open library question (its 2026-08-18 follow-up: "verify against the
-  // spec first"; the format document is silent), filed as validation
-  // finding F11. So each base may differ by the relief's own rise over half
+  // an open library question (to be verified against the spec first; the
+  // format document is silent). So each base may differ by the relief's own rise over half
   // a pixel in each axis, plus 1 m of interpolation; a datum, zoom or source
   // error is tens to hundreds of metres and still fails.
   const vertical = await page.evaluate(
@@ -246,7 +245,7 @@ test("the city builds at Bern from a link, through the Osm library, where its la
   expect(worstShare).toBeLessThan(1);
 });
 
-// WHY (§12.5 C4, R17): the city appears below `cityKm` (30 km) by a dithered
+// WHY: the city appears below `cityKm` (30 km) by a dithered
 // fade, so its whole extent never switches on in one frame, and is not drawn
 // at all above it.
 test("the city is not drawn above 30 km and fades in below it", async ({
@@ -281,7 +280,7 @@ test("the city is not drawn above 30 km and fades in below it", async ({
   expect(between.drawn).toBe(true);
 });
 
-// WHY (§12.4 R15, §12.5 C6): the pin flies to the device's position, so
+// WHY: the pin flies to the device's position, so
 // without this a phone could only ever land where it is. `land=1` on an
 // `at=` link flies the same dive to the link's place, lands there and
 // builds its city.
@@ -340,7 +339,7 @@ test("a land=1 link's dive starts far out and never skims the ground", async ({
   });
   // 16 s: SwiftShader draws about a frame a second here; a 4 s dive left
   // six samples, and 8 s left 10 to 12, so the bound below (more than 10,
-  // enough of the path to judge) failed at random (2026-10-11, 2026-10-13).
+  // enough of the path to judge) failed at random.
   // The bound stays; the dive gets the frames.
   const errors = await bootGlobe(page, `${BASE}&land=1&diveMs=16000`, {
     plain: false,
@@ -395,7 +394,7 @@ async function recordFlight(page, untilMs = 120_000) {
   }, untilMs);
 }
 
-// WHY (continuous-flight plan 2026-10-07-0941, CF4): the owner's "one
+// WHY: the "one
 // continuous flight" behind `flight=2`, in the page: a land=1 link flies the
 // pin flight from far out, through the gate (its data is routed, so it is
 // ready at once), down to the landing and no lower, and lands; the pin's
@@ -437,7 +436,7 @@ test("flight=2: a land=1 link flies the continuous flight and lands", async ({
   // intro happens to be.
   expect(startKm).toBeGreaterThan(64_000);
   expect(startKm).toBeLessThan(66_000);
-  // WHY (round-4 plan DEC-R4-1): it lands 150 m above the GROUND at its
+  // WHY: it lands 150 m above the GROUND at its
   // place (read from the relief's own synthetic tile here), never lower on
   // the way; the per-frame clearance may lift it over higher ground behind
   // the place, so the end is bounded above by the ground under the camera.
@@ -473,7 +472,7 @@ test("flight=2: a land=1 link flies the continuous flight and lands", async ({
     null,
     { timeout: 60_000 },
   );
-  // WHY (PR #560 review): the distance to the target (DEC-GL4-5) shows
+  // WHY: the distance to the target shows
   // while the flight is on its way, as it does for the dive.
   expect(flying.some((s) => /to the target$/.test(s.readout ?? ""))).toBe(true);
   // WHY (round-2 plan DEC-FR2-5, the owner: the flat cloud layer "still too
@@ -517,7 +516,7 @@ test("flight=2 with the prefetch off lands without waiting at the gate", async (
 });
 
 // WHY (PR #560 R0 review): the pin's own press (no link): the flight holds,
-// the fix names the place, and the distance readout follows it (DEC-GL4-5).
+// the fix names the place, and the distance readout follows it.
 test("flight=2: a press with a position shows the distance to it", async ({
   page,
   context,

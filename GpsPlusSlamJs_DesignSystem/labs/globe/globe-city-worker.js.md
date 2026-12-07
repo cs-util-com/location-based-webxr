@@ -1,8 +1,8 @@
 # globe-city-worker.js
 
 - Purpose: loads and builds the globe's city off the main thread from the
-  Osm library's public API only (globe city plan 2026-10-05-0040 §14, the
-  owner's D-K5: the city validates that the library serves a second app).
+  Osm library's public API only (the city validates that the library serves
+  a second app).
   Loaded through the worker view (`/w/`, `serve-routes.mjs`), because the
   library imports packages by name and import maps do not apply in a
   worker.
@@ -29,7 +29,7 @@ elapsedMs }` after the retries; before it `{ kind: "city", ok: false,
 message }` when no city was delivered (heights still missing, no tile).
     A target that is not finite, a zoom outside 1-15 or a height template
     without `{z}`/`{x}`/`{y}` is a failed reply, never a throw.
-- Steps (round-4 plan 2026-10-11-0122 §5): the store (the framework's
+- Steps: the store (the framework's
   `openPersistentOsmStore`, or memory without OPFS); the library's
   `cityDataPlan` for the target with the relief's heights (the relief's
   own source at its zoom, R13, the Globe's `globe-city-heights.ts`, loaded

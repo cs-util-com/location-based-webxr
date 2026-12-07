@@ -5,9 +5,6 @@ scroll-story that explains the Location-based WebXR framework to
 non-technical decision makers, and routes builders to the live demo apps
 (`/starter/`, `/minimal/`, `/qr-demo/`, `/recorder/`).
 
-Requirements, story beats, and all product decisions live in the plan doc:
-the landing page 3d scroll redesign plan.
-
 ## Development
 
 ```bash

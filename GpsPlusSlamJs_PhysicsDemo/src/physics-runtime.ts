@@ -45,7 +45,7 @@ function readTrimesh(
 }
 
 export interface PhysicsRuntimeOptions {
-  /** Min delay between collider rebuilds (ms). Default 500 (coalesce, design §6). */
+  /** Min delay between collider rebuilds (ms). Default 500 (coalesce). */
   readonly colliderRebuildMs?: number;
   /** Called after each step with the current ball + collider-box counts. */
   readonly onStats?: (ballCount: number, colliderShapeCount: number) => void;

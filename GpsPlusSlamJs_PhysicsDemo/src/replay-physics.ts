@@ -51,11 +51,11 @@ export interface ReplayPhysicsControls {
   readonly onFrame: () => void;
   /** AR shadows from the thrown balls (off with `?shadows=0`). Default on. */
   readonly shadows?: boolean;
-  /** The panel's Shadows switch (round-2 plan M1), when the page has one. */
+  /** The panel's Shadows switch, when the page has one. */
   readonly shadowToggle?: HTMLInputElement;
   /**
    * `?shadowProbe=1`: expose `window.__physicsShadowProbe` for the shadow
-   * pixel e2e (round-2 plan M1). Default off.
+   * pixel e2e. Default off.
    */
   readonly shadowProbe?: boolean;
 }
@@ -145,7 +145,7 @@ export function startReplayPhysics(
     scene.arWorldGroup,
     occupancyView,
     {
-      // The status line (round-2 plan M1): resting and fallen balls, the
+      // The status line: resting and fallen balls, the
       // collider, and the shadows' state.
       onStats: (_balls, tris) => {
         const viewer = viewerOf().getWorldPosition(viewerPosition);

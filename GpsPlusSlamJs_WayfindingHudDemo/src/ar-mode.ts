@@ -130,7 +130,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
   const markers: THREE.Mesh[] = [];
   // Fresh WayfindingTarget literals every call are fine BECAUSE each carries
   // the marker's uuid as its stable id — the HUD keys per-target hysteresis
-  // state by id (2026-07-20 per-target config plan).
+  // state by id.
   const getTargets = (): WayfindingTarget[] =>
     markers.map((marker) => ({
       id: marker.uuid,

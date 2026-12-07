@@ -32,10 +32,10 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   scrolls the page (paired with `touch-action: pan-y` in `index.html`, pinned
   by `slider-touch-gesture.test.ts`).
 - `?shadows=0` (or `off` / `false`) starts the AR shadows switched off in
-  both modes (`shadowsEnabledFromSearch`); they are on otherwise (W4 AR
-  shadows plan 2026-09-26-0549 §11). The panel's Shadows switch
+  both modes (`shadowsEnabledFromSearch`); they are on otherwise.
+  The panel's Shadows switch
   (`#shadows-toggle`, the design system's `.switch`) turns them on and off
-  in either mode (round-2 plan 2026-09-26-2055 M1).
+  in either mode.
 - AR gets the controls panel (`#mesh-controls`) as `panel`, so a tap on the
   switch or a dropdown does not also shoot a ball.
 - `?shadowProbe=1` exposes the shadow pixel probe's test hook in the replay

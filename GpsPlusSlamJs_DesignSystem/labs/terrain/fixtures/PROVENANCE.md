@@ -1,8 +1,7 @@
 # Terrain lab fixtures: provenance
 
 The terrain lab's smoke (`../terrain.smoke.spec.mjs` (removed; in git history)) serves these tiles in
-place of the network, so no request leaves the machine (terrain plan
-2026-09-27-0605 §5 T1, §9 finding 6).
+place of the network, so no request leaves the machine.
 
 ## Real tiles: the Appalachians (Blue Ridge)
 
@@ -16,7 +15,7 @@ place of the network, so no request leaves the machine (terrain plan
   at z8 (the 256 km region around 37.9° N, 79.2° W plus its 8 km padding
   ring), not a pyramid. The smoke fails if the lab asks for a tile that is
   not here, or if one here is never asked for.
-- Zoom 8 only (plan §9 finding 6: real fixtures at z8 or coarser). At z7-z8
+- Zoom 8 only (real fixtures at z8 or coarser). At z7-z8
   the tile set's data over the US is SRTM (NASA/NGA, distributed by the
   USGS), public domain.
 - Credits: the lab's credits line carries the tile set's full list
@@ -75,7 +74,7 @@ The files (bytes, first 16 hex digits of the SHA-256):
   256 km region around 53.75° N, 9.14° E (the middle of tile 134/82) plus
   its 8 km padding ring; the pipeline test holds the set to the lab's own
   projection. It was 9 until 2026-10-06, when the ENU frame took the AR
-  core's metres a degree (globe city plan 2026-10-05-0040 §14 L0): the
+  core's metres a degree: the
   region's north edge moved about 0.4 km north in degrees and crossed into
   row 80, fetched the same day the same way (`Last-Modified` 2017-11-15).
 - Zoom 8 only. Land: SRTM (NASA/NGA, distributed by the USGS), public

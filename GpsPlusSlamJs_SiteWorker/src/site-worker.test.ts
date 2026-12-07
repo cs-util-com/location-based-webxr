@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { routeRequest, type SiteWorkerEnv } from "./site-worker";
 
 /**
- * Why these tests matter (drive-proxy plan Rev 2, review finding 1): adding
+ * Why these tests matter: adding
  * a `main` script makes the worker the fallback for EVERY request that
  * matches no static asset — not just the /api/ route. The asset-delegation
  * tests are the proof that the site's serving behaviour (including its 404

@@ -193,7 +193,7 @@ function buildSun(): Mesh {
 /**
  * Low-poly cloud bank (golden-hour restyle): a handful of flattened
  * unlit blobs in the sun's azimuth sector, LCG-placed (deterministic —
- * the shoot-script screenshot review depends on identical builds).
+ * the shoot-script screenshot comparison depends on identical builds).
  * Tinted via `sky.cloudColor` (fallback `accentColor`); visible with
  * the "sun" and "afterglow" accent sets (blue-hour dusk tints them as
  * dark silhouettes against the afterglow).

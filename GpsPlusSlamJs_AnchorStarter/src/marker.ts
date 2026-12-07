@@ -36,7 +36,7 @@ export interface MarkerOptions {
 /**
  * Build the marker that gets pinned to the saved GPS anchor.
  *
- * The `ui` selects one of four simple, distinct styles (D1.1 §6); `scale` and
+ * The `ui` selects one of four simple, distinct styles; `scale` and
  * `rotationDeg` are applied to the returned group. Replace the per-style
  * geometry with your own content — the only contract is "return one
  * `Object3D`".

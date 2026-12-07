@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's exaggeration and view-width rules (terrain plan
- * 2026-09-27-0605 DEC-TR-4, §6, §9 findings 9, 10 and 19).
+ * Tests for the terrain lab's exaggeration and view-width rules.
  *
  * Why this file matters: the owner chose "auto" as a SWITCH, off by default,
  * so by default the relief is exactly the slider (2x). With auto on, the
@@ -39,7 +38,7 @@ describe("the slider", () => {
 });
 
 describe("viewWidthM", () => {
-  // Plan §9 finding 9: W from the camera's altitude with a fixed reference
+  // W from the camera's altitude with a fixed reference
   // view (portrait, 50° vertical field of view), W = 0.43 x altitude.
   it("is 0.43 x the altitude", () => {
     close(viewWidthM(580_000), 249_400, 1e-6, "580 km");
@@ -66,7 +65,7 @@ describe("autoFactor", () => {
     assert.equal(AUTO_RULE.cap, 3);
   });
 
-  // The exponent sweep (plan §6: 0.3, with 0.2 and 0.5 reported). At
+  // The exponent sweep (0.3, with 0.2 and 0.5 reported). At
   // 250 km: 1.90x, 2.63x, and 5.0x capped to 3.
   for (const [exponent, expected] of [
     [0.2, 1.904],
@@ -104,7 +103,7 @@ describe("effectiveExaggeration", () => {
     }
   });
 
-  // Plan §9 finding 9: with auto on, E = slider x factor, 5.3x at 250 km
+  // With auto on, E = slider x factor, 5.3x at 250 km
   // with the slider at 2 (the product is not capped, the factor is).
   it("multiplies the slider by the factor when auto is on", () => {
     const altitudeM = 250_000 / 0.43;
@@ -139,8 +138,8 @@ describe("effectiveExaggeration", () => {
 });
 
 describe("smoothAltitude", () => {
-  // Mapbox saw flicker when exaggeration followed the zoom directly (research
-  // §7.2), so auto reads a smoothed altitude. The smoothing is geometric
+  // Mapbox saw flicker when exaggeration followed the zoom directly,
+  // so auto reads a smoothed altitude. The smoothing is geometric
   // (altitudes span three orders of magnitude on the fly-in), reaches 63 % of
   // the way in one time constant, and never overshoots.
   it("moves 63 % of the way (in log) in one time constant", () => {
@@ -169,14 +168,14 @@ describe("smoothAltitude", () => {
 });
 
 describe("slopeBoost", () => {
-  // Plan §9 finding 19: boost = clamp((W / 5 km)^0.3, 1, 5), 3.2x at 250 km.
+  // boost = clamp((W / 5 km)^0.3, 1, 5), 3.2x at 250 km.
   it("is 3.2x at 250 km and 1x at 5 km or less", () => {
     close(slopeBoost(250_000), 3.23, 0.01, "250 km");
     assert.equal(slopeBoost(4_000), 1);
     assert.equal(SLOPE_BOOST.cap, 5);
   });
 
-  // Plan §6: exponent 0.3, with 0.2 and 0.4 reported.
+  // Exponent 0.3, with 0.2 and 0.4 reported.
   for (const [exponent, expected] of [
     [0.2, 2.187],
     [0.3, 3.233],

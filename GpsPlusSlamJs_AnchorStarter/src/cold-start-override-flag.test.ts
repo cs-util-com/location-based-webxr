@@ -4,7 +4,7 @@
  * Why this matters: Stage 0 is a default-ON feature, so this reader defaults to
  * enabled and only an explicit `?coldStartOverride=0` (or `=false`) opts out.
  * This pins the exact opt-out values so a field tester can disable it (e.g. for
- * §6a calibration captures) and it never silently disables by accident.
+ * compass calibration captures) and it never silently disables by accident.
  */
 
 import { describe, it, expect } from "vitest";
@@ -43,7 +43,7 @@ describe("coldStartOverrideEnabledFromSearch", () => {
   // Why this matters: this is a field-tester-typed URL toggle. Without
   // case-insensitivity, `?coldStartOverride=False` (a natural capitalization)
   // silently leaves Stage-0 enabled — the OPPOSITE of the tester's intent — and
-  // a §6a calibration capture would be recorded with the compass still modified.
+  // a compass calibration capture would be recorded with the compass still modified.
   // (PR #129 review.)
   it("opts out case-insensitively (False/FALSE/FaLsE, surrounding spaces)", () => {
     for (const v of ["False", "FALSE", "FaLsE", " false ", " FALSE "]) {

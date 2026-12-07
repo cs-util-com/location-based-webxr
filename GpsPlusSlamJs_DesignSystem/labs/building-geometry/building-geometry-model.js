@@ -196,7 +196,7 @@ export function allShots() {
 
 /**
  * The building colours the page can draw: `buildCity`'s `palette` option.
- * "seeded" (the default, city objects plan M7) or "class" (the colours
+ * "seeded" (the default) or "class" (the colours
  * before it), so the seeded palette can be compared with what it replaced.
  */
 export const PALETTES = ["seeded", "class"];

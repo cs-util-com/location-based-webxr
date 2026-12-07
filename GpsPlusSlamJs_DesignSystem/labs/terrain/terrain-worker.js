@@ -1,13 +1,11 @@
 /**
- * The terrain lab's worker (terrain plan 2026-09-27-0605 §4 "Data" and
- * "Precompute", §9 findings 3-5): decodes the tile bytes the page fetched,
+ * The terrain lab's worker: decodes the tile bytes the page fetched,
  * runs the data chain (`terrain-pipeline.js`: the mosaic, OsmDemo's
  * `buildHeightfieldData` onto the metric ENU grid, the no-data mask) with
  * the served modules as its dependencies, and runs the precompute. The sky view
- * follows in a second message, so the first frame does not wait for it
- * (plan §9 finding 14).
+ * follows in a second message, so the first frame does not wait for it.
  *
- * THE PAGE FETCHES, NOT THIS WORKER (finding 4): a worker's requests are
+ * THE PAGE FETCHES, NOT THIS WORKER: a worker's requests are
  * outside the smoke's routing, so a fetch here would make "no request
  * leaves the machine" pass vacuously. The bytes arrive transferred.
  *

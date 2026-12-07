@@ -1,5 +1,5 @@
 /**
- * The material catalog's validator (W5 plan 2026-09-26-0549, M1): pure, so
+ * The material catalog's validator: pure, so
  * `node --test` runs it without a browser or three.
  *
  * @see validate.js.md

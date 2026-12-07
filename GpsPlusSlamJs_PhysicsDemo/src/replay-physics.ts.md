@@ -37,8 +37,8 @@ createPhysicsRuntime }` (defaults to the real ones); the seam that keeps the
     reports): `diagnosticsText` with depth, mesh and collider age, the
     receiver's program flags and the light's shadow state (no XR, no start
     timings), written from the tick at about 4 Hz.
-  - **AR shadows** (W4 plan 2026-09-26-0549 §11; round-2 plan 2026-09-26-2055
-    M1): `factories.startDemoShadows` runs on the replay scene's renderer,
+  - **AR shadows**:
+    `factories.startDemoShadows` runs on the replay scene's renderer,
     fed the CURRENT occluder and the ball count, and updates after each
     physics step. It is started even with `?shadows=0` and then switched off
     (`bindShadowSwitch`), so the panel's switch never recompiles the lit

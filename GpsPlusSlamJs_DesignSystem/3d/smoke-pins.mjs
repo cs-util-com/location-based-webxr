@@ -1,12 +1,12 @@
 /**
- * The look-dev smoke's default pins (round-3 plan 2026-09-27-0532 §8), kept
+ * The look-dev smoke's default pins, kept
  * free of Playwright so a unit test can import them.
  *
  * WHY THE PINS. The page's defaults follow the owner (the dense city since
  * round 2; shadows, the catalog and the slab clouds planned in round 3), but
  * the tests were measured on the plain scene. One default flip in round 2
- * failed three unrelated tests and took the run from 8.5 to 20.9 min
- * (plan 2026-09-26-2055 §9). So a hash that does not name a pinned key gets
+ * failed three unrelated tests and took the run from 8.5 to 20.9 min.
+ * So a hash that does not name a pinned key gets
  * the plain value; a test about a default opts out (`smoke-boot.mjs`,
  * `pageDefaults`), and a test about the catalog or a pinned feature names
  * the key itself. A stream that adds a default adds its key here in the
@@ -28,7 +28,7 @@ export const SMOKE_PINS = {
   // Off by default today; pinned so the owner flipping it on changes no
   // smoke (stream G).
   godRays: "0",
-  // Hex-tiled clouds (hex-tiling plan 2026-10-07-0919, H2): off by default
+  // Hex-tiled clouds: off by default
   // until the owner's phone run, pinned so that default can change without
   // moving any smoke.
   cloudHex: "0",

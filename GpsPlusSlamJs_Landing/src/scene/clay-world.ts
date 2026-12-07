@@ -555,7 +555,7 @@ function buildArContent(): Group {
     bar.castShadow = false;
     label.add(bar);
   });
-  // LEFT of the pin from the dive camera's view (round-2 feedback R12:
+  // LEFT of the pin from the dive camera's view (because
   // on the right it was off-screen on phones until it faded out).
   label.position.set(
     WORLD_ANCHORS.statue.x - 1.9,

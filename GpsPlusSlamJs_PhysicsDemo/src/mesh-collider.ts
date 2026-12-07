@@ -9,7 +9,7 @@
  *     robust, incrementally rebuildable. Pairs with the Cubes mesh view.
  *   - **Trimesh** — one fixed body from the meshed surface. Exact, but a full
  *     rebuild each grid revision is costly and can teleport resting balls; the
- *     caller throttles/coalesces rebuilds (see the churn note in the design §6).
+ *     caller throttles/coalesces rebuilds.
  *
  * Everything is in **raw-WebXR space** (the AABBs and positions already are), the
  * same space `physics-world` runs in.

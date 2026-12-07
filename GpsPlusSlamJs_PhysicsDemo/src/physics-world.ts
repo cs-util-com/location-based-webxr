@@ -8,7 +8,7 @@
  * between the grid, the collider and the bodies. The RENDERED balls are parented
  * under a `WEBXR_TO_NUE` group (see main.ts), the same `alignment × WEBXR_TO_NUE`
  * chain as the occlusion mesh, so the physics and the visible mesh coincide.
- * (This pins the coordinate-basis risk from the design §6 / follow-up F5.)
+ * (This pins the coordinate-basis risk.)
  */
 
 import RAPIER from "@dimforge/rapier3d-compat";

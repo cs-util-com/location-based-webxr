@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The cloud volume near the camera (volume-cloud plan 2026-10-05-0016, C2
- * and C4).
+ * The cloud volume near the camera.
  *
  * Why this file matters: the owner asked for volume clouds with no "plop"
  * anywhere on the descent. The volume fades in by altitude (40 to 30 km)
@@ -16,7 +15,7 @@
  *   Against the shell alone only, the volume's own legitimate change as the
  *   camera nears it (parallax, 0.7-1.5 levels a step once its share was
  *   already 0.91-1) read as a plop although the fade itself added 0.00 at
- *   every step (2026-10-05).
+ *   every step.
  * - **It is drawn:** at the 12 km hold the volume draws, without a console
  *   error, and the frame differs from the shell-only frame.
  * - **The cost** (SwiftShader relative, logged): frame time with the volume
@@ -35,13 +34,13 @@ import {
 // 0.45 over a 0.3 degree box, a cover of 0.36 at gain 1), where a jump
 // between the shell and the volume would show. Until 2026-10-06 these tests
 // ran at 46.5 N 9 E, where the map is about 0.1 and the volume drew almost
-// nothing, so their verdicts were hollow (volume-cloud plan §11).
+// nothing, so their verdicts were hollow.
 const TARGET = { latitude: 56.5, longitude: 9.0 };
 const HOLD_KM = 12;
 // `reliefNear=3`: these smokes were measured with the exaggerated deck
 // (3 km x E 3 = 9 km), and the near-deck clipping guard needs it: at the
 // default E 1 (true heights since 2026-10-06) the deck lies far below any
-// near plane, so that test could not fail (r790 milestone review F1).
+// near plane, so that test could not fail.
 // `cloudNoise=tile`: these were measured on the baked tile; the live noise
 // (the lab's default since round-4 DEC-R4-6) has its own smoke.
 const BASE = `spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&reliefNear=3&cloudNoise=tile`;
@@ -113,8 +112,8 @@ test("the cloud volume fades in on the descent without a jump, ending at the rel
   page,
 }) => {
   // Three rows of 21 held frames (about 5 min each) plus the hold:
-  // 22.4 min on r807, over 25 with the B-spline's frame cost (round-3 plan
-  // M1), so 40.
+  // 22.4 min once, over 25 with the B-spline's frame cost,
+  // so 40.
   test.setTimeout(2_400_000);
   const errors = await parkAndSettle(page, BASE, HOLD_KM);
   const heightsKm = [];
@@ -188,7 +187,7 @@ test("the cloud volume fades in on the descent without a jump, ending at the rel
 // with the camera's own, fitted to the GROUND (0.3 x the clearance), and
 // once the deck is nearer than that (at 10.5 km, the deck's top 1.3 km
 // below and the ground ~8 km: a 2.3 km near plane) every view down clipped
-// the deck away (2026-10-06). This holds the view down just above the deck,
+// the deck away. This holds the view down just above the deck,
 // over an OVERCAST part of the map (61 N 5.5 E, off western Norway: the
 // map's least value over a 0.6 x 0.8 degree box is 0.83, so with the
 // opacity 0.8 and gain 2 the cover saturates at 1). The noise patch under a
@@ -230,8 +229,8 @@ test("the cloud volume is seen looking down from just above the deck, over an ov
   expect(coverage.lowerShare).toBeGreaterThanOrEqual(LOWER_SHARE);
 });
 
-// WHY (volume-cloud plan §13): the owner saw the volume only around the
-// camera, never toward the horizon he looked at. The slab's reach was the
+// WHY: the volume once showed only around the
+// camera, never toward the horizon. The slab's reach was the
 // look-dev page's (it ended 21 km from the camera) and the disc 20 km; the
 // reach now follows an 80 km disc. Held over the overcast place, 12 km up,
 // the view pitched 35 degrees up toward the horizon: the upper half of the
@@ -264,13 +263,13 @@ test("the cloud volume reaches toward the horizon, not only around the camera", 
   );
   expect(errors).toEqual([]);
   expect(upper).toBeGreaterThanOrEqual(UPPER_SHARE);
-  // §15: in the default variant the disc is centred where the view meets
+  // In the default variant the disc is centred where the view meets
   // the deck, ahead of the camera (60 km at most), not on the camera.
   expect(volume.aheadM).toBeGreaterThan(0);
 });
 
-// WHY (volume-cloud plan §14, the owner's Debug export of 2026-10-06): the
-// world frame stayed on the link's target (Bern) while the owner flew 244
+// WHY (seen in a Debug export): the
+// world frame stayed on the link's target (Bern) while the camera flew 244
 // km by hand; there the flat frame stood 4.7 km off the curved ground, and
 // the cloud deck, flat in the frame, floated above the 11 km camera as
 // clouds in the sky. The frame now moves under the camera once it drifts
@@ -370,7 +369,7 @@ test("the volume's shadow on the relief against the shell's soft shadow", async 
   expect(Math.max(...dVolume)).toBeGreaterThan(1);
 });
 
-// WHY (hex-tiling plan 2026-10-07-0919, H2): the owner saw the volume's
+// WHY: the volume's
 // shapes repeat every 24 km from about 23 km up. With `cloudHex=1` the same
 // overcast deck is drawn from the hex-tiled field: it must compile in the
 // globe's ground sky and slab and draw, with no console error. A compile

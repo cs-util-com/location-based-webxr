@@ -1,7 +1,7 @@
 # terrain-exaggeration.js: exaggeration, view width, slope boost
 
 - Purpose: the terrain lab's vertical exaggeration E and the shading's slope
-  boost (terrain plan 2026-09-27-0605 DEC-TR-4, §6, §9 findings 9, 10, 19).
+  boost.
 - Public API:
   - `EXAGGERATION` `{ min: 1, max: 10, fallback: 3 }`: the slider (3, the
     owner's look value since globe round-5 DEC-GL5-5; 2 before).

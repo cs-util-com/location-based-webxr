@@ -1,11 +1,10 @@
 /**
- * Tests for the terrain lab's comparison plan and metric helpers (globe
- * round-5 plan 2026-10-01-0945 §3.3 "Judged end to end").
+ * Tests for the terrain lab's comparison plan and metric helpers.
  *
- * Why this file matters: the comparison page's numbers are what the owner
+ * Why this file matters: the comparison page's numbers are what one
  * picks a colour approach by, and they are logged, not asserted. So the
  * pieces under them are pinned here: every row is a style the lab has, the
- * plan captures what §3.3 names (300, 100, 30 and 10 km, a day and a low
+ * plan captures the poses it needs (300, 100, 30 and 10 km, a day and a low
  * sun, the 150 km hand-over), the ground grids sit where the fly-in looks,
  * and the statistics are the textbook ones.
  */
@@ -62,7 +61,7 @@ function pinholePx(pose, heightPx, fovDeg, [east, north]) {
 }
 
 describe("the comparison's rows and plan", () => {
-  it("has the rows §3.3 names, each a style the lab reads", () => {
+  it("has the compared rows, each a style the lab reads", () => {
     assert.deepEqual(
       COMPARE_VARIANTS.map((v) => v.id),
       ["A", "B", "C", "C1-d0", "C1-d0.5", "C3", "C2", "C2-w24"],
@@ -92,8 +91,8 @@ describe("the comparison's rows and plan", () => {
   // The far field is on in every capture only so every row has the
   // globe's imagery for its hand-over reference: it must change no capture
   // of a near style. Style C is the exception by design: it IS the far
-  // field, so its captures sit where the blend acts (review 2026-10-01-1650
-  // nit: at 300 km and below C drew exactly A).
+  // field, so its captures sit where the blend acts (at 300 km and below
+  // C draws exactly A).
   it("keeps the far field's weight at 0 at every near capture, and C's captures inside its blend", () => {
     const p = readTerrainParams(
       new URLSearchParams(COMPARE_PLAN.shared).toString(),
@@ -115,7 +114,7 @@ describe("the comparison's rows and plan", () => {
     assert.ok(near.every((w) => w >= 0 && w <= 1));
   });
 
-  // Review 2026-10-01-1650 M1: the contrast is read from pixels, so the
+  // The contrast is read from pixels, so the
   // pixel ratio is part of the measurement and must not follow the viewer's
   // screen.
   it("pins the capture pixel ratio to 1", () => {
@@ -186,7 +185,7 @@ describe("the statistics", () => {
   });
 });
 
-describe("the contrast grid's pixel scale (review 2026-10-01-1650 M1)", () => {
+describe("the contrast grid's pixel scale", () => {
   // The closed form against an independent pinhole projection: a 1 km step
   // across and along the view at the target, for the fly-in's poses.
   it("is the pinhole camera's pixels per metre across and along the view", () => {
@@ -244,7 +243,7 @@ describe("the contrast grid's pixel scale (review 2026-10-01-1650 M1)", () => {
   });
 });
 
-describe("the footprint-averaged hand-over (review 2026-10-01-1650 M2)", () => {
+describe("the footprint-averaged hand-over", () => {
   // The globe's pixel is one imagery pixel: the render is averaged over
   // exactly that pixel's footprint, so the box must be centred on it.
   it("snaps a position to its imagery pixel's centre", () => {
@@ -286,7 +285,7 @@ describe("the footprint-averaged hand-over (review 2026-10-01-1650 M2)", () => {
   });
 });
 
-describe("the sky-fill sweep (DEC-GL5-11)", () => {
+describe("the sky-fill sweep", () => {
   // The sky floor is judged across a range, never at one value: every
   // picked row is captured at every floor of the sweep, each its own row.
   it("repeats each row at every floor, the floor in its hash and its id", () => {

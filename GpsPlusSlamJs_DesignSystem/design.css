@@ -1,6 +1,6 @@
 /*
  * design.css - the SHIPPABLE design system: the layers an app vendors.
- * (Split out of styles.css 2026-09-02, adoption plan M1.) The @layer
+ * (Split out of styles.css 2026-09-02.) The @layer
  * statement fixes precedence by FIRST APPEARANCE, so this must be the
  * first stylesheet a page loads; catalog.css restates the same order
  * plus its own demo layer. Everything here speaks in var(--token):
@@ -9,7 +9,7 @@
  * voice to body - both are the atoms' or the host page's business.
  */
 /* ==========================================================
-   The HUD design system. Current language (2026-08-27): dark
+   The HUD design system. Current language: dark
    desaturated translucent surfaces, no borders (raised 2px dual
    shadows carry the edges), orange accent #f2971f rationed to strip/
    engaged, brand red for the failure family, Corbel-then-Noto-Sans
@@ -110,7 +110,7 @@
     --accent-ink: var(--accent);
     /* black ink for text ON the accent, and the radar's quiet ring */
     --ink-on-accent: #000;
-    /* SEMANTIC state colors (research round 2026-08-27). The accent
+    /* SEMANTIC state colors. The accent
        used to carry THREE meanings at once - signature strip, engaged
        state, warning - and "engaged" and "failing" are opposites.
        Signature + engaged stay on the orange; the FAILURE family moved
@@ -137,7 +137,7 @@
     );
     /* the radar's view-cone fill */
     --cone: rgb(255 255 255 / 0.22);
-    /* TRY (research round): a fading 160deg edge drawn in the border
+    /* TRY: a fading 160deg edge drawn in the border
        box - same light direction as the raise shadows, one layer
        further out. Rescues plate edges over dark backgrounds where a
        dark cast shadow vanishes. NOT an outline in the brief's sense:
@@ -212,7 +212,7 @@
     /* was 700; flattened so every text carries the same weight and
        emphasis comes from accent/inversion instead */
     --weight-strong: 500;
-    /* Two voices from one token pair (adoption plan DEC-L2-2, V1).
+    /* Two voices from one token pair.
        The LABEL voice - uppercase with airy tracking - is for short
        labels: buttons, badges, readout keys, section labels. The PROSE
        voice keeps its case and normal tracking for anything
@@ -302,9 +302,7 @@
      every plate, button and badge painted dark over light paper. Setting
      the same tokens on `:root` puts them on the element that composes
      them, and the composite follows for free - which is also why this
-     needs no list of derived tokens to keep in step.
-
-     Owner decision 2026-09-10; the plan's §8a-2. */
+     needs no list of derived tokens to keep in step. */
   @media (prefers-color-scheme: light) {
     /* `color-scheme` is NOT set here, and that is a correction rather
        than an omission. It was on `.page`, which reaches form controls by
@@ -432,7 +430,7 @@
   /* Page-level type and colour an app inherits by loading this sheet -
      lifted out of the catalog's demo layer when the split showed that
      without it a bare <p> rendered in the UA serif and .hint in black on
-     the dark ground (adoption-plan review, 2026-08-27). Deliberately NOT
+     the dark ground. Deliberately NOT
      here: any background (an AR app's ground is the camera), any layout,
      and the uppercase voice (applied at the atom boundary, so a host
      page's own prose is never uppercased). */
@@ -534,8 +532,8 @@
        edge gradient painting only the transparent 1px border ring. The
        strip is a BACKGROUND layer, not an absolutely positioned ::after:
        a background stays put while a scrolling plate's content moves,
-       where the ::after was one box high and scrolled away with it
-       (programme plan 2026-09-26-0539, W1 M1). The overflow:hidden
+       where the ::after was one box high and scrolled away with it.
+       The overflow:hidden
        crops it to the rounded corners. */
     border: 1px solid transparent;
     background:
@@ -615,8 +613,7 @@
     justify-content: center;
     /* text labels (AR) at 18px; symbol glyphs and vector icons are
        LARGER (22px/24px via .btn--glyph and the svg rule below) - a
-       two-letter label at glyph size overpowered the button (owner
-       feedback 2026-08-27) */
+       two-letter label at glyph size overpowered the button */
     font-size: 18px;
     border-radius: var(--radius);
   }
@@ -713,13 +710,13 @@
   .hint {
     font-size: var(--size-hint);
     /* explicit, not inherited: a .hint on a host page whose body is not
-       ink-coloured used to render black (adoption-plan review) */
+       ink-coloured used to render black */
     color: var(--ink);
   }
   /* degraded line: yellow/black, the classic warning pair */
   /* one expanding danger-colored ring, then stillness: the calm
      version of "this just went bad" (a brightness flash washed the
-     element and its text - owner feedback 2026-08-27) */
+     element and its text) */
   @keyframes warn-onset {
     from {
       box-shadow: 0 0 0 0 var(--state-warn);
@@ -941,8 +938,8 @@
      purpose. It was `locate-pulse`, and the loading dot below arrived
      with a second keyframe of identical duration, easing and shape
      differing only in its opacity floor - two slightly different
-     renderings of the same idea, which is this workspace's most
-     frequently recorded review finding. Renamed for what it means
+     renderings of the same idea, a duplication worth avoiding. Renamed for
+     what it means
      rather than for the first control that used it. */
   @keyframes waiting-pulse {
     50% {
@@ -990,8 +987,7 @@
     }
   }
   /* located: the pin is black-on-accent, so the shipped asset's dark
-     pin-hole (#171b26) vanishes - give it a light hole in this state
-     (owner feedback 2026-08-27) */
+     pin-hole (#171b26) vanishes - give it a light hole in this state */
   .btn--locate[data-state="located"] svg circle {
     fill: var(--ink);
   }
@@ -1077,7 +1073,7 @@
     gap: var(--space-1);
   }
   /* the legend's heading is a section LABEL (label voice, inherited from
-     .legend), hint-sized; it is not a .hint, which is prose (DEC-L2-2) */
+     .legend), hint-sized; it is not a .hint, which is prose */
   .legend-title {
     font-size: var(--size-hint);
   }
@@ -1640,7 +1636,7 @@
      "sentence case … for anything that is read rather than scanned.
      Uppercase is measurably slower to read." A document's buttons say
      "Continue with GPS only (less accurate)", which is read. Chooses the
-     prose token pair - never a bare text-transform (DEC-L2-2). */
+     prose token pair - never a bare text-transform. */
   .btn--prose {
     text-transform: var(--case-prose);
     letter-spacing: var(--tracking-prose);
@@ -1768,8 +1764,8 @@
      Centred card with the app's one-paragraph pitch and its one action;
      the capability message (a .prose[data-tone="warn"]) appears under
      the button when the device cannot run the flow. Absolute + auto
-     margins centre it in any overlay, which is what the adoption plan
-     §7 said the migration would otherwise have to reinvent. */
+     margins centre it in any overlay, so no app migrating to the sheet
+     has to reinvent it. */
   .start-panel {
     position: absolute;
     inset: 0;

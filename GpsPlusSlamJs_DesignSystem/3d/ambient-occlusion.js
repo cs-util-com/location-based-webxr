@@ -1,7 +1,6 @@
 /**
- * Screen-space ambient occlusion for the look-dev page's DESKTOP tier
- * (round-3 plan 2026-09-27-0532 stream C; round-2 plan 2026-09-26-2055
- * M2e): three's own `GTAOPass`, with the page's three changes.
+ * Screen-space ambient occlusion for the look-dev page's DESKTOP tier:
+ * three's own `GTAOPass`, with the page's three changes.
  *
  * - The sky, the clouds and everything else that is transparent or writes
  *   no depth stays out of the AO's normal/depth pass. three hides only

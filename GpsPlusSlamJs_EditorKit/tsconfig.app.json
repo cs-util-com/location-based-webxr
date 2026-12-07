@@ -5,7 +5,7 @@
   // kit's OWN files. Dependencies (the framework) resolve as for any consumer:
   // through their package `exports` and built types, never through `paths`
   // into their source, so another package's syntax is not checked under this
-  // package's flags (the spike of the globe editor plan's GV5a-1).
+  // package's flags.
   "extends": "../tsconfig.demo-base.json",
   "compilerOptions": {
     "erasableSyntaxOnly": true,

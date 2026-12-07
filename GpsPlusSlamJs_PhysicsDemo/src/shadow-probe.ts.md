@@ -1,6 +1,6 @@
 # shadow-probe.ts - the shadow pixel probe's test hook
 
-- Purpose: owner feedback round 2 (plan 2026-09-26-2055, M1). The owner saw
+- Purpose: a tester saw
   no shadow on the phone while the replay e2e passed, because that e2e
   checked only the stats line's "shadows on" (the rule is active), never a
   shadow pixel. With `?shadowProbe=1`, the desktop replay exposes

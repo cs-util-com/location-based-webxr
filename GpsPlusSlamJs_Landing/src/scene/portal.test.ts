@@ -1,5 +1,5 @@
 /**
- * Why these tests matter: the golden-hour restyle (2026-07-19) rebuilt
+ * Why these tests matter: the golden-hour restyle rebuilt
  * the forest portal from a glowing cyan disc into the reference-image
  * monument — a weathered rectangular moss-covered stone frame that
  * STANDS PERMANENTLY in the forest, with a bright warm "other world"
@@ -10,7 +10,7 @@
  * the unlit interior gradient (fog-excluded), never from a neon frame.
  * The interior animation stays a pure function of the clock so
  * scrub-path independence holds, and the whole build is deterministic
- * for the shoot-script screenshot review.
+ * for the shoot-script screenshots.
  */
 import { describe, expect, it } from "vitest";
 import {

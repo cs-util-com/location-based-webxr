@@ -1,8 +1,7 @@
 # 3D look-dev page
 
 A no-build page for developing the demos' 3D look (sky, atmosphere,
-lighting, tone mapping) before it goes into an app. Plan and decisions:
-the 3d sky atmosphere lookdev plan.
+lighting, tone mapping) before it goes into an app.
 
 ## Open it
 
@@ -24,8 +23,8 @@ here is a copy: the atmosphere judged on this page is the code the apps run.
   controls, camera views, and the `window.__lookdev` test surface. See
   `lookdev.js.md`. (A switch to OsmDemo's old Preetham sky was retired in
   M3, when OsmDemo adopted this sky.)
-- `preset-glide.js` - the preset buttons' 5 s eased glide (round-3 plan
-  2026-09-27-0532, feedback 1); `api.setPreset` and links stay instant.
+- `preset-glide.js` - the preset buttons' 5 s eased glide; `api.setPreset`
+  and links stay instant.
 - `stand-in-scene.js` — the world the sky is judged against.
 - `parity.js` — GPU/CPU comparison of the atmosphere's LUTs.
 - `gpu-timer.js` — GPU frame time for the cost readout, where the

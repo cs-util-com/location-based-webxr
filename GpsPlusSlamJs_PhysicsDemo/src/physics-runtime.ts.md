@@ -15,7 +15,7 @@ rAF for replay, the XR frame loop for AR) and how a spawn point is obtained
   `meshSource` is the occlusion mesh (`{ getMesh(): THREE.Mesh }`) or `null`.
   Options: `{ colliderRebuildMs=500, onStats? }`. The collider is a Rapier
   **trimesh** built from the occluder's own geometry (raw-WebXR positions), so
-  physics and the visual occlusion use the SAME mesh (user feedback M3).
+  physics and the visual occlusion use the SAME mesh.
 - **`PhysicsRuntime`** — `step(nowMs)` (throttled collider rebuild + world step +
   mesh sync + `onStats`), `spawnBallWithVelocity(worldOrigin, worldVelocity)`
   (converts a WORLD origin + velocity into the ball group's local raw-WebXR space
@@ -29,7 +29,7 @@ rAF for replay, the XR frame loop for AR) and how a spawn point is obtained
 
 - Balls hang under a `WEBXR_TO_NUE` child of `arWorldGroup`, so they ride the same
   `alignment × WEBXR_TO_NUE` chain as the reconstructed mesh (visual coincidence).
-- Collider rebuilt at most once per `colliderRebuildMs` (coalesce; design §6).
+- Collider rebuilt at most once per `colliderRebuildMs` (coalesce).
   Only a **successful** rebuild consumes the throttle window — a null trimesh
   read (mesh still empty) retries next frame, so the first collider lands as
   soon as reconstruction produces geometry (PR #195 review).

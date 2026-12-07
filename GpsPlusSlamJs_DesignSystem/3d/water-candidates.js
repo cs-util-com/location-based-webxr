@@ -1,6 +1,6 @@
 /**
- * The look-dev pond's chosen wave set, P50 (programme plan 2026-09-26-0539,
- * W6 plan §5); the other candidates were rated and dropped. GENERATED from
+ * The look-dev pond's chosen wave set, P50;
+ * the other candidates were rated and dropped. GENERATED from
  * the W6 exploration's wave sets (seeded, with the shader's anti-alias fade,
  * an integer-hash warp and a wave-group envelope); do not edit the GLSL by
  * hand. C0, the six built-in waves, needs no GLSL.

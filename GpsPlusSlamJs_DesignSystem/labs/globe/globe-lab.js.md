@@ -1,6 +1,6 @@
 # labs/globe/globe-lab.js - the globe lab
 
-- Purpose: globe plan 2026-09-26-0539 §7, M0-M4. The globe package's
+- Purpose: the globe package's
   surface (`/globe/globe-surface.js`), served no-build: the Earth textured
   from the committed Blue Marble pyramid, lit by the real sun, with night
   lights, a water glint and clouds, and a credits line (the short names, the full texts and GIBS's acknowledgement in a
@@ -8,13 +8,13 @@
   Earth imagery: n of m") shows while tiles are pending, and the error box
   names tiles that could not load ("a coarser level shows there") and global
   maps that could not load. The label counts the two global maps too:
-  the clouds at their preview (round-3 plan 2026-10-08-2345 §18; the
+  the clouds at their preview (the
   full map comes after it in the background, its own stage in
   `state().cloudMap`, so the label neither waits for its 4 MB nor comes
   back after a context loss). A sharp map that could not be made (a
   piece failed after its retries, or the GPU step threw) adds "The sharp
   cloud map could not load: the coarser one shows." (the preview stays).
-- The view core (full-globe editor plan 2026-10-27-1850 §3.1, a pure
+- The view core (a pure
   refactor: the globe must look and perform as before): the renderer, the
   scene, the camera, the surface, the sky pass, the clock, the world frame,
   the drawing buffer's fit and the frame's order live in
@@ -34,7 +34,7 @@
   `globe-reference-shots-compare.mjs` (six held views, before and after,
   side by side; later also the cloud bands at 120, 60 and 20 km, held and
   on the reference flight).
-- Round 2 (plan 2026-09-26-2055 M3 c-f; round-3 plan 2026-09-27-0532 §4 F):
+- The clock and the sky:
   the lab owns a pinnable clock that drives the sun and the clouds' drift;
   a background pass (`/globe/globe-sky.js`) draws the sun's disc and glow
   behind the Earth; a device line says whether float textures filter
@@ -65,10 +65,10 @@
   hash stays readable (`at=30,15`, not `%2C`). Sliders take their ranges
   from `PARAMS`. On a phone-width screen (600 px, panel.js's narrow query)
   the error and loading lines move below the folded plate's header.
-- The look's defaults are the owner's tuned values (round-4 plan
-  2026-09-28-2105 DEC-GL4-1): sun intensity 5, night lights 0.7, sun disc
+- The look's defaults are tuned values:
+  sun intensity 5, night lights 0.7, sun disc
   1°, sun glow 0.95, stars to magnitude 7.5 at gain 4, Milky Way 0.03;
-  round 5 (plan 2026-10-01-0945 DEC-GL5-4) took the stars to 8.5 and
+  later the stars went to 8.5 and
   navy space to 0.1. They
   live in the globe package (`GLOBE_SURFACE.sunIntensity`,
   `GLOBE_SURFACE_TUNING.nightGain`, `GLOBE_SKY`), so whatever consumes
@@ -83,13 +83,13 @@
   the arrival prefetch paces it), `prefetch` (the arrival prefetch, on
   unless 0; no panel control), `landKm` (where the dive lands, km above the
   ellipsoid, 1-5000, default 2; the plate offers 2, 5, 20), `land` (1 with
-  an `at=` link flies the dive to that place; the city plan 2026-10-05-0040
-  §12.4 R15; the dive starts on the first frame, from the camera's first
+  an `at=` link flies the dive to that place; the dive starts on the first
+  frame, from the camera's first
   placed view, never at load, when the camera has no pose and a dive set
   off from the ground), `flight` (1 today's dive, the default; 2 the
-  continuous flight of the continuous-flight plan 2026-10-07-0941, CF4:
-  the pin's press starts `/globe/pin-flight.js` at once, holding above about
-  2,000 km until the fix (DEC-CF-4b), then one path to the landing whose
+  continuous flight: the pin's press starts `/globe/pin-flight.js` at
+  once, holding above about 2,000 km until the fix, then one path to the
+  landing whose
   clock is gated just above 100 km until the arrival prefetch is ready
   (DEC-CF-3b, 60 s cap DEC-CF-5); the prefetch's progress and the landing's
   floor (`diveFloorM`, a rise over 50 m replans) feed it every frame; a
@@ -110,10 +110,10 @@
   `sea` (1; 0 keeps the flat glint, fixed for the page's life: compiled),
   `?quality=` (the tier, by `resolveGlobeQuality` and the pointer),
   `cloudOpacity` (0-1), `cloudDrift` (0-10 °/s of the clock's drift time,
-  default 0.375 by the owner's choice, DEC-G6-5, now the FAR rate; in
-  real time while `time=` holds the hour, round-5 plan C1), and the drift
-  by the camera's altitude (round-5 plan §9, DEC-R5-3,
-  `/globe/globe-cloud-drift.js`): `cloudDrift` from `cloudDriftFarKm`
+  default 0.375, now the FAR rate; in
+  real time while `time=` holds the hour), and the drift
+  by the camera's altitude (`/globe/globe-cloud-drift.js`): `cloudDrift`
+  from `cloudDriftFarKm`
   (20,000) up, proportional to the altitude below it, never under
   `cloudWindMps` (10 m/s over the ground); the offset summed per frame,
   seeded with rate x time on the first frame, a new clock or a new
@@ -136,10 +136,10 @@
   `milkyWay` (the band's
   linear radiance, 0-0.1, default 0.03; the sky pass is not tone mapped,
   so it shows), `sunIntensity` (0-8, default 5), `fovY` (20-80, default 50),
-  `pixelRatio` (the cap, 0.5-4, default 2, what §7.2 sized the pyramid
+  `pixelRatio` (the cap, 0.5-4, default 2, what the pyramid was sized
   for), `errorTarget` (0.25-256), `cacheMiB` (8-4096), plus `at` and
   the clock's `time` and `timeScale`.
-  - The clock (`/globe/globe-clock.js`, round-3 plan 2026-09-27-0532 §4 F):
+  - The clock (`/globe/globe-clock.js`):
     `time=<ISO>` pins the scene's instant and the clock stands still (a
     hand-typed `+02:00` offset works: form decoding's space is turned back
     into "+"); `timeScale=<n>` (0-100000) runs it at n scene seconds per
@@ -179,8 +179,7 @@
   over it. The sky has its own camera sharing only the view's rotation and
   field of view, and no depth, so the Earth covers it by draw order.
   Last, unless `#atmo=0`, the atmosphere pass over both.
-- The atmosphere seen from space (round-4 plan 2026-09-28-2105 DEC-GL4-4,
-  DEC-GL4-11; the Globe package's `globe-atmosphere.ts`, its numbers in
+- The atmosphere seen from space (the Globe package's `globe-atmosphere.ts`, its numbers in
   the Globe package's `globe-atmosphere-frame.ts`): the lit limb's bright band, the blue halo
   outside it and the blue veil over the day side, from one march through
   the framework's physical atmosphere tables, lit by the Earth's own sun.
@@ -194,7 +193,7 @@
   (`supported` false where float render targets are missing: no pass).
   Every smoke that measures pixels on the look before round 4 pins
   `atmo=0` (`withPreRound4Look`, and the coast and stars specs).
-- The held view (review 2026-10-01 M1): `__globeLab.pitchView(deg)` takes
+- The held view: `__globeLab.pitchView(deg)` takes
   the camera from the flight and the controls as a press would, pitches it
   up by `deg` about its own right axis and HOLDS it there (the controls
   stop running until a reload), so a smoke can look at the sky from inside
@@ -208,8 +207,7 @@
   draws n frames back to back, reads one pixel so the GPU has finished,
   and returns the wall time in ms. Under SwiftShader it is relative only:
   the smokes compare two settings within one page load.
-- The reference look (round-4 plan 2026-09-28-2105 DEC-GL4-8, the
-  owner's reference image, §1.1 items 1-7): five switches on the plate's
+- The reference look (from a reference image): five switches on the plate's
   "Reference look" section, each 0 (off, the look before) to 1, each
   compared against its own OFF (`globe-look.smoke.spec.mjs`):
   - `grade` (item 1): the ground desaturated towards a cool blue
@@ -224,7 +222,7 @@
     orange city lights (`uTwilight`);
   - `space` (item 6): navy space, lighter towards the Earth's limb (the sky
     pass's `setSpace`, fed the Earth's direction and angular radius every
-    frame); default 0.1 since round 5 (DEC-GL5-4), 0 is black;
+    frame); default 0.1, 0 is black;
   - `starGlow` (item 7): a soft glow round the stars, wider the brighter
     the star (by intensity, visible at the default limit); with a low
     `starMag` (fewer stars) and a high `starGain` it gives the
@@ -242,7 +240,7 @@
   - Item 5 (a dark sea without a bright glint) needs no new switch:
     `waterRoughness=0.9` makes the water as rough as the land. Item 4
     (relief from elevation) needs a height map (data), not done.
-- The distance readout (round-4 plan 2026-09-28-2105 DEC-GL4-5):
+- The distance readout:
   "Altitude 20,180 km" bottom left, above the device line, and while the
   pin's dive is on its way or holding over the target, " · 1,300 km to the
   target" after it (the straight-line distance to the target's point on
@@ -262,12 +260,12 @@
   line that wraps pushes the ones above it up. Only the pin and the
   credits take pointer events. No two of the five overlap at 360, 390 or
   412 px wide (`globe-readout.smoke.spec.mjs`).
-- The device line (round-3 plan §4 F; terrain plan 2026-09-27-0605 §7):
+- The device line:
   "This device filters float textures (OES_texture_float_linear): yes" or
   "NO", from the renderer's own context, bottom left above the credits, so
-  the owner can read it on his phone before the terrain dive is built; intensity 5 (DEC-GL4-1), the library's default tone curve (`aces`), no ambient
-  light, a black sky (plan §7.3).
-- The atmosphere's cost on the device (review 2026-10-01 M2): the plate's
+  it can be read on a phone before the terrain dive is built; intensity 5, the library's default tone curve (`aces`), no ambient
+  light, a black sky.
+- The atmosphere's cost on the device: the plate's
   "Measure the atmosphere's cost" button alternates 10 animation frames
   each with the pass on and off, draws three frames back to back on each
   and reads one pixel so the GPU has finished, and appends the medians to
@@ -275,8 +273,7 @@
   `atmosphereCostText`). The button is disabled and reads "Measuring..."
   meanwhile; `state().atmosphereCost` and `costMeasuring` report it. On a
   phone this is the only real-GPU number; under SwiftShader it is relative.
-- The intro (M2, `/globe/globe-target.js`; round 5, plan 2026-10-01-0945
-  §3.1, DEC-GL5-1..3: `/globe/globe-intro.js`):
+- The intro (`/globe/globe-target.js`, `/globe/globe-intro.js`):
   - `spin`: while it waits for a target, the camera turns from over the
     sub-solar point (the longitude falling 3°/s; `spinDirection`) at the
     zoom-out limit;
@@ -287,7 +284,7 @@
     target arrives and follows it (`flyInStart`); if the spin was shown
     it blends there from the spin's direction over 1.5 s. So a GPS fix
     that arrives after the spin began starts on the sun side within the
-    cap, as a link does (review 2026-10-01-2124 Major 2: before, it started
+    cap, as a link does (before, it started
     wherever the spin was). The fly-in moves by distance only, at the
     lab's `fovY` throughout (50° by default), and ends at the
     target and the fitted distance;
@@ -295,7 +292,7 @@
   - The fitted distance is computed at `fovY` (the disc filling 90 % of
     the narrower side).
   - A view: `#view=<lat>,<lng>,<altitude km>,<heading>,<pitch>` (the Debug
-    export's `link`; volume-cloud plan §16) opens at that pose: the frame
+    export's `link`) opens at that pose: the frame
     moved under it, the intro skipped, the camera handed to the controls
     (`applyView`); a new `view=` in the hash does the same.
   - The target: `#at=<lat>,<lng>` if given; else a position, but only
@@ -306,8 +303,8 @@
     granted permission it falls back to Central Park at once. A position
     that arrives while the fallback is flown to or held becomes the target
     over 1.5 s (no jump; the history then names `fix`).
-  - The zoom-out limit, where the fly-in also starts (review 2026-10-01-2124
-    Major 1): the largest of `maxKm` (50,000 km by default, DEC-GL5-1), the
+  - The zoom-out limit, where the fly-in also starts:
+    the largest of `maxKm` (50,000 km by default), the
     library's own limit at `fovY` and twice the fit (`globeZoomOutLimitM`,
     installed as a getter by `limitGlobeZoomOut`, so a resize or a new
     `fovY` re-applies it). At fovY 50: 16:9 keeps 50,000 km (library
@@ -316,7 +313,7 @@
     at fovY 20 on that portrait, 174,423 km. A change of `at`, `spinMs`,
     `turnMs`, `maxKm` or `turnCap`, and the "Replay the turn"
     button, start the sequence again.
-  - To check on a phone (review 2026-10-01-2124 Minor 8): far out, the
+  - To check on a phone: far out, the
     library nudges the camera to centre the Earth and turn north up, in
     proportion to where it sits between its transition distance (half its
     own limit) and the zoom-out limit. The larger limit weakens both: on
@@ -336,15 +333,14 @@
     placed it, so a smoke reads the start without racing the clock; reset
     on restart), `flyInBlendMs` (0 when no
     spin was shown) and `flyInSettled`.
-- The relief and the oblique flight (round-5 plan 2026-10-01-0945 §3.5,
-  F1; DEC-GL5-9):
+- The relief and the oblique flight:
   - `relief=1` (read once, at load; 0 by default until the atmosphere
     hand-over, F2) draws the library's terrain tiles
     (`/globe/globe-terrain.js`) as the surface below the altitude band:
     the globe's group holds them, its template and uniforms light them,
     its sun still turns with the tile group; the centre raycast hits
     whichever carrier draws most of the pixels.
-  - The altitude band (one-scene plan §3.2): above `bandHigh` (km, default
+  - The altitude band: above `bandHigh` (km, default
     2,000) the globe's own tiles draw alone, at and below `bandLow`
     (default 1,200) the relief's, and between them a dithered cross-fade
     at `carrierShareAt` of the camera's altitude, computed once a frame
@@ -356,8 +352,8 @@
     band exists because further out the carriers differ (at noon from
     1,000 km by a mean 4.31 levels, the relief's tiles coarser over part
     of the frame).
-    - The hand-over is gated by readiness and filled through the stencil
-      (round-6 plan 2026-10-04-1050 G6-1, DEC-G6-2). The altitude gives the
+    - The hand-over is gated by readiness and filled through the stencil.
+      The altitude gives the
       target share; the drawn share moves toward it at most 1 a second
       while both carriers are ready, jumps to the one that is ready when
       only one is, and holds when neither is (`/globe/globe-band-gate.js`,
@@ -399,11 +395,11 @@
         widens.
     - When the camera has stayed out of the band on one side for
       `bandReleaseMs` (default 5 s), the other carrier's tile cache is
-      released (`/globe/globe-tile-cache.js`), not only left undrawn
-      (review 2026-10-03-1835 major 4). The release disposes at most
+      released (`/globe/globe-tile-cache.js`), not only left undrawn.
+      The release disposes at most
       `bandDrainTiles` tiles a frame (default 8; `drainTileCache`) instead
-      of the whole cache in one frame (one frame disposed 188 tiles,
-      frame-hitch plan 2026-10-03-2017 H4); 0 restores the one-frame
+      of the whole cache in one frame (one frame disposed 188 tiles); 0
+      restores the one-frame
       release for a before/after. A return to the band stops a drain and
       keeps the rest. `lastRelease` in the state gives each release's
       start, end, frames, largest per-frame count and dispose time.
@@ -411,7 +407,7 @@
       height-scale step instead of `createGlobeTerrain`'s deferred one
       (H1), also for a before/after on one preview. A return before then cancels it,
       so a zoom that wobbles over an edge never unloads, reloads and
-      recompiles (frame-hitch review 2026-10-03-2017 H4). Each carrier
+      recompiles. Each carrier
       keeps its last tile material alive (`/globe/globe-warm-material.js`),
       so its shader program survives the release, and the relief draws
       the imagery through its own overlay (`createGlobeImagery`), so a
@@ -500,10 +496,10 @@ register = true)` (a red sphere ahead, which the near plane follows
   - Every frame the relief's exaggeration is `exaggerationAt` of the
     camera's altitude (`/globe/globe-flight.js`: 1 at globe scale, the
     near value `reliefNear` from 20 km down: default 1, true heights at
-    every altitude since the owner's D-K1 (city plan 2026-10-05-0040
-    §11); 3 was DEC-GL5-5, and `reliefNear=3` draws it, 2.2 at
+    every altitude;
+    3 was the earlier default, and `reliefNear=3` draws it, 2.2 at
     150 km), in steps of 0.1. `reliefGround` above 0 adds the
-    third band (city plan 2026-10-05-0040 K1): E eases from the near value
+    third band: E eases from the near value
     at 8 km to `reliefGround` (capped at the near value) at 2 km and
     below, so a city can stand on true heights (1); the dive's floor reads
     the same law, and so does the cloud shell (3 km x E), which then sinks
@@ -514,7 +510,7 @@ register = true)` (a red sphere ahead, which the near plane follows
     target (`minimumAltitudeM` of the ground under it, read from the
     plugin's height sampler, at the landing's exaggeration), whichever is
     higher.
-  - The clearance every frame (review 2026-10-03-1835 major 1): wherever
+  - The clearance every frame: wherever
     the relief draws, the camera is raised to the clearance over the drawn
     ground under it (`clearedAltitudeM` of the plugin's
     `sampleCartographicElevation`), whoever owns the camera.
@@ -543,11 +539,10 @@ globeTiles, detail, device, source, fallback, meshMaxLevel }` or null; `cache` i
     and failures; null without it) and
     `meshMaxLevel` the tree's set depth (G1 2); `detail` is the region's state, with its
     height tiles and bytes once ready) and `cameraDepressionDeg`.
-  - Not yet (the F2 plan 2026-10-03-1922): the re-oriented frame, the
+  - Not yet: the re-oriented frame, the
     planes from the exaggerated relief, the atmosphere hand-over and the
     cloud slab's depth input; style C's neighbourhood terms later.
-- Touch and mouse (round-2 plan 2026-09-26-2055 M3a, M3b; round-3 plan
-  2026-09-27-0532 §4 E): the tile library's own `GlobeControls` on the
+- Touch and mouse: the tile library's own `GlobeControls` on the
   canvas, damping on:
   - one finger (or the left button) on the Earth drags it round; a pinch or
     the wheel zooms; a double tap zooms in;
@@ -595,11 +590,10 @@ globeTiles, detail, device, source, fallback, meshMaxLevel }` or null; `cache` i
     approach slice); the lab keeps the pin's button, its phases and lines,
     the permission rule, the controls' hand-over and the test hooks.
 
-- The city in the globe's scene (globe city plan 2026-10-05-0040 §12.5 C4,
-  §14; the Globe's `globe-city.ts` and `globe-city-step.ts`, the lab's
+- The city in the globe's scene (the Globe's `globe-city.ts` and `globe-city-step.ts`, the lab's
   `globe-city-worker.js`): `city` (default 1, read at
   start; 0 turns it off) and `cityKm` (30). The pin's warm-up IS the
-  city's load (above, round-4 plan 2026-10-11-0122 §5); once a place is
+  city's load (above); once a place is
   known (the pin's located target or the link's `at=`) and no warm-up runs
   for it, the frame loop asks for it too, once per place (a load of the
   place that runs or ran is reused, so nothing downloads twice); without
@@ -630,15 +624,15 @@ globeTiles, detail, device, source, fallback, meshMaxLevel }` or null; `cache` i
 heightM)` (the ECEF point of a place, for an independent placement check)
   and `__globeLab.reliefHeightAt(lat, lng)` (the relief's own height there,
   from its sampler, for the vertical check).
-- The arrival prefetch (round-5 plan 2026-10-01-0945 §3.6 step 1), wired
+- The arrival prefetch, wired
   into the pin:
   - at the fix (or from load for an `at=` link, `cityWarm`), the lab starts
     the city's own load for the target (`startCityLoad`: the Globe's
     `globe-city-step.ts` `warmUp`, `globe-city.ts`'s
     `load` with `fresh`, the Osm library's `loadCityData` in the city's
-    worker; round-4 plan 2026-10-11-0122 §5). The warm-up and the build are
+    worker). The warm-up and the build are
     ONE load: the flight paces on exactly the tiles and heights the city
-    reads (the relief's Terrarium z12, R13; validation finding F6 closed),
+    reads (the relief's Terrarium z12),
     the city is drawn after the first ring and again as the rest arrives,
     and the 21 MB JSON parse runs in the worker, never on the main thread.
     Without a city to load (`city=0`, no relief, the relief not at true
@@ -676,7 +670,7 @@ heightM)` (the ECEF point of a place, for an independent placement check)
     servers or the DEM hosts; `globe-arrival.smoke.spec.mjs` checks the
     lazy load, the moving status line, the cold and warm pace, a quick
     warm second flight and the abort on a stop.
-- The pin (round-2 plan M3g, DEC-FB2-2/3), bottom right as in OsmDemo (the
+- The pin, bottom right as in OsmDemo (the
   design system's locate atom, `btn btn--locate`, with OsmDemo's pin
   glyph), with a status line to its left. Its phases and labels are
   `/globe/globe-pin.js`'s; the button carries them in `aria-label`,
@@ -706,7 +700,7 @@ heightM)` (the ECEF point of a place, for an independent placement check)
     city, and the pin is idle again ("Arrived, 2 km up."). The page used
     to hand over to OsmDemo's city here (`handOverUrl`, the `handingOver`
     phase, a `pageshow` return); all of that was removed with the city in
-    the scene (§12.5 C6, the owner's D-K3). `pin.diveTo(place)` flies the
+    the scene. `pin.diveTo(place)` flies the
     same dive to a given place (a `land=1` link).
   - After a failure the button keeps the failure's `data-state`
     (`denied`, `timeout`, `unavailable`: the locate atom's warning dot)
@@ -739,7 +733,7 @@ cameraOwner, cameraDistanceM, altitudeM, near, far, pin }`;
 piecesFailed, rebuilds, fullAtMs, bitmap }`, `globe-cloud-map.ts`) with
   `red`: the cloud map the shaders read (the 1,024 preview, then the
   8,192 x 4,096 map once its pieces are drawn, one channel, decoded off
-  the main thread where the browser can: round-3 plan M1, §18); `sky` is `{ on, sunDiameterDeg, glow,
+  the main thread where the browser can); `sky` is `{ on, sunDiameterDeg, glow,
 sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   null behind the camera); `device` is `{ floatLinear }`;
   `sky.stars` is `{ on, magLimit, count, procedural }`, `sky.milkyWay` the
@@ -767,19 +761,19 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
     Earth (the cause, shared vertices or three's triangle test, is not
     established). A hit beyond the Earth's centre reads as null.
 - The global maps are decoded off the main thread where the browser can
-  (`/globe/globe-map-loader.js`, round-3 plan 2026-10-08-2345 M1; the
+  (`/globe/globe-map-loader.js`; the
   element loader comes through `/globe/globe-surface.js`);
   `mapBitmap=0`, read at load, takes the plain image element, so a smoke
   can compare the two paths pixel for pixel. `cloudCubic` (1) reads the
   cloud map through the B-spline in every reader (`/globe/globe-cloud-filter.js`);
   `cloudCubic=0` is the bilinear look before, live, to compare.
-- The relief is the default since F2a (DEC-GL5-15); `relief=0` keeps the
+- The relief is the default since F2a; `relief=0` keeps the
   plain globe. The smokes that measure the plain globe pin it: the
   pre-round-4 look pin (`withPreRound4Look`) carries `relief=0`, and
   `bootGlobe` and every direct page load go through `plainGlobe(hash)`,
   which adds `relief=0` to a hash that names no relief.
-- The cloud volume (volume-cloud plan 2026-10-05-0016, C2;
-  `globe-cloud-volume-pass.ts`): `cloudVolume` 0 the shell only, 1 the volume
+- The cloud volume (`globe-cloud-volume-pass.ts`): `cloudVolume` 0 the shell
+  only, 1 the volume
   within the disc and the shell outside it, 2 (default, the owner's choice
   of 2026-10-05) the volume over the shell; `cloudVolumeKm` (80; 20 until 2026-10-06) the disc, which the slab's reach follows,
   `cloudVolumeCeilingKm` (40) the ceiling it fades in under over
@@ -794,8 +788,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   up, weakening to `cloudFlatWeak` (0.3) by 100 km, then handing over to
   the volume through its own fade (only weakening when the volume is off);
   its shell shadow follows, and the state reports it as `cloudFlat`.
-  `cloudShellVolume` (0, the default; 1 on; round-4 plan 2026-10-11-0122
-  R4d, the Globe package's `globe-cloud-shell-volume-pass.ts`, driven
+  `cloudShellVolume` (0, the default; 1 on; the Globe package's
+  `globe-cloud-shell-volume-pass.ts`, driven
   by its `globe-cloud-step.ts`) draws the clouds from
   `cloudShellTopKm` (700) down to the slab's ceiling as one ray-marched
   shell, faded in over `cloudShellBandKm` (300) above its top and mixed
@@ -808,12 +802,12 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   square roots, the bottom one the slab's at the slab's ceiling or 30 km
   (findings 9 and 11: the knobs never make the law throw);
   `cloudShellFields` (3) the noise's morphs from 1,050 km down to the slab's
-  set (round-5 plan 2026-10-12-0612 C2, `cloudShellNoiseCascade`);
-  `cloudHigh` (0; 1 A, round-5 plan §11: a persistent high layer),
+  set (`cloudShellNoiseCascade`);
+  `cloudHigh` (0; 1 a persistent high layer),
   `cloudHighKm` (9; 3-20), `cloudHighCell` (6; 1-16), `cloudHighCover`
   (0.35; 0-1.5) and `cloudHighShare` (0.3; 0.05-1, lower is wispier);
   `cloudShellShadow` (0, off; 0-1: the shell's own cloud shadow and the
-  high layer's, the cloud-shadows plan 2026-10-13-1951, M2/M3, and M1:
+  high layer's:
   the shell's to the ground, in its own target under both cloud layers;
   the map shadow steps back where the shell draws,
   `cloudShellShadowStrengths`); the alpha grid adds `high` and `shadow`;
@@ -830,8 +824,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   `cloudShellReadBack(bands)` and `timeCloudShell(n)` for the smokes. The
   state's `firstLook` (`{ ready, shown }`, round-2 plan DEC-FR2-6) reports
   the globe's first look: its images in, and its sphere drawn.
-  `dust` (0, the default; 1 on) draws the speed dust (round-3 plan
-  2026-10-08-2345 D1, `/globe/globe-speed-dust.js`, drawn by
+  `dust` (0, the default; 1 on) draws the speed dust
+  (`/globe/globe-speed-dust.js`, drawn by
   `/globe/globe-speed-dust-pass.js`, the Globe package's pass that the Tour
   Viewer's editor draws too): streaks pouring past the camera, faster and
   longer with its speed (log scale, 1 km/s to 5,000 km/s), gone when it
@@ -852,25 +846,25 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   `drift`, `direction` and `shown`; `dustSample(n)` the first n visible
   streaks projected and the focus of expansion
   (`globe-dust.smoke.spec.mjs`).
-  `meteorDeg` (30, DEC-R3-8; 90 is round 2's R1) flies the meteor
-  (round-3 plan 2026-10-08-2345 F1, F1b, `flight=2` only): one straight line
+  `meteorDeg` (30; 90 is the earlier steep line) flies the meteor
+  (`flight=2` only): one straight line
   looked along at every altitude, no horizon floor, landing at its own
-  angle (DEC-R3-9, -10); a `land=1` link starts on the line, looking along
+  angle; a `land=1` link starts on the line, looking along
   it (`meteorLinkStart`: placed by its arc, the sweep from `flightStartKm`
   plus the landing's look-back, on the side the camera already is), so the
   camera never turns to its line; a press flies the flattest line its arc
-  allows and eases to the asked angle near the ground (DEC-R3-12). The
+  allows and eases to the asked angle near the ground. The
   state adds `cameraForward` (where the camera looks, ECEF) and
   `frameRecentres` (a count). `paceLagMs` (5,000) and `paceStages` (2: the owner's pick, DEC-R4-3) set how
   gently the flight speeds up when its data is in or its gate opens (the
   pin's rate lag; 2 stages is an S-curve with no acceleration at its start;
   the panel's "Flight speed-up" section; 800 and 1 are the flight before).
-  `dustMotion` (1) says which motion makes streaks (DEC-R4-4): the distance
+  `dustMotion` (1) says which motion makes streaks: the distance
   only while the user's controls move the camera, the whole motion in a
   flight; 2 the distance only everywhere; 0 the whole motion always. The
-  volume's noise is `live` by default (DEC-R4-6) unless `cloudNoise` or
+  volume's noise is `live` by default unless `cloudNoise` or
   `cloudHex=1` says otherwise. A placement resets the dust's speed.
-  `landAglM` (150, 100-10,000, the clearance its least value; round-4 plan 2026-10-11-0122 DEC-R4-1, R4b)
+  `landAglM` (150, 100-10,000, the clearance its least value)
   is where `flight=2` lands: that many metres above the GROUND at its
   place, not above sea level (`landKm` stays the old dive's and the
   smokes' hold altitude above the ellipsoid; no panel control). The
@@ -882,14 +876,14 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   (`pressPin`'s `groundM`, `meteorLinkStart`'s), but in practice a link's
   press comes on the first frame, before the read returns, so its ground
   always arrives through `pinGround`, at about 65,000 km, where the
-  replan is harmless (the R4b milestone review, finding 5). Per frame while flying, the relief's own
+  replan is harmless. Per frame while flying, the relief's own
   FINEST height at the place (`finestElevationAt`) revises it only past
   the 25 m margin (`groundRevisionM`), through `pinGround` (the replan
   path, never a jump; a raise only while the camera stands well over the
   new ground). The flight aims at the ground as DRAWN at the landing
   (`drawnGroundM`: the true height times the relief's exaggeration there,
   1 by default; with `reliefNear` above 1 a true height was aimed under
-  the drawn relief, the R4b milestone review's finding 9). The old landing floor (a raise of more than 50 m
+  the drawn relief). The old landing floor (a raise of more than 50 m
   through `pinLanding`) is gone for `flight=2`: the target is lifted to
   its ground instead. The LAW is 150 m above the place's own ground; the
   landed line says what the readout says, the camera's height above the
@@ -912,36 +906,36 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   page's clearance (100 m since round 4, `GLOBE_FLIGHT.clearanceM`).
   `__globeLab.drawnGroundUnderCamera()` gives the DRAWN relief's height
   straight under the camera (a ray to the Earth's centre against the
-  relief's meshes), to set against the plugin's sampled field (the R4b
-  milestone review, finding 3). Smokes: `globe-landing-ground.smoke.spec.mjs`.
+  relief's meshes), to set against the plugin's sampled field.
+  Smokes: `globe-landing-ground.smoke.spec.mjs`.
   Measured (`globe-meteor.smoke.spec.mjs`, F1 at beta 45): 73.8 degrees
   below the horizontal at 9,718 km, 64.4 at 4,060, 52.3 at 1,003 (the
   line: 73.7, 64.4, 52.3); F1b re-measures it at beta 30 and 45.
   `cloudNoiseCoordAt(lat, lng)` (a test hook) returns the cloud noise
   coordinate a ground point reads under the current frame; a recentre must
   leave it unchanged (`globe-cloud-volume.smoke.spec.mjs`).
-  `cloudHex` (0, the default until the owner's phone run; hex-tiling plan
-  2026-10-07-0919, H2) hex-tiles the volume's big-shape octave so its
+  `cloudHex` (0, the default until a phone run judges it) hex-tiles the
+  volume's big-shape octave so its
   clouds no longer repeat every 24 km (`globe-cloud-volume-pass.ts` `setHex`;
   the state's `cloudVolume.hex`).
-  `cloudNoise=tile|hex|live` (a text key; round-3 plan 2026-10-08-2345,
-  N1) picks the noise the volume's clouds read and wins over `cloudHex`:
+  `cloudNoise=tile|hex|live` (a text key) picks the noise the volume's
+  clouds read and wins over `cloudHex`:
   `live` is the framework's per-octave noise that never repeats in view
   (`cloud-live-noise.ts`), anchored to the ground across recentres and
   the drift (`globe-cloud-volume-pass.ts` `setNoise`; the state's
   `cloudVolume.noise`). Absent or unknown, `cloudHex` decides (tile by
-  default). `cloudFineGain` (0.3-0.85, 0.5 by default; round-3 plan §19
-  item 2) is the live noise's fine gain, more detail at the cloud edges
+  default). `cloudFineGain` (0.3-0.85, 0.5 by default) is the live
+  noise's fine gain, more detail at the cloud edges
   above 0.5 (`setFineGain`; the state's `cloudVolume.fineGain`). `cloudLiveProbe(points, anchors)` (a test hook) renders the
   live noise's shader twin at local points (km, with an optional footprint
   in km as the third number) for each anchor and reads it back beside the
   CPU twin (`globe-cloud-noise.smoke.spec.mjs`), the twin without its
   finest octave (so a bound can be shown to see it) and the WebGL
-  renderer's name. `cloudLivePeriods()` (a test hook; round-3 plan §19
-  item 4) gives each live octave's two period vectors on the noise plane.
-  `timeCloudVolume(n)` (§19 item 5) times the cloud volume's pass alone,
+  renderer's name. `cloudLivePeriods()` (a test hook) gives each live
+  octave's two period vectors on the noise plane.
+  `timeCloudVolume(n)` times the cloud volume's pass alone,
   `setCloudMarchOctaves(n)` sets the octaves the live march reads. `cloudVolumeRows(bands)`
-  (a test hook; round-3 plan §19 item 1) reads the volume's last frame by
+  (a test hook) reads the volume's last frame by
   horizontal bands: each band's mean alpha and share over 0.5, the
   elevation of its middle ray and where that ray meets the deck (km), the
   drawn cover by distance.
@@ -953,7 +947,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   is placed right is not yet verified, and these numbers were taken where
   the volume drew almost nothing (at 46.5 N 9 E, gain 0.5, the same clear
   noise patch under every target), so they are to be measured again.
-- The sky hand-over (F2 plan 2026-10-03-1922 F2b; the Globe package's `globe-ground-sky.ts`,
+- The sky hand-over (the Globe package's `globe-ground-sky.ts`,
   wired each frame by the Globe package's `globe-air.ts`: its `step` after
   the clip planes, its `finish` after the cloud volumes, its `render` after
   the scene):
@@ -968,8 +962,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   scaled by `1 - weight`, its veil over the ground is kept (`atmoGround=1`,
   the default; `atmoGround=0` fades it with the sky's, a comparison that
   breaks the hand-over's continuity), and below the edge its rays end at
-  the drawn relief: the scene depth (the Globe package's `globe-scene-depth.ts`, volume-cloud
-  plan §17) is drawn once a frame while the weight is above 0 and the pass
+  the drawn relief: the scene depth (the Globe package's `globe-scene-depth.ts`)
+  is drawn once a frame while the weight is above 0 and the pass
   is on, and shared with the cloud volume, which draws it itself when only
   it needs it; the pass weighs it by the hand-over's weight, so it grows
   from nothing at the 80 km edge. Before, the rays ended at the ellipsoid and relief above
@@ -993,7 +987,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   measures the held view: the pixels that change under a 1 mm camera move
   (z-fighting) and the clear colour in the frame's lower two thirds (a
   clipped ground).
-- The world frame (F2 plan 2026-10-03-1922 F2a, M3; `/globe/globe-frame.js`):
+- The world frame (`/globe/globe-frame.js`):
   `globe.group` carries one matrix from ECEF to a local frame at the target
   (x east, y up, the origin on the ground), set at the pin's press and at
   load or replay with an `at=` target, the identity (ECEF) otherwise. The
@@ -1012,19 +1006,19 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   keeps ECEF, for a before/after; the state's `worldFrame` is the frame's
   target, and `__globeLab.reframe(target)` switches it for
   `globe-frame.smoke.spec.mjs` (0.00 levels and 0 m across a switch at the
-  hold). **The frame follows the user** (volume-cloud plan §14): while the
+  hold). **The frame follows the user**: while the
   controls own the camera, `recentreFrame` moves it under the camera
   once the camera's ground point is more than 20 km from its origin,
   below 150 km (`frameRecentreTarget`). A frame left on the link's target
   while the owner flew 244 km by hand stood 4.7 km off the curved ground
   there, and the cloud deck, flat in the frame, floated above the 11 km
-  camera (2026-10-06); the volume's noise is anchored to the ground, so
+  camera; the volume's noise is anchored to the ground, so
   its clouds stay put across a move. It never moves under a gesture: a move releases
   the controls (ending a drag), so it waits while `controls.busy()` (a
   pointer down, a gesture state, or momentum left); the owner's drags died
   a second in on r785 before this guard.
-- The Debug panel (round-6 plan 2026-10-04-1050 G6-0, DEC-G6-6;
-  `globe-debug.js`): always there, a small button at the left edge. The
+- The Debug panel (`globe-debug.js`): always there, a small button at the
+  left edge. The
   page's event log (`globe-debug-log.js`, from the first line, so boot
   errors are in it) collects errors, three's console errors, band edges,
   the band share in 0.1 steps, releases and their end, and E steps. The
@@ -1035,8 +1029,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   and texture counts. `__globeLab.debug` is the panel's smoke API. For the
   coming OSM work, the test places are `at=47.3769,8.5417` (Zürich) and
   `at=46.9480,7.4474` (Bern).
-- The frame-hitch recorder (frame-hitch plan 2026-10-03-2017 §4, PERF-1;
-  `globe-perf.js`): `perf=1` loads it with a dynamic import after the
+- The frame-hitch recorder (`globe-perf.js`): `perf=1` loads it with a
+  dynamic import after the
   page is ready and shows its overlay; without it nothing of it is fetched
   and the frame calls no recorder hook. Its hash keys:
   - `perfStep` (1: the frame-stepped path), `perfSteps` (steps a decade,
@@ -1163,7 +1157,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
     r745's CI runner timed out at 60 s), requires the tile count to hold
     for 1 s, and logs its time per view; the tests that settle several
     views carry an explicit budget.
-- `globe-sky.smoke.spec.mjs` (round-3 plan §4 F): level 4 of the imagery
+- `globe-sky.smoke.spec.mjs`: level 4 of the imagery
   requested and loaded without a tile error at a 0.25 px error target
   (whether a level-4 tile is drawn is not asserted: at 0.25 px the cache
   refuses hundreds of tiles, and the lab has no closer camera until
@@ -1190,7 +1184,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   so their clouds and their black sky stay as measured. Both specs share
   `globe-smoke-helpers.mjs` (the settle wait, the hash wait, luminance and
   grids).
-- `globe-navigation.smoke.spec.mjs` (round-3 plan §4 E): the intro's clip
+- `globe-navigation.smoke.spec.mjs`: the intro's clip
   planes from the altitude on the fitted view (the far plane short of the
   Earth's centre); a 200 px mouse drag takes the camera (`user`), turns
   the centre west by more than 10°, the view stays put a second later, and

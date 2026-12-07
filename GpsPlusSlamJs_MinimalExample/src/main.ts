@@ -3,9 +3,7 @@
  *
  * Structural port of the stock three.js `webxr_ar_hittest` example
  * (button → AR session → hit-test reticle → tap-to-place), adapted for a
- * GPS-aligned framework. See ../README.md for the "ladder" narrative and the
- * plan doc
- * the threejs arbutton minimal ar example user feedback.
+ * GPS-aligned framework. See ../README.md for the "ladder" narrative.
  *
  * What is testable vs. glue:
  * - The reticle view-model (the framework's `hit-test-reticle.ts`) and status

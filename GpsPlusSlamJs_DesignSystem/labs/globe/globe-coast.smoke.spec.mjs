@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The globe's coasts under the sun's glint (round-4 plan 2026-09-28-2105
- * DEC-GL4-6).
+ * The globe's coasts under the sun's glint.
  *
  * Why this file matters: the owner saw a bright white line along coasts
  * near the sun's reflection on the sea, zoomed in. The glint is the water's
@@ -150,7 +149,7 @@ const LAND_GLINT_MAX = 4;
 /** How far from the imagery's coast the land starts counting, in km. */
 const AWAY_KM = [2.5, 5, 10];
 
-// WHY (DEC-GL4-6): proven red first on the 2048 px mask (land glint 130
+// WHY: proven red first on the 2048 px mask (land glint 130
 // levels beyond 2.5 km, 57-62 beyond 10 km). The mask at the imagery's
 // resolution alone cleared 10 km but still glinted 12-41 levels 5 km
 // inland: it marks the mixed sea-and-sand pixel as water, so the tiles'
@@ -216,11 +215,11 @@ for (const altKm of [150, 50]) {
     expect(verdicts[1].landMax).toBeLessThanOrEqual(LAND_GLINT_MAX);
     // From 150 km the half-texel ramp is under a sample: no land glint
     // beyond 2.5 km either (measured 1.1 levels with level 4, 0.0 with
-    // level 5; review B6).
+    // level 5).
     if (altKm === 150) {
       expect(verdicts[0].landMax).toBeLessThanOrEqual(LAND_GLINT_MAX);
     }
-    // WHY (review B7): the water's colour rides UNDER the alpha that
+    // WHY: the water's colour rides UNDER the alpha that
     // carries the mask, and an upload path that premultiplies or clips
     // alpha would zero it, turning the sea black. With the water as rough
     // as land (no glint) and the rim off, a sample well out at sea must
@@ -237,7 +236,7 @@ for (const altKm of [150, 50]) {
   });
 }
 
-// WHY (review 2026-10-03-1835 nit 2): the default hold is oblique (45
+// WHY: the default hold is oblique (45
 // degrees down), where the sea's glint leaves the frame, so the glint
 // checks above hold the view straight down. The default view must still
 // show the sea as the imagery's dark blue, not black, and no glint on the

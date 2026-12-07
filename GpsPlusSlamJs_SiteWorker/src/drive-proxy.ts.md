@@ -20,8 +20,8 @@ headers, so upstream sees a plain client — verified server-side 2026-08-26:
   virus-scan interstitial leaked past `confirm=t`). Upstream error statuses
   (`304/404/416/…`) pass through with their status even when Drive bodies
   them with an HTML error page — a 404 must stay classifiable as `missing`
-  downstream, or a deleted file is cache-served forever (milestone review,
-  finding 1); the HTML body itself is dropped, and with it the upstream
+  downstream, or a deleted file is cache-served forever;
+  the HTML body itself is dropped, and with it the upstream
   `content-length` is zeroed (announcing bytes that never come is a
   malformed response a browser may surface as a network error → `'cors'`
   misclassification; PR #369 review).
@@ -32,11 +32,11 @@ headers, so upstream sees a plain client — verified server-side 2026-08-26:
 
 - **Exposed to a dev host's JavaScript:** every forwarded response header
   plus `content-disposition` (the file name the TourViewer gives the rebuilt
-  zip, so Drive offers "Replace"; Drive replace plan §2 decision 3). The
+  zip, so Drive offers "Replace"). The
   list is derived from the forwarded one. Production and previews are
   same-origin and read it regardless.
-- **A proxied file is never a page of the site** (Drive replace plan
-  §5 #11): every answer is `content-disposition: attachment` (Drive's own
+- **A proxied file is never a page of the site**:
+  every answer is `content-disposition: attachment` (Drive's own
   parameters - the file name - kept), `x-content-type-options: nosniff`,
   `content-security-policy: sandbox`, and `content-type:
 application/octet-stream` in place of Drive's own type. The proxy serves
@@ -53,9 +53,9 @@ application/octet-stream` in place of Drive's own type. The proxy serves
 - **HEAD answers body-less with the upstream `content-length` set
   explicitly**: the Workers runtime chunk-encodes streamed bodies and drops
   the length, and the transport sizes archives from the HEAD probe — a lost
-  size silently degrades Drive tours to full-download (plan Rev 2,
-  review finding 3). The live check for this is in the plan's M-C
-  checklist; no unit test can see a runtime-level rewrite.
+  size silently degrades Drive tours to full-download. Only a live check
+  on the deployed worker can see this; no unit test can see a
+  runtime-level rewrite.
 - **CORS ≠ abuse guard**: the allowlist (localhost/127.0.0.1, private-LAN
   `192.168.*`/`10.*` for vite `host: true` device testing,
   `*.ngrok-free.app` for the HTTPS device flow) exists for dev only;

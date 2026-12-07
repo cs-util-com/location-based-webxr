@@ -1,7 +1,7 @@
 /**
  * Vendor design.css into the apps that adopted it.
  *
- * WHY A COPY AND NOT A DEPENDENCY (DEC-L2-3, adoption plan §4). A
+ * WHY A COPY AND NOT A DEPENDENCY. A
  * workspace dependency would put this package into the apps' dependency
  * graph, and `test:changed` runs a changed package PLUS its dependents -
  * so every taste tweak here would run every consuming app's gate, minutes

@@ -144,7 +144,7 @@ function markActiveChapter(
 }
 
 /**
- * Easter-egg click glue (catalog §2): forward genuine clicks (no drag,
+ * Easter-egg click glue: forward genuine clicks (no drag,
  * not on interactive elements or copy panels) to the scene's egg
  * plumbing as NDC, and surface egg feedback through the toast. Scroll
  * mode only — under reduced motion the eggs stay static (guardrail:

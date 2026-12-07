@@ -26,7 +26,7 @@ assets-only deployment it replaced.
 - **With `main` present, Cloudflare invokes the worker for EVERY request
   matching no static asset** — not only `run_worker_first` routes. The
   assets delegation is therefore load-bearing for the whole site's 404
-  surface (plan Rev 2, review finding 1), and its test asserts the SAME
+  surface, and its test asserts the SAME
   request object goes in and the SAME response object comes out.
 - `run_worker_first = ["/api/*"]` in `wrangler.toml` sends API routes here
   before asset matching; the `/S/` QR short-link rewrite joins this

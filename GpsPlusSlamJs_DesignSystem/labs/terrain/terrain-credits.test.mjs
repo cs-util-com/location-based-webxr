@@ -1,10 +1,9 @@
 /**
- * Tests for the terrain lab's credits (terrain plan 2026-09-27-0605 §3;
- * research 2026-09-27-0600 §5.4).
+ * Tests for the terrain lab's credits.
  *
  * Why this file matters: the tile set's licence terms ask for every source
  * to be credited, and the Osm library's own attribution constant is known to
- * miss them (plan §8). A tidy-up that shortened this list would pass every
+ * miss them. A tidy-up that shortened this list would pass every
  * other check; the Blue Ridge is USGS data, the oceans NOAA's, the Alps
  * (T3) Copernicus', so those must stay named.
  */
@@ -45,7 +44,7 @@ describe("the terrain credits", () => {
       assert.match(href, /^https:\/\//);
   });
 
-  // T0/T1 review finding 10: the list is joerd's text VERBATIM (its own
+  // The list is joerd's text VERBATIM (its own
   // punctuation and en dashes), not a paraphrase. The oracle is the source
   // block itself, pasted below as fetched; the bullets are joined across
   // their wrapped lines.

@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's styles B, D and E (terrain plan 2026-09-27-0605
- * §4 "Styles", §5 T2, §9 finding 7; research 2026-09-27-0600 §3, §6.2-§6.5).
+ * Tests for the terrain lab's styles B, D and E.
  *
  * Why this file matters: the shader mirrors these functions, and the smoke
  * holds rendered pixels to the properties pinned here. Each style has one
@@ -50,8 +49,8 @@ function random(seed) {
 }
 
 describe("the style registry", () => {
-  // DEC-TR-2 and DEC-TR-6: five styles with the plan's letters A-E.
-  // Globe round-5 §3.3 adds the styles coloured from the globe imagery
+  // Five styles with the letters A-E, then the styles coloured from the
+  // globe imagery
   // (C1 globe-albedo, C3 globe-bands), each with its own shader branch.
   it("lists A-E in the plan's order, then the imagery styles", () => {
     assert.deepEqual(
@@ -106,7 +105,7 @@ describe("style B's cover colour", () => {
   });
 });
 
-describe("the latitude rules (research §3)", () => {
+describe("the latitude rules", () => {
   // The research's own check of its tree-line rule: Alps 47° N 2390 m,
   // Colorado 40° N 3300 m, Canadian Rockies 51° N 1925 m.
   it("reproduces the research's tree-line values", () => {
@@ -164,7 +163,7 @@ const flatAt = (heightM, latDeg = 46.56) => ({
   latDeg,
 });
 
-describe("style B's snow (plan §9 finding 7)", () => {
+describe("style B's snow", () => {
   const S = snowLineM(46.56);
   // The smoke's check, as a rule: snow in full 400 m above the line and none
   // 400 m below, on open ground with no edge noise.
@@ -298,7 +297,7 @@ describe("style B's cover below the snow", () => {
   });
 });
 
-describe("style B's lowland (globe round-5 §3.3; the owner: plain green)", () => {
+describe("style B's lowland (not one plain green)", () => {
   const y = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const dE = (a, b) => Math.hypot(...a.map((v, i) => 255 * (v - b[i])));
   /** Style B as it was: one lowland colour for every lowland post. */
@@ -441,7 +440,7 @@ describe("style E, clay", () => {
     assert.deepEqual(clayColour(4000), hexToRgb(CLAY.land));
     assert.deepEqual(clayColour(0), hexToRgb(CLAY.sea));
   });
-  // Plan §9 finding 7 ("E: saturation about 0"): no shade, lift or sky
+  // E's saturation is about 0: no shade, lift or sky
   // view adds a hue; the land never gets more saturated than the plain
   // colour itself (3.8 %).
   it("gains no saturation from any shade", () => {
