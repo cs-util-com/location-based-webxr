@@ -1,7 +1,7 @@
 // Why this test matters: the JSON block inside test-timings.md is the single
 // source of truth for the whole feature. If parse/render drift or history
-// bounding breaks, every future delta is computed against wrong data — and
-// per the plan (§4), corruption must recover silently instead of failing
+// bounding breaks, every future delta is computed against wrong data - and
+// corruption must recover silently instead of failing
 // the gate.
 import { describe, it, expect } from 'vitest';
 import {

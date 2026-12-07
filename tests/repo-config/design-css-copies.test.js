@@ -2,7 +2,7 @@
 // byte-identical to the canonical file, and every app that links it holds
 // a copy.
 //
-// WHY THERE ARE COPIES AT ALL (DEC-L2-3, the adoption plan §4). A workspace
+// WHY THERE ARE COPIES AT ALL. A workspace
 // dependency on GpsPlusSlamJs_DesignSystem would make it a node in the apps'
 // dependency graph, and `test:changed` runs a changed package PLUS its
 // dependents - so every taste tweak to the catalog would run every consuming
@@ -20,8 +20,8 @@
 // endings are normalised because autocrlf checkouts may hold either.
 //
 // WHAT IT CANNOT DO. It proves the SHEET is identical; it cannot see whether
-// the app's own unlayered CSS overrides it (by design, under L1 in the plan §5
-// app CSS wins), or whether the atoms are used well. Those are the per-app
+// the app's own unlayered CSS overrides it (by design, app CSS wins), or
+// whether the atoms are used well. Those are the per-app
 // migration PRs' job.
 
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,7 @@ describe("design.css copies", () => {
   });
 
   it("at least one app holds a copy once adoption has started", () => {
-    // Adoption plan M1 PR B vendors the first copy into AnchorStarter; a
+    // AnchorStarter vendors a copy; a
     // regression that deleted every copy would otherwise leave the
     // per-copy checks below with nothing to compare.
     expect(holders.length).toBeGreaterThan(0);

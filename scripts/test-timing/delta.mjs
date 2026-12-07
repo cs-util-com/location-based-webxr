@@ -1,5 +1,5 @@
 // Delta + flag computation for one stage's timing history (newest first).
-// Noise rule agreed in the plan (§2/§5): a run is flagged slower/faster only
+// Noise rule: a run is flagged slower/faster only
 // when the change vs. the previous SAME-machine recording exceeds BOTH 20%
 // AND 2s — raw numbers are always recorded, thresholds only drive display.
 

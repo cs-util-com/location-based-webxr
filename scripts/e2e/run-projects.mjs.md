@@ -50,8 +50,7 @@
     changed packages' full gates under `test:changed`), only without a
     developer's filter. It prints one `e2e areas:` line naming what runs. A
     project with no selected spec is skipped; an unknown path selects all.
-    Such a run records no timing row (`narrowedStageRun`). Real-Playwright
-    check, 2026-11-01: see the r1012 entry of the globe editor feedback plan.
+    Such a run records no timing row (`narrowedStageRun`).
   - **The browser tier** ([`tier.mjs`](tier.mjs.md)): the config's `grep`
     selects the `@pr` tests plus the changed spec files unless
     `E2E_TIER=full`. The runner tells the config whether its command line

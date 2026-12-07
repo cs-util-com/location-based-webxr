@@ -5,7 +5,7 @@
 // collected).
 //
 // Builds a workspace LIBRARY package's dist/ unless it is already newer than
-// every input (speedup plan Phase C.2). Consumers resolve that library through
+// every input. Consumers resolve that library through
 // its `exports`, i.e. through dist — so any consumer stage that runs before
 // dist exists fails, and `tsc` fails the loudest: "Cannot find module 'X' or
 // its corresponding type declarations", followed by a cascade of implicit-any
@@ -110,7 +110,7 @@ function extremeMtime(roots, pick) {
 export function buildInputs(packageDir) {
   // tsdown builds with the package's `tsconfig.app.json` (and a config that
   // may sit at the root), so a change there changes `dist` as surely as a
-  // source edit (milestone review R8, gate-speed plan 2026-10-04). Every root
+  // source edit. Every root
   // `tsconfig*.json` and `tsdown.config.*` counts.
   /** @type {string[]} */
   let rootConfigs = [];

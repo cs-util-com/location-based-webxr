@@ -1,14 +1,14 @@
 # The outside-path guard misses two spellings of a doc pointer
 
 - What happens today: the guard's "doc not in the tree" kind
-  (`tests/repo-config/outside-repo-paths.js`) matches only the full dated doc
+  (`tests/repo-config/outside-repo-paths.js`) matches only a full dated
   file name, `YYYY-MM-DD-HHMM-<topic>-<type>.md`. Two other spellings name
   docs a reader of this repository cannot open, and the guard passes them:
   - **Undated names**, `YYYY-MM-DD-<topic>.md` (no time). A count over the
     tracked tree found 36 such names that no file in the tree carries, in 72
     files.
   - **Bare dated stems**, `YYYY-MM-DD-HHMM` with no topic, often followed by
-    a section mark (`plan 2026-01-01-0000 §3`). A count found 66 distinct
+    a section mark (`YYYY-MM-DD-HHMM` beside a section number). A count found 66 distinct
     stems that start no file name in the tree, in 964 files. That count is an
     upper bound: the same shape is also a session or recording time stamp,
     which is data, not a pointer.

@@ -107,8 +107,7 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
-          # Node 26 (harness-majors plan M0, owner decision 2026-09-07:
-          # jsdom 30 needs >=24.15 or 26, and 26 is LTS from October 2026).
+          # Node 26 (jsdom 30 needs >=24.15 or 26, and 26 is LTS from October 2026).
           # Since 2026-09-08 EVERY manifest here says engines >=26, the
           # published framework included: the consumer floor was split off
           # for a day and the split was reversed, because nothing ever ran
@@ -228,8 +227,7 @@ jobs:
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
-          # Node 26 (harness-majors plan M0, owner decision 2026-09-07),
-          # matching publish.yml, .nvmrc and the deadcode job above. Since
+          # Node 26, matching publish.yml, .nvmrc and the deadcode job above. Since
           # 2026-09-08 the framework's CONSUMER floor is this same number
           # (engines >=26.0.0, devEngines dropped), so unlike before, this
           # pin DOES say what consumers may run.

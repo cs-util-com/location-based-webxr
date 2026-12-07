@@ -11,7 +11,7 @@
     - `Delta.deltaMs` / `Delta.pct`: only present when compared.
     - `Delta.deltaTests`: passed-count change; `null` when either entry lacks counts.
 - Invariants & assumptions:
-  - Deltas/flags are computed only against the previous recording **from the same machine fingerprint** — cross-machine comparisons are meaningless (see plan §5).
+  - Deltas/flags are computed only against the previous recording **from the same machine fingerprint** - cross-machine comparisons are meaningless.
   - Malformed entries (non-finite/negative duration, missing machine) throw `TypeError` — recording code catches and warns, never breaking the gate.
   - Thresholds are display-only; callers must never turn a flag into a failing exit code.
 - Example:

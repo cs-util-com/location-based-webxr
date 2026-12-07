@@ -24,7 +24,7 @@ function rec(durationMs, machine = 'M1') {
 }
 
 /**
- * Independent reference model of the agreed flag rule (§2/§5 of the plan).
+ * Independent reference model of the flag rule.
  * @param {number} current
  * @param {number} previous
  * @returns {'slower' | 'faster' | 'same'}

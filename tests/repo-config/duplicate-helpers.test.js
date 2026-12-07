@@ -112,7 +112,7 @@ const CANONICAL = [
     name: "createToast",
     rule: "shared",
     home: "GpsPlusSlamJs_AppFramework/src/utils/toast-core.ts",
-    why: "the announcement contract cost three review rounds and is invisible in finished code",
+    why: "the announcement contract is subtle and invisible in finished code",
   },
   {
     name: "formatDistanceLabel",
@@ -259,9 +259,7 @@ const JUSTIFIED = [
  * A test-local stub — `const clamp01 = vi.fn()`, or a differential test
  * re-implementing an old body under its real name — is not duplication of
  * production behaviour, but it IS a second definition in the package, so
- * including tests would fail the gate for a legitimate technique. M6 of the
- * unification plan used exactly that technique and only escaped by naming its
- * re-implementation `previous`; the next person would not be so lucky.
+ * including tests would fail the gate for a legitimate technique.
  */
 function sourceFiles() {
   return (
@@ -446,8 +444,7 @@ describe("duplicate-helper guard", () => {
 
     it("matches the shapes the repo really writes", () => {
       // NOT hand-written one-liners: these are the actual bodies that existed
-      // before the unification, JSDoc and all. The plan asked for exactly this
-      // and the first version of the file did not do it — one-line snippets
+      // before unification, JSDoc and all: one-line snippets
       // cannot tell you whether the regex survives a doc comment above the
       // declaration, a generic parameter, or a multi-line signature.
       const historical = [
@@ -517,8 +514,7 @@ describe("duplicate-helper guard", () => {
 
   it("finds the canonical helpers where they live (so the guard is not vacuous)", () => {
     // Without this, a matcher that matched NOTHING would leave every assertion
-    // below permanently green. This is the check the plan called for after a
-    // review found a precondition test that could not fail.
+    // below permanently green.
     const paths = found.map((d) => `${d.name} @ ${d.file}`);
 
     for (const entry of CANONICAL.filter((e) => e.rule === "shared")) {

@@ -8,8 +8,7 @@ servers answer them (the Tour Viewer's `src/dev-server/globe-assets-route.ts`,
 the design system's `serve-routes.mjs`); the deployed site needs one copy at
 its root, which the site build (`build-site.mjs`) makes with this module and
 checks with its guard. One copy, shared by the Tour Viewer's editor on the
-globe view and the look-dev labs (the full-globe editor plan 2026-10-27-1850
-§3.3; the r1001 feedback plan 2026-11-01-0745, F7).
+globe view and the look-dev labs.
 
 ## Public API
 

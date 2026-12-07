@@ -45,7 +45,7 @@ const kinds = (text, file = 'pkg/src/a.ts') => outsidePathKinds(text, file, PACK
 describe('outsidePathKinds', () => {
   // Why: each kind must fire on the shapes the tree held before the sweep.
   it.each([
-    [` * see \`${PRE}_Docs/docs/2099-01-01-x-plan.md\``, 'outside folder'],
+    [` * see \`${PRE}_Docs/docs/${['2099-01-01', 'x-plan.md'].join('-')}\``, 'outside folder'],
     [`// ${PRE}_Investigation reads the zips`, 'outside folder'],
     [`- \`${PRE}/src/state/x.ts\``, 'library folder'],
     [`a ${PRIVATE}/${PRE}/scripts/x.mjs copy`, 'library folder'],

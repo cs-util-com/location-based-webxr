@@ -1,5 +1,5 @@
 // Why this test matters: exact test counts come from the runners' JSON
-// reporters, not stdout scraping (plan §2). The fixtures are REAL captured
+// reporters, not stdout scraping. The fixtures are REAL captured
 // output — vitest 4 json reporter (coverageMap stripped for size only) and
 // playwright 1.60 json reporter from this repo's own suites — so a runner
 // upgrade that changes the schema shows up here as a red test, not as

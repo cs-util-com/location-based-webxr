@@ -460,10 +460,10 @@ describe('resolveGateMode', () => {
   });
 });
 
-// WHY (globe plan 2026-09-26-0539 §8, the new-package checklist): a package
-// added to pnpm-workspace.yaml but not to projects.mjs has no gate at all,
-// and one missing from the root chain is skipped by the full cascade and by
-// CI. Adding GpsPlusSlamJs_Globe was the occasion; the rule holds for all.
+// Why: a package added to pnpm-workspace.yaml but not to projects.mjs has no
+// gate at all, and one missing from the root chain is skipped by the full
+// cascade and by CI. Adding GpsPlusSlamJs_Globe was the occasion; the rule
+// holds for all.
 describe('every workspace package is gated', () => {
   const workspace = readFileSync(
     path.join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'),
@@ -494,8 +494,7 @@ describe('every workspace package is gated', () => {
   );
 });
 
-// Why this test matters (gate-speed plan 2026-10-04, G4 / TS-2): coverage
-// cost 29 % of the framework's unit stage (106.4 / 103.9 s with it, 74.2 /
+// Why this test matters: coverage cost 29 % of the framework's unit stage (106.4 / 103.9 s with it, 74.2 /
 // 74.8 s without, two quiet runs each at 4 workers), against a 15 % bar set
 // before measuring. So the PER-COMMIT gate (GATE_SKIP_BROWSER_STAGES set)
 // runs it without coverage, while CI, the milestone run and every recorded
@@ -676,7 +675,7 @@ describe('format stages check on the GitHub runner and write everywhere else', (
   });
 });
 
-// Why this test matters (gate-speed plan 2026-10-04, G5): Prettier's cache
+// Why this test matters: Prettier's cache
 // skips files whose content it has already formatted. `content` keys it on a
 // hash of the file, never on mtimes (which every checkout and format run
 // rewrites), so a cached run formats exactly what an uncached run would.
@@ -707,7 +706,7 @@ describe('format stages use Prettier\'s content cache', () => {
   });
 });
 
-describe('the format stage sees every page of a package (Tour Viewer follow-up F18)', () => {
+describe('the format stage sees every page of a package', () => {
   // Why this test matters: the shared app format command named
   // `index.html` alone, so a second page (`edit.html`, the RecorderApp's
   // test pages) drifted out of style while the gate stayed green - the

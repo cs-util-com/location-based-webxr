@@ -430,7 +430,7 @@ function readCounts(kind, file) {
 
 /**
  * Reads, updates and atomically rewrites the project's docs/test-timings.md,
- * returning the one-line delta summary for the stage.
+ * returning a one-line delta summary for the stage.
  *
  * @param {ProjectConfig} project
  * @param {string} stageName
@@ -555,7 +555,7 @@ export async function runStage(project, stageName, forwardedArgs) {
 
   const baseCommand = gateBaseCommand(stage, process.env);
   // A run on a stage's per-commit fast command (e.g. the framework's unit
-  // stage without --coverage, gate-speed plan G4) is NOT recorded: its
+  // stage without --coverage) is NOT recorded: its
   // duration is not comparable with the history of the canonical command.
   // Nor is a run of a narrowable stage inside test:changed (the Tour
   // Viewer's e2e cut to the changed area, or to nothing): it is not the full

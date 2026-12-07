@@ -6,7 +6,7 @@
 // executes the decision; keeping the mapping pure makes the guard rails
 // unit- and property-testable.
 //
-// Guard rails encoded here (speedup plan Phase B.2 — treat as load-bearing):
+// Guard rails encoded here (treat as load-bearing):
 // - Any change OUTSIDE a workspace package (root package.json, workspace
 //   yaml, shared configs, scripts/, tests/, …) ⇒ full cascade: pnpm's
 //   dependency graph cannot model what root files affect. EXCEPT the root
@@ -48,13 +48,12 @@ import { DEPENDENT_TRIM_ENV, UNIT_RELATED_ENV, resolveGateMode } from '../test-t
  * also selects the second, in full, as a changed package.
  * - The design system SERVES the globe through its routes (it does not
  *   depend on it, so pnpm's graph never selects it); its lab smoke is the
- *   globe's only browser check (globe plan 2026-09-26-0539 §8). The
- *   framework and OsmDemo are served too but are NOT listed: that would put
- *   the design system's ~11 min e2e on every framework commit, an owner
- *   decision filed with the W7 M0 record.
+ *   globe's only browser check. The framework and OsmDemo are served too but
+ *   are NOT listed because that would put the design system's ~11 min e2e on
+ *   every framework commit.
  * - The Tour Viewer DEPENDS on the editor kit, so pnpm selects it on a kit
- *   change, but only as a dependent, without its browser stages (DEC-G2);
- *   its editor e2e is the kit's only browser check (globe editor plan GV5).
+ *   change, but only as a dependent, without its browser stages;
+ *   its editor e2e is the kit's only browser check.
  */
 export const SERVED_BY = Object.freeze({
   GpsPlusSlamJs_Globe: 'GpsPlusSlamJs_DesignSystem',
@@ -182,15 +181,14 @@ export function selectPackages({ trackedChanges, untracked, packageDirs }) {
 
 /**
  * @param {readonly string[]} docsOnly
- * @returns {string[]} the package dirs of doc-only files, sorted, deduped
+ * @returns {string[]} sorted, deduped package dirs for docs-only files
  */
 export function docOnlyDirs(docsOnly) {
   return [...new Set(docsOnly.map((f) => f.split('/')[0]))].sort();
 }
 
 /**
- * Builds the framework's `dist` unless it is already newer than every input
- * (stale-dist follow-up 2026-09-28-1910, option 1; gate-speed plan G2).
+ * Builds the framework's `dist` unless it is already newer than every input.
  *
  * The demo apps (Tour Viewer, AnchorStarter, ...) resolve the framework
  * through its package `exports`, i.e. through `dist`, and their own

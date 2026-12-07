@@ -99,8 +99,8 @@ export function appendArgs(command, extraArgs) {
  * developer-forwarded flag still comes last and wins on conflicts. A stage
  * may also declare a filteredRunCommand — a cheaper base command substituted
  * on filtered runs only (e.g. test:unit without --coverage: repo-wide
- * coverage of a one-file run is meaningless and expensive; speedup plan
- * Phase C.1). Unfiltered runs — recorded full-suite runs AND CI runs — get
+ * coverage of a one-file run is meaningless and expensive). Unfiltered runs -
+ * recorded full-suite runs AND CI runs - get
  * the canonical command byte-identical, keeping coverage in every recorded
  * duration and thresholds enforced where they mean something.
  *

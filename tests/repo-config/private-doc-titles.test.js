@@ -56,6 +56,19 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
  */
 export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/visualization/'] },
+  { path: '.github/', pending: [] },
+  { path: 'docs/', pending: [] },
+  { path: 'scripts/', pending: [] },
+  { path: 'tests/', pending: [] },
+  { path: 'AGENTS.md', pending: [] },
+  { path: 'CLAUDE.md', pending: [] },
+  { path: 'CONTRIBUTING.md', pending: [] },
+  { path: 'README.md', pending: [] },
+  { path: 'knip.json.md', pending: [] },
+  { path: 'tsconfig.demo-base.json.md', pending: [] },
+  { path: 'vitest.config.js', pending: [] },
+  { path: 'vitest.config.js.md', pending: [] },
+  { path: 'wrangler.toml.md', pending: [] },
 ];
 
 const TYPES =
@@ -76,7 +89,7 @@ const TITLE = new RegExp(
 // A section of a standard ("RFC 4648 §10", "the W3C ... spec §3.1"), of the
 // licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
 // reference and stays.
-const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|EULA(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
+const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|(?:EULA|CLA)(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
 // "plan 2026-03-02" or "plan 2026-03-11-0830"; a dated name standing alone
 // ("2026-03-09-1415 M2b", the title on the line before); or the date before
 // the title ("2026-03-30 rollout plan"), unless "the" leads it and the
@@ -201,6 +214,7 @@ describe('private document pointers', () => {
       expect(findDocPointers("'tracking-quality field recordings (§3)',")).toEqual(['§3']);
       expect(findDocPointers('Vectors are RFC 4648 §10 with padding stripped')).toEqual([]);
       expect(findDocPointers('per the W3C DeviceOrientation spec §3.1.')).toEqual([]);
+      expect(findDocPointers('see [CLA §8](CLA.md#8)')).toEqual([]);
       expect(findDocPointers('(see `gps-event-markers.ts` §3).')).toEqual([]);
       expect(findDocPointers('// §Invariants.')).toEqual([]);
     });
@@ -311,7 +325,11 @@ describe('private document pointers', () => {
     // A hit names its file and line: state the reason in words, cut the
     // pointer when the sentence reads complete without it, or link the doc
     // when it is in this repository, by its path rather than such a title.
-    const files = trackedFiles(...CLEANED.map(({ path }) => path));
+    // Exclude this guard file itself: its header comments and unit tests
+    // intentionally carry literal examples of every pointer shape.
+    const files = trackedFiles(...CLEANED.map(({ path }) => path)).filter(
+      (file) => file !== 'tests/repo-config/private-doc-titles.test.js'
+    );
     expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
   });
 });

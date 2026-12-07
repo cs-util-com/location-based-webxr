@@ -35,9 +35,9 @@
     per-commit gate (`GATE_SKIP_BROWSER_STAGES` set), else its `command`.
     Only the framework's `test:unit` has one: it drops `--coverage`, which
     cost 29 % of that stage (106.4 / 103.9 s against 74.2 / 74.8 s, two quiet
-    runs each at 4 workers) against a 15 % bar set before measuring
-    (gate-speed plan 2026-10-04, G4 / TS-2). CI, the milestone run and every
-    recorded run keep coverage. The Recorder keeps it in every mode but the
+    runs each at 4 workers) against a 15 % bar set before measuring. CI, the
+    full gate and every recorded run keep coverage. The Recorder keeps it in
+    every mode but the
     related-only run below: its coverage thresholds gate, and a slice of the
     suite cannot meet them.
     - In the fast gate of a changed package or a dependent the import graph
@@ -78,7 +78,7 @@
     (never recorded). `filteredRunArgs` are inserted only on filtered runs.
   - Every Prettier format command uses `--cache --cache-strategy content`
     (content-hashed, so a cached run formats exactly what an uncached one
-    would; gate-speed plan 2026-10-04, G5). ESLint's cache is not used: it
+    would). ESLint's cache is not used: it
     is unsafe with typed rules. Both are pinned in `projects.test.mjs`.
   - `nestedGate: true` marks a root cascade row that spawns a whole package
     gate (`packageGateStage`); the stage watchdog skips it and watches the

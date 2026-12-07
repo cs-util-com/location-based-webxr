@@ -13,14 +13,13 @@
  * WHY A ROOT TEST. The only other thing that notices is the design system's
  * gate, and `test:changed` never runs it for a framework-only change (the
  * page reaches the framework over HTTP, not as a dependency). This file runs
- * for every commit. Private repo plan 2026-09-23-0048 §4.1; M1 milestone
- * review, finding 4.
+ * for every commit.
  *
  * It walks the whole reachable graph, not just the atmosphere directory, so
  * a helper imported from elsewhere (e.g. `utils/clamp01.ts`) is held to the
  * same rules.
  *
- * THE GLOBE (globe plan 2026-09-26-0539 §7.1, W7 M0) is served the same way,
+ * THE GLOBE is served the same way,
  * from its own package, to the globe lab. Its graph is checked against the
  * LAB's import map (the bare specifiers that page maps), so each page is held
  * to what it can actually resolve.
@@ -265,7 +264,7 @@ describe.each(CARRIER_LABS)(
 );
 
 /**
- * THE TERRAIN LAB (terrain plan 2026-09-27-0605 §9, findings 2 and 5) is
+ * THE TERRAIN LAB is
  * served the Osm library (`/osm-lib/`, its heightfield too since 2026-10-06) and OsmDemo's terrain texture (`/osm/`),
  * and imports them from a module Worker, where no import map applies: so
  * nothing bare may appear in their graphs at all. Neither package depends on
