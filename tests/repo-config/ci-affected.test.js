@@ -12,11 +12,16 @@
 //   reads a package it may not declare; a read edge (CI_READ_BY) runs the
 //   reader's unit-test stage only, so it counts for no file the Playwright
 //   stages load: a file under playwright-tests/, a Playwright config, a
-//   `*.spec.*` anywhere, and every file one of them reaches by relative
-//   import, in its own package or another (a src/ helper a spec imports needs
-//   a dependency or a served edge). Only that `..` spelling is seen: a read
-//   resolved from the repo root (`new URL('GpsPlusSlamJs_X/...', rootUrl)`)
-//   is not, and needs an edge added by hand; nor is an import by package
+//   `*.fast.spec.*` or `*.smoke.spec.*` outside src/, the Vite config of a
+//   package with a Playwright config (the web server Playwright starts), and
+//   every file one of them reaches by relative import, in its own package or
+//   another (a src/ helper a spec imports, or a src/dev-server/ module a Vite
+//   config imports, needs a dependency or a served edge). A web server
+//   started another way (the design system's `node serve.mjs`) is not
+//   walked: what it imports needs its edges checked by hand.
+//   Only that `..` spelling is seen: a read resolved from the repo root
+//   (`new URL('GpsPlusSlamJs_X/...', rootUrl)`) is not, and needs an edge
+//   added by hand; nor is an import by package
 //   name or alias followed, nor a module a page loads by `<script src>` or
 //   an import map (the Tour Viewer's pages load /src/main.ts and
 //   /src/editor/edit-main.ts): a src/ module on such a page that reads a
@@ -65,17 +70,74 @@ const peersOf = (text) => [...text.matchAll(PEER)].map((m) => m[1]);
 // the selector links the two.
 const CODE = /\.(?:[cm]?[jt]s|json)$/;
 
+const PLAYWRIGHT_CONFIG = /(?:^|\/)playwright\.config\.[a-z]+$/;
+const VITE_CONFIG = /(?:^|\/)vite\.config\.[cm]?[jt]s$/;
+
 /**
  * A file the Playwright stages load: anything under playwright-tests/, a
- * Playwright config, and a spec named `*.spec.*` anywhere (the design system
- * keeps its 3d/ and labs/ specs beside their pages).
+ * Playwright config, and a `*.fast.spec.*` or `*.smoke.spec.*` outside src/
+ * (the design system keeps its 3d/ and labs/ specs beside their pages, and
+ * its config collects those two names only). A `*.spec.*` under src/ is a
+ * unit test: the AppFramework's, the Osm package's and the Recorder app's
+ * vitest configs collect the `*.spec.ts` files under src/, and no Playwright
+ * config collects from src/ (a real-tree case holds both sides).
  *
  * @param {string} rel - a path inside a package, or repo-relative
  */
 const isPlaywright = (rel) =>
   rel.split('/').includes('playwright-tests') ||
-  /(?:^|\/)playwright\.config\.[a-z]+$/.test(rel) ||
-  /\.spec\.[cm]?[jt]s$/.test(rel);
+  PLAYWRIGHT_CONFIG.test(rel) ||
+  (/\.(?:fast|smoke)\.spec\.[cm]?[jt]s$/.test(rel) && !rel.split('/').includes('src'));
+
+/**
+ * The specs isPlaywright would not see were a Playwright config to collect
+ * them: a `*.spec.*` outside playwright-tests/ and outside src/ that is no
+ * fast or smoke spec.
+ *
+ * @param {readonly string[]} files - repo-relative
+ * @returns {string[]}
+ */
+const specsOutsideConvention = (files) =>
+  files.filter((f) => /\.spec\.[cm]?[jt]s$/.test(f) && !isPlaywright(f) && !f.split('/').includes('src'));
+
+/**
+ * The Playwright configs that could collect a spec under src/: one in
+ * playwright-tests/ with any `testDir` (a project's included) other than
+ * `"."`, and one elsewhere without a `testMatch`, with no spec glob, with a
+ * spec glob that is no fast or smoke spec, or with a glob or `testDir`
+ * through `src`. A text check: the globs are every quoted spec name in the
+ * file, not only the value of `testMatch`, which errs toward flagging.
+ *
+ * @param {readonly { path: string, text: string }[]} configs - repo-relative path, source
+ * @returns {string[]} one `<path>: <why>` line per problem
+ */
+const srcReachingConfigs = (configs) =>
+  configs.flatMap(({ path, text }) => {
+    const testDirs = [...text.matchAll(/\btestDir:\s*(["'])(.*?)\1/g)].map((m) => m[2]);
+    if (path.split('/').includes('playwright-tests')) {
+      const other = testDirs.filter((d) => d !== '.');
+      return testDirs.length > 0 && other.length === 0 ? [] : [`${path}: testDir is not "." (${other.join(', ') || 'none'})`];
+    }
+    if (!/\btestMatch:/.test(text)) return [`${path}: no testMatch`];
+    const globs = [...text.matchAll(/(["'])([^"'\n]*\.spec\.[^"'\n]*)\1/g)].map((m) => m[2]);
+    if (globs.length === 0) return [`${path}: no spec glob`];
+    const problems = [
+      ...[...testDirs, ...globs].filter((p) => p.split('/').includes('src')).map((p) => `reaches src/ through ${p}`),
+      ...globs.filter((g) => !/\.(?:fast|smoke)\.spec\.[^/]*$/.test(g)).map((g) => `collects more than fast or smoke specs: ${g}`),
+    ];
+    return problems.length ? [`${path}: ${problems.join('; ')}`] : [];
+  });
+
+/**
+ * The files under src/ named like a fast or smoke spec: what a glob through
+ * `**` or a `*` folder of a config outside playwright-tests/ could collect
+ * there.
+ *
+ * @param {readonly string[]} files - repo-relative paths
+ * @returns {string[]}
+ */
+const playwrightNamesUnderSrc = (files) =>
+  files.filter((f) => /\.(?:fast|smoke)\.spec\.[cm]?[jt]s$/.test(f) && f.split('/').includes('src'));
 
 // `from './x'`, `import './x'` and `import('./x')`: the relative imports only.
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[^'"]+)['"]/g;
@@ -117,10 +179,11 @@ function resolveImport(from, spec, tracked) {
 }
 
 /**
- * The files the Playwright stages load: every Playwright file and every file
- * they reach through relative imports (not type-only ones, not in comments),
- * at any depth and across packages (the design system's specs import other
- * packages' sources).
+ * The files the Playwright stages load: every Playwright file, the Vite config
+ * of every package with a Playwright config (its web server, which imports
+ * modules such as `src/dev-server/`), and every file they reach through
+ * relative imports (not type-only ones, not in comments), at any depth and
+ * across packages (the design system's specs import other packages' sources).
  *
  * @param {readonly string[]} files - every package's tracked files, repo-relative
  * @param {(file: string) => string} read
@@ -128,7 +191,13 @@ function resolveImport(from, spec, tracked) {
  */
 function browserFiles(files, read) {
   const tracked = new Set(files);
-  const reached = new Set(files.filter((f) => CODE.test(f) && isPlaywright(f)));
+  const pkgOf = (/** @type {string} */ f) => f.split('/')[0];
+  const withPlaywright = new Set(files.filter((f) => PLAYWRIGHT_CONFIG.test(f)).map(pkgOf));
+  const reached = new Set(
+    files.filter(
+      (f) => CODE.test(f) && (isPlaywright(f) || (VITE_CONFIG.test(f) && withPlaywright.has(pkgOf(f))))
+    )
+  );
   const queue = [...reached];
   while (queue.length > 0) {
     const file = /** @type {string} */ (queue.pop());
@@ -224,6 +293,17 @@ describe('code files read only packages the selector links', () => {
     expect(isPlaywright('src/a.test.ts')).toBe(false);
   });
 
+  // Why: the AppFramework's, the Osm package's and the Recorder app's vitest
+  // configs collect `src/**/*.spec.ts` as unit tests, which a read edge does cover; only the
+  // design system's `*.fast.spec.*` and `*.smoke.spec.*` outside src/ are
+  // Playwright specs outside a playwright-tests/ folder.
+  it('counts no vitest spec under src/ as a Playwright file', () => {
+    expect(isPlaywright('src/geo/geo.spec.ts')).toBe(false);
+    expect(isPlaywright('GpsPlusSlamJs_Osm/src/a.spec.ts')).toBe(false);
+    expect(isPlaywright('src/a.smoke.spec.ts')).toBe(false);
+    expect(isPlaywright('labs/a.spec.mjs')).toBe(false);
+  });
+
   // Why: a read edge runs the reader's unit-test stage only, so a Playwright
   // file, or a src/ helper it imports, that reads a peer by path is a break no
   // run on that peer ever sees. Each case plants one such read.
@@ -250,7 +330,7 @@ describe('code files read only packages the selector links', () => {
       expect(fixture({ 'GpsPlusSlamJs_P/src/a.test.ts': HELPER }, READ_EDGE)).toEqual([]);
     });
 
-    it('rejects a read edge for a spec named *.spec.* outside playwright-tests/', () => {
+    it('rejects a read edge for a spec named *.smoke.spec.* outside playwright-tests/', () => {
       expect(fixture({ 'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs': HELPER }, READ_EDGE)).toEqual([
         'GpsPlusSlamJs_P/labs/a.smoke.spec.mjs reads ../GpsPlusSlamJs_Q',
       ]);
@@ -349,6 +429,37 @@ describe('code files read only packages the selector links', () => {
       expect(fixture(files, READ_EDGE)).toEqual([`GpsPlusSlamJs_P/src/${name} reads ../GpsPlusSlamJs_Q`]);
     });
 
+    // Why: vitest collects a `src/**/*.spec.ts` as a unit test, so a read
+    // edge covers it; counting it as a Playwright file would refuse an edge
+    // that is right.
+    it('accepts a read edge for a vitest spec under src/', () => {
+      expect(fixture({ 'GpsPlusSlamJs_P/src/a.spec.ts': HELPER }, READ_EDGE)).toEqual([]);
+    });
+
+    // Why: Playwright starts a package's dev server through its Vite config,
+    // so a dev-server module that config imports runs in the browser stages
+    // although no spec imports it.
+    it('rejects a read edge for a dev-server module the Vite config of a package with a Playwright config imports', () => {
+      const files = {
+        'GpsPlusSlamJs_P/playwright-tests/playwright.config.js': 'export default {};\n',
+        'GpsPlusSlamJs_P/vite.config.ts': "import { route } from './src/dev-server/route.js';\n",
+        'GpsPlusSlamJs_P/src/dev-server/route.ts': HELPER,
+      };
+      expect(fixture(files, READ_EDGE)).toEqual(['GpsPlusSlamJs_P/src/dev-server/route.ts reads ../GpsPlusSlamJs_Q']);
+    });
+
+    // Why: a Vite config that no Playwright run starts serves no browser
+    // stage, so seeding every Vite config would refuse read edges that are
+    // right (another package's Playwright config does not count).
+    it('accepts the same Vite config in a package with no Playwright config', () => {
+      const files = {
+        'GpsPlusSlamJs_P/vite.config.ts': "import { route } from './src/dev-server/route.js';\n",
+        'GpsPlusSlamJs_P/src/dev-server/route.ts': HELPER,
+        'GpsPlusSlamJs_R/playwright-tests/playwright.config.js': 'export default {};\n',
+      };
+      expect(fixture(files, READ_EDGE)).toEqual([]);
+    });
+
     it('rejects a read through no edge at all', () => {
       expect(fixture({ 'GpsPlusSlamJs_P/src/a.test.ts': HELPER }, {})).toEqual([
         'GpsPlusSlamJs_P/src/a.test.ts reads ../GpsPlusSlamJs_Q',
@@ -362,6 +473,104 @@ describe('code files read only packages the selector links', () => {
     packages.flatMap((p) => trackedFiles(`${p.dir}/*`)),
     readTracked
   );
+
+  // Why: every case above runs the walk on made-up files, so a walk that
+  // stopped following imports on the real tree (a resolver that no longer
+  // finds a `.ts` file named `.ts`, a seed list gone empty) would pass them
+  // all while checking every real helper as a unit-test read. The globe's
+  // atmosphere frame is a leaf module that the atmosphere smoke spec imports
+  // across packages for the constants it measures against, so it stays in
+  // the walk as long as that spec checks the documented range; the Tour
+  // Viewer's dev-server route is what its Vite config mounts for the e2e.
+  it('reaches files on the real tree that only a relative import loads in the browser stages', () => {
+    for (const file of [
+      'GpsPlusSlamJs_Globe/src/globe-atmosphere-frame.ts',
+      'GpsPlusSlamJs_TourViewer/src/dev-server/globe-assets-route.ts',
+    ]) {
+      expect(isPlaywright(file), file).toBe(false);
+      expect(browser.has(file), file).toBe(true);
+    }
+  });
+
+  // Why: isPlaywright trusts a naming convention for the specs outside
+  // playwright-tests/, so a spec a Playwright config collects under another
+  // name would read as a unit test and take a read edge, unseen. Every such
+  // spec on the real tree must be a fast or smoke spec, or sit under src/
+  // where vitest collects it.
+  it('finds a spec outside playwright-tests/ and src/ that is no fast or smoke spec', () => {
+    expect(
+      specsOutsideConvention([
+        'GpsPlusSlamJs_DesignSystem/labs/globe/globe-x.spec.mjs',
+        'GpsPlusSlamJs_DesignSystem/3d/pages.fast.spec.mjs',
+        'GpsPlusSlamJs_Osm/src/a.spec.ts',
+        'GpsPlusSlamJs_P/playwright-tests/a.spec.js',
+      ])
+    ).toEqual(['GpsPlusSlamJs_DesignSystem/labs/globe/globe-x.spec.mjs']);
+  });
+
+  // Why: the fixture above shows the check can fail; this runs it on every
+  // package's tracked files, where a spec named another way would otherwise
+  // take a read edge unseen. The count keeps an empty listing from passing.
+  it('names every spec in every package so isPlaywright sees it', () => {
+    const files = packages.flatMap((p) => trackedFiles(`${p.dir}/*`));
+    expect(files.filter((f) => /\.(?:fast|smoke)\.spec\./.test(f)).length).toBeGreaterThan(0);
+    expect(specsOutsideConvention(files)).toEqual([]);
+  });
+
+  // Why: isPlaywright and the check above both exempt src/, which is right
+  // only while no Playwright config collects from there. A config in
+  // playwright-tests/ with `testDir: "."` collects inside that folder; any
+  // other config must name its specs in `testMatch`, none under src/.
+  describe('no Playwright config collects from src/', () => {
+    const GOOD = {
+      'GpsPlusSlamJs_P/playwright-tests/playwright.config.js': 'export default defineConfig({\n  testDir: ".",\n});\n',
+      'GpsPlusSlamJs_R/3d/playwright.config.mjs':
+        'const FAST = ["3d/*.fast.spec.mjs"];\nexport default defineConfig({\n  testDir: "..",\n  testMatch: FAST,\n});\n',
+    };
+    /** @param {Record<string, string>} files */
+    const configs = (files) => Object.entries(files).map(([path, text]) => ({ path, text }));
+
+    it('accepts a config in playwright-tests/ and one whose testMatch stays out of src/', () => {
+      expect(srcReachingConfigs(configs(GOOD))).toEqual([]);
+    });
+
+    it.each([
+      ['a playwright-tests/ config with another testDir', 'GpsPlusSlamJs_P/playwright-tests/playwright.config.js', 'export default { testDir: "../src" };\n'],
+      ['a config outside playwright-tests/ that collects from src/', 'GpsPlusSlamJs_R/3d/playwright.config.mjs', 'export default { testDir: "..", testMatch: ["src/*.smoke.spec.mjs"] };\n'],
+      ['a config outside playwright-tests/ without testMatch', 'GpsPlusSlamJs_R/3d/playwright.config.mjs', 'export default { testDir: ".." };\n'],
+      [
+        'a playwright-tests/ config whose project moves testDir',
+        'GpsPlusSlamJs_P/playwright-tests/playwright.config.js',
+        'export default { testDir: ".", projects: [{ testDir: "../src" }] };\n',
+      ],
+      [
+        'a config outside playwright-tests/ whose glob matches any spec',
+        'GpsPlusSlamJs_R/3d/playwright.config.mjs',
+        'export default { testDir: "..", testMatch: ["**/*.spec.ts"] };\n',
+      ],
+    ])('flags %s', (_name, path, text) => {
+      expect(srcReachingConfigs(configs({ ...GOOD, [path]: text })).map((line) => line.split(':')[0])).toEqual([path]);
+    });
+
+    // Why: a glob through `**` or a `*` folder (`labs/*/`) can still match a
+    // folder named src, so the configs alone do not keep src/ out; with no
+    // fast or smoke spec under src/, those globs find nothing there.
+    it('flags a fast or smoke spec under src/', () => {
+      const files = ['GpsPlusSlamJs_R/src/a.smoke.spec.mjs', 'GpsPlusSlamJs_R/labs/globe/b.smoke.spec.mjs', 'GpsPlusSlamJs_P/src/c.spec.ts'];
+      expect(playwrightNamesUnderSrc(files)).toEqual(['GpsPlusSlamJs_R/src/a.smoke.spec.mjs']);
+    });
+
+    it('holds on the real tree', () => {
+      const files = packages.flatMap((p) => trackedFiles(`${p.dir}/*`));
+      const found = files
+        .filter((f) => CODE.test(f) && PLAYWRIGHT_CONFIG.test(f))
+        .map((path) => ({ path, text: readTracked(path) }));
+      expect(found.length).toBeGreaterThan(0);
+      expect(srcReachingConfigs(found)).toEqual([]);
+      expect(playwrightNamesUnderSrc(files)).toEqual([]);
+    });
+  });
+
   it.each(packages.map((p) => [p.dir, p]))('%s', (_dir, pkg) => {
     const found = unlinkedReads({
       pkg,
@@ -403,17 +612,23 @@ function readersWithBrowserStages(readBy, stages, jobs) {
 // browser stage of a package it holds the day that package gains one. Since
 // ci-jobs.test.js lets only a laned package's gate skip browser stages, a
 // reader is a laned package today; a reader of another kind needs its gate
-// moved to an entry of its own that skips them.
+// moved to an entry of its own that skips them, and the "skips browser
+// stages in no other job" check of ci-jobs.test.js must admit that entry too.
 describe("a reader's root stage skips browser stages", () => {
   it('holds for every read edge', () => {
     expect(Object.keys(CI_READ_BY).length).toBeGreaterThan(0);
     expect(readersWithBrowserStages(CI_READ_BY, stageOf, CI_JOBS)).toEqual([]);
   });
 
+  // Why: the plant takes whichever reader the map names today, so the case
+  // keeps testing the real matrix when a package stops or starts reading.
   it('flags a reader whose entry stops skipping browser stages', () => {
-    const tour = stageOf.GpsPlusSlamJs_TourViewer;
-    const planted = CI_JOBS.map((e) => (scriptList(e).includes(tour) ? { ...e, skip_browser: undefined } : e));
-    expect(readersWithBrowserStages(CI_READ_BY, stageOf, planted)).toEqual(['GpsPlusSlamJs_TourViewer']);
+    const reader = Object.values(CI_READ_BY).flat()[0];
+    expect(reader, 'CI_READ_BY names no reader to plant on').toBeDefined();
+    const stage = stageOf[reader];
+    expect(stage, `${reader} has no root stage`).toBeDefined();
+    const planted = CI_JOBS.map((e) => (scriptList(e).includes(stage) ? { ...e, skip_browser: undefined } : e));
+    expect(readersWithBrowserStages(CI_READ_BY, stageOf, planted)).toContain(reader);
   });
 
   it('flags a reader whose stage shares an entry with browser stages, and one with no stage in the matrix', () => {

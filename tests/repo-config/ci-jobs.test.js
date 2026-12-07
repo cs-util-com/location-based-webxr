@@ -15,8 +15,9 @@
 // The matrix lives in scripts/ci/jobs.mjs: the workflow builds the test job's
 // matrix from the select job's output, so this file reads the module.
 
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -533,6 +534,161 @@ describe('the select job chooses what the test job runs', () => {
     expect(run).toContain('BASE=$(git rev-parse FETCH_HEAD)');
     expect(run).toContain('BASE=$(git rev-parse HEAD^)');
     expect(run).toContain('node scripts/ci/affected.mjs --base "$BASE" --step-summary --github-output');
+  });
+
+  /**
+   * The `sh.exe` of Git for Windows, from `git --exec-path`.
+   * @param {string} execPath
+   * @returns {string}
+   */
+  const gitShPath = (execPath) =>
+    posix.join(execPath.trim().replaceAll('\\', '/'), '..', '..', '..', 'usr', 'bin', 'sh.exe');
+
+  /**
+   * Runs a script under `sh -e`: the one on PATH, else the one beside Git.
+   * Throws a message naming the cause when no sh starts or the script does
+   * not end within the limit.
+   * @param {string} script
+   * @param {number} limitMs
+   * @returns {string} stdout
+   */
+  const runSh = (script, limitMs) => {
+    const run = (sh) => spawnSync(sh, ['-e', '-c', script], { encoding: 'utf8', timeout: limitMs });
+    let out = run('sh');
+    if (out.error?.code === 'ENOENT') {
+      const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+      const sh = git.status === 0 ? gitShPath(git.stdout) : '';
+      if (!sh || !existsSync(sh)) throw new Error('the select step needs a POSIX sh on PATH or beside Git');
+      out = run(sh);
+    }
+    if (out.error?.code === 'ETIMEDOUT' || out.signal) {
+      throw new Error(`the select step did not end within ${limitMs} ms (${out.error?.code ?? out.signal})`);
+    }
+    if (out.error) throw new Error(`the select step could not start sh: ${out.error.message}`);
+    return out.stdout;
+  };
+
+  // Why this test matters: the fragments above pass in any order, so a
+  // branch moved ahead of another (a push's previous tip before a pull
+  // request's base) or dropped (the merge base of a dispatch) would leave
+  // them green while the run diffs against the wrong commit and selects too
+  // little. So the step's own shell runs here over one row per kind of run,
+  // with `gh`, `git` and `node` as shell functions that answer from the row
+  // and print what the selector is called with. It runs under `sh -e`:
+  // GitHub runs it under `bash -e`, and the step uses only POSIX shell, so
+  // both read it alike; `sh` also never finds WSL's bash on Windows. The
+  // limit is 20 s, not 5: each `$(...)` of the step forks, which cost about
+  // 200 ms on a loaded Windows machine (the table has about ten), against
+  // milliseconds on Linux.
+  describe('resolves the base in the documented order', { timeout: 20_000 }, () => {
+    // Why: spawnSync blocks the event loop, so the vitest limit above cannot
+    // end a step that hangs; the gate would stall instead of naming the test.
+    it('ends a shell that blocks, with a message naming the cause', () => {
+      expect(() => runSh('while :; do :; done', 300)).toThrow(/did not end within 300 ms/);
+    });
+
+    // Why: Git for Windows does not put its `sh` on PATH by default, while
+    // every machine that runs this suite has git; its layout is
+    // <git>/mingw64/libexec/git-core beside <git>/usr/bin/sh.exe.
+    it('finds the sh beside Git from its exec path', () => {
+      expect(gitShPath('C:/Program Files/Git/mingw64/libexec/git-core')).toBe('C:/Program Files/Git/usr/bin/sh.exe');
+    });
+
+    const step = steps.find((s) => String(s.run ?? '').includes('scripts/ci/affected.mjs'));
+    const ZEROS = '0000000000000000000000000000000000000000';
+    const STUBS = [
+      'gh() { echo "gh $*" >&2; [ -n "$STUB_MERGE_BASE" ] && echo "$STUB_MERGE_BASE"; }',
+      'git() {',
+      '  case "$1 $2" in',
+      '    "fetch --no-tags") for a; do FETCHED="$a"; done; case " $STUB_FETCHABLE " in *" $FETCHED "*) return 0;; esac; return 128;;',
+      '    "rev-parse FETCH_HEAD") echo "fetched:$FETCHED";;',
+      '    "rev-parse HEAD^") echo "parent";;',
+      '    *) echo "unexpected git $*" >&2; return 99;;',
+      '  esac',
+      '}',
+      'node() { echo "node $*"; }',
+      '',
+    ].join('\n');
+    /** @typedef {{ event: string, base?: string, before?: string, mergeBase?: string, fetchable?: string }} Row */
+    /**
+     * One row's environment, then the step. Every row sets each variable the
+     * step and the stubs read, so the rows run one after another in one
+     * shell, without a subshell: a process per row, or a subshell per row,
+     * cost seconds on Windows, where each fork is slow.
+     * @param {string} script - the step's shell
+     * @param {Row} row
+     * @param {number} index
+     */
+    const rowShell = (script, row, index) => {
+      const vars = {
+        GITHUB_EVENT_NAME: row.event,
+        GITHUB_REPOSITORY: 'org/repo',
+        GITHUB_SHA: 'head-sha',
+        BASE: row.base ?? '',
+        BEFORE: row.before ?? '',
+        STUB_MERGE_BASE: row.mergeBase ?? '',
+        STUB_FETCHABLE: row.fetchable ?? 'pr-base input-base api-merge-base prev-tip',
+      };
+      const exports = Object.entries(vars).map(([k, v]) => `export ${k}='${v}'`).join('\n');
+      return `echo "row ${index}"\n${exports}\nFETCHED=''\n${script}\n`;
+    };
+    /**
+     * @param {string} script - the step's shell
+     * @param {readonly Row[]} rows
+     * @returns {{ base: string | undefined, gh: boolean }[]} per row
+     */
+    const basesFor = (script, rows) => {
+      // `exec 2>&1`: the `gh` stub's note on stderr lands in its row.
+      const all = `exec 2>&1\n${STUBS}${rows.map((row, i) => rowShell(script, row, i)).join('')}`;
+      const parts = runSh(all, 15_000).split(/^row \d+$/m).slice(1);
+      return rows.map((_row, i) => {
+        const part = parts[i] ?? '';
+        const base = /^node scripts\/ci\/affected\.mjs --base (\S+) --step-summary --github-output$/m.exec(part)?.[1];
+        return { base, gh: part.includes('gh api') };
+      });
+    };
+    /** @type {[string, Row, string, boolean][]} name, row, the base the selector gets, whether the API is asked */
+    const TABLE = [
+      ['a pull request takes its base, not the previous tip', { event: 'pull_request', base: 'pr-base', before: 'prev-tip' }, 'fetched:pr-base', false],
+      ['a pull request whose base cannot be fetched passes it on as named', { event: 'pull_request', base: 'pr-base', before: 'prev-tip', fetchable: '' }, 'pr-base', false],
+      ['a dispatch takes its base input', { event: 'workflow_dispatch', base: 'input-base', mergeBase: 'api-merge-base' }, 'fetched:input-base', false],
+      ['a dispatch without input takes the merge base from the API', { event: 'workflow_dispatch', mergeBase: 'api-merge-base' }, 'fetched:api-merge-base', true],
+      ['a dispatch the API does not answer gets a base git cannot read', { event: 'workflow_dispatch' }, 'merge-base-unavailable', true],
+      ['a push takes its previous tip', { event: 'push', before: 'prev-tip' }, 'fetched:prev-tip', false],
+      ['the first push of a branch takes the parent commit', { event: 'push', before: ZEROS }, 'parent', false],
+    ];
+    /** @param {string} script */
+    const basesOf = (script) => {
+      const bases = basesFor(script, TABLE.map(([, row]) => row));
+      return TABLE.map(([name], i) => [name, bases[i]]);
+    };
+    const expected = TABLE.map(([name, , base, gh]) => [name, { base, gh }]);
+
+    it('picks the base of each kind of run', () => {
+      expect(step?.run, 'the select step').toBeDefined();
+      expect(basesOf(step.run)).toEqual(expected);
+    });
+
+    // The table must tell a reordered or dropped branch apart, or the case
+    // above would pass for one too. Each plant runs the one row it changes.
+    /** @type {[string, (s: string) => string, number][]} the plant, and the TABLE row it changes */
+    const PLANTS = [
+      ['the push branch ahead of the pull request base', (s) => s.replace('if [ -z "$BASE" ] && [ -n "$BEFORE" ]', 'if [ -n "$BEFORE" ]'), 0],
+      ['no merge base for a dispatch', (s) => s.replace(/if \[ -z "\$BASE" \] && \[ "\$GITHUB_EVENT_NAME" = workflow_dispatch \]; then\n[^\n]*\n\s*fi\n/, ''), 3],
+      ['no previous tip for a push', (s) => s.replace(/if \[ -z "\$BASE" \] && \[ -n "\$BEFORE" \][^\n]*\n[^\n]*\n\s*fi\n/, ''), 5],
+      ['no fetch of the base', (s) => s.replace(/elif git fetch[^\n]*\n[^\n]*\n/, ''), 0],
+      ['no guard against the all-zero previous tip', (s) => s.replace(` && [ "$BEFORE" != ${ZEROS} ]`, ''), 6],
+    ];
+    // A planted step must still pick a base: one that only made the shell
+    // die would differ from the table too, for the wrong reason.
+    it.each(PLANTS)('tells apart a step with %s', (_name, plant, row) => {
+      expect(step?.run, 'the select step').toBeDefined();
+      const planted = plant(step.run);
+      expect(planted).not.toBe(step.run);
+      const [got] = basesFor(planted, [TABLE[row][1]]);
+      expect(got.base, 'the planted step picked no base').toBeDefined();
+      expect(got).not.toEqual(expected[row][1]);
+    });
   });
 
   // Why: the scope rule (ciScope in scripts/ci/affected.mjs, unit-tested)

@@ -148,12 +148,20 @@
     (every package has one root stage and a matrix entry; every folder the
     design system serves is a served edge; every code file, tests included,
     reads only linked packages, where a read edge counts for no file the
-    Playwright stages load: a Playwright file, a `*.spec.*` anywhere, or a
-    file one of them reaches by relative import; each reader's stage sits in
-    entries that skip browser stages; the overlay; no job is unreachable);
-  - `tests/repo-config/ci-jobs.test.js`: the `select` job's shape, the
-    values it hands the scope rule and that `scopeFromEnv` reads them by the
-    same names, its outputs, and the test job's matrix
-    from them;
+    Playwright stages load: a Playwright file (a `*.fast.spec.*` or
+    `*.smoke.spec.*` outside `src/` included, a `*.spec.*` under `src/`
+    being a unit test), the Vite config of a package with a Playwright
+    config, or a file one of them reaches by relative import, checked on the
+    real tree too, where every spec outside `playwright-tests/` and `src/`
+    must be a fast or smoke spec, no Playwright config collects from `src/`
+    (every `testDir` read, only fast or smoke globs outside
+    `playwright-tests/`) and no fast or smoke spec sits under `src/`; each
+    reader's stage sits in entries that skip browser stages; the overlay; no
+    job is unreachable);
+  - `tests/repo-config/ci-jobs.test.js`: the `select` job's shape, the base
+    its shell picks for each kind of run (run with stub `gh`, `git` and
+    `node` under the `sh` on PATH or beside Git, with a time limit), the
+    values it hands the scope rule and that `scopeFromEnv` reads them by
+    the same names, its outputs, and the test job's matrix from them;
   - the run's verdict on a skipped test job: [result.mjs](result.mjs.md).
 - The replay over past merges: [affected-replay.mjs](affected-replay.mjs.md).
