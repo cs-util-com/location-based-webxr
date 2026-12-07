@@ -18,7 +18,7 @@
 //
 //  - a numbered review finding: "review #3", "re-review #2", "review 6";
 //  - a pull request by number: "PR", a space, "#" and the number;
-//  - a bot finding: "bot finding A", "finding 6";
+//  - a bot finding: "bot finding A", "finding 6", "Finding B";
 //  - the word "milestone";
 //  - a step tag before "review": "M4a review", "E2b-1 review", "E2c plan
 //    review", "M4b fix re-review".
@@ -27,7 +27,11 @@
 // r184"), a game round ("round 2"), the word review in its own sense ("the
 // review screen", "Review your tour"), key names ("F2"), and ids in test data.
 //
-// Limits: only tracked text files of the extensions below are read; a label
+// Limits: only tracked text files of the extensions below are read, so a
+// new file is seen once staged. That is enough here, unlike for the decision
+// codes `no-decision-codes.test.js` also reads untracked files for: a label
+// is a matter of wording, not a private name that must never leave the
+// machine, and CI reads every committed file before a merge. A label
 // in another shape ("(QR-first M1b-2)", "W2") is missed, and a later batch
 // clears it by hand. The guard is a floor: the rule in `AGENTS.md` binds
 // every line.
@@ -48,12 +52,16 @@ const LABEL = new RegExp(
     String.raw`\b(?:re-)?review #?\d`,
     String.raw`\bPR #\d`,
     String.raw`\bbot finding`,
-    String.raw`\bfinding [A-Z0-9]\b`,
+    String.raw`\bfinding \d`,
     String.raw`\bmilestone\b`,
     String.raw`\b[A-Z]\d+[a-z]?(?:-\d+)? (?:fix |plan |milestone )?(?:re-)?review\b`,
   ].join('|'),
   'gi'
 );
+// A finding named by a letter: upper case only, as "finding a <word>" is
+// ordinary English and the flag above would make the class match it. After
+// "bot" the label is already found as a bot finding.
+const LETTERED = /(?<!bot )\b[Ff]inding [A-Z]\b/g;
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json)$/i;
 
@@ -64,7 +72,9 @@ const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json)$/i;
  * @returns {string[]}
  */
 export function findProcessLabels(line) {
-  return [...line.matchAll(LABEL)].map((match) => match[0]);
+  return [...line.matchAll(LABEL), ...line.matchAll(LETTERED)]
+    .sort((a, b) => a.index - b.index)
+    .map((match) => match[0]);
 }
 
 /**
@@ -96,18 +106,20 @@ export function scanCleaned(files, cleaned, read) {
 
 // The example labels below that `internal-references.test.js` also
 // knows (a pull request or branch number) are built at run time, so that
-// guard sees no literal one in this file.
-const PR = ['PR', '#614'].join(' ');
-const BRANCH = ['r', '955'].join('');
+// guard sees no literal one in this file. Every number is made up: none
+// names a real branch or pull request.
+const PR = ['PR', '#4242'].join(' ');
+const PR_MATCH = ['PR', '#4'].join(' ');
+const BRANCH = ['r', '4243'].join('');
 
 describe('process labels', () => {
   describe('findProcessLabels', () => {
     // The shapes the backlog used. Missing one lets that habit back in.
     it('finds a numbered review finding, a PR number and a bot finding', () => {
       expect(findProcessLabels('contact or cover; M4a review #6) are said')).toEqual(['M4a review']);
-      expect(findProcessLabels(`(picked, but gone before its read, ${PR} review);`)).toEqual([PR.slice(0, 5)]);
+      expect(findProcessLabels(`(picked, but gone before its read, ${PR} review);`)).toEqual([PR_MATCH]);
       expect(findProcessLabels(`until the rejection landed (${PR} bot finding B).`)).toEqual([
-        PR.slice(0, 5),
+        PR_MATCH,
         'bot finding',
       ]);
       expect(findProcessLabels('(`inputText`, B2a review 6).')).toEqual(['B2a review']);
@@ -133,6 +145,14 @@ describe('process labels', () => {
       expect(findProcessLabels('"Review your tour" opens the list')).toEqual([]);
       expect(findProcessLabels('F2 renames, Shift+F10 opens the menu, preview 3')).toEqual([]);
     });
+
+    // "finding a" is ordinary English; a finding label is a digit or an
+    // upper-case letter, so only those count.
+    it('leaves "finding a <word>" alone, and still finds a lettered finding', () => {
+      expect(findProcessLabels('the dialog is for finding a better look')).toEqual([]);
+      expect(findProcessLabels('enough for TS to stop finding a portable name')).toEqual([]);
+      expect(findProcessLabels('(Finding A: the toast) and finding 6')).toEqual(['Finding A', 'finding 6']);
+    });
   });
 
   describe('scanCleaned', () => {
@@ -157,6 +177,11 @@ describe('process labels', () => {
   it('the cleaned folders carry no process label', () => {
     // A hit names its file and line: state the fact or the reason in words,
     // or cut the label when the sentence reads complete without it.
+    // A renamed folder or a typo would match no file and pass while it
+    // checks nothing, so each entry must still name tracked files.
+    for (const folder of CLEANED) {
+      expect(trackedFiles(folder), `${folder} matches no tracked file`).not.toEqual([]);
+    }
     expect(scanCleaned(trackedFiles(...CLEANED), CLEANED, readTracked)).toEqual([]);
   });
 });
