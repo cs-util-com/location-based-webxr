@@ -95,6 +95,39 @@ export function createBurstCollector(count: number): BurstCollector {
   };
 }
 
+/** The three lab settings the memory budget depends on. */
+export interface LabBudgetSettings {
+  readonly frames: number;
+  readonly cropSize: number;
+  /** Output pixels per input pixel. */
+  readonly scale: number;
+}
+
+/**
+ * Buffer bytes a lab merge holds at its peak, the end of the drizzle: per
+ * burst pixel the float RGB frame and its luma (16 bytes), per output
+ * pixel the drizzle's float64 sums, its weights, the bicubic fill and the
+ * output (52 bytes). Measured in Node over the settings grid, the peak
+ * resident memory grows by this plus 20 to 50 MB.
+ */
+export function labMergeBytes(settings: LabBudgetSettings): number {
+  const { frames, cropSize, scale } = settings;
+  const out = scale * cropSize;
+  return frames * cropSize * cropSize * 16 + out * out * 52;
+}
+
+/**
+ * The merge's buffer budget: 160 MB, about half of the 300 MB the largest
+ * setting reached, which risks the tab on a phone, leaving room for
+ * WebGL, three.js and the readback. Not measured on a phone, so the
+ * number is provisional. It caps 8 frames at 768 px and 2x, and 16 frames
+ * at 768 px at either scale; any budget from 122 to 181 MB caps the same.
+ */
+export const LAB_MERGE_BUDGET_BYTES = 160e6;
+
+export const withinLabBudget = (settings: LabBudgetSettings): boolean =>
+  labMergeBytes(settings) <= LAB_MERGE_BUDGET_BYTES;
+
 export interface LabMergeOptions {
   /** Output pixels per input pixel, 1 or 2. */
   readonly scale: number;

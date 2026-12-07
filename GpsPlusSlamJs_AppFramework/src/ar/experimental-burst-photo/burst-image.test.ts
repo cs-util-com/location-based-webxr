@@ -4,6 +4,7 @@ import {
   createFloatImage,
   cropImage,
   floatImageToRgba,
+  gaussianBlur,
   luminance,
   resizeBicubic,
   rgbaToFloatImage,
@@ -135,6 +136,21 @@ describe('cropImage', () => {
     const c = cropImage(img, 1, 1, 2, 2);
     expect(Array.from(c.data)).toEqual([11, 21, 12, 22]);
     expect(() => cropImage(img, 3, 0, 2, 2)).toThrow(RangeError);
+  });
+});
+
+describe('gaussianBlur', () => {
+  // Why this test matters: a tiny positive sigma squares to zero, so the
+  // centre tap of the kernel was 0 / 0 and every pixel came out NaN. A
+  // blur that narrow must leave the image as it is.
+  it('keeps a constant image constant at a vanishing sigma', () => {
+    const img = createFloatImage(5, 4, 3);
+    img.data.fill(42);
+    for (const sigma of [1e-200, 1e-160, Number.MIN_VALUE]) {
+      expect(Array.from(gaussianBlur(img, sigma).data)).toEqual(
+        Array.from(img.data)
+      );
+    }
   });
 });
 
