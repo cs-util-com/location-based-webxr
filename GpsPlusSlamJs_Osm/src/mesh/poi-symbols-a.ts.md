@@ -5,8 +5,6 @@
 Geometry for the eleven kinds whose winning symbol came from source A, the
 largest of the five galleries in the stage-0c port (DEC-S15).
 
-**Source:** prototype gallery A.
-
 ## Public API
 
 - `A_SYMBOLS: ReadonlyMap<string, (b: MeshBuilder) => void>` — keyed by the

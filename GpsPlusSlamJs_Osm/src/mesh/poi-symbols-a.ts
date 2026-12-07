@@ -1,8 +1,6 @@
 /**
  * The eleven symbols ported from prototype gallery A (stage 0c, batch A).
  *
- * SOURCE: prototype gallery A.
- *
  * WHAT A SYMBOL IS HERE. Geometry only, at the source's own size and datum, with
  * its own colours. It is NOT a marker: `symbolModel` in `poi-models.ts` fits it
  * into the shared envelope and stands it on the shared column (DEC-S21). So
@@ -10,8 +8,7 @@
  * sized somewhere else.
  *
  * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the measured
- * cost, and it is why the port is batched by source file
- * rather than by kind:
+ * cost, and it is why the port is batched by source file rather than by kind:
  *
  *  - **`box(w, h, d)` is CENTRED on its placement `y`.** Ours takes a BASE, so
  *    every `y` below is the source's minus half its height. This is the single

@@ -22,8 +22,8 @@
  *
  * THE PALETTE IS MUTED, and that is a constraint rather than taste. The
  * scene is already close to too colourful, and this is an invariant: **the heat
- * ramp stays the loudest thing on screen.** These are
- * desaturated material tones, not category codes.
+ * ramp stays the loudest thing on screen.** These are desaturated material
+ * tones, not category codes.
  *
  * ROADS KEEP THEIR MEASURED CONTRAST. DEC-R2-13 lightened the road material to
  * `0x8b909c` after measuring that a darker asphalt grey landed within a few

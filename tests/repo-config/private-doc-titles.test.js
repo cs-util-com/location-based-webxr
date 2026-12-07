@@ -41,7 +41,10 @@
 // batch clears by hand. Also missed: a possessive before the section sign
 // ("the plan's §Iteration 3"), a section named rather than numbered, the
 // plural "docs", an article inside the title ("the symbol gallery a notes")
-// and files with no listed extension (dotfiles such as `.prettierignore`). Review and finding labels ("E-1", "G-8") are not
+// and files with no listed extension (dotfiles such as `.prettierignore`).
+// Also out of reach by construction: an untitled pointer ("the plan", "the
+// plan's deviation log") carries no title to match, so a folder listed below
+// can still hold those. Review and finding labels ("E-1", "G-8") are not
 // doc pointers and are out of scope here. Ordinary prose that matches ("each
 // time the summary is built") is reworded, so the zero stays exact. The guard
 // is a floor: the rule in `AGENTS.md` binds every line.

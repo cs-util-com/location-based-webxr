@@ -3,10 +3,11 @@
  *
  * This is the only module in the package that touches the network, and it
  * carries every network-discipline rule listed under "Invariants & assumptions"
- * in `overpass-source.ts.md`. Those rules are not defensive polish: the public Overpass servers are donated infrastructure
- * with a global capacity of roughly 1,000,000 requests/day shared by every
- * OSM-based application in the world, and a library that ships to phones is a
- * per-user network dependency in the field.
+ * in `overpass-source.ts.md`. Those rules are not defensive polish: the public
+ * Overpass servers are donated infrastructure with a global capacity of roughly
+ * 1,000,000 requests/day shared by every OSM-based application in the world,
+ * and a library that ships to phones is a per-user network dependency in the
+ * field.
  *
  * `fetch`, the clock, the sleeper and the RNG are all injected, so the entire
  * policy is tested offline and deterministically — no real timers, no real

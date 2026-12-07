@@ -66,7 +66,10 @@ const NEVER_CATEGORIES = new Set([
 
 /** Ported from `OsmRules.EnsureFieldNamesValid`. */
 const MAX_FIELD_NAME_LENGTH = 40;
-/** The longest category name the loader accepts. */
+/**
+ * Over this length a column is recorded as skipped rather than taken as a
+ * category (`discoverCategories`).
+ */
 const MAX_CATEGORY_NAME_LENGTH = 20;
 
 /**
