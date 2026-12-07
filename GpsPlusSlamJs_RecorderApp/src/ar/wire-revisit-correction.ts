@@ -9,6 +9,12 @@
  * caller). Off, or without a worker, nothing runs: no worker, no frame hook,
  * `onPlaced` is `undefined`, and the capture hooks do nothing.
  *
+ * With the AR-space correction's hook (`arSpacePlaced`), the registry calls
+ * it after every write it makes to a tile, so a relocalization is applied on
+ * top of the revisit placement; a tile the registry does not take (no
+ * capture time, refused, session ended) goes to that hook directly. The
+ * caller then routes the tiles through this `onPlaced` alone.
+ *
  * Depth: of the last `DEPTH_RING_SIZE` depth samples, the one nearest the
  * capture's own time is passed with it, when it lies within
  * `DEPTH_PAIR_WINDOW_MS` and carries its view's projection; the worker uses
@@ -136,6 +142,14 @@ export interface WireRevisitCorrectionDeps {
   readonly enabled: boolean;
   /** The bundled community key by default. */
   readonly licenseKey?: string;
+  /**
+   * The AR-space correction's `onPlaced`, when it is wired: called after
+   * every write to a tile, with the tile's capture time.
+   */
+  readonly arSpacePlaced?: (
+    object: THREE.Object3D,
+    capturedAt?: number
+  ) => void;
   /** Makes the module worker ({@link createRevisitWorker} by default); a throw or `null` turns the feature off. */
   readonly createWorker?: () => RevisitWorkerLike | null;
   /** The capture clock's base, epoch ms; `performance.timeOrigin` by default. XR frame times are `timeOriginMs + elapsed * 1000`. */
@@ -329,6 +343,7 @@ export function wireRevisitCorrection({
   store,
   enabled,
   licenseKey = COMMUNITY_LICENSE_KEY,
+  arSpacePlaced,
   createWorker = createRevisitWorker,
   timeOriginMs = performance.timeOrigin,
   now = () => timeOriginMs + performance.now(),
@@ -363,7 +378,10 @@ export function wireRevisitCorrection({
       },
     };
   }
-  const registry = createRevisitCorrectionRegistry({ group: arWorldGroup });
+  const registry = createRevisitCorrectionRegistry({
+    group: arWorldGroup,
+    ...(arSpacePlaced ? { onPlaced: arSpacePlaced } : {}),
+  });
   // Frame times for the windows around a switch, on the capture clock.
   const frames: FrameTime[] = [];
   const unregisterFrames = registerXrFrameUpdate(({ elapsed, dt }) => {
@@ -386,15 +404,21 @@ export function wireRevisitCorrection({
   let disposed = false;
   return {
     onPlaced(object, capturedAt) {
-      if (disposed || capturedAt === undefined) return;
+      if (disposed || capturedAt === undefined) {
+        arSpacePlaced?.(object, capturedAt);
+        return;
+      }
       try {
+        // Calls the AR-space hook itself, once.
         registry.register(object, capturedAt);
       } catch (error) {
-        // A tile that cannot be re-placed is still drawn where it was put.
+        // A tile that cannot be re-placed is still drawn where it was put,
+        // and still corrected for a relocalization.
         if (!warned) {
           warned = true;
           log.warn(`frame tile not re-placed: ${String(error)}`);
         }
+        arSpacePlaced?.(object, capturedAt);
       }
     },
     onCapture(image) {

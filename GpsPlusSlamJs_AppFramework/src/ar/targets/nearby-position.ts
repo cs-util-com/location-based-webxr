@@ -19,7 +19,13 @@ import {
   webxrToNUE,
   type LatLong,
 } from '../../core/index.js';
+import { createSelector } from '@reduxjs/toolkit';
 import { deviceAccuracySeriesM } from '../../utils/position-precision.js';
+import {
+  selectGpsPositions,
+  selectOdometryPositions,
+} from '../../state/app-selectors.js';
+import type { CombinedRootState } from '../../state/combined-root-state.js';
 import { finitePositive, worse } from '../../utils/finite-positive.js';
 import {
   firstIndexAtOrAfter,
@@ -46,6 +52,25 @@ export interface NearbyGpsEvents {
   readonly gpsPositions: readonly NearbyGpsPoint[];
   readonly odometryPositions: readonly (readonly number[])[];
 }
+
+/**
+ * The store's GPS event series for the source, with the odometry as the
+ * alignment solve reads it (`selectOdometryPositions`: revisit-corrected
+ * when the library's switch is on), or null before any. One object while
+ * neither series changes, so the source does not rebuild per call.
+ */
+export const selectNearbyGpsEvents: (
+  state: Pick<CombinedRootState, 'gpsData'>
+) => NearbyGpsEvents | null = createSelector(
+  [
+    (state: Pick<CombinedRootState, 'gpsData'>) =>
+      state.gpsData?.gpsEvents ?? null,
+    selectGpsPositions,
+    selectOdometryPositions,
+  ],
+  (events, gpsPositions, odometryPositions) =>
+    events === null ? null : { gpsPositions, odometryPositions }
+);
 
 export interface NearbyPositionSourceOptions {
   /** The current series, or null before any. */

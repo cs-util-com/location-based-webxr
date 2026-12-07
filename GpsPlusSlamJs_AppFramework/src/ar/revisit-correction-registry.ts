@@ -7,27 +7,38 @@
  * An object is registered with the time `t1` its raw pose belongs to (the
  * capture clock, epoch ms, as the correction's node times) and the local
  * transform it holds at that moment (its raw pose `x`). On each new
- * correction `C` its local transform becomes `C_now^-1 * C(t1) * x`, with
- * `C_now` the map after the last node, expressed in its parent's frame.
+ * correction its local transform becomes `C_now^-1 * C(t1) * x`, expressed
+ * in its parent's frame: `C(t1)` is the library's map for a pose at `t1`
+ * (`getRevisitCorrectionAt`: its segment's correction, chained to the later
+ * segments), `C_now` the latest correction's map after its last node. Where
+ * the library has no map, the object is put back at `x`.
  * One assignment per object inside the store listener: the switch lands in
  * one frame, and an object placed after the last node stays where it is.
  * The target is computed from the stored `x` every time, so corrections
  * never accumulate.
  *
- * Segments: a correction belongs to the producer's `segment`. An object
- * joins the segment of the first correction whose first node lies at or
- * before its `t1`. A correction of a newer segment, a frame move in the
- * store (a segmenting action or a reference-space reset) and a store swap
- * FREEZE objects: they keep their current local transform and are
- * unregistered, because their raw `x` lives in a frame that has moved. A
- * correction older than the last reset is ignored (one the store still
- * holds after a frame move).
+ * Segments: a correction belongs to the producer's `segment`, which starts
+ * at its `segmentStartT` (else its first node). An object joins the segment
+ * of the first correction that starts at or before its `t1`. A correction of
+ * a newer segment that starts after `t1`, a frame move in the store (a
+ * segmenting action or a reference-space reset) and a store swap FREEZE
+ * objects: they keep their current local transform and are unregistered,
+ * because their raw `x` lives in a frame that has moved or their segment
+ * has finished. An object registered after its segment finished (a client
+ * reset that moved no frame) is placed once by its segment's last
+ * correction and not held. A correction older than the last reset is
+ * ignored (one the store still holds after a frame move).
  *
  * The registry writes the local transform like the app would, so it
  * composes with the AR-space correction registry (which keeps every
  * tracked transform in the current raw frame and accepts app writes). It
- * claims nothing: the AR-space correction may hold the same object, and a
- * frame move freezes it here before that registry bakes the jump in.
+ * claims nothing. Given that registry's `onPlaced` hook, it calls it after
+ * every write it makes (and once on register when it writes nothing), so a
+ * relocalization jump is applied on top of the revisit placement; a
+ * relocalization then freezes nothing here, and only the other frame moves
+ * do. Without the hook every frame move freezes, before the AR-space
+ * registry bakes the jump in. Work happens only when a correction, a frame
+ * move or a relocalization changes in the store, never per dispatch.
  *
  * The entries are imperative scene state about three.js objects, outside
  * the store; the correction itself is read from the store's selectors only.
@@ -37,6 +48,7 @@
 import * as THREE from 'three';
 import {
   getRevisitCorrection,
+  getRevisitCorrectionAt,
   revisitCorrectionTransform,
   type RevisitCorrection,
   type RevisitCorrectionTransform,
@@ -47,6 +59,10 @@ import {
   selectOdometryFrameMoves,
   type RootWithOdometryFrame,
 } from '../state/odometry-frame-slice';
+import {
+  selectArSpaceObservations,
+  type RootWithArSpaceCorrection,
+} from '../state/ar-space-correction-slice';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('RevisitCorrection');
@@ -72,9 +88,13 @@ export function selectRevisitCorrection(
   );
 }
 
+type LibraryState = Parameters<typeof getRevisitCorrection>[0];
+
 /** The store surface the registry reads. */
 interface RevisitCorrectionStore {
-  getState(): RootWithOdometryFrame & RootWithRevisitCorrection;
+  getState(): RootWithOdometryFrame &
+    RootWithRevisitCorrection &
+    Partial<RootWithArSpaceCorrection>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -84,8 +104,9 @@ export interface RevisitCorrectionRegistry {
    * transform as its raw pose at `t1` (capture clock, ms). Registering it
    * again restarts it from its current transform. When a correction is
    * already in force, the object is placed at once; when that correction's
-   * first node lies after `t1`, the object is left as it is and not
-   * registered. Throws a `TypeError` for a non-object, a `RangeError` for
+   * segment starts after `t1`, the object is placed once by the finished
+   * segment that holds `t1`, or left as it is when none does, and not
+   * registered. The `onPlaced` hook is called once either way. Throws a `TypeError` for a non-object, a `RangeError` for
    * a `t1` that is not finite or an object not under the group.
    */
   register(object: THREE.Object3D, t1: number): void;
@@ -142,12 +163,20 @@ function rigidAt(
   );
 }
 
-/** A correction in force: its functions and `C_now^-1`, computed once. */
+/** A correction in force: its maps and `C_now^-1`, computed once. */
 interface InForce {
   readonly correction: RevisitCorrection;
-  readonly transform: RevisitCorrectionTransform;
   readonly nowInverse: THREE.Matrix4;
-  readonly firstNode: number;
+  /** Where its segment starts (`segmentStartT`, else its first node). */
+  readonly start: number;
+  /**
+   * The library's map for a pose at `t` (null: none, place raw). From the
+   * segment's start on it is this correction's own `C(t)`, built here once;
+   * before it, `getRevisitCorrectionAt` (a finished segment, chained).
+   */
+  readonly at: (t: number) => RevisitCorrectionTransform | null;
+  /** Whether a finished segment (not older than the last reset) holds `t`. */
+  readonly finishedHolds: (t: number) => boolean;
 }
 
 interface Entry {
@@ -160,14 +189,34 @@ interface Entry {
   readonly onRemoved: () => void;
 }
 
-function inForce(correction: RevisitCorrection): InForce {
+function segmentStart(correction: RevisitCorrection): number {
+  return correction.segmentStartT ?? correction.nodeTimes[0]!;
+}
+
+function inForce(
+  correction: RevisitCorrection,
+  state: RootWithRevisitCorrection,
+  source: string,
+  minSegment: number
+): InForce {
   const transform = revisitCorrectionTransform(correction);
   const times = correction.nodeTimes;
+  const finished =
+    state.gpsData?.revisitFinishedCorrections?.[source]?.filter(
+      (f) => f.segment >= minSegment
+    ) ?? [];
   return {
     correction,
-    transform,
     nowInverse: rigidAt(transform, times[times.length - 1]!).invert(),
-    firstNode: times[0]!,
+    start: segmentStart(correction),
+    // The newest segment's own map is the library's map for its times; the
+    // same functions, without the library's segment lookup, which rounds
+    // differently by 1e-7 at a boundary it gives to the finished segment.
+    at: (t) =>
+      t >= segmentStart(correction)
+        ? transform
+        : getRevisitCorrectionAt(state as LibraryState, t, source),
+    finishedHolds: (t) => finished.some((f) => segmentStart(f) <= t),
   };
 }
 
@@ -176,8 +225,14 @@ export function createRevisitCorrectionRegistry(options: {
   readonly group: THREE.Object3D;
   /** Which producer's corrections to follow; `'live'` by default. */
   readonly source?: string;
+  /**
+   * Called after every write to an object, with its `t1` (the AR-space
+   * correction's `onPlaced`, which dates the write so a relocalization
+   * after `t1` is applied on top). Errors are logged, never thrown.
+   */
+  readonly onPlaced?: (object: THREE.Object3D, t1: number) => void;
 }): RevisitCorrectionRegistry {
-  const { group } = options;
+  const { group, onPlaced } = options;
   const source = options.source ?? 'live';
   if (!(group instanceof THREE.Object3D)) {
     throw new TypeError(
@@ -191,6 +246,7 @@ export function createRevisitCorrectionRegistry(options: {
   let maxSeenSegment = -1;
   let unsubscribe: (() => void) | null = null;
   let seenCorrection: RevisitCorrection | null = null;
+  /** Frame moves seen (relocalizations left out when the hook is given). */
   let seenMoves = 0;
   let lastApplied: RevisitAppliedCount | null = null;
 
@@ -205,16 +261,47 @@ export function createRevisitCorrectionRegistry(options: {
     for (const object of [...entries.keys()]) unregister(object);
   }
 
+  /** The frame moves that freeze: with the hook, not relocalizations. */
+  function freezingMoves(store: RevisitCorrectionStore): number {
+    const state = store.getState();
+    const moves = selectOdometryFrameMoves(state);
+    if (onPlaced === undefined) return moves;
+    const relocalizations = selectArSpaceObservations(
+      state as RootWithArSpaceCorrection
+    ).length;
+    return moves - relocalizations;
+  }
+
+  function placedHook(object: THREE.Object3D, t1: number): void {
+    if (onPlaced === undefined) return;
+    try {
+      onPlaced(object, t1);
+    } catch (error) {
+      log.error(`onPlaced hook failed: ${String(error)}`);
+    }
+  }
+
   /**
    * `local := P^-1 * B * C_now^-1 * C(t1) * B^-1 * P * x`. Between two
    * nodes the library's map blends two rigid maps and is not rigid itself,
    * so `C(t1)` is applied to the object's origin (`correctPosition`) and to
    * its orientation (`correctRotation`): exact where the object sits.
+   * Without a map for `t1` the raw `x` is written back. Calls the hook.
    */
   function place(object: THREE.Object3D, entry: Entry, c: InForce): void {
     const p = new THREE.Matrix4().fromArray(
       parentToGroupOf(object.parent, group)
     );
+    const f = c.at(entry.t1);
+    if (f === null) {
+      object.position.copy(entry.position);
+      object.quaternion.copy(entry.quaternion);
+      object.scale.copy(entry.scale);
+      if (!object.matrixAutoUpdate) object.updateMatrix();
+      object.matrixWorldNeedsUpdate = true;
+      placedHook(object, entry.t1);
+      return;
+    }
     const raw = new THREE.Matrix4()
       .copy(GROUP_TO_WEBXR)
       .multiply(p)
@@ -229,8 +316,8 @@ export function createRevisitCorrectionRegistry(options: {
     const rq = new THREE.Quaternion();
     const rs = new THREE.Vector3();
     raw.decompose(rp, rq, rs);
-    const cp = c.transform.correctPosition(entry.t1, [rp.x, rp.y, rp.z]);
-    const cq = c.transform.correctRotation(entry.t1, [rq.x, rq.y, rq.z, rq.w]);
+    const cp = f.correctPosition(entry.t1, [rp.x, rp.y, rp.z]);
+    const cq = f.correctRotation(entry.t1, [rq.x, rq.y, rq.z, rq.w]);
     const m = new THREE.Matrix4()
       .copy(p)
       .invert()
@@ -247,24 +334,31 @@ export function createRevisitCorrectionRegistry(options: {
     object.scale.copy(entry.scale);
     if (!object.matrixAutoUpdate) object.matrix.copy(m);
     object.matrixWorldNeedsUpdate = true;
+    placedHook(object, entry.t1);
   }
 
   /**
    * Join or freeze `entry` for `c`, then place it: `placed`, `kept` (an
-   * older correction than the one it follows leaves it as it is) or
-   * `frozen`.
+   * older correction than the one it follows leaves it as it is), `settled`
+   * (placed once by the finished segment that holds its `t1`, not held) or
+   * `frozen`. An object of an older segment whose `t1` lies in `c`'s
+   * segment joins it.
    */
   function follow(
     object: THREE.Object3D,
     entry: Entry,
     c: InForce
-  ): 'placed' | 'kept' | 'frozen' {
+  ): 'placed' | 'kept' | 'settled' | 'frozen' {
     const segment = c.correction.segment;
-    if (entry.segment === null) {
-      if (entry.t1 < c.firstNode) return 'frozen';
-      entry.segment = segment;
-    } else if (entry.segment < segment) {
-      return 'frozen';
+    if (entry.segment === null || entry.segment < segment) {
+      if (entry.t1 >= c.start) {
+        entry.segment = segment;
+      } else if (entry.segment === null && c.finishedHolds(entry.t1)) {
+        place(object, entry, c);
+        return 'settled';
+      } else {
+        return 'frozen';
+      }
     } else if (entry.segment > segment) {
       return 'kept';
     }
@@ -272,11 +366,14 @@ export function createRevisitCorrectionRegistry(options: {
     return 'placed';
   }
 
-  function apply(correction: RevisitCorrection | null): void {
+  function apply(
+    correction: RevisitCorrection | null,
+    state: RootWithRevisitCorrection
+  ): void {
     // A dropped correction (a session reset) moves nothing; a reset of the
     // frame has already frozen what it concerned.
     if (correction === null || correction.segment < minSegment) return;
-    const c = inForce(correction);
+    const c = inForce(correction, state, source, minSegment);
     current = c;
     maxSeenSegment = Math.max(maxSeenSegment, correction.segment);
     const startMs = performance.now();
@@ -284,8 +381,8 @@ export function createRevisitCorrectionRegistry(options: {
     for (const [object, entry] of [...entries]) {
       try {
         const outcome = follow(object, entry, c);
-        if (outcome === 'placed') moved++;
-        else if (outcome === 'frozen') unregister(object);
+        if (outcome === 'placed' || outcome === 'settled') moved++;
+        if (outcome === 'settled' || outcome === 'frozen') unregister(object);
       } catch (error) {
         // One broken object must not keep the others from their place.
         log.error(`re-placing one object failed; frozen: ${String(error)}`);
@@ -312,7 +409,7 @@ export function createRevisitCorrectionRegistry(options: {
   function sync(store: RevisitCorrectionStore): void {
     try {
       const state = store.getState();
-      const moves = selectOdometryFrameMoves(state);
+      const moves = freezingMoves(store);
       if (moves !== seenMoves) {
         seenMoves = moves;
         log.info('odometry frame moved: placed objects frozen');
@@ -321,7 +418,7 @@ export function createRevisitCorrectionRegistry(options: {
       const correction = selectRevisitCorrection(state, source);
       if (correction !== seenCorrection) {
         seenCorrection = correction;
-        apply(correction);
+        apply(correction, state);
       }
     } catch (error) {
       // Never out of the app's dispatch (a GPS fix, a recorded frame).
@@ -348,9 +445,12 @@ export function createRevisitCorrectionRegistry(options: {
         segment: null,
         onRemoved: () => unregister(object, entry),
       };
-      if (current !== null && follow(object, entry, current) === 'frozen') {
-        return;
+      const outcome = current === null ? null : follow(object, entry, current);
+      // The raw pose the app wrote is dated too when nothing was placed.
+      if (outcome !== 'placed' && outcome !== 'settled') {
+        placedHook(object, t1);
       }
+      if (outcome === 'frozen' || outcome === 'settled') return;
       entries.set(object, entry);
       object.addEventListener('removed', entry.onRemoved);
     },
@@ -367,8 +467,7 @@ export function createRevisitCorrectionRegistry(options: {
         unsubscribe();
         reset();
       }
-      const state = store.getState();
-      seenMoves = selectOdometryFrameMoves(state);
+      seenMoves = freezingMoves(store);
       seenCorrection = null;
       const detachThis = store.subscribe(() => sync(store));
       unsubscribe = detachThis;

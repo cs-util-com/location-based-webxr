@@ -304,6 +304,47 @@ describe('Recording Coordinator', () => {
     });
 
     /**
+     * Why this test matters: the revisit correction maps a pair's pose by the
+     * time the pose was captured. The fix's own timestamp can lie a second or
+     * more from the XR frame the pose was read in, and on a walk that is
+     * metres of drift map; the frame time is the one the correction knows.
+     */
+    it("A GPS event's recorded pose time is the frame time of its pose read.", () => {
+      const gpsPosition: GpsPosition = {
+        lat: 1,
+        lon: 2,
+        altitude: null,
+        accuracy: 5,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        timestamp: 1_700_000_001_500,
+      };
+      const pose: ARPose = {
+        position: { x: 1, y: 0, z: 0 },
+        orientation: { x: 0, y: 0, z: 0, w: 1 },
+      };
+      const dated = buildRecordGpsEventPayload(
+        gpsPosition,
+        { ...pose, capturedAt: 1_700_000_000_250.5 },
+        null
+      );
+      expect(dated.odomCapturedAt).toBe(1_700_000_000_250.5);
+      // No frame time known (or not a finite one): the field is left out,
+      // and the library falls back to the fix time.
+      expect(
+        buildRecordGpsEventPayload(gpsPosition, pose, null)
+      ).not.toHaveProperty('odomCapturedAt');
+      expect(
+        buildRecordGpsEventPayload(
+          gpsPosition,
+          { ...pose, capturedAt: Number.NaN },
+          null
+        )
+      ).not.toHaveProperty('odomCapturedAt');
+    });
+
+    /**
      * Why this test matters: Phase 1 of the AbsoluteOrientationSensor plan
      * snapshots the sensor reading into the GPS-event payload so it pairs 1:1
      * with the AR pose. The capture-module `timestamp` must map to the payload's

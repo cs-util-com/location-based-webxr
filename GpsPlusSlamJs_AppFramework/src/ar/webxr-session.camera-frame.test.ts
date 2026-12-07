@@ -74,6 +74,7 @@ vi.mock('./camera-blit-capture', async (importOriginal) => {
 });
 
 import {
+  getCurrentArPose,
   initAR,
   resetWebXRState,
   startCameraFrameCapture,
@@ -184,6 +185,20 @@ describe('initAR camera-frame delivery', () => {
     loop(1000, { getViewerPose: () => undefined });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.pose).toBeNull();
+  });
+
+  /**
+   * Why this test matters: a GPS fix pairs with the latest pose, and the
+   * revisit correction maps that pose by its capture time. The time must be
+   * the XR frame's own (capture clock, epoch ms, as the camera frames carry),
+   * and a tick without a pose must not re-date the older pose it leaves.
+   */
+  it('dates the latest pose with the time of the XR frame it was read in', () => {
+    loop(1000, xrFrame(1));
+    expect(getCurrentArPose()?.capturedAt).toBe(performance.timeOrigin + 1000);
+    loop(1016, xrFrame(null));
+    expect(getCurrentArPose()?.position.x).toBe(1);
+    expect(getCurrentArPose()?.capturedAt).toBe(performance.timeOrigin + 1000);
   });
 
   it('pairs each delivered frame with the pose and time of the XR frame it was captured in', () => {

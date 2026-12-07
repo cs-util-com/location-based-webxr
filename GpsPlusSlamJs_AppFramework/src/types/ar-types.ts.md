@@ -23,8 +23,10 @@ must not be forked.
 - **`WebXRVec3` / `WebXRQuaternion`** — object-form `{x,y,z}` / `{x,y,z,w}` as
   the WebXR API returns them (`XRViewerPose`). Deliberately distinct from the
   library's tuple forms; also used by `CapturedImage` and the pose mocks.
-- **`ARPose`** — `{ position: WebXRVec3, orientation: WebXRQuaternion }`, the raw
-  local-floor device pose (**not** alignment-transformed).
+- **`ARPose`**: `{ position: WebXRVec3, orientation: WebXRQuaternion, capturedAt? }`, the raw
+  local-floor device pose (**not** alignment-transformed). `capturedAt` is the
+  XR frame time the pose was read in (capture clock, epoch ms); the session sets
+  it on its latest pose only, and a GPS event records it as `odomCapturedAt`.
 - **`DepthPoint`** — `{ screenX, screenY, depthM, rgb? }`, one normalized-view
   depth read. Optional `rgb` (Iter 8) is the camera colour sampled in the same XR
   frame — an additive persisted field, absent on old recordings or when the rgb

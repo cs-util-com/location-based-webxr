@@ -221,7 +221,7 @@ import { createReplayHandlers } from './replay/replay-handlers';
 import { createRefPointHandlers } from './ref-points/ref-point-handlers';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
-  compassStoreOptions,
+  liveStoreOptions,
   loadRecordingOptions,
   type RecordingOptions,
 } from './state/recording-options';
@@ -261,11 +261,11 @@ const liveStorage = createMutableStorageBackend(
 const store = createRecorderStore({
   onWriteFailure: handleWriteFailure,
   storageBackend: liveStorage,
-  // The compass opt-ins are read when a recording applies them, so a
-  // settings change reaches the next recording. The mapping (incl. the
-  // forward-the-weight-only-with-a-prior rule) lives in
-  // `compassStoreOptions`, where it is unit-tested.
-  readCompassOptions: () => compassStoreOptions(recordingOptions.compassDebug),
+  // The compass and revisit alignment opt-ins are read when a recording
+  // applies them, so a settings change reaches the next recording. The
+  // mapping (incl. the forward-the-weight-only-with-a-prior rule) lives in
+  // `liveStoreOptions`, where it is unit-tested.
+  readCompassOptions: () => liveStoreOptions(recordingOptions),
 });
 // A release never deletes the folder this page is recording into.
 bindRecordingActive(() => isRecordingActive(store.getState(), false));

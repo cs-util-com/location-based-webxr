@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { configureStore } from '@reduxjs/toolkit';
 import {
+  getRevisitCorrectionInRawFrameAt,
   gpsDataReducer,
   odometryTrackingRestarted,
   revisitCorrectionReceived,
+  setRevisitAlignmentEnabled,
   setZeroPos,
+  type RevisitCorrectionTransform,
 } from 'gps-plus-slam-js';
 import { createRevisitCorrectionRegistry } from './revisit-correction-registry';
 import { odometryFrameReducer } from '../state/odometry-frame-slice';
@@ -338,7 +341,236 @@ describe('createRevisitCorrectionRegistry', () => {
     arSpace.dispose();
     revisit.dispose();
   });
+
+  // Why: the producer's own reset (a pose jump it saw) starts a new segment
+  // without moving the raw frame. A tile whose pose was captured in the
+  // finished segment but placed after the reset must still take that
+  // segment's last correction, chained into the newest frame, as the
+  // alignment solve maps its pairs; left raw it would sit off the corrected
+  // path by the whole drift of the finished segment.
+  it("A tile placed before a client reset that moved no frame keeps its segment's last correction.", () => {
+    const { group, container, registry, store } = setup();
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    const tile = placedObject(container);
+    const before = rawPose(tile, group);
+    const beforeProbes = rawProbes(tile, group);
+    registry.register(tile, 15_000);
+
+    // The oracle: the library's own map for a pose at 15 s, in the raw frame.
+    store.dispatch(setRevisitAlignmentEnabled(true));
+    const f = getRevisitCorrectionInRawFrameAt(
+      store.getState() as Parameters<
+        typeof getRevisitCorrectionInRawFrameAt
+      >[0],
+      15_000
+    );
+    expect(f).not.toBeNull();
+    expect(poseError(f!, 15_000, before, rawPose(tile, group))).toBeLessThan(
+      1e-9
+    );
+    expect(probeDistance(beforeProbes, rawProbes(tile, group))).toBeGreaterThan(
+      0.5
+    );
+    // A finished segment gets no later correction: the tile is not held.
+    expect(registry.has(tile)).toBe(false);
+  });
+
+  // Why: a relocalization moves the raw frame under the tile. With the
+  // AR-space correction hooked in, a later revisit correction must place
+  // the tile from its raw pose AND keep the jump: before, the tile froze
+  // at the relocalization and every later drift correction passed it by.
+  it('After a relocalization, a new correction re-places a tile with the jump still applied.', () => {
+    const withJump = composedScene();
+    const twin = composedScene();
+    for (const s of [withJump, twin]) {
+      s.revisit.register(s.tile, 15_000);
+      s.store.dispatch(revisitCorrectionReceived(DRIFT));
+    }
+    withJump.store.dispatch(relocalizationObserved(RELOCALIZATION));
+    expect(withJump.revisit.has(withJump.tile)).toBe(true);
+    const second = correctionOf(
+      [
+        [10_000, 0, 0, 0, 0],
+        [20_000, 0.2, 0, 0.1, -2],
+        [30_000, 0.5, 0, 0.2, -3],
+        [40_000, 0.9, 0.1, 0.4, -6],
+      ],
+      { generation: 2 }
+    );
+    for (const s of [withJump, twin]) {
+      s.store.dispatch(revisitCorrectionReceived(second));
+    }
+    // The twin saw no relocalization: its tile holds the revisit placement
+    // alone. The same placement, put through the AR-space correction from
+    // the tile's capture time, is where the tile must be.
+    const control = new THREE.Mesh();
+    control.position.copy(twin.tile.position);
+    control.quaternion.copy(twin.tile.quaternion);
+    control.scale.copy(twin.tile.scale);
+    withJump.container.add(control);
+    withJump.arSpace.track(control, { capturedAt: 15_000 });
+    const got = rawProbes(withJump.tile, withJump.group);
+    expect(probeDistance(got, rawProbes(control, withJump.group))).toBeLessThan(
+      1e-9
+    );
+    expect(
+      probeDistance(got, rawProbes(twin.tile, twin.group))
+    ).toBeGreaterThan(1);
+    // And the second correction did move it, from where the first had it.
+    expect(
+      replacementError(
+        second,
+        15_000,
+        twin.before,
+        rawPose(twin.tile, twin.group)
+      )
+    ).toBeLessThan(1e-9);
+    for (const s of [withJump, twin]) {
+      s.arSpace.dispose();
+      s.revisit.dispose();
+    }
+  });
+
+  // Why: the hook re-dates the AR-space correction on every write. Called
+  // on an unrelated dispatch it would do that work once per frame (every
+  // recorded pose dispatches), and a write without a new correction would
+  // be wasted scene work on the phone.
+  it('re-places and calls the hook only when a correction arrives, never per dispatch', () => {
+    const { group, container } = sceneWithContainer();
+    const placed: number[] = [];
+    const registry = createRevisitCorrectionRegistry({
+      group,
+      onPlaced: (_object, t) => placed.push(t),
+    });
+    const store = storeWithZero();
+    registry.attach(store);
+    const tile = placedObject(container);
+    registry.register(tile, 15_000);
+    expect(placed).toEqual([15_000]);
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    expect(placed).toEqual([15_000, 15_000]);
+    tile.updateMatrix();
+    const pose = tile.matrix.clone();
+    for (let i = 0; i < 5; i++) store.dispatch({ type: 'unrelated/tick' });
+    expect(placed).toEqual([15_000, 15_000]);
+    tile.updateMatrix();
+    expect(tile.matrix.equals(pose)).toBe(true);
+    // Registered while a correction is in force: placed, and hooked once.
+    registry.register(placedObject(container, 1), 16_000);
+    expect(placed).toEqual([15_000, 15_000, 16_000]);
+    registry.dispose();
+  });
+
+  // Why: a producer's reset starts the new segment at the reset
+  // (`segmentStartT`), before its first node. A tile captured between the
+  // two belongs to the new segment: it must follow it, not freeze with the
+  // old one or be mapped by the finished segment.
+  it('follows a new segment from its start, before its first node', () => {
+    const { container, registry, store } = setup();
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    const early = placedObject(container);
+    registry.register(early, 37_000);
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    expect(registry.has(early)).toBe(true);
+    const late = placedObject(container, 1);
+    registry.register(late, 36_000);
+    expect(registry.has(late)).toBe(true);
+    expect(registry.lastApplied).toMatchObject({ segment: 1, moved: 1 });
+  });
+
+  // Why: after a frame move the finished segment's correction describes a
+  // frame that no longer exists; a tile captured in it after the move must
+  // not be mapped by it.
+  it('maps by no finished segment from before a frame move', () => {
+    const { group, container, registry, store } = setup();
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    store.dispatch(originReset(null));
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    const tile = placedObject(container);
+    const before = rawProbes(tile, group);
+    registry.register(tile, 15_000);
+    expect(probeDistance(before, rawProbes(tile, group))).toBe(0);
+    expect(registry.has(tile)).toBe(false);
+  });
+
+  // Why: the recording's switch note counts what a correction moved; a tile
+  // that a later segment's correction places once by its finished segment
+  // was moved by it.
+  it('counts a tile placed once by a finished segment', () => {
+    const { group, container } = sceneWithContainer();
+    const registry = createRevisitCorrectionRegistry({ group });
+    const tile = placedObject(container);
+    const before = rawProbes(tile, group);
+    registry.register(tile, 15_000);
+    const store = storeWithZero();
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    registry.attach(store);
+    expect(registry.lastApplied).toMatchObject({ segment: 1, moved: 1 });
+    expect(probeDistance(before, rawProbes(tile, group))).toBeGreaterThan(0.5);
+    expect(registry.has(tile)).toBe(false);
+  });
 });
+
+/** Seg-1 correction of a producer that reset itself at 35 s, frame unmoved. */
+const AFTER_CLIENT_RESET = correctionOf(
+  [
+    [40_000, 0, 0, 0, 0],
+    [50_000, 0.6, 0, 0.3, 5],
+  ],
+  { segment: 1, generation: 2, segmentStartT: 35_000 }
+);
+
+/**
+ * How far `after` is from `f(t1)` applied to `before`: origin distance plus
+ * the angle (rad) between the orientations.
+ */
+function poseError(
+  f: RevisitCorrectionTransform,
+  t1: number,
+  before: ReturnType<typeof rawPose>,
+  after: ReturnType<typeof rawPose>
+): number {
+  const p = f.correctPosition(t1, before.position);
+  const q = new THREE.Quaternion(...f.correctRotation(t1, before.rotation));
+  const d = q.invert().multiply(new THREE.Quaternion(...after.rotation));
+  const angle = 2 * Math.asin(Math.min(1, Math.hypot(d.x, d.y, d.z)));
+  return (
+    Math.hypot(
+      p[0] - after.position[0],
+      p[1] - after.position[1],
+      p[2] - after.position[2]
+    ) + angle
+  );
+}
+
+/** A store, both registries wired as the RecorderApp wires them, one tile. */
+function composedScene() {
+  const { group, container } = sceneWithContainer();
+  const store = configureStore({
+    reducer: {
+      gpsData: gpsDataReducer,
+      odometryFrame: odometryFrameReducer,
+      arSpaceCorrection: arSpaceCorrectionReducer,
+    },
+    middleware: (d) => d({ serializableCheck: false, immutableCheck: false }),
+  });
+  store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
+  const arSpace = createArSpaceCorrectionRegistry({ group });
+  arSpace.attach(store);
+  const revisit = createRevisitCorrectionRegistry({
+    group,
+    onPlaced: (object, t) => {
+      arSpace.untrack(object);
+      arSpace.track(object, { capturedAt: t });
+    },
+  });
+  revisit.attach(store);
+  const tile = placedObject(container);
+  const before = rawPose(tile, group);
+  return { group, container, store, arSpace, revisit, tile, before };
+}
 
 const RELOCALIZATION = {
   t: 24_000,

@@ -51,6 +51,12 @@ export interface WebXRQuaternion {
 export interface ARPose {
   readonly position: WebXRVec3;
   readonly orientation: WebXRQuaternion;
+  /**
+   * When the pose was read: the XR frame's time on the capture clock (epoch
+   * ms, `performance.timeOrigin` plus the frame time), as camera frames and
+   * revisit corrections are dated. Set only on the session's latest pose.
+   */
+  readonly capturedAt?: number;
 }
 
 /**

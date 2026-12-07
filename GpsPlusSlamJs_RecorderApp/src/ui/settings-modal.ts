@@ -654,6 +654,16 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
       o.revisitCorrection.enabled = v;
     },
   },
+  // The alignment on the revisit-corrected odometry (default ON). Applied
+  // at the next recording.
+  {
+    kind: 'checkbox',
+    id: 'revisit-alignment-enabled',
+    get: (o) => o.revisitCorrection.alignment,
+    set: (o, v) => {
+      o.revisitCorrection.alignment = v;
+    },
+  },
 
   // QR detection (recorder live-QR WS-2/WS-5). Opt-in; the interval + capture
   // sliders are gated on the enabled checkbox (mirrors depth/images).

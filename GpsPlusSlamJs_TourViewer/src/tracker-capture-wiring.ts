@@ -278,7 +278,8 @@ export interface TrackerCaptureWiringDeps {
   now(): number;
   /** The camera source's capture interval (ms): the in-gate rate. */
   readonly captureIntervalMs: number;
-  /** The store's GPS event series (`gpsData.gpsEvents`), or null. */
+  /** The store's GPS event series with the odometry the alignment reads
+   *  (`selectNearbyGpsEvents`), or null. */
   gpsEvents(): NearbyGpsEvents | null;
   /** The store's alignment, or null. Stable per value (a selector). */
   alignment(): ArrayLike<number> | null;

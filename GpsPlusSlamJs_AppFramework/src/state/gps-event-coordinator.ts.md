@@ -52,7 +52,7 @@ Converts WebXR ARPose (object format) to store ArPose (array format).
 
 #### `buildGpsEventPayload(gpsPosition, arPose, deviceOrientation): GpsEventPayload`
 
-Builds a complete payload for the `recordGpsEvent` action. Returns `{ odomPosition, odomRotation, rawGpsPoint, rawAbsoluteOrientation? }` - raw sensor values only, no derived fields. The reducer computes `coordinates`, `weight`, and `zeroRef` from the raw values + state. The legacy `rawDeviceOrientation` field is no longer populated: it was dead data on recorded GPS events; the live odometry-restart orientation snapshot reads the cached orientation via `getLastDeviceOrientation` instead.
+Builds a complete payload for the `recordGpsEvent` action. Returns `{ odomPosition, odomRotation, rawGpsPoint, rawAbsoluteOrientation?, odomCapturedAt? }` - raw sensor values only, no derived fields. `odomCapturedAt` is the pose's `capturedAt` (the XR frame time of the pose read, capture clock), present only when finite: the revisit correction maps the pose by it, and falls back to the fix time without it. The reducer computes `coordinates`, `weight`, and `zeroRef` from the raw values + state. The legacy `rawDeviceOrientation` field is no longer populated: it was dead data on recorded GPS events; the live odometry-restart orientation snapshot reads the cached orientation via `getLastDeviceOrientation` instead.
 
 - **Input:**
   - `gpsPosition` - GpsPosition from Geolocation API
@@ -188,6 +188,8 @@ expect(store.getState().recorder.gpsEventCount).toBe(1);
   - Device orientation caching
   - GPS field fidelity: heading, speed, altitudeAccuracy preserved (null→undefined)
   - legacy compassAbsolute / rawDeviceOrientation no longer populated
+  - the recorded pose time is the frame time of the pose read
+    (`odomCapturedAt`), omitted when unknown or not finite
 - `gps-event-coordinator.compass-default.test.ts` (jsdom, fake
   `window.AbsoluteOrientationSensor` through the real watch) - the
   default on iOS-like, desktop/headless and insecure platforms does

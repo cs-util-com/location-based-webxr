@@ -14,6 +14,7 @@ import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-fe
 import type { EnableGpsArState } from "gps-plus-slam-app-framework/ar";
 import type { GpsPosition } from "gps-plus-slam-app-framework/sensors";
 import { createGpsExtentTracker } from "gps-plus-slam-app-framework/state/gps-extent-tracker";
+import { selectNearbyGpsEvents } from "gps-plus-slam-app-framework/ar/targets/nearby-position";
 import {
   type DepthSample,
   clearAllQrMarkers,
@@ -860,7 +861,7 @@ export function wireArEntry(deps: {
       // The QR controller's clock: detections are stamped in epoch ms.
       now: () => Date.now(),
       captureIntervalMs: CAMERA_FRAME_INTERVAL_MS,
-      gpsEvents: () => arStore.getState().gpsData?.gpsEvents ?? null,
+      gpsEvents: () => selectNearbyGpsEvents(arStore.getState()),
       alignment: () => selectAlignmentMatrix(arStore.getState()),
       alignmentReady: signals.alignmentReady,
       zero: () => selectZeroReference(arStore.getState()),

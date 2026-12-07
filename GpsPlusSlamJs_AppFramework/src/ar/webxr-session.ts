@@ -1320,8 +1320,12 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
   runFrameCallbacks(time, frame, referenceSpace, pose);
 
   if (arPose) {
-    // Store the latest pose for getCurrentArPose()
-    activeSession.latestArPose = arPose;
+    // Store the latest pose for getCurrentArPose(), dated with this frame's
+    // time so a GPS fix paired with it records when the pose was read.
+    activeSession.latestArPose = {
+      ...arPose,
+      capturedAt: performance.timeOrigin + time,
+    };
   }
 
   updateCameraTexture(renderer, pose);

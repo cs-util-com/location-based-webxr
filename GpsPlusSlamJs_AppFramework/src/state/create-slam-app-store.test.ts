@@ -275,6 +275,48 @@ describe('createSlamAppStore', () => {
     });
   });
 
+  // Why these tests matter: the revisit alignment switch decides whether the
+  // alignment is solved on the revisit-corrected odometry. The library keeps
+  // it off; an app that opts in must reach the library through the store,
+  // recorded after setZeroPos so a replay runs with the same switch.
+  describe('enableRevisitAlignment (revisit alignment opt-in)', () => {
+    it('turns the library switch on once gpsData exists', async () => {
+      const store = createSlamAppStore({
+        storageBackend: backend,
+        enableRevisitAlignment: true,
+      });
+      store.dispatch(setZeroPos({ lat: 0, lon: 0 }));
+      await Promise.resolve();
+      expect(store.getState().gpsData?.revisitAlignmentEnabled).toBe(true);
+    });
+
+    it('leaves it to the library (off) by default and when false', async () => {
+      for (const options of [{}, { enableRevisitAlignment: false }]) {
+        const store = createSlamAppStore({
+          storageBackend: backend,
+          ...options,
+        });
+        store.dispatch(setZeroPos({ lat: 0, lon: 0 }));
+        await Promise.resolve();
+        expect(
+          store.getState().gpsData?.revisitAlignmentEnabled
+        ).toBeUndefined();
+      }
+    });
+
+    it('is read per recording through readCompassOptions', async () => {
+      let on = false;
+      const store = createSlamAppStore({
+        storageBackend: backend,
+        readCompassOptions: () => ({ enableRevisitAlignment: on }),
+      });
+      on = true;
+      store.dispatch(setZeroPos({ lat: 0, lon: 0 }));
+      await Promise.resolve();
+      expect(store.getState().gpsData?.revisitAlignmentEnabled).toBe(true);
+    });
+  });
+
   // Why these tests matter: the store factory exposes two on-device
   // field-test opt-ins. `enableCompassExperiment` must set the
   // library's `compassExperimentEnabled` flag (which threads the decided

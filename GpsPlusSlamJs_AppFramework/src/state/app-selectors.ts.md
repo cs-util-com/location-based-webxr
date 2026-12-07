@@ -6,13 +6,13 @@ App-level selectors over the library slice state. Establishes a consistent `sele
 
 ## Public API
 
-| Symbol                    | Signature                                             | Returns                              |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| `selectAlignmentMatrix`   | `(state: CombinedRootState) => Matrix4 \| null`       | 4×4 alignment matrix, or null        |
-| `selectGpsPositions`      | `(state: CombinedRootState) => readonly GpsPoint[]`   | Recorded GPS positions with metadata |
-| `selectOdometryPositions` | `(state: CombinedRootState) => readonly Vector3[]`    | Odometry positions (AR-local space)  |
-| `selectOdometryRotations` | `(state: CombinedRootState) => readonly Quaternion[]` | Odometry rotations (AR-local space)  |
-| `selectZeroReference`     | `(state: CombinedRootState) => LatLong \| null`       | GPS origin for coordinate conversion |
+| Symbol                    | Signature                                             | Returns                                                                            |
+| ------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `selectAlignmentMatrix`   | `(state: CombinedRootState) => Matrix4 \| null`       | 4×4 alignment matrix, or null                                                      |
+| `selectGpsPositions`      | `(state: CombinedRootState) => readonly GpsPoint[]`   | Recorded GPS positions with metadata                                               |
+| `selectOdometryPositions` | `(state: CombinedRootState) => readonly Vector3[]`    | Odometry positions (AR-local space), revisit-corrected as the alignment reads them |
+| `selectOdometryRotations` | `(state: CombinedRootState) => readonly Quaternion[]` | Odometry rotations (AR-local space)                                                |
+| `selectZeroReference`     | `(state: CombinedRootState) => LatLong \| null`       | GPS origin for coordinate conversion                                               |
 
 `selectFrameTilesInWebXR` uses `state.gpsData` as the input dependency for `createSelector` memoization. If the `gpsData` reference hasn't changed between calls, the cached (mapped) array is returned without re-evaluating. The other selectors read one property and need no memo (removed 2026-09-04, simplify loop: a memo over a property read added a cache and a "memoized" label, not stability).
 
@@ -33,7 +33,11 @@ const matrix = selectAlignmentMatrix(store.getState()); // Matrix4 | null
 const positions = selectGpsPositions(store.getState()); // readonly GpsPoint[]
 ```
 
+`selectOdometryPositions` returns the library's `getCorrectedOdometryPositions`: the recorded positions moved by the revisit correction while the library's revisit alignment switch is on, else the stored array itself (memoised by the library, so reference-stable). It falls back to the stored array when the library throws (licence not activated), and to the stable empty array without events.
+
 ## Tests
+
+`corrected-odometry.test.ts`: with the switch on and a correction, `selectOdometryPositions` is the corrected odometry; with it off, the stored array.
 
 Covered by `app-selectors.test.ts` (13 test cases):
 
