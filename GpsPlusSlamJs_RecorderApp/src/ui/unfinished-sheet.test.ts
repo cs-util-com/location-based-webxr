@@ -174,6 +174,30 @@ describe('unfinished sheet view', () => {
     expect(t.r.sheet.classList.contains('hidden')).toBe(false);
   });
 
+  // Why this test matters: the view reads the store's unfinishedSheet slice
+  // on every draw. A store without it must be refused by the type checker
+  // where it is wired, not drawn as an empty sheet that never blocks Enter
+  // AR. The directive below fails the test typecheck if that store is
+  // accepted; the call is never run.
+  it('refuses a store without the sheet slice at compile time', () => {
+    const bare = configureStore({
+      reducer: {
+        routing: routingReducer,
+        recordingCounter: recordingCounterReducer,
+      },
+    });
+    const wire = () =>
+      wireUnfinishedSheet(
+        // @ts-expect-error the store has no unfinishedSheet slice
+        bare,
+        roots(),
+        fakeActions(),
+        vi.fn(),
+        selectStartBlock
+      );
+    expect(wire).toBeTypeOf('function');
+  });
+
   // Why this test matters: a load counts every recording folder in the
   // browser storage; a recording that starts away from the setup screen
   // (Start, in AR) must not pay for it, and loads once it shows the setup

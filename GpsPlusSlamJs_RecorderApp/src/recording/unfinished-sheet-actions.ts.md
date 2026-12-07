@@ -65,12 +65,13 @@ A cancel or a failure never changes the zip on the phone, and its notice says so
   - `closeDialog()`.
   - `close()`: "Continue to setup", once every card is decided.
 - `ZIP_UNCHANGED`: the sentence every cancel and failure ends with.
+- `UnfinishedSheetStore`: the store these actions and the view (`ui/unfinished-sheet.ts`) share: `dispatch`, `subscribe`, and a `getState()` that holds the `unfinishedSheet` slice, the `recordingCounter` and, optionally, `routing`. A store without the slice or the counter fails to compile where it is handed over, not at the first load or draw.
 
 ## Dependencies
 
 All IO is injected (`UnfinishedSheetDeps`):
 
-- the store;
+- the store (`getStore`, an `UnfinishedSheetStore`);
 - `load` and `release` (`unfinished-recordings-app.ts`);
 - `complete` (`complete-zip.ts`);
 - `openRecording` and `countFolder` (`measureFolder`);

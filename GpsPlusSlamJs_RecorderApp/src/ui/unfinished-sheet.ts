@@ -27,11 +27,11 @@ import {
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
-import {
-  followRecordings,
-  type CountedStore,
-} from '../state/recording-counter';
-import type { UnfinishedSheetActions } from '../recording/unfinished-sheet-actions';
+import { followRecordings } from '../state/recording-counter';
+import type {
+  UnfinishedSheetActions,
+  UnfinishedSheetStore,
+} from '../recording/unfinished-sheet-actions';
 import {
   ZIP_NAME_HINT_REASON,
   zipNameHintForSession,
@@ -1143,14 +1143,11 @@ function handleSheetClick(
 }
 
 /** The slice and the screen of a store. */
-function readSheet(store: SheetStore): {
+function readSheet(store: UnfinishedSheetStore): {
   s: UnfinishedSheetState;
   screen: string;
 } {
-  const root = store.getState() as {
-    unfinishedSheet?: UnfinishedSheetState;
-    routing?: { currentScreen: string };
-  };
+  const root = store.getState();
   return {
     s: selectUnfinishedSheet(root),
     screen: root.routing?.currentScreen ?? 'setup',
@@ -1183,11 +1180,6 @@ function drawSheet(
   else roots.sheet.replaceChildren();
 }
 
-interface SheetStore {
-  getState(): unknown;
-  subscribe(listener: () => void): () => void;
-}
-
 /**
  * Draw the sheet from the store and follow every new recording (the store
  * reset); each recording loads the list once, when the store first shows
@@ -1196,7 +1188,7 @@ interface SheetStore {
  * once does not need). `onBlocking` hears
  * why the next recording must wait, after each change.
  */
-export function wireUnfinishedSheet<T extends SheetStore & CountedStore>(
+export function wireUnfinishedSheet<T extends UnfinishedSheetStore>(
   liveStore: T,
   roots: UnfinishedSheetRoots,
   actions: UnfinishedSheetActions,
@@ -1206,9 +1198,7 @@ export function wireUnfinishedSheet<T extends SheetStore & CountedStore>(
   const onClick = (e: Event): void => handleSheetClick(e.target, actions);
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
-    const d = selectUnfinishedSheet(
-      liveStore.getState() as { unfinishedSheet?: UnfinishedSheetState }
-    ).dialog;
+    const d = selectUnfinishedSheet(liveStore.getState()).dialog;
     // Escape leaves a dialog; the blocking sheet itself stays.
     if (d?.kind === 'guide') actions.closeGuide();
     else if (d?.kind === 'loss') actions.closeDialog();

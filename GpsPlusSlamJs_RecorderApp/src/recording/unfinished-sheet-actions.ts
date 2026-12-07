@@ -57,7 +57,10 @@ import {
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
-import { selectRecordingCounter } from '../state/recording-counter';
+import {
+  selectRecordingCounter,
+  type RecordingCounterState,
+} from '../state/recording-counter';
 import type { SessionFolderRef } from '../storage/session-folders';
 import type {
   CompleteOutcome,
@@ -130,11 +133,21 @@ export const RECHECK_TIMEOUT_MS = 20_000;
 export const ZIP_UNCHANGED =
   'The zip on your phone is unchanged, no worse than before.';
 
-interface SheetStore {
+/**
+ * The store the sheet's actions and its view (`wireUnfinishedSheet`) share:
+ * the sheet's slice, the recording counter that `refresh` and the view's
+ * per-recording reset follow, and the screen the view shows the sheet on.
+ * A store without the slice or the counter is refused where it is handed
+ * over, rather than read as an empty sheet at the first draw or load.
+ */
+export interface UnfinishedSheetStore {
   dispatch(action: { type: string }): unknown;
-  /** `refresh` reads the recording counter: a store without it is refused
-   *  here rather than at the first load. */
-  getState(): Parameters<typeof selectRecordingCounter>[0];
+  getState(): {
+    readonly unfinishedSheet: UnfinishedSheetState;
+    readonly recordingCounter: RecordingCounterState;
+    readonly routing?: { readonly currentScreen: string };
+  };
+  subscribe(listener: () => void): () => void;
 }
 
 /** A recording's folders, as a completion needs them. */
@@ -157,7 +170,7 @@ interface SheetPickerWindow extends SavePickerWindow {
 }
 
 export interface UnfinishedSheetDeps {
-  readonly getStore: () => SheetStore;
+  readonly getStore: () => UnfinishedSheetStore;
   readonly load: () => Promise<UnfinishedRecordings>;
   readonly release: (
     ref: SessionFolderRef,
@@ -412,9 +425,7 @@ export function createUnfinishedSheetActions(
   deps: UnfinishedSheetDeps
 ): UnfinishedSheetActions {
   const state = (): UnfinishedSheetState =>
-    selectUnfinishedSheet(
-      deps.getStore().getState() as Parameters<typeof selectUnfinishedSheet>[0]
-    );
+    selectUnfinishedSheet(deps.getStore().getState());
   const cardOf = (key: string) => state().cards.find((c) => c.key === key);
   /** The kept file handles, recalled when the guide opens, so the click
    *  that follows reaches the picker without waiting on IndexedDB (the
