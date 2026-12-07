@@ -4,9 +4,9 @@
  * `ArCursorOnDepthSurface.cs`: refreshed by `wireOccupancyGridSubscribers` at
  * the depth-sample interval (`depth.intervalMs`; was a fixed ~1 Hz before Issue
  * A), drawing all occupied cells when under the instance cap and, above it, the
- * cells nearest the viewer when a pose is supplied; otherwise a
- * random subset (the original "randomly picking points every second" behavior;
- * no geometry-shader point billboard is ported, WebGL has none).
+ * cells nearest the viewer when a pose is supplied; otherwise a random subset
+ * (the original "randomly picking points every second" behavior; no
+ * geometry-shader point billboard is ported, WebGL has none).
  *
  * Coloring: height-based per-instance color (HSL ramp over the cell's Y) until
  * per-point RGB capture lands.
@@ -14,10 +14,10 @@
  * Coordinate space: the grid's cells are **raw WebXR** coordinates, but the
  * AR-space node (`arWorldGroup`) they must ride lives in AR-odometry NUE. The
  * mesh therefore carries the constant `WEBXR_TO_NUE` basis change as its own
- * local matrix, the same role `basisChangeNode` plays for the camera, so
- * every cube's world pose follows the camera's `alignment × WEBXR_TO_NUE`
- * chain. Parenting the mesh at the scene root instead leaves the cubes
- * axis-swapped and unaligned.
+ * local matrix, the same role `basisChangeNode` plays for the camera, so every
+ * cube's world pose follows the camera's `alignment × WEBXR_TO_NUE` chain.
+ * Parenting the mesh at the scene root instead leaves the cubes axis-swapped
+ * and unaligned.
  *
  * The parent node is injected explicitly (no `getArWorldGroup()` call)
  * so the class stays unit-testable — same P3 rule as

@@ -14,7 +14,7 @@
  * flipped**. We therefore ask the browser for a pre-flipped bitmap via `{
  * imageOrientation: 'flipY' }` and set `texture.flipY = false` so three.js does
  * not also try (and only warn); the bitmap is already correctly oriented. The
- * geometry/basis path is proven flip-free (see the D2 elimination test in
+ * geometry/basis path is proven flip-free (see the geometry-elimination test in
  * `frame-tile-visualizer.test.ts`), so this decode-time flip is the complete
  * fix.
  *

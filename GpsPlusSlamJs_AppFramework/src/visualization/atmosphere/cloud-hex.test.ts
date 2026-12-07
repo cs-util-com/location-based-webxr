@@ -317,8 +317,8 @@ describe('CLOUD_HEX_GLSL', () => {
   // The shader twin cannot run here (no WebGL): its readback against
   // hexTiledSample is the browser check. What a string can hold: one guarded
   // copy, the TS twin's constants, three reads per variant (with explicit
-  // gradients or levels, never implicit), and the uint
-  // hash (never fract(sin), which differs by GPU).
+  // gradients or levels, never implicit), and the uint hash (never fract(sin),
+  // which differs by GPU).
   it('carries the lattice of the twin and reads explicitly', () => {
     expect(CLOUD_HEX_GLSL).toContain('#ifndef ATM_CLOUD_HEX_GLSL');
     expect(CLOUD_HEX_GLSL).toContain('const int ATM_HEX_ROWS = 30;');

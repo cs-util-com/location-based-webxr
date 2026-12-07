@@ -1052,12 +1052,11 @@ describe('SkyAtmosphere.cloudTransmittanceToward (round-3 DEC-FB3-7)', () => {
     expect(Math.min(...values)).toBeLessThan(0.9);
   });
 
-  // WHY: at a 5° sun the column toward the sun is
-  // read ~22 km out, past the slab's 21 km far fade, where the sky draws no
-  // cloud. The view-weighted value (the whole-scene sun-light dimming, which
-  // follows what the camera sees) must then read 1 in the slab, although the
-  // unweighted column is thick. The ground shadows do NOT use this weight
-  // (cloudShadowToward).
+  // WHY: at a 5° sun the column toward the sun is read ~22 km out, past the
+  // slab's 21 km far fade, where the sky draws no cloud. The view-weighted
+  // value (the whole-scene sun-light dimming, which follows what the camera
+  // sees) must then read 1 in the slab, although the unweighted column is
+  // thick. The ground shadows do NOT use this weight (cloudShadowToward).
   it('sees no cloud where the sky draws none (a low sun in the slab mode)', () => {
     const { atmosphere } = setup();
     const el = (5 * Math.PI) / 180;

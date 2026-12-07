@@ -31,8 +31,8 @@ const log = createLogger('GpsEventVisualizer');
  * while the ref-point marker spheres grow (×2), so the marker the user cares
  * about stands out. This is a framework-level constant rendered in BOTH live
  * recording and replay, so replays of older recordings also show the smaller
- * debug spheres, intended and accepted; a plain constant
- * change is correct (no live-vs-replay flag).
+ * debug spheres, intended and accepted; a plain constant change is correct (no
+ * live-vs-replay flag).
  */
 const GPS_MARKER_RADIUS = 0.04;
 

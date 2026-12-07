@@ -29,9 +29,9 @@ commit gate is not its own: the anchor is a position member of its
 its target lands. Floor-Y correction is not implemented. The `floorY`,
 `angleThresholdInDegrees` and `heightAboveGround` options that used to be
 accepted for it were never read and were removed 2026-09-04 (simplify loop; a
-MAJOR by semver, shipped in 1.24.0 as a MINOR, in lock-step
-with `gps-plus-slam-js` 1.24.0): an accepted-but-ignored option is a promise the
-code does not keep, and no consumer passed any of the three.
+MAJOR by semver, shipped in 1.24.0 as a MINOR, in lock-step with
+`gps-plus-slam-js` 1.24.0): an accepted-but-ignored option is a promise the code
+does not keep, and no consumer passed any of the three.
 
 ## Public API
 

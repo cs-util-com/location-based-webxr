@@ -274,8 +274,8 @@ describe('OcclusionMesh', () => {
    * occlusion invariant: the invisible depth-only mesh (colorWrite:false /
    * depthWrite:true / renderOrder −1) is never modified, so occlusion is
    * identical no matter which debug skin is showing. Normals are only computed
-   * for the matcap-based styles, a pure wireframe (like 'off') keeps the
-   * remesh path cheap.
+   * for the matcap-based styles, a pure wireframe (like 'off') keeps the remesh
+   * path cheap.
    */
   describe('setDebugStyle', () => {
     it("'matcap' adds only the shaded matcap skin; depth mesh untouched", () => {

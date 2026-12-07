@@ -123,11 +123,11 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   misspelling, the first cut's `forward`) is refused (`RangeError` before any
   change). No knob re-bakes: the bake has no disc, and its own lobes are zero,
   so the glow never reaches the scene's image-based light (in the bake it had
-  lit the ground +17 levels at noon). The other
-  uniforms are shared with the bake, the sheet and the slab. The disc reads the
-  REAL threshold in every mode (`atmCloudSunThreshold`, the same object as the
-  bake's) and the visible sky's own `atmCloudAnchored` (0 in dome mode, 1 in
-  sheet and slab mode; the bake keeps 0).
+  lit the ground +17 levels at noon). The other uniforms are shared with the
+  bake, the sheet and the slab. The disc reads the REAL threshold in every mode
+  (`atmCloudSunThreshold`, the same object as the bake's) and the visible sky's
+  own `atmCloudAnchored` (0 in dome mode, 1 in sheet and slab mode; the bake
+  keeps 0).
 - `cloudTransmittanceToward([x, y, z], viewer = point)`: the share of the
   sun reaching a world point through the clouds the sky draws for a camera
   at `viewer`: the column model on the CPU
@@ -208,17 +208,17 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   surface; a test pins the fix.
 - **The bake carries `ENVIRONMENT_BAKE_GAIN` (1024) and neither the exposure nor
   `sunIntensity`**; `environmentIntensity` is `sunIntensity × exposure ÷ gain`,
-  so the gain's half-float window holds for any intensity
-  and a lit surface receives bake × intensity = `radianceToScene`. **The
-  environment texture is therefore in gain units**: three applies
-  `environmentIntensity` only to Standard, Lambert and Phong materials with no
-  `envMap` of their own, so a consumer that uses the texture directly (a
-  `material.envMap`, a `scene.background`) would render it 1024× too bright. No
-  such consumer exists today. Why the gain: exposure-free twilight values
-  (6.8e-6 at −6°) sit below the smallest normal half float (6.1e-5), which a GPU
-  may flush to zero in the half-float cube. Measured headroom: 113× above that
-  at −6°, 52× below `ATMOSPHERE_MAX_SCENE_RADIANCE` for the glow next to a 10°
-  sun; any gain from ~36 to ~53 000 passes both.
+  so the gain's half-float window holds for any intensity and a lit surface
+  receives bake × intensity = `radianceToScene`. **The environment texture is
+  therefore in gain units**: three applies `environmentIntensity` only to
+  Standard, Lambert and Phong materials with no `envMap` of their own, so a
+  consumer that uses the texture directly (a `material.envMap`, a
+  `scene.background`) would render it 1024× too bright. No such consumer exists
+  today. Why the gain: exposure-free twilight values (6.8e-6 at −6°) sit below
+  the smallest normal half float (6.1e-5), which a GPU may flush to zero in the
+  half-float cube. Measured headroom: 113× above that at −6°, 52× below
+  `ATMOSPHERE_MAX_SCENE_RADIANCE` for the glow next to a 10° sun; any gain from
+  ~36 to ~53 000 passes both.
 - **A failed sky-view readback** takes the sky illuminance from
   `skyIlluminanceCpu` (the fallback sky's estimate) for a sun no lower than
   −6°, so the exposure is right at every sun down to civil dusk and held at

@@ -234,10 +234,9 @@ export function cloudSlabInterval(
 /**
  * How far the camera's spacing has turned from quadratic (0) to uniform (1): 0
  * up to the top, 1 from `uniformBlendM` above it, a smoothstep between.
- * Quadratic from below and inside is a recorded decision (it crowds the steps
- * at the flat base, or at the camera); from above every ray crosses the whole
- * slab and uniform steps measured better at every view. GLSL twin: `share` in
- * the march.
+ * Quadratic from below and inside crowds the steps at the flat base, or at the
+ * camera; from above every ray crosses the whole slab and uniform steps
+ * measured better at every view. GLSL twin: `share` in the march.
  */
 export function cloudSlabUniformShare(cameraY: number): number {
   const { topM, uniformBlendM } = CLOUD_SLAB;

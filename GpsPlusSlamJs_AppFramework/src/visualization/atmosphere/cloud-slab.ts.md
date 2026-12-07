@@ -87,7 +87,7 @@ it only in `cloudMode: 'slab'`.
 - **The coverage map and the disc**, both opt-in by defines, so without them the
   slab is today's (a test pins the march unchanged under a constant threshold).
   The shared rule, its helpers and its GLSL live in
-  [`cloud-coverage.ts.md`](cloud-coverage.ts.md) (the shadow uses the same, C3):
+  [`cloud-coverage.ts.md`](cloud-coverage.ts.md) (the shadow uses the same):
   - `cloudSlabMarch`'s `thresholdAt(xM, zM)`: the threshold read at each
     node (both ends of a segment), the twin of the shader's
     `atmCloudThresholdAt`. A camera inside its own disc carries a sliver of
@@ -149,11 +149,11 @@ it only in `cloudMode: 'slab'`.
   them**: per segment the part under that top (the secant step), its exact
   height integral, and the light integrated over it in closed form. From above
   one sun reach per slice drew contour layers where a cloud top crossed a slice
-  (a field report); measured at 8 steps the new march has 4-23x less layer
-  bias than the old one from above at steep views; at 16 it stays within 1.15x
-  of the old 16 from below and inside. The gate holds these claims on eight of
-  the 31 measured poses (four of the ten from above, four of the 21 from below
-  and inside). Whoever changes the march or the slab shader runs all 31:
+  (a field report); measured at 8 steps the new march has 4-23x less layer bias
+  than the old one from above at steep views; at 16 it stays within 1.15x of the
+  old 16 from below and inside. The gate holds these claims on eight of the 31
+  measured poses (four of the ten from above, four of the 21 from below and
+  inside). Whoever changes the march or the slab shader runs all 31:
   `CLOUD_SLAB_FULL_GRID=1 pnpm run test:unit
 src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
 - **A static per-pixel jitter** (interleaved gradient noise) moves the
@@ -163,10 +163,9 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
   the bounds": the nodes are now the bounds.) A fixed placement drew the far
   deck as terraced bands at level rays; jittered nodes also measured less
   bias than nodes at the step bounds at every view.
-- **Spacing:** quadratic below and inside (crowding at the base or the
-  camera, a recorded decision), uniform above the top (every ray crosses the
-  whole slab), a smoothstep over `uniformBlendM` between, so the camera
-  crossing the top does not jump (E7).
+- **Spacing:** quadratic below and inside (crowding at the base or the camera),
+  uniform above the top (every ray crosses the whole slab), a smoothstep over
+  `uniformBlendM` between, so the camera crossing the top does not jump.
 - **The in-segment light has no positive exponent** (e^|x| would reach e^20
   from below, where the reach grows faster than the view dims), and runs in
   highp: near x = 0 it cancels, and the series takes over below

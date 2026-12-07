@@ -436,11 +436,11 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * knowing the AR↔NUE transform).
    */
   // Target cache: the geo trig + 4×4 inversion below depend only on (zeroRef,
-  // alignmentMatrix, gpsPoint), all ~1 Hz reference identities, yet used to
-  // be recomputed every XR frame per anchor. `scratchTarget` keeps the last
+  // alignmentMatrix, gpsPoint), all ~1 Hz reference identities, yet used to be
+  // recomputed every XR frame per anchor. `scratchTarget` keeps the last
   // computed AR-local target while all three references are unchanged. (The
-  // declared-but- never-wired `targetPosRefreshRateInSec` option was removed in
-  // favour of this reference-keyed cache, no timer needed.)
+  // declared-but-never-wired `targetPosRefreshRateInSec` option was removed in
+  // favour of this reference-keyed cache; no timer is needed.)
   let lastTargetZeroRef: unknown = null;
   let lastTargetAlignmentRef: unknown = null;
   let lastTargetGpsPointRef: unknown = null;

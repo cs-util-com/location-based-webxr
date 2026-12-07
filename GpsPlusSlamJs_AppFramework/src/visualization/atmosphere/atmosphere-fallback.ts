@@ -1,7 +1,7 @@
 /**
  * The CPU fallback sky: the colours a device WITHOUT float render targets gets
- * instead of `SkyAtmosphere`: a zenith, a horizon, a lit-ground colour, the
- * sun light and the exposure, all from the same physical model and on the same
+ * instead of `SkyAtmosphere`: a zenith, a horizon, a lit-ground colour, the sun
+ * light and the exposure, all from the same physical model and on the same
  * scale, so a caller can paint a background, a fog colour and a
  * `HemisphereLight` that agree with what the full sky would have shown.
  *

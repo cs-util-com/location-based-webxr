@@ -1,11 +1,12 @@
 /**
- * Why this file matters: the volumetric clouds read as "carpet tiles that
- * are all identical", and a repeating pattern must never be recognisable. The live noise evaluates the clouds' value-noise fBm
- * per octave, each octave with its own rotation, lacunarity and anchor, from a
- * 1,024^2 lattice. These tests hold the parts a later change could quietly
- * break: the lattice, the octaves' periods, the anchoring that keeps the
- * shader's numbers small, the anti-aliasing fade, the cover's threshold table
- * and the shader text that mirrors the CPU twin.
+ * Why this file matters: the volumetric clouds read as "carpet tiles that are
+ * all identical", and a repeating pattern must never be recognisable. The live
+ * noise evaluates the clouds' value-noise fBm per octave, each octave with its
+ * own rotation, lacunarity and anchor, from a 1,024^2 lattice. These tests hold
+ * the parts a later change could quietly break: the lattice, the octaves'
+ * periods, the anchoring that keeps the shader's numbers small, the
+ * anti-aliasing fade, the cover's threshold table and the shader text that
+ * mirrors the CPU twin.
  */
 import { describe, expect, it } from 'vitest';
 

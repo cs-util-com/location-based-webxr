@@ -259,9 +259,9 @@ describe('cloudSlabInterval', () => {
 });
 
 describe('cloudSlabNodes', () => {
-  // WHY: uniform steps over 21 km put one or two samples where a
-  // camera is looking; quadratic ones crowd at the entry. Quadratic stays the
-  // spacing from below and inside.
+  // WHY: uniform steps over 21 km put one or two samples where a camera is
+  // looking; quadratic ones crowd at the entry. Quadratic stays the spacing
+  // from below and inside.
   it('crowds quadratically at the entry and tiles the interval exactly', () => {
     for (const n of CLOUD_SLAB_STEPS) {
       const L = 21_000;
@@ -306,9 +306,9 @@ describe('cloudSlabNodes', () => {
 });
 
 describe('cloudSlabUniformShare', () => {
-  // WHY: the spacing turns uniform only ABOVE the slab (quadratic from below is
-  // a recorded decision), and the turn is continuous, so the globe descent
-  // crossing the top does not jump.
+  // WHY: the spacing turns uniform only ABOVE the slab (quadratic from below
+  // crowds the steps at the base), and the turn is continuous, so the globe
+  // descent crossing the top does not jump.
   it('is 0 up to the top, 1 from the blend height above it, and continuous', () => {
     expect(S.uniformBlendM).toBeGreaterThan(0);
     expect(cloudSlabUniformShare(18)).toBe(0);
@@ -1791,8 +1791,8 @@ describe('the coverage map and the disc', () => {
 // WHY: the slab's reach was fixed at the look-dev page's 21 km (its far plane
 // is 30 km), so in the globe, where the camera looks out over a deck hundreds
 // of km wide, the volume ended 21 km from the camera and most of the horizon
-// had none. The reach is now a setting, its
-// default the old constants, so the look-dev page draws exactly what it drew.
+// had none. The reach is now a setting, its default the old constants, so the
+// look-dev page draws exactly what it drew.
 describe('the reach', () => {
   const wide = { farStartM: 60_000, farEndM: 80_000 };
 
