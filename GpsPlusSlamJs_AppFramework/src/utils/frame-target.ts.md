@@ -3,9 +3,11 @@
 ## Purpose
 
 The frame target, checked from a run's exact threshold counts: in a warm run of
-the scripted zoom on the measurement phone (the phone the globe's dropped
-frames were measured on), no frame over 50 ms and at most 5 over 33 ms; "a
-handful" also reported at 3 and 10.
+the scripted zoom on a phone, no frame over 50 ms and at most 5 over 33 ms;
+"a handful" is set to 5 and also reported at 3 and 10, so a run shows how
+close it is to the line. At 60 Hz, 33 ms is about two refresh periods (one
+dropped frame) and 50 ms about three (two dropped in a row, a visible
+stutter); 5 allows a handful of single drops per run.
 
 ## Public API
 

@@ -8,9 +8,10 @@ import { decodeBase32Up, encodeBase32Up } from './base32up';
  * string is longer than base64url's (5 bits per character against 6), but
  * alphanumeric mode packs it into fewer bits than byte mode packs base64url,
  * so the hypothesis is that it needs a lower QR version than base64url once
- * the whole URL stays in alphanumeric mode; the uppercase `/S/<BASE32>` path
- * form of `qr-payload-benchmark.test.ts` is where that is measured. Vectors
- * are RFC 4648 §10 with padding stripped.
+ * the whole URL stays in alphanumeric mode. It is measured in the table of
+ * `qr-payload-benchmark.test.ts` as `A6-32/d+d` (the uppercase `/S/<BASE32>`
+ * path form) against `A4+A2`, both with dictionary and deflate. Vectors are
+ * RFC 4648 §10 with padding stripped.
  */
 describe('base32up', () => {
   const VECTORS: readonly [string, string][] = [

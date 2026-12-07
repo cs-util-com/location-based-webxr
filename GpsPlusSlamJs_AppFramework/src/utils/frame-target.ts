@@ -14,9 +14,10 @@ export interface FrameTarget {
 }
 
 /**
- * In a warm run of the scripted zoom on the measurement phone (the phone the
- * globe's dropped frames were measured on), no frame over 50 ms and at most 5
- * over 33 ms.
+ * In a warm run of the scripted zoom on a phone, no frame over 50 ms and at
+ * most 5 over 33 ms. At 60 Hz, 33 ms is about two refresh periods (one
+ * dropped frame) and 50 ms about three (two dropped in a row, a visible
+ * stutter); 5 allows a handful of single drops per run.
  */
 export const FRAME_TARGET: FrameTarget = {
   hardMs: 50,
@@ -24,7 +25,10 @@ export const FRAME_TARGET: FrameTarget = {
   softAllowed: 5,
 };
 
-/** "A handful" is decided at 5 and also reported at 3 and 10. */
+/**
+ * "A handful" is set to 5 and also reported at 3 and 10, so a run shows how
+ * close it is to the line.
+ */
 export const FRAME_TARGET_HANDFULS: readonly number[] = [3, 5, 10];
 
 export interface FrameTargetVerdict {
