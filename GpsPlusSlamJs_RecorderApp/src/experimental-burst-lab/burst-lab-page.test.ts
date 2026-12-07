@@ -19,7 +19,7 @@ const markup = readFileSync(
 beforeEach(() => {
   const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(markup)?.[1] ?? '';
   document.body.innerHTML = body.replace(/<script[\s\S]*?<\/script>/gi, '');
-  // jsdom has no 2D canvas; the page must cope with that.
+  // jsdom has no 2D canvas; a test that draws stubs one.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 

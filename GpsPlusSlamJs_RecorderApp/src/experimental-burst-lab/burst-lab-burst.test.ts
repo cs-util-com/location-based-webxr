@@ -204,16 +204,28 @@ describe('the lab memory budget', () => {
     expect(over).toEqual(['8/768/2x', '16/768/1x', '16/768/2x']);
   });
 
-  // Why this test matters: the model is what the cap trusts; it counts the
-  // float burst and luma per frame pixel and the drizzle buffers per
-  // output pixel, which the measured peaks track within about 40 MB.
+  // Why this test matters: the cap trusts this model, so it pins which
+  // buffers the model counts: a float32 RGB frame and its float32 luma per
+  // burst pixel, and per output pixel the drizzle's float64 RGB sums, its
+  // float32 weight, the float32 RGB bicubic fill and the float32 RGB
+  // output. A buffer added to or dropped from the merge must change this.
   it('counts the burst and the drizzle buffers', () => {
+    const rgbF32 = 3 * 4;
+    const lumaF32 = 4;
+    const perBurstPixel = rgbF32 + lumaF32;
+    const sumsF64 = 3 * 8;
+    const weightF32 = 4;
+    const bicubicFill = rgbF32;
+    const output = rgbF32;
+    const perOutputPixel = sumsF64 + weightF32 + bicubicFill + output;
+    expect([perBurstPixel, perOutputPixel]).toEqual([16, 52]);
+
     const c = 768;
     expect(labMergeBytes({ frames: 16, cropSize: c, scale: 2 })).toBe(
-      16 * c * c * 16 + 2 * c * (2 * c) * 52
+      16 * c * c * perBurstPixel + 2 * c * (2 * c) * perOutputPixel
     );
     expect(labMergeBytes({ frames: 8, cropSize: 512, scale: 1 })).toBe(
-      8 * 512 * 512 * 16 + 512 * 512 * 52
+      8 * 512 * 512 * perBurstPixel + 512 * 512 * perOutputPixel
     );
   });
 });
