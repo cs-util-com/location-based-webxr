@@ -40,8 +40,9 @@ import {
   type PoiModel,
   type PoiPlacement,
 } from "osm-h3";
-// The buildings', trees' and roads' three.js objects, and
-// the geometry wrapper every layer here shares, come from the library: the globe draws the same city.
+// The buildings', trees' and roads' three.js objects, and the geometry wrapper
+// every layer here shares, come from the library: the globe draws the same
+// city.
 import {
   buildingObjects,
   geometryFrom,
@@ -193,8 +194,8 @@ export interface MeshLayerContext {
    */
   readonly drawnHostLayers: ReadonlySet<PoiHostLayer>;
   /**
-   * The landuse plates' colour, `0xrrggbb`: the scheme of the mesh being drawn. Absent means
-   * {@link PLATE_COLOUR}, today's.
+   * The landuse plates' colour, `0xrrggbb`: the scheme of the mesh being
+   * drawn. Absent means {@link PLATE_COLOUR}, today's.
    */
   readonly plateColour?: number;
   /**

@@ -42,8 +42,8 @@ structured experiment.
 ## How this file ends
 
 When a preset wins it becomes the default and the losing branches are deleted in
-the same commit as the decision. **That waits for a wider heat radius**,
-because the opacity and fog axes are both premised on the wider heat radius.
+the same commit as the decision. **That waits for the heat radius to widen**,
+because the opacity and fog axes are both premised on it.
 
 ## Tests
 

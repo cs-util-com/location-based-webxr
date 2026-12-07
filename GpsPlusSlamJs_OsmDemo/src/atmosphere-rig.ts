@@ -12,8 +12,8 @@
  *
  * WHAT IT REPLACES AND WHY. `sky-rig.ts` drew three's Preetham `Sky` into a
  * PMREM. Above ~20° of sun its disc overflowed the half-float environment map
- * and every standard material rendered black, and its fog colour was a constant that matched the sky at one
- * time of day. Both are gone with it.
+ * and every standard material rendered black, and its fog colour was a
+ * constant that matched the sky at one time of day. Both are gone with it.
  *
  * THE FALLBACK. A device without float render targets cannot run
  * `SkyAtmosphere`; it gets `fallbackSky`'s CPU colours instead: a gradient
@@ -60,9 +60,9 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
 
 /**
  * EV added to the sky's auto-exposure for the natural light (sky, sun,
- * environment). −2.75 under Khronos Neutral: this is a DATA view, where
- * the heat ramp must stay the loudest thing on screen, but a darker backdrop ALWAYS raises that
- * margin, so the EV is bounded from both sides:
+ * environment). −2.75 under Khronos Neutral: this is a DATA view, where the
+ * heat ramp must stay the loudest thing on screen, but a darker backdrop
+ * ALWAYS raises that margin, so the EV is bounded from both sides:
  * - the heat grid's margin (bound 5; plain / default ground, 7 e2e sun
  *   points; the JUNE noon, the highest sun, always binds):
  *   −2 EV 4.93 (FAILS), −2.75 5.70 (114 %), −3.25 6.08, −3.75 6.78,
@@ -75,8 +75,8 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  *   renders a grey below 0.08 as 6.25x²).
  * −2.75 is the brightest EV that passes the margin bound, with the lit city
  * about 25 % darker than the approved look; the e2e sweep holds the lit city
- * to at least half that look at every sun point. A 150 % margin
- * could only be met by blacking out the city (−4.5), so it is not applied.
+ * to at least half that look at every sun point. A 150 % margin could only be
+ * met by blacking out the city (−4.5), so it is not applied and stays open.
  *
  * UNDER ACES (the grade until M3; e2e `heat ramp stays the loudest thing`,
  * 2026-09-23), the
@@ -93,10 +93,10 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  * of the bound at every sun the old day reached.
  *
  * −3.15 is the shipped pick from the light dialog, shipped with
- * {@link NATURAL_LIGHT_ADAPTATION},
- * {@link BUILDING_SKY_LIGHT} and {@link NOON_SURFACE_GAIN}; the four were
- * measured together at every sun point (lowest margin 6.08, the
- * 3.6° morning 17.6 against its lit-city floor of 16.8).
+ * {@link NATURAL_LIGHT_ADAPTATION}, {@link BUILDING_SKY_LIGHT} and
+ * {@link NOON_SURFACE_GAIN}; the four were measured together at every sun
+ * point (lowest margin 6.08, the 3.6° morning 17.6 against its lit-city floor
+ * of 16.8).
  */
 export const NATURAL_LIGHT_COMPENSATION_EV = -3.15;
 

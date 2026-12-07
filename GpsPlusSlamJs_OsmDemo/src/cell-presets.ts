@@ -20,8 +20,8 @@
  *
  * WHEN THIS FILE GOES AWAY (DEC-R6-22). When a preset wins it becomes the
  * default and the losing branches are deleted in the same commit as the
- * decision. **That waits for a wider heat radius**, because two of the axes
- * are premised on the wider heat radius: the opacity trade is only bearable
+ * decision. **That waits for the heat radius to widen**, because two of the
+ * axes are premised on it: the opacity trade is only bearable
  * because the grid covers a ~326 m disc today, and `fog: false` is a no-op until
  * the cells reach far enough for haze to touch them.
  *

@@ -108,14 +108,15 @@ export interface TransferableMesh {
   readonly roads: readonly MeshChunk[];
   readonly roadCount: number;
   /**
-   * The land-use tint over the build window: a class byte per texel plus the scheme's palette. Absent when the
-   * build had no window to paint. Cloneable: a typed array, numbers, and the
-   * palette as an array of plain objects.
+   * The land-use tint over the build window: a class byte per texel plus the
+   * scheme's palette. Absent when the build had no window to paint. Cloneable:
+   * a typed array, numbers, and the palette as an array of plain objects.
    */
   readonly groundTint?: GroundTint;
   /**
-   * The colour scheme this mesh was BUILT in: the page applies that scheme's ground, plates and trim,
-   * and the dropdown's switch ends on it. Absent means the default.
+   * The colour scheme this mesh was BUILT in: the page applies that scheme's
+   * ground, plates and trim, and the dropdown's switch ends on it. Absent
+   * means the default.
    */
   readonly colourScheme?: string;
   /**

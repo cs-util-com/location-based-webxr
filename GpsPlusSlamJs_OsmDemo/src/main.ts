@@ -400,9 +400,9 @@ async function main(): Promise<void> {
 
   // THE REAL SUN. The sun is where it really is for the map's place and a
   // date: the viewer's today by default, booting at the afternoon sun at 20°.
-  // `?date=` and `?time=` (apparent solar HH:MM) are READ-ONLY test pins, never written back, so
-  // DEC-R12-5 (no presentation state in the URL) holds; the e2e suite pins
-  // the date because the look now changes with the season.
+  // `?date=` and `?time=` (apparent solar HH:MM) are READ-ONLY test pins, never
+  // written back, so no presentation state leaks into the URL; the e2e suite
+  // pins the date because the look now changes with the season.
   //
   // THE SUN IS STORE STATE (`osm-store.ts`, `sun`): the time controls, the
   // real clock and the timelapse dispatch it; the view, the controls and the
@@ -3481,9 +3481,10 @@ async function main(): Promise<void> {
     },
   );
 
-  // THE COLOUR SCHEME'S CHANGE: an ordinary refresh rebuilds it, because the name is in the
-  // worker's build key; the link follows (the default writes nothing). A
-  // plain store subscription: the scheme lives outside the `osmView` slice.
+  // THE COLOUR SCHEME'S CHANGE: an ordinary refresh rebuilds it, because the
+  // name is in the worker's build key; the link follows (the default writes
+  // nothing). A plain store subscription: the scheme lives outside the
+  // `osmView` slice.
   // THE LINK SHOWS THE SCHEME THE PAGE SHOWS, from boot: an unknown name
   // (already reported once) or the default's own name is removed at once.
   let shownScheme = selectColourScheme(store.getState());

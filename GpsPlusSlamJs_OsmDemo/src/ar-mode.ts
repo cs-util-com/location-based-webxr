@@ -647,10 +647,11 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
       {
         tracking: {
           store: deps.store,
-          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN. The framework calls this on a `lost → tracking`
-          // transition that reset the origin; with no callback the payload is
-          // dropped and every pre-restart odometry position stays in a frame
-          // that no longer exists, so the solve mixes two incompatible frames.
+          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN. The framework
+          // calls this on a `lost → tracking` transition that reset the origin;
+          // with no callback the payload is dropped and every pre-restart
+          // odometry position stays in a frame that no longer exists, so the
+          // solve mixes two incompatible frames.
           //
           // It was harmless while no GPS events existed. It became load-bearing
           // the moment `gps-registration.ts` started feeding the coordinator,

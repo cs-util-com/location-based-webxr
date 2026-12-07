@@ -734,11 +734,12 @@ export class BuildingView {
     // PMREM above ~20° of sun and blacked out every standard material. It is
     // built below, once the sun light it drives exists.
 
-    // TONE MAPPING (Khronos Neutral, see `TONE_MAPPING`), and it is not optional alongside a scattering
-    // sky: unmapped, such a sky blows out to white, because its radiance
-    // range is far wider than the display's. It re-maps EVERY colour in the
-    // scene, which is why the e2e suite's absolute-colour assertions had to
-    // become palette-independent claims BEFORE the first grade landed.
+    // TONE MAPPING (Khronos Neutral, see `TONE_MAPPING`), and it is not
+    // optional alongside a scattering sky: unmapped, such a sky blows out to
+    // white, because its radiance range is far wider than the display's. It
+    // re-maps EVERY colour in the scene, which is why the e2e suite's
+    // absolute-colour assertions had to become palette-independent claims
+    // BEFORE the first grade landed.
     this.renderer.toneMapping = TONE_MAPPING;
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE;
 
@@ -1407,9 +1408,9 @@ export class BuildingView {
   }
 
   /**
-   * The ground's colours from a scheme: the material colour while no tint is applied (`ground`,
-   * sRGB `0xrrggbb`) and the slope treatment's four linear colours. Uniform
-   * and colour writes only, no recompile.
+   * The ground's colours from a scheme: the material colour while no tint is
+   * applied (`ground`, sRGB `0xrrggbb`) and the slope treatment's four linear
+   * colours. Uniform and colour writes only, no recompile.
    */
   setGroundColours(ground: number, slope: GroundSlopeColours): void {
     this.landUse.setGroundColour(ground);
@@ -2685,10 +2686,11 @@ export class BuildingView {
   }
 
   /**
-   * The desktop shadow COMPILE CHECK (`?shadowCheck=1`). Shadow maps on and the view's sun casting, so
-   * every lit material the demo builds compiles its shadow-map variant (three
-   * adds `USE_SHADOWMAP` to every lit program once any light casts, whatever
-   * the object's `receiveShadow`), and the tagged casters cast.
+   * The desktop shadow COMPILE CHECK (`?shadowCheck=1`). Shadow maps on and
+   * the view's sun casting, so every lit material the demo builds compiles its
+   * shadow-map variant (three adds `USE_SHADOWMAP` to every lit program once
+   * any light casts, whatever the object's `receiveShadow`), and the tagged
+   * casters cast.
    *
    * **Why it exists:** the AR sun shadow does exactly this to the same
    * materials, and no e2e can enter AR. A patched material whose chunk no

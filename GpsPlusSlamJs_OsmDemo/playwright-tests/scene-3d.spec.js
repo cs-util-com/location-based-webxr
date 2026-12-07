@@ -53,7 +53,8 @@ test.describe("the 3D view", () => {
       const canvas = page.locator("#scene canvas");
       await expect(canvas).toBeVisible();
       // THE PHYSICAL SKY, not the fallback: every lighting claim in this suite,
-      // the heat-ramp loudness margin above all, was measured under it, and the fallback is silent.
+      // the heat-ramp loudness margin above all, was measured under it, and the
+      // fallback is silent.
       await expect(page.locator("#scene")).toHaveAttribute(
         "data-sky",
         "physical",
@@ -766,10 +767,11 @@ test.describe("the 3D view", () => {
     // one of the three that leaves the view somewhere else.
     //
     // AT THE GOLDEN HOUR THE SKY ASSERTION WAS CALIBRATED AT, pinned by
-    // `?time=` since the boot moved to the 20° afternoon. Measured there at the top-left sample: 63,57,50, a pale
-    // hazy sky with a spread of 13, the same with or without clouds; the
-    // golden hour's warm sky is what the "chromatic, not a grey wash" claim
-    // below was calibrated against, so it keeps its threshold there.
+    // `?time=` since the boot moved to the 20° afternoon. Measured there at the
+    // top-left sample: 63,57,50, a pale hazy sky with a spread of 13, the same
+    // with or without clouds; the golden hour's warm sky is what the
+    // "chromatic, not a grey wash" claim below was calibrated against, so it
+    // keeps its threshold there.
     await stubNetwork(page);
     await page.goto(`${AT_FIXTURE}&time=17:36`);
     await waitForRefresh(page);
@@ -2216,8 +2218,8 @@ async function expectHeatRampLoudest(
  * changes the picture, and the default is the look that shipped.
  *
  * The last of those is what protects the default: the losing branches stay
- * alive alongside the wider heat radius, so a preset accidentally becoming the default
- * would ship an experiment, and nothing else would notice.
+ * alive until the heat radius widens, so a preset accidentally becoming the
+ * default would ship an experiment, and nothing else would notice.
  */
 async function tilePresetSteps(page) {
   // CELLS ON: they start OFF since DEC-R7b-6, and this test judges the GRID

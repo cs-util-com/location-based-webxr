@@ -431,9 +431,9 @@ function pct(share: number): string {
  * One line per pass, for the console.
  *
  * **EVERY STAGE CARRIES ITS SHARE.** A stage number without its denominator is
- * misleading - "merge is 12 ms" is
- * useless until it is "…of a 4 200 ms click" — and it is easy to emit by
- * accident. The wall clock leads for the same reason.
+ * misleading - "merge is 12 ms" is useless until it is "…of a 4 200 ms click"
+ * - and it is easy to emit by accident. The wall clock leads for the same
+ * reason.
  *
  * Zero-cost stages are dropped from the line, because on passes 2 and 3 most of
  * them are legitimately zero and printing fourteen `0 ms` entries would bury

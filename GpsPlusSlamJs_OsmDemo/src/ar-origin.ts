@@ -163,9 +163,9 @@ export interface TerrainReadoutField {
  * genuinely unknown, and publishing `false` there would raise the DEM alarm
  * during ordinary startup.
  *
- * Extracted from the `liveMeasurements` closure in `main.ts` so it can be
- * tested alongside the predicate rather than only testing the predicate in
- * isolation.
+ * Extracted from the `liveMeasurements` closure in `main.ts` so the payload
+ * path is covered too: the predicate alone was tested in isolation, and a
+ * defect in the consumer went unnoticed.
  */
 export function terrainReadout(
   field: TerrainReadoutField | undefined,

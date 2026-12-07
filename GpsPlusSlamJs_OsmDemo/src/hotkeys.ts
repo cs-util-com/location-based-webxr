@@ -3,9 +3,10 @@
  *
  * WHY IT EXISTS. Without a shared registry, multiple features needing shortcuts
  * (time of day, look presets, event clock) would add independent
- * `addEventListener` calls, giving multiple chances to claim the same key, and a duplicate is
- * SILENT — both handlers run, or one shadows the other by registration order,
- * and the symptom is "the preset key sometimes moves the sun too".
+ * `addEventListener` calls, giving multiple chances to claim the same key, and
+ * a duplicate is SILENT - both handlers run, or one shadows the other by
+ * registration order, and the symptom is "the preset key sometimes moves the
+ * sun too".
  *
  * ONE LISTENER, ONE TABLE. Registration fails loudly on a collision, which turns
  * an unattributable bug into a startup error.

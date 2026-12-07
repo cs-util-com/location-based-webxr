@@ -254,8 +254,7 @@ export interface ArMeasurements {
    * **NOT the more trustworthy of the two, and the readout must not imply it
    * is.** It inherits whatever the alignment does - `worldBaselineY` is on this
    * readout precisely because that term can visibly jump. Showing it is what
-   * makes the jump measurable; it is not
-   * a claim that it is steady.
+   * makes the jump measurable; it is not a claim that it is steady.
    *
    * Absent until an alignment exists. `ar-mode.ts` guards on the world group's
    * matrix not being identity, exactly as `worldBaselineY` and

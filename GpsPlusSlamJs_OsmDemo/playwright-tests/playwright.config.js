@@ -65,7 +65,7 @@ export default defineConfig({
   // rasterises on the CPU (SwiftShader), where extra per-fragment maths is far
   // more expensive than on the GPU this demo actually runs on. The instrument
   // that matters is the perf overlay's frame-ms readout on a real device, which
-  // is F39 and is still not taken — so the honest position is that the e2e cost
+  // is still not taken - so the honest position is that the e2e cost
   // is real, is measured, and is an upper bound rather than the answer.
   // RAISED 120 s -> 180 s ON 2026-08-03, on an owner decision, and the reason to
   // record it is that this is the SECOND raise and it is treating a symptom.
@@ -75,7 +75,7 @@ export default defineConfig({
   // standalone. Wall-clock swung 7.6 -> 9.9 -> 11.5 -> 8.4 min. Two distinct
   // failure modes appeared:
   //
-  // - The known widening race (F42) — an assertion comparing a stashed frame
+  // - The known widening race - an assertion comparing a stashed frame
   //   against a later one while the scored working set is still filling rings.
   //   A longer budget does not fix this; it only gives the widening more time
   //   to finish, which happens to make it pass more often.
@@ -85,11 +85,11 @@ export default defineConfig({
   //   anything the app asserts.
   //
   // **What this raise buys and what it hides.** It buys a gate that goes green
-  // often enough to be usable, which is why it
-  // was taken. It hides the trend: the budget went 90 -> 120 and now
-  // 120 -> 180, while the honest instrument - a frame-ms readout on a real
-  // device - has still never been taken. **If a third raise is ever proposed,
-  // that is the signal to fix the suite instead.**
+  // often enough to be usable while the model rebuild that drives this cost
+  // lands, which is why it was taken. It hides the trend: the budget went
+  // 90 -> 120 and now 120 -> 180, while the honest instrument - a frame-ms
+  // readout on a real device - has still never been taken. **If a third raise
+  // is ever proposed, that is the signal to fix the suite instead.**
   timeout: 180_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
