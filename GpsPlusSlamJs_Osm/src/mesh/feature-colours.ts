@@ -294,12 +294,13 @@ export function parseOsmColour(raw: string | undefined): Rgb | undefined {
  * — an explicit colour is a statement about THIS building, a material is a
  * statement about its construction, and a class is a statement about its use.
  *
- * A PART'S OWN TAGS WIN OVER ITS OUTLINE'S. Simple 3D Buildings lets the colour and material tags sit on
- * both, and a part that carries one is a mapper saying this part differs: the
- * copper spire on a stone tower. Only when the part says nothing does it take
- * its outline's colour, which keeps an untagged cathedral one colour rather
- * than striped by whichever part happened to carry a tag. The class is always
- * the outline's: `building:part=*` describes the shape, not the use.
+ * A PART'S OWN TAGS WIN OVER ITS OUTLINE'S. Simple 3D Buildings lets the
+ * colour and material tags sit on both, and a part that carries one is a
+ * mapper saying this part differs: the copper spire on a stone tower. Only
+ * when the part says nothing does it take its outline's colour, which keeps
+ * an untagged cathedral one colour rather than striped by whichever part
+ * happened to carry a tag. The class is always the outline's:
+ * `building:part=*` describes the shape, not the use.
  */
 export function buildingColour(tags: OsmTags, outline?: OsmTags): Rgb {
   const own =
@@ -408,8 +409,7 @@ export interface RoadColours {
 /**
  * A separately mapped sidewalk (`highway=footway` + `footway=sidewalk`):
  * paved concrete, so lighter than the footway tan, still warm, inside the
- * pedestrian family (the class wins). O3's tone.
- * Nothing is invented from
+ * pedestrian family (the class wins). O3's tone. Nothing is invented from
  * `sidewalk=*` on a carriageway.
  */
 const SIDEWALK_RGB: Rgb = 0xc6b49c;

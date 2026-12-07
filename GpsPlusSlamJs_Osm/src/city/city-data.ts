@@ -5,12 +5,11 @@
  * first ring and again as the rest arrives.
  *
  * WHY IT IS HERE: two consumers must not run different logic for the same
- * city. OsmDemo and the
- * globe lab each derived "which tiles" and "which heights" themselves: the
- * demo's arrival plan, the globe worker's working set, two source
- * constructions and two height definitions (z13 from two sources against z12
- * from one), and the globe's warm-up warmed heights its city never read
- * (validation finding F6). One plan, one loader and one source factory here
+ * city. OsmDemo and the globe lab each derived "which tiles" and "which
+ * heights" themselves: the demo's arrival plan, the globe worker's working
+ * set, two source constructions and two height definitions (z13 from two
+ * sources against z12 from one), and the globe's warm-up warmed heights its
+ * city never read. One plan, one loader and one source factory here
  * means a consumer's warm-up and its build ask for the same data by
  * construction, and the next consumer gets the same behaviour for free.
  *

@@ -4,12 +4,12 @@
  * trees, and on request the roads and paths.
  *
  * WHY IT IS HERE. OsmDemo's worker assembled this inline from this package's
- * builders. When the globe lab became the package's second consumer,
- * the assembly was the part both needed,
- * so it moved here: the tag inheritance of `building:part`, the colours, the
- * stable shell phase and the chunking now live once. The roads followed,
- * so the globe's city draws what OsmDemo draws. Plates, region slabs, POI markers and
- * the cell grid stay with OsmDemo, which draws them around this.
+ * builders. When the globe lab became the package's second consumer, the
+ * assembly was the part both needed, so it moved here: the tag inheritance of
+ * `building:part`, the colours, the stable shell phase and the chunking now
+ * live once. The roads followed, so the globe's city draws what OsmDemo
+ * draws. Plates, region slabs, POI markers and the cell grid stay with
+ * OsmDemo, which draws them around this.
  *
  * @see city.ts.md
  */
@@ -118,10 +118,9 @@ export interface CityOptions {
   readonly palette?: BuildingPalette;
   /**
    * Every colour the city is painted in (`colour-scheme.ts`).
-   * Absent: `DEFAULT_CITY_COLOUR_SCHEME`,
-   * today's colours byte for byte. Under `palette: "class"` a scheme
-   * changes everything but the class colours of buildings. A malformed scheme
-   * throws `RangeError`.
+   * Absent: `DEFAULT_CITY_COLOUR_SCHEME`, today's colours byte for byte.
+   * Under `palette: "class"` a scheme changes everything but the class
+   * colours of buildings. A malformed scheme throws `RangeError`.
    */
   readonly colours?: CityColourScheme;
   /**
@@ -139,9 +138,9 @@ export interface CityOptions {
   readonly looks?: readonly CityColourScheme[];
   /**
    * Paint the land use into a ground tint over `window` (`ground-tint.ts`),
-   * in the scheme's `landUse` colours
-   * over its `ground`. Default false: no consumer pays for a raster it does
-   * not draw (the Globe and the Tour Editor ask for none).
+   * in the scheme's `landUse` colours over its `ground`. Default false: no
+   * consumer pays for a raster it does not draw (the Globe and the Tour
+   * Editor ask for none).
    */
   readonly groundTint?: boolean;
   /**
@@ -361,9 +360,9 @@ export function buildCity(
     roof: number | undefined,
     vertexRanges: (typeof drawn)[number]["roofVertexRanges"],
   ) => (roof === undefined ? undefined : { colour: roof, vertexRanges });
-  // Linear light, as three.js shades. The
-  // whole chunk is converted, roof vertices included, so a tagged roof colour
-  // is in the same colour space as its walls.
+  // Linear light, as three.js shades. The whole chunk is converted, roof
+  // vertices included, so a tagged roof colour is in the same colour space as
+  // its walls.
   const buildings = linearChunkColours(
     chunkMeshes(
       drawn,
