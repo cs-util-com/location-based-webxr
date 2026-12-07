@@ -2,13 +2,9 @@
 
 ## Purpose
 
-Pure builder that turns store-derived trajectory slices into a single
-`MapData` snapshot shared by **both** map renderers (the live/replay 3D
-Leaflet overlay and the 2D session-summary map). It is the data half of the
-unified-map work (decisions **D1–D4** in
-the unified trajectory map user feedback;
-plan in
-the unified trajectory map phase3 plan).
+Pure builder that turns store-derived trajectory slices into a single `MapData`
+snapshot shared by **both** map renderers (the live/replay 3D Leaflet overlay
+and the 2D session-summary map). It is the data half of the unified-map work.
 
 ## Public API
 
@@ -37,21 +33,18 @@ helper, keeping the framework ref-point-agnostic and the dependency direction
 - Outputs are never `undefined`: missing inputs become empty arrays / `null`.
 - **`userPosition` default chain (2026-07-06 fused-dot fix):** explicit
   `userPosition` (incl. `null`, used by the summary map to hide the dot) wins →
-  else the **last `fusedPath` point** when the fused path is non-empty (the
-  blue dot sits on the tip of the cyan fused polyline — no second odometry→GPS
+  else the **last `fusedPath` point** when the fused path is non-empty (the blue
+  dot sits on the tip of the cyan fused polyline, no second odometry→GPS
   conversion, so dot and line can never drift apart) → else the last
   `rawGpsPath` entry (pre-alignment fallback so the dot stays visible during
-  startup) → else `null`. See
-  the recorder live map user dot fused pose user feedback.
-- **`userHeadingDeg` (Finding 2):** the absolute view-direction bearing for the
-  overlay's heading line, computed by
-  [`computeUserHeadingDeg`](../utils/user-heading.ts) from the LATEST
-  `odometryRotations` entry + `alignmentMatrix`. `buildMapData` ALWAYS sets it
-  (a bearing in `[0,360)` or `null`). The field is declared optional on `MapData`
-  ONLY so pre-existing direct literals (e.g. the static summary map, out of
-  scope) keep compiling; `drawMapData` treats a missing value exactly like
-  `null` (no line). See
-  the map rings transparency and view direction user feedback.
+  startup) → else `null`.
+- **`userHeadingDeg`:** the absolute view-direction bearing for the overlay's
+  heading line, computed by [`computeUserHeadingDeg`](../utils/user-heading.ts)
+  from the LATEST `odometryRotations` entry + `alignmentMatrix`. `buildMapData`
+  ALWAYS sets it (a bearing in `[0,360)` or `null`). The field is declared
+  optional on `MapData` ONLY so pre-existing direct literals (e.g. the static
+  summary map, out of scope) keep compiling; `drawMapData` treats a missing
+  value exactly like `null` (no line).
 
 ## Examples
 

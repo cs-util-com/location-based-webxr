@@ -2,13 +2,12 @@
  * The 2D summary map's shell, unit tests.
  *
  * Why these tests matter: the shell moved out of the RecorderApp (one shared
- * implementation, Tour Viewer authoring plan 2026-09-28-0953 §3.3) so a second app - the
- * Tour Viewer's summary after Finish - draws its map through the SAME
- * code. What each app adds (the Recorder's ref points, the Tour Viewer's
- * codes and pins) goes through `drawExtra`, and how it frames the view is
- * its choice (`fitPoints`). These pin both seams and the lifecycle a
- * second consumer depends on: null instead of a throw, the extra layers
- * removed on destroy, no timer firing on a removed map. The Recorder's
+ * implementation) so a second app - the Tour Viewer's summary after Finish -
+ * draws its map through the SAME code. What each app adds (the Recorder's ref
+ * points, the Tour Viewer's codes and pins) goes through `drawExtra`, and how
+ * it frames the view is its choice (`fitPoints`). These pin both seams and the
+ * lifecycle a second consumer depends on: null instead of a throw, the extra
+ * layers removed on destroy, no timer firing on a removed map. The Recorder's
  * own `summary-map.test.ts` keeps covering the composed Recorder map.
  *
  * @vitest-environment jsdom

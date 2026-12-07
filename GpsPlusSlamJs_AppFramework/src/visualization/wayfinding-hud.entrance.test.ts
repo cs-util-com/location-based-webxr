@@ -2,16 +2,15 @@
  * The wayfinding HUD's `circleEntrance` option: the diamond builds itself up
  * when a target appears or comes back through the distance gate.
  *
- * Why these tests matter: the entrance is the first thing in the HUD that
- * is a CLOCK rather than a placement, and a clock has failure modes a
- * placement does not — restarting on the wrong transition (every head
- * turn), redrawing every frame on a device with an 11 ms budget, keeping
- * uploading after it settled, or leaking a texture per target. Each of
- * those is pinned here through the seams the HUD exposes: the per-canvas
- * drawing calls (jsdom has no canvas backend, so a recording context stands
- * in), `entranceStats()` and the handle's lifecycle. DEC-E3 of the plan
- * (replay ONLY on a return through the distance gate) is the one a reviewer would otherwise
- * have to take on faith.
+ * Why these tests matter: the entrance is the first thing in the HUD that is a
+ * CLOCK rather than a placement, and a clock has failure modes a placement does
+ * not, restarting on the wrong transition (every head turn), redrawing every
+ * frame on a device with an 11 ms budget, keeping uploading after it settled,
+ * or leaking a texture per target. Each of those is pinned here through the
+ * seams the HUD exposes: the per-canvas drawing calls (jsdom has no canvas
+ * backend, so a recording context stands in), `entranceStats()` and the
+ * handle's lifecycle. The rule "replay ONLY on a return through the distance
+ * gate" is the one a reader would otherwise have to take on faith.
  *
  * @vitest-environment jsdom
  */

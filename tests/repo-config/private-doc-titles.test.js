@@ -55,7 +55,7 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */
 export const CLEANED = [
-  { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/visualization/'] },
+  { path: 'GpsPlusSlamJs_AppFramework/', pending: [] },
   { path: 'GpsPlusSlamJs_Globe/', pending: [] },
   // design.css is a verbatim copy of the design system's own, so it is
   // cleaned with its source.

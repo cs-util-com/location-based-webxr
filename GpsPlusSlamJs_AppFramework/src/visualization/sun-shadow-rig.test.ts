@@ -1,6 +1,5 @@
 /**
- * Tests for the sun-shadow rig (AR sun shadow prototype plan
- * 2026-09-23-2343, M1).
+ * Tests for the sun-shadow rig.
  *
  * Why this file matters: a virtual shadow is only useful if it falls where
  * the real ones do. The rig's failure modes are geometric (a shadow pointing
@@ -288,8 +287,8 @@ describe('shadowNeedsUpdate', () => {
 });
 
 describe('shadowOpacity', () => {
-  // Display-space opacity for a linear transmittance (exploration §6.3), at
-  // the plan's swept values 0.2 / 0.3 / 0.5.
+  // Display-space opacity for a linear transmittance, at the swept values 0.2 /
+  // 0.3 / 0.5.
   it('maps transmittance to display opacity, monotone', () => {
     expect(shadowOpacity(1)).toBe(0);
     expect(shadowOpacity(0)).toBe(1);

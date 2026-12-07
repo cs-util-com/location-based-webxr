@@ -9,11 +9,9 @@
  * marker at once, as the sheet's `prefers-reduced-motion` block does.
  *
  * This is THE seam between the HUD's clock and whatever draws the marker:
- * `(elapsedMs) → state`, never `(elapsedMs) → draw calls`, so a canvas
- * (today), a baked frame behind a progress shader or a sprite sheet can
- * present the same timeline. No three, no canvas, no DOM here. Plan:
- * the hud diamond entrance animation plan
- * (DEC-E1, §2).
+ * `(elapsedMs) → state`, never `(elapsedMs) → draw calls`, so a canvas (today),
+ * a baked frame behind a progress shader or a sprite sheet can present the same
+ * timeline. No three, no canvas, no DOM here.
  *
  * The dash length is 180 while the rotated 44 × 44, rx 4 outline measures
  * ≈ 169.1 — the CSS's own numbers. The outline therefore reads as CLOSED
