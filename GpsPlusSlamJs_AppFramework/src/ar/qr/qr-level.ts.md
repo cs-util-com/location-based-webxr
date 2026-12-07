@@ -1,7 +1,6 @@
 # qr-level.ts
 
-**Purpose:** Fetch + defensively validate the QR level file, from
-the QR-code detection & tracking plan.
+**Purpose:** Fetch + defensively validate the QR level file.
 The printed QR encodes only a URL; the level file carries `physicalSizeM`
 (drives the pose solve + size self-check), the absolute `geo` pose (drives the
 synthetic vote), and the AR `content`.
@@ -38,7 +37,7 @@ debug/observe or trigger-only level. `qr` itself is still required as an object.
 - Injected `fetchImpl` keeps the loader unit-testable and lets callers add
   caching/headers; the controller (`qr-tracking-controller.ts`) caches by URL.
 
-## 6-DoF + writer (QR-pose plan 2026-08-25)
+## 6-DoF + writer
 
 - `qr.geo.rotation` (optional): unit quaternion [x,y,z,w], NUE GPS-world
   frame; small norm drift (≤1e-3) renormalizes, worse rejects.

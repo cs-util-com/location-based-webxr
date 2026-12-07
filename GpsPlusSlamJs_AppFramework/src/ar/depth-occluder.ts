@@ -21,8 +21,7 @@
  *    **full-screen depth-write render path** ({@link DepthOccluder.getOcclusionMesh}):
  *    a clip-space quad that writes `gl_FragDepth` from the live depth map, so the
  *    normal depth test hides **all** virtual content behind real surfaces — the
- *    "do what the persistent mesh does" path the recorder uses (2026-06-29
- *    occlusion-debug-viz-and-live-occluder feedback). Hard-edged.
+ *    "do what the persistent mesh does" path the recorder uses. Hard-edged.
  *    The JS-observable behaviour (texture (re)creation, uniform updates, mesh
  *    construction, disposal) is unit-tested in jsdom, but the **actual GLSL occlusion
  *    is device-gated**: no headless GL renders it, so the shader is
@@ -161,8 +160,7 @@ interface DepthOccluderUniforms {
  * persistent mesh does" path). A clip-space quad whose fragment shader samples
  * the live depth map and writes `gl_FragDepth` from the real surface depth, so
  * the normal depth test then hides ALL virtual content behind real surfaces —
- * no per-material patching (2026-06-29-occlusion-debug-viz-and-live-occluder
- * user-feedback).
+ * no per-material patching.
  *
  * The fragment math **mirrors the CI-tested pure functions**:
  * `screenUvToDepthUv` (the `uDepthUvFromScreenUv` transform + perspective

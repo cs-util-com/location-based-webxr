@@ -12,8 +12,6 @@
  * The module is deliberately archive-agnostic: it takes entry NAMES and a
  * function that reads one by name, so the zip library stays on the caller's
  * side and this stays testable with a plain object.
- *
- * SEE the recorder qr anchor authoring plan.
  */
 
 import { parseQrLevel, type QrLevel } from './qr-level.js';

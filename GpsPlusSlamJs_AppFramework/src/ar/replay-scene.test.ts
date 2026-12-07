@@ -1367,7 +1367,6 @@ describe('replay-scene', () => {
      * not document, to prevent capturing events globally. Two replay
      * scenes on the same page, or a host app with keyboard shortcuts,
      * would interfere if listeners leak to document.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
      */
     it('FPS keyboard listeners are scoped to container, not document', () => {
       const docAddSpy = vi.spyOn(document, 'addEventListener');

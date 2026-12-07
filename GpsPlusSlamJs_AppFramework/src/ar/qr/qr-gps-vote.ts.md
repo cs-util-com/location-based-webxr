@@ -1,8 +1,7 @@
 # qr-gps-vote.ts
 
 **Purpose:** Turn a solved QR pose into synthetic GPS observation(s) for the
-existing weighted alignment + outlier-rejection fusion, from the
-QR-code detection & tracking plan.
+existing weighted alignment + outlier-rejection fusion.
 A QR does **not** rigidly re-anchor the scene; it votes via the normal
 `recordGpsEvent` path, so under the core's default hard outlier trim a bad
 detection is still rejectable as an outlier. Each vote weighs about as much as
@@ -48,7 +47,7 @@ recency of its votes.
 - `QrGeoPose`, `QrGpsVoteInput`, `Enu`. (The former `METERS_PER_DEG_LAT` export
   was removed with the delegation — no consumer existed in either workspace root.)
 
-## 6-DoF extension (QR-pose plan 2026-08-25)
+## 6-DoF extension
 
 - `QrGeoPose` carries an optional `rotation` — a unit quaternion in the
   NUE GPS-world frame over the QR's local axes — alongside the legacy

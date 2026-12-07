@@ -6,7 +6,8 @@ Part of the experimental burst photo merge: the whole pipeline from a
 burst of camera frames to one image. The experiment asks whether a burst
 of WebXR camera frames, each with its pose, can give a better single photo
 (less noise, less motion blur, maybe more detail) than the best frame
-alone. The measured answer is in the findings doc next to the plan.
+alone. The measured answer is in
+`GpsPlusSlamJs_AppFramework/docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`.
 
 ## Public API
 
@@ -73,4 +74,5 @@ alone. The measured answer is in the findings doc next to the plan.
   single frame on 8 noisy frames, the sharp frame chosen as reference, the
   per-frame method of each registration mode, frames without a seed,
   injected-clock timings, channels and size, the error cases.
-- `burst-sweep.test.ts` - the synthetic sweep behind the findings doc.
+- `burst-sweep.test.ts` - the synthetic sweep behind
+  `GpsPlusSlamJs_AppFramework/docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`.

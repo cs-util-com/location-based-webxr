@@ -10,8 +10,7 @@ GPS-world composition, plus the level and quality assembly around
 frame composition and the level assembly — lived in the tour viewer. A second
 authoring surface (the recorder, minting from a whole recording) would
 otherwise copy both, and the composition is the single easiest thing in this
-stack to get wrong. Decision record:
-the recorder qr anchor authoring plan.
+stack to get wrong.
 
 ## Public API
 

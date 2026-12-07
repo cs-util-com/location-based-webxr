@@ -176,7 +176,7 @@ describe('buildQrGpsVotes — wide-baseline geo ring is congruent to the odom ri
   });
 });
 
-// Why this property matters (QR-pose plan 2026-08-25): the rotation path is
+// Why this property matters: the rotation path is
 // the NEW geometry and the headingDeg path is the contract every existing
 // level file was written against — for ANY heading and any local point the
 // two must agree, or a migrated file quietly moves its votes. The quaternion

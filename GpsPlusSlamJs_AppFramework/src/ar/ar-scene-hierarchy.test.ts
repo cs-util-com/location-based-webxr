@@ -65,7 +65,7 @@ describe('createSceneHierarchy', () => {
 
   /**
    * Why this test matters:
-   * User feedback (2026-07-04): objects 100–200 m away popped in late
+   * Objects 100–200 m away popped in late
    * because the far plane was a hard-coded literal 100 in the camera
    * constructor. The frustum lives in the module-private AR_CAMERA_*
    * constants (a single source of truth — live AR and replay both go
