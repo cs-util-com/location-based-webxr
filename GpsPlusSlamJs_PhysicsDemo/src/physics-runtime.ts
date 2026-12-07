@@ -111,7 +111,7 @@ export function createPhysicsRuntime(
           // Only a successful rebuild consumes the throttle window: a null
           // read (mesh still empty) is a cheap attribute check, and counting
           // it would delay the FIRST collider by up to colliderRebuildMs
-          // after geometry appears (PR #195 review).
+          // after geometry appears.
           lastRebuild = nowMs;
         }
       }

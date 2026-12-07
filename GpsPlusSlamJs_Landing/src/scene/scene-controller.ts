@@ -268,7 +268,7 @@ export function createSceneController(
     shadowCam.bottom = -38;
     // Mutating the bounds does nothing until the projection is rebuilt —
     // without this call the shadow camera keeps its default ±5 box and
-    // clips every shadow beyond ~5 units (PR #189 review, test-pinned).
+    // clips every shadow beyond ~5 units (test-pinned).
     shadowCam.updateProjectionMatrix();
   }
   const sky = buildSkyDome();

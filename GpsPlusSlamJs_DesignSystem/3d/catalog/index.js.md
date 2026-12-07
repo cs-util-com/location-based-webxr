@@ -1,6 +1,6 @@
 # catalog/index.js - the catalog's static index
 
-- Purpose: W5 material catalog plan, M1. `CATALOG`, every entry of every
+- Purpose: `CATALOG`, every entry of every
   category module, in grid order. One static import per category, because
   the deploy builder (`build-lookdev.mjs`) follows only static imports.
 - Public API: `CATALOG` - the concatenated entries.

@@ -6,7 +6,7 @@
  * ground sky takes over the sky's pixels from the space pass, and the
  * exposure eases from the space view's to the ground sky's. Any jump in
  * either is a visible pop on the way down. Measured, with the bounds
- * stated in the plan before building (each swept x0.5/x1/x2):
+ * stated before building (each swept x0.5/x1/x2):
  *
  * - **Continuity:** the camera parked at heights through 100 to 45 km;
  *   the frame-to-frame step with the ground sky may exceed the step

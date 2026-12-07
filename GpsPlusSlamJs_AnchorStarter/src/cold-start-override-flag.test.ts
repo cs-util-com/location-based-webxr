@@ -44,7 +44,6 @@ describe("coldStartOverrideEnabledFromSearch", () => {
   // case-insensitivity, `?coldStartOverride=False` (a natural capitalization)
   // silently leaves Stage-0 enabled — the OPPOSITE of the tester's intent — and
   // a compass calibration capture would be recorded with the compass still modified.
-  // (PR #129 review.)
   it("opts out case-insensitively (False/FALSE/FaLsE, surrounding spaces)", () => {
     for (const v of ["False", "FALSE", "FaLsE", " false ", " FALSE "]) {
       expect(

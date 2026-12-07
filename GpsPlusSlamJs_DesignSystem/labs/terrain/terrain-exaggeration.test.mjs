@@ -5,9 +5,8 @@
  * so by default the relief is exactly the slider (2x). With auto on, the
  * factor multiplies the slider and the readout must say the product. A rule
  * that silently applied auto, or capped the product instead of the factor,
- * would show the owner a different relief than the one he set. The auto
- * rule's numbers are the plan's; its exponent is swept (owner rule
- * 2026-09-13) so a reader sees what 0.2 and 0.5 would have given.
+ * would show a different relief than the one set. The auto rule's
+ * numbers are fixed; its exponent is swept so a reader sees what 0.2 and 0.5 would have given.
  */
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
@@ -51,9 +50,9 @@ describe("viewWidthM", () => {
 });
 
 describe("autoFactor", () => {
-  // The plan's own numbers: 1x at 10 km or less, 2.6x at 250 km, about
+  // The rule's own numbers: 1x at 10 km or less, 2.6x at 250 km, about
   // 1.2x at 20 km, capped at 3.
-  it("gives the plan's factors at 10, 20 and 250 km", () => {
+  it("gives the rule's factors at 10, 20 and 250 km", () => {
     close(autoFactor(10_000), 1, 1e-12, "10 km");
     close(autoFactor(5_000), 1, 1e-12, "5 km (floored at 1)");
     close(autoFactor(20_000), 1.231, 1e-3, "20 km");

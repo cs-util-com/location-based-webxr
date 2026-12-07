@@ -307,7 +307,7 @@ describe("createSceneController", () => {
     expect(camera.position.distanceTo(before)).toBeGreaterThan(10);
     expect(renderer.renders).toBeGreaterThan(1);
 
-    // Regression pin (PR #190 review): the continuous tick loop keeps
+    // Regression pin: the continuous tick loop keeps
     // calling advanceScrub, and showChapterEndState must retarget the
     // scrub alongside the seek — with a stale targetProgress (0) the
     // composition slowly slid back to the hero framing over later ticks.
@@ -322,8 +322,7 @@ describe("createSceneController", () => {
   // bottom does NOTHING until updateProjectionMatrix() rebuilds the
   // projection — without it the DirectionalLight keeps its default ±5
   // shadow box and every shadow beyond ~5 units of the origin clips,
-  // silently undoing the golden-hour ±38 widening (PR #189 review,
-  // gemini + coderabbit). The bounds must be live in the projection
+  // silently undoing the golden-hour ±38 widening. The bounds must be live in the projection
   // matrix itself: for an ortho camera m[0] = 2/(right−left).
   it("applies the widened shadow-camera bounds to the live projection matrix", () => {
     const { controller } = makeController();

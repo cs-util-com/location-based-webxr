@@ -24,7 +24,7 @@ headers, so upstream sees a plain client — verified server-side 2026-08-26:
   the HTML body itself is dropped, and with it the upstream
   `content-length` is zeroed (announcing bytes that never come is a
   malformed response a browser may surface as a network error → `'cors'`
-  misclassification; PR #369 review).
+  misclassification).
 - `FetchLike` — the injected fetch shape; the entry point passes the
   runtime's `fetch`, every test injects a recorder.
 
@@ -46,8 +46,7 @@ application/octet-stream` in place of Drive's own type. The proxy serves
   `fetch` readers are unaffected, and none reads the type.
 - **Only Drive is reachable**: the upstream URL is a constant base plus
   `encodeURIComponent(id)` — an id cannot smuggle parameters or hosts.
-  Validation is deliberately loose beyond that (ids are opaque values,
-  PR #357 review); the property test proves the encoding guard.
+  Validation is deliberately loose beyond that (ids are opaque values); the property test proves the encoding guard.
 - **Request headers cross the boundary by allowlist only** (`Range`,
   `If-None-Match`, `If-Modified-Since`) — cookies/auth never leak upstream.
 - **HEAD answers body-less with the upstream `content-length` set

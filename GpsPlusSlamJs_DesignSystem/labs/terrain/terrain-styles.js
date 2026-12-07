@@ -29,7 +29,7 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** The styles, in the order the plate lists them, with the plan's letters. */
+/** The styles, in the order the plate lists them, with their letters. */
 export const TERRAIN_STYLES = Object.freeze({
   pastel: Object.freeze({ id: "pastel", letter: "A", label: "Pastel atlas" }),
   natural: Object.freeze({

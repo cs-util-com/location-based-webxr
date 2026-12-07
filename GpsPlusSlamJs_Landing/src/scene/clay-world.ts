@@ -26,8 +26,8 @@ import { buildUseCaseVignettes, VIGNETTES_NAME } from "./use-case-vignettes";
 
 /**
  * Procedural low-poly "clay world": the miniature landscape every chapter
- * plays in. All content is generated (no GLTF downloads — the plan's asset
- * budget) and DETERMINISTIC via a seeded LCG, so tests can pin structure
+ * plays in. All content is generated (no GLTF downloads, to keep the asset
+ * budget small) and DETERMINISTIC via a seeded LCG, so tests can pin structure
  * and two page loads look identical.
  *
  * The story timeline addresses parts of the world by the names in

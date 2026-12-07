@@ -23,8 +23,7 @@
     `demo` are exempt - the camera stand-ins are hex by nature.
   - **Check 2 - every `--token` the brief names is DEFINED in the CSS**
     (`--name:`), never merely referenced: a `var(--name)` surviving a
-    deleted declaration is the drift this check exists for (PR #411
-    review). `--token` (the brief's generic placeholder) and
+    deleted declaration is the drift this check exists for. `--token` (the brief's generic placeholder) and
     `--orange-500` (its forbidden example) are whitelisted as prose.
   - Both checks read BOTH sheets concatenated: after the split, a check
     reading one file would pass vacuously (no tokened layers) or
@@ -42,7 +41,7 @@ outline-color: #ff0000;`, exit 1. Append `` `--phantom-token` `` to the
   `findProblems` and pins the comment handling in both directions (a `}`
   in a comment no longer hides the literals after it, a `{` no longer runs
   the body into an exempt layer) plus the comment-only token definition
-  (PR #419 review). This package carries no vitest of its own - its gate is
+  . This package carries no vitest of its own - its gate is
   seconds-cheap on purpose - so the test lives at the root, where vitest
   already runs; the two checks are still negative-tested by hand on every
   round that touches them.

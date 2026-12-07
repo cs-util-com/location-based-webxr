@@ -5,7 +5,7 @@
 Controller for the minimal example's `<pre id="status">` element: renders the
 formatted status text with a write-skipping cache and flashes transient hints
 ("waiting for GPS…") that auto-restore the status after a delay. Extracted
-from the `main()` closure during the PR #177 review so the cache/hint
+from the `main()` closure so the cache/hint
 interaction is unit-testable.
 
 ## Public API
@@ -30,8 +30,7 @@ propagate to the caller (`formatStatus` validates its own inputs).
 
 - **Hint always yields to status:** `showHint` invalidates the equality cache
   before scheduling the restore, so the restore re-writes the status even when
-  the formatted text is unchanged since before the hint (the PR #177
-  coderabbit finding: without the invalidation, the common "user taps before
+  the formatted text is unchanged since before the hint (without the invalidation, the common "user taps before
   the first GPS fix, store idle" case left the hint on screen forever).
 - Rapid re-hints cancel the previous restore timer — only the newest hint's
   timer fires.
@@ -42,13 +41,13 @@ propagate to the caller (`formatStatus` validates its own inputs).
 
 ```ts
 const panel = createStatusPanel({
-  statusEl: document.getElementById('status')!,
+  statusEl: document.getElementById("status")!,
   getStatusText: () => formatStatus(currentStatusInput()),
 });
 store.subscribe(panel.refreshStatus);
 panel.refreshStatus();
 // On a tap before the first GPS fix:
-panel.showHint('waiting for GPS…'); // restores the status 1.5 s later
+panel.showHint("waiting for GPS…"); // restores the status 1.5 s later
 ```
 
 ## Tests

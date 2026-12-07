@@ -6,7 +6,7 @@
  * click-to-shoot. This module owns all of that and returns a disposer that STOPS
  * the loop and frees every resource + listener, so starting a new replay (or
  * ending one) can never stack orphaned rAF loops, physics worlds or WebGL
- * geometries — the leak/crash PR #197 review flagged (a freed Rapier world would
+ * geometries: the leak/crash this prevents (a freed Rapier world would
  * throw on the next `step`; an undisposed one leaks unboundedly on reload).
  *
  * Extracted from `main.ts` (the "logic lives in tested modules" split) so the
@@ -241,10 +241,10 @@ export function startReplayPhysics(
   // clicked, so it flies out, hits the reconstructed mesh and bounces. The
   // canvas is shared with the replay scene's OrbitControls, so the shot fires
   // on pointerUP and only when the pointer stayed within DRAG_THRESHOLD_PX of
-  // its pointerdown — a camera-orbit drag must not spawn a ball (PR #198
-  // review, gemini-code-assist). Primary button only: OrbitControls pans with
+  // its pointerdown: a camera-orbit drag must not spawn a ball.
+  // Primary button only: OrbitControls pans with
   // the right button and the browser owns the context menu, so a stationary
-  // secondary click must not shoot either (PR #205 review, coderabbit);
+  // secondary click must not shoot either;
   // touch/pen contacts report button 0 and keep working.
   const canvas = scene.renderer.domElement;
   const raycaster = new THREE.Raycaster();

@@ -30,7 +30,7 @@ unit-testable concerns:
 ## Invariants & assumptions
 
 - The cube is **always** parented to the scene root, never `arWorldGroup` — the
-  drift is intentional. Do not "fix" this without reading the plan doc.
+  drift is intentional, so do not "fix" it.
 - `placeRootCube` takes a **world** position. The caller computes it from the
   reticle (`reticle.getWorldPosition(...)`), whose world transform is current
   from the last rendered frame.
@@ -39,8 +39,11 @@ unit-testable concerns:
 ## Examples
 
 ```ts
-const decision = decideTapPlacement({ hasGpsFix, reticleVisible: reticle.visible });
-if (decision.kind === 'place') {
+const decision = decideTapPlacement({
+  hasGpsFix,
+  reticleVisible: reticle.visible,
+});
+if (decision.kind === "place") {
   placeRootCube(getScene()!, reticle.getWorldPosition(new Vector3()));
 }
 ```

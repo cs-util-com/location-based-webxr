@@ -170,7 +170,7 @@ export const PARAMS = Object.freeze({
    * high-pass over the imagery (0 is the imagery alone).
    */
   detail: { fallback: GLOBE_ALBEDO.detail, min: 0, max: 1 },
-  /** `globe-bands`' band width, metres (the plan's swept range). */
+  /** `globe-bands`' band width, metres (the swept range). */
   band: { fallback: GLOBE_BANDS.widthM, min: 100, max: 800 },
   /**
    * `globe-classes`' colour kernel width, CIE76 ΔE: how sharply the

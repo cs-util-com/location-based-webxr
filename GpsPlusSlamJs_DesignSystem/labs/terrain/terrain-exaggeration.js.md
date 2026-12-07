@@ -24,7 +24,7 @@
   - E never enters the shading normal; the boost is the shading's own gain.
 - Example: `effectiveExaggeration({ slider: 2, auto: true, altitudeM: 580e3 })`
   is about 5.25.
-- Tests: `terrain-exaggeration.test.mjs`: the slider's range, W, the plan's
+- Tests: `terrain-exaggeration.test.mjs`: the slider's range, W, the rule's
   factors at 5/10/20/250 km, the cap, the exponent sweep 0.2/0.3/0.5, a
   monotonic factor, E with auto off at every altitude, the uncapped
   product, the slider's clamping, the smoothing's time constant, jump and

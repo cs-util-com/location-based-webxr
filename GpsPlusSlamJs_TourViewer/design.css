@@ -106,7 +106,7 @@
        ON the ground rather than filling a shape. Identical on dark, where
        it measures 6.5:1 on --paper; the light block darkens it, because
        "readable on the ground" is a function of the ground and the fill
-       uses (which pair with --ink-on-accent) are not (PR #463 review). */
+       uses (which pair with --ink-on-accent) are not. */
     --accent-ink: var(--accent);
     /* black ink for text ON the accent, and the radar's quiet ring */
     --ink-on-accent: #000;
@@ -293,7 +293,7 @@
      a second copy of this block to keep in step.
 
      ON `:root`, GATED BY `:has(.page)` - not on `.page` itself, which
-     is what the first version did and what broke it (PR #462 review).
+     is what the first version did and what broke it.
      A `var()` inside a custom property is substituted at computed-value
      time ON THE ELEMENT THAT DECLARES IT. `--surface-gradient` is
      declared on `:root` from `--surface-hi`/`--surface-lo`, so
@@ -311,7 +311,7 @@
        carries its own unlayered `:root { color-scheme: dark }` that no
        layered rule here can outrank. So the claim was two-thirds true and
        the remedy belongs where the blocker is: the app branches its own
-       `:root` declaration (PR #463 review). */
+       `:root` declaration. */
     :root:has(.page) {
       /* The two poles, and the dim step between. Values are
          GpsPlusSlamJs_Landing's proven light palette (index.html:104-125)
@@ -360,7 +360,7 @@
          a progress bar, and that fill is deliberately unchanged by this
          block - so lightening the stripe weakens it against a colour that
          did not move, from ~1.80:1 to ~1.41:1, and that stripe is the
-         SHAPE half of "never colour alone" (PR #463 review). --cone is
+         SHAPE half of "never colour alone". --cone is
          the opposite case and does change: it paints on the radar plate,
          which follows the ground. */
       --cone: rgb(0 0 0 / 0.12);
@@ -385,7 +385,7 @@
 
       /* A halo separates a mark from its ground, so on a light ground it
          is a LIGHT halo. It IS reached by a document, and the first
-         version of this comment said it was not (PR #468 review): the
+         version of this comment said it was not: the
          Tour Viewer is the one app that is both light-eligible
          (`body.page`) and an AR host, and its `#ar-status` wears this
          halo INSIDE `#ar-root` - the subtree that composites over the
@@ -409,7 +409,7 @@
        outranks that block's plain `:root`, so a light page would
        otherwise keep translucent surfaces for a reader who asked for
        solid ones - the accessibility setting silently losing to a colour
-       scheme (PR #462 review). */
+       scheme. */
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
       :root:has(.page) {
         --surface: rgb(255 255 255 / 0.94);

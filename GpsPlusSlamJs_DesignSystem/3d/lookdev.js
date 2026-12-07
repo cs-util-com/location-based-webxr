@@ -109,7 +109,7 @@ const TIERS = {
  * threshold/strength 8/0.05 → +7.3 glow, 17 % veiled; 16/0.05 → +2.4, 3 %;
  * 16/0.1 → +4.7, 9.7 %; 32/0.2 → +8.0, 19.5 %; 64/0.4 → +13.7, 35 %.
  * (Threshold 4, strength 0.2, the first cut, veiled 52 %.) Shipped: 16/0.1,
- * a gentle glow; the owner judges it on a device. At noon every setting
+ * a gentle glow; it is judged on a device. At noon every setting
  * leaves the frame within 0.1 %.
  */
 const BLOOM = { strength: 0.1, radius: 0.35, threshold: 16 };
@@ -205,7 +205,7 @@ const state = {
   // The dense city's varied materials:
   // on by default, `materials` catalog entries from the city
   // pool (city-materials.js; today the standard entries without the ramp
-  // row) worn at random by lot; `finish` is the owner's A/B
+  // row) worn at random by lot; `finish` is an A/B
   // ("mixed", each material's own roughness, "shiny" or "matte").
   varied: true,
   materials: DEFAULT_CITY_MATERIALS,
@@ -213,8 +213,8 @@ const state = {
   // The sun through clouds, ONE SWITCH PER EFFECT so each can be judged alone:
   // the disc dims behind a cloud far faster than the sky (sunDisc), thin
   // cloud glows a few degrees around the sun (sunAureole), thin backlit
-  // edges brighten further out (sunSilver). On by default here, for the
-  // owner to judge; the framework's default is off. The smoke boot pins
+  // edges brighten further out (sunSilver). On by default here, to be
+  // judged; the framework's default is off. The smoke boot pins
   // them off.
   sunDisc: true,
   sunAureole: true,
@@ -232,19 +232,19 @@ const state = {
   // God rays (round-3 look-dev programme, stream G; god-rays.js): radial
   // screen-space light shafts from the sky around the sun, on either tier
   // (the phone tier renders through a small composer while they are on).
-  // Off until the owner has looked (his decision of 2026-09-28).
+  // Off until it has been judged on a device.
   godRays: false,
   // The water polish, ONE SWITCH PER TRICK on top of the wave set, so one can judge
   // each alone (the framework's water-polish.ts; the keys in
   // WATER_POLISH_KEYS). The smoke boot pins every one that opens on.
-  // Defaults by measurement and the owner's "cheap" (the stream-W record):
+  // Defaults by measurement and by cost:
   // ON where the measured effect is the label's and the cost is small (far
   // water to sheen, the sun's disc, gusts); OFF where it measured nothing
   // (the Fresnel damp: on P50 the specular alpha^2 = r^4 is a few
   // thousandths, so dividing by 1 + 6 alpha^2 moves the far water by well
   // under 1 %),
   // where the effect is small for the largest cost of the six (anti-tiling),
-  // or where it changes the look in a way only the owner can call better
+  // or where it changes the look in a way only a look on a device can call better
   // (the body, which flattens the water seen from above).
   waterRough: true,
   waterSun: true,
@@ -297,7 +297,7 @@ const waterKey = () =>
  * Test surface (`setWaterNormalView`): the pond draws its world normal as
  * colour (x, y, z × 0.5 + 0.5, after every other patch, no tone mapping),
  * so the water polish's smoke measures the waves themselves, not the sky
- * they happen to mirror. Never on for the owner.
+ * they happen to mirror. Never on in normal use.
  */
 let waterNormalView = false;
 const NORMAL_VIEW_ANCHOR = "#include <dithering_fragment>";
@@ -1048,7 +1048,7 @@ function placeCamera(view) {
     controls.target.set(-300, 2100, -400);
   } else if (view === "inside") {
     // In the middle of the slab, level: a whiteout there, where the sheet
-    // reads nothing. A fixed x/z.
+    // reads nothing. A fixed x/z, so every run frames the same spot.
     camera.position.set(-300, 2000, 600);
     controls.target.set(-300, 2000, -400);
   } else if (view === "above") {
@@ -1119,7 +1119,7 @@ function syncControls() {
     $(`[data-water-polish="${key}"]`).checked = state[key];
   }
   // The switch works on either tier; on the phone tier it says it draws on
-  // the desktop tier only and offers the switch (the owner looked for it).
+  // the desktop tier only and offers the switch (a tester looked for it).
   $("[data-ao-tier]").hidden = state.tier === "desktop";
   $("#varied").checked = state.varied;
   // A count the panel does not list (a link may name any count in the

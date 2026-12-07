@@ -11,7 +11,7 @@
  * owner found the labels appeared too close and asked for about twice the
  * distance: 50-140 m. From the catalog
  * view every sphere is now inside 140 m, so K decides how many show there
- * (K swept over 16, 24 and 41 in the round-3 record).
+ * (K was swept over 16, 24 and 41).
  */
 export const LABEL_RULE = { k: 16, fadeNearM: 50, fadeFarM: 140 };
 

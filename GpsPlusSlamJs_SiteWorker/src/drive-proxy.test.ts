@@ -87,8 +87,8 @@ describe("handleDriveProxy — validation", () => {
 describe("handleDriveProxy — upstream forwarding", () => {
   it("builds the keyless usercontent URL with the id percent-encoded", async () => {
     // encodeURIComponent is the injection guard: an id carrying `&`/`=`
-    // must stay one opaque value (same rule share-link.ts applies, PR #357
-    // review) instead of smuggling parameters into the upstream query.
+    // must stay one opaque value (same rule share-link.ts applies)
+    // instead of smuggling parameters into the upstream query.
     const { fetchImpl, calls } = recordingFetch(upstreamResponse(200, {}));
     await handleDriveProxy(request("?id=a%26b%3Dc"), { fetchImpl });
     expect(calls.length).toBe(1);
@@ -188,7 +188,7 @@ describe("handleDriveProxy — downstream response", () => {
     expect(response.body).toBeNull();
   });
 
-  it("does not announce the dropped HTML body's length (PR #369 review)", async () => {
+  it("does not announce the dropped HTML body's length", async () => {
     // Drive's HTML 404 page carries its own content-length (~1500). The
     // body is dropped but the copied header used to ride along — a response
     // announcing 1500 bytes and sending 0 is malformed, and a browser
@@ -255,7 +255,7 @@ describe("handleDriveProxy — CORS", () => {
     // Production is same-origin (the viewer deploys at /tour/ behind this
     // same worker) and needs no CORS; the allowlist exists solely for
     // `vite` dev servers. This is NOT the abuse guard — the free-tier
-    // request cap is (plan Rev 2, owner decision).
+    // request cap is.
     const cases: { origin: string; allowed: boolean }[] = [
       { origin: "http://localhost:5187", allowed: true },
       { origin: "http://127.0.0.1:4173", allowed: true },

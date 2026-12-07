@@ -16,7 +16,7 @@
  * position under `scene`; the marker via the AR-local equivalent under
  * `arWorldGroup`). The live `createGpsAnchor` wiring (store-bound alignment
  * getters, GPS seed) stays in main.ts because it needs the running store; that
- * part is verified on-device. `ANCHOR_MODE` pins the plan's required
+ * part is verified on-device. `ANCHOR_MODE` pins the required
  * `snap-when-offscreen` behaviour so a future edit can't silently change it.
  */
 import {
@@ -25,17 +25,17 @@ import {
   type Object3D,
   SphereGeometry,
   Vector3,
-} from 'three';
-import type { GpsAnchorMode } from 'gps-plus-slam-app-framework/visualization';
+} from "three";
+import type { GpsAnchorMode } from "gps-plus-slam-app-framework/visualization";
 
-import { placeRootCube } from './placement.js';
+import { placeRootCube } from "./placement.js";
 
 /**
  * The anchor mode the example uses. `snap-when-offscreen` is required by the
  * plan: it keeps the teaching "jump" out of the user's view (the anchor only
  * corrects to the GPS median while off-screen).
  */
-export const ANCHOR_MODE: GpsAnchorMode = 'snap-when-offscreen';
+export const ANCHOR_MODE: GpsAnchorMode = "snap-when-offscreen";
 
 /** Radius (m) of the green anchor sphere. Modestly enlarged from the original
  * 0.1 m so it reads as a distinct marker at a few metres (first-field-test
@@ -61,7 +61,7 @@ export const CUBE_SPAWN_OFFSET = new Vector3(0.5, 0, 0);
 function createAnchorMarker(): Mesh {
   return new Mesh(
     new SphereGeometry(ANCHOR_SPHERE_RADIUS, 16, 12),
-    new MeshStandardMaterial({ color: 0x66ff99 })
+    new MeshStandardMaterial({ color: 0x66ff99 }),
   );
 }
 
@@ -92,7 +92,7 @@ export function coSpawnAtWorldPose(opts: {
 
   const cube = placeRootCube(
     scene,
-    worldPosition.clone().add(CUBE_SPAWN_OFFSET)
+    worldPosition.clone().add(CUBE_SPAWN_OFFSET),
   );
 
   const anchorObject = createAnchorMarker();

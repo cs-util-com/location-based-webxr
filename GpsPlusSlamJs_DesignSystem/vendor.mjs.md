@@ -31,7 +31,7 @@
     app's own `<style>` so the `@layer` order is fixed first.
   - Vendoring is a **deliberate step per app**, never automatic: an app
     upgrades to the current language when its sync commit says so, which
-    is the version pinning the plan's drift section needed.
+    is the version pinning that keeps an app from drifting.
 - Examples: after a catalog round, `pnpm run vendor` → the guard goes
   from red ("AnchorStarter/design.css drifted") to green. Adding the
   next demo: `pnpm run vendor -- GpsPlusSlamJs_QrTrackingDemo`, then add

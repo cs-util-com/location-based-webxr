@@ -533,7 +533,7 @@ async function failStart(err: unknown, fallbackMessage: string): Promise<void> {
 
 /**
  * The DEVICE-and-DOM half of ending a session, shared by BOTH unwind paths
- * (PR #366 review — the first onSessionEnd fix closed only the STORE half,
+ * (the first onSessionEnd fix closed only the STORE half,
  * leaving the GPS/orientation watches running past the session, the
  * anchor/reticle undisposed, and the start screen hidden with no way back
  * short of a reload): stop the sensor watches, drop the AR objects, run the
@@ -606,8 +606,8 @@ async function startAr(): Promise<void> {
       {
         // A session the USER ends (system back gesture, headset "Exit AR")
         // never reaches `failStart` — this callback is the only hook the
-        // hand-rolled lifecycle has (PR #364 review added it; PR #366
-        // review widened it to the FULL rollback: watches stopped, AR
+        // hand-rolled lifecycle has (it was later widened to the FULL
+        // rollback: watches stopped, AR
         // objects disposed, start screen restored — the store-only version
         // left the app dead-ended with GPS polling running).
         onSessionEnd: () => {

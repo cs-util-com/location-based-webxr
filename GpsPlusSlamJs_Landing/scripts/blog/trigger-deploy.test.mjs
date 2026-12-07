@@ -79,8 +79,7 @@ describe("triggerDeploy", () => {
     // `console.error(err)` — and this module's real call sites (a CI or local
     // publish step) let the error escape. A raw `{ cause }` therefore printed
     // the unredacted message right under the redacted one, undoing the
-    // redaction in exactly the scenario it was written for. Found by
-    // claude[bot] review on PR #332.
+    // redaction in exactly the scenario it was written for.
     const fetchImpl = async () => {
       throw new Error(`connect ECONNREFUSED for ${HOOK}`);
     };

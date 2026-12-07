@@ -18,8 +18,7 @@
  */
 
 /**
- * The shipped look (see the results record, 2026-09-28 lookdev god rays,
- * for the sweeps behind each value).
+ * The shipped look, each value picked from a sweep.
  *
  * - `samples`: taps along each ray (the grain; the brightness is
  *   normalised, see `rayWeights`).

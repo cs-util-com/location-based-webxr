@@ -58,16 +58,16 @@ createPhysicsRuntime }` (defaults to the real ones); the seam that keeps the
   unconditionally before starting the next replay.
 - The step loop reads an `active` flag **before** stepping, so a straggler frame
   already queued when the disposer runs is a no-op — the runtime's Rapier world is
-  never stepped after `runtime.dispose()` freed it (the PR #197 "critical" crash).
+  never stepped after `runtime.dispose()` freed it (the crash on reload).
 - `pointerToNdc` is deep-imported from
   `gps-plus-slam-app-framework/visualization/pointer-picking` (not the `visualization`
   barrel) so the node-env unit test does not pull the leaflet-bound map exports.
-- **Click vs. orbit drag (PR #198 review):** the canvas is shared with the
+- **Click vs. orbit drag:** the canvas is shared with the
   replay scene's OrbitControls, so the shot fires on **pointerup**, and only
   when the pointer travelled ≤ `DRAG_THRESHOLD_PX` (5 px) since its
   pointerdown — a camera-orbit drag never spawns a ball. A stray pointerup
   without a preceding pointerdown is ignored.
-- **Primary button only (PR #205 review):** OrbitControls pans with the right
+- **Primary button only:** OrbitControls pans with the right
   button and the browser owns the context menu, so both handlers ignore
   events with `button !== 0` — a stationary right-/middle-button click never
   shoots. Touch and pen contacts report `button === 0` and keep working.

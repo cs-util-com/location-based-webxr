@@ -35,7 +35,7 @@ export type HudLookOptions = Pick<
  *   applies (an empty string would read as black — see design-token.ts.md).
  * - Image toggle: URL-loaded textures are owned (and disposed) by the HUD, so
  *   re-creation on toggle/slider changes leaks nothing.
- * - Entrance toggle (HUD diamond entrance plan, M4): with image indicators
+ * - Entrance toggle: with image indicators
  *   AND the entrance on, and both tokens readable, the circle is the
  *   framework's `circleEntrance` (the diamond building itself up) and
  *   `circleSprite` is OMITTED — the two are mutually exclusive, and the

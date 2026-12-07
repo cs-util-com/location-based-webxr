@@ -66,7 +66,7 @@ const snap = () =>
       const cs = getComputedStyle(el);
       // keyed by DOM PATH, not by tag+classes: repeated elements (button.btn,
       // div.row) would otherwise collapse into one record and the tool would
-      // sample one of them instead of all (PR #409 review). The descriptor is
+      // sample one of them instead of all. The descriptor is
       // appended for the reader.
       const pathOf = (node) => {
         const parts = [];

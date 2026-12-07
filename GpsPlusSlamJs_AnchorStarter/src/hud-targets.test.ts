@@ -40,9 +40,9 @@ describe("hudTargetsFromMarker", () => {
   });
 
   // Why this test matters: fresh WayfindingTarget literals per call are only
-  // safe because the stable id keys the HUD's per-target hysteresis state
-  // so the id must not change between
-  // polls, and the position must be a fresh Vector3 (no shared mutable state).
+  // safe because the stable id keys the HUD's per-target hysteresis state: the
+  // id must not change between polls, and the position must be a fresh Vector3
+  // (no shared mutable state).
   it("allocates a fresh target with a stable id per call", () => {
     const marker = new Object3D();
     marker.updateMatrixWorld(true);

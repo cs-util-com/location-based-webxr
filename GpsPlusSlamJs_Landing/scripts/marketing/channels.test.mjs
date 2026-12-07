@@ -70,8 +70,7 @@ describe("validateChannels", () => {
     // `typeof NaN === "number"` and `NaN <= 0` is false, so the old checks
     // passed both fields — while `selectDue`'s comparisons (`< NaN`,
     // `>= NaN`) are always false, silently disabling the interval AND the
-    // rolling-window cap the table claims. Found by claude[bot] review on
-    // PR #337.
+    // rolling-window cap the table claims.
     expect(
       validateChannels({
         x: { autonomy: "auto", minIntervalMs: Number.NaN },

@@ -39,7 +39,7 @@ import { sunLitColour } from "./terrain-sun.js";
 export const GLOBE_ALBEDO = Object.freeze({
   /** The albedo grid's texels per side over the drawn region (1 km at 256 km). */
   side: 256,
-  /** The detail weight a style opens with (the plan's provisional middle). */
+  /** The detail weight a style opens with (a provisional middle). */
   detail: 0.5,
   /** The high-pass ratio's clamp: a ramp can neither black out nor bleach. */
   ratioRange: Object.freeze([0.5, 1.6]),

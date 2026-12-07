@@ -285,10 +285,9 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
   - The tiers agree exactly away from edges; AT edges they cannot: the
     composer resolves MSAA in HDR before tone mapping, the canvas after.
   - The GPU timer is re-created after a context restore.
-  - Sun ELEVATION and AZIMUTH sliders instead of the plan's single
+  - Sun ELEVATION and AZIMUTH sliders instead of a single
     time-of-day slider: a superset (every sun position is reachable,
-    twilight included, with no date or place needed); recorded as a
-    deviation in the plan. OsmDemo now shows the REAL sun for its place and
+    twilight included, with no date or place needed). OsmDemo now shows the REAL sun for its place and
     date (`sun-clock.ts`).
 - Examples: `pnpm run serve` → `/3d/#preset=blueHour&tone=aces`.
 - Tests: `lookdev.smoke.spec.mjs` (removed; in git history), `preset-glide.smoke.spec.mjs` (removed; in git history) (the

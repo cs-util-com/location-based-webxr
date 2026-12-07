@@ -5,13 +5,13 @@
  * Why this file matters: the owner asked for volume clouds with no "plop"
  * anywhere on the descent. The volume fades in by altitude (40 to 30 km)
  * while the shell opens a hole of the same size, so the clouds must never
- * jump. Measured with the bounds stated in the plan before building (each
+ * jump. Measured with the bounds stated before building (each
  * swept x0.5/x1/x2):
  *
  * - **Continuity:** the camera parked at heights through 45 to 15 km; the
  *   frame-to-frame step with the volume (variant 2, the default) may
  *   exceed the worse of the shell alone (`cloudVolume=0`) and the volume
- *   alone (the shell hidden) by at most a mean 1 level: the plan's bound.
+ *   alone (the shell hidden) by at most a mean 1 level: the stated bound.
  *   Against the shell alone only, the volume's own legitimate change as the
  *   camera nears it (parallax, 0.7-1.5 levels a step once its share was
  *   already 0.91-1) read as a plop although the fade itself added 0.00 at

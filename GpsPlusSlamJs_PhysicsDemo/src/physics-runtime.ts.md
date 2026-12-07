@@ -32,7 +32,7 @@ rAF for replay, the XR frame loop for AR) and how a spawn point is obtained
 - Collider rebuilt at most once per `colliderRebuildMs` (coalesce).
   Only a **successful** rebuild consumes the throttle window — a null trimesh
   read (mesh still empty) retries next frame, so the first collider lands as
-  soon as reconstruction produces geometry (PR #195 review).
+  soon as reconstruction produces geometry.
 - `nowMs` is the frame timestamp driving the throttle (rAF `t` / `performance.now`).
 - `initRapier()` must have resolved before this is created (the caller awaits it).
 

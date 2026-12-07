@@ -3,8 +3,8 @@
  *
  * Why this test matters:
  * This module owns every per-replay resource — the occupancy view, the Rapier
- * runtime, the rAF step loop and the DOM listeners — behind ONE disposer. PR #197
- * review (gemini-code-assist, "critical") flagged that the pre-extraction glue
+ * runtime, the rAF step loop and the DOM listeners, behind ONE disposer. The
+ * pre-extraction glue
  * left the rAF loop running and the runtime/occupancy view undisposed forever, so
  * loading a second recording stacked orphaned loops + physics worlds + WebGL
  * geometries (a WASM crash once a world is freed, an unbounded leak otherwise).
@@ -200,7 +200,7 @@ describe("startReplayPhysics", () => {
     dispose();
   });
 
-  it("the disposer stops the loop + frees runtime/occupancy/listeners (PR #197 leak)", () => {
+  it("the disposer stops the loop + frees runtime/occupancy/listeners (the reload leak)", () => {
     const h = harness();
     const dispose = startReplayPhysics(
       h.session,
@@ -400,8 +400,8 @@ describe("startReplayPhysics", () => {
 
   // Why this test matters: the replay canvas is shared with OrbitControls
   // (click-drag orbit is the framework replay scene's default camera mode), so
-  // shooting on bare pointerdown fired an unwanted ball on EVERY camera drag
-  // (PR #198 review, gemini-code-assist). A shot must only fire for a
+  // shooting on bare pointerdown fired an unwanted ball on EVERY camera drag.
+  // A shot must only fire for a
   // stationary click: pointerup within the drag threshold of its pointerdown.
   it("an orbit drag (pointerdown, displaced pointerup) does not shoot", () => {
     const h = harness();
@@ -432,7 +432,7 @@ describe("startReplayPhysics", () => {
   // Why this test matters: OrbitControls pans with the RIGHT button on the
   // same shared canvas, and the browser opens a context menu on right-click —
   // a stationary secondary-button release must not also fire a ball
-  // (PR #205 review, coderabbit). Only the primary button shoots.
+  // Only the primary button shoots.
   it("a stationary right- or middle-button click does not shoot", () => {
     const h = harness();
     startReplayPhysics(h.session, h.controls, h.scheduler, h.factories);

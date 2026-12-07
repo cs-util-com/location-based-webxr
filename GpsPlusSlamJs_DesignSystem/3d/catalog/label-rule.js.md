@@ -1,6 +1,6 @@
 # catalog/label-rule.js - which catalog labels show
 
-- Purpose: W5 material catalog plan, M1. With 130-170 spheres, only the
+- Purpose: With 130-170 spheres, only the
   nearest K labels show, faded by distance (the research's decluttering).
 - Public API:
   - `LABEL_RULE` `{ k: 16, fadeNearM: 50, fadeFarM: 140 }` (the fade was

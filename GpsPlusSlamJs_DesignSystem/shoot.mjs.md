@@ -34,8 +34,7 @@
     brief-vs-CSS token names) are now `check-tokens.mjs`, a real gate
     stage; shoot imports it for the side effect so it still fails fast
     on them before any browser work.
-  - `--bg=live` is **rejected with exit code 2**, deliberately (PR #371
-    review). It is not shootable: the page never restores `live` from the
+  - `--bg=live` is **rejected with exit code 2**, deliberately. It is not shootable: the page never restores `live` from the
     hash (a camera needs a user gesture) and `startLive()` runs only from
     the LIVE button's click handler, which headless has nobody to press.
     The old claim here - that the shot "shows the failure state" - was

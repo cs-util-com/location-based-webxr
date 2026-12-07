@@ -17,7 +17,7 @@ export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const UPSTREAM_BASE = "https://drive.usercontent.google.com/download";
 
-/** Loose on purpose: ids are opaque values (PR #357 review) and
+/** Loose on purpose: ids are opaque values and
  *  encodeURIComponent is the injection guard — only length, emptiness and
  *  path separators are worth refusing. */
 const MAX_ID_LENGTH = 300;
@@ -152,7 +152,7 @@ export async function handleDriveProxy(
   // HEAD must answer body-less WITH the explicit content-length: the
   // Workers runtime chunk-encodes streamed bodies and drops the length, and
   // the transport sizes the archive from this probe — a lost size silently
-  // degrades every Drive tour to full-download (plan Rev 2, finding 3).
+  // degrades every Drive tour to full-download.
   // An error's HTML body is dropped too: the status carries the meaning,
   // and the page's markup is dead weight toward a zip parser.
   const isHeadRequest = request.method === "HEAD";
@@ -160,8 +160,8 @@ export async function handleDriveProxy(
   // When the HTML body is dropped on a GET, the upstream's content-length
   // must not ride along — announcing ~1500 bytes and sending 0 is a
   // malformed response the browser may surface as a network error, which
-  // downstream misclassifies as 'cors' instead of the 404 it is (PR #369
-  // review). HEAD keeps the length: body-less-with-length is its contract.
+  // downstream misclassifies as 'cors' instead of the 404 it is.
+  // HEAD keeps the length: body-less-with-length is its contract.
   if (isHtml && !isHeadRequest) headers.set("content-length", "0");
   return new Response(body, { status: upstream.status, headers });
 }
@@ -177,7 +177,7 @@ function asAttachment(upstream: string | null): string {
  *  `Vary: Origin` always, so caches never serve one origin's answer to
  *  another. Exported for the dispatcher's own JSON answers (the /api/* 404)
  *  — without CORS a dev-origin caller sees an opaque CORS failure instead
- *  of the readable error body (PR #369 review). */
+ *  of the readable error body. */
 export function corsHeaders(request: Request): Headers {
   const headers = new Headers({ vary: "Origin" });
   const origin = request.headers.get("origin");

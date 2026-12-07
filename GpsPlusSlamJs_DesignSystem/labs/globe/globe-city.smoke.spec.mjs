@@ -485,7 +485,7 @@ test("flight=2: a land=1 link flies the continuous flight and lands", async ({
   expect(low.every((s) => Math.abs(s.cloudFlat - 0.3) < 1e-6)).toBe(true);
 });
 
-// WHY (PR #560 review): with the prefetch off there is no data to wait for;
+// WHY: with the prefetch off there is no data to wait for;
 // the gate must not hold the camera until its 60 s cap.
 test("flight=2 with the prefetch off lands without waiting at the gate", async ({
   page,
@@ -515,7 +515,7 @@ test("flight=2 with the prefetch off lands without waiting at the gate", async (
   expect(tookS).toBeLessThan(45);
 });
 
-// WHY (PR #560 R0 review): the pin's own press (no link): the flight holds,
+// WHY: the pin's own press (no link): the flight holds,
 // the fix names the place, and the distance readout follows it.
 test("flight=2: a press with a position shows the distance to it", async ({
   page,
@@ -545,7 +545,7 @@ test("flight=2: a press with a position shows the distance to it", async ({
   await context.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-// WHY (PR #560 R0 review): the hash switches flight modes without a
+// WHY: the hash switches flight modes without a
 // restart; a cancelled flight=2 flight must not drive a later flight=1
 // dive (it froze the camera, and the dive never landed).
 test("a flight=1 dive lands after a cancelled flight=2 flight", async ({
@@ -581,7 +581,7 @@ test("a flight=1 dive lands after a cancelled flight=2 flight", async ({
   await context.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-// WHY (PR #560 review): a touch takes the camera; the pin flight must say
+// WHY: a touch takes the camera; the pin flight must say
 // so, not report a flight that is still descending.
 test("flight=2: a touch cancels the pin flight", async ({ page, context }) => {
   test.setTimeout(400_000);

@@ -103,8 +103,8 @@ describe("pickCityMaterials", () => {
 
   // A city is mostly painted and plastered, not metal: the picks alternate
   // dielectric and metal, so no count is mostly metal while the pool has
-  // dielectrics left (the pool itself is three quarters metal; round-3
-  // review, finding 5). The shares are logged for the owner's record.
+  // dielectrics left (the pool itself is three quarters metal). The
+  // shares are logged for a reader to check.
   it("keeps the metal share at one half for every swept count", () => {
     for (const n of CITY_MATERIAL_COUNTS) {
       const metals = pickCityMaterials(pool, n).filter(

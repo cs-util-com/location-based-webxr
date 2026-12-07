@@ -62,4 +62,4 @@ setShadowsEnabled(on), remesh(), readRegion(x, y, w, h) }`:
   threshold. The spec also measures the FIRST occluder of a page load
   (dropdowns set before the recording loads, never changed), with the
   default skin and with Off: the path every other test skipped by switching
-  the mesh mode first (r752 field report; first-load findings, 2026-09-27).
+  the mesh mode first (a field report, 2026-09-27).

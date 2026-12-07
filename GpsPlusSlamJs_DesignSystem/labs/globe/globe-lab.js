@@ -548,7 +548,7 @@ const PARAMS = {
   // eased to its own; 0 keeps the space pass all the way down.
   groundSky: { fallback: 1, min: 0, max: 1 },
   // Its edge (km; no ground sky at or above it) and the cross-fade's width
-  // below it (km), swept {30, 50, 80} and {10, 20, 40} by the plan.
+  // below it (km), swept over {30, 50, 80} and {10, 20, 40}.
   skyEdgeKm: { fallback: GLOBE_SKY_HAND_OVER.edgeKm, min: 10, max: 95 },
   skyWidthKm: { fallback: GLOBE_SKY_HAND_OVER.widthKm, min: 1, max: 60 },
   // The ground sky's observer step (percent of the height): one rebuild a

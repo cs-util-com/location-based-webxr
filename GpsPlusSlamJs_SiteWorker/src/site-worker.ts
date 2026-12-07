@@ -36,7 +36,7 @@ export function routeRequest(
   if (pathname.startsWith("/api/")) {
     // Carries the dev-origin CORS headers: without them, a typo'd route
     // fetched from an allowlisted dev origin surfaces as an opaque CORS
-    // failure instead of this readable JSON (PR #369 review).
+    // failure instead of this readable JSON.
     const headers = corsHeaders(request);
     headers.set("content-type", "application/json");
     return Promise.resolve(

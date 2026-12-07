@@ -22,7 +22,7 @@ export default {
     "declaration-no-important": [true, { severity: "warning" }],
 
     // The language's alphas are decimals everywhere they are quoted -
-    // the brief, the decision log, the tokens' own comments - so
+    // the brief and the tokens' own comments - so
     // "rgb(52 58 80 / 0.35)" is the contract and "35%" would be drift.
     "alpha-value-notation": null,
     // BEM modifiers (.btn--icon, .anno--target) are the atom-variant

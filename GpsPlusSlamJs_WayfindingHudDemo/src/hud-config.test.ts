@@ -143,8 +143,7 @@ describe("sanitizeHudDemoConfig", () => {
 
 describe("sanitizeHudDemoConfig — the entrance toggle", () => {
   // Why: the same boolean rule as image indicators — a checkbox read gone
-  // wrong degrades to the mode fallback, never to truthiness (M4 of the HUD
-  // diamond entrance plan). Both mode defaults ship with the entrance ON.
+  // wrong degrades to the mode fallback, never to truthiness. Both mode defaults ship with the entrance ON.
   it("keeps a boolean, falls back on garbage, and defaults ON in both modes", () => {
     const base = {
       distanceMin: 1,

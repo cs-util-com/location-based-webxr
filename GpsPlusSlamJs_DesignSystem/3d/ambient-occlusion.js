@@ -47,7 +47,7 @@ export const AO_PARAMS = Object.freeze({
  * `intensity`), faded out with view depth, read from the pass's own depth
  * target. Metre-scale AO is below a few pixels in the hazed distance, and
  * there it was measured darkening whole facades and the ground-ridge line
- * at 2.5 km (record doc), where the haze, not occlusion, sets the colour.
+ * at 2.5 km, where the haze, not occlusion, sets the colour.
  */
 const FADE_BLEND_FRAGMENT = /* glsl */ `
 uniform float intensity;

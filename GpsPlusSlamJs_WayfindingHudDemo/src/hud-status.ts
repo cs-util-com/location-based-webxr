@@ -10,8 +10,7 @@
  *
  * The entrance readout is the one exception to "scene output only": redraw
  * counts and their cost are not in the scene graph, so the presenter's
- * `entranceStats()` is passed in as a fourth input (HUD diamond entrance
- * plan, M4) — it is the number the owner reads on the headset to judge the
+ * `entranceStats()` is passed in as a fourth input; it is the number read on the headset to judge the
  * animation's cost against the 11 ms frame budget.
  */
 
@@ -127,7 +126,7 @@ function formatEntrance(entrance: EntranceStats | null): string {
   // clock's 100 µs floor on a desktop, the entrance's total (~27 redraws)
   // and its peak frame do not (owner decision, 2026-09-06) — and the total
   // is the number the owner reads on the headset AFTER the entrance, so it
-  // must not vanish the frame after settling (PR #423 review).
+  // must not vanish the frame after settling.
   const live =
     entrance.animating === 0 && entrance.redraws === 0
       ? ""

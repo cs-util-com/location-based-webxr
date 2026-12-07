@@ -51,7 +51,7 @@ const RETIRED = ['H3'].map((suffix) => `DEC-${suffix}`);
  * without touching this file. Lower it when a rewrite removes some; never
  * raise it - write the rule in plain words instead.
  */
-const BACKLOG = 2585;
+const BACKLOG = 2583;
 
 /** A decision code: DEC- followed by dash-separated letter/digit parts. */
 const CODE = /\bDEC-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g;

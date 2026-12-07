@@ -9,7 +9,8 @@
  * preset-glide.js.md.
  */
 
-/** The glide's length: about 5 s. */
+/** The glide's length: long enough to watch the look change, short enough
+ * to step through every preset in one sitting. */
 export const GLIDE_MS = 5000;
 
 /** The page's state keys a preset sets, in the order the page lists them. */

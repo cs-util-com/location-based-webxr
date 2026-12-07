@@ -7,8 +7,8 @@
  * KNOWN OVERLAP, kept visible on purpose: the gold half is nearly the
  * standard row's gold (0xe6c07a here, 0xe6b85c there, the same six
  * roughnesses, metalness 1), and the white half is the red dielectric row in
- * another hue. The owner chose the fold; the duplication is shown, not
- * dropped (round-3 record).
+ * another hue. The fold was chosen; the duplication is shown, not
+ * dropped.
  *
  * Pure data: the page builds the materials (`material.type` + `params`).
  */

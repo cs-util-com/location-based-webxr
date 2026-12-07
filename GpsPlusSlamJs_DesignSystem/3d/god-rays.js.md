@@ -91,7 +91,7 @@ info() }`:
 - The rays are added in HDR before tone mapping, so in DISPLAY units a
   hue-preserving tone mapper (Khronos Neutral) can map a brighter HDR
   pixel of a new hue to a slightly smaller sum of RGB; the smokes count
-  darker pixels in luminance with a tolerance (results record).
+  darker pixels in luminance with a tolerance.
 - The pass refuses to be the composer's last pass: it adds into a buffer
   that must still reach the screen.
 - On a browser that renders multisampled targets through

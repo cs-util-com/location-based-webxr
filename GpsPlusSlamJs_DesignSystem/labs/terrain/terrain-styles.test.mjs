@@ -52,7 +52,7 @@ describe("the style registry", () => {
   // Five styles with the letters A-E, then the styles coloured from the
   // globe imagery
   // (C1 globe-albedo, C3 globe-bands), each with its own shader branch.
-  it("lists A-E in the plan's order, then the imagery styles", () => {
+  it("lists A-E in order, then the imagery styles", () => {
     assert.deepEqual(
       Object.values(TERRAIN_STYLES).map((s) => `${s.letter}:${s.id}`),
       [

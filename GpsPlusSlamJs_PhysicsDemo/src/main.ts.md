@@ -46,7 +46,7 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   dropdown wiring and click-to-shoot — and returns a disposer. `main.ts` keeps that
   disposer plus the controller in `disposePreviousReplay`, called on every `onReady`
   so a **reload** tears the previous replay down first (no stacked rAF loops /
-  physics worlds / WebGL contexts — PR #197). A reload that races the WASM load is
+  physics worlds / WebGL contexts). A reload that races the WASM load is
   guarded: physics only wires if the controller is still the active one.
 
 ## Invariants & assumptions

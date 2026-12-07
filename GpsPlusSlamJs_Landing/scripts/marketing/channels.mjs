@@ -108,7 +108,7 @@ export function validateChannels(channels) {
   for (const [name, config] of Object.entries(channels)) {
     // `Number.isFinite`, not `typeof`: `NaN <= 0` is false, so a NaN interval
     // passed the old check while every downstream comparison in `selectDue`
-    // read it as "unlimited" (PR #337 review).
+    // read it as "unlimited".
     if (!Number.isFinite(config.minIntervalMs) || config.minIntervalMs <= 0) {
       problems.push(`${name}: minIntervalMs must be a positive finite number`);
     }

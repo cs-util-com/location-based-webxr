@@ -727,9 +727,9 @@ test("the plate measures the atmosphere's cost and shows it in the device line",
 // smoke), but its rays ended at the ellipsoid: relief standing above the
 // ellipsoid's limb was treated as sky (whose share is 0 below the
 // hand-over) and drawn unveiled, a hard line with the mountains above it
-// (the plan's accepted "no scene depth" limit, M1 R3 minor 10). The rays
-// now end at the drawn relief. This stands 9.7 km up (the owner's pose of
-// the export) with E 5, so the synthetic hills stand taller than the camera
+// (an accepted "no scene depth" limit). The rays
+// now end at the drawn relief. This stands 9.7 km up (the exported
+// pose) with E 5, so the synthetic hills stand taller than the camera
 // and so above the limb, the sky ON (with the sky off there is no
 // hand-over, and the pass then draws its sky light over every pixel: two
 // earlier versions of this test were blind that way). The relief's pixels

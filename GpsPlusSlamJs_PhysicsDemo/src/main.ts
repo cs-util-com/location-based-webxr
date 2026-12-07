@@ -138,7 +138,7 @@ function main(): void {
   };
 
   // Tear down the previous replay before a new one so a reload can never stack
-  // orphaned rAF loops / physics worlds / WebGL contexts (PR #197 review). Both
+  // orphaned rAF loops / physics worlds / WebGL contexts. Both
   // teardowns are idempotent, so this is safe with no active replay.
   const disposePreviousReplay = (): void => {
     disposeReplayPhysics?.();

@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 
 /**
- * Why this test matters (PR #363 review): `teardownArSessionState` was
+ * Why this test matters: `teardownArSessionState` was
  * IMPORTED into main.ts but never CALLED — the import satisfied every
  * reader (and knip) while an AR re-entry blended the dead session's
  * odometry↔GPS pairs into the new alignment solve, the exact
@@ -15,13 +15,13 @@ import { describe, expect, it } from 'vitest';
  * AnchorStarter's placement-flow spec drives the captured callback, and
  * the TourViewer's ar-mode spec ends a real fake session.
  */
-describe('minimal example session-end wiring', () => {
-  it('onSessionEnd dispatches the shared teardown', () => {
-    const source = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+describe("minimal example session-end wiring", () => {
+  it("onSessionEnd dispatches the shared teardown", () => {
+    const source = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
     const callback = /onSessionEnd:\s*\(\)\s*=>\s*\{[\s\S]*?\n\s*\},/.exec(
-      source
+      source,
     )?.[0];
-    expect(callback, 'main.ts lost its onSessionEnd callback').toBeDefined();
-    expect(callback).toContain('teardownArSessionState(store');
+    expect(callback, "main.ts lost its onSessionEnd callback").toBeDefined();
+    expect(callback).toContain("teardownArSessionState(store");
   });
 });

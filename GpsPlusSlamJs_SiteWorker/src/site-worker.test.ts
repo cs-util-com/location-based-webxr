@@ -91,7 +91,7 @@ describe("routeRequest", () => {
     expect(assetCalls.length).toBe(0);
   });
 
-  it("the API 404 carries CORS for an allowlisted dev origin (PR #369 review)", async () => {
+  it("the API 404 carries CORS for an allowlisted dev origin", async () => {
     // Without it, a typo'd route fetched from a dev server shows up as an
     // opaque CORS failure — the readable JSON error was unreachable for
     // exactly the caller class that cannot just curl the route.

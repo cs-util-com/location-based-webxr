@@ -56,8 +56,7 @@ const args = new Map(
 const SCREENS = ["hud", "experiments", "placement", "start"];
 const screens = args.has("screen") ? [args.get("screen")] : SCREENS;
 const bg = args.get("bg") ?? "foliage";
-// "live" is NOT shootable, and refusing is the honest answer (PR #371
-// review). The page deliberately never restores it from the hash (starting a
+// "live" is NOT shootable, and refusing is the honest answer. The page deliberately never restores it from the hash (starting a
 // camera without a user gesture would be blocked, and rude), and startLive()
 // runs only from the LIVE button's click handler, which headless has nobody
 // to press. So --bg=live used to render the plain "foliage" default and write

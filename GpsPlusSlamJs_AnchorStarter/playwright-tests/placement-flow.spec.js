@@ -67,8 +67,8 @@ test.describe("Anchor starter — Tier 1 placement flow", () => {
     expect(wiring.store).toBe(true);
     expect(wiring.callbacks).toBe(true);
 
-    // Last, because it ends the session. Why this matters (PR #363/#364
-    // reviews): THREE apps each shipped a different variant of the same
+    // Last, because it ends the session. Why this matters:
+    // THREE apps each shipped a different variant of the same
     // missed teardown wiring — AnchorStarter's was that only the start-FAILURE
     // path tore down, so a session the user ends (back gesture, "Exit AR")
     // left `isRecording` true and the dead session's odometry↔GPS pairs in the
@@ -101,7 +101,7 @@ test.describe("Anchor starter — Tier 1 placement flow", () => {
     expect(after.wired).toBe(true);
     expect(after.isRecording).toBe(false);
 
-    // The DEVICE-and-DOM half (PR #366 review): the store-only teardown left
+    // The DEVICE-and-DOM half: the store-only teardown left
     // the start screen hidden forever — a dead end with GPS polling still
     // running. The rollback must restore the way back in.
     await expect(page.getByTestId("start-screen")).toBeVisible();

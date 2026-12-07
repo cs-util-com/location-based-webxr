@@ -64,6 +64,6 @@ No unit tests (thin impure glue; all logic lives in the imported tested
 modules). The Playwright smoke suite (`playwright-tests/scroll-story.spec.js`)
 exercises this wiring end-to-end in a real browser: boot + chapter
 activation without console errors, canvas-or-floor, navigation, theme
-persistence, reduced motion. The remaining coverage is the manual pass per
-the plan's verification section: desktop Chrome/Firefox, Android phone,
+persistence, reduced motion. The remaining coverage is a manual pass:
+desktop Chrome/Firefox, Android phone,
 both themes, no-WebGL (WebGL disabled via browser flag).

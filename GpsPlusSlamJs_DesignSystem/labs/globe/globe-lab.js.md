@@ -586,8 +586,7 @@ globeTiles, detail, device, source, fallback, meshMaxLevel }` or null; `cache` i
     the dive waits for and its status line, `createArrivalPrefetch`), and
     `globe-landing-flight.ts` the pin's dive and continuous flight from
     the camera as it is (`createGlobeLandingFlight`). They were moved
-    out of the lab as a pure refactor (editor-on-the-full-globe plan, the
-    approach slice); the lab keeps the pin's button, its phases and lines,
+    out of the lab as a pure refactor (for the editor on the full globe); the lab keeps the pin's button, its phases and lines,
     the permission rule, the controls' hand-over and the test hooks.
 
 - The city in the globe's scene (the Globe's `globe-city.ts` and `globe-city-step.ts`, the lab's
