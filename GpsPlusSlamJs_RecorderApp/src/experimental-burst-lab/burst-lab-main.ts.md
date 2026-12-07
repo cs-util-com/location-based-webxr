@@ -20,7 +20,10 @@ module.
 
 - No behaviour of its own beyond the wiring; the rules live in the modules
   it wires, which carry the tests.
-- The canvas is hidden outside a session.
+- The canvas is hidden outside a session. The scene listens for the
+  session's `end` before it awaits `setSession`, so an AR end during the
+  start still stops the render loop and hides the canvas, and the start
+  then shows nothing.
 - Not imported by the recorder (`burst-lab-isolation.test.ts`).
 
 ## Tests

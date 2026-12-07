@@ -72,18 +72,23 @@ function createScene(): LabScene {
 
   return {
     async start(session, onFrame) {
+      // Listen before the await: setSession spans a browser round trip,
+      // and an end inside it must still stop the loop and hide the canvas.
+      let ended = false;
+      session.addEventListener('end', () => {
+        ended = true;
+        renderer.setAnimationLoop(null);
+        renderer.domElement.style.display = 'none';
+        capture?.dispose();
+        capture = null;
+      });
       await renderer.xr.setSession(session as unknown as XRSession);
+      if (ended) return;
       renderer.domElement.style.display = '';
       const space = renderer.xr.getReferenceSpace();
       renderer.setAnimationLoop((time, frame) => {
         if (frame && space) onFrame(() => grab(frame, space, time));
         renderer.render(scene, camera);
-      });
-      session.addEventListener('end', () => {
-        renderer.setAnimationLoop(null);
-        renderer.domElement.style.display = 'none';
-        capture?.dispose();
-        capture = null;
       });
     },
   };
