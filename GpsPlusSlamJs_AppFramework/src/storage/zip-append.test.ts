@@ -23,9 +23,9 @@ import {
   appendEntriesToZipFile,
   inspectZipDirectory,
   verifyZipFileSnapshot,
-  ZIP_APPEND_DIRECTORY_LIMITS,
   type ZipAppendEntry,
 } from './zip-append';
+import { ZIP_APPEND_DIRECTORY_LIMITS } from './archive-limits';
 
 async function makeZip(
   entries: Record<string, string | Uint8Array>,

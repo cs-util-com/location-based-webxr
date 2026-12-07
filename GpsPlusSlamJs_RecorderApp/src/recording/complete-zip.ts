@@ -51,10 +51,10 @@ import {
   appendEntriesToZipFile,
   inspectZipDirectory,
   verifyZipFileSnapshot,
-  ZIP_APPEND_DIRECTORY_LIMITS,
   type ParsedZipDirectory,
   type ZipAppendEntry,
 } from 'gps-plus-slam-app-framework/storage/zip-append';
+import { ZIP_APPEND_DIRECTORY_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
 import { assertSafeZipEntryPaths } from 'gps-plus-slam-app-framework/storage/zip-entry-path';
 import {
   MAX_ACTION_FILE_SIZE,

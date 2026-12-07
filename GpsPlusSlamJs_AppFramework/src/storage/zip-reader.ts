@@ -27,6 +27,7 @@ import { createLogger } from '../utils/logger';
 import {
   ArchiveLimitError,
   DEFAULT_ARCHIVE_LIMITS,
+  ZIP_APPEND_DIRECTORY_LIMITS,
   type ArchiveLimits,
 } from './archive-limits';
 import type { ByteSource } from './byte-source';
@@ -37,7 +38,6 @@ import {
 } from './capped-zip-entries';
 import { unpackDepthAction } from './depth-sample-codec';
 import { LocalCacheByteSource } from './local-cache-byte-source';
-import { ZIP_APPEND_DIRECTORY_LIMITS } from './zip-append';
 import { ByteSourceReader } from './zip-byte-source-reader';
 
 const log = createLogger('ZipReader');

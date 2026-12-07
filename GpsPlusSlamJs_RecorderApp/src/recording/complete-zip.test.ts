@@ -970,7 +970,7 @@ describe('completeZip', () => {
   // recorder accepted.
   it('uses the framework append caps as the picked-zip limits', async () => {
     const { ZIP_APPEND_DIRECTORY_LIMITS } =
-      await import('gps-plus-slam-app-framework/storage/zip-append');
+      await import('gps-plus-slam-app-framework/storage/archive-limits');
     expect(PICKED_ZIP_LIMITS).toBe(ZIP_APPEND_DIRECTORY_LIMITS);
   });
 });
