@@ -32,6 +32,12 @@
 
 ### Added
 
+- **`ZIP_APPEND_DIRECTORY_LIMITS` from `storage/archive-limits`**: the
+  directory caps of a recording's zip (200 000 entries, a 32 MiB
+  directory), which the in-place append and every reader of a recording's
+  zip use (`storage/zip-reader` exports it as
+  `RECORDING_DIRECTORY_LIMITS`).
+
 - **Experimental burst photo merge** (`ar/experimental-burst-photo/*`,
   marked experimental: the API may change or go away). Pure functions that
   merge a burst of camera frames with poses into one photo: sharpness

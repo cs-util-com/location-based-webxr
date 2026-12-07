@@ -168,8 +168,9 @@ class Refusal extends Error {
  * why it cannot be trained. `limits` tightens the archive caps (tests).
  * The defaults are the framework's, with a recording's directory caps
  * (`RECORDING_DIRECTORY_LIMITS`, the replay path's): a recording holds one
- * entry per action and per image, past the tour default within an hour. The zip is read lazily: its
- * directory, `session.json` and the action stream, never a photo.
+ * entry per action and per image, past the tour default within an hour.
+ * The zip is read lazily: its directory, `session.json` and the action
+ * stream, never a photo.
  * `onProgress` hears how many text entries are read of a total known
  * before the first: (0, total) first, then one step per entry, ending at
  * (total, total) once all are read.
