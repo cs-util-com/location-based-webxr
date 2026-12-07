@@ -45,9 +45,9 @@
     Three of these titles (QR perf, QR near-frontal pose and QR-pose) also
     stand with their date right after "plan" on further lines; the guard
     matches those, so they fall in the first count, and the 48 are the
-    lines without a date. Clearing the guard's matches alone would leave these lines behind, so
-    `src/ar/` leaves the guard's `pending` list only once both counts are
-    zero.
+    lines without a date. Clearing the guard's matches alone would leave
+    these lines behind, so `src/ar/` leaves the guard's `pending` list only
+    once both counts are zero.
 
   These names stayed when the process labels were cut: a doc name is a
   pointer outside the repo, a separate class with its own guard. The next
