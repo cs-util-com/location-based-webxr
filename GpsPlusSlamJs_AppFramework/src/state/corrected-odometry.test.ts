@@ -87,12 +87,12 @@ describe('corrected odometry selectors', () => {
   // must stay one object while the store does not change.
   it('selectNearbyGpsEvents pairs the fixes with the corrected odometry, reference-stable', () => {
     const state = walkedStore(true).getState();
-    const ev = selectNearbyGpsEvents(state as never);
+    const ev = selectNearbyGpsEvents(state);
     expect(ev?.gpsPositions).toBe(state.gpsData!.gpsEvents.gpsPositions);
     expect(ev?.odometryPositions).toBe(
       getCorrectedOdometryPositions(state as never)
     );
     expect(selectNearbyGpsEvents(state as never)).toBe(ev);
-    expect(selectNearbyGpsEvents({ gpsData: null } as never)).toBeNull();
+    expect(selectNearbyGpsEvents({ gpsData: null })).toBeNull();
   });
 });

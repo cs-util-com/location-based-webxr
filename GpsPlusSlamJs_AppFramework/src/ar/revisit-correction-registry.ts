@@ -266,9 +266,7 @@ export function createRevisitCorrectionRegistry(options: {
     const state = store.getState();
     const moves = selectOdometryFrameMoves(state);
     if (onPlaced === undefined) return moves;
-    const relocalizations = selectArSpaceObservations(
-      state as RootWithArSpaceCorrection
-    ).length;
+    const relocalizations = selectArSpaceObservations(state).length;
     return moves - relocalizations;
   }
 
