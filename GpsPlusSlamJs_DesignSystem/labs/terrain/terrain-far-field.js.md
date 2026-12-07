@@ -1,8 +1,7 @@
 # terrain-far-field.js: style C's far field
 
 - Purpose: the globe's own Blue Marble imagery under the terrain, blended
-  into the near style by the camera's altitude (terrain plan 2026-09-27-0605
-  §4 style C, §9 findings 11 and 12; research 2026-09-27-0600 §6.3), so the
+  into the near style by the camera's altitude (style C), so the
   later dive from the globe crosses a seam between two images that agree.
 - Public API:
   - `FAR_FIELD`: level 5 of the globe's pyramid, its finest (5.625°
@@ -49,13 +48,12 @@
     The globe itself lights its ground with the sun at its own angle and
     adds a small specular term (a standard material at roughness 0.9), so
     a real globe pixel differs from the reference by those. The claim that
-    the dive's seam is then invisible is unverified until the dive exists
-    (plan §7).
+    the dive's seam is then invisible is unverified until the dive exists.
   - The shader uses three's own tone-mapping chunk; this file mirrors it
     for the tests, and the smoke holds the two together.
   - The blend follows the SMOOTHED camera altitude (as the exaggeration
     does), uniformly over the frame. A per-pixel distance blend would fade
-    an oblique view's far edge first; that is a choice for the dive (§7).
+    an oblique view's far edge first; that is a choice for the dive.
   - The far field's relief is the ratio of the fine shade to the shade at
     the imagery's own scale (the gradient over +-2 km), so shading the
     imagery already carries is not doubled.

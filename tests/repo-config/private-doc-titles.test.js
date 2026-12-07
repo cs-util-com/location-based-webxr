@@ -49,17 +49,27 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /**
  * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
- * relative; `pending` lists folders (or files) under it, relative to `path`,
- * that a later batch still has to clean.
+ * relative; `pending` lists folders (or files) under it, relative to
+ * `path`, that a later batch still has to clean. An empty `pending` means
+ * zero hits for the shapes this guard matches, not that no pointer
+ * survives: a pointer with one word before its type, a title wrapped over
+ * two lines, or a kind before a date ("follow-up 2026-09-30") passes it,
+ * and is cleared by hand.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */
 export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: [] },
+  { path: 'GpsPlusSlamJs_AnchorStarter/', pending: [] },
+  { path: 'GpsPlusSlamJs_DesignSystem/', pending: [] },
+  { path: 'GpsPlusSlamJs_EditorKit/', pending: [] },
   { path: 'GpsPlusSlamJs_Globe/', pending: [] },
-  // design.css is a verbatim copy of the design system's own, so it is
-  // cleaned with its source.
-  { path: 'GpsPlusSlamJs_QrTrackingDemo/', pending: ['design.css'] },
+  { path: 'GpsPlusSlamJs_Landing/', pending: [] },
+  { path: 'GpsPlusSlamJs_MinimalExample/', pending: [] },
+  { path: 'GpsPlusSlamJs_PhysicsDemo/', pending: [] },
+  { path: 'GpsPlusSlamJs_QrTrackingDemo/', pending: [] },
+  { path: 'GpsPlusSlamJs_SiteWorker/', pending: [] },
+  { path: 'GpsPlusSlamJs_WayfindingHudDemo/', pending: [] },
 ];
 
 const TYPES =

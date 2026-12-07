@@ -2,7 +2,7 @@
 /**
  * post-meta.mjs — parses one project-wiki markdown page into a blog post.
  *
- * This module IS the publication gate (plan decision D14): the site build
+ * This module IS the publication gate: the site build
  * renders only what this parser reports as `published`, and the parser is
  * deliberately biased in one direction — anything it does not fully
  * understand is a draft. A missed publication is an inconvenience; an

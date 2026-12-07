@@ -43,11 +43,11 @@ const FIXTURES = {
 };
 
 /**
- * The buildings, in the order of the findings doc's "Buildings and cameras".
+ * The buildings, in a fixed order.
  * `target`: the outline whose first vertex is the scene's origin. Camera
  * positions are scene metres from that origin: x east, y up, z SOUTH (the
- * library's mesh frame). `bugs`: the findings doc's bug numbers each view
- * shows.
+ * library's mesh frame). `bugs`: the numbers of the known geometry bugs
+ * each view shows.
  */
 export const BUILDINGS = [
   {
@@ -196,7 +196,7 @@ export function allShots() {
 
 /**
  * The building colours the page can draw: `buildCity`'s `palette` option.
- * "seeded" (the default, city objects plan M7) or "class" (the colours
+ * "seeded" (the default) or "class" (the colours
  * before it), so the seeded palette can be compared with what it replaced.
  */
 export const PALETTES = ["seeded", "class"];

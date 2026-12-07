@@ -1,5 +1,5 @@
 /**
- * The look-dev smoke's default pins (round-3 plan 2026-09-27-0532 §8).
+ * The look-dev smoke's default pins.
  *
  * Why this test matters: every look-dev smoke boots through these pins, so
  * a page default can change without changing what an unrelated test
@@ -49,7 +49,7 @@ describe("pinnedHash", () => {
       sunSilver: "0",
       cloudShadows: "0",
       godRays: "0",
-      // Hex-tiled clouds (hex-tiling plan H2): off until the phone run.
+      // Hex-tiled clouds: off until the phone run.
       cloudHex: "0",
       waterRough: "0",
       waterSun: "0",

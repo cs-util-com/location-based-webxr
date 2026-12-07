@@ -1,7 +1,6 @@
 /**
- * The terrain lab's relief coloured from the globe imagery (globe round-5
- * plan 2026-10-01-0945 §3.3; the owner's core idea, feedback 2026-10-01-0936
- * §4): the Blue Marble pixels the globe already shows, blended with the
+ * The terrain lab's relief coloured from the globe imagery: the Blue
+ * Marble pixels the globe already shows, blended with the
  * elevation data, so the relief looks detailed although only heights are
  * fetched. Two approaches, each a lab style:
  *
@@ -40,7 +39,7 @@ import { sunLitColour } from "./terrain-sun.js";
 export const GLOBE_ALBEDO = Object.freeze({
   /** The albedo grid's texels per side over the drawn region (1 km at 256 km). */
   side: 256,
-  /** The detail weight a style opens with (the plan's provisional middle). */
+  /** The detail weight a style opens with (a provisional middle). */
   detail: 0.5,
   /** The high-pass ratio's clamp: a ramp can neither black out nor bleach. */
   ratioRange: Object.freeze([0.5, 1.6]),
@@ -53,8 +52,8 @@ export const GLOBE_BANDS = Object.freeze({
   /** The band widths the comparison sweeps, metres. */
   sweepM: Object.freeze([100, 200, 300, 400, 600, 800]),
   /**
-   * The cross-validation's fold block sizes, imagery pixels (review
-   * 2026-10-01-1650 m2): neighbouring pixels are alike, so a one-pixel
+   * The cross-validation's fold block sizes, imagery pixels:
+   * neighbouring pixels are alike, so a one-pixel
    * checkerboard leaks between its folds.
    */
   blocksPx: Object.freeze([1, 4, 16]),
@@ -352,7 +351,7 @@ export function rampFitError(ramp, samples) {
  * `blockPx` x `blockPx` imagery pixels over the global pixel indices
  * `gx`, `gy`. With 1 every pixel's four neighbours are in the other fold,
  * and neighbouring imagery pixels are alike, so the folds leak; blocks
- * keep most neighbours together (review 2026-10-01-1650 m2).
+ * keep most neighbours together.
  */
 export function foldOf(gx, gy, blockPx = 1) {
   return (Math.floor(gx / blockPx) + Math.floor(gy / blockPx)) % 2;

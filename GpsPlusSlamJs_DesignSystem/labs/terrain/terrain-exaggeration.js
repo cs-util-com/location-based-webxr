@@ -1,6 +1,5 @@
 /**
- * The terrain lab's exaggeration, view width and slope boost (terrain plan
- * 2026-09-27-0605 DEC-TR-4, §6, §9 findings 9, 10 and 19).
+ * The terrain lab's exaggeration, view width and slope boost.
  *
  * - The slider sets E directly, 1-10, 3 by default (the owner's look value,
  *   globe round-5 DEC-GL5-5; 2 before).
@@ -10,9 +9,9 @@
  * - W, the view width, comes from the camera's altitude with a fixed
  *   reference view (portrait, 50° vertical field of view): W = 0.43 x
  *   altitude. It is driven by a SMOOTHED altitude, because Mapbox saw
- *   flicker when exaggeration followed the zoom (research §7.2).
- * - The slope boost is the shading's gain, separate from E (plan §9 finding
- *   20: E never enters the shading normal).
+ *   flicker when exaggeration followed the zoom.
+ * - The slope boost is the shading's gain, separate from E (E never
+ *   enters the shading normal).
  *
  * @see terrain-exaggeration.js.md
  */
@@ -27,7 +26,7 @@ export const AUTO_RULE = Object.freeze({
   cap: 3,
 });
 
-/** boost = clamp((W / 5 km)^0.3, 1, 5) (plan §9 finding 19; MapLibre's 0.3). */
+/** boost = clamp((W / 5 km)^0.3, 1, 5) (MapLibre's 0.3). */
 export const SLOPE_BOOST = Object.freeze({
   refWidthM: 5_000,
   exponent: 0.3,

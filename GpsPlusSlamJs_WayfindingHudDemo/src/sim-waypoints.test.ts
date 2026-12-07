@@ -45,8 +45,8 @@ describe("SIM_WAYPOINTS", () => {
     );
   });
 
-  // Why this test matters: the HUD keys per-target hysteresis state by id
-  // (2026-07-20 per-target config plan); duplicate ids would silently drop
+  // Why this test matters: the HUD keys per-target hysteresis state by id;
+  // duplicate ids would silently drop
   // waypoints from the HUD (only the first occurrence is shown).
   it("gives every waypoint a unique stable id", () => {
     const ids = SIM_WAYPOINTS.map((w) => w.id);

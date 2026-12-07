@@ -1,12 +1,12 @@
 // @ts-check
 /**
- * The sky hand-over on the descent (F2 plan 2026-10-03-1922 F2b, M1, M6).
+ * The sky hand-over on the descent.
  *
  * Why this file matters: below the edge (80 km by default) the framework's
  * ground sky takes over the sky's pixels from the space pass, and the
  * exposure eases from the space view's to the ground sky's. Any jump in
  * either is a visible pop on the way down. Measured, with the bounds
- * stated in the plan before building (each swept x0.5/x1/x2):
+ * stated before building (each swept x0.5/x1/x2):
  *
  * - **Continuity:** the camera parked at heights through 100 to 45 km;
  *   the frame-to-frame step with the ground sky may exceed the step
@@ -18,10 +18,10 @@
  * - **The rebuilds:** at most one pass per quantised observer step from
  *   the ceiling to the hold (plus the first), counted over the parked
  *   descent, and the sky done rebuilding at every held height.
- * - **The dark, physical sky above the edge's band** (the owner's choice,
- *   2026-10-05, from screenshots at 45 km): looking up at the hold, the
+ * - **The dark, physical sky above the edge's band** (chosen from
+ *   screenshots at 45 km): looking up at the hold, the
  *   ground sky's pixels are darker than the space pass's by at least 20
- *   levels of luminance (64 measured). The plan's first bound (within 8 of
+ *   levels of luminance (64 measured). The first bound (within 8 of
  *   the space pass) assumed the two skies would agree; they do not, because
  *   the space pass draws a day-blue sky from inside its shell where the
  *   real sky at 40 km is close to black.
@@ -39,7 +39,7 @@ const TARGET = { latitude: 46.5, longitude: 9.0 };
 const HOLD_KM = 40;
 // `cloudNoise=tile`: the sky hand-over is this file's subject, and its
 // frame budget was measured on the baked tile; the live noise's own cost is
-// measured in globe-cloud-noise (round-4 plan §6 item 10).
+// measured in globe-cloud-noise.
 const BASE = `spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&cloudNoise=tile`;
 /** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
 const SWEEP = [0.5, 1, 2];
@@ -102,7 +102,7 @@ async function land(page) {
     null,
     // The relief's settle is bound by frames, so the shared measured budget
     // (lessons-learned 2026-10-09): this wait kept its own 300 s and ran
-    // out with the imagery at 117 of 200 tiles (2026-10-11).
+    // out with the imagery at 117 of 200 tiles.
     { timeout: RELIEF_SETTLE_MS },
   );
   console.log(
@@ -210,7 +210,7 @@ test("the ground sky takes over the sky without a jump, its exposure eased, its 
   expect(errors).toEqual([]);
   expect(passes).toBeLessThanOrEqual(steps);
   // The fog is there for the whole page, so crossing the edge compiles
-  // nothing (frame-hitch review 2026-10-03-2017), and the haze is on below.
+  // nothing, and the haze is on below.
   expect(on.at(-1).programs).toBe(on[0].programs);
   expect(on.at(-1).haze.synced).toBe(true);
   expect(on.at(-1).haze.density).toBeGreaterThan(0);

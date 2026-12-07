@@ -3,7 +3,7 @@
 ## Purpose
 
 Keeps the focus inside the desktop editor's modal dialogs (the tour
-details, Done; M4a review #12): while one shows, every other part of the
+details, Done): while one shows, every other part of the
 page is made `inert`, so Tab cycles within the dialog instead of walking
 into the map and the rail behind it. The dialogs are `hidden`-toggled
 backdrops, not `<dialog>` elements; `inert` gives them what `showModal()`

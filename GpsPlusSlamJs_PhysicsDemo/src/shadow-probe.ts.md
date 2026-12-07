@@ -1,6 +1,6 @@
 # shadow-probe.ts - the shadow pixel probe's test hook
 
-- Purpose: owner feedback round 2 (plan 2026-09-26-2055, M1). The owner saw
+- Purpose: a tester saw
   no shadow on the phone while the replay e2e passed, because that e2e
   checked only the stats line's "shadows on" (the rule is active), never a
   shadow pixel. With `?shadowProbe=1`, the desktop replay exposes
@@ -62,4 +62,4 @@ setShadowsEnabled(on), remesh(), readRegion(x, y, w, h) }`:
   threshold. The spec also measures the FIRST occluder of a page load
   (dropdowns set before the recording loads, never changed), with the
   default skin and with Off: the path every other test skipped by switching
-  the mesh mode first (r752 field report; first-load findings, 2026-09-27).
+  the mesh mode first (a field report, 2026-09-27).

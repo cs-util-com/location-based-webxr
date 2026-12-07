@@ -5,7 +5,7 @@ import {
 } from 'gps-plus-slam-app-framework/state';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
 
-// Why this test matters (Decision-A smoke-test follow-up, §5 Step 0):
+// Why this test matters:
 // The original hardware-free coverage of the minimal example was "run `pnpm dev`
 // and watch the bundle boot a `createSlamAppStore({ NullStorageBackend })`".
 // That check needed a browser and a human. Before the example is reshaped into

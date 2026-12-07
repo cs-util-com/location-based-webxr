@@ -1,6 +1,5 @@
 /**
- * The terrain lab's camera poses (terrain plan 2026-09-27-0605 §4 "Camera
- * presets", §9 finding 10). A pose is ALTITUDE above the datum plane, TILT
+ * The terrain lab's camera poses. A pose is ALTITUDE above the datum plane, TILT
  * from straight down, and HEADING (the direction the camera looks, degrees
  * clockwise from north), orbiting a target on the plane. Altitude rather
  * than distance because the auto exaggeration reads it (W = 0.43 x
@@ -16,7 +15,7 @@ import { smoothstep } from "./terrain-style.js";
 const DEG = Math.PI / 180;
 
 /**
- * The presets (plan §4): top-down at the screenshots' width (250 km, so
+ * The presets: top-down at the screenshots' width (250 km, so
  * 580 km up), the diorama's oblique at 60°, a low oblique at 20 km.
  */
 export const CAMERA_PRESETS = Object.freeze({
@@ -25,7 +24,7 @@ export const CAMERA_PRESETS = Object.freeze({
   low: Object.freeze({ altitudeM: 20_000, tiltDeg: 70, headingDeg: 20 }),
 });
 
-/** The scripted fly-in (plan §9 finding 10): 600 km oblique to 20 km. */
+/** The scripted fly-in: 600 km oblique to 20 km. */
 export const FLY_IN = Object.freeze({
   from: Object.freeze({ altitudeM: 600_000, tiltDeg: 45, headingDeg: 330 }),
   to: CAMERA_PRESETS.low,
@@ -70,7 +69,7 @@ export function poseHashValues({ altitudeM, tiltDeg, headingDeg }) {
 const angleStep = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
 
 /**
- * When a drag's damping counts as settled (T0/T1 review finding 12): one
+ * When a drag's damping counts as settled: one
  * frame moves every angle by less than 0.005° and the altitude by less than
  * a 1e-4 share (what 0.005° of tilt moves it by in an oblique view). The page
  * then finishes the damping at once (the remaining geometric tail is about
@@ -112,8 +111,8 @@ function poseAlong(s, { from, to }) {
 }
 
 /**
- * The fly-in's pose where it passes an altitude (globe round-5 §3.3: the
- * comparison's captures): the same path, the progress from the altitude
+ * The fly-in's pose where it passes an altitude (for the comparison's
+ * captures): the same path, the progress from the altitude
  * (log-even), and beyond the path's ends its end's tilt and heading at the
  * altitude asked for. RangeError for a non-positive or non-finite altitude.
  */
@@ -229,7 +228,7 @@ export function settleFrameBound({
 }
 
 /**
- * The lab's drag settle (T0/T1 review finding 12), fed one pose per frame
+ * The lab's drag settle, fed one pose per frame
  * after the controls' update: `end` (the finger lifts) arms it, `start` (a
  * new gesture) disarms it, and `frame(pose)` returns true once, on the
  * first frame that moved the pose by less than SETTLE (`poseSettled`), when

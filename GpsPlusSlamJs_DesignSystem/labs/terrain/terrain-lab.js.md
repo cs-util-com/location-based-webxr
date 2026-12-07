@@ -1,7 +1,7 @@
 # terrain-lab.js: the terrain lab page
 
-- Purpose: the terrain relief lab (terrain plan 2026-09-27-0605, milestones
-  T1-T3): the Blue Ridge, the Alps, northern Germany or the viewer's GPS
+- Purpose: the terrain relief lab: the Blue Ridge, the Alps, northern
+  Germany or the viewer's GPS
   position from coarse Terrarium tiles in five
   styles (A "Pastel atlas", B "Natural colour", C "Globe blend", D "Swiss
   classic", E "Clay"), with the exaggeration slider (1-10, default 3), the
@@ -47,7 +47,7 @@
   - each frame: the camera (a preset, the hash's pose, the fly-in, or
     OrbitControls), the smoothed altitude, E, the slope boost and the far
     field's weights into the shader's uniforms, and the readout;
-  - the imagery styles (globe round-5 plan §3.3, `imageryOn`): the same
+  - the imagery styles (`imageryOn`): the same
     imagery the far field loads, resampled onto a 1 km albedo grid
     (`GLOBE_ALBEDO.side`) once per region, and for `globe-albedo`'s detail
     style B's cover luminance at every post, box-averaged over each
@@ -61,7 +61,7 @@
     colour and water share (`sampleImageryLand`) on the albedo texels, as
     two RGBA8 grids once per region (reset to `EMPTY_TEXTURE` by a new
     region, so style B shows meanwhile);
-  - the key light each frame (globe round-5 plan §3.3): with `light` 1 the
+  - the key light each frame: with `light` 1 the
     globe's sun, made by the globe lab's own call
     (`solarPosition(clock time, 0, 0)` from `/fw/geo/solar-position.js`)
     turned into the place's frame by `terrain-sun.js`'s
@@ -138,8 +138,8 @@
   - No tone mapping: the colours are the style's sRGB, as a printed map;
     only the far field is tone mapped, as the globe is.
   - One region at z8 (256 km) for every place and preset. The finer
-    regions per preset (64 km at z10, 20 km at z12, plan §9 finding 8) are
-    NOT built: T3 left them for a later milestone, so the low preset and
+    regions per preset (64 km at z10, 20 km at z12) are
+    NOT built, so the low preset and
     the end of the fly-in show the z8 data magnified (about 480 m a texel).
   - Pan is off: the camera orbits the region's centre, so the hash's pose
     alone reproduces a view.

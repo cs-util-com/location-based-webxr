@@ -94,7 +94,7 @@ function makeHarness(configOverride?: {
       update: vi.fn(),
       // Non-zero on purpose: the status line prints the readout only while
       // something animates, so a zero fake could not tell a dropped argument
-      // from a quiet frame (M4 milestone review, 2026-09-06).
+      // from a quiet frame.
       entranceStats: vi.fn(() => ({
         redraws: 2,
         drawMs: 0.04,
@@ -219,7 +219,7 @@ describe("startDesktopSim", () => {
     expect(hud.update).toHaveBeenLastCalledWith(expect.closeTo(0.016, 3));
     expect(h.statuses.at(-1)).toContain(`targets ${SIM_WAYPOINTS.length}`);
     // The HUD's entrance readout reaches the status line through the fourth
-    // summarizeHudScene input — the one number the owner reads on device.
+    // summarizeHudScene input, the one number read on device.
     expect(hud.entranceStats).toHaveBeenCalled();
     expect(h.statuses.at(-1)).toContain("entrance 1 animating · 2 redraws");
     expect(h.renderer.render).toHaveBeenCalledTimes(2);

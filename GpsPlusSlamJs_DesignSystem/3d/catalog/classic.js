@@ -1,5 +1,5 @@
 /**
- * Catalog categories "classic" and "toon" (W5 plan 2026-09-26-0549, M1):
+ * Catalog categories "classic" and "toon":
  * three's cheaper, non-physical shading models, for the cost comparison and
  * for looks that are not photographic.
  *

@@ -1,5 +1,5 @@
 /**
- * The material catalog's validator (W5 plan 2026-09-26-0549, M1): pure, so
+ * The material catalog's validator: pure, so
  * `node --test` runs it without a browser or three.
  *
  * @see validate.js.md
@@ -35,7 +35,7 @@ export const MATERIAL_TYPES = [
 export const LABEL_MAX = 28;
 /**
  * A sphere's base colour must read as a colour, not as the old grey
- * swatches (the owner asked for coloured spheres): relative luminance at or
+ * swatches (coloured spheres were asked for): relative luminance at or
  * below this.
  */
 export const MAX_LUMINANCE = 0.85;

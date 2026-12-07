@@ -1,7 +1,7 @@
 # water-candidates.js - the pond's chosen wave set
 
-- Purpose: the look-dev pond's replacement wave sets (programme plan
-  2026-09-26-0539, W6 plan §5). The owner saw today's six waves repeat as a
+- Purpose: the look-dev pond's replacement wave sets.
+  Today's six waves repeat as a
   symmetric, running pattern; candidates were chosen by a measured
   repetition metric and judged on a phone. P50 was chosen; the others
   (C1, P30, D30) were dropped and remain in git history.
@@ -21,8 +21,8 @@ slopeGlsl }`.
 - Invariants & assumptions:
   - GENERATED from the W6 exploration (seeded wave sets, the shader's exact
     anti-alias fade, a bit-exact JS twin of the hash, checked on a GPU): do
-    not edit by hand. The generator and its tests live in the exploration
-    folder recorded in the W6 plan §5.
+    not edit by hand. The generator and its tests live outside this
+    repository.
   - Every entry defines `waterSlopeAt`; `WaterSurface` refuses GLSL that
     does not.
   - The metric was measured on a top-down field. W1 lifted the pond, which

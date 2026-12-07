@@ -1,7 +1,6 @@
 # terrain-globe-classes.js: style `globe-classes` (C2)
 
-- Purpose: the globe round-5 plan's C2 (2026-10-01-0945 §3.3; the owner's
-  core idea, feedback 2026-10-01-0936 §4): the globe imagery already
+- Purpose: approach C2 of the relief colour comparison: the globe imagery already
   loaded decides HOW MUCH of each land-cover class an imagery pixel holds
   (forest, grass, rock, snow, and water from the imagery's own water
   mask), and the relief decides WHERE inside the 2.45 km pixel each class

@@ -1,6 +1,5 @@
 /**
- * The frame-hitch recorder's per-frame core (globe zoom frame-hitch plan
- * 2026-10-03-2017 §4.1, PERF-1): frame intervals, the events marked in each
+ * The frame-hitch recorder's per-frame core: frame intervals, the events marked in each
  * frame, the count-only factors per run and the idle calibration's
  * intervals. The whole-run statistics, the attribution and the export are
  * the framework's (`createFrameRun` and its siblings, PERF-0), injected as

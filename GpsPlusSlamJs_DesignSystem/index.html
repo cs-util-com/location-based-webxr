@@ -990,7 +990,7 @@
       // restored: starting the camera without a user gesture would be
       // blocked, and rude.
       //
-      // The hashchange listener is not a nicety (PR #371 review). Without it
+      // The hashchange listener is not a nicety. Without it
       // the state "persists in the URL hash" only for a fresh load, so
       // pointing an already-open tab at a different screen silently did
       // nothing - and `shoot.mjs` drives exactly that way. Its multi-screen
@@ -1175,7 +1175,7 @@
       // Whitespace is normalised (the two sit at different indent
       // depths). Drift logs a console error - which fails pnpm run shoot
       // - and outlines the stale copy in red in the browser.
-      // Checked in BOTH directions (PR #371 review). Walking only
+      // Checked in BOTH directions. Walking only
       // sources -> copies is vacuous exactly where drift comes from: rename
       // data-atom="radar" to "minimap" and forget the copy, and the inner
       // loop matches nothing for "minimap" while the orphaned

@@ -1,7 +1,5 @@
 /**
- * Tests for the terrain lab's data chain, lon/lat to texel (terrain plan
- * 2026-09-27-0605 §4 "Data", §9 finding 5; the T0/T1 review's findings 4
- * and 6).
+ * Tests for the terrain lab's data chain, lon/lat to texel.
  *
  * Why this file matters: the chain crosses four modules from three packages
  * (the Osm library's Mercator maths and ENU frame, the lab's mosaic,
@@ -184,7 +182,7 @@ describe("reliefField: lon/lat to texel", () => {
   });
 });
 
-// WHY (plan §9 finding 6, DEC-TR-8): every place's committed fixture set is
+// WHY: every place's committed fixture set is
 // exactly the tiles the lab asks for through the REAL projection and frame,
 // so the smoke serves each place without a network request, and a moved
 // centre that needs a tenth tile fails here, not as a hatch in the browser.

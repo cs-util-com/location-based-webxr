@@ -1,10 +1,9 @@
 /**
- * The meteor approach (round-3 plan 2026-10-08-2345 F1, F1b; the owner on
- * r805: "like a meteor", on r807: "a continuous direction, already oblique
- * from far out; the camera must never bend abruptly"). A `flight=2` link
+ * The meteor approach (like a meteor: a continuous direction, already
+ * oblique from far out; the camera must never bend abruptly). A `flight=2` link
  * flies one straight line through space that meets its place at the entry
- * angle (`meteorDeg`, 30 by DEC-R3-8), looking along it all the way down
- * (DEC-R3-10) and landing at that angle (DEC-R3-9): the view's direction
+ * angle (`meteorDeg`, 30 by default), looking along it all the way down
+ * and landing at that angle: the view's direction
  * in space never changes.
  */
 import { expect, test } from "@playwright/test";

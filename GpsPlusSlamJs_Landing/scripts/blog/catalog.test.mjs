@@ -6,7 +6,7 @@ import { buildCatalog, buildSitemap } from "./catalog.mjs";
 // (a rename plus a `slug:` override, say), and the second would overwrite the
 // first in dist-site with no error anywhere — a published article silently
 // disappearing. The build must stop instead. The sitemap half matters because
-// it is how the canonical copies get discovered at all (plan decision D6).
+// it is how the canonical copies get discovered at all.
 
 /** @param {Partial<import('./post-meta.mjs').Post>} overrides */
 const post = (overrides) => ({

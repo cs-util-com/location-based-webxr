@@ -130,7 +130,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
   const markers: THREE.Mesh[] = [];
   // Fresh WayfindingTarget literals every call are fine BECAUSE each carries
   // the marker's uuid as its stable id — the HUD keys per-target hysteresis
-  // state by id (2026-07-20 per-target config plan).
+  // state by id.
   const getTargets = (): WayfindingTarget[] =>
     markers.map((marker) => ({
       id: marker.uuid,
@@ -196,9 +196,8 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
   const unregisterFrameUpdate = registerXrFrameUpdate(() => {
     // First tracked frame: spawn the example targets around the user's
     // start pose so the HUD demonstrates itself immediately (ring ahead,
-    // arrows right + behind) — see ar-waypoints.ts and the demo plan's
-    // AR-onboarding revision. The init-time camera pose is not settled
-    // yet, hence first-frame spawning rather than at startArMode.
+    // arrows right + behind); see ar-waypoints.ts. The init-time camera
+    // pose is not settled yet, hence first-frame spawning rather than at startArMode.
     if (!examplesSpawned) {
       examplesSpawned = true;
       const cameraPosition = camera.getWorldPosition(new THREE.Vector3());

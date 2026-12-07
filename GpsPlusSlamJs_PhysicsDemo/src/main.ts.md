@@ -32,10 +32,10 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   scrolls the page (paired with `touch-action: pan-y` in `index.html`, pinned
   by `slider-touch-gesture.test.ts`).
 - `?shadows=0` (or `off` / `false`) starts the AR shadows switched off in
-  both modes (`shadowsEnabledFromSearch`); they are on otherwise (W4 AR
-  shadows plan 2026-09-26-0549 §11). The panel's Shadows switch
+  both modes (`shadowsEnabledFromSearch`); they are on otherwise.
+  The panel's Shadows switch
   (`#shadows-toggle`, the design system's `.switch`) turns them on and off
-  in either mode (round-2 plan 2026-09-26-2055 M1).
+  in either mode.
 - AR gets the controls panel (`#mesh-controls`) as `panel`, so a tap on the
   switch or a dropdown does not also shoot a ball.
 - `?shadowProbe=1` exposes the shadow pixel probe's test hook in the replay
@@ -46,7 +46,7 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   dropdown wiring and click-to-shoot — and returns a disposer. `main.ts` keeps that
   disposer plus the controller in `disposePreviousReplay`, called on every `onReady`
   so a **reload** tears the previous replay down first (no stacked rAF loops /
-  physics worlds / WebGL contexts — PR #197). A reload that races the WASM load is
+  physics worlds / WebGL contexts). A reload that races the WASM load is
   guarded: physics only wires if the controller is still the active one.
 
 ## Invariants & assumptions

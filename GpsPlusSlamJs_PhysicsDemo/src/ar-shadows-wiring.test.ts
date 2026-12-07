@@ -1,12 +1,11 @@
 /**
- * Tests for the demo's AR shadows wiring (W4 AR shadows plan
- * 2026-09-26-0549, M3).
+ * Tests for the demo's AR shadows wiring.
  *
  * Why this test matters: the framework proves the receiver, the rig and the
  * pixels (its unit tests and the look-dev pixel page); what only the demo
  * can get wrong is the WIRING. Four things, each a real failure mode:
  * - the frame: the light must ride `arWorldGroup` with the room and the
- *   balls, or an alignment/heading update swings every shadow (plan §11);
+ *   balls, or an alignment/heading update swings every shadow;
  * - the occluder: `setMeshMode` recreates it, so the receiver must follow
  *   the CURRENT one, not the first;
  * - the casters: the map must re-render while balls fly and stop after;
@@ -120,7 +119,7 @@ describe("startDemoShadows", () => {
     });
   });
 
-  // The status line's "in shadow range" (M1 review): a ball thrown farther
+  // The status line's "in shadow range": a ball thrown farther
   // than the shadow's reach casts nothing, whatever "shadows on" says. The
   // reach is a circle of the square's half width around the viewer's spot.
   it("says whether a ball lies within the shadow's reach of the viewer", () => {
@@ -133,7 +132,7 @@ describe("startDemoShadows", () => {
     expect(shadows.inRange(new THREE.Vector3(1, 0, 4))).toBe(false);
   });
 
-  // The owner's switch (round-2 plan M1): off and on again by the shadow's
+  // The Shadows switch: off and on again by the shadow's
   // intensity only, never castShadow or the shadow map, so no material
   // recompiles mid-session; the stats line's "shadows on" follows it.
   it("switches the shadow off and on by intensity, with no recompile", () => {
@@ -159,7 +158,7 @@ describe("startDemoShadows", () => {
     expect(shadows.isActive()).toBe(true);
   });
 
-  // The frame claim (plan §11): the light and its target move under
+  // The frame claim: the light and its target move under
   // arWorldGroup, keeping the world direction they had; a later rotation of
   // arWorldGroup (a heading correction) turns the light WITH the room.
   it("fixes the light to the room: it turns with arWorldGroup", () => {
@@ -273,7 +272,7 @@ describe("shadowsEnabledFromSearch", () => {
   });
 });
 
-// The owner's switch (round-2 plan M1), one binding for AR and the replay:
+// The Shadows switch, one binding for AR and the replay:
 // the page's initial state, then the toggle both ways, released on dispose.
 describe("bindShadowSwitch", () => {
   it("sets the initial state, follows the toggle, and lets go", () => {
@@ -300,7 +299,7 @@ describe("bindShadowSwitch", () => {
   });
 });
 
-// The stats line is the owner's view on the phone (round-2 plan M1): it
+// The stats line is the view on the phone: it
 // must tell "switched off" from "switched on but not drawn".
 describe("shadowsLabel", () => {
   it("says on, off (the switch) or unavailable (on, but not drawn)", () => {

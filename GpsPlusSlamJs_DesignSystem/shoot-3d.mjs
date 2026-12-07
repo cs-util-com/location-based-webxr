@@ -1,6 +1,6 @@
 /**
- * Screenshot harness for the 3D look-dev page (plan 2026-09-23-0048,
- * DEC-SKY-11): renders every preset under every tone map, so a look can be
+ * Screenshot harness for the 3D look-dev page:
+ * renders every preset under every tone map, so a look can be
  * judged side by side and a round leaves a durable before/after record.
  *
  * Usage (from GpsPlusSlamJs_DesignSystem/):
@@ -72,7 +72,7 @@ try {
   // The plain scene (the smoke's pins), so a shot compares like for like
   // with the shots of earlier rounds; the page's own defaults since round 3
   // (shadows, the catalog, the slab, the varied dense city) would change
-  // every shot (round-3 review, finding 8).
+  // every shot.
   await page.goto(
     `http://127.0.0.1:${PORT}/3d/#${pinnedHash("preset=golden&tone=agx")}`,
   );

@@ -4,7 +4,7 @@
   UI: the "Place anchor" button, the status banner, the copy-link action, and
   the error line. Keeps the async-UX contract testable without a DOM. (The
   reload call-to-action this line used to name was removed with
-  `reloadPrompt`; PR #411 review.)
+  `reloadPrompt`.)
 - **Public API:**
   - `PlacementView { button, banner, copyLink, error }`
   - `toPlacementView(state: SetupState): PlacementView` — total/pure.
@@ -29,6 +29,6 @@
 - **Tests:** [placement-view.test.ts](placement-view.test.ts) — drives the real
   FSM and asserts the in-progress → final transition for the SUCCESS path and
   the revert-with-error for the FAILURE path (satisfies the repo async-UX test
-  rule, the ref points user feedback).
+  rule).
 - **See also:** [setup-state-machine.ts.md](setup-state-machine.ts.md),
   [guidance-view.ts.md](guidance-view.ts.md).
