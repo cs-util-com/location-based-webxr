@@ -543,7 +543,7 @@ export const PROJECTS = [
       { name: "format", command: APP_FORMAT_COMMAND, counts: null },
       {
         name: "lint",
-        command: "eslint . --config config/eslint.config.mjs --max-warnings 22",
+        command: "eslint . --config config/eslint.config.mjs --max-warnings 21",
         counts: null,
       },
       {

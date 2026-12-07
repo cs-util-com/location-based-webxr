@@ -15,6 +15,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 ## Public API
 
 - `wireUnfinishedSheet(store, roots, actions, onBlocking, blockOf)`:
+  - `store` is an `UnfinishedSheetStore` (`recording/unfinished-sheet-actions.ts`), the one store type the actions take too, whose state also holds `routing` (the sheet shows and loads only on the setup screen): a store without the `unfinishedSheet` slice, the recording counter or `routing` fails to compile here;
   - draws from the live store and follows every new recording (the store reset, through `followRecordings`);
   - each recording calls `actions.refresh()` once, when the store first shows the setup screen: the list may have changed since the last load (the sheet's slice is kept across the reset, so its cards stay until the reload answers), and a recording that starts away from the setup screen does not pay for counting every folder;
   - one delegated click maps `data-act` and `data-key` to the actions;
@@ -55,6 +56,7 @@ The sheet is drawn from the store's `unfinishedSheet` slice with `textContent` o
 - `unfinished-sheet.test.ts` (jsdom) covers:
   - when the sheet shows;
   - the load on attach and at a new recording, and only once the store shows the setup screen;
+  - a store without the sheet's slice, and one without `routing`, refused by the test typecheck (a `@ts-expect-error` line each);
   - cards (names first, "Status unknown") and click mapping;
   - the wording of status-unknown recordings, mixed and alone;
   - the deleting cards, the count while several are deleted, and the "Complete all" stop note;
