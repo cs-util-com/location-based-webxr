@@ -1283,7 +1283,23 @@ function updateTrackingState(arPose: ARPose | null): void {
 }
 
 /**
- * Called each XR frame
+ * The one viewer pose read of the frame, handed to every frame callback.
+ * Unguarded on purpose: in a live session three.js reads the same frame's
+ * pose with the same space first, so a throw never reaches this read; see
+ * docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
+ */
+function readViewerPose(
+  frame: XRFrame,
+  referenceSpace: XRReferenceSpace
+): XRViewerPose | null {
+  // `?? null`: the WebXR typings return `undefined` for no pose, and the
+  // callbacks check for `null` only.
+  return frame.getViewerPose(referenceSpace) ?? null;
+}
+
+/**
+ * Called each XR frame: read the pose, update tracking, run the frame
+ * callbacks, feed the captures, render.
  */
 function onXRFrame(time: number, frame: XRFrame | undefined): void {
   const { renderer, scene, camera } = activeSession.sceneGraph;
@@ -1296,15 +1312,39 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     return;
   }
 
-  // The one viewer pose read of the frame, handed to every frame callback.
-  // `?? null`: the WebXR typings return `undefined` for no pose, and the
-  // callbacks check for `null` only.
-  const pose = frame.getViewerPose(referenceSpace) ?? null;
+  const pose = readViewerPose(frame, referenceSpace);
   const arPose = extractPoseFromViewer(pose);
 
   // Update tracking state manager
   updateTrackingState(arPose);
 
+  runFrameCallbacks(time, frame, referenceSpace, pose);
+
+  if (arPose) {
+    // Store the latest pose for getCurrentArPose()
+    activeSession.latestArPose = arPose;
+  }
+
+  updateCameraTexture(renderer, pose);
+  tickFrameCaptures(time, frame, pose, arPose);
+  runHostOnFrame();
+
+  renderer.render(scene, camera);
+
+  // Render CSS3D overlay (DOM-based 3D objects like Leaflet map)
+  const { css3d } = activeSession.sceneGraph;
+  if (activeSession.crashIsolation.enableCss3dRenderer && css3d) {
+    css3d.render(scene, camera);
+  }
+}
+
+/** Tick both per-frame callback registries for this XR frame. */
+function runFrameCallbacks(
+  time: number,
+  frame: XRFrame,
+  referenceSpace: XRReferenceSpace,
+  pose: XRViewerPose | null
+): void {
   // Tick the per-frame callback registry. `dt`/`elapsed` are derived from
   // the XR `time` argument — monotonic ms since PAGE LOAD, not since the
   // session started, so `elapsed` is a stamp to difference rather than a
@@ -1337,17 +1377,19 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
       elapsed,
     });
   }
+}
 
-  if (arPose) {
-    // Store the latest pose for getCurrentArPose()
-    activeSession.latestArPose = arPose;
-  }
-
-  // Extract camera texture for blit capture (camera-access feature).
-  // The texture is only valid within this XR frame callback, so we clear
-  // any previous reference up-front and only repopulate on successful
-  // acquisition this frame. This prevents stale textures from being used
-  // in the subsequent capture logic (which could cause native crashes).
+/**
+ * Extract camera texture for blit capture (camera-access feature).
+ * The texture is only valid within this XR frame callback, so we clear
+ * any previous reference up-front and only repopulate on successful
+ * acquisition this frame. This prevents stale textures from being used
+ * in the subsequent capture logic (which could cause native crashes).
+ */
+function updateCameraTexture(
+  renderer: THREE.WebGLRenderer,
+  pose: XRViewerPose | null
+): void {
   activeSession.latestCameraTexture = null;
   if (activeSession.crashIsolation.enableCameraTextureAcquisition) {
     // getXrCameraFromPose() collapses every precondition failure
@@ -1355,56 +1397,78 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     // null result. Combined with the unconditional clear above, this
     // guarantees we never reuse a stale camera texture across frames.
     const xrCamera = getXrCameraFromPose(pose);
-
-    // Diagnostic: log camera-access grant status once per session.
-    // See shouldLogCameraAccessDiagnostic() for why `pose` is part of the
-    // guard (prevents a false "NOT GRANTED" when the session's first frame
-    // arrives with tracking lost).
-    if (
-      shouldLogCameraAccessDiagnostic(
-        pose,
-        activeSession.cameraAccessLoggedOnce,
-        activeSession.imageCapture.manager !== null
-      )
-    ) {
-      activeSession.cameraAccessLoggedOnce = true;
-      if (xrCamera) {
-        log.info(
-          'camera-access GRANTED — XRView.camera is available for blit capture'
-        );
-      } else {
-        log.warn(
-          'camera-access NOT GRANTED — XRView.camera is undefined. ' +
-            'Image capture will fall back to canvas.toBlob() which may produce black/empty frames in WebXR.'
-        );
-      }
-    }
-
+    logCameraAccessOnce(pose, xrCamera);
     if (xrCamera) {
-      // Use Three.js's built-in getCameraTexture() API.
-      // Internally, Three.js creates XRWebGLBinding, calls getCameraImage(),
-      // and wraps the result in an ExternalTexture (proper texture subclass).
-      const result = acquireCameraTexture(renderer, xrCamera);
-      if (result) {
-        activeSession.latestCameraTexture = result.texture;
-        activeSession.latestCameraWidth = result.width;
-        activeSession.latestCameraHeight = result.height;
-      } else {
-        // Diagnostic: log when getCameraTexture returns null/undefined
-        activeSession.getCameraTextureNullCount++;
-        if (
-          activeSession.getCameraTextureNullCount <=
-          GET_CAMERA_TEXTURE_LOG_THRESHOLD
-        ) {
-          log.warn(
-            `getCameraTexture() returned null (occurrence ${activeSession.getCameraTextureNullCount}/${GET_CAMERA_TEXTURE_LOG_THRESHOLD}). ` +
-              'camera-access is granted but Three.js did not provide a texture.'
-          );
-        }
-      }
+      acquireFrameCameraTexture(renderer, xrCamera);
     }
   }
+}
 
+/**
+ * Diagnostic: log camera-access grant status once per session.
+ * See shouldLogCameraAccessDiagnostic() for why `pose` is part of the
+ * guard (prevents a false "NOT GRANTED" when the session's first frame
+ * arrives with tracking lost).
+ */
+function logCameraAccessOnce(
+  pose: XRViewerPose | null,
+  xrCamera: XRCameraLike | null
+): void {
+  if (
+    !shouldLogCameraAccessDiagnostic(
+      pose,
+      activeSession.cameraAccessLoggedOnce,
+      activeSession.imageCapture.manager !== null
+    )
+  ) {
+    return;
+  }
+  activeSession.cameraAccessLoggedOnce = true;
+  if (xrCamera) {
+    log.info(
+      'camera-access GRANTED — XRView.camera is available for blit capture'
+    );
+  } else {
+    log.warn(
+      'camera-access NOT GRANTED — XRView.camera is undefined. ' +
+        'Image capture will fall back to canvas.toBlob() which may produce black/empty frames in WebXR.'
+    );
+  }
+}
+
+function acquireFrameCameraTexture(
+  renderer: THREE.WebGLRenderer,
+  xrCamera: XRCameraLike
+): void {
+  // Use Three.js's built-in getCameraTexture() API.
+  // Internally, Three.js creates XRWebGLBinding, calls getCameraImage(),
+  // and wraps the result in an ExternalTexture (proper texture subclass).
+  const result = acquireCameraTexture(renderer, xrCamera);
+  if (result) {
+    activeSession.latestCameraTexture = result.texture;
+    activeSession.latestCameraWidth = result.width;
+    activeSession.latestCameraHeight = result.height;
+    return;
+  }
+  // Diagnostic: log when getCameraTexture returns null/undefined
+  activeSession.getCameraTextureNullCount++;
+  if (
+    activeSession.getCameraTextureNullCount <= GET_CAMERA_TEXTURE_LOG_THRESHOLD
+  ) {
+    log.warn(
+      `getCameraTexture() returned null (occurrence ${activeSession.getCameraTextureNullCount}/${GET_CAMERA_TEXTURE_LOG_THRESHOLD}). ` +
+        'camera-access is granted but Three.js did not provide a texture.'
+    );
+  }
+}
+
+/** Feed this frame to image capture, depth sampling and camera-frame capture. */
+function tickFrameCaptures(
+  time: number,
+  frame: XRFrame,
+  pose: XRViewerPose | null,
+  arPose: ARPose | null
+): void {
   // Check if we need to capture an image
   const { manager: imageManager } = activeSession.imageCapture;
   if (imageManager) {
@@ -1421,10 +1485,13 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
 
   // Check if we need to capture a camera frame for CV. The source throttles to
   // the detection cadence, so the (more expensive, ~512²) blit runs ~8×/s — not
-  // every render frame. Must run after `latestCameraTexture` is set above.
+  // every render frame. Must run after `updateCameraTexture` has set
+  // `latestCameraTexture` for this frame; `onXRFrame` keeps that order.
   tickCameraFrameSources(time, arPose);
+}
 
-  // Call per-frame callback (e.g., for map overlay position updates)
+/** Call per-frame callback (e.g., for map overlay position updates). */
+function runHostOnFrame(): void {
   const { onFrame } = activeSession;
   if (onFrame) {
     try {
@@ -1432,14 +1499,6 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
     } catch (error) {
       log.error('Error in onFrame callback:', error);
     }
-  }
-
-  renderer.render(scene, camera);
-
-  // Render CSS3D overlay (DOM-based 3D objects like Leaflet map)
-  const { css3d } = activeSession.sceneGraph;
-  if (activeSession.crashIsolation.enableCss3dRenderer && css3d) {
-    css3d.render(scene, camera);
   }
 }
 

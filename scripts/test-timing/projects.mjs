@@ -300,7 +300,7 @@ export const PROJECTS = [
         name: "lint",
         // --concurrency auto: 33-42 s -> 26-29 s (projects.mjs.md).
         command:
-          "eslint . --config config/eslint.config.mjs --max-warnings 37 --concurrency auto",
+          "eslint . --config config/eslint.config.mjs --max-warnings 36 --concurrency auto",
         counts: null,
       },
       {
