@@ -64,6 +64,7 @@ function byId<T extends HTMLElement>(doc: Document, id: string): T {
   return node as T;
 }
 
+/** Throws when the browser gives no 2D context: blank canvases would pass for a result. */
 function draw(
   canvas: HTMLCanvasElement,
   pixels: LabMergeResult['merged']
@@ -71,7 +72,11 @@ function draw(
   canvas.width = pixels.width;
   canvas.height = pixels.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) {
+    throw new Error(
+      'this browser gave no 2D canvas context, so the result cannot be drawn'
+    );
+  }
   const image = ctx.createImageData(pixels.width, pixels.height);
   image.data.set(pixels.data);
   ctx.putImageData(image, 0, 0);

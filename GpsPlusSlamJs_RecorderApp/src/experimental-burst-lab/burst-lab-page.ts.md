@@ -22,8 +22,9 @@ canvases and the summary list).
 
 - A tap on the panel never reaches the AR scene (`beforexrselect` is
   cancelled).
-- Without a 2D context (jsdom) the canvases are still sized and the summary
-  still shown.
+- Without a 2D canvas context `showResult` throws and the results block
+  stays hidden: two blank canvases would pass for a result. The session
+  shows the throw as a failed merge.
 
 ## Tests
 

@@ -16,7 +16,9 @@ the merge.
   root): the Capture button lives in the panel, so a session without the
   overlay could not take a burst. A browser that cannot give both refuses
   the session with `NotSupportedError`, and the page says that the lab
-  needs camera access together with the panel overlay.
+  needs camera access together with the panel overlay. Only the session
+  request is mapped this way: a `NotSupportedError` from the scene start
+  keeps the browser's own text.
 
 ## Invariants
 
@@ -30,6 +32,13 @@ the merge.
   idle page. The error and the idle state are shown first, and only the
   current session's `end` event resets the page, so a late end of the
   dropped session cannot overwrite a newer start.
+- Each start counts as an attempt. A scene start that fails after a newer
+  start began leaves that newer session, its state and its status alone,
+  and only ends its own session.
+- AR that ends while the scene is still starting leaves the page idle: the
+  start does not switch it to running when the scene start resolves.
+- A result the view cannot draw (no 2D canvas context) is a failed merge:
+  the error is shown, never "Done".
 - A `session.end()` that rejects fires no `end` event: the session is
   dropped. During a merge nothing else changes (the merge keeps its frames
   and sets the state); otherwise the page returns to idle and shows the

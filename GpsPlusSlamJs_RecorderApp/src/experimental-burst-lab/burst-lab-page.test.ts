@@ -115,22 +115,36 @@ describe('the burst lab page', () => {
     expect(el('bl-status').classList.contains('bl-status-error')).toBe(false);
   });
 
+  const pixels = {
+    data: new Uint8ClampedArray(4 * 4 * 4).fill(9),
+    width: 4,
+    height: 4,
+  };
+
   // Why this test matters: the result is the point of the page: both
-  // pictures at the merge's size and the timing lines, even where a canvas
-  // cannot draw.
-  it('shows the result: sizes, the summary lines and the results block', () => {
+  // pictures drawn at the merge's size and the timing lines.
+  it('shows the result: both pictures, the summary lines and the results block', () => {
+    const drawn: Array<[number, number, number]> = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      createImageData: (w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4),
+        width: w,
+        height: h,
+      }),
+      putImageData: (image: ImageData) =>
+        drawn.push([image.width, image.height, image.data[0]!]),
+    } as unknown as CanvasRenderingContext2D);
     const { page } = connect();
     expect(el('bl-results').hidden).toBe(true);
-    const pixels = {
-      data: new Uint8ClampedArray(4 * 4 * 4),
-      width: 4,
-      height: 4,
-    };
     page.view.showResult({
       single: pixels,
       merged: pixels,
       lines: ['a line', 'another'],
     });
+    expect(drawn).toEqual([
+      [4, 4, 9],
+      [4, 4, 9],
+    ]);
     expect(el('bl-results').hidden).toBe(false);
     expect(el<HTMLCanvasElement>('bl-merged').width).toBe(4);
     expect(el<HTMLCanvasElement>('bl-single').height).toBe(4);
@@ -138,5 +152,17 @@ describe('the burst lab page', () => {
       'a line',
       'another',
     ]);
+  });
+
+  // Why this test matters: a browser that gives no 2D canvas context
+  // cannot draw the pictures. Swallowing that showed "Done" over two blank
+  // canvases; the view must throw, so the session shows the failure, and
+  // keep the results block hidden.
+  it('refuses to show a result it cannot draw', () => {
+    const { page } = connect();
+    expect(() =>
+      page.view.showResult({ single: pixels, merged: pixels, lines: ['x'] })
+    ).toThrow(/2D canvas context/);
+    expect(el('bl-results').hidden).toBe(true);
   });
 });
