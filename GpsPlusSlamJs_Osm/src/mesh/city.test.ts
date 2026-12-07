@@ -314,8 +314,8 @@ describe("buildCity within a window", () => {
   });
 });
 
-// WHY (the globe's city must draw the roads OsmDemo draws): the roads and paths are part of the
-// city both apps draw, built and coloured once here (OsmDemo's worker
+// WHY (the globe's city must draw the roads OsmDemo draws): the roads and
+// paths are part of the city both apps draw, built and coloured once here (OsmDemo's worker
 // chunked and coloured them inline), and only when asked, so a consumer
 // that draws none builds none.
 describe("buildCity with roads", () => {
@@ -399,8 +399,9 @@ describe("buildCity with roads", () => {
     expect(Math.max(...ys)).toBeGreaterThan(413);
   });
 
-  // WHY (a look decision stays switchable): an audit or a before/after page must reach the road lift and
-  // the mitre through `buildCity`, the one way every app builds its roads.
+  // WHY (a look decision stays switchable): an audit or a before/after page
+  // must reach the road lift and the mitre through `buildCity`, the one way
+  // every app builds its roads.
   it("takes the road options through to the builder", () => {
     const heights = (roads: Parameters<typeof buildCity>[2]["roads"]) => {
       const ys: number[] = [];

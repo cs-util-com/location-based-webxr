@@ -7,8 +7,8 @@ part of the package gate.
 
 ## Why it is separate
 
-The comparison harness requires head-to-head benchmarks against reference libraries. Those are
-measurement instruments, not correctness gates:
+The comparison harness requires head-to-head benchmarks against reference
+libraries. Those are measurement instruments, not correctness gates:
 
 - they are slow and their numbers drift with machine load, so a gate that
   included them would be both slow and flaky;
@@ -39,6 +39,5 @@ measurement instruments, not correctness gates:
 pnpm run bench          # one-shot, all benchmarks
 ```
 
-Record every comparison outcome in a dated `-findings` doc in
-the private docs - the plan is explicit that an unrecorded benchmark
-has to be re-run by the next person.
+Record every comparison outcome in a dated doc under `docs/`: an
+unrecorded benchmark has to be re-run by the next person.

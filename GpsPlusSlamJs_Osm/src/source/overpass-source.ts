@@ -2,8 +2,8 @@
  * The Overpass client.
  *
  * This is the only module in the package that touches the network, and it
- * carries every item of the "network discipline" list. That list is
- * not defensive polish: the public Overpass servers are donated infrastructure
+ * carries every network-discipline rule listed under "Invariants & assumptions"
+ * in `overpass-source.ts.md`. Those rules are not defensive polish: the public Overpass servers are donated infrastructure
  * with a global capacity of roughly 1,000,000 requests/day shared by every
  * OSM-based application in the world, and a library that ships to phones is a
  * per-user network dependency in the field.

@@ -38,7 +38,10 @@
 // the extensions below; a title with an upper-case word ("the LED near-white
 // tint plan") is missed unless it also carries a section label or a date; so is
 // a title without "the" before it ("(lamp-setup plan M1)"), which a later
-// batch clears by hand. Review and finding labels ("E-1", "G-8") are not
+// batch clears by hand. Also missed: a possessive before the section sign
+// ("the plan's §Iteration 3"), a section named rather than numbered, the
+// plural "docs", an article inside the title ("the symbol gallery a notes")
+// and files with no listed extension (dotfiles such as `.prettierignore`). Review and finding labels ("E-1", "G-8") are not
 // doc pointers and are out of scope here. Ordinary prose that matches ("each
 // time the summary is built") is reworded, so the zero stays exact. The guard
 // is a floor: the rule in `AGENTS.md` binds every line.

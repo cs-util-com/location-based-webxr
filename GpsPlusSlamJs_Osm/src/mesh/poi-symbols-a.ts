@@ -1,10 +1,7 @@
 /**
  * The eleven symbols ported from prototype gallery A (stage 0c, batch A).
  *
- * SOURCE: the private docs,
- * checked in beside the plan so this file's provenance can be read rather than
- * guessed. The previous round's ports cite filenames in a Downloads folder that
- * no longer exists, which is the mistake this avoids.
+ * SOURCE: prototype gallery A.
  *
  * WHAT A SYMBOL IS HERE. Geometry only, at the source's own size and datum, with
  * its own colours. It is NOT a marker: `symbolModel` in `poi-models.ts` fits it

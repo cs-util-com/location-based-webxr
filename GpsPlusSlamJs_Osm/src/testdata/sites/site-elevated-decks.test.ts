@@ -221,9 +221,9 @@ describe("elevated decks drawn at ground level", () => {
   });
 
   it("reproduces the measured deck and barrier-crossing totals", () => {
-    // The measurement's headline is "187 decks drawn flat across the corpus; four of
-    // them cross a wall". Pinned so the doc and the corpus cannot drift apart
-    // silently — this is the reproduction path the measurement lacked.
+    // The measurement's headline is "187 decks drawn flat across the corpus;
+    // four of them cross a wall". Pinned so the measurement and the corpus
+    // cannot drift apart silently: this is the reproduction path it lacked.
     let decks = 0;
     let crossBarrier = 0;
     for (const c of counts.values()) {

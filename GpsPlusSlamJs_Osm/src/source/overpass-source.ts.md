@@ -3,7 +3,8 @@
 ## Purpose
 
 The Overpass client. The only module in the package that touches the network,
-and the home of every item of the network discipline.
+and the home of the network-discipline rules listed under "Invariants &
+assumptions" below.
 
 ## Public API
 

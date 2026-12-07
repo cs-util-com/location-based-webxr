@@ -66,7 +66,7 @@ const NEVER_CATEGORIES = new Set([
 
 /** Ported from `OsmRules.EnsureFieldNamesValid`. */
 const MAX_FIELD_NAME_LENGTH = 40;
-/** Ported from the plan's §Iteration 3 validation list. */
+/** The longest category name the loader accepts. */
 const MAX_CATEGORY_NAME_LENGTH = 20;
 
 /**

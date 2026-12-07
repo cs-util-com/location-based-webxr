@@ -260,7 +260,8 @@ function isUsableGeometry(element) {
 }
 
 /**
- * The S3DB census, once the gate on the roof-geometry work: if `roof:shape` and `height` are
+ * The S3DB census of 3D building tags, first meant as a gate on the
+ * roof-geometry work: if `roof:shape` and `height` are
  * near zero in the areas we actually target, the entire roof-geometry pipeline
  * is dead weight and flat extrusions are indistinguishable at walking distance.
  */
