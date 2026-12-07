@@ -29,6 +29,18 @@ describe('selectBurstFrames', () => {
     });
     expect(() => selectBurstFrames([], 1)).toThrow(RangeError);
   });
+
+  // Why this test matters: a NaN share kept no frame but still named a
+  // reference, so a caller would merge nothing and never notice. The share
+  // must be refused outside (0, 1], as mergeBurst refuses it.
+  it('refuses a keep fraction outside (0, 1]', () => {
+    for (const fraction of [Number.NaN, 0, -0.5, 1.5, Infinity]) {
+      expect(() => selectBurstFrames([3, 9], fraction)).toThrow(
+        /selectBurstFrames: keepFraction/
+      );
+    }
+    expect(selectBurstFrames([3, 9], 1).kept).toEqual([1, 0]);
+  });
 });
 
 function burst(count: number, noiseSigma: number, seed: number) {

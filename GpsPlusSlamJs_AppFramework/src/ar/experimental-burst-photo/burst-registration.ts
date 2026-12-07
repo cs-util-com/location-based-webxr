@@ -354,13 +354,16 @@ function solve3(m: number[], b: number[]): number[] | null {
  * Lucas-Kanade refinement of the translation on the window, gradients from
  * the reference, the frame scaled by its exposure gain and a brightness
  * offset solved alongside. Returns `start` unchanged when the system is
- * singular or the result runs more than 2 px off.
+ * singular or the result runs more than 2 px off. `windowSize` is the
+ * requested edge that `win` came from: on an image under 8 px `win` is
+ * smaller than 8, which `exposureGain` refuses.
  */
 function refineTranslation(
   reference: FloatImage,
   frame: FloatImage,
   start: BurstTransform,
   win: Window,
+  windowSize: number,
   iterations: number
 ): BurstTransform {
   const margin = 2;
@@ -369,7 +372,7 @@ function refineTranslation(
   const cy = frame.height / 2;
   let t = start;
   for (let it = 0; it < iterations; it++) {
-    const gain = exposureGain(reference, frame, t, win.size);
+    const gain = exposureGain(reference, frame, t, windowSize);
     const inv = invertTransform(t);
     let gxx = 0;
     let gxy = 0;
@@ -460,7 +463,14 @@ export function registerFrame(
     dy: start.dy + pc.dy,
     rotationRad: start.rotationRad,
   };
-  const refined = refineTranslation(reference, frame, coarse, win, iterations);
+  const refined = refineTranslation(
+    reference,
+    frame,
+    coarse,
+    win,
+    windowSize,
+    iterations
+  );
   return {
     transform: refined,
     method: 'image',
