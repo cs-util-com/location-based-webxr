@@ -26,13 +26,13 @@ const log = createLogger('GpsEventVisualizer');
 /**
  * Sphere radius in meters for the raw-GPS / fused debug markers.
  *
- * Halved 0.08 → 0.04 (D5, 2026-06-16 user feedback): these "different colours"
- * tracking spheres were cluttering the AR scene and hiding the ref-point
- * markers. They now shrink while the ref-point marker spheres grow (×2), so the
- * marker the user cares about stands out. This is a framework-level constant
- * rendered in BOTH live recording and replay, so replays of older recordings
- * also show the smaller debug spheres — intended and accepted (requester
- * decision); a plain constant change is correct (no live-vs-replay flag).
+ * Halved 0.08 → 0.04: these "different colours" tracking spheres were
+ * cluttering the AR scene and hiding the ref-point markers. They now shrink
+ * while the ref-point marker spheres grow (×2), so the marker the user cares
+ * about stands out. This is a framework-level constant rendered in BOTH live
+ * recording and replay, so replays of older recordings also show the smaller
+ * debug spheres, intended and accepted; a plain constant change is correct (no
+ * live-vs-replay flag).
  */
 const GPS_MARKER_RADIUS = 0.04;
 
@@ -61,8 +61,7 @@ const RAW_GPS_ACCURACY_OPACITY = 0.13;
  * (`webxr-session.ts` getters). Non-live consumers (desktop replay, offline
  * e2e fixtures) point the visualizer at their own scene via
  * {@link GpsEventVisualizer.setSceneSource} instead of injecting their scene
- * into the webxr-session singleton (the deleted replay-mode "Risk R1" setters
- * — see the 2026-07-11 webxr-session surface-reduction plan, step 2).
+ * into the webxr-session singleton (the deleted replay-mode setters).
  *
  * Both functions may return `null` (e.g. before `initAR()`); the visualizer
  * then warns and skips the affected marker, exactly as before.

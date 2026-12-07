@@ -18,7 +18,7 @@
  * chain. The parent node is injected (no `getArWorldGroup()`) to stay testable.
  *
  * Scope: this is a full-rebuild occluder (re-mesh the whole snapshot on
- * `update`). The chunked dirty-remesh perf layer (plan §7) is a follow-on.
+ * `update`). A chunked dirty-remesh perf layer is not built yet.
  *
  * @see occlusion-mesh.ts.md for detailed documentation
  */
@@ -43,9 +43,9 @@ import {
 } from './shadow-receiver.js';
 
 /**
- * Debug-visualization style for the **persistent occluder** mesh (2026-07-02
- * debug-viz-styles plan) — which visible debug skin(s) `OcclusionMesh` renders
- * on top of the invisible depth-only occluder:
+ * Debug-visualization style for the **persistent occluder** mesh: which visible
+ * debug skin(s) `OcclusionMesh` renders on top of the invisible depth-only
+ * occluder:
  * - `'off'` — no debug rendering (the shipped default; occlusion is invisible).
  * - `'matcap'` — the original shiny semi-transparent cyan skin.
  * - `'depth-shaded'` — matcap + camera-distance fade + white fresnel rim, so
@@ -111,9 +111,9 @@ function styleNeedsNormals(style: OccluderDebugStyle): boolean {
 
 /**
  * Depth-shaded debug-skin constants — **module constants, not user settings**
- * (tune in code after the first on-device look; 2026-07-02 debug-viz-styles
- * plan). Exported so the unit/property tests of the GLSL-mirror curves below
- * pin the same numbers the shader bakes in.
+ * (tune in code after the first on-device look). Exported so the unit/property
+ * tests of the GLSL-mirror curves below pin the same numbers the shader bakes
+ * in.
  */
 export const OCCLUDER_DEPTH_SHADE = {
   /** Distance (m) where the fade starts — nearer stays full-bright cyan.
@@ -253,14 +253,14 @@ export interface OcclusionMeshOptions {
   /**
    * `renderOrder` of the depth-only mesh. Must be below virtual content so the
    * occluder lays down depth first. Default −1. (The live occluder, when it
-   * exists, sits between this and content — plan §5.)
+   * exists, sits between this and content.)
    */
   readonly renderOrder?: number;
   /**
-   * Receive shadows on the reconstructed surface from construction on (W4
-   * AR shadows plan): one more skin sharing the geometry, drawing only the
-   * shadow over the camera image. A construction option because PhysicsDemo
-   * recreates the occluder on every mesh-mode change. Absent: no receiver.
+   * Receive shadows on the reconstructed surface from construction on: one more
+   * skin sharing the geometry, drawing only the shadow over the camera image. A
+   * construction option because PhysicsDemo recreates the occluder on every
+   * mesh-mode change. Absent: no receiver.
    */
   readonly shadowReceiver?: ShadowReceiverOptions;
 }
@@ -378,22 +378,21 @@ export class OcclusionMesh {
 
   /**
    * Turn the shadow receiver on (or retune it) with `options`, or off with
-   * `null` (W4 AR shadows plan). The receiver is a `ShadowMaterial` skin on
-   * the shared geometry: it draws only where the reconstructed surface is
-   * the nearest thing and darkens the camera image there by `opacity`. It
-   * follows `update` / `applyMeshData` / `clear` / `setVisible` / `dispose`,
-   * is added hidden while the occluder is hidden, and never casts.
+   * `null`. The receiver is a `ShadowMaterial` skin on the shared geometry: it
+   * draws only where the reconstructed surface is the nearest thing and darkens
+   * the camera image there by `opacity`. It follows `update` / `applyMeshData`
+   * / `clear` / `setVisible` / `dispose`, is added hidden while the occluder is
+   * hidden, and never casts.
    *
-   * Idempotent. Off keeps the material cached, so on again recompiles
-   * nothing (the session off switch, review §6). No-op after dispose.
+   * Idempotent. Off keeps the material cached, so on again recompiles nothing
+   * (the session off switch). No-op after dispose.
    *
-   * While it is on, the shared geometry carries normals in every debug
-   * style (round 3, owner phone test on r749). three picks the receiver's
-   * program once, with or without normals, from the geometry it first
-   * draws, and never recompiles when a remesh later drops them; a program
-   * compiled with normals then reads (0, 0, 0), its shadow coordinates turn
-   * NaN and no shadow is drawn. Only the shaded skins used to compute them,
-   * so the shadow vanished under Wireframe and Off.
+   * While it is on, the shared geometry carries normals in every debug style.
+   * three picks the receiver's program once, with or without normals, from the
+   * geometry it first draws, and never recompiles when a remesh later drops
+   * them; a program compiled with normals then reads (0, 0, 0), its shadow
+   * coordinates turn NaN and no shadow is drawn. Only the shaded skins used to
+   * compute them, so the shadow vanished under Wireframe and Off.
    *
    * @throws RangeError for an opacity outside [0, 1] or a positive offset.
    */
@@ -511,11 +510,10 @@ export class OcclusionMesh {
 
   /**
    * Select which **visible debug skin(s)** render the occluder mesh so its
-   * shape and structure can be judged on-device (2026-07-02 debug-viz-styles
-   * plan): the original `'matcap'` skin, a `'depth-shaded'` variant (distance
-   * fade + fresnel rim, separates overlapping layers), a `'wireframe'` overlay
-   * (the raw triangulation as GL lines), the combined
-   * `'depth-shaded-wireframe'`, or `'off'`.
+   * shape and structure can be judged on-device: the original `'matcap'` skin,
+   * a `'depth-shaded'` variant (distance fade + fresnel rim, separates
+   * overlapping layers), a `'wireframe'` overlay (the raw triangulation as GL
+   * lines), the combined `'depth-shaded-wireframe'`, or `'off'`.
    *
    * Additive by design: every style adds/removes separate skin meshes sharing
    * the occluder's geometry and **never touches the invisible depth-only

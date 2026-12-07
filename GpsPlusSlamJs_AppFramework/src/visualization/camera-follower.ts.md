@@ -6,7 +6,7 @@ Creates a position-tracking Object3D that follows the camera while maintaining G
 
 The follower is placed at the **scene root** (not arWorldGroup) so its world rotation stays identity regardless of the alignment matrix applied to arWorldGroup. This ensures compass cubes point to true N/E/S/W in the NUE GPS frame.
 
-Solves **Issue 8** from user feedback: "map rotates with the camera" when attached directly to the camera node.
+Solves the "map rotates with the camera" problem seen when attached directly to the camera node.
 
 ## Public API
 

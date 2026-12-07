@@ -235,9 +235,9 @@ describe('SkyAtmosphere', () => {
     );
   });
 
-  // The light dialog's auto-exposure strength (plan 2026-09-24-2140): like
-  // the compensation, a slider dragged freely, so no GPU work; the exposure
-  // follows the curve at the SAME illuminance; a bad value changes nothing.
+  // The light dialog's auto-exposure strength: like the compensation, a slider
+  // dragged freely, so no GPU work; the exposure follows the curve at the SAME
+  // illuminance; a bad value changes nothing.
   it('applies the auto-exposure adaptation without GPU work', () => {
     const { device, atmosphere } = setup();
     atmosphere.setSun(UP);
@@ -301,13 +301,12 @@ describe('SkyAtmosphere', () => {
     expect(bakeValue(40)).toBeCloseTo(bakeValue(1), 12);
   });
 
-  // WHY (real-sun plan 2026-09-23-2149, review finding 6): the environment
-  // is baked into a HALF-FLOAT cube, exposure-free, in sun-relative units.
-  // At civil twilight (−6°) those values are 1e-5 to 5e-5, below the
-  // smallest NORMAL half float (6.1e-5): a GPU may flush them to zero and
-  // the dusk scene gets no environment light at all. A fixed gain keeps the
-  // bake normal; it must not push the bright end (the Mie glow next to a
-  // high sun) past the sky's own radiance cap, or noon would clip.
+  // WHY: the environment is baked into a HALF-FLOAT cube, exposure-free, in
+  // sun-relative units. At civil twilight (−6°) those values are 1e-5 to 5e-5,
+  // below the smallest NORMAL half float (6.1e-5): a GPU may flush them to zero
+  // and the dusk scene gets no environment light at all. A fixed gain keeps the
+  // bake normal; it must not push the bright end (the Mie glow next to a high
+  // sun) past the sky's own radiance cap, or noon would clip.
   it('keeps the twilight bake above the smallest normal half float, and noon below the cap', () => {
     const SMALLEST_NORMAL_HALF = 6.104e-5;
     const params = { visibilityKm: 60 };
@@ -472,12 +471,11 @@ describe('SkyAtmosphere', () => {
   // measurement, exposure must stay bounded: the unguarded version would
   // expose a blue-hour scene ×5.6e5 (review finding 5).
   //
-  // AND RIGHT, not only bounded (real-sun plan 2026-09-23-2149, review
-  // finding 7, answered differently): a single illuminance floor gave EVERY
-  // set sun one exposure, so a −1° sun and civil dusk looked alike (1e-3
-  // was a −3.2° sun: −1° over-exposed, −6° 3 EV too dark). The CPU sky
-  // estimate the fallback already uses is right at every sun; below −6° it
-  // holds the civil-dusk value, which keeps the bound.
+  // AND RIGHT, not only bounded: a single illuminance floor gave EVERY set sun
+  // one exposure, so a −1° sun and civil dusk looked alike (1e-3 was a −3.2°
+  // sun: −1° over-exposed, −6° 3 EV too dark). The CPU sky estimate the
+  // fallback already uses is right at every sun; below −6° it holds the
+  // civil-dusk value, which keeps the bound.
   it('exposes a failed readback from the CPU sky estimate at every sun down to −6°', () => {
     const { atmosphere, device } = setup();
     device.readbackFails = true;
@@ -645,10 +643,9 @@ describe('SkyAtmosphere clouds (M2 review fixes)', () => {
     expect(few).toBeLessThanOrEqual(1);
   });
 
-  // WHY (hex-tiling plan H1, cold review finding 6): the hex-tiled octave
-  // repeats only at CLOUD_NOISE_PERIOD_TILES; a drift wrapped at one tile
-  // jumped it. The offset wraps at the period, and moves on smoothly
-  // across one tile.
+  // WHY: the hex-tiled octave repeats only at CLOUD_NOISE_PERIOD_TILES; a drift
+  // wrapped at one tile jumped it. The offset wraps at the period, and moves on
+  // smoothly across one tile.
   it('wraps the drift at the noise period, not at one tile', () => {
     const { atmosphere } = setup();
     const sky = atmosphere.sky.material as THREE.ShaderMaterial;
@@ -694,7 +691,7 @@ describe('SkyAtmosphere clouds (M2 review fixes)', () => {
   });
 });
 
-describe('SkyAtmosphere cloud mode (fly-through sheet plan 2026-09-24-1010)', () => {
+describe('SkyAtmosphere cloud mode', () => {
   const sheetIn = (scene: THREE.Scene) =>
     scene.getObjectByName('atmosphere-cloud-sheet') as THREE.Mesh | undefined;
   const threshold = (material: THREE.Material) =>
@@ -711,10 +708,10 @@ describe('SkyAtmosphere cloud mode (fly-through sheet plan 2026-09-24-1010)', ()
     expect(sheetIn(scene)).toBeUndefined();
   });
 
-  // WHY (plan §2, review findings 9 and 13): one layer, not two, and the
-  // lighting unchanged. The visible sky's clouds clear, the sheet draws them,
-  // and the environment bake keeps the dome clouds, so reflections and the
-  // diffuse light do not change when the mode flips (no re-bake needed).
+  // WHY: one layer, not two, and the lighting unchanged. The visible sky's
+  // clouds clear, the sheet draws them, and the environment bake keeps the dome
+  // clouds, so reflections and the diffuse light do not change when the mode
+  // flips (no re-bake needed).
   it('draws the clouds on the sheet, clears them from the visible sky, keeps the bake', () => {
     const { atmosphere, scene, device } = setup();
     atmosphere.configure({ sunDirection: UP, cloudCover: 0.5 });
@@ -789,7 +786,7 @@ describe('SkyAtmosphere cloud mode (fly-through sheet plan 2026-09-24-1010)', ()
   });
 });
 
-describe('SkyAtmosphere cloud slab (plan 2026-09-24-1010 §11-§12)', () => {
+describe('SkyAtmosphere cloud slab', () => {
   const byName = (scene: THREE.Scene, name: string) =>
     scene.getObjectByName(name) as THREE.Mesh | undefined;
   const slabIn = (scene: THREE.Scene) => byName(scene, 'atmosphere-cloud-slab');
@@ -815,8 +812,8 @@ describe('SkyAtmosphere cloud slab (plan 2026-09-24-1010 §11-§12)', () => {
     const uniforms = (slab.material as THREE.ShaderMaterial).uniforms;
     expect(uniforms.atmSunDirection).toBe(sky.uniforms.atmSunDirection);
     expect(uniforms.atmCloudOffset).toBe(sky.uniforms.atmCloudOffset);
-    // The default is 8 steps since the owner's round 2 (plan 2026-09-26-2055
-    // M2: no difference worth the cost against 16-32 on the look-dev page).
+    // The default is 8 steps: no difference worth the cost showed against 16-32
+    // on the look-dev page.
     expect(stepsOf(slab)).toBe(8);
   });
 
@@ -874,7 +871,7 @@ describe('SkyAtmosphere cloud slab (plan 2026-09-24-1010 §11-§12)', () => {
   });
 });
 
-describe('SkyAtmosphere sun through clouds (round-3 plan 2026-09-27-0532, DEC-FB3-6)', () => {
+describe('SkyAtmosphere sun through clouds', () => {
   const uniformsOf = (m: THREE.Material | THREE.Material[]) =>
     (m as THREE.ShaderMaterial).uniforms;
 
@@ -1055,12 +1052,11 @@ describe('SkyAtmosphere.cloudTransmittanceToward (round-3 DEC-FB3-7)', () => {
     expect(Math.min(...values)).toBeLessThan(0.9);
   });
 
-  // WHY (round-3 review, finding 1): at a 5° sun the column toward the sun
-  // is read ~22 km out, past the slab's 21 km far fade, where the sky draws
-  // no cloud. The view-weighted value (the whole-scene sun-light dimming,
-  // which follows what the camera sees) must then read 1 in the slab,
-  // although the unweighted column is thick. The ground shadows do NOT use
-  // this weight (cloudShadowToward, owner bug report 2026-09-28).
+  // WHY: at a 5° sun the column toward the sun is read ~22 km out, past the
+  // slab's 21 km far fade, where the sky draws no cloud. The view-weighted
+  // value (the whole-scene sun-light dimming, which follows what the camera
+  // sees) must then read 1 in the slab, although the unweighted column is
+  // thick. The ground shadows do NOT use this weight (cloudShadowToward).
   it('sees no cloud where the sky draws none (a low sun in the slab mode)', () => {
     const { atmosphere } = setup();
     const el = (5 * Math.PI) / 180;
@@ -1093,10 +1089,10 @@ describe('SkyAtmosphere.cloudTransmittanceToward (round-3 DEC-FB3-7)', () => {
     ).toBeGreaterThan(3);
   });
 
-  // WHY (owner bug report 2026-09-28): the ground's cloud shadow is the
-  // same from every viewpoint, so its CPU twin takes no viewer: at a 5° sun
-  // in the slab (where the view-weighted value above reads 1 everywhere)
-  // the thick columns still shade, exactly as the unweighted column says.
+  // WHY: the ground's cloud shadow is the same from every viewpoint, so its CPU
+  // twin takes no viewer: at a 5° sun in the slab (where the view-weighted
+  // value above reads 1 everywhere) the thick columns still shade, exactly as
+  // the unweighted column says.
   it('cloudShadowToward is the unweighted column, the same for every viewer', () => {
     const { atmosphere } = setup();
     const el = (5 * Math.PI) / 180;
@@ -1148,7 +1144,7 @@ describe('SkyAtmosphere.cloudTransmittanceToward (round-3 DEC-FB3-7)', () => {
   });
 });
 
-describe('SkyAtmosphere.setObserverAltitudeKm (globe F2 plan 2026-10-03-1922, F2b)', () => {
+describe('SkyAtmosphere.setObserverAltitudeKm', () => {
   const GROUND = EARTH_ATMOSPHERE.groundRadiusKm;
 
   // The globe lab's descent moves the observer from 100 km to the ground:
@@ -1217,7 +1213,7 @@ describe('SkyAtmosphere.setObserverAltitudeKm (globe F2 plan 2026-10-03-1922, F2
   );
 });
 
-describe('SkyAtmosphere staged rebuild (globe F2 plan 2026-10-03-1922, F2b)', () => {
+describe('SkyAtmosphere staged rebuild', () => {
   function staged() {
     const scene = new THREE.Scene();
     const device = new FakeDevice();
@@ -1431,7 +1427,7 @@ describe('SkyAtmosphere staged rebuild (globe F2 plan 2026-10-03-1922, F2b)', ()
   });
 });
 
-describe('SkyAtmosphere.setCloudSceneDepth (globe F2 plan 2026-10-03-1922, F2c)', () => {
+describe('SkyAtmosphere.setCloudSceneDepth', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as
       THREE.Mesh | undefined;
@@ -1478,7 +1474,7 @@ describe('SkyAtmosphere.setCloudSceneDepth (globe F2 plan 2026-10-03-1922, F2c)'
   });
 });
 
-describe('SkyAtmosphere coverage map and disc (globe volume-cloud plan 2026-10-05-0016, C1)', () => {
+describe('SkyAtmosphere coverage map and disc', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as
       THREE.Mesh | undefined;
@@ -1524,7 +1520,7 @@ describe('SkyAtmosphere coverage map and disc (globe volume-cloud plan 2026-10-0
   });
 });
 
-describe('SkyAtmosphere cloud reach (globe volume-cloud plan 2026-10-05-0016 §13, R1)', () => {
+describe('SkyAtmosphere cloud reach', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as
       THREE.Mesh | undefined;
@@ -1559,7 +1555,7 @@ describe('SkyAtmosphere cloud reach (globe volume-cloud plan 2026-10-05-0016 §1
   });
 });
 
-describe('SkyAtmosphere cloud aerial strength (globe round-5 plan C3)', () => {
+describe('SkyAtmosphere cloud aerial strength', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as
       THREE.Mesh | undefined;
@@ -1589,7 +1585,7 @@ describe('SkyAtmosphere cloud aerial strength (globe round-5 plan C3)', () => {
   });
 });
 
-describe('SkyAtmosphere cloud disc centre (globe volume-cloud plan §15)', () => {
+describe('SkyAtmosphere cloud disc centre', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as
       THREE.Mesh | undefined;
@@ -1616,7 +1612,7 @@ describe('SkyAtmosphere cloud disc centre (globe volume-cloud plan §15)', () =>
   });
 });
 
-describe('SkyAtmosphere hex-tiled clouds (hex-tiling plan H1)', () => {
+describe('SkyAtmosphere hex-tiled clouds', () => {
   // WHY (cold review finding 4): a live switch, flipped on the owner's
   // phone, must change the sky, the bake and the slab together, with the
   // hex field's own threshold, and without a new program (a recompile is a
@@ -1688,7 +1684,7 @@ describe('SkyAtmosphere hex-tiled clouds (hex-tiling plan H1)', () => {
   });
 });
 
-describe('SkyAtmosphere live noise (round-3 plan N1)', () => {
+describe('SkyAtmosphere live noise', () => {
   // WHY: the switch `cloudNoise` (tile | hex | live) must change every
   // reader together, live (a uniform, no new program: a recompile is a
   // >50 ms hitch on a phone), with the live field's own threshold; the old
@@ -1815,7 +1811,7 @@ describe('SkyAtmosphere live noise (round-3 plan N1)', () => {
   });
 });
 
-describe('SkyAtmosphere live noise fine gain (round-3 plan §19 item 2)', () => {
+describe('SkyAtmosphere live noise fine gain', () => {
   // WHY: the fine detail's knob must reach every reader at once (the
   // amplitudes are one uniform object, written in place, no new program)
   // and the CPU twins must read the same field.
@@ -1864,7 +1860,7 @@ describe('SkyAtmosphere live noise fine gain (round-3 plan §19 item 2)', () => 
   });
 });
 
-describe('SkyAtmosphere live noise in the march (round-3 plan §19 item 5)', () => {
+describe('SkyAtmosphere live noise in the march', () => {
   // WHY: the two finest octaves cost 7 % of the live volume pass for
   // 0.09 % of the variance, so the slab's march reads five (a uniform the
   // slab's footprint read takes; every other reader takes all seven).

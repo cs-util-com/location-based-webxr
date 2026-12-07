@@ -1,19 +1,16 @@
 /**
  * @vitest-environment node
  *
- * Tests for `OccupancyCubesVisualizer` (occupancy-grid port plan Iter 5;
- * AR-space reparenting fix Iter 7).
+ * Tests for `OccupancyCubesVisualizer` and its AR-space reparenting.
  *
- * Why this test matters:
- * The cubes are the only on-device feedback for whether the whole
- * depth→unprojection→grid pipeline produces geometry in the right place.
- * The instanced mesh must mirror the grid's occupied cells exactly while
- * under the cap, fall back to a deterministic (injected-RNG) random
- * subset above it, and release GPU resources on dispose. Crucially the
- * cells are raw-WebXR coordinates, so each cube's WORLD pose must ride
- * the same `alignment × WEBXR_TO_NUE` chain as the camera — asserted
- * here with a non-trivial alignment per the lessons-learned rule that
- * identity fixtures hide missing basis changes.
+ * Why this test matters: The cubes are the only on-device signal of whether the
+ * whole depth→unprojection→grid pipeline produces geometry in the right place.
+ * The instanced mesh must mirror the grid's occupied cells exactly while under
+ * the cap, fall back to a deterministic (injected-RNG) random subset above it,
+ * and release GPU resources on dispose. Crucially the cells are raw-WebXR
+ * coordinates, so each cube's WORLD pose must ride the same `alignment ×
+ * WEBXR_TO_NUE` chain as the camera, asserted here with a non-trivial
+ * alignment, because identity fixtures hide missing basis changes.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -162,9 +159,9 @@ describe('OccupancyCubesVisualizer', () => {
   });
 
   it('cube world pose rides alignment × WEBXR_TO_NUE — the same chain as the camera', () => {
-    // Non-trivial alignment fixture (lessons-learned: identity/axis-aligned
-    // fixtures hide missing or doubled basis transforms), asserted on the
-    // WORLD pose, not local coordinates.
+    // Non-trivial alignment fixture (identity/axis-aligned fixtures hide
+    // missing or doubled basis transforms), asserted on the WORLD pose, not
+    // local coordinates.
     const scene = new THREE.Scene();
     const arWorldGroup = new THREE.Group();
     arWorldGroup.matrixAutoUpdate = false;
@@ -266,7 +263,7 @@ describe('OccupancyCubesVisualizer', () => {
     visualizer.dispose();
   });
 
-  it('drops cells beyond the over-cap radius even when the cap has room (Step 1.1, 2026-07-03 fps plan)', () => {
+  it('drops cells beyond the over-cap radius even when the cap has room', () => {
     // Why this test matters: the radius pre-filter is what bounds the
     // over-cap refresh cost by the viewer's neighbourhood instead of the
     // whole session. Cells beyond overCapRadiusM must vanish BY DESIGN even
@@ -411,11 +408,11 @@ describe('OccupancyCubesVisualizer', () => {
   });
 
   /**
-   * Why this test matters (port plan Iter 8 — RGB voxel coloring):
-   * When the grid carries a per-cell camera color, the cube must show it;
-   * cells without color (rgb option off, pre-Iter-8 recordings) must keep
-   * the height ramp. A regression here silently renders every voxel with
-   * the fallback, which looks plausible and would only be caught on-device.
+   * Why this test matters (RGB voxel coloring): When the grid carries a
+   * per-cell camera color, the cube must show it; cells without color (rgb
+   * option off, recordings made before colour capture) must keep the height
+   * ramp. A regression here silently renders every voxel with the fallback,
+   * which looks plausible and would only be caught on-device.
    */
   it('uses the grid cell color when available, height ramp otherwise', () => {
     const arSpaceNode = new THREE.Group();

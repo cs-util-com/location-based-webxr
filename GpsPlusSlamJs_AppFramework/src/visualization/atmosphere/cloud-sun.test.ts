@@ -1,6 +1,6 @@
 /**
- * Tests for the sun through clouds (round-3 plan 2026-09-27-0532, stream D;
- * DEC-FB3-6): the disc's extinction and the forward scattering.
+ * Tests for the sun through clouds: the disc's extinction and the forward
+ * scattering.
  *
  * Why this file matters: the look is judged on the page, but three claims
  * behind it are arithmetic the eye cannot check. The phase must be a
