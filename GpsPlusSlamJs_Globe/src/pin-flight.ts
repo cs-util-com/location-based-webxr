@@ -77,7 +77,7 @@ export const PIN_FLIGHT = Object.freeze({
    * How long the data is assumed to take, ms (a cold first visit: measured
    * 15-90 s for a tile). With the pace's floor it is a schedule: the camera
    * reaches the gate about 1.15 x this after the data started. 55 s puts
-   * that after DEC-CF-5's 60 s cap, so the camera never waits at the gate
+   * that after the 60 s `safetyCapMs`, so the camera never waits at the gate
    * (measured: 45 s waited about 5.5 s for data of 55 s or more; swept 35-65
    * s, 55 s costs about 1 s of landing for data of 20-30 s, 65 s about 1.5
    * s).

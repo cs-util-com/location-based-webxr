@@ -75,7 +75,7 @@ void main() {
  * or, from inside the shell, the camera when the ray climbs). Rayleigh
  * and Mie are weighted each with its own scale height. About sqrt(k) at
  * the limb, 1 for a vertical ray and at k = 1, so the limb's colour does
- * not change with k (DEC-GL4-11), only its width.
+ * not change with k, only its width.
  */
 const FRAGMENT = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}

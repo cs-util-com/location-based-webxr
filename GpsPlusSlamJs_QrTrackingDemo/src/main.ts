@@ -66,7 +66,7 @@ import {
 /**
  * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz target. NOT
  * per-frame: a phone renders ~30–60 fps and blitting + detecting every frame
- * would waste CPU/GPU/battery. This is the SINGLE cadence knob — it drives the
+ * would waste CPU/GPU/battery. This is the SINGLE cadence knob: it drives the
  * framework `CameraFrameSource` (the one throttle, Option A); the controller
  * then detects every delivered frame (`minIntervalMs: 0`). `?interval=<ms>`
  * overrides it for field measurements; the default and the bounds are the
