@@ -12,8 +12,8 @@
       written by `pnpm run vendor` there and held byte-identical by
       tests/repo-config/design-css-copies.test.js - never edit it here. It
       is linked before the <style> block so its @layer order is fixed first;
-      the rules below are unlayered and therefore win every conflict (the
-      adoption plan's L1 contract) - which is why there are so few of them.
+      the rules below are unlayered and therefore win every conflict, which
+      is why there are so few of them.
     -->
     <link rel="stylesheet" href="/design.css" />
     <style>
@@ -24,9 +24,9 @@
          near-black stand-in before it), the AR mount, the overlay's
          stacking, and one behavioural rule (the empty debug log takes no
          room). Everything visible is the design system's - the atoms and
-         the start / readout / bottom compositions in design.css (adoption
-         plan M3). A rule that styles an element here would win over the
-         system silently, so none is added lightly. */
+         the start / readout / bottom compositions in design.css. A rule that
+         styles an element here would win over the system silently, so
+         none is added lightly. */
       html,
       body {
         height: 100%;

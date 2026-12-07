@@ -1,12 +1,11 @@
 /**
- * The clouds' drift by the camera's altitude (round-5 plan
- * 2026-10-12-0612 §9, DEC-R5-3). The owner on r826: one rate felt too slow
- * while the whole Earth was in view and far too fast near the volumetric
- * clouds. Seen straight down from the altitude h, a ground speed v moves on
- * the screen at v / h radians a second, so one rate looks 4,000 times
- * faster at 10 km than at 40,000 km. Here the ground speed is proportional
- * to the altitude below `farM` (the same apparent speed at every height),
- * the far rate above it, and never below a calm wind.
+ * The clouds' drift by the camera's altitude. One rate felt too slow while
+ * the whole Earth was in view and far too fast near the volumetric clouds.
+ * Seen straight down from the altitude h, a ground speed v moves on the
+ * screen at v / h radians a second, so one rate looks 4,000 times faster at
+ * 10 km than at 40,000 km. Here the ground speed is proportional to the
+ * altitude below `farM` (the same apparent speed at every height), the far
+ * rate above it, and never below a calm wind.
  *
  * The surface, the shell and the slab read one longitude offset; with a
  * rate that changes with the altitude it is summed per frame

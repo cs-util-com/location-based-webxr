@@ -1,10 +1,9 @@
 /**
- * A typed door to 3d-tiles-renderer's `GeneratedSurfacePlugin` (globe plan
- * 2026-09-26-0539 §7.1). Version 0.5.3 exports the plugin from its JS but
- * ships no `.d.ts` for it, so this module re-exports the runtime constructor
- * behind a local interface covering the options the globe uses. A test fails
- * if the runtime export disappears; drop this file when upstream ships
- * typings.
+ * A typed door to 3d-tiles-renderer's `GeneratedSurfacePlugin`. Version
+ * 0.5.3 exports the plugin from its JS but ships no `.d.ts` for it, so this
+ * module re-exports the runtime constructor behind a local interface
+ * covering the options the globe uses. A test fails if the runtime export
+ * disappears; drop this file when upstream ships typings.
  *
  * @see generated-surface-plugin.ts.md
  */

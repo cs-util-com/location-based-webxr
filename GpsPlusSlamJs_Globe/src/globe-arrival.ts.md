@@ -1,8 +1,7 @@
 # globe-arrival.ts - the pin's arrival: its status line and its dive clock
 
 - Purpose: when the globe lab's pin dives to a place, the city's own load
-  (the Osm library's `loadCityData` in the lab's city worker, round-4 plan
-  2026-10-11-0122 §5; OsmDemo's arrival prefetch until then) brings in that
+  (the Osm library's `loadCityData` in the lab's city worker) brings in that
   place's city data. This module gives the lab the two
   things it shows and times from it: the status line beside the pin, and
   the dive's clock (paced by the prefetch through `flight-pace.ts`, or

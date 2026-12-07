@@ -1,17 +1,14 @@
 # globe-dive.ts - the pin's dive
 
-- Purpose: round-2 plan 2026-09-26-2055 M3g (DEC-FB2-2/3; the owner: "turns
-  the globe towards me and zooms in over about 15 s"). The curve of the dive
-  from wherever the camera is to the hand-over altitude over the user's
-  position. Pure: elapsed time in; a turn fraction and an altitude
-  (`diveAt`), or the camera's position and rotation (`planDive`,
-  `diveStep`), out.
+- Purpose: "turns the globe towards me and zooms in over about 15 s". The
+  curve of the dive from wherever the camera is to the hand-over
+  altitude over the user's position. Pure: elapsed time in; a turn
+  fraction and an altitude (`diveAt`), or the camera's position and
+  rotation (`planDive`, `diveStep`), out.
 - Public API:
-  - `GLOBE_DIVE` - `durationMs` 15,000 (the owner's number), and
-    `landAltitudeM` 2,000 (the landing in the globe's own city, about 1.5 km
-    over Bern and Zurich, globe city plan 2026-10-05-0040 §12.5 C6; it was
-    150 km, where the page handed over to OsmDemo), `turnShare` 0.4. The lab
-    exposes the first two as `diveMs` and `landKm`.
+  - `GLOBE_DIVE` - `durationMs` 15,000, and `landAltitudeM` 2,000 (the
+    landing in the globe's own city, about 1.5 km over Bern and Zurich),
+    `turnShare` 0.4. The lab exposes the first two as `diveMs` and `landKm`.
   - `diveAt(elapsedMs, { durationMs, fromAltitudeM, toAltitudeM, turnShare? })`
     -> `{ turnT, altitudeM, done }`:
     - the altitude moves from `fromAltitudeM` to `toAltitudeM` evenly in its
@@ -35,7 +32,7 @@ pitchLowDeg? })` ->
     above the surface along its own direction, at least 1 m; its tilt is
     kept as its offset from its own orbit view.
   - `diveStep(dive, elapsedMs)` -> `{ position, quaternion, altitudeM,
-done }`: since round-5 F1 the OBLIQUE approach (plan §3.5): the pose
+done }`: the OBLIQUE approach: the pose
     turned by `turnPose`, the camera `obliqueCamera` at the dive's
     altitude over the ground point under it, looking at that point with
     the pitch law's depression (`pitchAtDeg` in `globe-flight.ts`, the
@@ -46,13 +43,13 @@ done }`: since round-5 F1 the OBLIQUE approach (plan §3.5): the pose
 - Invariants & assumptions: the altitude is the height above the surface
   along the camera's own geocentric ray (not the geodetic normal; the
   difference is a fraction of a metre at these heights).
-- Milestone review of the pin (2026-09-28), two corrections:
-  - m2: the start's height was first taken above the TARGET's surface
+- Two corrections from checking the pin's dive:
+  - The start's height was first taken above the TARGET's surface
     radius; the radii of a pole and the equator differ by 21 km, so a
     camera 1 km over a pole diving to the equator was placed at 1 m and
     jumped at the start. Now the height is along the current direction
     throughout, so the camera is never lower than the lower of the two
-    altitudes.
+  - The camera's whole start rotation was first blended in, which
   - m3: the camera's whole start rotation was first blended in, which
     pulled even an untilted start back towards its old look direction
     mid-turn (up to 14° on a half turn). Now only the start's offset from

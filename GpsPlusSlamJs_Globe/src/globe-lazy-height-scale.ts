@@ -1,6 +1,5 @@
 /**
- * The relief's height-scale step without a whole-tree walk (perf plan
- * 2026-10-03-2017, H1 and PERF-2b option A; DEC-PERF-4).
+ * The relief's height-scale step without a whole-tree walk.
  *
  * The library's `TerrainRGBMeshPlugin._updateHeightScale` rebuilds the
  * bounding volume of every node it ever made on each change of

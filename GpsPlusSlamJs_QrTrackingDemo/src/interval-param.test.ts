@@ -6,8 +6,8 @@ const { min, max } = QR_CAPTURE_INTERVAL_CONSTRAINTS;
 
 describe("parseIntervalParam", () => {
   // Why this test matters: the field test measures a faster detection rate by
-  // URL (QR near-frontal pose plan, M1) without changing the default; an
-  // absent value must leave the default in charge.
+  // URL without changing the default; an absent value must leave the
+  // default in charge.
   it("returns undefined when the param is absent", () => {
     expect(parseIntervalParam("")).toBeUndefined();
     expect(parseIntervalParam("?qrperf=1")).toBeUndefined();

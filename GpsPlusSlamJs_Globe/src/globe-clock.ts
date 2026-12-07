@@ -1,6 +1,5 @@
 /**
- * The globe's one clock (round-2 plan 2026-09-26-2055 M3f, round-3 plan
- * 2026-09-27-0532 §4 F): the scene's instant, which the sun, the cloud
+ * The globe's one clock: the scene's instant, which the sun, the cloud
  * drift and the dive's hand-over all read. It is pinnable from the hash, so
  * a link reproduces a scene exactly: `time=<ISO>` pins the instant (the
  * clock then stands still, as `time=` always did), `timeScale=<n>` runs it
@@ -94,7 +93,7 @@ export function startGlobeClock(
   const effective = scale ?? (startMs === null ? 1 : 0);
   // The drift never runs faster than real time (a fast clock would strobe
   // the clouds), and runs in real time while the hour is held: a link pins
-  // the sun, not the clouds (round-5 plan C1; `cloudDrift=0` stills them).
+  // the sun, not the clouds (`cloudDrift=0` stills them).
   const driftRate = effective === 0 ? 1 : Math.min(effective, 1);
   return {
     setting,

@@ -1,9 +1,9 @@
 # globe-camera.ts - the globe's camera
 
-- Purpose: globe plan 2026-09-26-0539 §7.6, M2. The orbit pose that puts a
-  target at the exact centre of the frame with north up, the distance that
-  fits the whole Earth on screen, and the turn between two poses. Pure
-  math on unit ECEF vectors (z north); no scene.
+- Purpose: the orbit pose that puts a target at the exact centre of the
+  frame with north up, the distance that fits the whole Earth on screen,
+  and the turn between two poses. Pure math on unit ECEF vectors (z
+  north); no scene.
 - Public API:
   - `OrbitPose` - `{ direction, up }`: unit ECEF vectors, `direction` from
     the Earth's centre towards the camera, `up` the screen's up,
@@ -50,10 +50,9 @@ groundM }` (null heights skipped): the hypotenuse of the horizontal
     run, 2026-10-05).
   - `smoothstep(t)` - the Hermite ease, clamped (the package's one
     deliberate copy (shared-helper rule: a one-liner once per package)).
-  - `clipPlanes(ellipsoid, position, { clearanceM?, peakM? })` and `GLOBE_CLIP` (round-2 plan
-    2026-09-26-2055 M3b) - the near and far planes while the intro drives
-    the camera, for a position in the ellipsoid's frame, whatever the
-    camera looks at:
+  - `clipPlanes(ellipsoid, position, { clearanceM?, peakM? })` and `GLOBE_CLIP` -
+    the near and far planes while the intro drives the camera, for a
+    position in the ellipsoid's frame, whatever the camera looks at:
     - near: `nearFraction` (0.3) of the height above the ellipsoid (the
       shortest distance to it), at least `minNearM` (1 m). Every surface
       point is at least that height away and a point seen at θ off the axis
@@ -63,12 +62,12 @@ groundM }` (null heights skipped): the hypotenuse of the horizontal
       difference of the radii (the ellipsoid's limb needs that margin: the
       property test fails without it), at least twice the near plane.
       Nothing beyond it is visible, and past it the tiles renderer culls
-      the far side of the Earth, which it otherwise loaded (globe plan §15);
+      the far side of the Earth, which it otherwise loaded;
     - RangeError for a position at the centre or not finite.
       The controls (`GlobeControls`) set their own planes while they own the
       camera.
-- Deviation from the plan: §7.6 named `turnDirection(from, to, t)`; the turn
-  also needs the up (the pole case above), so it is `turnPose` over poses.
+- The turn is `turnPose` over poses, not over directions: it also needs the
+  up (the pole case above).
 - Tests: `globe-camera.property.test.ts` (the clip planes against the
   geometry, cameras from 1 km to ten radii: every surface point beyond
   `near / nearFraction`, every visible point and the limb in every
@@ -90,11 +89,11 @@ groundM }` (null heights skipped): the hypotenuse of the horizontal
   - `smoothstep`: ends, clamping, monotonic, symmetric.
   - `clipPlanes`: the near plane's scale and floor, the fitted view's far
     plane short of the centre, the 150 km horizon, the refusals; over a
-    relief (F2 plan F2a, M4) the near plane from the distance to the
-    nearest drawn ground (`clearanceM`, capped by the height above the
-    ellipsoid; 0 gives the floor), and the far plane
-    plus the highest drawn peak's own horizon distance (`peakM`), so a
-    peak just beyond the sea-level horizon is still drawn.
+    relief the near plane from the distance to the nearest drawn ground
+    (`clearanceM`, capped by the height above the ellipsoid; 0 gives the
+    floor), and the far plane plus the highest drawn peak's own horizon
+    distance (`peakM`), so a peak just beyond the sea-level horizon is
+    still drawn.
   - Mutants checked 2026-09-26, each failing one test: the geodetic normal
     for the direction, the roll removed, the roll's sign flipped, a 10°
     roll on the north, the antipode turn via south.

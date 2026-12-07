@@ -1,6 +1,5 @@
 /**
- * OpenStreetMap raster tiles on the relief, near the camera only (tour
- * editor plan 2026-10-17-1816 §13, G1 step 6; G0 spikes Q5): a second
+ * OpenStreetMap raster tiles on the relief, near the camera only: a second
  * overlay through the library's `ImageOverlayPlugin`, faded out with the
  * distance (300 m), asked for only at z15 and finer for tiles within that
  * distance of the camera (re-evaluated as it moves), at most about 150

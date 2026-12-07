@@ -1,10 +1,9 @@
 /**
- * The globe city's per-frame step (globe city plan 2026-10-05-0040 §12.5
- * C4): which place to load and when, the retry of a failed build, and the
- * fade by altitude; plus the flight's warm-up and the gates the lab's test
- * hooks read. Moved out of the globe lab as a pure refactor
- * (editor-on-the-full-globe plan, the city slice), with one later fix:
- * the retry's cap (the tries count per place).
+ * The globe city's per-frame step: which place to load and when, the
+ * retry of a failed build, and the fade by altitude; plus the flight's
+ * warm-up and the gates the lab's test hooks read. Moved out of the globe
+ * lab as a pure refactor for the editor on the full globe, with one later
+ * fix: the retry's cap (the tries count per place).
  *
  * The flight's place, or the link's, is loaded here when no warm-up is
  * running for it (`prefetch=0`, `cityWarm=0`, a stopped flight). A load of
@@ -24,7 +23,7 @@ import type { LatLng } from "./globe-target.js";
 /**
  * A failed build is asked for again after a pause, a few times, so a
  * passing Overpass or DEM failure does not leave the place without a city
- * for the session (r790 milestone review F6).
+ * for the session.
  */
 export const GLOBE_CITY_RETRY = Object.freeze({ afterMs: 10_000, times: 3 });
 
@@ -150,9 +149,9 @@ export function createGlobeCityStep({
         tries += 1;
         failedAt = null;
       }
-      // Drawn only where the relief is drawn at true heights NOW (R14,
-      // review F8): with `reliefGround` the relief is exaggerated above
-      // 2-8 km, and true-height buildings would stand buried in it there.
+      // Drawn only where the relief is drawn at true heights NOW: with
+      // `reliefGround` the relief is exaggerated above 2-8 km, and
+      // true-height buildings would stand buried in it there.
       const trueNow = exaggerationAt(frame.altitudeM, frame.law) === 1;
       city.setFade(trueNow ? cityShareAt(frame.altitudeM, frame.topM) : 0);
     },

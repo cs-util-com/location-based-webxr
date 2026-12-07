@@ -55,14 +55,18 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /**
  * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
- * relative; `pending` lists folders under it, relative to `path`, that a
- * later batch still has to clean.
+ * relative; `pending` lists folders (or files) under it, relative to `path`,
+ * that a later batch still has to clean.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */
 export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: [] },
+  { path: 'GpsPlusSlamJs_Globe/', pending: [] },
   { path: 'GpsPlusSlamJs_Osm/', pending: [] },
+  // design.css is a verbatim copy of the design system's own, so it is
+  // cleaned with its source.
+  { path: 'GpsPlusSlamJs_QrTrackingDemo/', pending: ['design.css'] },
 ];
 
 const TYPES =
@@ -124,7 +128,7 @@ export function findDocPointers(line) {
 
 /**
  * Whether `file` (repo-relative) lies in a cleaned path and in none of its
- * pending folders.
+ * pending folders or files.
  *
  * @param {string} file
  * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
@@ -133,7 +137,9 @@ export function isCleaned(file, cleaned) {
   return cleaned.some(
     ({ path, pending }) =>
       (path.endsWith('/') ? file.startsWith(path) : file === path) &&
-      !pending.some((folder) => file.startsWith(path + folder))
+      !pending.some((entry) =>
+        entry.endsWith('/') ? file.startsWith(path + entry) : file === path + entry
+      )
   );
 }
 
@@ -276,6 +282,13 @@ describe('private document pointers', () => {
       expect(isCleaned('Other/README.md', cleaned)).toBe(true);
       expect(isCleaned('Other/README.md.bak', cleaned)).toBe(false);
       expect(isCleaned('Other/docs/a.md', cleaned)).toBe(false);
+    });
+
+    it('keeps a pending file out and nothing beside it', () => {
+      const withFile = [{ path: 'Pkg/', pending: ['design.css'] }];
+      expect(isCleaned('Pkg/design.css', withFile)).toBe(false);
+      expect(isCleaned('Pkg/design.css.bak', withFile)).toBe(true);
+      expect(isCleaned('Pkg/design.css/a.css', withFile)).toBe(true);
     });
   });
 

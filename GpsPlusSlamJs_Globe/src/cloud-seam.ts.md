@@ -1,13 +1,12 @@
 # cloud-seam.ts - the cloud map's date-line seam
 
-- Purpose: round-3 plan 2026-10-08-2345 §16 and §18. NASA's
-  `cloud_combined_8192.tif` does not wrap: its left and right edge columns
-  were never made to match (measured: the wrap pair differs by 11.0 grey
-  levels on average and 197 at most, against 6.4 and 100 for a typical
-  neighbouring pair), so the globe drew a line down the date line.
-  `scripts/fetch-globe-assets.mjs` eases the seam before it cuts the map,
-  and `globe-sources.test.ts` judges the committed pieces with the same
-  measure.
+- Purpose: NASA's `cloud_combined_8192.tif` does not wrap: its left and
+  right edge columns were never made to match (measured: the wrap pair
+  differs by 11.0 grey levels on average and 197 at most, against 6.4 and
+  100 for a typical neighbouring pair), so the globe drew a line down the
+  date line. `scripts/fetch-globe-assets.mjs` eases the seam before it
+  cuts the map, and `globe-sources.test.ts` judges the committed pieces
+  with the same measure.
 - Public API:
   - `blendWrapSeam(grey, width, height, columns)` - a copy of a one-channel
     row-major map whose two edge columns become their per-row average; the

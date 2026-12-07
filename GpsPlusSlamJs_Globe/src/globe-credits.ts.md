@@ -1,6 +1,6 @@
 # globe-credits.ts - the credits for the imagery on screen
 
-- Purpose: globe plan 2026-09-26-0539 §7.7. The credits line's entries.
+- Purpose: the credits line's entries.
 - Public API:
   - `creditsFor(ids)` returns `{ short, full, href }[]`, merged by the
     short name, in registry order whatever order the ids arrive in (the

@@ -1,14 +1,12 @@
 # globe-zoom-limit.ts - how far the globe zooms out
 
-- Purpose: round-5 plan 2026-10-01-0945 §3.1, DEC-GL5-1 (zoom out to
-  about 50,000 km from the centre, where the intro starts), corrected by
-  review 2026-10-01-2124 Major 1: the limit is never below the library's
-  own or twice the fit. The vendored GlobeControls (3d-tiles-renderer
-  0.5.3) limit zooming out with a private `_getMaxPerspectiveDistance()`:
-  2 x the larger of R / tan(fov / 2) per axis, about 27,400 km at 50
-  degrees on 16:9 and 59,200 km on a 390x844 portrait; a wider field of
-  view shrinks it. There is no public setting, so the limit is overridden
-  on one instance.
+- Purpose: zoom out to about 50,000 km from the centre, where the intro
+  starts, but never below the library's own or twice the fit. The
+  vendored GlobeControls (3d-tiles-renderer 0.5.3) limit zooming out with
+  a private `_getMaxPerspectiveDistance()`: 2 x the larger of R / tan(fov
+  / 2) per axis, about 27,400 km at 50 degrees on 16:9 and 59,200 km on a
+  390x844 portrait; a wider field of view shrinks it. There is no public
+  setting, so the limit is overridden on one instance.
 - Public API:
   - `GLOBE_ZOOM_OUT.fitFactor` 2: the limit is at least twice the fitted
     distance.

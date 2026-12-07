@@ -1,10 +1,9 @@
 /**
- * The continuous flight's curve (round-2 plan 2026-10-07-2350, DEC-FR2-1
- * and DEC-FR2-2, as revised by its cold review): from the camera's altitude
- * to the landing along one great circle, turning first and diving after,
- * with the view looking where the camera goes. Pure: altitudes and the arc
- * in; the share of the arc travelled, the altitude and the view's pitch by
- * path length out.
+ * The continuous flight's curve: from the camera's altitude to the landing
+ * along one great circle, turning first and diving after, with the view
+ * looking where the camera goes. Pure: altitudes and the arc in; the share
+ * of the arc travelled, the altitude and the view's pitch by path length
+ * out.
  *
  * THE OWNER asked (2026-10-07, on r793): "the camera must always look in the
  * direction of flight; that direction should END at 45 degrees", and "turn
@@ -64,9 +63,9 @@ export const FLIGHT_TRAVEL = Object.freeze({
    * crammed into a sliver of descent and turned into the dive at a corner
    * (the speed read 0.79 there); along an existing curve the turn left at a
    * replan is tiny (it dies out as a cube), so a replan finds the same end.
-   * 0.1 and at most 0.5 (the R1 re-review's sweep): 0.5 and at most 2
-   * spilled big turns below the bend for starts up to 739 km (the view 70-89
-   * degrees off the travel there) and sent replans from them off their curve.
+   * 0.1 and at most 0.5 (a sweep): 0.5 and at most 2 spilled big turns
+   * below the bend for starts up to 739 km (the view 70-89 degrees off the
+   * travel there) and sent replans from them off their curve.
    */
   marginPerTurn: 0.1,
   /** At least this (a start a hair above the bend stalled in a 1e-15 window). */
@@ -119,19 +118,17 @@ function requireAngle(name: string, deg: number): void {
 
 /**
  * The flight-path angle at `altitudeM` for a flight landing at `landingM`,
- * degrees below the horizontal. `meteorDeg` (beta, round-3 plan
- * 2026-10-08-2345 F1 and F1b; the owner: "like a meteor", "a continuous
- * direction"): under 90, the straight line meeting the landing at beta.
- * `landDeg` is the angle it lands at: by default beta itself for a line
- * (the line all the way down, no bend: DEC-R3-9) and `landingAngleDeg`
- * for R1 (beta 90, the default: 90 from the bend up). A landing angle other
- * than beta (a press that fitted a steeper line than asked, and lands at
- * the asked angle: DEC-R3-12) keeps the line above the bend and below it
- * adds the landing angle's difference from beta, fading in toward the
- * landing (a smoothstep in the altitude's logarithm): continuous at the
- * bend and in beta.
- * RangeError for an altitude or landing that is not a positive number, or a
- * beta or landing angle outside (0, 90].
+ * degrees below the horizontal. `meteorDeg` (beta; "like a meteor", "a
+ * continuous direction"): under 90, the straight line meeting the landing at
+ * beta. `landDeg` is the angle it lands at: by default beta itself for a line
+ * (the line all the way down, no bend) and `landingAngleDeg` for R1 (beta 90,
+ * the default: 90 from the bend up). A landing angle other than beta (a press
+ * that fitted a steeper line than asked, and lands at the asked angle) keeps
+ * the line above the bend and below it adds the landing angle's difference from
+ * beta, fading in toward the landing (a smoothstep in the altitude's
+ * logarithm): continuous at the bend and in beta. RangeError for an altitude or
+ * landing that is not a positive number, or a beta or landing angle outside
+ * (0, 90].
  */
 export function travelLawDeg(
   altitudeM: number,
@@ -152,9 +149,9 @@ export function travelLawDeg(
   // Below the bend: the line plus its difference from the landing angle,
   // fading out toward the bend. Continuous at the bend, the landing angle
   // at the landing, and continuous in beta: at beta equal to the landing
-  // angle it is the line itself (the F1b milestone review: the line and
-  // the eased line used to differ there by a jump, which flew a bend where
-  // a straight line was asked). R1 (the line 90) is its old ease to 45.
+  // angle it is the line itself (the line and the eased line used to
+  // differ there by a jump, which flew a bend where a straight line was
+  // asked). R1 (the line 90) is its old ease to 45.
   const x = Math.log(altitudeM / landingM) / Math.log(bend / landingM);
   return line(altitudeM) + (landDeg - meteorDeg) * (1 - smoothstep(x));
 }
@@ -163,10 +160,10 @@ export function travelLawDeg(
  * The ground arc (radians) the law with `meteorDeg` sweeps from `h0` down
  * to the landing: the integral of cot(gamma) h / (R + h) over ln h (Simpson,
  * 256 steps: within 50 m of a fine reference, tested; 2,048 steps made the
- * fit cost about 32 ms on the frame a fix arrived, the milestone review).
- * `landDeg` is the law's landing angle (its default: beta for a line, 45
- * for R1). The meteor's line sweeps acos(p / r) - beta (about 41.4 degrees
- * from 65,000 km at beta 45); R1 (beta 90) about 16 km.
+ * fit cost about 32 ms on the frame a fix arrived). `landDeg` is the law's
+ * landing angle (its default: beta for a line, 45 for R1). The meteor's
+ * line sweeps acos(p / r) - beta (about 41.4 degrees from 65,000 km at
+ * beta 45); R1 (beta 90) about 16 km.
  */
 export function meteorDiveArcRad(
   h0: number,
@@ -545,8 +542,8 @@ export function planTravel(
       // The view follows it, but never shallower than the law: where the
       // camera still moves sideways (a turn below the bend, a residual low
       // down, a nearly level replan at the end) a view on the travel looked
-      // at the horizon and snapped down at the end (the R1 milestone review:
-      // up to 75 degrees in a frame). In the dive itself the two agree.
+      // at the horizon and snapped down at the end (measured: up to 75
+      // degrees in a frame). In the dive itself the two agree.
       const travel = Math.atan2(-h * dw, (R + h) * -leftSlope(sigma)) / DEG;
       return clampPitch(Math.max(travel, law), h, meteorDeg);
     },

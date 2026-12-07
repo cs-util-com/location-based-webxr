@@ -1,13 +1,12 @@
 # globe-city.ts
 
-- Purpose: the city in the globe's own scene (globe city plan
-  2026-10-05-0040 §12.5 C4, §14): asks the city's worker (the lab's
-  `labs/globe/globe-city-worker.js`) to build it from the Osm library,
-  turns the reply into three.js objects with the library's
-  `osm-h3/three` (`cityObjects`), and places them on the
-  globe's Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`:
-  the frame at the target, scaled from the library's ruler to the true
-  ellipsoid, R2). A frame recentre therefore moves nothing (R16). Moved
+- Purpose: the city in the globe's own scene: asks the city's worker (the
+  lab's `labs/globe/globe-city-worker.js`) to build it from the Osm
+  library, turns the reply into three.js objects with the library's
+  `osm-h3/three` (`cityObjects`), and places them on the globe's
+  Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`: the
+  frame at the target, scaled from the library's ruler to the true
+  ellipsoid). A frame recentre therefore moves nothing. Moved
   out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor,
   so the editor can show the full globe.
 - Public API: `createGlobeCity(options)` with `GlobeCityOptions`:
@@ -56,12 +55,11 @@
   - `root`: the city's group, on `parent`, `matrixAutoUpdate` off (its
     matrix is `ecefFromCityAt` at the target);
   - `load({ lat, lng }, { zoom, fresh? })`: loads and builds the city at a
-    place, its heights at the relief's zoom (round-4 plan 2026-10-11-0122
-    §5: one load is the warm-up and the build), and returns a
-    `GlobeCityLoadHandle` in the old arrival prefetch's shape:
-    `progress()` (the first delivery's jobs, the library's
-    `landingProgress`: the flight lands once the first ring is in while
-    the outer rings keep loading, DEC-AW-1; frozen at an abort), `done`,
+    place, its heights at the relief's zoom (one load is the warm-up and
+    the build), and returns a `GlobeCityLoadHandle` in the old arrival
+    prefetch's shape: `progress()` (the first delivery's jobs, the
+    library's `landingProgress`: the flight lands once the first ring is
+    in while the outer rings keep loading; frozen at an abort), `done`,
     `finished` (resolves `{ outcome, counts, ... }` once every job was
     tried once), `stats()` (`{ counts, inFlight, bytesStored }`) and
     `abort()` (stops the worker's load, posted only for the current one).
@@ -72,8 +70,8 @@
     drawn at each delivery (the first ring, then all, then a retry's),
     replacing the last; the arrival fade runs once per place. RangeError
     for a target that is not finite or a zoom that is not an integer 1-15.
-    A worker that errors is terminated, its load settles `unavailable`
-    and ends, and the next call makes a new one;
+    A worker that errors is terminated, its load settles `unavailable` and
+    ends, and the next call makes a new one;
   - `abort()`: stops the current load wherever it is (its first pass, or
     its outer rings and retries after the first pass settled): the worker
     is told, the load's outcome reads `aborted`, nothing the worker still
@@ -86,10 +84,10 @@
     (a flight stops pacing on it); once settled, the outer rings are the
     city's to stop;
   - `setFade(0..1)`: 0 hides the city, 1 draws it whole, between a
-    dithered share (`alphaHash`, R17: a transparent fade would reorder the
+    dithered share (`alphaHash`: a transparent fade would reorder the
     city against the relief and the clouds), times the city's own fade-in
-    over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival (r790 milestone
-    review F4). RangeError outside 0-1;
+    over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival. RangeError
+    outside 0-1;
   - `state()`: a `GlobeCityState`: the phase (`idle`, `loading`, `ready`
     or `failed`), `target`, `stage`, `counts`, `groundM`, `objects`,
     `mainMs` (the main thread's time turning a delivery into three.js

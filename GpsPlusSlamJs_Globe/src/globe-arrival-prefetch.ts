@@ -1,16 +1,14 @@
 /**
- * The arrival prefetch (round-5 plan 2026-10-01-0945 §3.6 step 1): once the
- * flight's place is known, the city's own load for it starts
- * (`startCityLoad`: `globe-city.ts`'s `load`; one load is the warm-up and
- * the build, round-4 plan 2026-10-11-0122 §5), and its progress paces the
- * dive (`createDiveClock`: the flight's path over at most the pace's cap).
+ * The arrival prefetch: once the flight's place is known, the city's own
+ * load for it starts (`startCityLoad`: `globe-city.ts`'s `load`; one load
+ * is the warm-up and the build), and its progress paces the dive
+ * (`createDiveClock`: the flight's path over at most the pace's cap).
  * `diveMs` set in the hash (`manualDive`) keeps the fixed dive instead, and
  * `prefetch=0` turns it off. Without a city to load it counts as done
- * (nothing is waited for). Every way a flight stops aborts it (`stop`).
- * The status line (`show`) carries the tiles warmed of the total, cold or
- * warm, then how it ended (`arrivalStatusText`). Moved out of the globe
- * lab's pin as a pure refactor (editor-on-the-full-globe plan, the approach
- * slice).
+ * (nothing is waited for). Every way a flight stops aborts it (`stop`). The
+ * status line (`show`) carries the tiles warmed of the total, cold or warm,
+ * then how it ended (`arrivalStatusText`). Moved out of the globe lab's pin
+ * as a pure refactor for the editor on the full globe.
  *
  * @see globe-arrival-prefetch.ts.md
  */
