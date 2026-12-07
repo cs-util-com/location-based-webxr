@@ -31,14 +31,17 @@
 - **What is left, and why:** names of dated design docs ("QR perf plan
   2026-09-23", a replay-mode doc by its dated file name), and the one option
   letter tied to such a name in `occupancy-mesher.*`. A later sweep of dated doc
-  names on main cut most of them; across `src/ar/` many distinct docs are
-  still named, most of them not in this repository, so a reader cannot follow
-  those either. This sweep left them alone: it covered process labels, and a
-  doc name is a pointer outside the repo, a separate class with its own guard.
-  The next step is one pass that replaces each name with the fact it stood
-  for. The same pass covers the bare plan pointers ("the plan", "see the
-  plan's ..." and the like): many comment and sidecar lines in `src/ar/` still
-  point at a plan this way, and none of those plans is in this repository. This sweep cut such pointers only in lines it had already
-  changed, stating the reason in place.
+  names on main cut most of them. In `src/ar/` the doc-pointer shapes of
+  `tests/repo-config/private-doc-titles.test.js` still match 130 lines in 90
+  files, naming about 45 distinct docs, none of them in this repository, so a
+  reader cannot follow them either. This sweep left them alone: it covered
+  process labels, and a doc name is a pointer outside the repo, a separate
+  class with its own guard. The next step is one pass that replaces each name
+  with the fact it stood for. The same pass covers the bare plan pointers
+  ("the plan", "see the plan's ..." and the like), which that guard does not
+  match: 8 comment and sidecar lines in 8 files of `src/ar/` still point at a
+  plan this way, and none of those plans is in this repository. This sweep cut
+  such pointers only in lines it had already changed, stating the reason in
+  place.
 - **Why it matters:** the "Writing" rule of `AGENTS.md`; a reader could
   follow none of these labels.

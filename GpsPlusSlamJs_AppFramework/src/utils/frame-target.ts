@@ -15,8 +15,8 @@ export interface FrameTarget {
 
 /**
  * In a warm run of the scripted zoom on the measurement phone (the phone the
- * globe's frame drops were seen on), no frame over 50 ms and at most 5 over
- * 33 ms.
+ * globe's dropped frames were measured on), no frame over 50 ms and at most 5
+ * over 33 ms.
  */
 export const FRAME_TARGET: FrameTarget = {
   hardMs: 50,
