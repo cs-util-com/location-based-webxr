@@ -442,13 +442,6 @@ interface ArSessionHandle {
   cameraAccessLoggedOnce: boolean;
   /** Throttle counter for the getCameraTexture()-returned-null diagnostic. */
   getCameraTextureNullCount: number;
-  /**
-   * Whether the previous frame's `getViewerPose` threw: the run of throwing
-   * frames logs one warning, and the next successful read ends the run.
-   */
-  poseReadFailing: boolean;
-  /** Pose-read warnings logged this session, capped at POSE_READ_WARNING_LIMIT. */
-  poseReadWarningCount: number;
 }
 
 /**
@@ -545,8 +538,6 @@ function createArSessionHandle(
     latestCameraHeight: 0,
     cameraAccessLoggedOnce: false,
     getCameraTextureNullCount: 0,
-    poseReadFailing: false,
-    poseReadWarningCount: 0,
   };
 }
 
@@ -628,12 +619,6 @@ export interface SessionEndInfo {
 const DEPTH_RGB_BLIT_CONFIG = { width: 256, height: 192 };
 
 const GET_CAMERA_TEXTURE_LOG_THRESHOLD = 5;
-
-/**
- * Session cap on pose-read warnings: five show that a fault recurs, and a
- * fault that alternates with good frames would otherwise log once per throw.
- */
-const POSE_READ_WARNING_LIMIT = 5;
 
 /**
  * Dispose the JPEG blit pipeline and clear the cached camera texture.
@@ -1298,52 +1283,18 @@ function updateTrackingState(arPose: ARPose | null): void {
 }
 
 /**
- * The frame loop's viewer pose read, handed to every frame callback.
- *
- * A throw reads as no pose: the WebXR spec allows `InvalidStateError` here
- * for a frame that is not active or animating, and none of the frame
- * callbacks guards the read itself. No pose is also the tracking-lost path
- * for `updateTrackingState`, so the tracking slice and the callbacks read the
- * frame the same way. One warning per run of throwing frames, at most
- * POSE_READ_WARNING_LIMIT per session.
- *
- * Scope: in a live session three.js's `WebXRManager` reads the same frame's
- * viewer pose itself, with the same reference space and no guard, before it
- * calls this loop, so a throw there never reaches this read. The guard
- * covers a loop driven directly (tests, harnesses) and a three.js that stops
- * reading the pose first.
+ * The one viewer pose read of the frame, handed to every frame callback.
+ * Unguarded on purpose: in a live session three.js reads the same frame's
+ * pose with the same space first, so a throw never reaches this read; see
+ * docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
  */
 function readViewerPose(
   frame: XRFrame,
   referenceSpace: XRReferenceSpace
 ): XRViewerPose | null {
-  try {
-    // `?? null`: the WebXR typings return `undefined` for no pose, and the
-    // callbacks check for `null` only.
-    const pose = frame.getViewerPose(referenceSpace) ?? null;
-    activeSession.poseReadFailing = false;
-    return pose;
-  } catch (error) {
-    warnPoseReadFailed(error);
-    return null;
-  }
-}
-
-/** One warning per run of throwing reads, capped for the session. */
-function warnPoseReadFailed(error: unknown): void {
-  const startsRun = !activeSession.poseReadFailing;
-  activeSession.poseReadFailing = true;
-  if (
-    startsRun &&
-    activeSession.poseReadWarningCount < POSE_READ_WARNING_LIMIT
-  ) {
-    activeSession.poseReadWarningCount++;
-    log.warn(
-      `getViewerPose threw (warning ${activeSession.poseReadWarningCount}/${POSE_READ_WARNING_LIMIT}); ` +
-        'frames count as tracking lost until a read succeeds:',
-      error
-    );
-  }
+  // `?? null`: the WebXR typings return `undefined` for no pose, and the
+  // callbacks check for `null` only.
+  return frame.getViewerPose(referenceSpace) ?? null;
 }
 
 /**
