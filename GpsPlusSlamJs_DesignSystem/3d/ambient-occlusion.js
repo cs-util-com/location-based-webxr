@@ -98,8 +98,8 @@ export function hiddenFromAoNormals(object) {
 }
 
 /**
- * The seed of the AO's denoise noise (review follow-up 2026-09-30, the AO
- * far-city flake). three's `GTAOPass` builds that noise with
+ * The seed of the AO's denoise noise (it fixes a flaky far-city AO
+ * reading). three's `GTAOPass` builds that noise with
  * `new SimplexNoise()`, whose permutation table comes from Math.random, so
  * the AO's look changed with every page load (the far-city smoke read
  * 0.365-0.571 levels across loads). Any integer gives the same kind of

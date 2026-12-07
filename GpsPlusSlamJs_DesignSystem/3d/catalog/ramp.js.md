@@ -15,8 +15,8 @@
   - KNOWN OVERLAP, visible on purpose: the gold half nearly duplicates the
     standard gold row (0xe6c07a against 0xe6b85c, the same roughnesses,
     both metalness 1), and the white half is the standard red dielectric
-    row in another hue. The fold was chosen; the overlap is shown on
-    purpose.
+    row in another hue. The fold was chosen; the duplication is shown, not
+    dropped. Whether both rows are worth keeping is still open.
   - The white passes the validator's "not near-white" rule by a hair
     (luminance 0.847 against the 0.85 limit).
   - `category: "standard"`, so the city's varied materials

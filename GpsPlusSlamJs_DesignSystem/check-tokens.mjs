@@ -2,9 +2,9 @@
  * The design system's two source-drift checks, as a gate stage.
  *
  * They started life inside shoot.mjs, which made them run only when a
- * human asked for screenshots - i.e. never in a gate. Now they are a stage of the package's `pnpm test`
- * and shoot.mjs calls `runCheckTokens()`, so the two entry points share ONE
- * implementation.
+ * human asked for screenshots - i.e. never in a gate. Now they are a stage
+ * of the package's `pnpm test` and shoot.mjs calls `runCheckTokens()`, so
+ * the two entry points share ONE implementation.
  *
  * 1. No colour literal outside the tokens layer. The `base`, `atoms` and
  *    `screen` layers must speak in var(--token): a hex or rgb() there is a

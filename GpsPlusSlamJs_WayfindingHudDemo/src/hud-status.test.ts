@@ -171,7 +171,7 @@ describe("the entrance readout", () => {
 
   it("prints the per-frame trio while an entrance animates or redrew, keeps the accumulated pair once settled, and nothing if none ever ran", () => {
     // The accumulated total and the peak are what clear the browser clock's
-    // 100 µs floor on a desktop (owner decision, 2026-09-06).
+    // 100 µs floor on a desktop.
     const summary = summarizeHudScene(children, at, targets, {
       redraws: 2,
       drawMs: 0.0412,

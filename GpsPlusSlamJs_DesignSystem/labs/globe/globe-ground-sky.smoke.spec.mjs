@@ -18,8 +18,8 @@
  * - **The rebuilds:** at most one pass per quantised observer step from
  *   the ceiling to the hold (plus the first), counted over the parked
  *   descent, and the sky done rebuilding at every held height.
- * - **The dark, physical sky above the edge's band** (the owner's choice,
- *   2026-10-05, from screenshots at 45 km): looking up at the hold, the
+ * - **The dark, physical sky above the edge's band** (chosen from
+ *   screenshots at 45 km): looking up at the hold, the
  *   ground sky's pixels are darker than the space pass's by at least 20
  *   levels of luminance (64 measured). The first bound (within 8 of
  *   the space pass) assumed the two skies would agree; they do not, because

@@ -479,8 +479,8 @@ function applyPresetToState(preset) {
 /**
  * The sky's rebuild interval during a glide, in frames (preset-glide.js):
  * the LUTs, the environment bake and both shadow maps together, every 2nd
- * frame. Swept over 1, 2, 4, 8 on the page's defaults (preset-glide
- * results, 2026-09-27; SwiftShader ratios only): a rebuild costs 0.84-0.90
+ * frame. Swept over 1, 2, 4, 8 on the page's defaults (SwiftShader
+ * ratios only): a rebuild costs 0.84-0.90
  * of a steady frame, 0.69 of it the shadow maps, so a glide frame averages
  * 1.84-1.90x at 1, 1.42-1.45x at 2, 1.21-1.22x at 4. On SwiftShader, 2 is
  * the one interval inside the declared 1.5x budget that still steps at

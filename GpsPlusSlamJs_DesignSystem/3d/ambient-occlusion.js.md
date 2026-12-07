@@ -23,7 +23,7 @@ It is three's own `GTAOPass`, with three page changes:
   its Poisson-denoise noise with `new SimplexNoise()`, whose table comes
   from `Math.random`, so the denoised AO differed per load: the far-city
   smoke read 0.365-0.571 levels across loads, always the same value for the
-  same seed (follow-up 2026-09-30, the AO far-city flake). The page builds
+  same seed. The page builds
   that noise with three's own algorithm from `AO_NOISE_SEED`, through a
   seeded generator handed to `SimplexNoise`; `Math.random` is never
   replaced, not even for a moment.

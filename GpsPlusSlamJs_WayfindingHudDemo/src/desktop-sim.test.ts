@@ -94,7 +94,7 @@ function makeHarness(configOverride?: {
       update: vi.fn(),
       // Non-zero on purpose: the status line prints the readout only while
       // something animates, so a zero fake could not tell a dropped argument
-      // from a quiet frame (M4 milestone review, 2026-09-06).
+      // from a quiet frame.
       entranceStats: vi.fn(() => ({
         redraws: 2,
         drawMs: 0.04,

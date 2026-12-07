@@ -397,7 +397,7 @@ describe("withPageExclusions(GTAOPass), against three's real pass", () => {
   });
 });
 
-// Review follow-up 2026-09-30 (the AO far-city flake): three's GTAOPass
+// The AO far-city flake: three's GTAOPass
 // builds its Poisson-denoise noise with `new SimplexNoise()`, whose table
 // comes from Math.random, so the AO's look changed with every page load
 // (the far-city smoke read 0.365-0.571 across loads, the same value for the
