@@ -2,14 +2,12 @@
 
 ## Purpose
 
-The recorder's AR sun check UI (sun-overlay plan
-the ar sun overlay heading check plan
-§4.1, M3). It shows:
+The recorder's AR sun check UI. It shows:
 
 - the HUD status line;
 - the safety reminder;
 - the **Mark** button with its in-progress state;
-- the last three results.
+- a 3-item result history.
 
 It sits on top of the framework's `startSunCheck` controller
 (`gps-plus-slam-app-framework/ar/sun-check`).
@@ -39,7 +37,7 @@ It sits on top of the framework's `startSunCheck` controller
   - `dispose()`.
 - `describeSunStatus(status)` and `describeSunMark(result, recorded)`: the
   texts, as pure functions.
-- `SUN_SAFETY_NOTE`: the first-enable note (plan §4.3).
+- `SUN_SAFETY_NOTE`: the first-enable safety note.
 
 ## Invariants & assumptions
 
@@ -69,9 +67,8 @@ It sits on top of the framework's `startSunCheck` controller
   - Refusals are warnings; a failed record or a failed start is an error.
 - **Warnings keep the measurement** (high sun, target changed, alignment
   moving, and a low sun below 5°, where refraction dominates), but raise the
-  toast's severity to a warning. The high-sun warning does not state the
-  heading resolution that owner default Q6 asked for: no formula for it is
-  implemented yet (a deviation, listed in the plan's §13c).
+  toast's severity to a warning. The high-sun warning does not state a
+  numeric heading resolution yet because no formula for it is implemented.
 - The result types are named through `SunCheck`, because the framework keeps
   them unexported until an app imports them by name (see `sun-check.ts.md`).
 

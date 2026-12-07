@@ -63,7 +63,7 @@ revisit.dispose();
   - with no worker, the feature is off and the log says so;
   - depth goes along only within the window and with a projection;
   - the depth sample nearest the capture time goes along, not the latest one delivered after it;
-  - a correction is recorded into the action log and replays into the same correction, and the check records are recorded as diagnostics notes;
+  - a correction is recorded into the action log and replays into the same correction, and check records are written as diagnostic entries;
   - it moves the tile placed before it, but not the one placed after its last node;
   - an origin reset freezes the tiles;
   - a new recording is followed: the feed and the registry attach again;

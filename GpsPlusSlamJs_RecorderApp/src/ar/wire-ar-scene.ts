@@ -116,12 +116,11 @@ export function wireArScene({
   });
 
   // Live debug-overlay visibility (recording-options `visualization`, read
-  // ONCE here at Enter-AR — toggling mid-session applies on the next
-  // Enter-AR, not retroactively; replay is never gated). Finding B / DB-2 of
-  // the frame tile legacy aspect and live toggle followup.
+  // ONCE here at Enter-AR - toggling mid-session applies on the next
+  // Enter-AR, not retroactively; replay is never gated).
   const viz = options.visualization;
 
-  // Perf stats overlay (Step 0 of the 2026-07-03 long-session fps plan).
+  // Perf stats overlay.
   // Mounted into the #app dom-overlay root so it composites over the AR
   // view; advanced once per XR frame in the `callbacks.onFrame` tick.
   scope.wire('Stats overlay', viz.statsOverlay, () => {
@@ -252,8 +251,8 @@ export function wireArScene({
     });
     // Publish the single live grid so non-visualizer consumers (the COLMAP
     // ZIP contributor, future floor/nav-mesh builders) can read it without a
-    // one-off reference — the provider is the ONLY cross-module handle to
-    // the grid; the teardown clears it back to null LAST (COLMAP plan Q2).
+    // one-off reference - the provider is the ONLY cross-module handle to
+    // the grid; the teardown clears it back to null LAST.
     setOccupancyGrid(stack.grid);
     return () => {
       stack.dispose();

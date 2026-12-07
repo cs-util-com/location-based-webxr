@@ -53,7 +53,7 @@ This module is the entry point that runs on page load. It also exports the follo
 ## Invariants & Assumptions
 
 - Runs in a browser with potential WebXR support
-- `main()` first installs the framework's page-wide [`guardSlidersIn(document)`](../../GpsPlusSlamJs_AppFramework/src/utils/slider-scroll-guard.ts.md), so a vertical swipe that starts on any slider (the settings modal's, the HUD debug wheel's built at runtime) scrolls instead of editing it (2026-07-27 feedback, 2026-09-30 report). Held to it by the root `tests/repo-config/slider-pages-load-the-guard.test.js`.
+- `main()` first installs the framework's page-wide [`guardSlidersIn(document)`](../../GpsPlusSlamJs_AppFramework/src/utils/slider-scroll-guard.ts.md), so a vertical swipe that starts on any slider (the settings modal's, the HUD debug wheel's built at runtime) scrolls instead of editing it. Held to it by the root `tests/repo-config/slider-pages-load-the-guard.test.js`.
 - DOM elements exist in `index.html` (buttons, modals, etc.)
 - File System Access API available (Chrome Android 142+)
 - **Navigation store getter**: `initNavigation` receives `() => store` (not `store` directly) so that after soft reset the navigation module always resolves the current store instance (Bug 9 fix).
@@ -61,9 +61,8 @@ This module is the entry point that runs on page load. It also exports the follo
   always distinguish between unique reference points (`refPointDefs.length`) and
   total observations (`flattenRefPointsToMarks(refPointDefs).length`). Use format:
   `"N ref points (M observations)"` to avoid confusion.
-- **AR-session resource lifecycle — `arSessionScope`**
-  ([utils/ar-session-scope.ts](utils/ar-session-scope.ts.md), 2026-07-11
-  lifecycle-scope plan): every AR-session-scoped resource (visualizers,
+- **AR-session resource lifecycle - `arSessionScope`**
+  ([utils/ar-session-scope.ts](utils/ar-session-scope.ts.md)): every AR-session-scoped resource (visualizers,
   subscriptions, frame-loop handles, the lazily created map overlay) registers
   its teardown in the module-level `arSessionScope` at its creation site.
   `handleEnterAR` (after the start guard, its body `enterAr`) starts with `arSessionScope.dispose()` (the re-enter guard:
@@ -99,7 +98,7 @@ This module is the entry point that runs on page load. It also exports the follo
   options, the scope and the resources record to `wireArScene`, which attaches
   every visualizer/grid/subscriber block. `main.ts` keeps only the session
   negotiation, the callbacks struct and the user-facing status/error paths.
-- **The AR sun check** (`?debug=1` only, like the wheel; sun-overlay plan M3):
+- **The AR sun check** (`?debug=1` only, like the wheel):
   created at init by [`ar/recorder-sun-check.ts`](ar/recorder-sun-check.ts.md), switched by
   the wheel's `onSunCheckChange`, and attached after `wireArScene` with
   `attachSunCheckToSession`, which detaches it at the session's end (the
@@ -114,8 +113,7 @@ This module is the entry point that runs on page load. It also exports the follo
   registered in `arSessionScope` like the occupancy/frame-tile layers). See
   [qr/wire-qr-recording.ts.md](qr/wire-qr-recording.ts.md). Disabled by default,
   so an existing recording is byte-for-byte unaffected.
-- **Live debug-overlay toggles** (`recording-options.visualization.*`, Finding B
-  of the frame tile legacy aspect and live toggle followup):
+- **Live debug-overlay toggles** (`recording-options.visualization.*`):
   `handleEnterAR` reads the four toggles ONCE at Enter-AR (toggling mid-session
   applies on the next Enter-AR; replay is never gated). Each uses the mechanism
   that fits its consumer:
@@ -133,8 +131,7 @@ This module is the entry point that runs on page load. It also exports the follo
     non-visualizer consumers read it through `getOccupancyGrid()`. When off, the
     wirer gets a no-op visualizer sink so the grid still folds in every depth
     sample without allocating GPU geometry.
-  - **statsOverlay** (default OFF — Step 0 of the
-    the long session fps and voxel grid scaling plan) -
+  - **statsOverlay** (default OFF) -
     mounts the Stats.js FPS/ms/MB panel row (the framework's
     `createPerfStatsOverlay`, `gps-plus-slam-app-framework/visualization/perf-stats-overlay`)
     into the `#app` dom-overlay root and advances it from the initAR

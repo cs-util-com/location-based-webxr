@@ -48,39 +48,32 @@ class FrameTileVisualizer {
   auditing always sees the full recorded path.
 - **Shared geometry** — one `PlaneGeometry(1, 1)` at module scope,
   reused by every tile. Per-tile size comes from `mesh.scale`.
-- **Default plane size `DEFAULT_SIZE = 0.1` m** (halved from 0.2, D7,
-  the team1 user feedback).
-  The field tester read a tile spawning at the current pose as the camera
-  "zooming in"; the smaller plane is less "in your face". **Plane size only —
+- **Default plane size `DEFAULT_SIZE = 0.1` m.**
+  A larger tile spawning at the current pose can look like the camera is
+  "zooming in"; 10 cm keeps the floating tiles unobtrusive. **Plane size only:
   this does NOT reduce per-tile GPU texture memory.** The separate
-  display-resolution divisor (Slice 4b) downscales the texture and is the part
-  that cuts memory.
-- **Aspect-correct sizing (Finding 1 / D1 of
-  the frame tile rendering bugs user feedback).**
+  display-resolution divisor downscales the texture and cuts memory.
+- **Aspect-correct sizing.**
   The shared geometry is square, so a non-square JPEG would be **stretched**
   if scaled uniformly. `addTile` instead scales **non-uniformly** from the
   frame's dimensions: the **longer** edge = `sizeMeters`, the shorter edge =
   `sizeMeters × shorter/longer` (`tileScaleXY`). Z scale is cosmetic (the plane
-  lies in XY) and left at `sizeMeters`. This replaces the earlier — incorrect —
-  claim that "texture aspect ratio is preserved by the texture's own
-  coordinates": a `THREE.Texture` maps its `[0,1]` UVs across the whole plane,
-  so nothing preserves aspect; the geometry footprint must carry it.
-- **Dimension precedence: persisted → bitmap → square (DA-1 of
-  the frame tile legacy aspect and live toggle followup).**
+  lies in XY) and left at `sizeMeters`. A `THREE.Texture` maps its `[0,1]` UVs
+  across the whole plane, so the geometry footprint must carry the aspect ratio.
+- **Dimension precedence: persisted -> bitmap -> square.**
   `addTile` resolves each axis as `frame.width ?? bitmapDim(texture, 'width')`
-  (likewise height). Persisted `width`/`height` (D1 capture metadata) win when
+  (likewise height). Persisted `width`/`height` capture metadata win when
   present. **Legacy recordings predate those fields**, so the visualizer falls
-  back to the decoded texture's `.image` dimensions — in production an
-  `ImageBitmap` carrying the authoritative rendered pixel size — via the
+  back to the decoded texture's `.image` dimensions - in production an
+  `ImageBitmap` carrying the authoritative rendered pixel size - via the
   defensive `bitmapDim` helper. `bitmapDim` makes **no** `instanceof ImageBitmap`
   assumption (the `.image` may be `ImageBitmap` | `HTMLImageElement` |
   `HTMLCanvasElement` | a bare jsdom stub | `null`): it accepts only a finite,
   positive number per axis and otherwise returns `undefined`. When **neither**
   source yields usable dims, `tileScaleXY`'s final square fallback
   (`sizeMeters × sizeMeters`) catches it, so a tile can never collapse or
-  distort. Finding A only makes the _visualizer_ self-sufficient for legacy
-  data; it does not replace D1's persisted dimensions for non-visualizer
-  consumers.
+  distort. This fallback makes the _visualizer_ self-sufficient for legacy
+  data without replacing persisted dimensions for non-visualizer consumers.
 - **Per-tile material + texture** — captured frames cannot share a
   texture, so each tile owns its `MeshBasicMaterial({ map: texture })`.
   Materials and textures are disposed by `clear()` / `dispose()`. The
@@ -105,7 +98,6 @@ class FrameTileVisualizer {
     leaves tiles East/North axis-swapped (missing `WEBXR_TO_NUE`) and
     detached from the alignment matrix. The decisive regression guard is
     the world-pose test under a _non-trivial_ alignment in
-    `frame-tile-visualizer.test.ts` — an identity fixture passes even
-    with the bug present. See
-    the frame tile visualizer frame check followup
-    and the hit-test-reticle / occupancy-cube entries in lessons-learned.
+    `frame-tile-visualizer.test.ts` - an identity fixture passes even
+    with the bug present. See the hit-test-reticle / occupancy-cube
+    entries in lessons-learned.

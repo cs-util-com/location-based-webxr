@@ -180,11 +180,11 @@ describe('createQrSightingFeeder - the alignment at mint time (D28 revised)', ()
   });
 
   it('keeps the alignment a segment closed with for a code still waiting', () => {
-    // Why this test matters (milestone review M1): after a tracking restart
-    // the live alignment describes another odometry frame, and the
-    // restart's reducer wipes it. A code seen in the closed segment that had
-    // not matured is placed through the alignment that segment ended with -
-    // read at the frame change, not later.
+    // Why this test matters: after a tracking restart the live alignment
+    // describes another odometry frame, and the restart's reducer wipes it. A
+    // code seen in the closed segment that had not matured is placed through
+    // the alignment that segment ended with - read at the frame change, not
+    // later.
     const { live, feeder } = liveFeeder();
     feeder.onPlacement('code', PLACEMENT, 0);
     live.count = 60;

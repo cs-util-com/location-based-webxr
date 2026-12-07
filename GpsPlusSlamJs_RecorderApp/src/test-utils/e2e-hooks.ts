@@ -1,7 +1,7 @@
 /**
- * Playwright e2e hooks — the `window.testHooks` surface plus the map-browser
- * fixture builders. Extracted from main.ts (2026-07-11 lifecycle-scope plan
- * step 3) so the production entry file stays free of fixture scaffolding.
+ * Playwright e2e hooks - the `window.testHooks` surface plus the map-browser
+ * fixture builders. Kept separate from main.ts so the production entry file
+ * stays free of fixture scaffolding.
  *
  * main.ts calls `installE2eTestHooks` via a dynamic import guarded by
  * `import.meta.env.DEV && !VITEST`, so none of this reaches a production
@@ -10,9 +10,8 @@
  * CONTRACT: `window.testHooks` is assigned as ONE object literal and its key
  * set is pinned bidirectionally against `REQUIRED_TEST_HOOKS` in
  * `playwright-tests/test-helpers.js` (the coverage-guard spec fails within
- * seconds naming any hook that drifts — see the guard-hardening note in the
- * 2026-07-10 quality-review follow-ups doc §4). Add/remove keys in BOTH
- * places in the same commit.
+ * seconds naming any hook that drifts). Add/remove keys in BOTH places in the
+ * same commit.
  */
 
 import {

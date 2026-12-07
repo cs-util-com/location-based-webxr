@@ -1,8 +1,7 @@
 /**
  * Wire the AR-space occupancy grid to the recorder store.
  *
- * Background — 2026-06-11 depth occupancy-grid port plan §3: the
- * persisted `recording/recordDepthSample` action stream is the source of
+ * The persisted `recording/recordDepthSample` action stream is the source of
  * truth; the grid is DERIVED state living outside Redux (same pattern as
  * `wire-frame-tile-subscribers.ts`). The framework's recording slice
  * stores the latest sample in `state.recording.latestDepthSample`; this
@@ -29,9 +28,9 @@ import type { ViewerPose } from 'gps-plus-slam-app-framework/visualization/occup
 const DEFAULT_REFRESH_INTERVAL_MS = 1000;
 
 /**
- * Minimum delay between two `onGridSize` telemetry reports (Step 0 of the
- * 2026-07-03 long-session fps plan): frequent enough to draw a cells-over-time
- * curve, sparse enough not to spam the log export at the 2 Hz sample stream.
+ * Minimum delay between two `onGridSize` telemetry reports: frequent enough to
+ * draw a cells-over-time curve, sparse enough not to spam the log export at the
+ * 2 Hz sample stream.
  */
 const GRID_SIZE_TELEMETRY_INTERVAL_MS = 30_000;
 
@@ -79,9 +78,9 @@ export interface WireOccupancyGridSubscribersOptions<
    */
   readonly occluder?: {
     // viewerPose: the latest sample's head pose (raw WebXR), so a windowed
-    // occluder (occupancy.occluderRadiusM, Step 2 of the 2026-07-03 fps plan)
-    // can snapshot getOccupiedCellsWithinFlat around the camera. Optional —
-    // an unbounded sink that ignores it still satisfies the type.
+    // occluder (`occupancy.occluderRadiusM`) can snapshot
+    // getOccupiedCellsWithinFlat around the camera. Optional: an unbounded
+    // sink that ignores it still satisfies the type.
     refresh(grid: NoInfer<TGrid>, viewerPose?: ViewerPose): void;
     clear(): void;
   };
@@ -89,22 +88,22 @@ export interface WireOccupancyGridSubscribersOptions<
   readonly refreshIntervalMs?: number;
   readonly onError?: (err: unknown) => void;
   /**
-   * Grid-size telemetry (Step 0 of the 2026-07-03 long-session fps plan):
-   * called with `grid.size` for the first folded sample and then at most once
-   * per ~30 s, so a log export correlates cells-over-time with fps-over-time.
-   * Requires the sink to expose {@link OccupancyGridSink.size}. Best-effort:
-   * a throwing callback surfaces via `onError` and never breaks the wiring.
+   * Grid-size telemetry: called with `grid.size` for the first folded sample
+   * and then at most once per ~30 s, so a log export correlates
+   * cells-over-time with fps-over-time. Requires the sink to expose
+   * {@link OccupancyGridSink.size}. Best-effort: a throwing callback surfaces
+   * via `onError` and never breaks the wiring.
    */
   readonly onGridSize?: (cells: number) => void;
   /**
-   * ⚠ Revision-guard interaction for CAMERA-RELATIVE consumers (Step 2 of the
-   * 2026-07-03 fps plan): with a viewer-local window, the correct visible set
-   * changes when the camera moves even if the grid is settled — so when this
-   * is set, an unchanged-revision refresh is skipped only while the camera
-   * stays within this distance (meters) of the last-rendered position.
-   * Suggested value ≈ one chunk edge (2.4 m at the 0.15 m default). Leave
-   * unset for unbounded consumers — the legacy pure-revision skip — since
-   * their output is camera-independent and ε-refreshes would be pure waste.
+   * Revision-guard interaction for CAMERA-RELATIVE consumers: with a
+   * viewer-local window, the correct visible set changes when the camera moves
+   * even if the grid is settled, so when this is set, an unchanged-revision
+   * refresh is skipped only while the camera stays within this distance
+   * (meters) of the last-rendered position. Suggested value is about one chunk
+   * edge (2.4 m at the 0.15 m default). Leave unset for unbounded consumers
+   * (pure-revision skip) since their output is camera-independent and
+   * ε-refreshes would be pure waste.
    */
   readonly refreshOnCameraMoveM?: number;
 }

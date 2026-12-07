@@ -15,15 +15,14 @@
  *
  * Why this constant exists: Centralises the timeout so every helper and
  * spec file uses the same value. Changing it in one place updates all
- * waitForFunction calls.  The value must cover the slowest observed
- * Vite-module-graph evaluation time (see the implementation progress notes
- * for measured baselines).
+ * waitForFunction calls. The value must cover the slowest observed
+ * Vite-module-graph evaluation time.
  *
- * Measured baselines (Feb 2026):
+ * Measured baselines:
  *   - Typical: 100-200 ms, Max observed: ~350 ms
  *   - 5 000 ms gives a ~14× safety margin over worst case.
  *   - If this ever fires, investigate module-load time rather than
- *     increasing the value — see root-cause analysis in progress docs.
+ *     increasing the value.
  */
 export const TEST_HOOKS_TIMEOUT_MS = 5_000;
 

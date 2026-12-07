@@ -911,10 +911,9 @@ describe('Storage Session Initialization', () => {
 
   /**
    * Why this test matters:
-   * Issue #2 (User Feedback 2025-01-25): When entering AR, the UI showed Start+Stop
-   * buttons simultaneously. The fix: AR_READY shows only Start; when recording starts,
-   * showRecordingControls() switches to Stop + indicator. This test verifies
-   * handleStartRecording calls showRecordingControls to transition to RECORDING state.
+   * AR_READY shows only Start; when recording starts, showRecordingControls()
+   * switches to Stop + indicator. This test verifies handleStartRecording
+   * calls showRecordingControls to transition to RECORDING state.
    */
   it('should call showRecordingControls when recording starts', async () => {
     const { showRecordingControls } = await import('./ui/hud');
@@ -1487,7 +1486,7 @@ describe('External ZIP Sync Integration', () => {
   });
 
   /**
-   * Why this test matters (Task 1d - 2026-01-27 user feedback):
+   * Why this test matters:
    * The onStatusChange callback from SyncManager must update the HUD sync indicator.
    * Without this wiring, the user has no visibility into whether their external backup
    * is working. The UI has updateSyncStatus() but it was never called.
@@ -1638,12 +1637,12 @@ describe('Session Metadata Persistence (F1)', () => {
   });
 
   /**
-   * Why this test matters (Finding F2 - 2026-03-01 user feedback):
+   * Why this test matters:
    * writeSessionMetadata() must be called BEFORE the final external zip write
    * so that session.json is included in the external ZIP file. If the order is
    * reversed (sync first, then write metadata), the ZIP produced during recording
-   * will lack session.json — breaking replay-mode scenario discovery (Issue 1)
-   * which reads scenarioName from session.json inside each zip.
+   * will lack session.json, breaking replay-mode scenario discovery which reads
+   * scenarioName from session.json inside each zip.
    */
   it('should call writeSessionMetadata BEFORE the final external zip write (F2 ordering fix)', async () => {
     const { syncScenarioSessionToExternalZip } =
@@ -1696,7 +1695,7 @@ describe('Session Metadata Persistence (F1)', () => {
   });
 });
 
-// Issue 3 (2026-02-27 user feedback): Share button / ZIP stats missing on summary screen
+// Share button and ZIP stats when no external save location is chosen
 describe('ZIP generation without external save location (Issue 3)', () => {
   /**
    * Why this test matters:
@@ -1835,7 +1834,7 @@ describe('ZIP generation without external save location (Issue 3)', () => {
 
 describe('Imported Reference Points in Picker (Task 1e)', () => {
   /**
-   * Why this test matters (Task 1e - 2026-01-27 user feedback):
+   * Why this test matters:
    * When user imports ref points from previous session ZIPs via folder selection,
    * those ref points are used for re-observation detection. If GPS matches an
    * imported ref (H3 gridDisk overlap), the picker is bypassed (single-tap capture).
@@ -1993,12 +1992,12 @@ describe('Imported Reference Points in Picker (Task 1e)', () => {
 });
 
 // ============================================================================
-// Concurrent handleMarkRefPoint Race Condition (2026-02-27 Issue 2)
+// Concurrent handleMarkRefPoint Race Condition
 // ============================================================================
 
 describe('handleMarkRefPoint concurrent call prevention', () => {
   /**
-   * Why this test matters (2026-02-27 user feedback Issue 2 - recurring):
+   * Why this test matters:
    * Two rapid taps on "Mark Reference Point" can both pass the
    * isRefPointPickerVisible() guard before the picker is shown (async gap
    * during listRefPointIds). The second call overwrites currentResolver,
@@ -2277,10 +2276,9 @@ describe('resetForNewRecording (soft reset)', () => {
   // requires pressing Enter AR again, and initAR() throws on a live session
   // (re-entry guard, framework commit 8a4a2d2) — so the first Enter AR after
   // a soft reset surfaced an error toast and needed a second press. The reset
-  // must end the session so the next Enter AR initializes cleanly. F3's
+  // must end the session so the next Enter AR initializes cleanly. The
   // session-end callback fires with requestedByApp: true here, which the
-  // system-session-end handler ignores — no double navigation or toast.
-  // See the soft reset end AR session plan (in the private docs).
+  // system-session-end handler ignores (no double navigation or toast).
   it('ends the AR session so the next Enter AR starts clean', async () => {
     const { endARSession } =
       await import('gps-plus-slam-app-framework/ar/webxr-session');
@@ -2551,7 +2549,7 @@ describe('handleClearRefPointCache', () => {
 });
 
 // ============================================================================
-// GPS Warm-up Tests (Issue 4, 2026-02-27 user feedback)
+// GPS Warm-up Tests
 // ============================================================================
 
 describe('GPS warm-up after permission grant (Issue 4)', () => {
@@ -2729,11 +2727,11 @@ describe('collectTrackerErrors', () => {
 
 describe('handleOpenFolder — recording mode scenario dropdown', () => {
   // Why this test suite matters:
-  // Issue 1 from 2026-02-27 user feedback: when the user selects a folder with
-  // existing zip files in recording mode, the scenario dropdown (#scenario-select)
-  // must be populated with scenario names from that folder, merged with any OPFS
-  // scenarios. Before this fix, recording mode only imported ref points and never
-  // populated the dropdown from the folder.
+  // When the user selects a folder with existing zip files in recording mode,
+  // the scenario dropdown (#scenario-select) must be populated with scenario
+  // names from that folder, merged with any OPFS scenarios. Before this fix,
+  // recording mode only imported ref points and never populated the dropdown
+  // from the folder.
 
   const mockFolderHandle = {
     kind: 'directory',
@@ -2946,7 +2944,7 @@ describe('leaveSummary', () => {
 });
 
 // =============================================================================
-// Issue 5: Back Button During Recording (2026-02-27 user feedback)
+// Back Button During Recording
 // =============================================================================
 
 describe('handleBackDuringRecording (Issue 5)', () => {
@@ -3053,9 +3051,9 @@ describe('handleBackDuringRecording (Issue 5)', () => {
 
 describe('handleOpenFolder — replay mode zip discovery', () => {
   // Why this test suite matters:
-  // Issue 1 from 2026-03-01 user feedback: when the user opens a folder in
-  // replay mode, root-level zip files must be discovered via session.json
-  // metadata. Before this fix, replay mode only looked for subdirectories.
+  // When the user opens a folder in replay mode, root-level zip files must be
+  // discovered via session.json metadata rather than only looking in
+  // subdirectories.
 
   const mockFolderHandle = {
     kind: 'directory',
@@ -3257,8 +3255,8 @@ describe('handleReplayScenarioChange — zip metadata cache', () => {
 });
 
 // ============================================================================
-// handleRefPointIndexingSettled — terminal outcome of the eager folder-import
-// indexing pass (D2/D3, 2026-07-05 plan Slice 4).
+// handleRefPointIndexingSettled - terminal outcome of the eager folder-import
+// indexing pass.
 //
 // Why these tests matter: the pass runs in the background and the user may
 // have entered AR before it settles — the toast (mounted in the #app overlay,

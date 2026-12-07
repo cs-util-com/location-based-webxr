@@ -164,9 +164,8 @@ describe('qrStatusLine', () => {
   });
 });
 
-// Added after the M-B…M-G review (finding 9): the level-lookup state existed
-// but never reached the HUD, so a session using levels was silent for exactly
-// the codes it could not use — the failure this row was added to end.
+// The level-lookup state must reach the HUD so a session using levels reports
+// clearly when a scanned code could not be used.
 describe('qrStatusLine — what the level lookup did', () => {
   it('says nothing extra when the session is not using levels', () => {
     const line = qrStatusLine({

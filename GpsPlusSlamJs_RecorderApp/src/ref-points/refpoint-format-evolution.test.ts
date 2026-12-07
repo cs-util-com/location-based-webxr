@@ -5,9 +5,8 @@
  * -------
  * Recording zips in `TestDataJs/` were produced over many months while the
  * `markReferencePoint` action payload was iterated on. This test audits two
- * concrete recordings — one old (2026-03-05), one recent (2026-04-23) — and
- * asserts which fields are actually present. It drives the discussion in
- * the refpoint positioning investigation:
+ * concrete recordings (one older, one recent) and asserts which fields are
+ * actually present to verify that prior ref points can be visualized in 3D:
  *
  *   Q: Can prior ref points from *any* past recording be visualized in 3D
  *      with the same mechanism the current code uses (raw GPS lat/lon

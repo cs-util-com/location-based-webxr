@@ -6,16 +6,6 @@
  * `syncRefPoints` pipeline (one colour, insert animation), holding one
  * `Map<id, THREE.Mesh>` as the handle store between calls plus the zero
  * reference.
- *
- * The legacy two-colour prior/current API (`displayPriorRefPoints`,
- * `addCurrentRefPoint`, their clears and `getCounts`) was removed 2026-07-10
- * (quality-review D-1 — production used only `setZeroRef` + `syncRefPoints`;
- * the legacy pipeline was kept alive only by its own tests, completing
- * Step 5 of the 2026-05-27 slice-collapse plan).
- *
- * Replaces the previous implementation that delegated to the framework's
- * stateful `GpsAnchoredMeshManager` (now removed) — see
- * `2026-05-07-csharp-features-not-yet-ported.md` § P2.
  */
 
 import type * as THREE from 'three';
@@ -29,20 +19,16 @@ import {
   type GpsAnchoredItem,
 } from './sync-gps-anchored-meshes';
 
-// D5 (2026-06-16 user feedback): ref-point marker spheres GROW to double the
-// default radius (DEFAULT_RADIUS 0.1 → explicit 0.2) so they stay spottable
-// from a distance while the *other* GPS-anchored debug spheres
-// (`gps-event-markers.ts`) halve. The field tester "barely saw" the marker
-// amid the compass + point-cloud cubes; making it the only sphere that grows
-// keeps the scene informative without losing the marker.
+// Ref-point marker spheres grow to double the default radius (0.1 -> 0.2 m) so
+// they stay spottable from a distance amid compass and point-cloud cubes while
+// the other GPS-anchored debug spheres (`gps-event-markers.ts`) halve.
 const REF_POINT_MARKER_RADIUS = 0.2;
 
 // Used by `syncRefPoints`, the unified entry point that consumes the
-// recorder's flat `selectRefPointEntries` selector (Step 5.3 of
-// 2026-05-27-collapse-refpoint-and-frame-slices-plan.md). Renders all
-// entries in one colour. When an alignment matrix was in effect at
-// mark-time the entry's `gpsPoint` carries the fused snapshot, so we
-// prefer it over the raw GPS sample for the visual anchor.
+// recorder's flat `selectRefPointEntries` selector. Renders all entries in one
+// colour. When an alignment matrix was in effect at mark-time the entry's
+// `gpsPoint` carries the fused snapshot, so we prefer it over the raw GPS
+// sample for the visual anchor.
 const REF_POINT_OPTS = {
   color: VIS_COLORS.CURRENT_REF_POINT.hex,
   namePrefix: 'ref-point',
@@ -157,8 +143,7 @@ export class RefPointVisualizer {
    * cell `id` (the imported sidecar centroid plus one entry per live
    * re-capture). They collapse to a single mesh; the position follows
    * last-occurrence / last-write-wins, so the most recent live tap
-   * supersedes the historical centroid. See
-   * 2026-05-29-refpoint-single-sphere-vs-multi-sphere-review.md §3.3.
+   * supersedes the historical centroid.
    */
   syncRefPoints(refPoints: readonly RefPointEntry[]): void {
     // Cache first so `setZeroRef` can replay these even when we bail out

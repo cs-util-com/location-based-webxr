@@ -3,10 +3,8 @@
 ## Purpose
 
 Pure string builders for the three COLMAP `sparse/0/` model files. No I/O, no
-state — they take already-converted records and return file text. Part of the
-COLMAP/3DGS export
-(the colmap export plan
-§5, Iter 2).
+state: they take already-converted records and return file text for the
+COLMAP/3DGS export.
 
 ## Public API
 
@@ -16,7 +14,7 @@ COLMAP/3DGS export
 - `serializeImagesTxt(images: ColmapImageRecord[], cameraId = 1): string`
   - Two lines per image: `IMAGE_ID QW QX QY QZ TX TY TZ CAMERA_ID NAME`, then an
     **empty** keypoint line (COLMAP's mandatory 2nd line; empty because there
-    are no detected 2D features — plan Q1/§2.2).
+    are no detected 2D features).
 - `serializePoints3DTxt(points: ColmapPoint3DRecord[]): string`
   - One line per point: `POINT3D_ID X Y Z R G B ERROR`, **empty track**. RGB is
     rounded + clamped to integer 0–255.
@@ -26,18 +24,17 @@ Records: `ColmapImageRecord { imageId, pose: ColmapPose, name }`,
 
 ## Invariants & assumptions
 
-- **World frame = raw WebXR world.** The Iter-1 pose conversion changes only the
+- **World frame = raw WebXR world.** The pose conversion changes only the
   camera frame, so `points3D` XYZ are passed in raw-WebXR world coords with NO
-  further transform and are already registered with the camera extrinsics.
-  (This corrects the plan's earlier §5 wording about converting points "with the
-  same transform as cameras" — with this camera convention that would
-  _misregister_ them.) The contributor supplies each point as the **exact
-  per-cell surface centroid** (`OccupancyGrid.getCellPoint`, follow-up Item A),
-  not the 15 cm-lattice center — the serializer is agnostic to which.
+  further transform and are already registered with the camera extrinsics
+  (transforming points with the same camera transform would _misregister_
+  them). The contributor supplies each point as the **exact per-cell surface
+  centroid** (`OccupancyGrid.getCellPoint`), not the 15 cm-lattice center; the
+  serializer is agnostic to which.
 - `qvec` is written in COLMAP order `[qw qx qy qz]` (already produced that way by
   `webxrToColmapPose`).
-- Tracks and keypoint lines are intentionally empty — valid for 3DGS-init
-  loaders, not for vanilla COLMAP mapper/triangulator (plan Q1).
+- Tracks and keypoint lines are intentionally empty: valid for 3DGS-init
+  loaders, not for vanilla COLMAP mapper/triangulator.
 - Numbers: floats via `String` (compact, `-0`→`0`); ids/dimensions rounded;
   color channels rounded + clamped to 0–255; a non-finite channel writes `0`
   (`+Infinity` → 255) instead of the literal `NaN` it used to emit, which no

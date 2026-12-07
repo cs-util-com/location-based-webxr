@@ -81,8 +81,7 @@ describe('planTimingReplay', () => {
     expect(plan.groups).toEqual([]);
   });
 
-  // Why this test matters (core 1.26; Tour Viewer authoring plan
-  // 2026-09-28-0953 D18): a Tour Viewer recording carries its device fixes
+  // Why this test matters: a Tour Viewer recording carries its device fixes
   // together with the code keep-alive's ring as ONE `recordGpsEventBatch`,
   // and that dispatch IS the solve the timing page exists to measure.
   // Dropped as "not a fix", such a recording timed only its lone fixes and
