@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The pure geometry of the AR sun check (see
-the ar sun overlay heading check plan):
+The pure geometry of the AR sun check:
 the real sun's direction in the GPS world, a camera's centre ray, and
 the sighting's error split into HEADING and ELEVATION. No three.js; the
 marker's vertex shader has its JS twin here.

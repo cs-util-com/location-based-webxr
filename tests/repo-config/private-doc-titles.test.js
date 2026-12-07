@@ -55,7 +55,7 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */
 export const CLEANED = [
-  { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
+  { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/visualization/'] },
   { path: 'GpsPlusSlamJs_OsmDemo/', pending: [] },
 ];
 

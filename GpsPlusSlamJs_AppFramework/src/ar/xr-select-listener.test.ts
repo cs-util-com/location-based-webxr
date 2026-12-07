@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 /**
- * Why these tests matter (Tour Viewer station blocks plan): a
+ * Why these tests matter: a
  * visitor taps a pin in AR to read its whole text, and the only tap AR
  * offers is the session's `select`. The lifecycle around it is device-only
  * and race-prone, so it is pinned here: one listener per session (a second

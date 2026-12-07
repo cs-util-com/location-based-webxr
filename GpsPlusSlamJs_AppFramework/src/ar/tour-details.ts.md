@@ -1,7 +1,7 @@
 # tour-details.ts
 
 **Purpose:** the checks for a tour's details - `description`, `cover` and
-`contact` (tour editor plan 2026-10-17-1816) - shared by
+`contact` - shared by
 the manifest's reader and writer (`tour-manifest.ts`) and by an
 app's own fields (the Tour Viewer editor's "Tour details" dialog), so what
 an editor accepts is exactly what a reader keeps. Kept apart from

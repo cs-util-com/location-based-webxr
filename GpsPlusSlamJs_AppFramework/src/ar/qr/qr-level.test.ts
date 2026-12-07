@@ -172,7 +172,7 @@ describe('fetchQrLevel', () => {
   });
 });
 
-// Why these tests matter (QR-pose plan 2026-08-25): the schema gains an
+// Why these tests matter: the schema gains an
 // optional 6-DoF `rotation` quaternion (NUE GPS-world frame). The invariants
 // that keep old and new files honest: rotation-only files are valid (a
 // floor/ceiling code has no honest heading, and a filler heading read by a
@@ -284,8 +284,8 @@ describe('parseQrLevel — 6-DoF rotation', () => {
   });
 });
 
-// Why these tests matter: the writer did not exist before the QR-pose plan
-// (the schema was reader-only), and the authoring loop stands on the exported
+// Why these tests matter: the schema had no writer at first, and the
+// authoring loop stands on the exported
 // JSON being re-readable byte-for-semantics by parseQrLevel.
 describe('serializeQrLevel', () => {
   it('round-trips a rotation-carrying level through parseQrLevel', () => {

@@ -16,8 +16,7 @@
  * — so they leaked across sessions (a dangling subscriber pinning the old
  * `arWorldGroup`). Because `initAR()` throws if a prior session is still live,
  * every restart must pass through `resetWebXRState()`, making it the single
- * chokepoint where flushing these disposers is guaranteed. See
- * the arworldgroup alignment session scoped disposal notes.
+ * chokepoint where flushing these disposers is guaranteed.
  */
 
 import { createIsolatedRegistry } from '../utils/isolated-registry';

@@ -1,5 +1,5 @@
 /**
- * The QR motion detector (QR near-frontal pose plan): per code and
+ * The QR motion detector: per code and
  * independently, whether it is being MOVED and whether it is being TURNED,
  * from the same joint solve the fused window uses.
  *

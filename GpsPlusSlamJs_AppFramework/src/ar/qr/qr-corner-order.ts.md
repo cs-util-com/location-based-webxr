@@ -4,10 +4,8 @@
 
 Puts a detected QR's four corners into SYMBOL order (TL, TR, BR, BL of the
 printed code), whatever order the detector reported. The native
-`BarcodeDetector` on the test phone reports them in IMAGE order (QR summary,
-runs 3-6), which turned every solved pose by 90 or 180 deg about the
-code's normal.
-QR near-frontal pose plan 2026-09-23-2314.
+`BarcodeDetector` on the test phone reports them in IMAGE order, which turned every solved pose by 90 or 180 deg about
+the code's normal.
 
 ## Public API
 
@@ -121,7 +119,7 @@ rolls, blur 0/1, noise 2 (1 152 frames). Confident share by corner error and
 px/module (blur 0 / 1):
 
 - **1 px:** 2-3 px/mod 100 / 100 %; 3-4: 100 / 100 %.
-- **2 px** (the phone's distance from zxing's corners, QR summary):
+- **2 px** (the test phone's measured distance from zxing's corners):
   2-3 px/mod 72 / 72 %; 3-4: 100 / 100 %.
 - **3 px:** 2-3 px/mod 0 / 0 %; 3-4: 33 / 39 %.
 - Below 2 px/module (mostly undecodable): 0-40 %. Near codes (4-6 and 6+
@@ -137,10 +135,9 @@ px/module (blur 0 / 1):
 ratios on the inner runs only (tolerating a cut-off outer ring) and allowing
 20 % leading light passed a 3 px-inward unit case but measured WORSE across
 the sweep: 2 px / 2-3 px/mod 63 / 53 %, 3-4 px/mod 89 / 94 %, and two wrong
-confident answers. Robustness to 2-3 px corner error on small codes is open
-(QR near-frontal pose plan follow-up).
+confident answers. Robustness to 2-3 px corner error on small codes is open.
 
-The phone (QR summary, run 8): 0 deg 100/100, 180 deg 39/39, 270 deg
+On the test phone: 0 deg 100/100, 180 deg 39/39, 270 deg
 43/48 frames in symbol order - consistent with unsure frames on a small code.
 
 ## Examples

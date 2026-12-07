@@ -1,6 +1,6 @@
 /**
- * The fused QR pose over a window of detections (QR near-frontal pose plan
- * 2026-09-23-2314): the joint rotation over the window
+ * The fused QR pose over a window of detections: the
+ * joint rotation over the window
  * (`qr-fused-window.ts`) (`solveQrPoseMultiView`), the joint-fit gate that
  * decides when the pose may be used, and the fallback to today's
  * averaging when the views contradict each other. See qr-fused-pose.ts.md.

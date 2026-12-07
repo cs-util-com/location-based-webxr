@@ -8,7 +8,7 @@ coalesced cadence and exposes an async-status state machine for the UI.
 
 - `createQrTrackingController(config): QrTrackingController` — `offerFrame(frame: CapturedCameraFrame)`
   (call per captured frame; the frame carries its own capture pose and time, see
-  [captured-camera-frame.ts.md](../captured-camera-frame.ts.md)), `isBusy()` (true while a detect - including a first-sighting level fetch - is in flight; the camera source's capture veto), read-only `status`, `reset()`, `dispose()` (QR near-frontal pose plan: stop for good at the end of an AR session - a decode or level fetch in flight reaches no callback: no raw record, detection, vote, status, lock or error. `reset()` cannot do this, because a pending decode sets its lock state again afterwards).
+  [captured-camera-frame.ts.md](../captured-camera-frame.ts.md)), `isBusy()` (true while a detect - including a first-sighting level fetch - is in flight; the camera source's capture veto), read-only `status`, `reset()`, `dispose()` (stop for good at the end of an AR session - a decode or level fetch in flight reaches no callback: no raw record, detection, vote, status, lock or error. `reset()` cannot do this, because a pending decode sets its lock state again afterwards).
 - `QrTrackingStatus` = `idle | scanning | loading-level | tracking | error`.
 - `QrTrackingControllerConfig` — injected `frontEnd`, `solvePose` (wraps
   `solveQrPose`), `fetchLevel`, `dispatchVotes`,
@@ -17,9 +17,8 @@ coalesced cadence and exposes an async-status state machine for the UI.
   the level omits it — e.g. a depth-measured median), `resolveStablePose`
   (the stable pose for the vote — e.g. the fused `createFusedQrPoseSource(...).resolve`, or the older `selectStableQrPose`),
   `onStatus`/`onLocked`/`onError`, and scheduler tuning
-  (`minIntervalMs`, `requiredLockCount`, `now`). There is no `getCameraPose`
-  any more (removed in QR perf plan 2026-09-23): the pose comes with the
-  frame.
+  (`minIntervalMs`, `requiredLockCount`, `now`). There is no `getCameraPose`:
+  the pose comes with the frame.
   - `onRawDetection` — fires on every DECODE, before and independently of the
     solve, carrying the raw corners/pose/image-size; its `cameraPose` is
     `frame.cameraPose` and its `timestamp` is `frame.capturedAtMs`; it carries the
@@ -34,7 +33,7 @@ coalesced cadence and exposes an async-status state machine for the UI.
 reprojectionErrorPx, timestamp, corners, cameraPose, imageWidth,
 imageHeight, intrinsics, orderSource? }`, emitted via `onDetection` on every lock.
   `orderSource` is the front end's `QrDetection.orderSource` when it says
-  (QR near-frontal pose plan: the fused window ignores a `native`
+  (the fused window ignores a `native`
   detection of a code whose order is known). Its `timestamp` is
   the lock time (`now()`), not the frame's capture time. `intrinsics` are
   those `getIntrinsics(image)` returned for the solve - REQUIRED by the fused QR window,
@@ -83,12 +82,11 @@ imageHeight, intrinsics }`, eight fields (seven until the fused window; the line
     The fix used one decode-time sample for both, which still trailed the frame
     by one decode latency because it was read after `await frontEnd.detect`
     (2026-08-30).
-  - **Closed by QR perf plan 2026-09-23:** the session pairs each frame
+  - **Closed:** the session pairs each frame
     with its pose at capture (`CapturedCameraFrame`), `getCameraPose` is gone
     from the config, and nothing is read after an `await`. The session does not
     deliver a frame without a pose, so there is no "pose unavailable" skip here
-    any more. See
-    the qr pose frame pairing followup.
+    any more.
 - **Size lifecycle gate:** the solve needs a size. Order: the level's
   authored `physicalSizeM`, else `resolveSizeM(text, level)` (e.g. a measured
   median). A `null`/absent size — OR a degenerate measured one (≤ 0, `NaN`,
@@ -108,8 +106,7 @@ imageHeight, intrinsics }`, eight fields (seven until the fused window; the line
   `onDetection` emission runs **before** the vote and feeds this frame's raw pose
   into the slice synchronously, so `resolveStablePose` reads a window that already
   includes the current frame. Without a resolver, the raw solve pose drives the
-  vote (back-compat). See
-  the qr pose stabilization sliding window followup.
+  vote (back-compat).
 - **Fully injected** (front-end, solve, fetch, dispatch, intrinsics
   accessor, clock; the camera pose arrives with each frame) → no WASM, device, or store needed to test. Production wires
   `solvePose` to `solveQrPose({...input, solver: new PlanarPnpSquare()})`,

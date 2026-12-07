@@ -2,8 +2,7 @@
 
 **Purpose:** `manifest.sig.json` - an Ed25519 signature over the EXACT
 bytes of a tour's `manifest.json` by the key its `author` names as a
-`did:key`, verified with WebCrypto (see
-the tour kit stations scenes quiz and signed tours plan).
+`did:key`, verified with WebCrypto.
 Key creation, signing and export for creators are not part of this module.
 
 ## Public API

@@ -1,5 +1,5 @@
 /**
- * QR level-file loader, from the QR-code detection & tracking plan.
+ * QR level-file loader.
  *
  * The printed QR encodes only a short URL; everything else lives in the level
  * file fetched from that URL: the physical QR size (drives `solvePnP` + the size
@@ -38,7 +38,7 @@ export interface QrLevel {
     physicalSizeM?: number;
     /** Absolute geo pose of the QR center + heading. Optional — geo-less levels skip the vote. */
     geo?: QrGeoPose;
-    /** How trustworthy the minted `geo` is (QR-pose plan) — recorded at
+    /** How trustworthy the minted `geo` is — recorded at
      *  authoring time so viewers and the field validation can attribute
      *  error instead of guessing. Optional; validated when present. */
     mintQuality?: QrMintQuality;
