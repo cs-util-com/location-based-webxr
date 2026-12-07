@@ -20,8 +20,6 @@
  * would read as a moved poster — or worse, average two frames into a
  * plausible-looking anchor. `noteFrameChange()` closes the open burst and
  * starts a new SEGMENT, and `spansFrameChange()` lets the mint decline.
- *
- * SEE the recorder qr anchor authoring plan.
  */
 
 import { aggregateQrPose } from './qr-pose-aggregation.js';

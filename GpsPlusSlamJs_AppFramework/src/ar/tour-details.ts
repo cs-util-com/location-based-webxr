@@ -1,5 +1,5 @@
 /**
- * A tour's details (tour editor plan 2026-10-17-1816): the words
+ * A tour's details: the words
  * and the picture a visitor meets before the tour starts, beside its
  * `title` - a `description`, a `cover` (the id of one of the tour's own
  * images) and a `contact` (an e-mail address or a web link), shown by the

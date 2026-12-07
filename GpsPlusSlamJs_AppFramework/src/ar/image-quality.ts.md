@@ -16,9 +16,9 @@
     over the centered largest power-of-two crop (< 8×8 crop ⇒ `0`). The FFT
     itself is the shared one in `fft2d.ts`. In [0, 1];
     higher ⇒ sharper; invariant to brightness shift AND contrast scale (a
-    ratio). Same defensive-0 contract as `sharpnessScore`. Ported 2026-07-12
-    from the investigation benchmark where it won "sharp vs degraded"
-    (AUC 0.838) — see the blur-metric-toggle plan below.
+    ratio). Same defensive-0 contract as `sharpnessScore`. On a hand-labeled
+    benchmark it won "sharp vs degraded"
+    (AUC 0.838).
   - `BLUR_METRIC_IDS` (all ids, default first — for consumer validation) and
     `BlurMetricId`, which is **derived from it**
     (`(typeof BLUR_METRIC_IDS)[number]`), not declared alongside it. That
@@ -125,9 +125,6 @@
   mean-luminance bounds + brighten-monotonicity).
 
 - **Related docs:**
-  the blur metric toggle plan (the metric
-  toggle: origin, semantics, recorder wiring),
-  the image quality gate plan,
   `ar/capture-motion-gate.ts.md` (the motion gate this builds on),
   `ar/image-capture.ts.md` (the manager that consumes the verdict via the
   injected `analyzeFrame` callback).

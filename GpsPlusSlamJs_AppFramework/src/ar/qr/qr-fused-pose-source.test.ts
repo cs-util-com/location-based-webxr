@@ -1,6 +1,5 @@
 /**
- * The fused QR pose per code, for apps (QR near-frontal pose plan;
- * moved here from the QR demo so the demo, the TourViewer and later
+ * The fused QR pose per code, for apps (moved here from the QR demo so the demo, the TourViewer and later
  * the recorder share ONE implementation).
  *
  * Why these tests matter: this is what an app shows and votes with. It must

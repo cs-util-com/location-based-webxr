@@ -1,7 +1,6 @@
 /**
  * Multi-view QR pose: one world ROTATION for a static code, solved jointly
- * over several detections of it from different camera poses (QR near-frontal
- * pose plan 2026-09-23-2314).
+ * over several detections of it from different camera poses.
  *
  * One frame of a small, near-frontal code barely constrains its tilt, and its
  * mirror flip fits that frame almost as well as the truth. Views from
@@ -74,7 +73,7 @@ export interface QrMultiViewPoseResult {
   /**
    * Each USED view's own RMS corner error at `rotation`, px, in input order
    * (dropped views left out). Its median judges the fit robustly: one bad
-   * corner or view moves it little (plan 2026-09-23-2314).
+   * corner or view moves it little.
    */
   viewRmsPx: number[];
   /**
@@ -92,7 +91,7 @@ export interface QrMultiViewPoseResult {
    * when not determined at all. A RELATIVE, OPTIMISTIC indicator: it treats
    * each view's position as exact, and measured it under-reads the real
    * tilt error by 1.3-1.45x on arcs and up to 3-4x for windows from one spot
-   * far away (plan 2026-09-23-2314). Calibrate before gating on it.
+   * far away. Calibrate before gating on it.
    */
   tiltSigmaDeg: number;
   /** Distinct starts refined. */

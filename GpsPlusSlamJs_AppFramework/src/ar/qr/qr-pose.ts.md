@@ -25,8 +25,8 @@ conventions.
   the **exact** detector-frame size. Throws on a malformed matrix or
   non-positive dimensions.
 - `projectViewPoint(pointInCamera, intrinsics): Point2 | null` — pinhole
-  projection in the WebXR camera frame (−z forward). `null` for points not in
-  front of the camera or non-finite results.
+  projection in the WebXR camera frame (−z forward). `null` for a point not
+  strictly in front of the camera (z ≥ 0) or a non-finite result.
 - `qrInCameraFromOpenCv({rvec,tvec}): Pose` — convert a solved OpenCV pose
   (object→OpenCV-camera) into the QR pose in the WebXR camera frame via
   left-multiply by `Rx(π) = diag(1,−1,−1)`.
@@ -35,8 +35,8 @@ conventions.
 - `signedQuadArea(corners): number`, `validateQuad(corners, opts): QuadValidation`
 - `meanEdgePx(corners): number | null` - the mean length of the quad's four
   edges, px: the code's size on screen, which the QR motion detector and the
-  fused window report so pixel signals can be judged per size (near-frontal
-  pose plan); null for anything but four finite corners.
+  fused window report so pixel signals can be judged per size; null
+  for anything but four finite corners.
   — winding/degeneracy guard. **Positive** signed area = front-facing
   (TL→TR→BR→BL clockwise on a y-down screen); negative = mirrored ⇒ rejected.
 - `reprojectionErrorPx(objectPoints, imagePoints, qrPoseInCamera, intrinsics): number`

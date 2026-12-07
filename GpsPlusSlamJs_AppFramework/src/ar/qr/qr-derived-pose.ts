@@ -65,7 +65,7 @@ export interface RawQrObservation {
    * MUST share the depth stream's clock, which is EPOCH ms
    * (`DepthSample.timestamp = performance.timeOrigin + frameTs`); the RAW recorder
    * path stamps the frame's epoch capture time (`performance.timeOrigin +
-   * xrTime`, QR perf plan), NOT relative `performance.now()`, or the
+   * xrTime`), NOT relative `performance.now()`, or the
    * `≤` join in {@link deriveQrSizeM} never matches.
    */
   timestamp: number;

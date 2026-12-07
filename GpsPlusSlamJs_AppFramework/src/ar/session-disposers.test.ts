@@ -8,8 +8,7 @@
  * resource registers its dispose here and the teardown chokepoint flushes it
  * exactly once. The contract below (run-once, clear-on-run, deregister,
  * isolation) is what `enableArWorldGroupAlignment` relies on to be safe without
- * any per-app bookkeeping. See
- * the arworldgroup alignment session scoped disposal notes.
+ * any per-app bookkeeping.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

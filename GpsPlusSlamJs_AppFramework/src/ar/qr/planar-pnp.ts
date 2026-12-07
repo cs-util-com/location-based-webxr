@@ -5,7 +5,7 @@
  * square (the `SOLVEPNP_IPPE_SQUARE` case) with no OpenCV, no WASM, no worker and
  * no async: `new PlanarPnpSquare()` and call `solve()` synchronously per frame.
  *
- * Algorithm (see planar-pnp.ts.md and the plan doc for the full derivation):
+ * Algorithm (see planar-pnp.ts.md for the full derivation):
  *  1. Normalize the 4 image points by K⁻¹ (focal-length-1 plane, y-down).
  *  2. Estimate the exact homography H mapping object (X,Y,1) → normalized image,
  *     via an 8×8 DLT (`solveLinear`) fixing h₃₃ = 1.
@@ -386,8 +386,7 @@ export function ippePoseCandidates(H: Homography): PoseCandidate[] {
  * other root, `τ = 1/σ_min(g)`, has `τ²·(G1 + G2) > 2`, so at least one column
  * would need a negative squared z-component: it is clamped to 0 and the
  * result is a rotation only because `nearestRotation3x3` forces it into one.
- * Its larger depth is what gives it away (QR near-frontal pose plan
- * 2026-09-23-2314). Used by the
+ * Its larger depth is what gives it away. Used by the
  * multi-view solve; {@link PlanarPnpSquare} still picks among all candidates.
  */
 export function realIppeCandidates(H: Homography): PoseCandidate[] {

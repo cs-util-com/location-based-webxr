@@ -1,8 +1,7 @@
 # qr-occupancy-check.ts
 
 **Purpose:** Pure geometry self-check that uses the depth-built occupancy grid as
-a "physical sanity oracle" for a solved QR pose, from the
-QR-code detection & tracking plan.
+a "physical sanity oracle" for a solved QR pose.
 Because the encoded QR size scales `tvec` linearly (see
 [qr-pose.ts.md](qr-pose.ts.md)), a wrong size puts the solved center off the real
 surface; this check catches that.
