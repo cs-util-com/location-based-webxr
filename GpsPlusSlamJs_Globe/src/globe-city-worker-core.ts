@@ -282,9 +282,8 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
           {
             withinM: osm.TERRAIN_EXTENT_M,
             roads: true,
-            // The fetched data's box (city objects plan 2026-11-07-2315
-            // section 4). The cosmetic woods stay off here until objects M2b
-            // wires the globe, so nothing is built that is not drawn.
+            // The fetched data's box. The cosmetic woods stay off here: the
+            // globe does not draw them, so nothing is built that is not drawn.
             window: data.window as never,
             cosmeticTrees: false,
             // No street furniture: the globe draws none yet, and the

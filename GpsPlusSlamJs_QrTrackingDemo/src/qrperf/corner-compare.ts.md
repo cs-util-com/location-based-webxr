@@ -14,7 +14,7 @@ Compares the native `BarcodeDetector` corners with zxing's on the same frame, to
 ## Invariants & assumptions
 
 - zxing reports symbol-relative corners (proven by the framework's `qr-zxing-oracle.test.ts`), so identity in every roll bin means native is symbol-relative too; a permutation that rotates with the bin means native sorts by image position.
-- The permutation is meaningful only while the phone ROLLS through the bins - an upright-only run cannot tell the two cases apart (cold review finding 2); the field-test protocol asks for the roll.
+- The permutation is meaningful only while the phone ROLLS through the bins - an upright-only run cannot tell the two cases apart; the field-test protocol asks for the roll.
 - zxing's `rotation` sign convention is not relied on; bins are labels.
 
 ## Tests

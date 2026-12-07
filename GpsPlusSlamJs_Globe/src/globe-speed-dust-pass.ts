@@ -1,12 +1,12 @@
 /**
- * The speed dust's drawing pass (round-3 plan 2026-10-08-2345, D1; the
- * pure model is `globe-speed-dust.ts`), moved out of the globe lab so the
- * Tour Viewer's editor draws the same streaks: streaks pouring past the
- * camera, drawn as instanced quads in a scene of their own with a camera
- * that has the view's ECEF orientation at the origin, so the field lives
- * in ECEF axes and a world-frame recentre never spins it. Additive, no
- * depth: a page draws it before the Earth (which covers it) at 1 - `over`
- * and after it at `over`.
+ * The speed dust's drawing pass (the pure model is
+ * `globe-speed-dust.ts`), moved out of the globe lab so the Tour Viewer's
+ * editor draws the same streaks: streaks pouring past the camera, drawn
+ * as instanced quads in a scene of their own with a camera that has the
+ * view's ECEF orientation at the origin, so the field lives in ECEF axes
+ * and a world-frame recentre never spins it. Additive, no depth: a page
+ * draws it before the Earth (which covers it) at 1 - `over` and after it
+ * at `over`.
  *
  * @see globe-speed-dust-pass.ts.md
  */
@@ -188,7 +188,7 @@ export interface SpeedDustPass {
 /**
  * A knob's range, or the default when it is not a positive, rising pair
  * (a pasted link with crossed ranges falls back instead of throwing on
- * every frame: the F1b/D1b milestone review).
+ * every frame).
  */
 function rangeOr(
   givenLo: number | undefined,

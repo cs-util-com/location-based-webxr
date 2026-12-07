@@ -1,14 +1,13 @@
 /**
- * Why this test matters: the pin's dive (round-2 plan 2026-09-26-2055
- * M3g; the owner's "turns the globe towards me and zooms in over about
- * 15 s") is a curve a viewer judges by eye, and its failures are glitches:
- * a jump at the start (the camera snapping from wherever the user left it),
- * a jump at the end (the hand-over altitude missed, so the city opens from
- * somewhere else), a descent that reverses, or a turn still running when
- * the camera is already low. So the ends are exact, the altitude moves one
- * way only and evenly in its logarithm (every halving of the height takes
- * as long as the one before, near the ends eased), and the turn is over
- * before the last stretch.
+ * Why this test matters: the pin's dive ("turns the globe towards me and
+ * zooms in over about 15 s") is a curve a viewer judges by eye, and its
+ * failures are glitches: a jump at the start (the camera snapping from
+ * wherever the user left it), a jump at the end (the hand-over altitude
+ * missed, so the city opens from somewhere else), a descent that reverses,
+ * or a turn still running when the camera is already low. So the ends are
+ * exact, the altitude moves one way only and evenly in its logarithm (every
+ * halving of the height takes as long as the one before, near the ends
+ * eased), and the turn is over before the last stretch.
  */
 
 import fc from "fast-check";
@@ -28,9 +27,8 @@ const altitude = fc
 const duration = fc.integer({ min: 1, max: 120_000 });
 
 describe("GLOBE_DIVE", () => {
-  // The dive lands in the globe's own city now (globe city plan 2026-10-05
-  // -0040 §12.5 C6): 2 km above the ellipsoid, about 1.5 km over Bern and
-  // Zurich; it ended at 150 km where the page handed over to OsmDemo.
+  // The dive lands in the globe's own city: 2 km above the ellipsoid,
+  // about 1.5 km over Bern and Zurich.
   it("holds the owner's numbers: about 15 s, landing 2 km up", () => {
     expect(GLOBE_DIVE.durationMs).toBe(15_000);
     expect(GLOBE_DIVE.landAltitudeM).toBe(2_000);
@@ -143,9 +141,8 @@ describe("diveAt", () => {
   });
 });
 
-// WHY (milestone review of the pin, findings m2 and m3): the dive must
-// start exactly where the camera is, whatever it looks at and wherever it
-// is. Two ways it did not:
+// WHY: the dive must start exactly where the camera is, whatever it looks
+// at and wherever it is. Two ways it did not:
 // - the start's height was taken above the TARGET's surface radius, so a
 //   camera low over a pole diving to the equator (21 km of radius apart)
 //   jumped at the start and skimmed the ground;
@@ -189,12 +186,11 @@ describe("planDive and diveStep", () => {
     expect(diveStep(dive, 15_000).altitudeM).toBe(150_000);
   });
 
-  // Why (round-5 plan §3.5, F1): the dive is now an OBLIQUE approach. Far
-  // out it looks at the Earth's centre (continuous with the intro's end);
-  // below 1,000 km the view looks down at the pitch law's 45 degrees
-  // (pitchAtDeg), always at the ground point under the path, so the
-  // target stays at the frame's centre while the ground ahead comes into
-  // view.
+  // Why: the dive is an OBLIQUE approach. Far out it looks at the Earth's
+  // centre (continuous with the intro's end); below 1,000 km the view
+  // looks down at the pitch law's 45 degrees (pitchAtDeg), always at the
+  // ground point under the path, so the target stays at the frame's
+  // centre while the ground ahead comes into view.
   it("looks at the centre far out and at the target's ground at the pitch law's angle low down", () => {
     const start = orbitCamera(48, -120, 20_000_000);
     const dive = planDive(ell, start, equator, {
@@ -230,11 +226,11 @@ describe("planDive and diveStep", () => {
     expect(forward.dot(toGround)).toBeGreaterThan(1 - 1e-9);
   });
 
-  // Why (review 2026-10-03-1835 minor 8): a dive that starts below
-  // 5,000 km starts where the pitch law already wants a tilt; the first
-  // fifth eases from straight down (where the camera is) to the law, so
-  // the first frame is the camera's own and no frame jumps, and from the
-  // end of that fifth on the depression IS the law.
+  // Why: a dive that starts below 5,000 km starts where the pitch law
+  // already wants a tilt; the first fifth eases from straight down
+  // (where the camera is) to the law, so the first frame is the camera's
+  // own and no frame jumps, and from the end of that fifth on the
+  // depression IS the law.
   it("eases from straight down to the pitch law over the first fifth, from 3,000 km", () => {
     const start = orbitCamera(10, 20, ell.radius.x + 3_000_000);
     const dive = planDive(ell, start, equator, {

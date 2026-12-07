@@ -4,10 +4,9 @@
   `globe-atmosphere.ts`; the framework's ground sky, `globe-ground-sky.ts`;
   the haze over the relief, `globe-haze.ts`) made for a `GlobeView` and
   wired through `globe-air.ts`, so an app gets the blue sky below the
-  hand-over edge with one call (the full-globe editor plan
-  `2026-10-27-1850`). The view core (`globe-view.ts`) draws only the sun's
-  disc, the stars and navy space: without the air the sky is black at
-  noon. Reached through the package's `./view` export.
+  hand-over edge with one call. The view core (`globe-view.ts`) draws only
+  the sun's disc, the stars and navy space: without the air the sky is
+  black at noon. Reached through the package's `./view` export.
 - Public API:
   - `mountGlobeViewAir(view, { coarsePointer, drawers?, clouds? })`
     returns `GlobeViewAir`. `clouds` is a `CloudsFactory`

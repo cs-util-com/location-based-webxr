@@ -6,7 +6,7 @@
   colour comparison page loads `sky-level.ts` (through the lab's
   `terrain-sun.js`) without an import map. While the curve lived in
   `globe-camera.ts`, which imports "three", that page failed to resolve
-  "three" and never started (r766 milestone run, 2026-10-04).
+  "three" and never started.
 - Public API: `smoothstep(t)` -> the Hermite ease `x * x * (3 - 2x)` of `t`
   clamped to [0, 1]. `globe-camera.ts` re-exports it, so its existing
   importers are unchanged. One copy per package (the duplicate-helper

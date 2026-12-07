@@ -45,8 +45,8 @@ tests read the same numbers.
   ease, so the frame has no pop at an edge. The weight's slope is at most
   1.5 / width per km (a property test).
 - The observer steps bound the ground sky's rebuilds: over a descent from
-  100 km to 1 km about 48, 94 or 233 at 10, 5 or 2 % (the plan's frame
-  budget was sized with these counts; a test pins them).
+  100 km to 1 km about 48, 94 or 233 at 10, 5 or 2 % (the frame budget
+  was sized with these counts; a test pins them).
 - The ceiling keeps the observer inside the framework's atmosphere
   (`SkyAtmosphere.setObserverAltitudeKm` refuses 100 km and above).
 

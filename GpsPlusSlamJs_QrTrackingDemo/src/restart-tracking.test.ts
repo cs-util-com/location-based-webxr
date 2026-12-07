@@ -1,5 +1,5 @@
 /**
- * The demo's restart wiring (QR near-frontal pose plan M3b b5).
+ * The demo's restart wiring.
  *
  * Why these tests matter: the demo had no tracking store, so the session
  * never told it about an odometry restart and its fused QR window would keep

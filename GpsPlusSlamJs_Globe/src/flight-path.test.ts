@@ -2,12 +2,11 @@
  * Why this test matters: the owner's report on r790 (2026-10-07): the
  * pin's flight "stops again near the Earth, and only then flies in", and
  * it should be "one continuous, clean flight that dives into the
- * atmosphere at an angle; it must never stop in between or brake oddly"
- * (continuous-flight plan 2026-10-07-0941, CF1). These tests hold the path
- * to that, measured on the CAMERA, the way a viewer flies it (the CF1
- * milestone review found the view's centre a circular measure: it moved at
- * a constant speed by construction while the camera slid backwards):
- * v = sqrt((d ln h/dt)^2 + (ground speed / h)^2) over the flight's cruise
+ * atmosphere at an angle; it must never stop in between or brake oddly".
+ * These tests hold the path to that, measured on the CAMERA, the way a
+ * viewer flies it (the view's centre is a circular measure: it moved at a
+ * constant speed by construction while the camera slid backwards): v =
+ * sqrt((d ln h/dt)^2 + (ground speed / h)^2) over the flight's cruise
  * (from the ramp's end to the settle's start), at 4-120 Hz (differencing
  * windows of 250 to 8 ms):
  * - (a) no stall: v never below half its median;
@@ -127,8 +126,8 @@ const cameraPoint = (path: FlightPath) => (t: number) => {
 };
 
 describe("the criterion's checks", () => {
-  // WHY (CF1 review finding 8): (b) had never been shown to fail on
-  // anything; each check must catch its own shape.
+  // WHY: (b) had never been shown to fail on anything; each check must
+  // catch its own shape.
   it("catches a stall, a stop-and-go and a late surge", () => {
     expect(noStall([1, 1, 0.3, 1, 1], 0.5)).toBe(false);
     expect(noStall([1, 1, 0.9, 1, 1], 0.5)).toBe(true);
@@ -149,7 +148,7 @@ describe("the criterion's checks", () => {
   });
 });
 
-describe("the view, as flown (round-2 plan DEC-FR2-1)", () => {
+describe("the view, as flown", () => {
   const landingM = 2 * KM;
   const frames = (path: FlightPath) =>
     Array.from({ length: 901 }, (_, i) => flightAt(path, (i * 15_000) / 900));
@@ -169,7 +168,7 @@ describe("the view, as flown (round-2 plan DEC-FR2-1)", () => {
     }
   });
 
-  // WHY (cold review finding 6): the view never looks past the horizon.
+  // WHY: the view never looks past the horizon.
   it("never looks less than 5 degrees below the horizon", () => {
     for (const from of Object.values(SIDES)) {
       for (const f of frames(fly(from, 10_100 * KM))) {
@@ -181,7 +180,7 @@ describe("the view, as flown (round-2 plan DEC-FR2-1)", () => {
   });
 
   // WHY: a step in the pitch is a jump in the view, a kink a jump in its
-  // turn rate (CF1 review finding 9), now that the pitch follows the travel.
+  // turn rate, now that the pitch follows the travel.
   it("turns the view without a step or a kink", () => {
     for (const from of Object.values(SIDES)) {
       const p = frames(fly(from, 65_000 * KM)).map((f) => f.pitchDeg);
@@ -237,12 +236,12 @@ function worstHeadingVsTravelDeg(path: FlightPath, landingM: number): number {
   return worst;
 }
 
-describe("looks the way it travels (round-2 R1 milestone review)", () => {
-  // WHY (R1 review finding 1): the pin's ordinary press is over the very
-  // place the fix names; from there, and from up to 2 km off, the dive flew
-  // backwards (the camera travelled 180 degrees from where it looked: the
-  // arc to the camera's end was unsigned, so the back-off went past the
-  // target and the dive came back against the heading).
+describe("looks the way it travels", () => {
+  // WHY: the pin's ordinary press is over the very place the fix names;
+  // from there, and from up to 2 km off, the dive flew backwards (the
+  // camera travelled 180 degrees from where it looked: the arc to the
+  // camera's end was unsigned, so the back-off went past the target and the
+  // dive came back against the heading).
   it("dives the way it looks from a start over or near the target", () => {
     for (const dKm of [0, 0.5, 1, 1.5, 2, 3, -1, -3]) {
       const from = { lat: BERN.lat + (dKm * KM) / R / DEG, lng: BERN.lng };
@@ -258,12 +257,11 @@ describe("looks the way it travels (round-2 R1 milestone review)", () => {
     }
   });
 
-  // WHY (R1 re-review finding 1): a margin sized by the turn left moved big
-  // turns below the bend for starts up to 739 km: the view and the camera's
-  // velocity were 70-89 degrees apart for 5-9 s. From 200-600 km, a turn
-  // of 6-90 degrees of longitude is done by the bend, and below it the
-  // camera looks where it flies (its view within 2 degrees of its 3D
-  // velocity).
+  // WHY: a margin sized by the turn left moved big turns below the bend for
+  // starts up to 739 km: the view and the camera's velocity were 70-89
+  // degrees apart for 5-9 s. From 200-600 km, a turn of 6-90 degrees of
+  // longitude is done by the bend, and below it the camera looks where it
+  // flies (its view within 2 degrees of its 3D velocity).
   it("looks where it flies below the bend from a start a few hundred km up", () => {
     const bad: string[] = [];
     for (const startKm of [200, 300, 500, 600]) {
@@ -290,9 +288,9 @@ describe("looks the way it travels (round-2 R1 milestone review)", () => {
     expect(bad).toEqual([]);
   });
 
-  // WHY (R1 review finding 2): a start between the bend and 1.65 x it
-  // still turned below the bend while the view looked straight down above
-  // it: the pitch snapped by up to 75 degrees in one frame.
+  // WHY: a start between the bend and 1.65 x it still turned below the
+  // bend while the view looked straight down above it: the pitch snapped
+  // by up to 75 degrees in one frame.
   it("turns the view smoothly at the bend from a start just above it", () => {
     for (const from of [ROME, ZURICH, awayFromBern(-60)]) {
       for (const startKm of [101, 110, 120, 150, 165, 200]) {
@@ -462,15 +460,15 @@ describe("planFlight and flightAt", () => {
     );
   });
 
-  // WHY (cold review finding 2): a turn spread in time with an exponential
-  // descent is hundreds of km/s near the ground. The remaining ground
-  // distance is held to K_ARC x the height above the landing, plus one
-  // landing altitude: a target nearer than the altitude is flown near the
-  // geodesic's top, where the height barely falls (the property test found
-  // a 2 m hop at 1 km), and from 45 degrees down it is a landing ahead
-  // anyway. Not a production constant (CF1 review finding 9): the geodesic
-  // keeps the ratio above 1 only at its arch. Measured on the camera, which
-  // flies the geodesic (its view's centre is up to a landing ahead).
+  // WHY: a turn spread in time with an exponential descent is hundreds of
+  // km/s near the ground. The remaining ground distance is held to K_ARC x
+  // the height above the landing, plus one landing altitude: a target
+  // nearer than the altitude is flown near the geodesic's top, where the
+  // height barely falls (the property test found a 2 m hop at 1 km), and
+  // from 45 degrees down it is a landing ahead anyway. Not a production
+  // constant: the geodesic keeps the ratio above 1 only at its arch.
+  // Measured on the camera, which flies the geodesic (its view's centre is
+  // up to a landing ahead).
   it("keeps the camera's remaining ground distance within K_ARC x the height above the landing", () => {
     for (const awayDeg of [0, 10, 45, 90, 179]) {
       const path = fly(awayFromBern(awayDeg), 43_600 * KM);
@@ -483,9 +481,9 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF1 review finding 2): the camera slid backwards over the ground
-  // (up to 137 km/s) as the view tilted from 90 degrees. The camera flies
-  // the path now, its view looking ahead, so it only ever closes in.
+  // WHY: the camera slid backwards over the ground (up to 137 km/s) as
+  // the view tilted from 90 degrees. The camera flies the path now, its
+  // view looking ahead, so it only ever closes in.
   it("never moves the camera away from the target", () => {
     for (const from of [...Object.values(SIDES), awayFromBern(90)]) {
       for (const startM of [10_100 * KM, 2 * KM]) {
@@ -506,10 +504,10 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF1 review finding 1): the roll was recomputed per frame from a
-  // cross product that is rounding noise when the start's up points away
-  // from the course, so a start due north of the target flipped the view by
-  // up to 179 degrees in one frame (465 of 900 meridian approaches).
+  // WHY: the roll was recomputed per frame from a cross product that is
+  // rounding noise when the start's up points away from the course, so a
+  // start due north of the target flipped the view by up to 179 degrees in
+  // one frame (465 of 900 meridian approaches).
   it("never turns the view by more than 3 degrees in one 60 Hz frame", () => {
     const starts = [
       ...Object.values(SIDES),
@@ -529,9 +527,9 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF1 review finding 5): a start a metre north of the target rolled
-  // the view by 180 degrees to face a "course" one metre long. A target
-  // nearer than one landing altitude keeps the start's up.
+  // WHY: a start a metre north of the target rolled the view by 180
+  // degrees to face a "course" one metre long. A target nearer than one
+  // landing altitude keeps the start's up.
   it("keeps the start's up when the target is nearer than the landing", () => {
     const offsets = [
       [1e-5, 0],
@@ -581,13 +579,12 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (cold review finding 2, changed by round-2 R1): CF1 required a start
-  // low and far away (a press after zooming in elsewhere) to climb before
-  // it crossed; the travel curve pans at its own altitude instead (one path
-  // family; it still never stops, and lands exactly). The worst case, the
-  // one CF1 tested its climb on: 60 degrees east at 2 km, a level pan of a
-  // sixth of the Earth (the documented limit: the R1 milestone review
-  // measured 152 screen heights a second; parked for the owner).
+  // WHY: an earlier version required a start low and far away (a press after
+  // zooming in elsewhere) to climb before it crossed; the travel curve pans at
+  // its own altitude instead (one path family; it still never stops, and lands
+  // exactly). The worst case, the one the old path tested its climb on: 60
+  // degrees east at 2 km, a level pan of a sixth of the Earth (the documented
+  // limit: measured at 152 screen heights a second).
   it("pans at its own altitude from a start low and far away", () => {
     const path = fly(awayFromBern(60), 2 * KM);
     let top = 0;
@@ -619,10 +616,10 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF1 review finding 3): a replan passes the camera's speed; the
-  // short-path fallback dropped it to rest, a jump in speed. Kept for every
-  // speed the path can hold (at most 3 x its length over the duration, or
-  // the Hermite would pass the end); the next test pins the cap.
+  // WHY: a replan passes the camera's speed; the short-path fallback
+  // dropped it to rest, a jump in speed. Kept for every speed the path can
+  // hold (at most 3 x its length over the duration, or the Hermite would
+  // pass the end); the next test pins the cap.
   it("starts at the given speed and still ends exactly", () => {
     const base = fly(awayFromBern(30), 10_100 * KM);
     const nominal = base.geodesicLength / base.durationMs;
@@ -750,8 +747,8 @@ describe("never stops in between (measured on the camera)", () => {
     }
   }
 
-  // WHY (CF1 review finding 4): the settle's start is a parameter the
-  // verdict rests on; swept over 2-5 x the landing.
+  // WHY: the settle's start is a parameter the verdict rests on; swept
+  // over 2-5 x the landing.
   it("holds for settles starting at 2, 3 and 5 x the landing", () => {
     for (const settleFactor of [2, 3, 5]) {
       const path = fly(awayFromBern(30), 10_100 * KM, { settleFactor });
@@ -759,8 +756,8 @@ describe("never stops in between (measured on the camera)", () => {
     }
   });
 
-  // WHY (CF1 review finding 11): a pure climb (a press low, near the
-  // target, with a higher landing) was never judged.
+  // WHY: a pure climb (a press low, near the target, with a higher
+  // landing) was never judged.
   it("holds for a pure climb to a higher landing", () => {
     const from = { lat: BERN.lat + 0.001, lng: BERN.lng };
     const path = fly(from, 100, { landingM: 12 * KM });
@@ -837,9 +834,9 @@ describe("never stops in between (measured on the camera)", () => {
     });
   });
 
-  // The positive control (cold review finding 3): today's dive on the
-  // paced clock, the data released late, must fail somewhere, or the
-  // criterion could not see the owner's report at all.
+  // The positive control: today's dive on the paced clock, the data
+  // released late, must fail somewhere, or the criterion could not see
+  // the reported failure at all.
   it("catches today's paced dive with a late release", () => {
     const fromM = 10_100 * KM;
     const toM = 2 * KM;

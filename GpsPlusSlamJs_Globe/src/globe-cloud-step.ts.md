@@ -8,8 +8,8 @@ volume `globe-cloud-shell-volume-pass.ts`), the two volumes' per-frame
 update, and their drawing after the Earth. Moved out of the globe lab
 (`labs/globe/globe-lab.js`: its `shellStations`, `shellCascade`,
 `cloudShares`, `shellShadow`, `slabDisc` and the cloud part of
-`afterScene`) as a pure refactor (editor-on-the-full-globe plan, clouds
-part b): the calls, their order and their conditions are the lab's.
+`afterScene`) as a pure refactor for the editor on the full globe: the
+calls, their order and their conditions are the lab's.
 
 What stays in the lab, and why: the globe's own writes (the shell's share
 `globe.setCloudShellShare`, the map's shadow factor `uCloudShadow`, the

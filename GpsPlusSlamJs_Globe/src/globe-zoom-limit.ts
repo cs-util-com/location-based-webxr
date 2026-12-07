@@ -1,6 +1,5 @@
 /**
- * The globe controls' zoom-out limit (round-5 plan 2026-10-01-0945 §3.1,
- * DEC-GL5-1; review 2026-10-01-2124 Major 1): 3d-tiles-renderer 0.5.3's
+ * The globe controls' zoom-out limit: 3d-tiles-renderer 0.5.3's
  * GlobeControls stop zooming out at a private
  * `_getMaxPerspectiveDistance()` (2 x the larger of R / tan(fov / 2) per
  * axis, about 27,400 km at 50 degrees on 16:9 and 59,200 km on a 390x844

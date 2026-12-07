@@ -1,7 +1,6 @@
 /**
- * The flat cloud layer's share by altitude (round-2 plan 2026-10-07-2350,
- * DEC-FR2-5 as revised by its cold review, finding 4): the NASA cloud map,
- * painted into the ground high up and on the cloud shell lower down.
+ * The flat cloud layer's share by altitude: the NASA cloud map, painted
+ * into the ground high up and on the cloud shell lower down.
  *
  * The owner (2026-10-07, on r793): the layer "is still too visible at 1,000
  * km and at 100 km; it should weaken much earlier and be gone at the latest
@@ -13,10 +12,10 @@
  *   the volume's own fade: gone exactly when the volume is full, and never
  *   the clouds twice or not at all (the C2 invariant of
  *   `globe-cloud-volume.ts`);
- * - with the spherical cloud volume (round-4 plan 2026-10-11-0122, R4d,
- *   `shellTopKm`), also times 1 - the shell's fade-in: the three drawers
- *   share 1 (`cloudShellVolumeShares`), so from the shell's top down the
- *   flat layer is gone.
+ * - with the spherical cloud volume (`shellTopKm`), also times 1 - the
+ *   shell's fade-in: the three drawers share 1
+ *   (`cloudShellVolumeShares`), so from the shell's top down the flat
+ *   layer is gone.
  *
  * Pure. The caller scales both of the layer's forms with it (the painted
  * term and the shell), and their shadow and the water's cloud mask, never
@@ -39,8 +38,8 @@ export const GLOBE_CLOUD_FLAT = {
 
 /**
  * The shell band the flat layer gives way over: the shell's own fade-in, or
- * with `flatOut` its own band (round-5 plan C5), so it overlaps the shell's.
- * RangeError for a `flatOut` that does not fall from a higher start.
+ * with `flatOut` its own band, so it overlaps the shell's. RangeError
+ * for a `flatOut` that does not fall from a higher start.
  */
 function flatShellBand(options: {
   readonly shellTopKm?: number;
@@ -80,10 +79,10 @@ export function flatCloudShare(
     /** ... and the band it fades in over above it (km). */
     readonly shellBandKm?: number;
     /**
-     * The layer's own fade with the shell (round-5 plan C5): whole down to
-     * `fromKm`, gone by `toKm`, so it overlaps the shell's fade-in above
-     * it (both drawn for a stretch, on purpose); null or absent: it gives up
-     * exactly what the shell takes.
+     * The layer's own fade with the shell: whole down to `fromKm`, gone by
+     * `toKm`, so it overlaps the shell's fade-in above it (both drawn for a
+     * stretch, on purpose); null or absent: it gives up exactly what the
+     * shell takes.
      */
     readonly flatOut?: {
       readonly fromKm: number;

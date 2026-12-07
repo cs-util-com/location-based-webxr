@@ -1,7 +1,7 @@
 /**
- * The cloud volume's arithmetic (volume-cloud plan 2026-10-05-0016, C2):
- * the framework's ray-marched slab near the camera, its clouds taken from
- * the globe's own cloud map so the swap from the shell never plops.
+ * The cloud volume's arithmetic: the framework's ray-marched slab near
+ * the camera, its clouds taken from the globe's own cloud map so the swap
+ * from the shell never plops.
  *
  * - `cloudVolumeShare`: the volume's share by altitude, 1 below the ceiling
  *   minus the fade, 0 at the ceiling (smoothstep). Its disc and the shell's
@@ -29,11 +29,11 @@ import type { LatLng } from "./globe-target.js";
 const EARTH_RADIUS_M = 6_371_000;
 
 export const CLOUD_VOLUME = {
-  /** The volume's disc, km (the plan's R), centred where the view meets the deck. */
+  /** The volume's disc, km (its radius R), centred where the view meets the deck. */
   radiusKm: 80,
   /**
-   * The disc's centre is at most this far ahead of the camera, km (§15).
-   * The slab is flat in the frame while the Earth curves: at this plus the
+   * The disc's centre is at most this far ahead of the camera, km. The
+   * slab is flat in the frame while the Earth curves: at this plus the
    * radius (140 km) the deck stands 1.5 km above the curved shell, in the
    * far fade, where it gives way to the shell.
    */
@@ -96,15 +96,14 @@ export function cloudVolumeMapUv(
 }
 
 /**
- * Where the volume's disc is centred (volume-cloud plan §15): where the
- * view's centre meets the deck (`deckY`, the frame's height of the
- * shell), along the view's heading, at most `maxAheadM` ahead of the camera
- * horizontally; `maxAheadM` ahead when the view never meets the deck
- * (looking at the horizon, or away from it); under the camera looking
- * straight down. `camera` and `direction` (unit) are in the world frame
- * (x east, y up, z south). Returns the centre's x, z and its horizontal
- * distance ahead. RangeError for a non-finite input or a negative
- * `maxAheadM`.
+ * Where the volume's disc is centred: where the view's centre meets the
+ * deck (`deckY`, the frame's height of the shell), along the view's
+ * heading, at most `maxAheadM` ahead of the camera horizontally;
+ * `maxAheadM` ahead when the view never meets the deck (looking at the
+ * horizon, or away from it); under the camera looking straight down.
+ * `camera` and `direction` (unit) are in the world frame (x east, y up, z
+ * south). Returns the centre's x, z and its horizontal distance ahead.
+ * RangeError for a non-finite input or a negative `maxAheadM`.
  */
 export function cloudVolumeDiscCentre(input: {
   camera: readonly [number, number, number];
@@ -189,7 +188,7 @@ export function cloudVolumeNoiseOffset(
  * unwrapped: the angle equal to `next` modulo 2 pi nearest `previous` (the
  * last unwrapped value). The noise offset follows the drift, and at its wrap
  * every 16 minutes it jumped by R cos(lat) 2 pi / tile modulo the period
- * (1.5-5.4 tiles; round-3 plan review, finding 7). NaN in, NaN out.
+ * (1.5-5.4 tiles). NaN in, NaN out.
  */
 export function unwrapDriftRad(previous: number, next: number): number {
   const turn = 2 * Math.PI;
@@ -238,8 +237,8 @@ export function cloudVolumeRecentreShift(
 /**
  * Where the frame's origin lies on the clouds' noise plane (km, float64,
  * unwrapped) and the frame's rotation on it (radians): the live noise's
- * anchor (round-3 plan N1; the framework's `CloudNoiseAnchor`, which this
- * package does not import).
+ * anchor (the framework's `CloudNoiseAnchor`, which this package does
+ * not import).
  */
 export interface CloudNoiseAnchorKm {
   readonly originKm: readonly [number, number];
@@ -303,15 +302,14 @@ function wrapAngle(rad: number): number {
 
 /**
  * The anchor once the frame moves from `from` to `to` (degrees). The hop
- * is the azimuthal-equidistant one (the N1 milestone review, round-3 plan
- * §19 item 3): its length is the arc between the two ground points (the
- * chord c taken back to the arc, 2 R asin(c / 2R)), its direction the
- * chord's in the old frame, which is the geodesic's first heading; the
- * frames' turn is that heading in the old frame minus the arriving heading
- * in the new one (the chord back to the old origin, reversed), exactly
- * antisymmetric, so a hop and its return cancel. The hop that added the
- * chord's horizontal part (R sin(theta), not R theta) drifted about 4 km
- * after a 1,000 km excursion and 33 km after 2,000.
+ * is the azimuthal-equidistant one: its length is the arc between the two
+ * ground points (the chord c taken back to the arc, 2 R asin(c / 2R)), its
+ * direction the chord's in the old frame, which is the geodesic's first
+ * heading; the frames' turn is that heading in the old frame minus the
+ * arriving heading in the new one (the chord back to the old origin,
+ * reversed), exactly antisymmetric, so a hop and its return cancel. The
+ * hop that added the chord's horizontal part (R sin(theta), not R theta)
+ * drifted about 4 km after a 1,000 km excursion and 33 km after 2,000.
  */
 export function cloudVolumeAnchorRecentre(
   ellipsoid: Ellipsoid,
@@ -381,11 +379,11 @@ export function cloudVolumeAnchorDrift(
  * The slab's coverage chunk: the cloud map read where the column stands
  * (`cloudVolumeMapUv`'s formula), times the clouds' opacity and the
  * volume's altitude share, read through the B-spline at level 0 as every
- * reader of the map is (round-3 plan M1, `globe-cloud-filter.ts`, switched
- * by `uCloudCubic`). Its uniforms: `uVolumeClouds` (the globe's map),
- * `uVolumeOrigin` (the target's latitude and longitude, radians),
- * `uVolumeLonOffset` (the drift, radians), `uVolumeOpacity`, `uVolumeShare`,
- * `uVolumeGain` (the cover's gain on the map, 1 by default).
+ * reader of the map is (`globe-cloud-filter.ts`, switched by `uCloudCubic`).
+ * Its uniforms: `uVolumeClouds` (the globe's map), `uVolumeOrigin` (the
+ * target's latitude and longitude, radians), `uVolumeLonOffset` (the drift,
+ * radians), `uVolumeOpacity`, `uVolumeShare`, `uVolumeGain` (the cover's
+ * gain on the map, 1 by default).
  */
 export const CLOUD_VOLUME_COVERAGE_GLSL = /* glsl */ `
 ${GLOBE_CLOUD_FILTER_GLSL}

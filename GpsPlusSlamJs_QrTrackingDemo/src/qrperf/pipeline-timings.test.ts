@@ -1,9 +1,9 @@
 /**
  * Why these tests matter: the rolling collector turns per-capture timings into
- * the numbers the owner reads off a phone screenshot (plan 2026-09-23 M2, §5).
- * A wrong percentile or a rate over the wrong window would decide the zxing
- * and PBO-readback questions on bad numbers, so the arithmetic is pinned here
- * and its invariants are property-tested in the sibling file.
+ * the numbers read off a phone screenshot. A wrong percentile or a rate over
+ * the wrong window would decide the zxing and PBO-readback questions on bad
+ * numbers, so the arithmetic is pinned here and its invariants are
+ * property-tested in the sibling file.
  */
 
 import { describe, expect, it } from "vitest";

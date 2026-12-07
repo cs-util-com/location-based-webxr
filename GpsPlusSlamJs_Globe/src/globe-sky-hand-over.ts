@@ -1,8 +1,8 @@
 /**
- * The sky hand-over's arithmetic (globe F2 plan 2026-10-03-1922, F2b): the
- * numbers the descent from space to the ground swaps the space pass's sky
- * for the framework's ground sky with. Pure functions, no imports beyond
- * the ease, so the lab and its tests read the same values.
+ * The sky hand-over's arithmetic: the numbers the descent from space to
+ * the ground swaps the space pass's sky for the framework's ground sky
+ * with. Pure functions, no imports beyond the ease, so the lab and its
+ * tests read the same values.
  *
  * - `shellThicknessAt`: the space halo's thickness on the way down, 6x far
  *   out and 1x below the ramp (DEC-GL5-13), eased in log altitude.

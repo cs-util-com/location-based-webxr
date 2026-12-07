@@ -2,7 +2,7 @@
   "name": "gps-plus-slam-qr-tracking-demo",
   "version": "0.1.0",
   "private": true,
-  "description": "QR-tracking debug/demo app consuming gps-plus-slam-app-framework: detect ANY printed QR, MEASURE its physical size from the depth map (no hand-authored size), and glue a 3D axis + a semi-transparent cube to the printed code under arWorldGroup — the on-device verification vehicle for QR pose, GPS-free and level-file-free (Note 4 of the QR-tracking follow-up plan).",
+  "description": "QR-tracking debug/demo app consuming gps-plus-slam-app-framework: detect ANY printed QR, MEASURE its physical size from the depth map (no hand-authored size), and glue a 3D axis + a semi-transparent cube to the printed code under arWorldGroup: the on-device verification vehicle for QR pose, GPS-free and level-file-free.",
   "type": "module",
   "scripts": {
     "dev": "pnpm run build:framework && vite",
