@@ -1,6 +1,5 @@
 /**
- * Frame blob source for replay mode — F3.5a of
- * the tracking quality regression and replay gaps user feedback.
+ * Frame blob source for replay mode.
  *
  * Wraps a recording-zip `Uint8Array` and returns a lookup function
  * compatible with `wireFrameTileSubscribers`'s `blobSource` slot.
@@ -26,7 +25,7 @@ import {
 export type FrameBlobSource = (imageFile: string) => Promise<Blob | null>;
 
 /**
- * The image dir was renamed `frames/` → `images/` (COLMAP export plan Q5). A
+ * The image dir was renamed `frames/` to `images/`. A
  * given ZIP is internally self-consistent (old ZIPs store `frames/…` in both
  * the entry and the persisted `imageFile`; new ones store `images/…`), so a
  * lookup by the stored path normally resolves directly. This swaps the dir

@@ -6,9 +6,8 @@ import {
 } from './ref-points-slice';
 
 /**
- * Smoke benchmark for the refPoints H3-cell grouping — proves the recorder's
- * `pnpm bench` harness on a real code path (see the 2026-07-09 bench-infra
- * plan: capability, not coverage).
+ * Smoke benchmark for the refPoints H3-cell grouping: proves the recorder's
+ * `pnpm bench` harness on a real code path (capability, not coverage).
  *
  * `selectKnownAnchorsByCell` groups the flat entries array into one
  * KnownGeoAnchor per H3 cell. It re-runs whenever the entries array changes

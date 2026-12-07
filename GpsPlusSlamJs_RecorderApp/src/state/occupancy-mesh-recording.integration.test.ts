@@ -9,12 +9,12 @@
  *      edge cover for the per-face mesh, in-range indices, finite positions,
  *      one AABB per cell, greedy ≤ per-face triangles), and
  *   2. record the real-room SCALE/PERF numbers (occupied-cell count, triangle
- *      counts, greedy reduction, single-pass mesh time) the plan's §7 budget
- *      gate needs as a CI-measurable proxy ahead of the on-device check.
+ *      counts, greedy reduction, single-pass mesh time) as a CI-measurable
+ *      proxy ahead of the on-device check.
  *
  * Skip-if-missing: `TestDataJs-Other` is local-only (absent in CI), so this
- * enriches local runs and probes perf but never gates — exactly as the plan
- * specifies. It does NOT replace the synthetic unit/property gate.
+ * enriches local runs and probes perf without gating CI. It does NOT replace
+ * the synthetic unit/property gate.
  */
 
 import fs from 'node:fs';
@@ -130,7 +130,7 @@ describe.skipIf(!HAS_ZIP)(
         for (const idx of perFace.indices) expect(idx).toBeLessThan(verts);
         expect(perFace.positions.every((p) => Number.isFinite(p))).toBe(true);
 
-        // --- Scale / perf numbers (the §7 budget proxy) ---
+        // --- Scale / perf numbers (local perf budget proxy) ---
         // Logged, not asserted as a hard time bound (machine-dependent). The
         // structural bounds above are the assertions; these inform the budget.
         console.info(

@@ -1,13 +1,11 @@
 /**
  * Tests for routingSlice — Redux state for application screen navigation.
  *
- * Why this test matters: Bug 2 (SPA architecture audit) — the navigation
- * module stored `currentScreen` as a module-level mutable variable
+ * Why this test matters: the navigation
+ * module previously stored `currentScreen` as a module-level mutable variable
  * disconnected from Redux, causing desync on rapid transitions and
  * preventing time-travel debugging. This slice makes the current screen
  * part of the Redux store, the single source of truth.
- *
- * @see the spa architecture audit - Bug 2
  */
 
 import { describe, it, expect } from 'vitest';

@@ -5,10 +5,10 @@
  * - User Feedback Issue #1 Part B: users need real-time feedback when file
  *   write operations fail, not just a count at the end. The toast provides
  *   immediate visibility into data loss.
- * - 2026-06-16 user feedback, Finding 4 / D4: under WebXR DOM Overlay only the
- *   element passed to `initAR` (`#app`) and its descendants composite over the
- *   camera feed. A toast on `document.body` fired and was never seen during a
- *   recording. Descendant-of-`#app` is the invariant that makes it visible.
+ * - Under WebXR DOM Overlay only the element passed to `initAR` (`#app`) and
+ *   its descendants composite over the camera feed. A toast on `document.body`
+ *   fired and was never seen during a recording. Descendant-of-`#app` is the
+ *   invariant that makes it visible.
  *
  * REWRITTEN 2026-08-24, when this module moved onto the framework's shared
  * `utils/toast-core`. Three of its behaviours changed, and the tests changed
@@ -293,15 +293,14 @@ describe('Toast Notification', () => {
     });
   });
 
-  describe('AR DOM-overlay nesting (D4 F4-A)', () => {
-    // Why these tests matter (2026-06-16 user feedback, Finding 4 / D4):
+  describe('AR DOM-overlay nesting', () => {
+    // Why these tests matter:
     // Under WebXR DOM Overlay, ONLY the element passed to `initAR` (the
     // recorder's `#app`, bound as `domOverlay = { root: container }`) and its
     // descendants are composited over the AR camera feed. The toast container
-    // was appended to `document.body` — a SIBLING of `#app` — so the
+    // previously appended to `document.body` (a SIBLING of `#app`), so the
     // "Re-observed '<name>'" confirmation fired but was never visible during a
-    // recording session. See the 2026-06-05 HUD-stacking finding (the same
-    // ancestor-of-`initAR` rule).
+    // recording session.
 
     it('mounts inside the #app overlay root so it composites over the AR camera', () => {
       const app = document.createElement('div');

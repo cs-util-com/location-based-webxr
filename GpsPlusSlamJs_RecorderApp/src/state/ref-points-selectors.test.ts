@@ -1,12 +1,10 @@
 /**
- * Failing-first tests for the `refPoints` selectors.
+ * Unit tests for the `refPoints` selectors.
  *
- * Plan: [2026-05-27-collapse-refpoint-and-frame-slices-plan.md §B.5 5.1].
  * Selectors under test:
  *   - `selectRefPointEntries` exposes the raw entries array.
  *   - `selectKnownAnchorsByCell` groups entries by H3 cell `id`, picks
- *     the first non-null `name` per cell (matches today's behaviour
- *     pinned by `aachen-recording-audit`), and surfaces `lat`/`lon`
+ *     the first non-null `name` per cell, and surfaces `lat`/`lon`
  *     from a representative entry.
  *   - `selectImportedRefPointEntries` keeps the imported (timestamp 0)
  *     entries whole and in order.
@@ -133,9 +131,8 @@ describe('selectKnownAnchorsByCell', () => {
 });
 
 describe('selectImportedKnownAnchors', () => {
-  // Why this test matters: §A.6 Option C of the 2026-05-27 slice-collapse
-  // plan requires a memoised selector that mirrors the legacy
-  // `selectCachedKnownRefPoints` output by filtering V2 entries to the
+  // Why this test matters: provides a memoised selector that mirrors the
+  // legacy `selectCachedKnownRefPoints` output by filtering entries to the
   // sidecar imports (the `timestamp === 0` marker that
   // `loadAndDisplayRefPoints` writes via `setImportedRefPointEntries`).
   it('returns one KnownGeoAnchor per imported (timestamp===0) entry', () => {
@@ -248,7 +245,7 @@ describe('countEntriesByCellInSession', () => {
 });
 
 /**
- * Conflict rule (plan §A.2 / §B.5 5.5): the action log is canonical and
+ * Conflict rule: the action log is canonical and
  * the OPFS sidecar is only a cache. At startup the sidecar is hydrated
  * first via `setImportedRefPointEntries` (which *replaces* the array),
  * then the current session's action log is replayed on top via

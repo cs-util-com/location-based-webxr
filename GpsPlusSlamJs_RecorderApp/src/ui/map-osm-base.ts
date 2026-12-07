@@ -2,10 +2,9 @@
  * The recorder's shared path and view style tokens for its Leaflet views
  * (the replay preview map, the map browser, the session summary map).
  *
- * The OSM basemap itself is no longer built here: `addOsmTileLayer` moved to
- * the framework (`gps-plus-slam-app-framework/visualization/osm-tile-layer`,
- * 2026-10-01) together with the summary map's shell (Tour Viewer
- * authoring plan 2026-09-28-0953 §3.3), which draws the basemap itself. The
+ * The OSM basemap itself is no longer built here: `addOsmTileLayer` lives in
+ * the framework (`gps-plus-slam-app-framework/visualization/osm-tile-layer`)
+ * alongside the summary map's shell, which draws the basemap itself. The
  * views import it from there. What stays here is the recorder's LOOK.
  */
 

@@ -5,11 +5,9 @@
 Indexes full `RefPointDefinition` objects from the recording ZIPs in a folder,
 **grouped per scenario** (resolved from each ZIP's `session.json`) with
 observations merged/deduplicated per ref-point id. This single pass powers
-both folder-import flows of the 2026-07-05 plan (see
-the recorder folder import indexing progress plan):
-the **eager** full-folder pass at folder-pick time (D1) and the **lazy**
-scenario-change recovery safety net — both persisted by folder-manager's
-strict per-scenario gap-fill (D4a/D4b).
+both folder-import flows: the **eager** full-folder pass at folder-pick time
+and the **lazy** scenario-change recovery safety net, both persisted by
+folder-manager's strict per-scenario gap-fill.
 
 This module preserves complete observation data (AR poses, GPS, timestamps)
 needed for 3D display and OPFS restoration. A lat/lon-only sibling,

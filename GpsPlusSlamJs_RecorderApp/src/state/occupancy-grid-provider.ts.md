@@ -5,9 +5,7 @@
 A tiny app-level registry holding a reference to the single live
 `OccupancyGrid` for the current AR session, so consumers other than the cube
 visualizer can read it without threading a one-off reference. First consumer:
-the COLMAP ZIP contributor (Iter 3). See
-the colmap export plan
-Q2 / Iter 2.5.
+the COLMAP ZIP contributor.
 
 ## Public API
 

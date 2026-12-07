@@ -6,9 +6,7 @@
  *
  * Options persist in localStorage across sessions.
  *
- * The RECORDER owns this catalog (moved out of the framework's `state/` layer
- * on 2026-07-11, G-1 move — see
- * the recording options altitude move plan).
+ * The RECORDER owns this catalog.
  *
  * **Ownership rule: a group whose TYPE the framework owns is validated by the
  * framework too.** The bounds of `motionFilter.maxAngularVelocity` or
@@ -108,18 +106,16 @@ export interface RecordingOptionsInput {
  * the LIVE alignment is computed, so they sit with the other capture groups.
  * **Stage 0 (`coldStartOverride`) defaults ON** (a field-validated production
  * feature); Stage C + the WebXR-consistency gate stay experimental (default
- * OFF) until the §6a field-data matrix is in.
+ * OFF).
  *
  * On-device caveat: the resulting `gpsData` opt-in actions persist into the
  * recording, so the DEFAULT `replayAll` re-enables them. This does NOT modify the
- * raw recorded stream (`rawAbsoluteOrientation`, GPS, odometry) — only the
- * *derived* alignment — so an investigation that re-solves from the raw
+ * raw recorded stream (`rawAbsoluteOrientation`, GPS, odometry), only the
+ * *derived* alignment, so offline evaluation that re-solves from the raw
  * observations under a chosen `AlignmentConfig` (`recomputeAlignment`) is
  * unaffected by the capture-time flag state. Turning the flags off during capture
  * only matters if you want the LIVE app to behave as the GPS-only baseline; it is
- * not required for clean §6a analysis data. See
- * the stage0 field collection and enablement notes
- * (2026-07-01 update).
+ * not required for clean analysis data.
  */
 export interface CompassDebugOptions {
   /** Stage 0 — cold-start compass yaw override (`setColdStartOverrideEnabled`). Default ON. */
@@ -183,14 +179,13 @@ export interface DepthCaptureOptions {
   /** Interval between samples in milliseconds. Default: 200 (2026-07-16 on-device framerate/mesh trade-off). */
   intervalMs: number;
   /**
-   * Grid size (N×N points per sample). Default: 24 (2026-07-16 on-device
-   * framerate/mesh trade-off) — dense enough to populate the AR-space
-   * occupancy grid (2026-06-11 port plan §1) without hurting the framerate.
+   * Grid size (N×N points per sample). Default: 24, dense enough to populate
+   * the AR-space occupancy grid without hurting the framerate.
    */
   gridSize: number;
   /**
    * Whether to enrich each depth point with the camera color at its view
-   * coordinates (RGB voxel coloring, occupancy-grid port plan Iter 8).
+   * coordinates (RGB voxel coloring).
    * Costs one small GPU blit+readback per sample (5 Hz at the default cadence); when off, the
    * occupancy cubes keep the height-based coloring. Default: true.
    */
@@ -214,17 +209,15 @@ export interface ImageCaptureOptions {
    * device motion settles. Mirrors `ImageCaptureConfig.motionFilter` (the type
    * the capture manager consumes); the recorder destructures `images` and flows
    * the rest, including this group, through the capture seam. Default: enabled.
-   * See `ar/capture-motion-gate.ts` and
-   * the blurry frame motion gating plan.
+   * See `ar/capture-motion-gate.ts`.
    */
   motionFilter: MotionFilterConfig;
   /**
-   * Image-quality gate — drop a blurry/black frame (judged off-thread) and retry
+   * Image-quality gate - drop a blurry/black frame (judged off-thread) and retry
    * the next acceptable frame. Mirrors `ImageCaptureConfig.qualityFilter`; flows
    * through the same capture seam as `motionFilter`. **Default: enabled**
    * (the framework's `DEFAULT_QUALITY_FILTER`, where the tuning and its
-   * limits are stated). See `ar/image-quality.ts` and
-   * the image quality gate plan.
+   * limits are stated). See `ar/image-quality.ts`.
    */
   qualityFilter: QualityFilterConfig;
 }
@@ -248,7 +241,7 @@ export type OccluderMeshMode = (typeof OCCLUDER_MESH_MODES)[number];
 
 /**
  * Configuration for the derived AR-space occupancy grid (the voxelization of
- * the depth samples, port plan 2026-06-11). These settings do NOT change what
+ * the depth samples). These settings do NOT change what
  * is recorded — they govern the grid derived from the recorded depth points,
  * so they also apply when replaying an existing recording, letting the same
  * session be re-quantized at a different resolution.
@@ -277,13 +270,12 @@ export interface OccupancyOptions {
    * on-device tuning. Read once when the visualizer is constructed (Enter-AR
    * / replay load).
    *
-   * Since 2026-07-16 this floor ALSO drives the grid's confidence-guarded
+   * This floor ALSO drives the grid's confidence-guarded
    * carving (`OccupancyGrid.carveConfidenceThreshold`, live + replay): a voxel
    * solid enough to be rendered can no longer be erased by a single deeper
-   * depth reading (synthetic-scene investigation — eliminates silhouette-edge
-   * churn and noisy occluded-background destruction). One knob, one meaning:
-   * "how many observations until the app trusts a voxel". See
-   * the occupancy grid behind surface noise plan.
+   * depth reading (eliminates silhouette-edge churn and noisy
+   * occluded-background destruction). One knob, one meaning:
+   * "how many observations until the app trusts a voxel".
    */
   minConfidence: number;
   /**
@@ -325,9 +317,7 @@ export interface OccupancyOptions {
    * a visible effect when {@link persistentOcclusion} is on (it is that
    * occluder's mesh); any other value is a harmless no-op. Default **`'off'`**.
    * Read once when the mesh is wired (Enter-AR / replay load), like the other
-   * occupancy knobs. See
-   * the occluder debug viz styles plan and
-   * the occlusion debug viz and live occluder user feedback.
+   * occupancy knobs.
    *
    * **Migration:** this field replaces the former `occluderDebugViz` boolean —
    * `validateOccupancyOptions` maps a persisted `occluderDebugViz: true` onto
@@ -344,19 +334,16 @@ export interface OccupancyOptions {
    * smooth mesh's open concave seams leak occlusion in practice (combine with
    * {@link occluderDebugStyle} to actually *see* the mesh shape). Only has an
    * effect when {@link persistentOcclusion} is on. Read once when the mesh is
-   * wired (Enter-AR / replay load), like the other occupancy knobs. See
-   * the occluder tuning followups.
+   * wired (Enter-AR / replay load), like the other occupancy knobs.
    */
   occluderMeshMode: OccluderMeshMode;
   /**
-   * Camera-local window for the **persistent occluder** snapshot (Step 2 of
-   * the 2026-07-03 long-session fps plan): each re-mesh reads only the
-   * occupied cells within this many meters of the camera
+   * Camera-local window for the **persistent occluder** snapshot: each re-mesh
+   * reads only the occupied cells within this many meters of the camera
    * (`OccupancyGrid.getOccupiedCellsWithinFlat`), so snapshot/pack/mesh cost
    * is bounded by the neighbourhood instead of the whole session. Default
-   * **25 m** — a 15 cm voxel at 25 m subtends ~0.3°, so occlusion errors
-   * beyond that are imperceptible. `0` = unbounded (the pre-Step-2
-   * behaviour, the safe fallback). The grid forgets nothing: walking back
+   * **25 m** - a 15 cm voxel at 25 m subtends ~0.3°, so occlusion errors
+   * beyond that are imperceptible. `0` = unbounded (the safe fallback). The grid forgets nothing: walking back
    * re-meshes far geometry from memory — exactly the persistent-grid intent.
    * Only has an effect when {@link persistentOcclusion} is on. Read once at
    * Enter-AR / replay load like the other occupancy knobs.
@@ -365,8 +352,7 @@ export interface OccupancyOptions {
 }
 
 /**
- * Configuration for how captured frame tiles are DISPLAYED in AR (D7-resolution,
- * 2026-06-16 RecorderApp user feedback / Q3). This is **distinct from** the
+ * Configuration for how captured frame tiles are DISPLAYED in AR. This is **distinct from** the
  * capture setting `images.resolutionDivisor`: capture quality (the JPEG written
  * to the recording) is unchanged — this only downscales the in-AR/replay display
  * texture built from each captured frame, cutting per-tile GPU texture memory.
@@ -385,12 +371,11 @@ export interface FrameTileDisplayOptions {
    */
   divisor: number;
   /**
-   * FIFO cap on the **live** frame-tile planes (Step 4 of the 2026-07-03
-   * long-session fps plan): adding a tile over the cap removes + disposes the
-   * oldest, bounding draw calls / GPU texture memory / scene-graph size for
-   * arbitrarily long sessions while keeping the recent-path breadcrumb.
-   * `0` = unlimited. Default 100 (a ~5-min walk captures 112–145 frames, so
-   * the cap binds on real walks). **Live only** (2026-07-03 interview): in
+   * FIFO cap on the **live** frame-tile planes: adding a tile over the cap
+   * removes and disposes the oldest, bounding draw calls / GPU texture memory /
+   * scene-graph size for arbitrarily long sessions while keeping the
+   * recent-path breadcrumb. `0` = unlimited. Default 100 (a ~5-min walk
+   * captures 112-145 frames, so the cap binds on real walks). **Live only**: in
    * replay the tiles audit coverage of the full recorded path, so the replay
    * wiring stays uncapped regardless of this value.
    */
@@ -426,12 +411,12 @@ export interface VisualizationOptions {
    * up/forward (heading-up) instead of fixed north-up. Unlike the other flags
    * in this group this is a map-orientation preference, not a show/hide — but it
    * shares their live-only semantics (read at Enter-AR, never affects replay).
-   * Default: true. See the 2026-06-29 heading-up plan.
+   * Default: true.
    */
   headingUpMap: boolean;
   /**
    * Performance stats overlay (Stats.js: FPS / frame ms / MB panels) for
-   * long-session fps attribution (2026-07-03 long-session fps plan §0).
+   * long-session fps attribution.
    * Two exceptions to this group's rules: it is a debug tool, so it defaults
    * **OFF** (must not cost the default path), and unlike the live-only
    * overlays it also runs in **replay** (frame time matters there too).
@@ -574,30 +559,30 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     liveOcclusion: false, // live CPU-depth occluder OFF by default (device-gated quality; replay no-op)
     occluderDebugStyle: 'off', // debug visualization of the persistent occluder mesh OFF by default (occlusion is invisible in normal use)
     occluderMeshMode: 'smooth', // persistent-occluder mesher: Naive Surface Nets by default (smoothest/lightest); 'greedy' = blocky cubes (watertight), 'corner-fit' = surface-hugging + watertight
-    occluderRadiusM: 25, // camera-local occluder window (2026-07-03 fps plan Step 2); 0 = unbounded
+    occluderRadiusM: 25, // camera-local occluder window; 0 = unbounded
   },
   frameTileDisplay: {
-    // Half-resolution display texture by default (D7): a noticeable per-tile
+    // Half-resolution display texture by default: a noticeable per-tile
     // memory saving with little perceptual cost on the small floating tiles.
     divisor: 2,
-    // Live FIFO tile cap (2026-07-03 fps plan Step 4); 0 = unlimited.
+    // Live FIFO tile cap; 0 = unlimited.
     maxTiles: 100,
   },
   visualization: {
-    // All overlays ON so the group is purely additive (DB-1b) — no behaviour
+    // All overlays ON so the group is purely additive: no behaviour
     // change until the operator opts out.
     frameTiles: true,
     occupancyCubes: true,
     gpsAlignmentMarkers: true,
     compassCubes: true,
-    // Heading-up minimap ON by default in live (2026-06-29 user decision).
+    // Heading-up minimap ON by default in live.
     headingUpMap: true,
-    // Perf stats overlay OFF by default — a debug tool must not cost the
-    // default path (2026-07-03 long-session fps plan §0).
+    // Perf stats overlay OFF by default: a debug tool must not cost the
+    // default path.
     statsOverlay: false,
   },
   qr: {
-    // OFF by default (§0): QR capture/detection is opt-in so existing
+    // OFF by default: QR capture/detection is opt-in so existing
     // recordings pay nothing (performance must not regress).
     enabled: false,
     intervalMs: DEFAULT_QR_CAPTURE_INTERVAL_MS, // 125, ~8 Hz - shared with the QR demo
@@ -605,20 +590,18 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     useLevels: false,
   },
   compassDebug: {
-    // Stage 0 (cold-start compass yaw override) ships ON by default — it is a
+    // Stage 0 (cold-start compass yaw override) ships ON by default: it is a
     // field-validated, observability-gated handover that orients the world
     // immediately at cold start and hands back to GPS once the yaw is
-    // observable. Operator can turn it OFF (e.g. for §6a field-calibration
+    // observable. Operator can turn it OFF (e.g. for field-calibration
     // recordings). Stage C + the WebXR-consistency gate stay experimental (OFF).
     coldStartOverride: true,
     rotationPrior: false,
     webXRConsistency: false,
-    // 2026-07-19 field-test toggles (enablement plan) — OFF until the
-    // operator explicitly opts a session in. voteWeight mirrors the library
-    // default (0.1 since 2026-07-20 — the census weight curve measured 0.1 as
-    // the whole-session optimum; settings-clarity follow-up §4.6). NOTE:
-    // operators with a persisted 0.3 keep it — persisted settings win over
-    // this default.
+    // Field-test toggles: OFF until the operator explicitly opts a session in.
+    // voteWeight mirrors the library default (0.1, measured as the
+    // whole-session optimum). NOTE: operators with a persisted 0.3 keep it;
+    // persisted settings win over this default.
     experiment: false,
     consensusSolverComparison: false,
     voteWeight: 0.1,
@@ -802,8 +785,7 @@ export interface CompassStoreOptions {
  * option names. The one non-1:1 rule: the vote weight is forwarded ONLY when
  * a rotation prior can consume it (experiment or Stage C on) — a Stage-0-only
  * session must not record a dead `setCompassVoteWeight` action into the
- * session (the slider is inert without a prior; see the 2026-07-20
- * settings-clarity follow-up §3.4).
+ * session (the slider is inert without a prior).
  *
  * `undefined` input (boot before the options load) yields `{}` — there is
  * simply nothing to map yet.

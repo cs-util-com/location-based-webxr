@@ -3,9 +3,8 @@
 ## Purpose
 
 Redux slice for tracking the current application screen in the recorder.
-Originally introduced in Bug 2 of the SPA architecture audit to move
-`currentScreen` from a module-level variable in `navigation.ts` into the
-Redux store (single source of truth, time-travel debugging).
+Holds `currentScreen` in the Redux store instead of a module-level variable
+in `navigation.ts` (single source of truth, time-travel debugging).
 
 Recorder-only. The framework intentionally does not impose a routing
 pattern; apps that don't need a `'setup' → 'ar' → 'recording' → 'summary'`
@@ -63,4 +62,3 @@ const next = routingReducer(state, navigateTo('ar'));
 - [navigation.ts](../ui/navigation.ts) — consumer.
 - [recorder-store.ts](recorder-store.ts.md) — mounts this slice via
   `extraReducers`.
-- SPA architecture audit - Bug 2.

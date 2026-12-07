@@ -6,9 +6,8 @@
  * WebXR DOM overlays on mobile browsers.
  *
  * Why this test matters:
- * - Issue 5 (2026-02-27 user feedback): Back button during recording needs
- *   a confirmation dialog before stopping. Native confirm() is unreliable
- *   in DOM overlay mode during WebXR sessions.
+ * - Back button during recording needs a confirmation dialog before stopping.
+ *   Native confirm() is unreliable in DOM overlay mode during WebXR sessions.
  * - The dialog must be async (Promise-based) to integrate with the
  *   fire-and-forget pattern required by the popstate handler.
  *
@@ -307,7 +306,7 @@ describe('Confirm Dialog', () => {
   });
 
   // =========================================================================
-  // Bug 4: Backdrop click must dismiss dialog (SPA audit 2026-04-06)
+  // Backdrop click must dismiss dialog
   // =========================================================================
 
   describe('backdrop dismissal', () => {

@@ -37,7 +37,7 @@
  *   back-button path, where the browser already popped the entry)
  * - Programmatic history cleanup never re-enters screen-back logic: the
  *   popstate fired by popModalState()'s own history.back() is swallowed by a
- *   one-shot guard (F4, 2026-07-04 user feedback)
+ *   one-shot guard.
  * - popstate handler prioritizes modal close over screen navigation
  * - Back during recording delegates to onBackDuringRecording (fire-and-forget)
  * - Back from AR calls onBackToSetup; back from summary calls onBackFromSummary
@@ -62,7 +62,7 @@ const log = createLogger('Navigation');
 /**
  * Minimal store interface for navigation — just routing state access.
  * Keeps navigation loosely coupled from the full RecorderStore.
- * Bug 2 fix (SPA audit): screen state lives in Redux, not a module variable.
+ * Screen state lives in Redux, not a module variable.
  */
 export interface NavigationStore {
   getState(): { routing: RoutingState };
@@ -88,8 +88,8 @@ export interface NavigationCallbacks {
    * stopping the recording if confirmed, or re-pushing history state
    * if cancelled. Navigation does NOT re-push state itself.
    *
-   * Issue 5 (2026-02-27 user feedback): Back button during recording
-   * should show a confirmation dialog instead of silently consuming.
+   * Back button during recording should show a confirmation dialog instead of
+   * silently consuming.
    */
   onBackDuringRecording: () => void;
 }

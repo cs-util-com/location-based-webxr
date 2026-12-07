@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The app's reaction to the framework's session-end callback (F3, 2026-07-04
-user feedback): when the **system** ends the XRSession (Android back gesture —
-uncancelable, no popstate), turn the old "haunted scene" (black camera,
-recording still running, stale history) into a clean, explained exit.
+The app's reaction to the framework's session-end callback: when the **system**
+ends the XRSession (Android back gesture: uncancelable, no popstate), turn the
+old "haunted scene" (black camera, recording still running, stale history) into
+a clean, explained exit.
 
 ## Public API
 
@@ -70,8 +70,7 @@ await initAR(container, isolationOptions, sessionFeatures, {
 - `system-session-end.test.ts` — all five branches above, including the
   failure path required by the async-UI-feedback rule (error surfaced, no
   lying success toast, user not stranded).
-- On-device gate (physical Android): back gesture mid-recording → camera-app
-  exit + summary + toast + recording present; tracked in
-  the ar clipping planes and lifecycle plan.
+- On-device gate (physical Android): back gesture mid-recording exits to
+  summary with toast and saved recording.
 
 ## Related docs

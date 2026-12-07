@@ -5,8 +5,8 @@
  * Why these tests matter:
  * The replay UI module bridges HTML elements from index.html and the replay-mode
  * orchestrator. These tests verify that element visibility toggling, dropdown
- * population, progress updates, and event wiring work correctly — ensuring the
- * replay UX functions as designed (2026-02-19 replay-mode design doc, Issue 1).
+ * population, progress updates, and event wiring work correctly for the
+ * replay UX.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -482,7 +482,7 @@ describe('replay-ui', () => {
     });
   });
 
-  // Why: The color legend (Issue 2, 2026-03-21 feedback) provides an on-screen
+  // Why: The color legend provides an on-screen
   // reference for the 3 sphere types rendered in the 3D replay view.
   describe('replay color legend', () => {
     it('contains exactly 3 legend entries', () => {
@@ -633,7 +633,7 @@ describe('replay-ui', () => {
     });
   });
 
-  // Bug 6 (SPA audit): populateReplaySessions should use DOM API not innerHTML
+  // populateReplaySessions should use DOM API not innerHTML
   describe('safe DOM rendering', () => {
     // Why: innerHTML creates an XSS-prone pattern. The "No sessions" message
     // must be rendered via safe DOM APIs (createElement + textContent).

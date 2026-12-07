@@ -464,8 +464,8 @@ describe('createDebugWheel', () => {
     ]);
     // The PAYLOAD, not just the action type. Asserting the type alone is
     // satisfied by setAlignmentOverrides(null), which is what an unknown preset
-    // id dispatches - so when this test named a preset that had been deleted it
-    // went on passing while testing nothing. Found by cold review, 2026-09-12.
+    // id dispatches, so a deleted preset name would otherwise keep passing
+    // while testing nothing.
     expect(payloads(store)[0]).toEqual({
       timeWeightEnabled: false,
       recentWindowSeconds: 90,
@@ -692,7 +692,7 @@ describe('formatWheelReadout', () => {
   });
 });
 
-describe('the sun check toggle (sun-overlay plan M3)', () => {
+describe('the sun check toggle', () => {
   // WHY: the sun check is LOCAL UI state, not a store setting: it must never
   // be dispatched or replayed onto a new store, and the box must show the
   // state actually reached (declining the safety note leaves it off).

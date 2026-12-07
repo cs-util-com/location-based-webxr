@@ -353,7 +353,7 @@ export async function ensureScenarioDirectory(
  * state — unlike `setCurrentScenario`/`ensureScenarioDirectory`, which cache
  * the handle as "current" as a side effect. Used by the eager ref-point
  * indexing pass, which writes into many scenarios while the user's selected
- * scenario must stay current (2026-07-05 folder-import plan §3.2).
+ * scenario must stay current.
  *
  * @returns The directory handle, or `null` when storage is uninitialized or
  * the scenario does not exist and `create` was not requested.
@@ -508,7 +508,7 @@ export class ScenarioWrappingStorageBackend implements StorageBackend {
     }
     const result = await createOpfsSession(timestamp);
     _currentScenarioName = '';
-    // Drop the previous scenario's directory handle too (PR #106 review): the
+    // Drop the previous scenario's directory handle too: the
     // public accessor already answers null while the name is empty, but the
     // retained reference kept the handle alive and left module state
     // internally inconsistent (empty name, non-null handle).

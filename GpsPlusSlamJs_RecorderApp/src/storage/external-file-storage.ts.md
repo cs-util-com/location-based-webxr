@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Handles the dual-picker flow for external file storage (Issue 1a from 2026-01-27 user feedback). This replaces the broken "Select folder..." button that became non-functional after the OPFS migration.
+Handles the dual-picker flow for external file storage. This replaces the broken "Select folder..." button that became non-functional after the OPFS migration.
 
 ## Public API
 

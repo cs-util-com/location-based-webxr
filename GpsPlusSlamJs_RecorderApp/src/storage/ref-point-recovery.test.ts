@@ -3,7 +3,7 @@
  *
  * Indexing module: extracts full RefPointDefinition objects from recording
  * ZIPs, grouped per scenario with observations merged by H3 cell ID
- * (`indexRefPointDefinitionsFromFolder` — 2026-07-05 folder-import plan).
+ * (`indexRefPointDefinitionsFromFolder`).
  * This module preserves complete observation data (AR poses, GPS,
  * timestamps) needed for 3D display and OPFS restoration after browser data
  * loss.
@@ -194,8 +194,8 @@ describe('ref-point-recovery', () => {
   });
 
   // ==========================================================================
-  // indexRefPointDefinitionsFromFolder — the scenario-aware, observable,
-  // abortable full-folder pass (2026-07-05 folder-import plan, Slice 1).
+  // indexRefPointDefinitionsFromFolder: scenario-aware, observable,
+  // abortable full-folder pass.
   // ==========================================================================
   describe('indexRefPointDefinitionsFromFolder', () => {
     /**

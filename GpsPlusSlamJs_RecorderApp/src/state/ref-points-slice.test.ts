@@ -1,7 +1,6 @@
 /**
- * Failing-first tests for the new flat `refPoints` slice.
+ * Unit tests for the flat `refPoints` slice.
  *
- * Plan: [2026-05-27-collapse-refpoint-and-frame-slices-plan.md §B.5 5.1].
  * Reducer cases under test:
  *   - `addRefPointEntry` appends a single observation/imported entry
  *   - `setImportedRefPointEntries` replaces the entries array wholesale

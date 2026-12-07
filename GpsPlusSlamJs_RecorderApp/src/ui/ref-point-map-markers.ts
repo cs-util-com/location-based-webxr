@@ -2,9 +2,8 @@
  * Store→map reference-point marker wirer.
  *
  * The single code path that projects the Redux `refPoints` state onto a
- * Leaflet map (2026-07-05 live-map user feedback: the live AR minimap and the
- * session-summary map must visualize ref points IDENTICALLY, with no
- * duplicated marker code):
+ * Leaflet map so the live AR minimap and the session-summary map visualize
+ * ref points IDENTICALLY, with no duplicated marker code:
  *
  * - the **summary map** renders a one-shot snapshot via the shared
  *   {@link drawRefPointMarkers} renderer, fed by

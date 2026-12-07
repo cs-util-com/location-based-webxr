@@ -18,13 +18,11 @@
  *
  * NOTE: The recorder app takes no direct dependency on `gps-plus-slam-js`;
  * core-library symbols are consumed via the framework's curated re-export
- * surface — see
- * the recorder app drop direct core dep plan.
+ * surface.
  * Raw sensor types (`RawDeviceOrientation` & friends) must come from the
  * `gps-plus-slam-app-framework/state` subpath, not the framework root
- * barrel — the root barrel exposes a structurally different (nullable)
- * sensor variant from `sensors/gps.ts`. See §2.2.1 of that plan and
- * `recorder-store-types.test.ts`.
+ * barrel: the root barrel exposes a structurally different (nullable)
+ * sensor variant from `sensors/gps.ts`. See `recorder-store-types.test.ts`.
  */
 
 import { type LibraryRootState } from 'gps-plus-slam-app-framework/core';
@@ -138,8 +136,8 @@ export interface RecorderStoreOptions {
    * operator toggles them in the recorder settings. Defaults follow the framework:
    * **Stage 0 (`enableCompassColdStartOverride`) defaults ON** (field-validated),
    * Stage C + the consistency gate default OFF (field-gated). NB: the resulting
-   * `gpsData` actions persist into the recording (replay re-applies them) — turn
-   * Stage 0 OFF for §6a calibration captures so the compass behaviour is unmodified.
+   * `gpsData` actions persist into the recording (replay re-applies them): turn
+   * Stage 0 OFF for calibration captures so the compass behaviour is unmodified.
    * Since gps-plus-slam-js 1.16.0 the framework dispatches **Stage 0's** value
    * explicitly, `false` included, because the library's own default for that flag
    * is now `true` and an absent action would therefore mean "on". So a calibration
@@ -151,7 +149,7 @@ export interface RecorderStoreOptions {
   enableCompassRotationPrior?: boolean;
   enableCompassWebXRConsistency?: boolean;
   /**
-   * 2026-07-19 field-test opt-ins (enablement plan): the compass experiment
+   * Field-test opt-ins: the compass experiment
    * combo (rotation prior + trust tolerance 15° + C′ pair selection) and the
    * alternative robust-solver comparison arm. Sourced from
    * `RecordingOptions.compassDebug.{experiment,consensusSolverComparison}`; default OFF.

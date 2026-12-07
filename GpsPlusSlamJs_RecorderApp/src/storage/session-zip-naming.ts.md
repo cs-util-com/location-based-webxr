@@ -11,7 +11,7 @@ the `session.json` → scenario-name resolver.
 Scenario identity is decided in exactly one place. Four consumers need it:
 [`recording-discovery`](recording-discovery.ts.md) (replay/recording folder
 scan), [`ref-point-recovery`](ref-point-recovery.ts.md) (recording-mode ref-point
-indexing, 2026-07-05 folder-import plan §3.1), and `ui/hud.ts` +
+indexing), and `ui/hud.ts` +
 `recording/recording-session-handlers.ts` for `DEFAULT_SCENARIO` alone.
 
 Historically the split was forced: the discovery module lived in `ui/`, and
@@ -31,8 +31,7 @@ re-export hop.
   timestamps (e.g. Feb 30, hour 24). Validation compares every component of
   the `Date.UTC`-constructed date back to the parsed fields — engines
   NORMALIZE out-of-range ISO components instead of rejecting them (V8 parses
-  `2026-02-30T…Z` as March 2), so an `isNaN` check alone is not enough
-  (PR #163 review fix, 2026-07-06).
+  `2026-02-30T…Z` as March 2), so an `isNaN` check alone is not enough.
 - `resolveScenarioNameFromMetadata(metadata: Record<string, unknown> | null): string`
   — resolves a recording's scenario with precedence `contextTag` (current
   framework field) → legacy `scenarioName` → `DEFAULT_SCENARIO`.

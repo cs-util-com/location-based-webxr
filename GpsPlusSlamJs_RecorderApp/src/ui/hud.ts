@@ -60,7 +60,7 @@ export function initUI(cbs: UICallbacks): void {
     'btn-request-permissions'
   );
 
-  // Optional external backup buttons (Issue 1a - 2026-01-27 user feedback)
+  // Optional external backup buttons
   const btnOpenFolder = document.getElementById('btn-open-folder');
   const btnChooseSave = document.getElementById('btn-choose-save');
 
@@ -214,14 +214,12 @@ export function showError(message: string): void {
 /**
  * Reveal the prominent unsupported-platform notice in the setup modal.
  *
- * D1 (2026-06-16 user feedback, Finding 1): when `immersive-ar` WebXR is
- * unavailable the app drops into replay mode (see `switchToReplayMode`), which
- * suppresses the recording setup UI but previously left the *reason* unexplained
- * — the field tester experienced this as "the app only works on Chrome on
- * Android" with no in-app guidance. This banner states the cause (the browser
- * lacks the AR tracking the recorder needs — typically iOS) and the fix (open it
- * in Chrome on Android), while noting replay still works. The copy itself lives
- * in `index.html` (`#unsupported-platform-notice`); this only unhides it.
+ * When `immersive-ar` WebXR is unavailable the app drops into replay mode
+ * (see `switchToReplayMode`), which suppresses the recording setup UI. This
+ * banner states the cause (the browser lacks the AR tracking the recorder
+ * needs, typically iOS) and the fix (open it in Chrome on Android), while
+ * noting replay still works. The copy itself lives in `index.html`
+ * (`#unsupported-platform-notice`); this only unhides it.
  *
  * Defensive: a no-op when the element is absent (e.g. trimmed test fixtures).
  */
@@ -330,7 +328,7 @@ interface ResetUIOptions {
  * recording/AR controls, clears the save location (each session needs a
  * new ZIP), and optionally preserves folder selection state.
  *
- * Issue 4 (2026-02-06 user feedback): Retain read permission on new recording.
+ * Retains read permission on new recording.
  */
 export function resetUIForNewRecording(options: ResetUIOptions): void {
   // Show setup modal, hide recording controls
@@ -407,9 +405,9 @@ export function updateRefPointButtonLabel(refPointName?: string): void {
 }
 
 /**
- * Update the inline ref-point proximity hint (D3, 2026-06-16 user feedback,
- * Finding 3) so the button's name relabel reads as a *location confirmation*
- * rather than a mysterious "the marker name switched to an older one".
+ * Update the inline ref-point proximity hint so the button's name relabel
+ * reads as a *location confirmation* rather than a mysterious "the marker
+ * name switched to an older one".
  *
  * - Not near a known point (`undefined`) → hint hidden; the "📍 Mark Point"
  *   button is self-explanatory and a persistent hint would just be clutter.
@@ -444,7 +442,6 @@ export function updateRefPointHint(nearby?: {
 /**
  * Show or hide the secondary "+" button for creating a new ref point
  * when the user is in a neighboring H3 cell of an existing ref point.
- * See: docs/2026-04-18-ref-point-proximity-button-improvements.md, Part B.
  */
 export function setNewRefPointButtonVisible(visible: boolean): void {
   if (!hudState.cachedElements) {
@@ -558,7 +555,7 @@ const HELP_SEEN_KEY = 'gps-recorder-help-seen';
 /**
  * Initialize the collapsible help section.
  *
- * **Show the manual once (2026-06-19 user feedback).** The section explains key
+ * **Show the manual once.** The section explains key
  * concepts (scenario, session, reference points) and is open **only on the very
  * first launch** so a first-time user sees it. On every **subsequent** start it
  * defaults to **collapsed** so the actual task — not a wall of help text — is the

@@ -104,13 +104,13 @@ export const WHEEL_DEFAULTS: WheelSettings = {
 };
 
 /**
- * The recorder's own experiment policy for the shared mapping (plan
- * assumption): prior on whenever influence > 0, the gate and pair selection
- * from the wheel, the activating 15° tolerance the experiment combo used, the
- * consistency gate off.
+ * The recorder's own experiment policy for the shared mapping: prior on
+ * whenever influence > 0, the gate and pair selection from the wheel, the
+ * activating 15° tolerance the experiment combo used, the consistency gate
+ * off.
  */
 const WHEEL_TRUST_TOLERANCE_DEG = 15;
-/** Recorder default for the heading penalty once switched on (plan assumption). */
+/** Recorder default for the heading penalty once switched on. */
 export const WHEEL_HEADING_PENALTY_DEFAULT = 0.25;
 const COMPASS_INFLUENCE_STEP = 0.05;
 
@@ -357,7 +357,7 @@ export interface DebugWheelDeps {
   /** Where the panel goes (the `#app` DOM-overlay root, so it composites in AR). */
   readonly overlayRoot: HTMLElement;
   /**
-   * The AR sun check's switch (sun-overlay plan M3). Local UI state, not a
+   * The AR sun check's switch. Local UI state, not a
    * store setting: never dispatched, never replayed onto a new recording.
    * Resolves to the state actually reached (the safety note can be
    * declined). Absent: no switch is shown.

@@ -15,7 +15,7 @@ Pure builder that derives the end-of-recording `SessionSummaryData` (shown by `.
   - `gpsPositions` — raw GPS points (`gpsEvents.gpsPositions`); source of `gpsEventCount`, `firstGps`/`lastGps`, `rawGpsPath`, and the `zeroRef` used for all NUE→GPS conversions.
   - `odometryPositions`, `alignmentMatrix` — NUE odometry path + solver matrix; feed `totalDistanceMeters` and `computeFusedPath`.
   - `alignmentSnapshotNuePositions` — caller reads `gpsEventVisualizer.getAlignmentSnapshotPositions()`; mapped to GPS only when a `zeroRef` exists (Issue #1).
-  - `refPoints` — recorder `refPoints` slice entries; mapped via the shared `refPointEntriesToMarkerData` so summary map and live minimap plot identical markers (2026-07-05 live-map feedback).
+  - `refPoints` - recorder `refPoints` slice entries; mapped via the shared `refPointEntriesToMarkerData` so summary map and live minimap plot identical markers.
 - `SummaryGpsPoint` (type) — `Pick<GpsPoint, 'latitude' | 'longitude' | 'latLongAccuracy' | 'zeroRef'>`; the narrow slice the summary reads, so state's full `GpsPoint[]` is assignable while tests construct only four fields.
 
 ## Invariants & assumptions

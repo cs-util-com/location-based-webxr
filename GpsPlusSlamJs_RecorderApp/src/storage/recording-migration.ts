@@ -35,8 +35,6 @@
  * webxrQuaternionToNUE() to raw WebXR rotations from all eras.
  * Era-2 positions are reversed first so the same reducer logic produces correct
  * NUE state.
- *
- * Related docs: docs/2026-04-09-raw-storage-convert-on-read.md
  */
 
 import type { RecordedAction } from 'gps-plus-slam-app-framework/storage/zip-reader';
@@ -121,8 +119,6 @@ function migrateErasIfNeeded(
 //
 // Idempotent: skipped when the action stream already contains any
 // `refPoints/...` action (future recordings may persist them directly).
-//
-// Plan: [2026-05-27-collapse-refpoint-and-frame-slices-plan.md §B.5 5.6].
 // ---------------------------------------------------------------------------
 
 function injectRefPointsActions(actions: RecordedAction[]): RecordedAction[] {
@@ -178,14 +174,11 @@ function injectRefPointsActions(actions: RecordedAction[]): RecordedAction[] {
         ? payload['timestamp']
         : rawGpsPoint['timestamp'];
 
-    // Forward the raw WebXR AR pose + display name so the post-load action
+    // Forward the raw WebXR AR pose and display name so the post-load action
     // stream is uniform across eras: every `addRefPointEntry` carries the
-    // pose the investigation harness recomputes alignment from, and a
-    // human-readable label when the legacy mark had one. Pose/name are
-    // optional — when a legacy payload lacks them they are simply omitted
-    // (harness falls back to id, treats pose-absence as "not a live mark").
-    // See 2026-05-29-investigation-harness-refpoint-source-migration-plan.md
-    // §E.3.
+    // pose needed to recompute alignment, and a human-readable label when the
+    // legacy mark had one. Pose and name are optional: when a legacy payload
+    // lacks them they are simply omitted.
     const position = payload['position'];
     const rotation = payload['rotation'];
     const name = payload['name'];

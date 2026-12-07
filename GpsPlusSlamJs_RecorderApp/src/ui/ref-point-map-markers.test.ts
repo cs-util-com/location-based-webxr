@@ -1,15 +1,14 @@
 /**
  * Tests for the store→map ref-point marker wirer.
  *
- * Why this test matters: the 2026-07-05 live-map feedback requires the SAME
- * code module that visualizes the Redux `refPoints` state to be active on
- * BOTH maps (the live AR minimap and the session-summary map) — the wirer is
- * that module for the live map, rendering via the shared
- * `drawRefPointMarkers` renderer whenever the entries (or the session start
- * time) change, tolerating the minimap's lazy creation, and cleaning up its
- * own layers on unsubscribe. Re-rendering must be diffed (entries reference /
- * startTime value), because the store fires on every GPS tick during a
- * recording.
+ * Why this test matters: the SAME code module that visualizes the Redux
+ * `refPoints` state must be active on BOTH maps (the live AR minimap and the
+ * session-summary map); the wirer is that module for the live map, rendering
+ * via the shared `drawRefPointMarkers` renderer whenever the entries (or the
+ * session start time) change, tolerating the minimap's lazy creation, and
+ * cleaning up its own layers on unsubscribe. Re-rendering must be diffed
+ * (entries reference / startTime value), because the store fires on every GPS
+ * tick during a recording.
  *
  * @vitest-environment jsdom
  */
@@ -213,12 +212,11 @@ describe('wireRefPointMapMarkers', () => {
   });
 
   it('renders on the next store event after the map appears, even when the last entries change happened while the map was null (poisoned-guard regression)', () => {
-    // Reproduces Bug 1 of the 2026-07-06 round-4 feedback: the imported
-    // entries were dispatched BEFORE the minimap existed, then
-    // handleToggleMap called refresh() against a still-null map. render()
-    // used to record renderedEntries/renderedStartTime before the null-map
-    // guard, so the subscriber's diff check treated the state as already
-    // drawn and the live map stayed empty for the whole recording.
+    // Regression guard: when imported entries were dispatched BEFORE the
+    // minimap existed, handleToggleMap called refresh() against a still-null
+    // map. render() used to record renderedEntries/renderedStartTime before
+    // the null-map guard, so the subscriber's diff check treated the state as
+    // already drawn and the live map stayed empty for the whole recording.
     let map: L.Map | null = null;
     const fake = createFakeStore([entry('cell-a', 0)]);
     const wirer = wireRefPointMapMarkers(fake.store, {

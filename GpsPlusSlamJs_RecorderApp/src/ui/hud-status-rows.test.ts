@@ -123,9 +123,8 @@ describe('updateSyncStatus', () => {
     expect(syncStatus.textContent).toContain('pending');
   });
 
-  // Bug 3 (SPA audit): The relative time display ("30s ago") must tick forward
-  // even without new sync events. Currently it freezes at the value computed
-  // when updateSyncStatus was last called.
+  // The relative time display ("30s ago") must tick forward even without new
+  // sync events.
   it('should refresh relative time periodically without new sync calls', async () => {
     vi.resetModules();
     vi.useFakeTimers();

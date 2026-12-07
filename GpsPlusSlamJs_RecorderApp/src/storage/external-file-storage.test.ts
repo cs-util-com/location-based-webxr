@@ -2,7 +2,7 @@
  * Tests for External File Storage Module
  *
  * Why this test file matters:
- * The external file storage module handles the dual-picker flow (Issue 1a from 2026-01-27 user feedback):
+ * The external file storage module handles the dual-picker flow:
  * 1. `showDirectoryPicker({ mode: 'read' })` to read previous session ZIPs for ref point import
  * 2. `showSaveFilePicker()` to get a writable handle for the new session ZIP
  *
@@ -243,7 +243,7 @@ describe('external-file-storage', () => {
     });
 
     /**
-     * Why this test matters (Issue 1 — 2026-02-26 user feedback):
+     * Why this test matters:
      * The suggested filename should be timestamp-only, not scenario-based.
      */
     it('uses timestamp-only format in suggested filename', async () => {
@@ -374,7 +374,7 @@ describe('external-file-storage', () => {
 
   describe('generateSessionFilename', () => {
     /**
-     * Why this test matters (Issue 1 — 2026-02-26 user feedback):
+     * Why this test matters:
      * Filenames should start with the date, not a scenario prefix.
      * The timestamp-only format eliminates divergence between save-picker
      * and summary-download code paths.
@@ -436,7 +436,7 @@ describe('external-file-storage', () => {
 
   describe('getSaveFileName', () => {
     /**
-     * Why this test matters (Issue 1 — 2026-02-26 user feedback):
+     * Why this test matters:
      * The save file handle's .name property is the single source of truth
      * for the ZIP filename. This avoids divergence between the picker's
      * suggested name and what the summary/share code uses.

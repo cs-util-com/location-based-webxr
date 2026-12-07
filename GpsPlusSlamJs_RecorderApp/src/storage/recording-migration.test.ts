@@ -17,8 +17,6 @@
  * GPS payloads use old `gpsPoint` with derived fields — rename + strip.
  *
  * Era 4 (current, odomCoordVersion: 4): No migration needed.
- *
- * Related docs: docs/2026-04-09-raw-storage-convert-on-read.md
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -1026,13 +1024,11 @@ describe('recording-migration', () => {
 
       /**
        * Why this test matters:
-       * The investigation harness recomputes alignment from the raw WebXR
+       * Offline alignment evaluation recomputes alignment from the raw WebXR
        * AR pose, which survives only on the legacy `markReferencePoint`
-       * payload. §E.3 forwards `position`/`rotation` (and the display
-       * `name`) into the synthesized `addRefPointEntry` so the post-load
-       * stream is uniform across eras and the harness extractor handles
-       * one action type. See
-       * 2026-05-29-investigation-harness-refpoint-source-migration-plan.md §E.3.
+       * payload. Forwarding `position`/`rotation` (and the display `name`)
+       * into the synthesized `addRefPointEntry` keeps the post-load stream
+       * uniform across eras so downstream extractors handle one action type.
        */
       it('forwards position/rotation/name into the injected entry', () => {
         const actions: RecordedAction[] = [

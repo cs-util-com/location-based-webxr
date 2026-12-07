@@ -32,10 +32,9 @@ export function setUnfinishedBlock(
 
 /**
  * Enable/disable the Enter AR button based on form validity.
- * Also updates the hint text to guide users on what action is needed.
+ * Also updates the hint text to tell users what action is needed.
  *
- * Requirements (Issue 1a-fix; folder requirement dropped per the 2026-06-05
- * setup-UX decision D5 — the read folder is an optional import/recovery step):
+ * Requirements (the read folder is an optional import/recovery step):
  * 0. No recording's zip may still need a decision (the unfinished-zips sheet)
  * 1. Save location must be chosen (for writing new recording)
  * 2. Permissions must be ready (camera, location)
@@ -59,8 +58,8 @@ export function validateEnterButton(): void {
   // Check requirements in order of UI flow. The read folder is NOT gated here:
   // recordings are written to the chosen save location (and OPFS), and scenarios
   // load from OPFS without a folder. The folder is an optional import/recovery
-  // step (see setFolderImportExpanded + the 2026-06-05 recorder setup-UX
-  // decision D5), so only the save location, permissions, and a scenario gate.
+  // step (see setFolderImportExpanded), so only the save location, permissions,
+  // and a scenario gate.
   // An incomplete zip on the phone comes first: a new recording waits until
   // each one has a decision (the unfinished-zips sheet).
   if (hudState.unfinishedBlock === 'checking') {
@@ -146,8 +145,7 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
   // Show/hide "Grant Permissions" button based on whether any permissions
   // need requesting OR have been denied. The button must stay visible until
   // every mandatory permission reports granted === true so the user can
-  // re-decide after flipping a permission in browser settings. See
-  // docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md (Issue 2).
+  // re-decide after flipping a permission in browser settings.
   const btnRequestPermissions = document.getElementById(
     'btn-request-permissions'
   );

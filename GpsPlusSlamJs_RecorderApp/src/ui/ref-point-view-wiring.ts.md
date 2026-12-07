@@ -2,13 +2,11 @@
 
 ## Purpose
 
-AR-scoped owner of BOTH ref-point view wirers — the 3D sphere visualizer
+AR-scoped owner of BOTH ref-point view wirers: the 3D sphere visualizer
 subscription (`wireRefPointSubscribers`) and the live-map marker wirer
-(`wireRefPointMapMarkers`). Round-3 feedback (2026-07-05,
-the recorder ar ready ref point views user feedback):
-these used to be wired per recording session, so a folder import finishing in
-the AR_READY phase filled the Redux store with no view subscribed — nothing
-appeared on the map or in 3D until the first recording.
+(`wireRefPointMapMarkers`). Owned at AR-session scope rather than per recording
+session so a folder import finishing in the AR_READY phase renders on the map
+and in 3D before the first recording starts.
 
 ## Public API
 

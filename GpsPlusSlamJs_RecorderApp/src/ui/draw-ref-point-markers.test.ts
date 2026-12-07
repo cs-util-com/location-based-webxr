@@ -7,9 +7,7 @@
  * prior/current classification: a marker whose own `timestamp` is at or after
  * the recording `startTime` was (re-)observed during THIS session and renders
  * as "current" (red); anything earlier — including imported sidecar points
- * with `timestamp: 0` — renders as "prior" (green). See
- * the unified trajectory map phase3 plan
- * § Step 5 (re-observed-prior rule).
+ * with `timestamp: 0` - renders as "prior" (green).
  *
  * @vitest-environment jsdom
  */
@@ -158,9 +156,9 @@ describe('drawRefPointMarkers', () => {
 
   it('defaults to a 12px dot and honours a custom dotSizePx (F5-A: AR minimap uses 20px)', () => {
     // Why this test matters: the live AR minimap and the summary map share
-    // this renderer (2026-07-05 live-map feedback), but F5-A deliberately
-    // enlarged AR-map markers for readability — the size must be a parameter
-    // of the SAME code path, not a duplicated marker implementation.
+    // this renderer, while AR-map markers are larger for readability: the size
+    // must be a parameter of the SAME code path, not a duplicated marker
+    // implementation.
     drawRefPointMarkers(
       mapStub,
       [{ lat: 1, lng: 2, name: 'Default', timestamp: START }],

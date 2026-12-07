@@ -113,7 +113,7 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid port plan Iter 8): the RGB
+     * Why this test matters: the RGB
      * voxel-coloring option must default ON, and persisted options from
      * before the option existed (no `rgb` key) or corrupted values must
      * fall back to the default rather than silently disabling the feature.
@@ -174,11 +174,10 @@ describe('recording-options', () => {
       expect(result.gridSize).toBe(DEPTH_CONSTRAINTS.gridSize.max);
     });
 
-    // Why this test matters (PR #569 review): the framework packs a depth
-    // grid only up to MAX_PACKED_GRID_SIZE (scan pass S2); a wider grid is
-    // written as JSON, about 18x the bytes, with nothing failing. The
-    // setting's maximum was raised once already (2026-07-01): raising it
-    // past the bound must fail here, not silently in the recordings.
+    // Why this test matters: the framework packs a depth
+    // grid only up to MAX_PACKED_GRID_SIZE; a wider grid is
+    // written as JSON, about 18x the bytes, with nothing failing. Raising the
+    // setting's maximum past the bound must fail here, not silently in recordings.
     it('never offers a grid wider than the framework packs', () => {
       expect(DEPTH_CONSTRAINTS.gridSize.max).toBeLessThanOrEqual(
         MAX_PACKED_GRID_SIZE
@@ -295,7 +294,7 @@ describe('recording-options', () => {
       // CHANGED 2026-08-20: that used to mean "the gate stays off", because the
       // threshold was an unvalidated placeholder. It is now corpus-tuned and
       // enabled, so an options blob that never expressed a preference gets the
-      // gate. Deliberate — see the decision in the blur-benchmark findings doc.
+      // gate. Deliberate: the default is enabled on corpus-tuned thresholds.
       // An explicit 'enabled: false' is still preserved (next test but one).
       const result = validateImageOptions({ quality: 0.5 });
       expect(result.qualityFilter).toEqual(
@@ -326,8 +325,8 @@ describe('recording-options', () => {
     });
 
     it('normalizes blurMetric: valid ids kept, missing/unknown → variance-of-laplacian', () => {
-      // Why this test matters: the blur-metric toggle (2026-07-12 plan) rides
-      // on persisted options — a pre-toggle persisted config (no blurMetric)
+      // Why this test matters: the blur-metric toggle rides
+      // on persisted options: a pre-toggle persisted config (no blurMetric)
       // or a value written by a different app version must silently fall back
       // to variance-of-laplacian (the original behavior), never leak an
       // invalid id to the worker.
@@ -424,8 +423,7 @@ describe('recording-options', () => {
   describe('validateOccupancyOptions', () => {
     /**
      * Why these tests matter: `cellSizeM` is exposed as a recorder setting
-     * (2026-06-13 occupancy-grid-settings-and-mesh-review.md, item 1) and
-     * feeds straight into `new OccupancyGrid({ cellSizeM })`. The grid throws
+     * and feeds straight into `new OccupancyGrid({ cellSizeM })`. The grid throws
      * a RangeError on a non-finite or ≤0 cell size, so validation MUST clamp
      * to the 1–20 cm window and reject NaN/garbage rather than passing it on.
      */
@@ -434,10 +432,9 @@ describe('recording-options', () => {
       expect(result).toEqual(DEFAULT_RECORDING_OPTIONS.occupancy);
     });
 
-    // occluderRadiusM (Step 2 of the 2026-07-03 long-session fps plan): the
-    // camera-local occluder window. Default 25 m (a 15 cm voxel at 25 m is
-    // ~0.3° — occlusion errors beyond that are imperceptible); 0 = unbounded
-    // (today's behaviour, the safe fallback). Feeds
+    // occluderRadiusM: the camera-local occluder window. Default 25 m (a 15 cm
+    // voxel at 25 m is ~0.3°, so occlusion errors beyond that are
+    // imperceptible); 0 = unbounded (the safe fallback). Feeds
     // OccupancyGrid.getOccupiedCellsWithinFlat, which throws on invalid
     // radii — so corrupt values must clamp/fall back here.
     it('occluderRadiusM defaults to 25 and preserves valid values including 0 (unbounded)', () => {
@@ -478,7 +475,7 @@ describe('recording-options', () => {
     });
 
     it('clamps cellSizeM below minimum to minimum (sub-cm footgun guard)', () => {
-      // 0.5 cm — the example value from the review; below the 1 cm floor.
+      // 0.5 cm: below the 1 cm floor.
       const result = validateOccupancyOptions({ cellSizeM: 0.005 });
       expect(result.cellSizeM).toBe(OCCUPANCY_CONSTRAINTS.cellSizeM.min);
     });
@@ -510,11 +507,10 @@ describe('recording-options', () => {
 
     /**
      * Why these matter: `minConfidence` is the voxel noise filter exposed as a
-     * recorder setting (2026-06-22 behind-surface-noise plan). It is forwarded
+     * recorder setting. It is forwarded
      * to `getOccupiedCells(minObservations)`, which expects a positive integer,
-     * so validation must round, clamp to 1–10, and reject garbage to the
-     * default (default 2, not 1 — the filter is on out of the box; lowered
-     * 3 → 2 in the 2026-07-16 evening on-device trade-off pass: the decay
+     * so validation must round, clamp to 1-10, and reject garbage to the
+     * default (default 2, not 1: the filter is on out of the box; the decay
      * carve guard neutralizes mc 2's floater cost, and the lower floor
      * meshes surfaces after ~half the dwell).
      */
@@ -645,8 +641,8 @@ describe('recording-options', () => {
     });
 
     /**
-     * Debug-visualization style (2026-07-02 debug-viz-styles plan): a 5-value
-     * enum replacing the former `occluderDebugViz` boolean — picks which visible
+     * Debug-visualization style: a 5-value
+     * enum replacing the former `occluderDebugViz` boolean: picks which visible
      * debug skin(s) `OcclusionMesh` renders for the persistent occluder. Default
      * `'off'`; an unknown/corrupt stored value must coerce to `'off'` (a debug
      * render must never switch itself on), and a persisted legacy boolean must
@@ -758,7 +754,7 @@ describe('recording-options', () => {
 
   describe('validateFrameTileDisplayOptions', () => {
     /**
-     * Why these tests matter (D7-resolution, 2026-06-16 user feedback): the
+     * Why these tests matter: the
      * frame-tile display divisor feeds the decode-time downscale of every tile
      * texture (live + replay). A corrupt stored value must clamp to 1–8 and an
      * integer so the resize target dimensions never go fractional/negative,
@@ -803,9 +799,8 @@ describe('recording-options', () => {
       ).toBe(DEFAULT_RECORDING_OPTIONS.frameTileDisplay.divisor);
     });
 
-    // maxTiles (Step 4 of the 2026-07-03 long-session fps plan): the LIVE
-    // FIFO cap on rendered frame-tile planes. Default 100 — the 2026-07-02
-    // corpus walks captured 112–145 frames, so the cap binds on a real walk.
+    // maxTiles: the LIVE FIFO cap on rendered frame-tile planes. Default 100
+    // (a ~5-min walk captures 112-145 frames, so the cap binds on a real walk).
     // 0 = unlimited (the explicit opt-out). Replay ignores the setting
     // entirely (full-path coverage auditing) — that scope is pinned at the
     // wiring sites, not here.
@@ -853,9 +848,7 @@ describe('recording-options', () => {
         webXRConsistency: false,
         experiment: false,
         consensusSolverComparison: false,
-        // 0.1 = the census-optimal weight (2026-07-19 sweep; developer
-        // decision 2026-07-20, settings-clarity follow-up §4.6 — mirrors the
-        // library default).
+        // 0.1 = the whole-session optimum, mirroring the library default.
         voteWeight: 0.1,
       });
     });
@@ -1163,7 +1156,7 @@ describe('recording-options', () => {
         compassCubes: true,
         headingUpMap: true,
         // Exception to the all-ON rule: the stats overlay is a debug tool and
-        // must not cost the default path (2026-07-03 long-session fps plan §0).
+        // must not cost the default path.
         statsOverlay: false,
       });
     });
@@ -1231,8 +1224,8 @@ describe('recording-options', () => {
 
   describe('validateQrOptions', () => {
     /**
-     * Why these tests matter (recorder live-QR §0): the QR-capture group is
-     * OPT-IN — `enabled` MUST default to false so an existing recording never
+     * Why these tests matter: the QR-capture group is
+     * OPT-IN: `enabled` MUST default to false so an existing recording never
      * silently gains the per-frame detector cost. `intervalMs`/`captureSize`
      * back settings sliders and feed the camera-frame source, so a corrupt
      * stored value (NaN, out-of-range, wrong type) must clamp/fall back rather
@@ -1269,7 +1262,7 @@ describe('recording-options', () => {
     });
 
     // Why this test matters: the QR demo's `?interval=` parser reads the same
-    // framework bounds (QR perf plan 2026-09-23-2314, M1). A restated copy here
+    // framework bounds. A restated copy here
     // would drift from it, as the two `capture` bounds already have.
     it('takes its interval bounds and default from the framework', () => {
       expect(QR_CONSTRAINTS.intervalMs).toBe(QR_CAPTURE_INTERVAL_CONSTRAINTS);
@@ -1713,7 +1706,7 @@ describe('recording-options', () => {
         compassCubes: true,
         headingUpMap: true,
         // Deliberate exception: the perf stats overlay is debug-only and OFF
-        // by default (2026-07-03 long-session fps plan §0).
+        // by default.
         statsOverlay: false,
       });
     });
@@ -2009,8 +2002,7 @@ describe('recording-options', () => {
   });
 });
 
-// Added with the level-consuming mode (plan M-E, DEC-7).
-describe('validateQrOptions — useLevels', () => {
+describe('validateQrOptions - useLevels', () => {
   it('defaults OFF, separately from detection', () => {
     // Why this matters: recording detections is safe for any corpus session;
     // CONSUMING levels adds synthetic GPS readings to what the session

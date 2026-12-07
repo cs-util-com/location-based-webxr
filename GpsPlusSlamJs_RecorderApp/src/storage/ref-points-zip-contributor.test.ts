@@ -123,7 +123,7 @@ describe('createRefPointsZipContributor', () => {
   });
 
   /**
-   * Why this test matters (indoor-loop enablement follow-up, 2026-07-12):
+   * Why this test matters:
    * the loop-recording protocol re-marks the same corner on every pass, so
    * one session legitimately holds SEVERAL observations of one id. The
    * session filter must keep them ALL — a `find`-style first-match (or an

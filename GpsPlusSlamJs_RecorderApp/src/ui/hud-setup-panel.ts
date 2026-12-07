@@ -30,7 +30,7 @@ export function showNewScenarioSection(): void {
     section?.classList.remove('opacity-0');
     section?.classList.add('opacity-100');
   });
-  // Auto-focus the input to guide user to next action
+  // Auto-focus the input for immediate typing
   nameInput?.focus();
 }
 
@@ -108,8 +108,8 @@ export function hideSetupModal(): void {
 /**
  * Show the setup modal.
  *
- * Used by the soft reset flow (Issue 4, 2026-02-06 user feedback) to return
- * the UI to the SETUP screen without a full page reload.
+ * Used by the soft reset flow to return the UI to the SETUP screen without a
+ * full page reload.
  */
 export function showSetupModal(): void {
   const modal = document.getElementById('setup-modal');

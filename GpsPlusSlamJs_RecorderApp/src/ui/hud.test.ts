@@ -639,12 +639,11 @@ describe('setFolderImportExpanded', () => {
 });
 
 /**
- * D2 (2026-07-05 folder-import feedback): a determinate progress bar with a
- * text label above it, inside the folder-import section, visualizing the
- * eager ref-point indexing pass. Per the CLAUDE.md async-UX rule the bar must
- * show a transitional state (in-progress) AND a durable end state (✓ summary
- * that lingers, then hides); failures reset it via `null` (the error itself
- * goes through the toast/error channel).
+ * Determinate progress bar with a text label above it, inside the
+ * folder-import section, visualizing the eager ref-point indexing pass. The
+ * bar must show a transitional state (in-progress) AND a durable end state (✓
+ * summary that lingers, then hides); failures reset it via `null` (the error
+ * itself goes through the toast/error channel).
  */
 describe('setFolderImportProgress', () => {
   function getEls() {
@@ -861,7 +860,6 @@ describe('populateScenarios', () => {
    * Why this test matters:
    * Bug fix verification - when folder has no existing scenarios,
    * the new-scenario-section must be shown so user can enter a name.
-   * See docs/2026-01-23-user-feedback.md for the original user report.
    */
   it('shows new-scenario-section when no existing scenarios', () => {
     setupMinimalDOM();
@@ -893,7 +891,7 @@ describe('populateScenarios', () => {
   /**
    * Why this test matters:
    * Bug fix verification - when folder has no existing scenarios,
-   * the name input should be focused to guide the user.
+   * the name input should be focused for immediate typing.
    */
   it('focuses new-scenario-name input when no existing scenarios', () => {
     setupMinimalDOM();
@@ -922,12 +920,11 @@ describe('populateScenarios', () => {
 
   /**
    * Why this test matters:
-   * UX feedback 2026-05-03: when a folder has no existing scenarios, the
-   * user should be able to tap "Enter AR" without typing — `index.html`
-   * pre-fills `#new-scenario-name` with the canonical default scenario
-   * name. populateScenarios must not clobber this prefill, and once all
-   * other gating conditions are met the Enter AR button must be enabled
-   * automatically. See docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md.
+   * When a folder has no existing scenarios, the user should be able to tap
+   * "Enter AR" without typing: `index.html` pre-fills `#new-scenario-name`
+   * with the canonical default scenario name. populateScenarios must not
+   * clobber this prefill, and once all other gating conditions are met the
+   * Enter AR button must be enabled automatically.
    */
   it('preserves prefilled new-scenario-name and enables Enter AR without typing', () => {
     setupMinimalDOM();
@@ -1165,9 +1162,9 @@ describe('updateArInfo', () => {
 describe('updateFrameCount', () => {
   /**
    * Why this test matters:
-   * The live frame counter gives the user immediate feedback during recording
-   * that image capture is working. If this display breaks, video frame capture
-   * issues become invisible (the root cause of Issue 5 user report).
+   * The live frame counter shows immediately during recording that image
+   * capture is working. If this display breaks, video frame capture issues
+   * become invisible.
    */
   it('shows frame count and unhides the container', () => {
     setupMinimalDOM();
@@ -1816,7 +1813,6 @@ describe('setStopButtonBusy', () => {
  * Issue #2 fix: When entering AR (AR_READY state), we should show the Start button,
  * NOT the Stop button. The Stop button should only appear when recording is active.
  *
- * See: docs/2026-01-25-user-feedback.md#issue-2
  * See: README.md#application-state-machine
  */
 describe('showArReadyControls', () => {
@@ -2102,7 +2098,6 @@ describe('resetUIForNewRecording', () => {
  * Why these tests matter:
  * During live recording, the ref point button label should change dynamically
  * to show the name of a nearby known ref point (H3 proximity detection).
- * See: docs/2026-03-21-live-ref-point-button-plan.md, Change A.
  */
 describe('updateRefPointButtonLabel', () => {
   beforeEach(() => {
@@ -2163,7 +2158,6 @@ describe('updateRefPointButtonLabel', () => {
  * When recording stops (showArReadyControls / hideRecordingControls),
  * the ref point button label must reset to the default "📍 Mark Point"
  * so the next recording session starts with a clean state.
- * See: docs/2026-03-21-live-ref-point-button-plan.md, Change D.
  */
 describe('showArReadyControls resets ref point button label', () => {
   /**
@@ -2245,7 +2239,7 @@ describe('hud zoom buttons', () => {
   });
 });
 // ============================================================================
-// Bug 1: Enter AR error must not hide setup modal (SPA audit 2026-04-06)
+// Enter AR error must not hide setup modal
 // ============================================================================
 
 describe('Enter AR error handling', () => {
@@ -2323,7 +2317,6 @@ describe('Enter AR error handling', () => {
  * (inside gridDisk but different center cell), a small "+" button should
  * appear allowing them to create a new ref point at the current location.
  * This complements the primary button which re-observes the nearby point.
- * See: docs/2026-04-18-ref-point-proximity-button-improvements.md, Part B.
  */
 describe('setNewRefPointButtonVisible', () => {
   beforeEach(() => {
@@ -2410,11 +2403,10 @@ describe('setNewRefPointButtonVisible', () => {
 });
 
 /**
- * Tests for updatePermissionStatus — the "Grant Permissions" button must
+ * Tests for updatePermissionStatus: the "Grant Permissions" button must
  * stay visible (and show explanatory red text) until every mandatory
  * permission reports granted === true, including when a permission is
- * denied. See docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md
- * (Issue 2) for the full design.
+ * denied.
  */
 describe('updatePermissionStatus — Grant Permissions button visibility', () => {
   function setupPermissionDOM(): void {
@@ -2814,8 +2806,7 @@ describe('help section collapse persistence', () => {
 });
 
 /**
- * Tests for the unsupported-platform notice (D1, 2026-06-16 user feedback,
- * Finding 1).
+ * Tests for the unsupported-platform notice.
  *
  * Why these tests matter: when `immersive-ar` WebXR is unavailable (the common
  * case being iOS, whose browsers do not provide browser AR tracking) the app
@@ -2875,8 +2866,7 @@ describe('showUnsupportedPlatformNotice', () => {
 });
 
 /**
- * Tests for the in-AR ref-point proximity hint (D3, 2026-06-16 user feedback,
- * Finding 3).
+ * Tests for the in-AR ref-point proximity hint.
  *
  * Why these tests matter: the dual proximity model (tap to re-observe a nearby
  * known point vs. ➕ to force-create a new one, plus the button relabelling to

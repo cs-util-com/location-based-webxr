@@ -13,7 +13,6 @@
  * whole folder index.
  *
  * @see ./recording-index.ts
- * @see the map centric recording browser and h3 index user feedback
  */
 
 import { describe, it, expect, vi } from 'vitest';

@@ -254,7 +254,7 @@ describe('ScenarioWrappingStorageBackend', () => {
     ).resolves.toBeDefined();
   });
 
-  it('drops the previous scenario handle when a FLAT session follows a scenario session (PR #106 review)', async () => {
+  it('drops the previous scenario handle when a FLAT session follows a scenario session', async () => {
     // Why this test matters: it pins the OBSERVABLE contract — after a flat
     // session, getCurrentScenarioHandle() must answer null. (The accessor's
     // empty-name guard already delivered that; the flat branch now also nulls
@@ -344,11 +344,10 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
 
   /**
    * Why this test matters:
-   * The eager ref-point indexing pass (2026-07-05 folder-import plan §3.2)
-   * writes into MANY scenario directories while the user's selected scenario
-   * must stay current. setCurrentScenario/ensureScenarioDirectory repoint the
-   * module-level current-scenario state as a side effect — this accessor must
-   * not.
+   * The eager ref-point indexing pass writes into MANY scenario directories
+   * while the user's selected scenario must stay current. setCurrentScenario /
+   * ensureScenarioDirectory repoint the module-level current-scenario state as
+   * a side effect; this accessor must not.
    */
   it('creates and returns a scenario dir without repointing the current scenario', async () => {
     const currentHandle = await ensureScenarioDirectory('Current');
@@ -373,9 +372,9 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
    * The documented contract maps ONLY "missing scenario without create" (and
    * uninitialized storage) to null. A catch-all null used to swallow real
    * storage failures (QuotaExceededError etc.) too — the eager indexing pass
-   * then skipped the scenario and reported SUCCESS with fewer points written
-   * (PR #165 review, gemini high). Unexpected errors must propagate so
-   * folder-manager's error channel surfaces them to the user.
+   * then skipped the scenario and reported SUCCESS with fewer points written.
+   * Unexpected errors must propagate so folder-manager's error channel
+   * surfaces them to the user.
    */
   it('rethrows unexpected storage failures instead of masking them as null', async () => {
     const scenRoot = await resolvePath(opfsRoot, 'gps-plus-slam', 'scenarios');

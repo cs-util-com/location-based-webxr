@@ -15,7 +15,7 @@
 /**
  * Canonical scenario name used for recordings with no explicit scenario.
  * Both missing metadata and explicit "Default Scenario" in session.json
- * map to this value (UX feedback 2026-03-23 Issue 2).
+ * map to this value.
  */
 export const DEFAULT_SCENARIO = 'Default Scenario';
 
@@ -80,16 +80,15 @@ export function parseDateFromSessionFilename(filename: string): Date | null {
  * Resolve the scenario name a recording belongs to from its `session.json`
  * metadata (as returned by `loadSessionMetadataFromBlob`).
  *
- * Precedence: `contextTag` (current framework field, post-Iter 0 of the
- * AppFramework/RecorderApp boundary migration) → legacy `scenarioName`
- * (older exported zips) → `DEFAULT_SCENARIO`. Missing metadata, empty
+ * Precedence: `contextTag` (current framework field) -> legacy `scenarioName`
+ * (older exported zips) -> `DEFAULT_SCENARIO`. Missing metadata, empty
  * strings, and the literal "Default Scenario" all canonicalize to
- * `DEFAULT_SCENARIO` (UX feedback 2026-03-23 Issue 2).
+ * `DEFAULT_SCENARIO`.
  *
  * Shared by the replay-mode discovery (`discoverScenariosFromZipMetadata`)
  * and the recording-mode ref-point indexing pass
  * (`indexRefPointDefinitionsFromFolder`) so the precedence rules live in
- * exactly one place (2026-07-05 folder-import plan §3.1).
+ * exactly one place.
  */
 export function resolveScenarioNameFromMetadata(
   metadata: Record<string, unknown> | null

@@ -1,5 +1,5 @@
 /**
- * Tests for the occupancy-grid provider (COLMAP export plan Iter 2.5).
+ * Tests for the occupancy-grid provider.
  *
  * Why this test file matters:
  * The COLMAP contributor and future grid consumers read the live grid through

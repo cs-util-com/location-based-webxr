@@ -33,12 +33,12 @@ recorder.
 - `getScenarioDirectoryHandle(name, {create?}): Promise<handle | null>` —
   side-effect-free variant that does NOT repoint the current scenario. Used by
   the eager ref-point indexing pass, which writes into many scenarios while
-  the user's selection must stay current (2026-07-05 folder-import plan §3.2).
+  the user's selection must stay current.
   Returns `null` when storage is uninitialized, or when the scenario is absent
   and `create` was not requested. Any other error (`QuotaExceededError`,
-  `TypeMismatchError` from a file occupying the name, …) is **rethrown** —
+  `TypeMismatchError` from a file occupying the name, …) is **rethrown**:
   mapping it to `null` made the indexing pass skip the scenario yet report
-  success (PR #165 review fix, 2026-07-06).
+  success.
 - `clearRefPointsCacheForAllScenarios(): Promise<ClearRefPointsCacheResult>` —
   delete every scenario's `refPoints/` cache so the next load re-imports from
   read-folder ZIPs. Per-scenario failures collected in `errors`; a missing cache

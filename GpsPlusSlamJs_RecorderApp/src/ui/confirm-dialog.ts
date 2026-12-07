@@ -6,8 +6,8 @@
  *
  * Returns a Promise<boolean>: true for confirm, false for cancel/dismiss.
  *
- * Issue 5 (2026-02-27 user feedback): Back button during recording needs
- * a confirmation dialog before stopping the recording.
+ * Back button during recording needs a confirmation dialog before stopping the
+ * recording.
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -37,9 +37,8 @@ const CANCEL_TESTID = 'confirm-dialog-cancel';
  * `domOverlay = { root: container }`. Under WebXR DOM Overlay only this element
  * and its descendants composite over the camera feed, so the dialog + backdrop
  * must mount INSIDE it (not as siblings on `document.body`) to be visible during
- * an immersive-ar session — exactly what this component exists for (the
- * back-during-recording prompt fires while the XR session is active). Same rule
- * as `toast.ts`; see the 2026-06-05 HUD-stacking finding and 2026-06-16 D4.
+ * an immersive-ar session (the back-during-recording prompt fires while the XR
+ * session is active), matching `toast.ts`.
  */
 const AR_OVERLAY_ROOT_ID = 'app';
 

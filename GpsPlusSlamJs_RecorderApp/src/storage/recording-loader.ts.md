@@ -2,14 +2,12 @@
 
 ## Purpose
 
-Version-transparent entry point for reading recording zips. Hides recording-format evolution (era-1 through era-5) from every consumer (replay engine, audits, regression tests, investigation harness) by returning a fully-normalized [`LoadedRecording`](recording-loader.ts).
-
-Background and motivation: the recording loader abstraction plan.
+Version-transparent entry point for reading recording zips. Hides recording-format evolution (era-1 through era-5) from every consumer (replay engine, audits, regression tests) by returning a fully-normalized [`LoadedRecording`](recording-loader.ts).
 
 ## Public API
 
 - `loadRecording(zip: ZipSource): Promise<LoadedRecording>`
-  - `ZipSource = Uint8Array | Reader<unknown>` (framework `storage/zip-reader`): pass the full zip bytes, or any zip.js `Reader` (e.g. an fd-backed ranged reader) so large archives are read lazily — central directory + JSON entries only, never image payloads. Added 2026-07-09 for the Investigation corpus gate's 60 s budget fix.
+  - `ZipSource = Uint8Array | Reader<unknown>` (framework `storage/zip-reader`): pass the full zip bytes, or any zip.js `Reader` (e.g. an fd-backed ranged reader) so large archives are read lazily: central directory and JSON entries only, never image payloads.
   - Reader contract: one instance backs the three concurrent helpers below (Promise.all), so `init()` must be idempotent and ranged reads must interleave safely. Caller owns the resource lifecycle and may release it once the promise settles (`getFinalState()` never re-reads the zip). Runtime Reader support requires a framework build exporting `toZipReader` — external consumers resolving the framework from npm must probe for it.
   - Reads metadata, actions, and ref-point sidecars from `zip` in parallel.
   - Applies [`migrateActionsIfNeeded`](recording-migration.ts) to actions so callers always see the current schema.

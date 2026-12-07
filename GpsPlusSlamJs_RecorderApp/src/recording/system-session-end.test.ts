@@ -1,5 +1,5 @@
 /**
- * Tests for the system-session-end handler (F3, 2026-07-04 user feedback).
+ * Tests for the system-session-end handler.
  *
  * Why these tests matter:
  * On Android Chrome the system back gesture ends the immersive XRSession

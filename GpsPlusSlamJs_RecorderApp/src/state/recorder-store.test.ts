@@ -392,13 +392,13 @@ describe('Recorder Store', () => {
     });
 
     /**
-     * Why this test matters (indoor-loop enablement follow-up, 2026-07-12):
+     * Why this test matters:
      * the field protocol for loop recordings is "re-mark every corner on
-     * every pass WITHIN one recording" — multiple `addRefPointEntry`
+     * every pass WITHIN one recording" - multiple `addRefPointEntry`
      * dispatches of the SAME id in one session. Every prior test dispatched
      * a single mark, so a middleware regression that dedupes, drops, or
      * mis-indexes repeated same-id actions would pass unnoticed and starve
-     * the investigation ground truth exactly like the 2026-07-11 session.
+     * ground-truth evaluation.
      * This wires the REAL slice + REAL middleware and pins that all three
      * re-marks persist, each with its own incrementing index and its own
      * payload (none merged away).

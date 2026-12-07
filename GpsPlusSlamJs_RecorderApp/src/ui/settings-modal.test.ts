@@ -816,11 +816,10 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid port plan Iter 8): the RGB
+     * Why this test matters: the RGB
      * voxel-coloring toggle is on by default; turning it off must persist
      * and round-trip through validation (a dead checkbox would silently
-     * keep burning the per-sample GPU readback — the Iter-6 dead-knob
-     * lesson in reverse).
+     * keep burning the per-sample GPU readback).
      */
     it('persists the depth rgb voxel-coloring flag (default on)', () => {
       initSettingsModal();
@@ -898,7 +897,7 @@ describe('settings-modal', () => {
     });
   });
 
-  describe('blurry-frame motion gate toggle (2026-06-23 motion-gating plan)', () => {
+  describe('blurry-frame motion gate toggle', () => {
     // Why these tests matter: the gate is enabled by default and is the user's
     // only control over blurry-frame skipping. A dead checkbox would silently
     // keep (or disable) the gate regardless of the toggle. Round-trip the
@@ -1145,9 +1144,8 @@ describe('settings-modal', () => {
       expect(luma.disabled).toBe(true);
     });
 
-    // Why these tests matter: the blur-metric select (2026-07-12 toggle plan)
-    // is the only UI to A/B the FFT metric on device; it must round-trip
-    // through persisted options and follow the same disabled rules as the
+    // Why these tests matter: the blur-metric select is the only UI to A/B the
+    // FFT metric on device; it must round-trip through persisted options and follow the same disabled rules as the
     // other quality-gate controls, or a dead/mislabeled control would fake a
     // field test that never ran.
     it('exposes the blur-metric select with both metrics, default first', () => {
@@ -1284,8 +1282,8 @@ describe('settings-modal', () => {
       ['compass-cold-start-override', 'coldStartOverride'],
       ['compass-rotation-prior', 'rotationPrior'],
       ['compass-webxr-consistency', 'webXRConsistency'],
-      // 2026-07-19 field-test toggles (enablement plan): the experiment combo
-      // (prior + tolerance 15° + C′) and the alternative robust-solver comparison arm.
+      // Field-test toggles: the experiment combo (prior + tolerance 15° + C′)
+      // and the alternative robust-solver comparison arm.
       ['compass-experiment', 'experiment'],
       ['compass-consensus-solver-comparison', 'consensusSolverComparison'],
     ] as const;
@@ -1350,10 +1348,9 @@ describe('settings-modal', () => {
     });
 
     it('vote-weight slider defaults to 0.1 (census optimum), persists a change, and populates from a saved value', () => {
-      // Why: the slider is the field-test surface for the 2026-07-19
-      // vote-weight curve. Default moved 0.3 → 0.1 on 2026-07-20 (census
-      // optimum; settings-clarity follow-up §4.6). It must round-trip through
-      // save/load like the sibling compass toggles and render its value.
+      // Why: the slider controls the compass vote weight (default 0.1,
+      // measured optimum). It must round-trip through save/load like the
+      // sibling compass toggles and render its value.
       initSettingsModal();
       showSettingsModal();
 
@@ -1411,14 +1408,13 @@ describe('settings-modal', () => {
       expect(Number(slider?.value)).toBeCloseTo(0.5, 6);
     });
 
-    // Why these tests matter: the 2026-07-20 settings-clarity follow-up (§3.4,
-    // §4.2) found the vote-weight slider looked live in the Stage-0-only
-    // default state although nothing consumes it, and that checking Stage C
-    // next to the experiment silently does nothing extra. The gating below
-    // mirrors compassStoreOptions (slider) and the config-derivation semantics
-    // (experiment implies Stage C at 15°). Decision §4.6: greyed-out Stage C
-    // KEEPS its stored value and both flags keep being recorded.
-    describe('compass control gating (settings-clarity §4.2)', () => {
+    // Why these tests matter: the vote-weight slider must not look live in the
+    // Stage-0-only default state when nothing consumes it, and checking Stage C
+    // next to the experiment has no extra effect. The gating below mirrors
+    // compassStoreOptions (slider) and the config-derivation semantics
+    // (experiment implies Stage C at 15°); a greyed-out Stage C keeps its
+    // stored value and both flags keep being recorded.
+    describe('compass control gating', () => {
       const el = (id: string) =>
         document.getElementById(id) as HTMLInputElement;
 
@@ -1476,10 +1472,10 @@ describe('settings-modal', () => {
       });
     });
 
-    // Why these tests matter: §3.2/§3.5/§3.7 of the follow-up — "trust" used
-    // to name two unrelated mechanisms in adjacent labels (the compass↔GPS
-    // trust machine vs the compass↔WebXR consistency gate), and the group help
-    // text neither covered all six controls nor the full calibration rule.
+    // Why these tests matter: "trust" used to name two unrelated mechanisms in
+    // adjacent labels (the compass-GPS trust machine vs the compass-WebXR
+    // consistency gate), and the group help text must cover all six controls
+    // and the full calibration rule.
     describe('compass group copy (trust-naming split + calibration rule)', () => {
       it('names the WebXR mechanism "Consistency gate" and reserves "trust" for the trust machine', () => {
         initSettingsModal();
@@ -1496,7 +1492,7 @@ describe('settings-modal', () => {
         showSettingsModal();
         const help =
           document.getElementById('compass-debug-help')?.textContent ?? '';
-        // Full §6a calibration rule — not just "Stage 0 OFF".
+        // Full calibration rule: not just "Stage 0 OFF".
         expect(help).toMatch(/Stage 0.*experiment.*OFF/is);
         // One line of corpus expectation-setting for field testers.
         expect(help).toContain('0.1');
@@ -1836,11 +1832,11 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (D7-resolution, 2026-06-16 user feedback): the
-     * frame-tile DISPLAY divisor is a separate knob from the capture
-     * resolution divisor. Moving it must update the ÷N label and write the
-     * value into `frameTileDisplay.divisor` (not `images.resolutionDivisor`),
-     * so the decode-time downscale uses it on the next Enter-AR / replay.
+     * Why this test matters: the frame-tile DISPLAY divisor is a separate knob
+     * from the capture resolution divisor. Moving it must update the ÷N label
+     * and write the value into `frameTileDisplay.divisor` (not
+     * `images.resolutionDivisor`), so the decode-time downscale uses it on the
+     * next Enter-AR / replay.
      */
     it('updates frame-tile display divisor value and working option', () => {
       const slider = document.getElementById(
@@ -2190,8 +2186,8 @@ describe('settings-modal', () => {
   });
 
   describe('build version label', () => {
-    // Why: Step 6 of the zip-debug-metadata plan — the build version must
-    // be visible in the settings modal so users can report it in bug reports.
+    // Why: the build version must be visible in the settings modal so users
+    // can report it in bug reports.
 
     it('populates build-version-label on init', () => {
       initSettingsModal();

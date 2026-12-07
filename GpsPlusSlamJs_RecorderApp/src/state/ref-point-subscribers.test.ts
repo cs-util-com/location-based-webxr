@@ -1,10 +1,8 @@
 /**
  * Tests for wireRefPointSubscribers.
  *
- * Step 5.3 of 2026-05-27-collapse-refpoint-and-frame-slices-plan.md
- * migrated this subscriber from the library's `selectReferencePoints`
- * onto the recorder-side flat `selectRefPointEntries` selector
- * (`state.refPoints.entries`). The wirer must call
+ * Wires the recorder-side flat `selectRefPointEntries` selector
+ * (`state.refPoints.entries`) to the visualizer. The wirer must call
  * `visualizer.syncRefPoints` once on attach (initial sync) and exactly
  * once per change of the selector's memoised result, and must not fire
  * when the selector returns the same reference twice in a row.
@@ -113,7 +111,7 @@ describe('wireRefPointSubscribers', () => {
     expect(v.syncRefPoints).toHaveBeenCalledTimes(1);
   });
 
-  // --- Zero-reference reactivity (state-outside-store audit F2) ---
+  // --- Zero-reference reactivity ---
   //
   // The store is the single source of truth for the GPS zero reference.
   // `RefPointVisualizer` caches it (and uses it for lat/lon → metres

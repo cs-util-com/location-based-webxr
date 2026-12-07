@@ -2,17 +2,14 @@
  * Replay Zip Discovery — TDD Bug Exploration Tests
  *
  * Why this test file matters:
- * These tests document and reproduce two bugs found during the 2026-03-01
- * user testing session. The user recorded a session on a phone, transferred
- * the produced zip file to the desktop replay app, and was unable to replay it.
+ * These tests document and reproduce two replay-discovery bugs where a user
+ * recorded a session on a phone, transferred the produced zip file to the
+ * desktop replay app, and was unable to replay it.
  *
  * Following the TDD-based Bug Exploration approach (see AGENTS.md), these
  * tests were written BEFORE any fix to serve as:
  *   1. Executable documentation of the exact problems found
  *   2. Regression guards once fixed
- *   3. History of the user testing session findings
- *
- * @see docs/2026-03-01-user-feedback.md for full analysis and options
  */
 
 import { describe, it, expect } from 'vitest';
@@ -27,7 +24,7 @@ import {
 // Bug 1: Replay mode doesn't discover scenarios from zip files
 // ============================================================================
 
-describe('Bug 1: Replay mode zip discovery (2026-03-01 user feedback)', () => {
+describe('Bug 1: Replay mode zip discovery', () => {
   // Context:
   // The user placed a phone-recorded zip file (2026-03-01_09-08-48utc.zip)
   // in a folder and opened that folder in replay mode. The app found 0
@@ -164,7 +161,7 @@ describe('Bug 1 fix: discoverScenariosFromZipMetadata finds timestamp-only zips 
 // Bug 2: No sessions listed after unzipping a recording into a subfolder
 // ============================================================================
 
-describe('Bug 2: Sessions not listed for unzipped recording folder (2026-03-01 user feedback)', () => {
+describe('Bug 2: Sessions not listed for unzipped recording folder', () => {
   // Context:
   // After the user unzipped 2026-03-01_09-08-48utc.zip, a subfolder was
   // created containing raw recording data (actions/, frames/, session.json).

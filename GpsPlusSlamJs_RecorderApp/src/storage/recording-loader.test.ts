@@ -322,8 +322,7 @@ describe('readSidecarRefPoints — deep observation validation', () => {
 });
 
 /**
- * Within-recording re-mark round trip (indoor-loop enablement follow-up,
- * 2026-07-12).
+ * Within-recording re-mark round trip.
  *
  * Why this test matters: the loop-recording field protocol re-marks the
  * same corner on every pass, so one recording zip legitimately carries
@@ -434,11 +433,8 @@ describe('loadRecording — within-recording re-marks survive the zip round trip
 /**
  * Lazy ZipSource Reader input — full-chain equivalence.
  *
- * Why this test matters: the Investigation corpus gate validates 100+
- * recording zips (2.4 GB total) and must not read whole archives into memory
- * just to check a few KB of JSON — that breached its 60 s regression budget
- * (gps-plus-slam repo:
- * the regression gate budget breach followup).
+ * Why this test matters: batch validation of 100+ recording zips (2.4 GB total)
+ * must not read whole archives into memory just to check a few KB of JSON.
  * loadRecording therefore accepts any zip.js Reader. This test proves the
  * full lazy chain (fd-backed ranged Reader → framework zip helpers →
  * loadRecording) yields a LoadedRecording identical to the Uint8Array path,
@@ -513,9 +509,8 @@ describe('loadRecording — lazy ZipSource Reader input', () => {
 /**
  * A Tour Viewer authoring recording in the Recorder's loader.
  *
- * Why this test matters: the owner's troubleshooting loop is "record the
- * authoring in the Tour Viewer, hand over the zip, replay it in the
- * Recorder's desktop replay" (plan 2026-09-28-0953, decision D6). The Tour
+ * Why this test matters: a Tour Viewer authoring recording can be replayed in
+ * the Recorder's desktop replay. The Tour
  * Viewer writes that zip with the SAME framework pieces the Recorder uses
  * (`session.json` from the shared `buildSessionMetadataRecord`, flat
  * `actions/NNNNNN.json`), but its content differs from anything the Recorder
@@ -526,7 +521,7 @@ describe('loadRecording — lazy ZipSource Reader input', () => {
  * and that a replay rebuilds each kind of state from it.
  *
  * THE FIXTURE FOLLOWS THE ORDER THE TOUR VIEWER WRITES, and does not guess
- * it (M1a review finding 7: an earlier fixture put `setZeroPos` before
+ * it (an earlier fixture put `setZeroPos` before
  * `startSession` and carried no QR, depth or placement payloads, so it
  * proved the loader against a stream that never exists). The sequence is
  * the one the Tour Viewer's `authoring-recording.test.ts` ("the order the
@@ -753,11 +748,10 @@ describe('loadRecording — a Tour Viewer authoring recording', () => {
  * A Tour Viewer VIEWING recording (the visitor's `?debug=1` recording) in the
  * Recorder's loader.
  *
- * Why this test matters (authoring recording plan 2026-09-28-0953, M1b): a
- * viewer session that placed a tour wrongly is replayed here, like an
- * authoring one. Its stream differs from the creator's: synthetic QR votes
- * after each lock, as ONE `gpsData/recordGpsEventBatch` per lock (core
- * 1.26; authoring plan 2026-09-28-0953 D18) at the viewer's accuracy, the
+ * Why this test matters: a viewer session that placed a tour wrongly is
+ * replayed here, like an authoring one. Its stream differs from the creator's:
+ * synthetic QR votes after each lock, as ONE `gpsData/recordGpsEventBatch` per
+ * lock at the viewer's accuracy, the
  * `tourViewing/*` log actions no Recorder slice knows, and - when it was
  * saved once, recorded on, and saved again (or saved from the next page's
  * orphan offer) - the Tour Viewer's saved marker `saved.blob` at the zip's

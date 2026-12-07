@@ -257,10 +257,9 @@ vi.mock('gps-plus-slam-app-framework/state/store-subscribers', () => ({
   wireStoreSubscribers: mockWireStoreSubscribers,
 }));
 
-// NOTE: '../ui/ref-point-map-markers' is intentionally NOT mocked — the
+// NOTE: '../ui/ref-point-map-markers' is intentionally NOT mocked: the
 // handlers only use the pure refPointEntriesToMarkerData mapping. The view
-// wirers moved to the AR-scoped ui/ref-point-view-wiring.ts (round-3
-// feedback 2026-07-05), covered by its own tests.
+// wirers live in the AR-scoped ui/ref-point-view-wiring.ts, covered by its own tests.
 
 // Spy on the recording actions at their true source (post-barrel-removal
 // import path). Spread the actual module so every other symbol stays real.
@@ -835,7 +834,7 @@ describe('handleStartRecording', () => {
 
   it('should start the AbsoluteOrientationSensor capture (independent north, Phase 1)', async () => {
     // Why: the GPS-independent magnetometer heading must be captured during the
-    // recording so it pairs with each GPS event (plan §5). Passive/no-op off
+    // recording so it pairs with each GPS event. Passive/no-op off
     // Chrome Android; the HUD status callback is wired so a field tester can
     // confirm capture is live.
     await handlers.handleStartRecording();
@@ -869,9 +868,8 @@ describe('handleStartRecording', () => {
   });
 
   it('should start image capture with the whole options section (no dropped knobs)', async () => {
-    // Why: Image capture is controlled by user settings, and every tunable —
-    // including resolutionDivisor, which used to be a bolted-on separate
-    // parameter (field-drop audit F3) — must reach the framework as one config
+    // Why: Image capture is controlled by user settings, and every tunable,
+    // including resolutionDivisor, must reach the framework as one config
     // object. The recorder-only `enabled` gate is stripped before forwarding.
     const opts: RecordingOptions = {
       images: {
@@ -1132,7 +1130,7 @@ describe('handleStartRecording', () => {
   });
 
   it('cleanupForNewRecording stops the live feeds too — captures, watches, analyzer worker (teardown parity with performStop)', async () => {
-    // Why this test matters (recurring PR #115/#120/#123 review finding):
+    // Why this test matters:
     // performStop was the only path that stopped captures/watches and disposed
     // the quality-gate worker; cleanupForNewRecording (the start-over path)
     // only cleared subscriptions and trackers, so a session
@@ -1175,7 +1173,7 @@ describe('handleStartRecording', () => {
   });
 
   it('disposes a still-live analyzer before spawning a new one (start-over-start must not leak the worker)', async () => {
-    // Why this test matters (PR #115/#120 review): the start path claims "a
+    // Why this test matters: the start path claims "a
     // previous recording's worker can't leak into this one" but only re-set the
     // analyzer FUNCTION — the previous client OBJECT (owning a real Worker) was
     // overwritten undisposed. performStop() disposes it on the normal flow, but
@@ -1600,7 +1598,7 @@ describe('handleStopRecording', () => {
   // reach the session log only after packaging had read it. Stop writes it
   // once AR has ended (no frame can open a new window after that) and
   // before packaging builds the zip.
-  it('writes the open occluder mesh summary after AR ends and before packaging', async () => {
+  it('flushes the open occluder mesh log after AR ends and before packaging', async () => {
     mockGetSaveFileHandle.mockReturnValue(null);
     await handlers.handleStopRecording();
 
@@ -2334,12 +2332,11 @@ describe('handleStopRecording', () => {
     expect(mockExportSessionAsZip).toHaveBeenCalled();
   });
 
-  // ── WriteQueue drain before actions/ readers (indoor-loop enablement
-  // follow-up §3.6b, 2026-07-12): the persistence middleware's WriteQueue is
-  // async, so an action dispatched moments before Stop can still be queued
-  // when the stop flow reads `actions/`. performStop must await the store's
-  // drain hook BEFORE the final sync and BEFORE the OPFS zip export, or a
-  // trailing mark silently misses the zip. ────────────────────────────────
+  // -- WriteQueue drain before actions/ readers: the persistence middleware's
+  // WriteQueue is async, so an action dispatched moments before Stop can still
+  // be queued when the stop flow reads `actions/`. performStop must await the
+  // store's drain hook BEFORE the final sync and BEFORE the OPFS zip export,
+  // or a trailing mark silently misses the zip. ------------------------------
 
   it('flushes pending action writes BEFORE the OPFS zip export', async () => {
     mockGetSaveFileHandle.mockReturnValue(null);
@@ -2991,9 +2988,9 @@ describe('AbsCompass HUD timer — factory-pattern isolation (PR #126)', () => {
   });
 });
 
-// ── A3 (2026-07-06 round-4): prior ref-point load decoupled from GPS ──────
+// -- Prior ref-point load decoupled from GPS ----------------------------------
 
-describe('loadPriorReferencePoints (via handleStartRecording) — A3 GPS decoupling', () => {
+describe('loadPriorReferencePoints (via handleStartRecording) - GPS decoupling', () => {
   let handlers: RecordingSessionHandlers;
   let deps: RecordingSessionDeps;
   const scenarioHandle = {} as FileSystemDirectoryHandle;

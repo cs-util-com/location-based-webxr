@@ -18,10 +18,9 @@
  *     confirm coverage landed BEFORE the original is touched. The actual write
  *     uses `FileSystemFileHandle.createWritable()`, which the File System Access
  *     spec implements as write-to-temp + **atomic swap on `close()`** — so a
- *     crash mid-write leaves the original intact. This replaces the plan's
- *     manual `<name>.h3.tmp` sibling (which needed per-file parent-directory
- *     handles and left litter): the in-memory verify is stronger and the
- *     browser already gives us the atomic rename the plan assumed absent.
+ *     crash mid-write leaves the original intact. Using in-memory verify plus
+ *     atomic `createWritable()` avoids a manual `<name>.h3.tmp` sibling (which
+ *     would need per-file parent-directory handles and leave temp litter).
  *   - **Isolated failures:** one bad file is counted and skipped; the rest run.
  *
  * @see ./coverage-backfill.ts.md
@@ -91,7 +90,7 @@ const EMPTY_RESULT: BackfillResult = {
  *
  * Requires `rootHandle` to be the directory the candidates came from (so the
  * `readwrite` permission upgrade covers their file handles). Returns the outcome
- * counts; surfaces nothing to the UI itself — the caller owns user feedback.
+ * counts; surfaces nothing to the UI itself (the caller notifies the user).
  */
 export async function backfillCoverageIntoZips(
   rootHandle: FileSystemDirectoryHandle,
